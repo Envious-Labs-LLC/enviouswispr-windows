@@ -9,7 +9,6 @@ namespace EnviousWispr.Services.Lifecycle;
 public sealed class SingleInstanceActivationChannel : IAsyncDisposable
 {
     private const byte ActivationMessage = 0xA1;
-    private const uint AsfwAny = 0xFFFFFFFFu;
 
     private readonly string _pipeName;
     private readonly CancellationTokenSource _lifetime = new();
@@ -85,9 +84,9 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
 
     private static void TryAllowSetForegroundWindow(uint? serverProcessId)
     {
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() && serverProcessId is > 0)
         {
-            _ = AllowSetForegroundWindow(serverProcessId is > 0 ? serverProcessId.Value : AsfwAny);
+            _ = AllowSetForegroundWindow(serverProcessId.Value);
         }
     }
 
