@@ -1,6 +1,8 @@
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace EnviousWispr.Services.Lifecycle;
 
@@ -32,9 +34,20 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
         _listener = ListenAsync(_lifetime.Token);
     }
 
-    public static async Task<bool> RequestActivationAsync(
+    public static Task<bool> RequestActivationAsync(
         string key,
         TimeSpan timeout,
+        CancellationToken cancellationToken = default) =>
+        RequestActivationAsync(
+            key,
+            timeout,
+            TryAllowSetForegroundWindow,
+            cancellationToken);
+
+    internal static async Task<bool> RequestActivationAsync(
+        string key,
+        TimeSpan timeout,
+        Action<uint?>? allowSetForegroundWindow,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -51,6 +64,9 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
                 cancellationToken);
             timeoutCancellation.CancelAfter(timeout);
             await client.ConnectAsync(timeoutCancellation.Token).ConfigureAwait(false);
+            // Grant foreground rights to the connected primary process BEFORE waking it on the pipe
+            // so Windows lets it surface above the caller's active window when this process exits.
+            allowSetForegroundWindow?.Invoke(TryGetNamedPipeServerProcessId(client.SafePipeHandle));
             await client.WriteAsync(
                 new ReadOnlyMemory<byte>([ActivationMessage]),
                 timeoutCancellation.Token).ConfigureAwait(false);
@@ -65,6 +81,34 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
             return false;
         }
     }
+
+    private static void TryAllowSetForegroundWindow(uint? serverProcessId)
+    {
+        if (OperatingSystem.IsWindows() && serverProcessId is > 0)
+        {
+            _ = AllowSetForegroundWindow(serverProcessId.Value);
+        }
+    }
+
+    private static uint? TryGetNamedPipeServerProcessId(SafePipeHandle handle)
+    {
+        if (!OperatingSystem.IsWindows() || handle.IsInvalid || handle.IsClosed)
+        {
+            return null;
+        }
+
+        return GetNamedPipeServerProcessId(handle, out var serverProcessId) && serverProcessId != 0
+            ? serverProcessId
+            : null;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint serverProcessId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(uint dwProcessId);
 
     public async ValueTask DisposeAsync()
     {

@@ -304,8 +304,7 @@ public partial class App
                 return;
             }
 
-            _window.AppWindow.Show();
-            _window.Activate();
+            _window.BringToFront();
             _window.OpenPage(pageTag, tabKey);
             _window.AnnouncePendingHistoryState();
         });
@@ -520,8 +519,7 @@ public partial class App
                 return;
             }
 
-            _window.AppWindow.Show();
-            _window.Activate();
+            _window.BringToFront();
             if (openSettings)
             {
                 _window.OpenSettings();
