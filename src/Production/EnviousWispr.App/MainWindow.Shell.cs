@@ -1,4 +1,6 @@
 using System.Globalization;
+using EnviousWispr.Services.Lifecycle;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -10,6 +12,25 @@ namespace EnviousWispr.App;
 /// <summary>The window shell: the resizable sidebar, the section eyebrows and the pill page's link to Live Preview.</summary>
 public sealed partial class MainWindow
 {
+    /// <summary>
+    /// Shows the window if hidden in the notification area, restores it if minimized,
+    /// and brings it to the foreground.
+    /// </summary>
+    public void BringToFront()
+    {
+        AppWindow.Show();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+        {
+            presenter.Restore();
+        }
+
+        Activate();
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (hwnd != 0)
+        {
+            _ = WindowForegroundActivator.TryRestoreAndFocus(hwnd);
+        }
+    }
     /// <summary>How far one arrow press moves the sidebar edge.</summary>
     private const double SidebarKeyboardStep = 16;
 

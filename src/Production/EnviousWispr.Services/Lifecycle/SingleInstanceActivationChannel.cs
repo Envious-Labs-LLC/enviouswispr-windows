@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -7,6 +8,7 @@ namespace EnviousWispr.Services.Lifecycle;
 public sealed class SingleInstanceActivationChannel : IAsyncDisposable
 {
     private const byte ActivationMessage = 0xA1;
+    private const uint AsfwAny = 0xFFFFFFFFu;
 
     private readonly string _pipeName;
     private readonly CancellationTokenSource _lifetime = new();
@@ -32,9 +34,20 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
         _listener = ListenAsync(_lifetime.Token);
     }
 
-    public static async Task<bool> RequestActivationAsync(
+    public static Task<bool> RequestActivationAsync(
         string key,
         TimeSpan timeout,
+        CancellationToken cancellationToken = default) =>
+        RequestActivationAsync(
+            key,
+            timeout,
+            TryAllowSetForegroundWindow,
+            cancellationToken);
+
+    internal static async Task<bool> RequestActivationAsync(
+        string key,
+        TimeSpan timeout,
+        Action? allowSetForegroundWindow,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -51,6 +64,9 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
                 cancellationToken);
             timeoutCancellation.CancelAfter(timeout);
             await client.ConnectAsync(timeoutCancellation.Token).ConfigureAwait(false);
+            // Grant foreground rights to the running primary process BEFORE waking it on the pipe
+            // so Windows lets it surface above the caller's active window when this process exits.
+            allowSetForegroundWindow?.Invoke();
             await client.WriteAsync(
                 new ReadOnlyMemory<byte>([ActivationMessage]),
                 timeoutCancellation.Token).ConfigureAwait(false);
@@ -65,6 +81,18 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
             return false;
         }
     }
+
+    private static void TryAllowSetForegroundWindow()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            _ = AllowSetForegroundWindow(AsfwAny);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(uint dwProcessId);
 
     public async ValueTask DisposeAsync()
     {

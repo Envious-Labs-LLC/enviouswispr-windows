@@ -47,8 +47,7 @@ public sealed partial class MainWindow
     public void OpenPage(string tag, string? tabKey)
     {
         var wasOnboardingVisible = OnboardingView?.Visibility == Visibility.Visible;
-        AppWindow.Show();
-        Activate();
+        BringToFront();
         ShowOnboarding(show: false);
 
         var (resolvedTag, resolvedTab) = ResolvePageAndTab(tag);
