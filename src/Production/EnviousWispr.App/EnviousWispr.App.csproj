@@ -71,6 +71,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="licenses\*-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Remove="Assets\Brand\EnviousWispr.ico" />
     <None Remove="Assets\Brand\EnviousWisprAppIcon.png" />
     <None Remove="Assets\Brand\EnviousWisprMark.svg" />

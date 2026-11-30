@@ -314,6 +314,9 @@ try {
         'Microsoft.WindowsAppRuntime.Bootstrap.dll',
         'UIAutomationClient.dll',
         'WindowsBase.dll',
+        'licenses/OpenAI-Whisper-MIT.txt',
+        'licenses/whisper.cpp-MIT.txt',
+        'licenses/varcon-LICENSE.txt',
         'runtime/llama-server.exe',
         'runtime/llama-server-impl.dll',
         'runtime/llama-common.dll',
@@ -324,6 +327,11 @@ try {
         'runtime/LICENSE-llama.cpp',
         'runtime/LICENSE-LLVM-OpenMP'
     )
+    $casingResources = Join-Path $repoRoot 'src\Production\EnviousWispr.PostProcessing\Resources\Casing'
+    foreach ($dictionary in Get-ChildItem -LiteralPath $casingResources -Filter '*.dic.br' -File) {
+        $language = [IO.Path]::GetFileNameWithoutExtension($dictionary.BaseName)
+        $requiredEntries += "licenses/casing/$language.license"
+    }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($package.FullName)
