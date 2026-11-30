@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "evidenceObservedAt": "2026-11-27",
+  "evidenceObservedAt": "2026-11-30",
   "artifacts": [
     {
       "id": "parakeet-final-model",
@@ -14,8 +14,6 @@
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Verify the upstream nvidia/parakeet-tdt-0.6b-v3 base checkpoint and moondream Parakeet Ultra post-training provenance corresponding to Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx @ 3b80a92332b5d34c364a35a880ef049c7fede9f2.",
-        "Confirm development-only full-precision sidecar policy alongside the bundled parakeet-ultra int8 delivery manifest.",
         "Approve and preserve the required CC-BY-4.0 attribution notice."
       ]
     },
@@ -31,7 +29,6 @@
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Confirm whether the unquantized ggml-large-v3-turbo.bin weight file is distributed or kept development-only.",
         "Approve and preserve the OpenAI and whisper.cpp MIT notices with the model pack."
       ]
     },
@@ -54,17 +51,21 @@
       "id": "eg1-model",
       "artifactClass": "model",
       "plannedPayload": "Envious Labs EG-1 Qwen3.5 derivative GGUF model packs (eg-1 Full Q5_K_M, eg-1-mini Mini Q5_K_M, eg-1-micro Micro Q4_K_M; sharded <=512 MiB on models.enviouswispr.com/eg1/)",
-      "upstreamIdentity": "Qwen/Qwen3-4B-Instruct-2507 and Qwen3.5 (4B/2B/0.8B) plus Envious Labs fine-tunes",
-      "observedLicense": "UPSTREAM-APACHE-2.0-DERIVATIVE-TERMS-PENDING",
-      "sourceUrl": "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507",
+      "upstreamIdentity": "Envious Labs fine-tunes of Qwen/Qwen3.5-4B (Full), Qwen/Qwen3.5-2B (Mini), and Qwen/Qwen3.5-0.8B (Micro)",
+      "observedLicense": "Apache-2.0 AND LicenseRef-EG-1-Community-Model-1.0",
+      "sourceUrl": "https://models.enviouswispr.com/eg1/EG-1-MODEL-LICENSE.txt",
+      "baseLicenseUrls": [
+        "https://huggingface.co/Qwen/Qwen3.5-4B/blob/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a/LICENSE",
+        "https://huggingface.co/Qwen/Qwen3.5-2B/blob/15852e8c16360a2fea060d615a32b45270f8a8fc/LICENSE",
+        "https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/2fc06364715b967f1860aea9cf38778875588b17/LICENSE"
+      ],
       "sourceRevision": "eg1-1.3-intl-1c-20261109-gguf-q5km (14 shards), eg1-mini-1.0-g3onestage-gguf-q5km (7 shards), eg1-micro-1.0-g3d-gguf-q4km (3 shards); hashes pinned in models/manifests/eg-1*.json",
       "shipDisposition": "pending-review",
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Confirm the exact base revision, training inputs, and Envious Labs ownership chain.",
-        "Choose and approve the EG-1 derivative license and attribution notice.",
-        "Approve the published EG-1 Community Model License v1.0 notice for public Microsoft Store release."
+        "Verify the base revision and training rights for each of the three Windows conversions.",
+        "Reconcile the published license naming Qwen3-4B-Instruct-2507 with the Qwen3.5 bases of Full, Mini, and Micro. Approve the notice for these exact downloads."
       ]
     },
     {
@@ -79,7 +80,6 @@
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Inventory and verify notices for every bundled runtime DLL in the b10615 win-vulkan-x64 distribution, including ggml-vulkan.dll (MIT) and libomp.dll (Apache-2.0 WITH LLVM-exception in LICENSE-LLVM-OpenMP).",
         "Approve the complete native notice bundle for MSIX packaging under Store policy 10.2.2."
       ]
     },
@@ -95,9 +95,7 @@
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Confirm each of the four files is a distributable portion under the CUDA EULA Attachment A.",
-        "Approve redistribution from the Envious Labs mirror and the notice the manifest installs beside the files.",
-        "Upload the files to the pinned mirror prefix before any build carrying the manifest ships."
+        "Approve the four Attachment A libraries for the on-demand mirror delivery method, downstream terms, and notice installed with the files."
       ]
     },
     {
@@ -112,9 +110,7 @@
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Confirm the runtime DLLs are distributable under the cuDNN agreement when delivered as a separate download.",
-        "Approve redistribution from the Envious Labs mirror and the notice the manifest installs beside the files.",
-        "Upload the files to the pinned mirror prefix before any build carrying the manifest ships."
+        "Approve the eight runtime DLLs under the cuDNN supplement for the on-demand mirror delivery method, downstream terms, and notice installed with the files."
       ]
     },
     {
@@ -144,7 +140,7 @@
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Confirm the VarCon notice ships in every installed layout and approve public distribution."
+        "Approve distribution with the VarCon notice verified in the Store package."
       ]
     },
     {
@@ -160,22 +156,23 @@
       "approvedAt": null,
       "openRequirements": [
         "Confirm founder review of Danish Stavekontrolden 2.8 (GPL-2.0 OR LGPL-2.1 OR MPL-1.1) reliance on LGPL-2.1 GPLv3 compatibility and da.license retention.",
-        "Confirm all 12 .license files ship under licenses/casing/ beside the application binary and approve public distribution."
+        "Approve distribution with the twelve dictionary notices verified under licenses/casing/ in the Store package."
       ]
     },
     {
       "id": "seam-casing-and-langid-models",
       "artifactClass": "data",
       "plannedPayload": "Pure-C# FNV-1a signed INT8 context veto (arm_b_v2.bin.br) and 21-language character n-gram language classifier (langid_v1.bin.br) embedded in EnviousWispr.PostProcessing.dll",
-      "upstreamIdentity": "Universal Dependencies v2.15 CC-BY-4.0 / CC-BY-SA-4.0 train splits only (zero CC-BY-NC-SA splits)",
-      "observedLicense": "CC-BY-4.0 AND CC-BY-SA-4.0",
+      "upstreamIdentity": "Universal Dependencies r2.15 training splits. The casing model uses BY and BY-SA inputs. The language detector also uses BY-NC-SA inputs from Bulgarian-BTB, Hungarian-Szeged, Polish-PDB and Ukrainian-IU.",
+      "observedLicense": "CC-BY-4.0 AND CC-BY-SA-4.0 AND CC-BY-NC-SA-3.0 AND CC-BY-NC-SA-4.0",
       "sourceUrl": "https://universaldependencies.org/",
-      "sourceRevision": "Universal Dependencies r2.15 commercial-clean train splits (EWB1 arm_b_v2.bin and EWL1 langid_v1.bin as embedded .br assets)",
+      "sourceRevision": "Universal Dependencies r2.15. Uncompressed SHA-256: arm_b_v2.bin c6125e1f89851959cc283131255e43cc1daf80e715a288ec7aaedd29fc48de4c; langid_v1.bin 6aaa510a90fe51bff0247a7d8661e2003f872e932bb90f32fd910b2ecd8cf424.",
       "shipDisposition": "pending-review",
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Confirm FSF one-way CC-BY-SA-4.0 to GPLv3 compatibility, zero CC-BY-NC-SA training data contamination, and approve public distribution."
+        "Obtain distribution clearance for the language detector trained with the four noncommercial sources or replace it with a validated detector using cleared inputs. Record the evidence for the exact weights.",
+        "Review attribution and share-alike obligations for the training inputs and approve the two exact artifacts."
       ]
     }
   ]

@@ -62,8 +62,8 @@ $expectedEvidence = @{
         'MIT',
         'https://github.com/openai/whisper/blob/main/LICENSE')
     'eg1-model' = @(
-        'UPSTREAM-APACHE-2.0-DERIVATIVE-TERMS-PENDING',
-        'https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507')
+        'Apache-2.0 AND LicenseRef-EG-1-Community-Model-1.0',
+        'https://models.enviouswispr.com/eg1/EG-1-MODEL-LICENSE.txt')
     'llama-server-windows' = @(
         'MIT',
         'https://github.com/ggml-org/llama.cpp/blob/master/LICENSE')
@@ -83,7 +83,7 @@ $expectedEvidence = @{
         'MULTI-PERMISSIVE-GPL3-COMPATIBLE-LGPL-2.1-DA-FLAGGED',
         'https://github.com/wooorm/dictionaries')
     'seam-casing-and-langid-models' = @(
-        'CC-BY-4.0 AND CC-BY-SA-4.0',
+        'CC-BY-4.0 AND CC-BY-SA-4.0 AND CC-BY-NC-SA-3.0 AND CC-BY-NC-SA-4.0',
         'https://universaldependencies.org/')
 }
 $artifacts = @($inventory.artifacts)
@@ -99,7 +99,7 @@ if ($artifacts.Count -ne $requiredIds.Count -or
 $pending = [System.Collections.Generic.List[string]]::new()
 foreach ($artifact in $artifacts)
 {
-    Require-ExactProperties "Artifact $($artifact.id)" $artifact @(
+    $fields = @(
         'id',
         'artifactClass',
         'plannedPayload',
@@ -111,6 +111,21 @@ foreach ($artifact in $artifacts)
         'approvedBy',
         'approvedAt',
         'openRequirements')
+    if ($artifact.id -ceq 'eg1-model')
+    {
+        $fields += 'baseLicenseUrls'
+        $expectedBaseLicenses = @(
+            'https://huggingface.co/Qwen/Qwen3.5-4B/blob/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a/LICENSE',
+            'https://huggingface.co/Qwen/Qwen3.5-2B/blob/15852e8c16360a2fea060d615a32b45270f8a8fc/LICENSE',
+            'https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/2fc06364715b967f1860aea9cf38778875588b17/LICENSE')
+        if ($artifact.baseLicenseUrls -isnot [array] -or
+            $artifact.baseLicenseUrls.Count -ne $expectedBaseLicenses.Count -or
+            (Compare-Object $expectedBaseLicenses $artifact.baseLicenseUrls -CaseSensitive))
+        {
+            throw 'EG-1 must retain the reviewed license URL for each of its three base models.'
+        }
+    }
+    Require-ExactProperties "Artifact $($artifact.id)" $artifact $fields
 
     foreach ($field in @(
         'id',
