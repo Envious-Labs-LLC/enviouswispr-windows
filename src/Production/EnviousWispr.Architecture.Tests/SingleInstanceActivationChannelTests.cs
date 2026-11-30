@@ -52,13 +52,15 @@ public sealed class SingleInstanceActivationChannelTests
         };
         channel.Start();
 
+        uint? grantedProcessId = null;
         var sent = await SingleInstanceActivationChannel.RequestActivationAsync(
             key,
             TimeSpan.FromSeconds(2),
-            allowSetForegroundWindow: () =>
+            allowSetForegroundWindow: pid =>
             {
                 lock (gate)
                 {
+                    grantedProcessId = pid;
                     sequence.Add("allow-foreground");
                 }
             });
@@ -66,6 +68,10 @@ public sealed class SingleInstanceActivationChannelTests
         Assert.True(sent);
         await activated.Task.WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Equal(["allow-foreground", "server-activated"], sequence);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal((uint)Environment.ProcessId, grantedProcessId);
+        }
     }
 
     [Fact]
@@ -75,7 +81,7 @@ public sealed class SingleInstanceActivationChannelTests
         var sent = await SingleInstanceActivationChannel.RequestActivationAsync(
             $"EnviousLabs.EnviousWispr.Tests.{Guid.NewGuid():N}",
             TimeSpan.FromMilliseconds(100),
-            allowSetForegroundWindow: () => allowInvoked = true);
+            allowSetForegroundWindow: _ => allowInvoked = true);
 
         Assert.False(sent);
         Assert.False(allowInvoked);
