@@ -26,7 +26,8 @@ public sealed record ModelDeliveryPresentation(
     double? Percent = null,
     bool CanDownload = false,
     bool CanCancel = false,
-    SpeechModelDelivery Stage = SpeechModelDelivery.Unknown);
+    SpeechModelDelivery Stage = SpeechModelDelivery.Unknown,
+    bool CanRemove = false);
 
 /// <summary>
 /// The first-run path a new install was missing: find the model this configuration needs, and if it

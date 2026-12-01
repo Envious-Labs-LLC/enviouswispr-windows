@@ -63,6 +63,8 @@ public sealed partial class SettingsPageView : UserControl
 
     private void DownloadGraphicsRuntimeButton_Click(object sender, RoutedEventArgs e) => Host.DownloadGraphicsRuntimeButton_Click(sender, e);
 
+    private void RemoveGraphicsRuntimeButton_Click(object sender, RoutedEventArgs e) => Host.RemoveGraphicsRuntimeButton_Click(sender, e);
+
     private void ActivePolishProviderHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) => Host.ActivePolishProviderHeaderGrid_SizeChanged(sender, e);
 
     private void DownloadLivePreviewWhisperButton_Click(object sender, RoutedEventArgs e) => Host.DownloadLivePreviewWhisperButton_Click(sender, e);

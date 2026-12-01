@@ -230,9 +230,22 @@ public sealed class Wave4EnginePolishTests
         Assert.NotNull(FindNamedElement(document, "EngineCardsGrid"));
         Assert.NotNull(FindNamedElement(document, "ParakeetEngineCard"));
         Assert.NotNull(FindNamedElement(document, "WhisperEngineCard"));
-        Assert.NotNull(FindNamedElement(document, "SpeechEngineOptionsCard"));
+        var graphicsCard = FindNamedElement(document, "GraphicsRuntimeCard");
+        var optionsCard = FindNamedElement(document, "SpeechEngineOptionsCard");
         Assert.NotNull(FindNamedElement(document, "WhisperLanguageRow"));
-        Assert.NotNull(FindNamedElement(document, "GraphicsRuntimeRow"));
+        var graphicsRow = FindNamedElement(document, "GraphicsRuntimeRow");
+        Assert.True(graphicsCard.Descendants().Contains(graphicsRow), "GraphicsRuntimeRow must live inside standalone GraphicsRuntimeCard.");
+        Assert.False(optionsCard.Descendants().Contains(graphicsRow), "GraphicsRuntimeRow must not live inside SpeechEngineOptionsCard.");
+        var siblings = chooserPanel.Parent!.Elements().ToList();
+        Assert.True(siblings.IndexOf(chooserPanel) < siblings.IndexOf(graphicsCard), "GraphicsRuntimeCard must follow EngineChooserPanel.");
+        Assert.True(siblings.IndexOf(graphicsCard) < siblings.IndexOf(optionsCard), "GraphicsRuntimeCard must precede SpeechEngineOptionsCard.");
+        var optionalBadge = FindNamedElement(document, "GraphicsRuntimeOptionalBadge");
+        Assert.Equal("{StaticResource BrandAccentChipStyle}", (string?)optionalBadge.Attribute("Style"));
+        var removeButton = FindNamedElement(document, "RemoveGraphicsRuntimeButton");
+        Assert.Equal("{StaticResource BrandDestructiveButtonStyle}", (string?)removeButton.Attribute("Style"));
+        var graphicsSource = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.GraphicsRuntime.cs"));
+        Assert.Contains("RemoveGraphicsRuntimeAsync", graphicsSource, StringComparison.Ordinal);
+        Assert.Contains("ModelPackageCleaner.RemoveAsync", graphicsSource, StringComparison.Ordinal);
         Assert.Null(document.Descendants().FirstOrDefault(e =>
             (string?)e.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) == "ModelDeliveryRow"));
         Assert.Null(document.Descendants().FirstOrDefault(e =>

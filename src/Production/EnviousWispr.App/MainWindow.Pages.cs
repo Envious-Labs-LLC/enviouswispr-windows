@@ -33,6 +33,7 @@ public sealed partial class MainWindow
     private StartupRegistrationResult? _latestStartupRegistration;
     private bool _hasGraphicsRuntimeSnapshot;
     private ModelDeliveryPresentation? _latestGraphicsRuntimeDelivery;
+    private bool? _latestGraphicsRuntimeInstalled;
     private bool _hasSpeedCheckResult;
     private LatencySummary? _latestSpeedCheckSummary;
     private MicrophoneChoice? _selectedMicrophoneChoice;
@@ -456,7 +457,7 @@ public sealed partial class MainWindow
 
         if (_hasGraphicsRuntimeSnapshot)
         {
-            SetGraphicsRuntimeDelivery(_latestGraphicsRuntimeDelivery);
+            SetGraphicsRuntimeDelivery(_latestGraphicsRuntimeDelivery, _latestGraphicsRuntimeInstalled);
         }
 
         if (!string.IsNullOrEmpty(_latestSpeechEngineNotice))

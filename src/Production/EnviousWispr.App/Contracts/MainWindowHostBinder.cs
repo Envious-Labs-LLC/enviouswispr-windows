@@ -95,6 +95,7 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.PreviewModelRemoveRequested += h, _models.PreviewModelRemoveRequested);
             Subscribe(h => _window.GraphicsRuntimeDownloadRequested += h, _models.GraphicsRuntimeDownloadRequested);
             Subscribe(h => _window.GraphicsRuntimeDownloadCancelRequested += h, _models.GraphicsRuntimeDownloadCancelRequested);
+            Subscribe(h => _window.GraphicsRuntimeRemoveRequested += h, _models.GraphicsRuntimeRemoveRequested);
         }
 
         private void AttachSystem()
@@ -189,6 +190,7 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.PreviewModelRemoveRequested -= h, _models.PreviewModelRemoveRequested);
             Unsubscribe(h => _window.GraphicsRuntimeDownloadRequested -= h, _models.GraphicsRuntimeDownloadRequested);
             Unsubscribe(h => _window.GraphicsRuntimeDownloadCancelRequested -= h, _models.GraphicsRuntimeDownloadCancelRequested);
+            Unsubscribe(h => _window.GraphicsRuntimeRemoveRequested -= h, _models.GraphicsRuntimeRemoveRequested);
         }
 
         private void DetachSystem()

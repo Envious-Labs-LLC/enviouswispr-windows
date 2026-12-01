@@ -613,7 +613,8 @@ public partial class App : Application, IAsyncDisposable
                 PreviewModelDownloadRequested: OnPreviewModelDownloadRequested,
                 PreviewModelRemoveRequested: OnPreviewModelRemoveRequested,
                 GraphicsRuntimeDownloadRequested: OnGraphicsRuntimeDownloadRequested,
-                GraphicsRuntimeDownloadCancelRequested: OnGraphicsRuntimeDownloadCancelRequested),
+                GraphicsRuntimeDownloadCancelRequested: OnGraphicsRuntimeDownloadCancelRequested,
+                GraphicsRuntimeRemoveRequested: OnGraphicsRuntimeRemoveRequested),
             System: new WindowSystemHost(
                 SettingsChanged: OnSettingsChanged,
                 DiagnosticsExportCompleted: OnDiagnosticsExportCompleted,
