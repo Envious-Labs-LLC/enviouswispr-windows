@@ -75,7 +75,8 @@ public partial class App
         }
 
         var whisperSelected = (_configuredTranscription?.Engine ?? _settings.Preferences.Dictation.FinalEngine) == FinalAsrEngine.Whisper;
-        if (_graphicsRuntimeInstalled)
+        var localRuntimePresent = !_graphicsRuntimeInstalled && HasLocalCudaRuntime();
+        if (_graphicsRuntimeInstalled || localRuntimePresent)
         {
             if (!whisperSelected)
             {
@@ -85,11 +86,15 @@ public partial class App
 
             // Whether the card then STARTED is the session status's to say: "Your graphics card did not start"
             // is the existing advisory for exactly that.
+            var statusText = _graphicsRuntimeInstalled
+                ? "Graphics support for your NVIDIA card is installed and verified."
+                : "Graphics support for your NVIDIA card is installed on this PC.";
+            var canRemove = _graphicsRuntimeInstalled || IsRemovableLocalCudaRuntime();
             _window?.SetGraphicsRuntimeDelivery(
                 new(
-                    "Graphics support for your NVIDIA card is installed and verified.",
+                    statusText,
                     Stage: SpeechModelDelivery.Installed,
-                    CanRemove: true),
+                    CanRemove: canRemove),
                 cudaRuntimeInstalled: true);
             return;
         }
@@ -123,6 +128,24 @@ public partial class App
             whisper ? new LocalWhisperModelProbe().Probe(configured.ModelDirectory) : null,
             _graphicsRuntimeInstalled);
     }
+
+    private string LocalCudaRuntimePath() =>
+        Path.GetFullPath(Path.Combine(_dataDirectory, "runtime", "cuda"));
+
+    private bool HasLocalCudaRuntime()
+    {
+        if (string.IsNullOrWhiteSpace(_cudaRuntimeDirectory) || !Directory.Exists(_cudaRuntimeDirectory))
+        {
+            return false;
+        }
+
+        var fullPath = Path.GetFullPath(_cudaRuntimeDirectory);
+        return CudaRuntimeLibraries.Whisper.All(library => File.Exists(Path.Combine(fullPath, library)));
+    }
+
+    private bool IsRemovableLocalCudaRuntime() =>
+        HasLocalCudaRuntime() &&
+        string.Equals(Path.GetFullPath(_cudaRuntimeDirectory!), LocalCudaRuntimePath(), StringComparison.OrdinalIgnoreCase);
 
     private static long? GraphicsRuntimeBytes()
     {
@@ -194,11 +217,12 @@ public partial class App
                 removalOutcome = await ModelPackageCleaner.RemoveAsync(
                     OfflineModelStore,
                     CudaRuntimeDirectory.PackId,
-                    Path.Combine(ModelStoreRoot, CudaRuntimeDirectory.PackId),
+                    LocalCudaRuntimePath(),
                     TeardownTranscriptionAsync).ConfigureAwait(true);
                 if (removalOutcome.Succeeded)
                 {
                     _graphicsRuntimeInstalled = false;
+                    _cudaRuntimeDirectory = null;
                 }
             }
             finally
