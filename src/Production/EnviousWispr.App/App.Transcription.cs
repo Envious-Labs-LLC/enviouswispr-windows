@@ -75,6 +75,7 @@ public partial class App
             "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY").ConfigureAwait(true);
         var hasParakeet = parakeetPreviewDirectory is not null;
         var hasWhisper = whisperFinalDirectory is not null || previewModelDirectory is not null;
+        _cudaRuntimeDirectory = await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(true);
         if (modelDirectory is null)
         {
             RecordAppLaunchedOnce(hardware: null, hasParakeet: hasParakeet, hasWhisper: hasWhisper);
@@ -91,7 +92,6 @@ public partial class App
             return;
         }
 
-        _cudaRuntimeDirectory = await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(true);
         var hardware = await new WindowsHardwareDiscovery(_cudaRuntimeDirectory)
             .ProbeAsync()
             .ConfigureAwait(true);

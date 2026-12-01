@@ -246,6 +246,10 @@ public sealed class Wave4EnginePolishTests
         var graphicsSource = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.GraphicsRuntime.cs"));
         Assert.Contains("RemoveGraphicsRuntimeAsync", graphicsSource, StringComparison.Ordinal);
         Assert.Contains("ModelPackageCleaner.RemoveAsync", graphicsSource, StringComparison.Ordinal);
+        var transcriptionSource = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
+        var resolveIndex = transcriptionSource.IndexOf("ResolveCudaRuntimeDirectoryAsync()", StringComparison.Ordinal);
+        var missingModelIndex = transcriptionSource.IndexOf("if (modelDirectory is null)", StringComparison.Ordinal);
+        Assert.True(resolveIndex > 0 && resolveIndex < missingModelIndex, "ResolveCudaRuntimeDirectoryAsync() must run before missing-model early return.");
         Assert.Null(document.Descendants().FirstOrDefault(e =>
             (string?)e.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) == "ModelDeliveryRow"));
         Assert.Null(document.Descendants().FirstOrDefault(e =>
