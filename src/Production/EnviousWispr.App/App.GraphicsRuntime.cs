@@ -87,7 +87,7 @@ public partial class App
             // is the existing advisory for exactly that.
             _window?.SetGraphicsRuntimeDelivery(
                 new(
-                    "Graphics support for your NVIDIA card is installed and verified. Whisper runs on your NVIDIA graphics card.",
+                    "Graphics support for your NVIDIA card is installed and verified.",
                     Stage: SpeechModelDelivery.Installed,
                     CanRemove: true),
                 cudaRuntimeInstalled: true);
