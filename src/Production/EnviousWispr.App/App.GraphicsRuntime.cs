@@ -6,6 +6,7 @@ using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.ModelDelivery;
 using EnviousWispr.Pipeline;
+using EnviousWispr.Presentation;
 
 namespace EnviousWispr.App;
 
@@ -73,24 +74,38 @@ public partial class App
             return;
         }
 
+        var whisperSelected = (_configuredTranscription?.Engine ?? _settings.Preferences.Dictation.FinalEngine) == FinalAsrEngine.Whisper;
         if (_graphicsRuntimeInstalled)
         {
+            if (!whisperSelected)
+            {
+                _window?.SetGraphicsRuntimeDelivery(null, cudaRuntimeInstalled: true);
+                return;
+            }
+
             // Whether the card then STARTED is the session status's to say: "Your graphics card did not start"
             // is the existing advisory for exactly that.
-            _window?.SetGraphicsRuntimeDelivery(new("Graphics support for your NVIDIA card is installed and verified."));
+            _window?.SetGraphicsRuntimeDelivery(
+                new(
+                    "Graphics support for your NVIDIA card is installed and verified.",
+                    Stage: SpeechModelDelivery.Installed,
+                    CanRemove: true),
+                cudaRuntimeInstalled: true);
             return;
         }
 
         if (!ShouldOfferGraphicsRuntime() || GraphicsRuntimeBytes() is not { } totalBytes)
         {
-            _window?.SetGraphicsRuntimeDelivery(null);
+            _window?.SetGraphicsRuntimeDelivery(null, cudaRuntimeInstalled: false);
             return;
         }
 
-        _window?.SetGraphicsRuntimeDelivery(new(
-            $"Dictation is running on the processor. Download graphics support (about {Gigabytes(totalBytes)} GB) " +
-            "to use your NVIDIA graphics card, verified file by file.",
-            CanDownload: true));
+        _window?.SetGraphicsRuntimeDelivery(
+            new(
+                $"Whisper is running on the processor. Download graphics support (about {Gigabytes(totalBytes)} GB) " +
+                "to use your NVIDIA graphics card, verified file by file.",
+                CanDownload: true),
+            cudaRuntimeInstalled: false);
     }
 
     private bool ShouldOfferGraphicsRuntime()
@@ -132,6 +147,84 @@ public partial class App
     }
 
     private void OnGraphicsRuntimeDownloadCancelRequested() => _graphicsRuntimeDownload?.Cancel();
+
+    private void OnGraphicsRuntimeRemoveRequested()
+    {
+        if (_graphicsRuntimeDelivery is { IsCompleted: false } || Leaving)
+        {
+            return;
+        }
+
+        if (IsSpeechEngineBusy)
+        {
+            _window?.ShowSpeechEngineNotice(EnginePolishPresentation.RemovalBlockedBusyNotice);
+            return;
+        }
+
+        _graphicsRuntimeDelivery = RemoveGraphicsRuntimeAsync();
+    }
+
+    private async Task RemoveGraphicsRuntimeAsync()
+    {
+        if (IsSpeechEngineBusy)
+        {
+            _window?.ShowSpeechEngineNotice(EnginePolishPresentation.RemovalBlockedBusyNotice);
+            return;
+        }
+
+        var attempt = _sessionCoordinator?.TryHold(SessionHolder.GraphicsRuntimeSwitch)
+            ?? new SessionHoldAttempt(NoScope.Instance);
+        if (attempt.Hold is not { } hold)
+        {
+            _window?.ShowSpeechEngineNotice(EnginePolishPresentation.RemovalBlockedBusyNotice);
+            return;
+        }
+
+        using (hold)
+        {
+            ModelPackageRemovalOutcome removalOutcome;
+            await _engineReconfiguration.WaitAsync().ConfigureAwait(true);
+            try
+            {
+                if (Leaving)
+                {
+                    return;
+                }
+
+                removalOutcome = await ModelPackageCleaner.RemoveAsync(
+                    OfflineModelStore,
+                    CudaRuntimeDirectory.PackId,
+                    Path.Combine(ModelStoreRoot, CudaRuntimeDirectory.PackId),
+                    TeardownTranscriptionAsync).ConfigureAwait(true);
+                if (removalOutcome.Succeeded)
+                {
+                    _graphicsRuntimeInstalled = false;
+                }
+            }
+            finally
+            {
+                _engineReconfiguration.Release();
+            }
+
+            if (!removalOutcome.Succeeded)
+            {
+                _window?.ShowSpeechEngineNotice(
+                    "Could not remove all files for NVIDIA graphics support because another process is using them. Try again in a moment.");
+            }
+
+            if (Leaving)
+            {
+                return;
+            }
+
+            await ReconfigureTranscriptionAsync().ConfigureAwait(true);
+        }
+
+        if (!Leaving)
+        {
+            PresentGraphicsRuntime();
+        }
+    }
 
     private async Task DeliverGraphicsRuntimeAsync()
     {

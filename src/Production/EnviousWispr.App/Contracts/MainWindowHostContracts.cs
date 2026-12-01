@@ -66,7 +66,8 @@ internal sealed record WindowModelHost(
     Action? PreviewModelDownloadRequested = null,
     Action? PreviewModelRemoveRequested = null,
     Action? GraphicsRuntimeDownloadRequested = null,
-    Action? GraphicsRuntimeDownloadCancelRequested = null);
+    Action? GraphicsRuntimeDownloadCancelRequested = null,
+    Action? GraphicsRuntimeRemoveRequested = null);
 
 internal sealed record WindowSystemHost(
     Action<AppSettings>? SettingsChanged = null,

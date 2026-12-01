@@ -344,6 +344,43 @@
                             <TextBlock x:Name="SpeechEngineNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                         </Border>
                     </StackPanel>
+                    <Border x:Name="GraphicsRuntimeCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" BorderBrush="{ThemeResource BrandAccentBrush}" Visibility="Collapsed">
+                        <Grid x:Name="GraphicsRuntimeRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE945;" />
+                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}">
+                                <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingS}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="NVIDIA graphics speedup" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About NVIDIA graphics speedup" ToolTipService.ToolTip="What is this?">
+                                        <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                        <Button.Flyout>
+                                            <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Optional NVIDIA CUDA runtime pack that runs Whisper speech recognition on a supported NVIDIA GPU instead of the processor." TextWrapping="Wrap" />
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                    <Border x:Name="GraphicsRuntimeOptionalBadge" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource BrandAccentChipStyle}" Padding="8,2">
+                                        <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Optional · 1.3 GB" />
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="GraphicsRuntimeStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                <ProgressBar x:Name="GraphicsRuntimeProgress" x:FieldModifier="internal" AutomationProperties.Name="Graphics support download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                    <Button x:Name="DownloadGraphicsRuntimeButton" x:FieldModifier="internal" AutomationProperties.HelpText="Downloads the NVIDIA libraries that let Whisper run on your graphics card, checks every file against its published SHA-256, and switches dictation to the card when nothing is being dictated. An interrupted download resumes where it stopped." Click="DownloadGraphicsRuntimeButton_Click" Content="Download graphics support" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                    <Button x:Name="CancelGraphicsRuntimeDownloadButton" x:FieldModifier="internal" AutomationProperties.HelpText="Stops the download. Dictation keeps running on the processor, and files already verified are kept, so trying again resumes rather than restarts." Click="CancelGraphicsRuntimeDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                                    <Button x:Name="RemoveGraphicsRuntimeButton" x:FieldModifier="internal" AutomationProperties.HelpText="Removes the downloaded NVIDIA graphics support files to free disk space. Whisper continues running on the processor." Click="RemoveGraphicsRuntimeButton_Click" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
                     <Border x:Name="SpeechEngineOptionsCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Visible">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
                             <StackPanel x:Name="WhisperLanguageRow" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Visible">
@@ -351,7 +388,6 @@
                                 <TextBlock x:Name="WhisperLanguageHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Choose Automatic detection, or pick one of 99+ languages with Whisper or 25 European languages with Parakeet." TextWrapping="Wrap" />
                                 <Border x:Name="ParakeetLanguageUnsupportedCard" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" CornerRadius="{StaticResource BrandSectionRadius}" Padding="{StaticResource BrandOnboardingCardPadding}" Visibility="Collapsed"><StackPanel Spacing="{StaticResource BrandSpacingS}"><TextBlock x:Name="ParakeetLanguageUnsupportedText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" /><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}"><Button x:Name="PickParakeetLanguageButton" x:FieldModifier="internal" Style="{StaticResource BrandQuietButtonStyle}" Content="Choose Parakeet language" Click="PickParakeetLanguageButton_Click" /><Button x:Name="ResetLanguageToAutoButton" x:FieldModifier="internal" Content="Use Automatic detection" Click="ResetLanguageToAutoButton_Click" /></StackPanel></StackPanel></Border>
                             </StackPanel>
-                            <Grid x:Name="GraphicsRuntimeRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE945;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="NVIDIA graphics card" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About NVIDIA graphics card acceleration" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Optional NVIDIA CUDA runtime pack that runs local speech recognition on a supported NVIDIA GPU instead of the processor." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><TextBlock x:Name="GraphicsRuntimeStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" /><ProgressBar x:Name="GraphicsRuntimeProgress" x:FieldModifier="internal" AutomationProperties.Name="Graphics support download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" /><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}"><Button x:Name="DownloadGraphicsRuntimeButton" x:FieldModifier="internal" AutomationProperties.HelpText="Downloads the NVIDIA libraries that let dictation run on your graphics card, checks every file against its published SHA-256, and switches dictation to the card when nothing is being dictated. An interrupted download resumes where it stopped." Click="DownloadGraphicsRuntimeButton_Click" Content="Download graphics support" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" /><Button x:Name="CancelGraphicsRuntimeDownloadButton" x:FieldModifier="internal" AutomationProperties.HelpText="Stops the download. Dictation keeps running on the processor, and files already verified are kept, so trying again resumes rather than restarts." Click="CancelGraphicsRuntimeDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" /></StackPanel></StackPanel></Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>

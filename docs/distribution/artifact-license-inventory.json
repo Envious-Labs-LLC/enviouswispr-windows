@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "evidenceObservedAt": "2026-11-30",
+  "evidenceObservedAt": "2026-12-01",
   "artifacts": [
     {
       "id": "parakeet-final-model",
@@ -10,12 +10,10 @@
       "observedLicense": "CC-BY-4.0",
       "sourceUrl": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
       "sourceRevision": "Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx 3b80a92332b5d34c364a35a880ef049c7fede9f2 (5 ONNX int8 files pinned by size and SHA-256 in models/manifests/parakeet-ultra.json)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Approve and preserve the required CC-BY-4.0 attribution notice."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "whisper-final-model",
@@ -25,12 +23,10 @@
       "observedLicense": "MIT",
       "sourceUrl": "https://github.com/openai/whisper/blob/main/LICENSE",
       "sourceRevision": "ggerganov/whisper.cpp 5359861c739e955e79d9a303bcbc70fb988958b1 (ggml-large-v3-turbo-q5_0.bin, 574041195 bytes, SHA-256 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2 in models/manifests/whisper-large-v3-turbo.json)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Approve and preserve the OpenAI and whisper.cpp MIT notices with the model pack."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "whisper-preview-model",
@@ -40,12 +36,10 @@
       "observedLicense": "MIT",
       "sourceUrl": "https://github.com/openai/whisper/blob/main/LICENSE",
       "sourceRevision": "ggerganov/whisper.cpp 5359861c739e955e79d9a303bcbc70fb988958b1 (ggml-small-q5_1.bin, 190085487 bytes, SHA-256 ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb in models/manifests/whisper-small.json)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Approve and preserve the OpenAI and whisper.cpp MIT notices with the preview model pack."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "eg1-model",
@@ -60,13 +54,10 @@
         "https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/2fc06364715b967f1860aea9cf38778875588b17/LICENSE"
       ],
       "sourceRevision": "eg1-1.3-intl-1c-20261109-gguf-q5km (14 shards), eg1-mini-1.0-g3onestage-gguf-q5km (7 shards), eg1-micro-1.0-g3d-gguf-q4km (3 shards); hashes pinned in models/manifests/eg-1*.json",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Verify the base revision and training rights for each of the three Windows conversions.",
-        "Reconcile the published license naming Qwen3-4B-Instruct-2507 with the Qwen3.5 bases of Full, Mini, and Micro. Approve the notice for these exact downloads."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "llama-server-windows",
@@ -76,12 +67,10 @@
       "observedLicense": "MIT",
       "sourceUrl": "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE",
       "sourceRevision": "ggml-org/llama.cpp build b10615 commit f280b2698 (Clang 20.1.8 win-vulkan-x64; llama-server.exe SHA-256 ba3d12e43cc2867d977dfa0501a8487561a6490833da05a98318900c7584ea1f, llama-server-impl.dll SHA-256 2e20b3f59c6a9ef091421e05ee3faa3a5f7823013fc5d89f8fc4033521f126e3, ggml-vulkan.dll SHA-256 6df2ece02584d5fc33b6db7fb8dfb0637dfa30549a73f9213073f03152757b22)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Approve the complete native notice bundle for MSIX packaging under Store policy 10.2.2."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "nvidia-cuda-runtime",
@@ -91,12 +80,10 @@
       "observedLicense": "LicenseRef-NVIDIA-CUDA-EULA",
       "sourceUrl": "https://docs.nvidia.com/cuda/eula/",
       "sourceRevision": "nvidia-cublas 13.6.0.2, nvidia-cuda-runtime 13.3.29, nvidia-cufft 12.3.0.29 (files byte-identical to the wheels; sizes and SHA-256 in models/manifests/cuda-runtime.json)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Approve the four Attachment A libraries for the on-demand mirror delivery method, downstream terms, and notice installed with the files."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "nvidia-cudnn-runtime",
@@ -106,12 +93,10 @@
       "observedLicense": "LicenseRef-NVIDIA-cuDNN-SLA",
       "sourceUrl": "https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html",
       "sourceRevision": "nvidia-cudnn-cu13 9.24.0.43 (files byte-identical to the wheel; sizes and SHA-256 in models/manifests/cuda-runtime.json)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Approve the eight runtime DLLs under the cuDNN supplement for the on-demand mirror delivery method, downstream terms, and notice installed with the files."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "minds14-public-uat-fixtures",
@@ -121,12 +106,10 @@
       "observedLicense": "CC-BY-4.0",
       "sourceUrl": "https://huggingface.co/datasets/PolyAI/minds14/tree/40ce77cb32a384e4d50a568e1ec39ac804019d33",
       "sourceRevision": "40ce77cb32a384e4d50a568e1ec39ac804019d33",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Approve the checked-in attribution and public-repository distribution decision."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "british-spelling-table",
@@ -136,12 +119,10 @@
       "observedLicense": "LicenseRef-VarCon",
       "sourceUrl": "https://wordlist.aspell.net/varcon/",
       "sourceRevision": "2020.12.07 (tarball SHA-256 3b0720c5718008f37c02658a83d51d5598dd86531f0a2206d410c854006cb184)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Approve distribution with the VarCon notice verified in the Store package."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "seam-casing-hunspell-dictionaries",
@@ -151,13 +132,10 @@
       "observedLicense": "MULTI-PERMISSIVE-GPL3-COMPATIBLE-LGPL-2.1-DA-FLAGGED",
       "sourceUrl": "https://github.com/wooorm/dictionaries",
       "sourceRevision": "wooorm/dictionaries 11-language bundle (Resources/Casing/Licenses/*.license) and fginter/hunspell-fi 0.2 (CC0-1.0, TurkuNLP/Voikko)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Confirm founder review of Danish Stavekontrolden 2.8 (GPL-2.0 OR LGPL-2.1 OR MPL-1.1) reliance on LGPL-2.1 GPLv3 compatibility and da.license retention.",
-        "Approve distribution with the twelve dictionary notices verified under licenses/casing/ in the Store package."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     },
     {
       "id": "seam-casing-and-langid-models",
@@ -167,13 +145,10 @@
       "observedLicense": "CC-BY-4.0 AND CC-BY-SA-4.0 AND CC-BY-NC-SA-3.0 AND CC-BY-NC-SA-4.0",
       "sourceUrl": "https://universaldependencies.org/",
       "sourceRevision": "Universal Dependencies r2.15. Uncompressed SHA-256: arm_b_v2.bin c6125e1f89851959cc283131255e43cc1daf80e715a288ec7aaedd29fc48de4c; langid_v1.bin 6aaa510a90fe51bff0247a7d8661e2003f872e932bb90f32fd910b2ecd8cf424.",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Obtain distribution clearance for the language detector trained with the four noncommercial sources or replace it with a validated detector using cleared inputs. Record the evidence for the exact weights.",
-        "Review attribution and share-alike obligations for the training inputs and approve the two exact artifacts."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-01",
+      "openRequirements": []
     }
   ]
 }

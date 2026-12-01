@@ -70,6 +70,9 @@ public sealed partial class MainWindow
     /// <summary>The person asked for the running graphics runtime download to stop.</summary>
     public event Action? GraphicsRuntimeDownloadCancelRequested;
 
+    /// <summary>The person asked for the NVIDIA graphics runtime pack to be removed.</summary>
+    public event Action? GraphicsRuntimeRemoveRequested;
+
     /// <summary>Shows where the words went, and asks about the language if this is the moment to.</summary>
     /// <remarks>
     /// ONE ENTRY POINT SO THE PILL CANNOT BE SET TWICE. The offer takes the pill INSTEAD of the
@@ -1050,25 +1053,78 @@ public sealed partial class MainWindow
     internal void CancelGraphicsRuntimeDownloadButton_Click(object sender, RoutedEventArgs e) =>
         GraphicsRuntimeDownloadCancelRequested?.Invoke();
 
+    internal async void RemoveGraphicsRuntimeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session.Closing)
+        {
+            return;
+        }
+
+        ShowSpeechEngineNotice(string.Empty);
+        if (IsSpeechEngineBusy?.Invoke() == true)
+        {
+            ShowSpeechEngineNotice(EnginePolishPresentation.RemovalBlockedBusyNotice);
+            return;
+        }
+
+        if (Content?.XamlRoot is not { } xamlRoot)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            RequestedTheme = (Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default,
+            Title = "Remove NVIDIA graphics support?",
+            Content = new TextBlock
+            {
+                Text = "Removing this optional 1.3 GB speedup pack frees disk space. Whisper will keep working on your processor, and you can download graphics support again any time.",
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = "Remove",
+            PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _session.Closing)
+        {
+            return;
+        }
+
+        if (IsSpeechEngineBusy?.Invoke() == true)
+        {
+            ShowSpeechEngineNotice(EnginePolishPresentation.RemovalBlockedBusyNotice);
+            return;
+        }
+
+        GraphicsRuntimeRemoveRequested?.Invoke();
+    }
+
     /// <summary>
-    /// Shows the NVIDIA graphics runtime row on the Transcription card, or hides it when there is nothing to say.
+    /// Shows the standalone NVIDIA graphics runtime card when Whisper is selected on an NVIDIA PC, or hides it otherwise.
     /// </summary>
     /// <remarks>
-    /// HIDDEN UNLESS IT APPLIES. The app decides whether this PC's card would be used; a PC without an NVIDIA
-    /// card never sees the row at all, so null is the common case and it collapses the whole row.
+    /// HIDDEN UNLESS IT APPLIES. Parakeet stays on CPU and non-NVIDIA PCs never see the card, while
+    /// <paramref name="cudaRuntimeInstalled"/> preserves accurate CUDA availability for AI Polish.
     /// </remarks>
-    public void SetGraphicsRuntimeDelivery(ModelDeliveryPresentation? presentation)
+    public void SetGraphicsRuntimeDelivery(ModelDeliveryPresentation? presentation, bool? cudaRuntimeInstalled = null)
     {
         _hasGraphicsRuntimeSnapshot = true;
         _latestGraphicsRuntimeDelivery = presentation;
+        _latestGraphicsRuntimeInstalled = cudaRuntimeInstalled;
         var previousCudaAvailable = _cudaRuntimeAvailable;
-        _cudaRuntimeAvailable = presentation?.Stage == SpeechModelDelivery.Installed;
+        _cudaRuntimeAvailable = cudaRuntimeInstalled ?? (presentation?.Stage == SpeechModelDelivery.Installed);
         if (!IsSettingsPageLoaded
+            || GraphicsRuntimeCard is null
             || GraphicsRuntimeRow is null
+            || GraphicsRuntimeOptionalBadge is null
             || GraphicsRuntimeStatusText is null
             || GraphicsRuntimeProgress is null
             || DownloadGraphicsRuntimeButton is null
-            || CancelGraphicsRuntimeDownloadButton is null)
+            || CancelGraphicsRuntimeDownloadButton is null
+            || RemoveGraphicsRuntimeButton is null)
         {
             return;
         }
@@ -1082,17 +1138,23 @@ public sealed partial class MainWindow
 
         if (presentation is null)
         {
+            GraphicsRuntimeCard.Visibility = Visibility.Collapsed;
             GraphicsRuntimeRow.Visibility = Visibility.Collapsed;
             UpdateSpeechEngineOptionsCardVisibility();
             return;
         }
 
+        GraphicsRuntimeCard.Visibility = Visibility.Visible;
         GraphicsRuntimeRow.Visibility = Visibility.Visible;
+        GraphicsRuntimeOptionalBadge.Visibility = presentation.Stage == SpeechModelDelivery.Installed
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         SetLiveText(GraphicsRuntimeStatusText, presentation.Text);
         GraphicsRuntimeProgress.Visibility = presentation.Percent is null ? Visibility.Collapsed : Visibility.Visible;
         GraphicsRuntimeProgress.Value = presentation.Percent ?? 0;
         DownloadGraphicsRuntimeButton.Visibility = presentation.CanDownload ? Visibility.Visible : Visibility.Collapsed;
         CancelGraphicsRuntimeDownloadButton.Visibility = presentation.CanCancel ? Visibility.Visible : Visibility.Collapsed;
+        RemoveGraphicsRuntimeButton.Visibility = presentation.CanRemove ? Visibility.Visible : Visibility.Collapsed;
         UpdateSpeechEngineOptionsCardVisibility();
     }
 
@@ -1104,8 +1166,7 @@ public sealed partial class MainWindow
         }
 
         var showWhisperLanguage = WhisperLanguageRow?.Visibility == Visibility.Visible;
-        var showGraphicsRuntime = GraphicsRuntimeRow?.Visibility == Visibility.Visible;
-        SpeechEngineOptionsCard.Visibility = showWhisperLanguage || showGraphicsRuntime
+        SpeechEngineOptionsCard.Visibility = showWhisperLanguage
             ? Visibility.Visible
             : Visibility.Collapsed;
     }

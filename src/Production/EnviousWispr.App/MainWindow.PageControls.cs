@@ -331,11 +331,14 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock WhisperLanguageHelperText => _settingsPageView?.WhisperLanguageHelperText;
     private global::Microsoft.UI.Xaml.Controls.Border ParakeetLanguageUnsupportedCard => _settingsPageView?.ParakeetLanguageUnsupportedCard;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ParakeetLanguageUnsupportedText => _settingsPageView?.ParakeetLanguageUnsupportedText;
+    private global::Microsoft.UI.Xaml.Controls.Border GraphicsRuntimeCard => _settingsPageView?.GraphicsRuntimeCard;
     private global::Microsoft.UI.Xaml.Controls.Grid GraphicsRuntimeRow => _settingsPageView?.GraphicsRuntimeRow;
+    private global::Microsoft.UI.Xaml.Controls.Border GraphicsRuntimeOptionalBadge => _settingsPageView?.GraphicsRuntimeOptionalBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock GraphicsRuntimeStatusText => _settingsPageView?.GraphicsRuntimeStatusText;
     private global::Microsoft.UI.Xaml.Controls.ProgressBar GraphicsRuntimeProgress => _settingsPageView?.GraphicsRuntimeProgress;
     private global::Microsoft.UI.Xaml.Controls.Button DownloadGraphicsRuntimeButton => _settingsPageView?.DownloadGraphicsRuntimeButton;
     private global::Microsoft.UI.Xaml.Controls.Button CancelGraphicsRuntimeDownloadButton => _settingsPageView?.CancelGraphicsRuntimeDownloadButton;
+    private global::Microsoft.UI.Xaml.Controls.Button RemoveGraphicsRuntimeButton => _settingsPageView?.RemoveGraphicsRuntimeButton;
     private global::Microsoft.UI.Xaml.Controls.Border KeybindsSection => _settingsPageView?.KeybindsSection;
     private global::Microsoft.UI.Xaml.Controls.Button PushToTalkSegmentButton => _settingsPageView?.PushToTalkSegmentButton;
     private global::Microsoft.UI.Xaml.Controls.Button ToggleSegmentButton => _settingsPageView?.ToggleSegmentButton;
