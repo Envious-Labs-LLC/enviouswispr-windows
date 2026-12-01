@@ -214,10 +214,13 @@ public partial class App
                     return;
                 }
 
+                var legacyDirectory = !_graphicsRuntimeInstalled && IsRemovableLocalCudaRuntime()
+                    ? LocalCudaRuntimePath()
+                    : Path.Combine(ModelStoreRoot, CudaRuntimeDirectory.PackId);
                 removalOutcome = await ModelPackageCleaner.RemoveAsync(
                     OfflineModelStore,
                     CudaRuntimeDirectory.PackId,
-                    LocalCudaRuntimePath(),
+                    legacyDirectory,
                     TeardownTranscriptionAsync).ConfigureAwait(true);
                 if (removalOutcome.Succeeded)
                 {
