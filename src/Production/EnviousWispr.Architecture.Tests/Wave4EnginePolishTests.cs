@@ -246,6 +246,9 @@ public sealed class Wave4EnginePolishTests
         var graphicsSource = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.GraphicsRuntime.cs"));
         Assert.Contains("RemoveGraphicsRuntimeAsync", graphicsSource, StringComparison.Ordinal);
         Assert.Contains("ModelPackageCleaner.RemoveAsync", graphicsSource, StringComparison.Ordinal);
+        Assert.Contains("HasLocalCudaRuntime", graphicsSource, StringComparison.Ordinal);
+        Assert.Contains("IsRemovableLocalCudaRuntime", graphicsSource, StringComparison.Ordinal);
+        Assert.Contains("LocalCudaRuntimePath()", graphicsSource, StringComparison.Ordinal);
         var transcriptionSource = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
         var resolveIndex = transcriptionSource.IndexOf("ResolveCudaRuntimeDirectoryAsync()", StringComparison.Ordinal);
         var missingModelIndex = transcriptionSource.IndexOf("if (modelDirectory is null)", StringComparison.Ordinal);
