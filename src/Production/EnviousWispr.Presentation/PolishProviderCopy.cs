@@ -61,7 +61,6 @@ public static class PolishProviderCopy
     /// </remarks>
     public static string ModelDiscoveryNotice(PolishProvider provider, PolishModelDiscovery discovery)
     {
-        ArgumentNullException.ThrowIfNull(discovery);
         var count = discovery.ModelIds.Count;
         var plural = count == 1 ? string.Empty : "s";
         return discovery.Status switch

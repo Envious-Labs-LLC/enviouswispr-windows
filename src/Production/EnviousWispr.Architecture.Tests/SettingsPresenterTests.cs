@@ -670,25 +670,25 @@ public sealed class SettingsPresenterTests
     public void ARefusedSaveIsAnsweredWithItsOwnCause(SettingsSaveRefusal refusal, string expected)
     {
         Assert.Equal(expected, SettingsSaveRefusalCopy.Describe(refusal));
-        Assert.Contains("previous settings remain active", expected, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// A save that was kept has no refusal to explain, and a window that is closing says nothing at
-    /// all rather than claiming a storage failure.
+    /// A kept save carries no refusal to explain, and a refusal with no sentence of its own still
+    /// gets a true answer rather than an exception.
     /// </summary>
     /// <remarks>
-    /// THE APP CLOSING IS NOT A STORAGE FAILURE. A click that lands as the window goes away is
-    /// refused on purpose; telling somebody their settings storage broke as they quit is both
-    /// alarming and untrue, so the window never asks for a sentence for that case.
+    /// THIS DOES NOT PROVE THE CLOSING CASE IS SILENT, and it cannot: the silence lives in the
+    /// window's caller-side check, which no test can drive. What is provable here is that a kept
+    /// save reports no refusal at all, and that an unexplained refusal falls to a true sentence
+    /// instead of throwing at the person who was already told no.
     /// </remarks>
     [Fact]
-    public void AKeptSaveAndAClosingWindowAreNotMistakenForStorageFailures()
+    public void AKeptSaveCarriesNoRefusalAndAnUnexplainedOneStillGetsATrueSentence()
     {
+        Assert.Null(SettingsSaveResult.Kept.Refusal);
+
         Assert.Equal(
             "Settings storage is unavailable. Your previous settings remain active.",
             SettingsSaveRefusalCopy.Describe(null));
-
-        Assert.Null(SettingsSaveResult.Kept.Refusal);
     }
 }

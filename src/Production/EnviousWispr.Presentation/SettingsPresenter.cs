@@ -31,16 +31,20 @@ public enum SettingsSaveRefusal
 /// <summary>The sentence a dialog shows when a settings change was refused, one per cause.</summary>
 /// <remarks>
 /// <para>
-/// THE CAUSE IS SAID, NOT GUESSED AT. Three of the four refusals get a sentence and the fourth gets
-/// silence: <see cref="SettingsSaveRefusal.Closing"/> is a click that landed as the window went away,
-/// and telling somebody their settings storage broke while they are quitting is both alarming and
-/// untrue, so the window never asks for this sentence for that case. The two that remain apart are
-/// the ones a person acts on differently - a value they typed is out of range, versus Windows refusing
-/// the write - and both say the previous settings are still active, because they are.
+/// THE CAUSE IS SAID, NOT GUESSED AT. The two refusals a person acts on differently stay apart - a
+/// value they typed is out of range, versus Windows refusing the write - and both say the previous
+/// settings are still active, because they are.
 /// </para>
 /// <para>
-/// Anything else reads as storage being unavailable rather than throwing, because a refusal with no
-/// sentence of its own must still leave the person with a true answer and their settings intact.
+/// <see cref="SettingsSaveRefusal.Closing"/> IS NOT ANSWERED HERE AND CANNOT BE. It is a click that
+/// landed as the window went away, which is not a failure, so both callers check for it first and
+/// show nothing. This mapper has no case for it and would fall through to the unavailable sentence,
+/// so the silence belongs to the caller and a future caller has to keep that check.
+/// </para>
+/// <para>
+/// A null refusal, or any refusal with no sentence of its own, reads as storage being unavailable
+/// rather than throwing, because such a case must still leave the person with a true answer and
+/// their settings intact.
 /// </para>
 /// </remarks>
 public static class SettingsSaveRefusalCopy
