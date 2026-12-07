@@ -376,6 +376,14 @@ public sealed partial class MainWindow
             {
                 problem = refusal.Message;
             }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+            {
+                // THIS COUNT RUNS ASYNC VOID ON EVERY KEYSTROKE, so a throw here ends the app rather
+                // than the count. A refusal the reader knows about is named; anything else falls back
+                // to the same "could not be read" line the empty-result case already uses, which keeps
+                // Continue disabled and says one true thing instead of crashing over a bad paste.
+                problem = SnippetImportMessages.Unreadable;
+            }
 
             if (mine != generation)
             {
