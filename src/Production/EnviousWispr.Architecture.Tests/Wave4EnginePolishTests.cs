@@ -311,7 +311,20 @@ public sealed class Wave4EnginePolishTests
         Assert.Contains("SetSelectedFinalEngineCards(selectedEngine);", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("SelectChoice(PolishProviderChoices, selectedIndex);", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("PolishProviderChooserPanel.Visibility = Visibility.Collapsed;", mainWindowCode, StringComparison.Ordinal);
-        Assert.Contains("PolishProvider.EgOne => \"EG-1\",", mainWindowCode, StringComparison.Ordinal);
+
+        // THE NAME SENTENCE NOW LIVES WITH THE NAME, NOT IN THE WINDOW. Issue #444 moved the provider
+        // naming switch into Presentation so the words sit beside the type they describe. The promise
+        // this line keeps is unchanged: the chooser must still have exactly one provider name to show,
+        // and it is still pinned to the literal a person reads on the card.
+        var providerCopy = File.ReadAllText(
+            Path.Combine(
+                root,
+                "src",
+                "Production",
+                "EnviousWispr.Presentation",
+                "PolishProviderCopy.cs"));
+        Assert.Contains("PolishProvider.EgOne => \"EG-1\",", providerCopy, StringComparison.Ordinal);
+        Assert.DoesNotContain("PolishProvider.EgOne => \"EG-1\",", mainWindowCode, StringComparison.Ordinal);
     }
 
     private static XElement FindNamedElement(XDocument document, string name)
