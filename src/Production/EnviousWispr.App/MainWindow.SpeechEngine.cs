@@ -635,8 +635,12 @@ public sealed partial class MainWindow
         var isSelectedFinalEngine = engine == activeEngine;
         var livePreviewUsesParakeet = _settings?.Preferences.LivePreviewEnabled == true &&
             (!_livePreviewWhisperInstalled || _settings.Preferences.LivePreviewEngine == LivePreviewEngineChoice.Parakeet);
-        var requiresConfirm = isSelectedFinalEngine ||
-            (engine == FinalAsrEngine.Parakeet && livePreviewUsesParakeet);
+        // THE RULE LIVES IN EnginePolishPresentation beside the dialog text it describes, so the
+        // question and the words can never drift apart. The window still reads the settings.
+        var requiresConfirm = EnginePolishPresentation.RequiresRemovalConfirmation(
+            engine,
+            livePreviewUsesParakeet,
+            isSelectedFinalEngine);
         if (requiresConfirm)
         {
             if (Content?.XamlRoot is not { } xamlRoot)

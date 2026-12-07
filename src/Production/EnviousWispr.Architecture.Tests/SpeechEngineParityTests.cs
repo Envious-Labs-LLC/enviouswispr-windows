@@ -243,6 +243,26 @@ public sealed class SpeechEngineParityTests
     }
 
     [Fact]
+    public void RemovalConfirmationPredicateCoversEverySelectionAndPreviewCombination()
+    {
+        // THE SELECTED ENGINE ALWAYS ASKS: removing it pauses transcription that is in use.
+        Assert.True(EnginePolishPresentation.RequiresRemovalConfirmation(
+            FinalAsrEngine.Whisper, livePreviewUsesParakeet: false, isSelectedFinalEngine: true));
+        Assert.True(EnginePolishPresentation.RequiresRemovalConfirmation(
+            FinalAsrEngine.Parakeet, livePreviewUsesParakeet: false, isSelectedFinalEngine: true));
+
+        // AN UNSELECTED PARAKEET ASKS ONLY WHEN LIVE PREVIEW RUNS ON PARAKEET.
+        Assert.True(EnginePolishPresentation.RequiresRemovalConfirmation(
+            FinalAsrEngine.Parakeet, livePreviewUsesParakeet: true, isSelectedFinalEngine: false));
+        Assert.False(EnginePolishPresentation.RequiresRemovalConfirmation(
+            FinalAsrEngine.Parakeet, livePreviewUsesParakeet: false, isSelectedFinalEngine: false));
+
+        // AN UNSELECTED WHISPER DRIVES NO CONFIRMATION: removing it stops nothing that is running.
+        Assert.False(EnginePolishPresentation.RequiresRemovalConfirmation(
+            FinalAsrEngine.Whisper, livePreviewUsesParakeet: true, isSelectedFinalEngine: false));
+    }
+
+    [Fact]
     public async Task ModelPackageCleanerUnloadsEnginesBeforeRemovingStoreAndLegacyFiles()
     {
         var root = Directory.CreateTempSubdirectory("EnviousWispr.EngineRemoval.").FullName;
