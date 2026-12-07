@@ -673,8 +673,8 @@ public sealed class SettingsPresenterTests
     }
 
     /// <summary>
-    /// A kept save carries no refusal to explain, and a refusal with no sentence of its own still
-    /// gets a true answer rather than an exception.
+    /// A kept save carries no refusal to explain, and a refusal with no sentence of its own - absent
+    /// or one nobody wrote - still gets a true answer rather than an exception.
     /// </summary>
     /// <remarks>
     /// THIS DOES NOT PROVE THE CLOSING CASE IS SILENT, and it cannot: the silence lives in the
@@ -690,5 +690,12 @@ public sealed class SettingsPresenterTests
         Assert.Equal(
             "Settings storage is unavailable. Your previous settings remain active.",
             SettingsSaveRefusalCopy.Describe(null));
+
+        // An unrecognized refusal is a cause with no sentence yet, not a crash at the person who was
+        // already told no. This is the case the mapper's fallback exists for, and it is not the same
+        // as null: null means "nothing was refused".
+        Assert.Equal(
+            "Settings storage is unavailable. Your previous settings remain active.",
+            SettingsSaveRefusalCopy.Describe((SettingsSaveRefusal)int.MaxValue));
     }
 }
