@@ -272,6 +272,158 @@ public sealed class ProviderSettingsPresenterTests
         Assert.Null(await first.WaitAsync(Patience));
     }
 
+    // ---- The words the page says -----------------------------------------------------------------------------------
+
+    /// <summary>Every provider is named the way the key page names it, and none comes out blank.</summary>
+    /// <remarks>
+    /// THE FALLBACK IS THE ENUM'S OWN NAME, so a provider added later is named rather than shown
+    /// blank. This spelling is pinned apart from the other two the app uses on purpose: the leave
+    /// guard says "Claude" and "Off", the tray says "AI Polish Off", and this page says "Anthropic"
+    /// and "None". A tidy-up that folds the three together fails here instead of quietly changing
+    /// words a person already reads.
+    /// </remarks>
+    [Theory]
+    [InlineData(PolishProvider.None, "None")]
+    [InlineData(PolishProvider.EgOne, "EG-1")]
+    [InlineData(PolishProvider.Ollama, "Ollama")]
+    [InlineData(PolishProvider.OpenAI, "OpenAI")]
+    [InlineData(PolishProvider.Anthropic, "Anthropic")]
+    [InlineData(PolishProvider.Gemini, "Gemini")]
+    public void EveryProviderIsNamedTheWayThisPageNamesIt(PolishProvider provider, string expected)
+    {
+        Assert.Equal(expected, PolishProviderCopy.DisplayName(provider));
+    }
+
+    /// <summary>Every discovery outcome says something different, and says what to do about it.</summary>
+    /// <remarks>
+    /// NINE ANSWERS THAT MUST STAY NINE ANSWERS. "No compatible models" after a good key means the
+    /// provider has nothing to offer; a rejected key means replace the key; an unreachable provider
+    /// means check the connection. Collapse any two and the person is sent to fix the wrong thing,
+    /// and nothing inside a window could prove they stayed apart.
+    /// </remarks>
+    [Fact]
+    public void EveryDiscoveryOutcomeSaysWhatItFoundAndWhatToDoNext()
+    {
+        Assert.Equal(
+            $"{Count(2)} Ollama models available. Local models stay on this PC; hosted models run on Ollama's servers.",
+            PolishProviderCopy.ModelDiscoveryNotice(PolishProvider.Ollama, Discovery(PolishModelDiscoveryStatus.Ready, 2)));
+
+        Assert.Equal(
+            "Ollama is not ready at this endpoint. Start Ollama or enter another loopback endpoint.",
+            PolishProviderCopy.ModelDiscoveryNotice(PolishProvider.Ollama, Discovery(PolishModelDiscoveryStatus.OllamaNotReady, 0)));
+
+        Assert.Equal(
+            $"{Count(3)} compatible Anthropic models available to the stored key. No transcript or generation request was sent.",
+            PolishProviderCopy.ModelDiscoveryNotice(PolishProvider.Anthropic, Discovery(PolishModelDiscoveryStatus.Ready, 3)));
+
+        Assert.Equal(
+            "Save your API key to load available models.",
+            PolishProviderCopy.ModelDiscoveryNotice(PolishProvider.OpenAI, Discovery(PolishModelDiscoveryStatus.MissingCredential, 0)));
+
+        Assert.Equal(
+            "Windows Credential Manager could not provide the stored key. No provider request was sent.",
+            PolishProviderCopy.ModelDiscoveryNotice(PolishProvider.OpenAI, Discovery(PolishModelDiscoveryStatus.CredentialUnavailable, 0)));
+    }
+
+    /// <summary>One model takes no plural "s", and the count is written the way this PC writes numbers.</summary>
+    [Theory]
+    [InlineData(1, "1 compatible Gemini model available to the stored key. No transcript or generation request was sent.")]
+    [InlineData(4, "4 compatible Gemini models available to the stored key. No transcript or generation request was sent.")]
+    public void ACloudCountIsPluralisedAndWrittenInThisPcSFormat(int count, string expected)
+    {
+        Assert.Equal(expected, PolishProviderCopy.ModelDiscoveryNotice(PolishProvider.Gemini, Discovery(PolishModelDiscoveryStatus.Ready, count)));
+    }
+
+    /// <summary>The four answers that name the provider, each pointing at a different thing to fix.</summary>
+    [Fact]
+    public void TheProviderNamedAnswersPointAtDifferentFixes()
+    {
+        const PolishProvider provider = PolishProvider.Gemini;
+
+        Assert.Equal(
+            "Gemini returned no compatible transcript-polish models.",
+            PolishProviderCopy.ModelDiscoveryNotice(provider, Discovery(PolishModelDiscoveryStatus.Ready, 0)));
+        Assert.Equal(
+            "Gemini rejected the stored key while listing models. Replace the key and try again.",
+            PolishProviderCopy.ModelDiscoveryNotice(provider, Discovery(PolishModelDiscoveryStatus.KeyRejected, 0)));
+        Assert.Equal(
+            "Gemini model discovery is temporarily unavailable. Check your connection and try again.",
+            PolishProviderCopy.ModelDiscoveryNotice(provider, Discovery(PolishModelDiscoveryStatus.ProviderUnavailable, 0)));
+        Assert.Equal(
+            "Gemini returned an unrecognized model catalog. Try refreshing again.",
+            PolishProviderCopy.ModelDiscoveryNotice(provider, Discovery(PolishModelDiscoveryStatus.InvalidResponse, 0)));
+    }
+
+    /// <summary>A discovery nobody wrote a sentence for is refused loudly rather than answered wrongly.</summary>
+    /// <remarks>
+    /// A new outcome reaching the page without a sentence here is a gap somebody needs to see. The
+    /// alternative is a wrong sentence, which is worse than none because it sends the person somewhere.
+    /// </remarks>
+    [Fact]
+    public void AnUnwrittenDiscoveryOutcomeThrowsRatherThanBorrowingASentence()
+    {
+        var unwritten = (PolishModelDiscoveryStatus)int.MaxValue;
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => PolishProviderCopy.ModelDiscoveryNotice(PolishProvider.OpenAI, Discovery(unwritten, 0)));
+    }
+
+    /// <summary>What the key box says for a provider that needs no key at all.</summary>
+    /// <remarks>
+    /// The two local providers are named as running on this PC rather than merely "not a cloud
+    /// provider", because the question behind the sentence is whether their models leave the machine.
+    /// Ollama keeps both halves of the honest answer: local models stay, hosted ones run on Ollama's
+    /// servers.
+    /// </remarks>
+    [Theory]
+    [InlineData(PolishProvider.Ollama, "Ollama runs on this PC and does not use a direct cloud API key here. Local models stay on this PC; hosted models run on Ollama's servers.")]
+    [InlineData(PolishProvider.EgOne, "EG-1 runs on this PC and does not use a cloud API key.")]
+    [InlineData(PolishProvider.None, "AI polish is off; no provider key is used.")]
+    public void AProviderThatNeedsNoKeyIsSaidToRunOnThisPC(PolishProvider provider, string expected)
+    {
+        Assert.Equal(expected, PolishProviderCopy.DirectProviderKeyStatus(provider));
+    }
+
+    /// <summary>A stored key is named with the article the sentence is spoken with.</summary>
+    [Theory]
+    [InlineData(PolishProvider.OpenAI, "An OpenAI key is stored in Windows Credential Manager.")]
+    [InlineData(PolishProvider.Anthropic, "An Anthropic key is stored in Windows Credential Manager.")]
+    [InlineData(PolishProvider.Gemini, "A Gemini key is stored in Windows Credential Manager.")]
+    public void AStoredKeyIsNamedWithTheArticleItIsSpokenWith(PolishProvider provider, string expected)
+    {
+        Assert.Equal(expected, PolishProviderCopy.CloudKeyStatus(provider, ApiKeyReadStatus.Found));
+    }
+
+    /// <summary>
+    /// A missing key says what it means for dictation, not merely what is true of storage; an
+    /// unreadable store reveals nothing.
+    /// </summary>
+    /// <remarks>
+    /// "NO KEY IS STORED" IS A FACT ABOUT STORAGE. The thing a person needs to know is that every
+    /// dictation comes out unpolished until they add one, and nothing tells them again at the moment
+    /// it happens - so the sentence carries the consequence, and macOS carries the same warning for
+    /// the same reason.
+    /// </remarks>
+    [Fact]
+    public void AMissingKeySaysWhatItMeansForDictationAndAnUnreadableStoreRevealsNothing()
+    {
+        Assert.Equal(
+            "No Gemini key is stored on this PC. Dictation still works, and cleanup falls back to your "
+                + "raw, unedited text every time until you add one.",
+            PolishProviderCopy.CloudKeyStatus(PolishProvider.Gemini, ApiKeyReadStatus.Missing));
+
+        Assert.Equal(
+            "Windows Credential Manager status is unavailable. No key value was revealed.",
+            PolishProviderCopy.CloudKeyStatus(PolishProvider.OpenAI, ApiKeyReadStatus.Unavailable));
+    }
+
+    private static PolishModelDiscovery Discovery(PolishModelDiscoveryStatus status, int count) =>
+        new(status, Enumerable.Range(0, count).Select(index => $"model-{index}").ToArray());
+
+    private static string Count(int count) => count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+
+
+
     /// <summary>The two steps the page takes, as one: list, then choose against the field as it stands.</summary>
     private static async Task<PolishModelChoices?> RefreshAsync(
         ProviderSettingsPresenter presenter,

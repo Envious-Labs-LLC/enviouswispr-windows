@@ -75,8 +75,24 @@ public partial class App
             return;
         }
 
-        var summary = await Task.Run(() => MeasureDeterministicPipeline(pipeline)).ConfigureAwait(true);
-        _window?.SetSpeedCheckResult(summary);
+        // ASYNC VOID ENDS AT THE HOST, SO A THROW HERE ENDS THE APP. This is called as a bare Action
+        // by the settings host contract: there is no caller to await it and no task for the
+        // exception to land on, so an unexpected failure inside the measurement would take the whole
+        // process down mid-session and leave the button greyed. The measurement only ever reads, so
+        // the honest recovery is to log it and tell the window the check did not finish.
+        try
+        {
+            var summary = await Task.Run(() => MeasureDeterministicPipeline(pipeline)).ConfigureAwait(true);
+            _window?.SetSpeedCheckResult(summary);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+            _logger?.Write(new AppLogEntry(
+                DateTimeOffset.UtcNow,
+                AppEventCode.UnhandledFailure,
+                Failure: AppFailureCategory.Unknown));
+            _window?.ReportSpeedCheckFailure();
+        }
     }
 
     private LatencySummary MeasureDeterministicPipeline(DeterministicTextPipeline pipeline)

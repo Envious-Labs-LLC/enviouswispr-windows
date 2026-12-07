@@ -300,6 +300,21 @@ public static class EnginePolishPresentation
             IsRecommended: summary.IsRecommended);
     }
 
+    /// <summary>Whether removing an engine must ask first.</summary>
+    /// <remarks>
+    /// THE SELECTED ENGINE ALWAYS ASKS, because removing it pauses transcription that is in use.
+    /// An unselected Parakeet asks only when Live Preview runs on Parakeet; an unselected Whisper
+    /// drives no confirmation because removing it stops nothing that is running. This is the SAME
+    /// rule the removal dialog text below describes, so the question and the words can never
+    /// drift apart. The caller reads settings and live-preview state; this only decides.
+    /// </remarks>
+    public static bool RequiresRemovalConfirmation(
+        FinalAsrEngine engine,
+        bool livePreviewUsesParakeet,
+        bool isSelectedFinalEngine) =>
+        isSelectedFinalEngine ||
+        (engine == FinalAsrEngine.Parakeet && livePreviewUsesParakeet);
+
     public static SpeechEngineRemovalConfirmation DescribeActiveEngineRemovalDialog(
         FinalAsrEngine engine,
         bool livePreviewUsesParakeet,

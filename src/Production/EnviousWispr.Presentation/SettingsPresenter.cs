@@ -28,6 +28,38 @@ public enum SettingsSaveRefusal
     StorageUnavailable,
 }
 
+/// <summary>The sentence a dialog shows when a settings change was refused, one per cause.</summary>
+/// <remarks>
+/// <para>
+/// THE CAUSE IS SAID, NOT GUESSED AT. The two refusals a person acts on differently stay apart - a
+/// value they typed is out of range, versus Windows refusing the write - and both say the previous
+/// settings are still active, because they are.
+/// </para>
+/// <para>
+/// <see cref="SettingsSaveRefusal.Closing"/> IS NOT ANSWERED HERE AND CANNOT BE. It is a click that
+/// landed as the window went away, which is not a failure, so both callers check for it first and
+/// show nothing. This mapper has no case for it and would fall through to the unavailable sentence,
+/// so the silence belongs to the caller and a future caller has to keep that check.
+/// </para>
+/// <para>
+/// A null refusal, or any refusal with no sentence of its own, reads as storage being unavailable
+/// rather than throwing, because such a case must still leave the person with a true answer and
+/// their settings intact.
+/// </para>
+/// </remarks>
+public static class SettingsSaveRefusalCopy
+{
+    /// <summary>What the dialog says, in the terms the window answers in.</summary>
+    public static string Describe(SettingsSaveRefusal? refusal) => refusal switch
+    {
+        SettingsSaveRefusal.InvalidValues =>
+            "Settings were not saved. One or more values are invalid or the limit was reached. Your previous settings remain active.",
+        SettingsSaveRefusal.StorageBlocked =>
+            "Windows blocked settings storage. Your previous settings remain active.",
+        _ => "Settings storage is unavailable. Your previous settings remain active.",
+    };
+}
+
 /// <summary>How a settings change went.</summary>
 /// <param name="Refusal">Why it was not kept, or null when it was.</param>
 /// <param name="Failure">The exception behind a refusal, for the log.</param>

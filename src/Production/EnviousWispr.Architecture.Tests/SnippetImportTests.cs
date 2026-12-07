@@ -620,4 +620,60 @@ public sealed class SnippetImportTests
         public Task<SettingsResetResult> ResetAsync(AppSettings replacement, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
+    // ---- The sentence a refused snippet or keyword is answered with -------------------------------------------------
+
+    /// <summary>Every reason a snippet was refused gets its own sentence, written for whoever typed it.</summary>
+    /// <remarks>
+    /// THE SENTENCE BELONGS WITH THE RULE THAT PRODUCED IT. <see cref="SnippetRules"/> decides why a
+    /// snippet was not saved and whatever reads those answers needs the same four sentences; a page
+    /// that wrote its own copy could drift from the page beside it. The duplicate-trigger sentence
+    /// names the snippet already there, so it takes the clash the rule reported.
+    /// </remarks>
+    [Fact]
+    public void EverySnippetRefusalIsAnsweredWithItsOwnSentence()
+    {
+        Assert.Equal(
+            "Give the snippet something to say. A trigger of only punctuation can never match.",
+            SnippetRefusalCopy.Describe(SnippetRefusal.TriggerEmpty, clash: null));
+
+        Assert.Equal(
+            "Add the text this snippet should paste. An empty snippet would delete the words you said.",
+            SnippetRefusalCopy.Describe(SnippetRefusal.ExpansionEmpty, clash: null));
+
+        Assert.Equal(
+            "Your keyword has to be a single word. Pick one you would not say by accident.",
+            SnippetRefusalCopy.Describe(SnippetRefusal.KeywordNotOneWord, clash: null));
+    }
+
+    /// <summary>The clash sentence names the snippet that was already there, and the rule's own clash is the one named.</summary>
+    /// <remarks>
+    /// A RE-TYPED TRIGGER WITH STRAY SPACES IS THE SAME TRIGGER, while a snippet saved under its own
+    /// name is an edit rather than a clash - that is how this page replaces a snippet. So the clash
+    /// here is two spellings of one spoken phrase, and the sentence has to name the one already saved.
+    /// </remarks>
+    [Fact]
+    public void TheDuplicateTriggerSentenceNamesTheClashTheRuleReported()
+    {
+        var existing = new[] { new SnippetEntry("my email", "old@example.com") };
+
+        var refusal = SnippetRules.Validate(new SnippetEntry("  my   email  ", "new@example.com"), existing, out var clash);
+
+        Assert.Equal(SnippetRefusal.DuplicateTrigger, refusal);
+        Assert.Equal("my email", clash?.Name);
+        Assert.Equal(
+            "You already have a snippet for those words: \u201Cmy email\u201D. Change one of them.",
+            SnippetRefusalCopy.Describe(refusal!.Value, clash));
+
+        // Editing a snippet under its own name is a replacement, not a clash, and says nothing.
+        Assert.Null(SnippetRules.Validate(new SnippetEntry("MY EMAIL", "new@example.com"), existing, out _));
+    }
+
+    /// <summary>A refusal nobody wrote a sentence for is refused loudly rather than answered wrongly.</summary>
+    [Fact]
+    public void AnUnwrittenSnippetRefusalThrowsRatherThanBorrowingASentence()
+    {
+        var unwritten = (SnippetRefusal)int.MaxValue;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => SnippetRefusalCopy.Describe(unwritten, clash: null));
+    }
 }

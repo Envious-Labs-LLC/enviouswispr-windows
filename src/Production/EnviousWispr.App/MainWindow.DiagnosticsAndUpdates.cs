@@ -293,6 +293,35 @@ public sealed partial class MainWindow
         SetLiveVisibility(SpeedCheckUnavailableText, available ? Visibility.Collapsed : Visibility.Visible);
     }
 
+    /// <summary>Says a speed check was tried and could not finish, and hands the button back.</summary>
+    /// <remarks>
+    /// <para>
+    /// A CHECK THAT THREW MUST NOT LOOK LIKE A CHECK THAT WAS SKIPPED. The busy refusal below says a
+    /// dictation is in progress, and reusing that sentence for a measurement that failed would send
+    /// somebody to wait for a dictation that was never running. So this says its own true thing.
+    /// </para>
+    /// <para>
+    /// THE LAST GOOD NUMBER SURVIVES. A failed re-measurement is not a reason to throw away the
+    /// measurement somebody came back to read, so unlike the busy path this leaves the stored result
+    /// alone and only clears the "running" flag - which is what keeps the button from staying greyed
+    /// for the rest of the session.
+    /// </para>
+    /// </remarks>
+    internal void ReportSpeedCheckFailure()
+    {
+        _speedCheckRunning = false;
+        if (!IsSettingsPageLoaded || SpeedCheckResultText is null)
+        {
+            return;
+        }
+
+        SetSpeedCheckAvailability(_currentOverlayState != DictationOverlayState.Recording);
+        SetLiveRegion(
+            SpeedCheckResultText,
+            "The speed check did not finish. Nothing was changed, and you can try it again.",
+            Visibility.Visible);
+    }
+
     /// <summary>Shows a finished speed check, or says why it did not run.</summary>
     /// <remarks>
     /// The refusal says WHY, for the same reason Quick Add's does: a check that silently produces

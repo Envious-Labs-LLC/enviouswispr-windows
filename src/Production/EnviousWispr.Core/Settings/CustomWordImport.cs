@@ -527,3 +527,30 @@ public static class CustomWordImport
         out CustomWordEntry current) =>
         known.TryGetValue(spoken, out current!) || claimed.TryGetValue(spoken, out current!);
 }
+
+/// <summary>The two sentences about how many corrections an import collided with, counted whole.</summary>
+/// <remarks>
+/// <para>
+/// THE BUTTON AND THE CONFIRMATION AGREE BECAUSE THEY READ ONE COUNT. A collision row offers to take
+/// the list's version of the words the person already corrects differently, and after it is applied a
+/// sentence says how many now match. Both name the same number in the same words, and both were being
+/// spelled out twice in the window - once as "1 correction" and once as "3 corrections", with the
+/// verb agreeing differently each time. Two spellings of one count is how a page ends up saying one
+/// thing on the button and another afterwards.
+/// </para>
+/// <para>
+/// The count comes from <see cref="CustomWordImportPlan.Conflicts"/>, which carries the entries
+/// rather than merely counting them; this only ever says the number out loud.
+/// </para>
+/// </remarks>
+public static class CustomWordImportCopy
+{
+    /// <summary>What the collision row's button says.</summary>
+    public static string ReplaceConflictsLabel(int conflictCount) => $"Replace my {conflictCount} {Noun(conflictCount)}";
+
+    /// <summary>What is said once the collision row has been applied.</summary>
+    public static string ConflictsReplaced(int conflictCount) =>
+        $"{conflictCount} {Noun(conflictCount)} now {(conflictCount == 1 ? "matches" : "match")} the list you imported.";
+
+    private static string Noun(int conflictCount) => conflictCount == 1 ? "correction" : "corrections";
+}

@@ -652,4 +652,50 @@ public sealed class SettingsPresenterTests
         Assert.Equal(MicrophoneWarmPolicy.Seconds30, presenter.Current.Preferences.Dictation.WarmMicrophonePolicy);
         Assert.True(presenter.Current.Preferences.Dictation.SilentMicWarningsEnabled);
     }
+    // ---- The sentence a refused save is answered with ----------------------------------------------------------------
+
+    /// <summary>
+    /// Each cause of a refused save gets its own sentence, and every one of them says the previous
+    /// settings are still active - because they are.
+    /// </summary>
+    /// <remarks>
+    /// THE CAUSE IS SAID, NOT GUESSED AT. A value somebody typed is out of range and Windows
+    /// refusing the write are different problems with different fixes, and folding them together
+    /// tells somebody their disk is broken when a number they entered was too large.
+    /// </remarks>
+    [Theory]
+    [InlineData(SettingsSaveRefusal.InvalidValues, "Settings were not saved. One or more values are invalid or the limit was reached. Your previous settings remain active.")]
+    [InlineData(SettingsSaveRefusal.StorageBlocked, "Windows blocked settings storage. Your previous settings remain active.")]
+    [InlineData(SettingsSaveRefusal.StorageUnavailable, "Settings storage is unavailable. Your previous settings remain active.")]
+    public void ARefusedSaveIsAnsweredWithItsOwnCause(SettingsSaveRefusal refusal, string expected)
+    {
+        Assert.Equal(expected, SettingsSaveRefusalCopy.Describe(refusal));
+    }
+
+    /// <summary>
+    /// A kept save carries no refusal to explain, and a refusal with no sentence of its own - absent
+    /// or one nobody wrote - still gets a true answer rather than an exception.
+    /// </summary>
+    /// <remarks>
+    /// THIS DOES NOT PROVE THE CLOSING CASE IS SILENT, and it cannot: the silence lives in the
+    /// window's caller-side check, which no test can drive. What is provable here is that a kept
+    /// save reports no refusal at all, and that an unexplained refusal falls to a true sentence
+    /// instead of throwing at the person who was already told no.
+    /// </remarks>
+    [Fact]
+    public void AKeptSaveCarriesNoRefusalAndAnUnexplainedOneStillGetsATrueSentence()
+    {
+        Assert.Null(SettingsSaveResult.Kept.Refusal);
+
+        Assert.Equal(
+            "Settings storage is unavailable. Your previous settings remain active.",
+            SettingsSaveRefusalCopy.Describe(null));
+
+        // An unrecognized refusal is a cause with no sentence yet, not a crash at the person who was
+        // already told no. This is the case the mapper's fallback exists for, and it is not the same
+        // as null: null means "nothing was refused".
+        Assert.Equal(
+            "Settings storage is unavailable. Your previous settings remain active.",
+            SettingsSaveRefusalCopy.Describe((SettingsSaveRefusal)int.MaxValue));
+    }
 }

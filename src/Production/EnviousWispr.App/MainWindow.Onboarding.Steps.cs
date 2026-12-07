@@ -408,9 +408,9 @@ public sealed partial class MainWindow
         var status = _session.Provider.KeyStatus(provider);
         var message = status switch
         {
-            ApiKeyReadStatus.Found => $"{ProviderDisplayName(provider)} API key is saved in Windows Credential Manager.",
+            ApiKeyReadStatus.Found => $"{PolishProviderCopy.DisplayName(provider)} API key is saved in Windows Credential Manager.",
             ApiKeyReadStatus.Unavailable => "Windows Credential Manager is unavailable right now.",
-            _ => $"Paste your {ProviderDisplayName(provider)} API key and click Check my key, or choose a model below.",
+            _ => $"Paste your {PolishProviderCopy.DisplayName(provider)} API key and click Check my key, or choose a model below.",
         };
         SetLiveText(OnboardingCloudKeyStatusText, message);
     }
@@ -442,13 +442,13 @@ public sealed partial class MainWindow
 
         if (_session.Provider.KeyStatus(provider) != ApiKeyReadStatus.Found)
         {
-            SetLiveText(OnboardingCloudKeyStatusText, $"Enter a {ProviderDisplayName(provider)} API key first.");
+            SetLiveText(OnboardingCloudKeyStatusText, $"Enter a {PolishProviderCopy.DisplayName(provider)} API key first.");
             OnboardingCloudApiKeyBox.Focus(FocusState.Programmatic);
             return;
         }
 
         var generation = ++_onboardingCloudCheckGeneration;
-        SetLiveText(OnboardingCloudKeyStatusText, $"Checking {ProviderDisplayName(provider)} key...");
+        SetLiveText(OnboardingCloudKeyStatusText, $"Checking {PolishProviderCopy.DisplayName(provider)} key...");
         OnboardingCloudCheckKeyButton.IsEnabled = false;
         try
         {
@@ -475,7 +475,7 @@ public sealed partial class MainWindow
 
             if (listing.Discovery is { } discovery)
             {
-                SetLiveText(OnboardingCloudKeyStatusText, ModelDiscoveryNotice(provider, discovery));
+                SetLiveText(OnboardingCloudKeyStatusText, PolishProviderCopy.ModelDiscoveryNotice(provider, discovery));
             }
         }
         finally
@@ -502,7 +502,7 @@ public sealed partial class MainWindow
             var dialog = new ContentDialog
             {
                 XamlRoot = WindowRoot.XamlRoot,
-                Title = $"Remove the stored {ProviderDisplayName(provider)} key?",
+                Title = $"Remove the stored {PolishProviderCopy.DisplayName(provider)} key?",
                 Content = "This deletes the EnviousWispr credential from Windows Credential Manager. You can add one again anytime.",
                 PrimaryButtonText = "Remove key",
                 CloseButtonText = "Cancel",

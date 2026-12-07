@@ -534,7 +534,7 @@ public sealed partial class MainWindow
                 {
                     if (saveResult.Refusal != SettingsSaveRefusal.Closing)
                     {
-                        errorText.Text = SettingsRefusalDialogMessage(saveResult.Refusal);
+                        errorText.Text = SettingsSaveRefusalCopy.Describe(saveResult.Refusal);
                         errorText.Visibility = Visibility.Visible;
                         args.Cancel = true;
                     }
@@ -827,7 +827,7 @@ public sealed partial class MainWindow
                 : VocabularyPresenter.ValidateSnippetEdit(existing, trigger, body, snippets, out preflightClash);
             if (preflightRefusal is not null)
             {
-                errorText.Text = SnippetRefusalMessage(preflightRefusal.Value, preflightClash);
+                errorText.Text = SnippetRefusalCopy.Describe(preflightRefusal.Value, preflightClash);
                 errorText.Visibility = Visibility.Visible;
                 args.Cancel = true;
                 return;
@@ -846,7 +846,7 @@ public sealed partial class MainWindow
                 {
                     if (saved.Refusal != SettingsSaveRefusal.Closing)
                     {
-                        errorText.Text = SettingsRefusalDialogMessage(saved.Refusal);
+                        errorText.Text = SettingsSaveRefusalCopy.Describe(saved.Refusal);
                         errorText.Visibility = Visibility.Visible;
                         args.Cancel = true;
                     }
@@ -863,7 +863,7 @@ public sealed partial class MainWindow
 
                 if (saved.Value.Refusal is { } refusal)
                 {
-                    errorText.Text = SnippetRefusalMessage(refusal, saved.Value.Clash);
+                    errorText.Text = SnippetRefusalCopy.Describe(refusal, saved.Value.Clash);
                     errorText.Visibility = Visibility.Visible;
                     args.Cancel = true;
                     return;
@@ -890,16 +890,6 @@ public sealed partial class MainWindow
                 scope: UserDataRefreshScope.Snippets).ConfigureAwait(true);
         }
     }
-
-    private static string SettingsRefusalDialogMessage(SettingsSaveRefusal? refusal) => refusal switch
-    {
-        SettingsSaveRefusal.InvalidValues =>
-            "Settings were not saved. One or more values are invalid or the limit was reached. Your previous settings remain active.",
-        SettingsSaveRefusal.StorageBlocked =>
-            "Windows blocked settings storage. Your previous settings remain active.",
-        _ =>
-            "Settings storage is unavailable. Your previous settings remain active.",
-    };
 
     internal void GoToQuickAddKeybindButton_Click(object sender, RoutedEventArgs e)
     {
