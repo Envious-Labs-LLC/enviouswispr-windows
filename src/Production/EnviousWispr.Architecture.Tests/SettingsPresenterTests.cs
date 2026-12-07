@@ -652,4 +652,43 @@ public sealed class SettingsPresenterTests
         Assert.Equal(MicrophoneWarmPolicy.Seconds30, presenter.Current.Preferences.Dictation.WarmMicrophonePolicy);
         Assert.True(presenter.Current.Preferences.Dictation.SilentMicWarningsEnabled);
     }
+    // ---- The sentence a refused save is answered with ----------------------------------------------------------------
+
+    /// <summary>
+    /// Each cause of a refused save gets its own sentence, and every one of them says the previous
+    /// settings are still active - because they are.
+    /// </summary>
+    /// <remarks>
+    /// THE CAUSE IS SAID, NOT GUESSED AT. A value somebody typed is out of range and Windows
+    /// refusing the write are different problems with different fixes, and folding them together
+    /// tells somebody their disk is broken when a number they entered was too large.
+    /// </remarks>
+    [Theory]
+    [InlineData(SettingsSaveRefusal.InvalidValues, "Settings were not saved. One or more values are invalid or the limit was reached. Your previous settings remain active.")]
+    [InlineData(SettingsSaveRefusal.StorageBlocked, "Windows blocked settings storage. Your previous settings remain active.")]
+    [InlineData(SettingsSaveRefusal.StorageUnavailable, "Settings storage is unavailable. Your previous settings remain active.")]
+    public void ARefusedSaveIsAnsweredWithItsOwnCause(SettingsSaveRefusal refusal, string expected)
+    {
+        Assert.Equal(expected, SettingsSaveRefusalCopy.Describe(refusal));
+        Assert.Contains("previous settings remain active", expected, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A save that was kept has no refusal to explain, and a window that is closing says nothing at
+    /// all rather than claiming a storage failure.
+    /// </summary>
+    /// <remarks>
+    /// THE APP CLOSING IS NOT A STORAGE FAILURE. A click that lands as the window goes away is
+    /// refused on purpose; telling somebody their settings storage broke as they quit is both
+    /// alarming and untrue, so the window never asks for a sentence for that case.
+    /// </remarks>
+    [Fact]
+    public void AKeptSaveAndAClosingWindowAreNotMistakenForStorageFailures()
+    {
+        Assert.Equal(
+            "Settings storage is unavailable. Your previous settings remain active.",
+            SettingsSaveRefusalCopy.Describe(null));
+
+        Assert.Null(SettingsSaveResult.Kept.Refusal);
+    }
 }

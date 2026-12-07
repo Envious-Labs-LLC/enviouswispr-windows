@@ -590,17 +590,15 @@ public sealed partial class MainWindow
             return null;
         }
 
-        var word = plan.Conflicts.Count == 1 ? "correction" : "corrections";
-        return new ImportConflictOffer($"Replace my {plan.Conflicts.Count} {word}", plan.Conflicts);
+        return new ImportConflictOffer(CustomWordImportCopy.ReplaceConflictsLabel(plan.Conflicts.Count), plan.Conflicts);
     }
 
     private Task<bool> ReplaceConflictsAsync(IReadOnlyList<CustomWordEntry> replacements)
     {
-        var word = replacements.Count == 1 ? "correction" : "corrections";
         return CommitVocabularyAsync(
             _session.VocabularyImport.ReplaceConflictsAsync(replacements),
             "Corrections replaced",
-            $"{replacements.Count} {word} now {(replacements.Count == 1 ? "matches" : "match")} the list you imported.");
+            CustomWordImportCopy.ConflictsReplaced(replacements.Count));
     }
 
     /// <summary>A button a message can carry, and what pressing it applies.</summary>

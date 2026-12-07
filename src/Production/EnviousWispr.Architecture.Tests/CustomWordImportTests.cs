@@ -247,4 +247,37 @@ public sealed class CustomWordImportTests
 
         Assert.Equal("JIRA", Assert.Single(merged).Replacement);
     }
+    // ---- The two sentences about how many corrections an import collided with ---------------------------------------
+
+    /// <summary>
+    /// The button and the sentence after it name the same count in the same words.
+    /// </summary>
+    /// <remarks>
+    /// THEY AGREE BECAUSE THEY READ ONE COUNT. A collision row offers to take the list's version of
+    /// the words the person already corrects differently, and once applied a sentence says how many
+    /// now match. Both were being spelled out twice in the window, with the verb agreeing
+    /// differently each time; two spellings of one count is how a page ends up saying one thing on
+    /// the button and another afterwards.
+    /// </remarks>
+    [Theory]
+    [InlineData(1, "Replace my 1 correction", "1 correction now matches the list you imported.")]
+    [InlineData(3, "Replace my 3 corrections", "3 corrections now match the list you imported.")]
+    public void TheCollisionButtonAndItsConfirmationAgreeOnTheCount(int count, string expectedLabel, string expectedAfter)
+    {
+        Assert.Equal(expectedLabel, CustomWordImportCopy.ReplaceConflictsLabel(count));
+        Assert.Equal(expectedAfter, CustomWordImportCopy.ConflictsReplaced(count));
+    }
+
+    /// <summary>The label offers the entries the plan actually carried, not merely a number.</summary>
+    [Fact]
+    public void TheCollisionLabelDescribesTheConflictsThePlanCarried()
+    {
+        var plan = Read("alpha,Alpha\nbeta,Beta", ("alpha", "Zebra"), ("beta", "Yak"));
+
+        Assert.Equal(2, plan.Conflicts.Count);
+        Assert.Equal("Replace my 2 corrections", CustomWordImportCopy.ReplaceConflictsLabel(plan.Conflicts.Count));
+
+        // No collision means no offer at all, so the label is never asked for a zero.
+        Assert.Empty(Read("gamma,Gamma", ("gamma", "Gamma")).Conflicts);
+    }
 }

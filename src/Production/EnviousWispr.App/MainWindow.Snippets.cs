@@ -777,25 +777,11 @@ public sealed partial class MainWindow
             UserDataRefreshScope.Snippets).ConfigureAwait(true);
         if (saved.Saved && saved.Value.Refusal is { } refusal)
         {
-            ShowMessage("Keyword not saved", SnippetRefusalMessage(refusal, clash: null), InfoBarSeverity.Warning);
+            ShowMessage("Keyword not saved", SnippetRefusalCopy.Describe(refusal, clash: null), InfoBarSeverity.Warning);
         }
 
         RefreshSnippetKeywordViews(force: true);
     }
-
-    /// <summary>One sentence per refusal, written for the person who typed the thing; the macOS copy.</summary>
-    private static string SnippetRefusalMessage(SnippetRefusal refusal, SnippetEntry? clash) => refusal switch
-    {
-        SnippetRefusal.TriggerEmpty =>
-            "Give the snippet something to say. A trigger of only punctuation can never match.",
-        SnippetRefusal.ExpansionEmpty =>
-            "Add the text this snippet should paste. An empty snippet would delete the words you said.",
-        SnippetRefusal.DuplicateTrigger =>
-            $"You already have a snippet for those words: \u201C{clash?.Name}\u201D. Change one of them.",
-        SnippetRefusal.KeywordNotOneWord =>
-            "Your keyword has to be a single word. Pick one you would not say by accident.",
-        _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Not a snippet refusal."),
-    };
 
     /// <summary>The keyword box and the visual spoken-command example built from what the person actually has.</summary>
     private void RefreshSnippetKeywordViews(bool force)

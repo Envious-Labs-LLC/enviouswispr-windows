@@ -270,7 +270,7 @@ public sealed partial class MainWindow
 
         if (ActivePolishProviderNameText is not null)
         {
-            ActivePolishProviderNameText.Text = ProviderDisplayName(provider);
+            ActivePolishProviderNameText.Text = PolishProviderCopy.DisplayName(provider);
         }
         if (ActivePolishProviderRecommendedBadge is not null)
         {
@@ -1562,7 +1562,7 @@ public sealed partial class MainWindow
                 RefreshApiKeyStatus();
                 UpdateHistoryPolishState();
                 ShowMessage(
-                    $"{ProviderDisplayName(provider)} key saved",
+                    $"{PolishProviderCopy.DisplayName(provider)} key saved",
                     "The key is stored in Windows Credential Manager. It is not part of settings, profiles, history, or diagnostics.",
                     InfoBarSeverity.Success);
                 await RefreshPolishModelChoicesAsync(provider, chooseDefault: true)
@@ -1592,7 +1592,7 @@ public sealed partial class MainWindow
                 RefreshApiKeyStatus();
                 ShowMessage(
                     "No stored key to remove",
-                    $"No {ProviderDisplayName(provider)} key is stored for EnviousWispr in Windows Credential Manager.",
+                    $"No {PolishProviderCopy.DisplayName(provider)} key is stored for EnviousWispr in Windows Credential Manager.",
                     InfoBarSeverity.Informational);
                 return;
             default:
@@ -1602,7 +1602,7 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = $"Remove the stored {ProviderDisplayName(provider)} key?",
+            Title = $"Remove the stored {PolishProviderCopy.DisplayName(provider)} key?",
             Content = "This deletes the EnviousWispr credential from Windows Credential Manager. Settings, history, dictionary entries, and snippets are not affected.",
             PrimaryButtonText = "Remove key",
             CloseButtonText = "Cancel",
@@ -1623,7 +1623,7 @@ public sealed partial class MainWindow
                 .ConfigureAwait(true);
             UpdateActivePolishProviderDisplay();
             ShowMessage(
-                $"{ProviderDisplayName(provider)} key removed",
+                $"{PolishProviderCopy.DisplayName(provider)} key removed",
                 "The stored credential was removed from Windows Credential Manager.",
                 InfoBarSeverity.Success);
         }
@@ -1796,38 +1796,9 @@ public sealed partial class MainWindow
             _cloudKeyRejectedProvider = discovery.Status == PolishModelDiscoveryStatus.KeyRejected
                 ? provider
                 : null;
-            SetLiveText(ApiKeyStatusText, ModelDiscoveryNotice(provider, discovery));
+            SetLiveText(ApiKeyStatusText, PolishProviderCopy.ModelDiscoveryNotice(provider, discovery));
             UpdateHistoryPolishState();
         }
-    }
-
-    /// <summary>The words for what a model discovery came back with.</summary>
-    private static string ModelDiscoveryNotice(PolishProvider provider, PolishModelDiscovery discovery)
-    {
-        var count = discovery.ModelIds.Count;
-        var plural = count == 1 ? string.Empty : "s";
-        return discovery.Status switch
-        {
-            PolishModelDiscoveryStatus.Ready when provider == PolishProvider.Ollama =>
-                $"{count.ToString(CultureInfo.CurrentCulture)} Ollama model{plural} available. Local models stay on this PC; hosted models run on Ollama's servers.",
-            PolishModelDiscoveryStatus.OllamaNotReady =>
-                "Ollama is not ready at this endpoint. Start Ollama or enter another loopback endpoint.",
-            PolishModelDiscoveryStatus.Ready when count > 0 =>
-                $"{count.ToString(CultureInfo.CurrentCulture)} compatible {ProviderDisplayName(provider)} model{plural} available to the stored key. No transcript or generation request was sent.",
-            PolishModelDiscoveryStatus.Ready =>
-                $"{ProviderDisplayName(provider)} returned no compatible transcript-polish models.",
-            PolishModelDiscoveryStatus.MissingCredential =>
-                "Save your API key to load available models.",
-            PolishModelDiscoveryStatus.CredentialUnavailable =>
-                "Windows Credential Manager could not provide the stored key. No provider request was sent.",
-            PolishModelDiscoveryStatus.KeyRejected =>
-                $"{ProviderDisplayName(provider)} rejected the stored key while listing models. Replace the key and try again.",
-            PolishModelDiscoveryStatus.ProviderUnavailable =>
-                $"{ProviderDisplayName(provider)} model discovery is temporarily unavailable. Check your connection and try again.",
-            PolishModelDiscoveryStatus.InvalidResponse =>
-                $"{ProviderDisplayName(provider)} returned an unrecognized model catalog. Try refreshing again.",
-            _ => throw new ArgumentOutOfRangeException(nameof(discovery), discovery.Status, null),
-        };
     }
 
     private void RefreshApiKeyStatus()
@@ -1847,59 +1818,25 @@ public sealed partial class MainWindow
         SaveApiKeyButton.IsEnabled = isCloudProvider;
         RemoveApiKeyButton.IsEnabled = isCloudProvider;
         ApiKeyPasswordBox.PlaceholderText = isCloudProvider
-            ? $"Enter {ProviderDisplayName(provider)} API key"
+            ? $"Enter {PolishProviderCopy.DisplayName(provider)} API key"
             : "Choose a direct cloud provider to manage its key";
 
         if (!isCloudProvider)
         {
             SetLiveText(
                 ApiKeyStatusText,
-    provider switch
-                {
-                    PolishProvider.Ollama => "Ollama runs on this PC and does not use a direct cloud API key here. Local models stay on this PC; hosted models run on Ollama's servers.",
-                    PolishProvider.EgOne => "EG-1 runs on this PC and does not use a cloud API key.",
-                    _ => "AI polish is off; no provider key is used.",
-            
-                });
+                PolishProviderCopy.DirectProviderKeyStatus(provider));
             return;
         }
 
         SetLiveText(
             ApiKeyStatusText,
-    _session.Provider.KeyStatus(provider) switch
-            {
-                ApiKeyReadStatus.Found =>
-                    $"{CredentialArticle(provider)} {ProviderDisplayName(provider)} key is stored in Windows Credential Manager.",
-                // SAY WHAT IT MEANS FOR THE DICTATION, NOT JUST WHAT IS TRUE OF THE MACHINE. "No key is
-                // stored" is a fact about storage; the thing a person needs to know is that every
-                // dictation will come out unpolished until they add one, and nothing will tell them
-                // again at the moment it happens. macOS carries the same warning for the same reason.
-                ApiKeyReadStatus.Missing =>
-                    $"No {ProviderDisplayName(provider)} key is stored on this PC. Dictation still "
-                        + "works, and cleanup falls back to your raw, unedited text every time until "
-                        + "you add one.",
-                _ => "Windows Credential Manager status is unavailable. No key value was revealed.",
-        
-            });
+            PolishProviderCopy.CloudKeyStatus(provider, _session.Provider.KeyStatus(provider)));
     }
 
     private static PolishProvider PolishProviderFromIndex(int index) => SettingsPresenter.PolishProviderFromIndex(index);
 
     private static bool IsCloudProvider(PolishProvider provider) => ProviderSettingsPresenter.IsCloudProvider(provider);
-
-    private static string ProviderDisplayName(PolishProvider provider) => provider switch
-    {
-        PolishProvider.EgOne => "EG-1",
-        PolishProvider.OpenAI => "OpenAI",
-        PolishProvider.Anthropic => "Anthropic",
-        PolishProvider.Gemini => "Gemini",
-        _ => provider.ToString(),
-    };
-
-    private static string CredentialArticle(PolishProvider provider) => provider is
-        PolishProvider.OpenAI or PolishProvider.Anthropic
-            ? "An"
-            : "A";
 
     private static int PolishProviderIndex(PolishProvider provider) => SettingsPresenter.PolishProviderIndex(provider);
 }

@@ -196,6 +196,38 @@ public enum SnippetRefusal
     KeywordNotOneWord,
 }
 
+/// <summary>The sentences the page answers a refusal with, one per member, in the terms the macOS editor uses.</summary>
+/// <remarks>
+/// <para>
+/// THE SENTENCE BELONGS WITH THE RULE THAT PRODUCED IT. <see cref="SnippetRules.Validate"/> and
+/// <see cref="SnippetRules.CleanKeyword"/> decide why a snippet was not saved; whatever reads those
+/// answers needs the same four sentences, and a page that wrote its own copy of them could drift from
+/// the page beside it. The duplicate-trigger sentence names the snippet that was already there, so it
+/// takes the clash the rule reported rather than looking it up again.
+/// </para>
+/// <para>
+/// An unrecognized refusal throws instead of falling through to a wrong sentence: a new reason for a
+/// snippet to be refused that arrives without a sentence here is a gap to notice, not a message to
+/// guess at.
+/// </para>
+/// </remarks>
+public static class SnippetRefusalCopy
+{
+    /// <summary>One sentence per refusal, written for the person who typed the thing; the macOS copy.</summary>
+    public static string Describe(SnippetRefusal refusal, SnippetEntry? clash) => refusal switch
+    {
+        SnippetRefusal.TriggerEmpty =>
+            "Give the snippet something to say. A trigger of only punctuation can never match.",
+        SnippetRefusal.ExpansionEmpty =>
+            "Add the text this snippet should paste. An empty snippet would delete the words you said.",
+        SnippetRefusal.DuplicateTrigger =>
+            $"You already have a snippet for those words: \u201C{clash?.Name}\u201D. Change one of them.",
+        SnippetRefusal.KeywordNotOneWord =>
+            "Your keyword has to be a single word. Pick one you would not say by accident.",
+        _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Not a snippet refusal."),
+    };
+}
+
 /// <summary>The save-time rules, stated once so the page and the stored-data writer cannot disagree.</summary>
 public static class SnippetRules
 {
