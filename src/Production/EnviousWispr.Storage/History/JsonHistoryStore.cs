@@ -134,11 +134,11 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 _recordingsDirectory,
                 HistoryAudioDeleteJournal.BuildReferencedAudioSet(loaded.Entries));
 
-            var candidateEntries = loaded.Entries
-                .Where(existing => existing.Id != entry.Id)
-                .Prepend(entry)
-                .ToArray();
-            var entries = Retain(candidateEntries, retentionDays, now)
+            var retainedExisting = Retain(loaded.Entries, retentionDays, now)
+                .Where(existing => existing.Id != entry.Id);
+            var keepIncoming = retentionDays == 0 || entry.CreatedAt >= now - TimeSpan.FromDays(retentionDays);
+            var entries = (keepIncoming ? retainedExisting.Prepend(entry) : retainedExisting)
+                .OrderByDescending(existing => existing.CreatedAt)
                 .Take(MaximumEntries)
                 .ToArray();
             await WriteAsync(entries, cancellationToken).ConfigureAwait(false);

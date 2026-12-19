@@ -727,7 +727,7 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
     [Fact]
     public void SegmentOnlyWhisperTimingPreservesSegmentSpanAndCueDurations()
     {
-        var raw = "Alpha bravo charlie delta echo foxtrot golf hotel india juliet.";
+        var raw = "Alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.";
         var sidecar = TranscriptTimingSidecarBuilder.BuildFromTokenTimings(
             raw,
             [new TranscriptTokenTiming(raw, TimeSpan.Zero, TimeSpan.FromSeconds(6))],
