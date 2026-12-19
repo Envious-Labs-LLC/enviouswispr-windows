@@ -147,6 +147,11 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                         {
                             updatedPreferences = SettingsSchemaMigration.ApplyWave6BMeetingDefaults(updatedPreferences);
                         }
+
+                        if (hasMeetings && !meetingsElement.TryGetProperty("followCallMuteInMeetings", out _))
+                        {
+                            updatedPreferences = SettingsSchemaMigration.ApplyWave7BMuteFollowDefault(updatedPreferences);
+                        }
                     }
 
                     if (!hasPreferencesObject ||

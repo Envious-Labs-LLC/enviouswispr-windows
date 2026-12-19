@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
 
@@ -142,5 +143,73 @@ public static class MeetingSummaryCopy
             MeetingSummaryFailureReason.Cancelled => "Summary generation was cancelled.",
             _ => "Could not write a summary for this meeting.",
         };
+    }
+}
+
+public static class MeetingMuteCopy
+{
+    public const string FollowSwitchTitle = "Follow call mute";
+
+    public const string FollowSwitchDescription =
+        "Pause microphone recording on your voice track while you are muted in a call app. Leaves system audio and your Windows microphone mute untouched.";
+
+    public const string MicMutedViaCall = "Mic muted via call";
+
+    public const string FollowingCallMute = "Following call mute";
+
+    public const string CallMuteUnavailable = "Call mute unavailable (recording mic)";
+
+    public static string? FormatStatusBadge(MeetingMuteFollowState state) => state switch
+    {
+        MeetingMuteFollowState.Muted => MicMutedViaCall,
+        MeetingMuteFollowState.Unmuted or MeetingMuteFollowState.Checking => FollowingCallMute,
+        MeetingMuteFollowState.CannotSee => CallMuteUnavailable,
+        _ => null,
+    };
+}
+
+public static class MeetingStorageCopy
+{
+    public const string AboutYouDisabledNote =
+        "Choose a summary provider above to include your name and role in summaries.";
+
+    public static string FormatRetentionAndStorageSummary(
+        bool historyEnabled,
+        int retentionDays,
+        DictationAudioStorageSnapshot? dictationStorage = null)
+    {
+        string retentionText;
+        if (!historyEnabled)
+        {
+            if (retentionDays <= 0)
+            {
+                retentionText = "Dictation history is off. Saved meeting entries and audio stay until deleted; delete audio alone anytime in a meeting's detail view.";
+            }
+            else
+            {
+                var dayUnit = retentionDays == 1 ? "1 day" : $"{retentionDays.ToString(CultureInfo.InvariantCulture)} days";
+                retentionText = $"Dictation history is off, while saved meeting entries follow the {dayUnit} retention window. Delete meeting audio alone anytime to save space.";
+            }
+        }
+        else if (retentionDays <= 0)
+        {
+            retentionText = "Recordings and transcripts are kept until deleted. Delete audio alone anytime in a meeting's detail view.";
+        }
+        else
+        {
+            var dayUnit = retentionDays == 1 ? "1 day" : $"{retentionDays.ToString(CultureInfo.InvariantCulture)} days";
+            retentionText = $"History keeps items for {dayUnit}, then removes older entries. Delete meeting audio alone anytime to save space.";
+        }
+
+        if (dictationStorage is { RecordingCount: > 0 } stats)
+        {
+            var mb = Math.Max(0.1, stats.TotalBytes / (1024d * 1024d));
+            var countLabel = stats.RecordingCount == 1
+                ? "1 saved audio item"
+                : $"{stats.RecordingCount.ToString(CultureInfo.InvariantCulture)} saved audio items";
+            return $"{retentionText} Currently using {mb.ToString("0.#", CultureInfo.InvariantCulture)} MB ({countLabel}).";
+        }
+
+        return retentionText;
     }
 }

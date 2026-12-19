@@ -188,6 +188,15 @@ internal static class SettingsSchemaMigration
             InstallUpdatesAutomatically = UserPreferences.Default.InstallUpdatesAutomatically,
         };
 
+    internal static UserPreferences ApplyWave7BMuteFollowDefault(UserPreferences preferences) =>
+        preferences with
+        {
+            Meetings = preferences.EffectiveMeetings with
+            {
+                FollowCallMuteInMeetings = MeetingPreferences.Default.FollowCallMuteInMeetings,
+            },
+        };
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;

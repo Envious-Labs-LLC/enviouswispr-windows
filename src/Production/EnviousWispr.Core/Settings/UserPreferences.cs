@@ -522,7 +522,8 @@ public sealed record MeetingPreferences(
     string? SummaryUserContext = null,
     bool ShowOnboardingIntro = true,
     MeetingCallDetectionMode CallDetectionMode = MeetingCallDetectionMode.Off,
-    bool LiveWordsEnabled = true)
+    bool LiveWordsEnabled = true,
+    bool FollowCallMuteInMeetings = true)
 {
     public static MeetingPreferences Default { get; } = new();
 }

@@ -9,7 +9,7 @@ namespace EnviousWispr.Audio;
 /// Queries Windows Core Audio capture endpoints on a dedicated MTA thread to discover
 /// third-party processes currently holding an active microphone capture session.
 /// </summary>
-public sealed class WindowsCaptureAudioSessionWatcher : ICaptureSessionSource
+public sealed class WindowsCaptureAudioSessionWatcher : ICaptureSessionSource, ICaptureSessionMuteProbe
 {
     private const int SOk = 0;
     private const int DataFlowCapture = 1;
@@ -27,6 +27,23 @@ public sealed class WindowsCaptureAudioSessionWatcher : ICaptureSessionSource
         }
 
         return RunOnMtaAsync(EnumerateCaptureProcessesCore, cancellationToken);
+    }
+
+    public Task<bool?> TryReadProcessCaptureMuteAsync(
+        int processId,
+        CancellationToken cancellationToken = default)
+    {
+        if (processId <= 0)
+        {
+            return Task.FromResult<bool?>(null);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<bool?>(cancellationToken);
+        }
+
+        return RunOnMtaAsync(() => ReadProcessCaptureMuteCore(processId), cancellationToken);
     }
 
     private static IReadOnlyList<ActiveCaptureProcess> EnumerateCaptureProcessesCore()
@@ -173,6 +190,117 @@ public sealed class WindowsCaptureAudioSessionWatcher : ICaptureSessionSource
         }
 
         return results;
+    }
+
+    private static bool? ReadProcessCaptureMuteCore(int targetProcessId)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        var enumerator = CreateDeviceEnumerator();
+        if (enumerator is null)
+        {
+            return null;
+        }
+
+        NativeMethods.IMMDeviceCollection? collection = null;
+        try
+        {
+            if (enumerator.EnumAudioEndpoints(DataFlowCapture, DeviceStateActive, out collection) != SOk ||
+                collection is null ||
+                collection.GetCount(out var deviceCount) != SOk)
+            {
+                return null;
+            }
+
+            for (uint deviceIndex = 0; deviceIndex < deviceCount; deviceIndex++)
+            {
+                NativeMethods.IMMDevice? device = null;
+                NativeMethods.IAudioSessionManager2? manager = null;
+                NativeMethods.IAudioSessionEnumerator? sessionEnum = null;
+                object? managerObj = null;
+                try
+                {
+                    if (collection.Item(deviceIndex, out device) != SOk || device is null)
+                    {
+                        continue;
+                    }
+
+                    var managerIid = typeof(NativeMethods.IAudioSessionManager2).GUID;
+                    if (device.Activate(ref managerIid, ClsCtxAll, IntPtr.Zero, out managerObj) != SOk ||
+                        managerObj is not NativeMethods.IAudioSessionManager2 resolvedManager)
+                    {
+                        continue;
+                    }
+
+                    manager = resolvedManager;
+                    if (manager.GetSessionEnumerator(out sessionEnum) != SOk ||
+                        sessionEnum is null ||
+                        sessionEnum.GetCount(out var sessionCount) != SOk)
+                    {
+                        continue;
+                    }
+
+                    for (var sessionIndex = 0; sessionIndex < sessionCount; sessionIndex++)
+                    {
+                        object? sessionObj = null;
+                        try
+                        {
+                            if (sessionEnum.GetSession(sessionIndex, out sessionObj) != SOk ||
+                                sessionObj is not NativeMethods.IAudioSessionControl2 control2)
+                            {
+                                continue;
+                            }
+
+                            if (control2.GetState(out var state) != SOk ||
+                                state != AudioSessionStateActive ||
+                                control2.GetProcessId(out var rawPid) != SOk ||
+                                unchecked((int)rawPid) != targetProcessId)
+                            {
+                                continue;
+                            }
+
+                            if (sessionObj is NativeMethods.ISimpleAudioVolume volume &&
+                                volume.GetMute(out var isMuted) == SOk &&
+                                isMuted)
+                            {
+                                return true;
+                            }
+                        }
+                        finally
+                        {
+                            ReleaseCom(sessionObj);
+                        }
+                    }
+                }
+                catch (COMException)
+                {
+                }
+                finally
+                {
+                    ReleaseCom(sessionEnum);
+                    if (!ReferenceEquals(manager, managerObj))
+                    {
+                        ReleaseCom(manager);
+                    }
+
+                    ReleaseCom(managerObj);
+                    ReleaseCom(device);
+                }
+            }
+        }
+        catch (COMException)
+        {
+        }
+        finally
+        {
+            ReleaseCom(collection);
+            ReleaseCom(enumerator);
+        }
+
+        return null;
     }
 
     private static bool ReadEndpointHasSignal(NativeMethods.IMMDevice device)
@@ -478,6 +606,24 @@ public sealed class WindowsCaptureAudioSessionWatcher : ICaptureSessionSource
 
             [PreserveSig]
             int QueryHardwareSupport(out uint pdwHardwareSupportMask);
+        }
+
+        [ComImport]
+        [Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        public interface ISimpleAudioVolume
+        {
+            [PreserveSig]
+            int SetMasterVolume(float fLevel, ref Guid eventContext);
+
+            [PreserveSig]
+            int GetMasterVolume(out float pfLevel);
+
+            [PreserveSig]
+            int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid eventContext);
+
+            [PreserveSig]
+            int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
         }
     }
 }
