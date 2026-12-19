@@ -35,7 +35,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task BeginHold_WhenBehaviorIsOff_IsCompleteNoOp()
+    public async Task BeginHoldWhenBehaviorIsOffIsCompleteNoOp()
     {
         var audio = new FakeOutputAudioSessionController(
         [
@@ -43,7 +43,7 @@ public sealed class OtherAudioAndInputChannelTests
         ]);
         var media = new FakeMediaPlaybackController(
         [
-            new FakeMediaEntry("Spotify.exe", IsPlaying: true, "Song A", "Artist A"),
+            new FakeMediaEntry("Spotify.exe", isPlaying: true, "Song A", "Artist A"),
         ]);
         var journal = new RecordingJournalStore();
         var logger = new RecordingAppLogger();
@@ -65,7 +65,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task TurnDown_PersistsJournalBeforeMutating_ExcludesSelfPid_SkipsMutedAndZero_AndRestoresExactOriginal()
+    public async Task TurnDownPersistsJournalBeforeMutatingExcludesSelfPidSkipsMutedAndZeroAndRestoresExactOriginal()
     {
         var audio = new FakeOutputAudioSessionController(
         [
@@ -116,7 +116,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task TurnDown_WhenJournalWriteFails_AbortsWithoutMutatingAudio()
+    public async Task TurnDownWhenJournalWriteFailsAbortsWithoutMutatingAudio()
     {
         var audio = new FakeOutputAudioSessionController(
         [
@@ -141,7 +141,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task TurnDown_RespectsUserMidTakeVolumeOrMuteChange()
+    public async Task TurnDownRespectsUserMidTakeVolumeOrMuteChange()
     {
         var audio = new FakeOutputAudioSessionController(
         [
@@ -174,7 +174,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task Mute_SkipsAlreadyMutedAndSelf_MutesActive_AndRespectsMidTakeUserUnmute()
+    public async Task MuteSkipsAlreadyMutedAndSelfMutesActiveAndRespectsMidTakeUserUnmute()
     {
         var audio = new FakeOutputAudioSessionController(
         [
@@ -211,15 +211,15 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task Pause_PausesPlayingNonSelf_AndResumesOnlyMatchingTrackAndApp()
+    public async Task PausePausesPlayingNonSelfAndResumesOnlyMatchingTrackAndApp()
     {
         var audio = new FakeOutputAudioSessionController([]);
         var media = new FakeMediaPlaybackController(
         [
-            new FakeMediaEntry("EnviousWispr.exe", IsPlaying: true, "Chime", "Envious Labs"),
-            new FakeMediaEntry("Spotify.exe", IsPlaying: true, "Track One", "Band A"),
-            new FakeMediaEntry("Chrome.exe", IsPlaying: true, "Lecture Video", "Channel X"),
-            new FakeMediaEntry("Vlc.exe", IsPlaying: false, "Paused Film", "Studio Y"),
+            new FakeMediaEntry("EnviousWispr.exe", isPlaying: true, "Chime", "Envious Labs"),
+            new FakeMediaEntry("Spotify.exe", isPlaying: true, "Track One", "Band A"),
+            new FakeMediaEntry("Chrome.exe", isPlaying: true, "Lecture Video", "Channel X"),
+            new FakeMediaEntry("Vlc.exe", isPlaying: false, "Paused Film", "Studio Y"),
         ]);
         var journal = new RecordingJournalStore();
 
@@ -248,15 +248,15 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task QuickTapCancel_WhileMediaPauseIsInFlight_ImmediatelyResumesPausedSession()
+    public async Task QuickTapCancelWhileMediaPauseIsInFlightImmediatelyResumesPausedSession()
     {
         var audio = new FakeOutputAudioSessionController([]);
         var firstPausedGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releasePauseGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var media = new FakeMediaPlaybackController(
         [
-            new FakeMediaEntry("Spotify.exe", IsPlaying: true, "Track One", "Band A"),
-            new FakeMediaEntry("Chrome.exe", IsPlaying: true, "Video Two", "Creator B"),
+            new FakeMediaEntry("Spotify.exe", isPlaying: true, "Track One", "Band A"),
+            new FakeMediaEntry("Chrome.exe", isPlaying: true, "Video Two", "Creator B"),
         ])
         {
             AfterFirstPauseHook = async () =>
@@ -287,7 +287,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task QuickTapCancel_WhileSnapshotIsInFlight_AbortsWithoutMutatingAudio()
+    public async Task QuickTapCancelWhileSnapshotIsInFlightAbortsWithoutMutatingAudio()
     {
         var snapshotStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseSnapshot = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -324,7 +324,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task ReplayOrphanHoldsAsync_RestoresPreAppliedAndAppliedCrashJournalsAndDeletesFiles()
+    public async Task ReplayOrphanHoldsAsyncRestoresPreAppliedAndAppliedCrashJournalsAndDeletesFiles()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
@@ -415,7 +415,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public async Task JsonOtherAudioHoldJournalStore_HandlesCorruptUnknownVersionAndPathTraversal()
+    public async Task JsonOtherAudioHoldJournalStoreHandlesCorruptUnknownVersionAndPathTraversal()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
@@ -454,7 +454,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public void InputChannelSelectionPolicy_EnforcesVisibilitySegmentedPillsClampingAndRememberedMap()
+    public void InputChannelSelectionPolicyEnforcesVisibilitySegmentedPillsClampingAndRememberedMap()
     {
         Assert.False(InputChannelSelectionPolicy.ShouldOfferChannelSelection(null, 4));
         Assert.False(InputChannelSelectionPolicy.ShouldOfferChannelSelection("   ", 4));
@@ -486,7 +486,7 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     [Fact]
-    public void WindowsMediaTransportController_SelfExclusionAndPausedMatchRules()
+    public void WindowsMediaTransportControllerSelfExclusionAndPausedMatchRules()
     {
         Assert.True(WindowsMediaTransportController.IsSelfMediaSession("EnviousWispr.exe"));
         Assert.True(WindowsMediaTransportController.IsSelfMediaSession("EnviousLabs.EnviousWispr_abc!App"));
@@ -528,9 +528,9 @@ public sealed class OtherAudioAndInputChannelTests
         var document = XDocument.Parse(xamlText);
 
         var otherAudioRow = document.Descendants()
-            .FirstOrDefault(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "OtherAudioRow");
+            .FirstOrDefault(e => (string?)e.Attribute(XamlNamespace + "Name") == "OtherAudioRow");
         var micReadinessOff = document.Descendants()
-            .FirstOrDefault(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "MicReadinessOffSegmentButton");
+            .FirstOrDefault(e => (string?)e.Attribute(XamlNamespace + "Name") == "MicReadinessOffSegmentButton");
         Assert.NotNull(otherAudioRow);
         Assert.NotNull(micReadinessOff);
 
@@ -540,12 +540,12 @@ public sealed class OtherAudioAndInputChannelTests
         Assert.True(otherAudioPos > 0 && micReadinessPos > otherAudioPos);
 
         var inputChannelRow = document.Descendants()
-            .FirstOrDefault(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "MicrophoneInputChannelRow");
+            .FirstOrDefault(e => (string?)e.Attribute(XamlNamespace + "Name") == "MicrophoneInputChannelRow");
         Assert.NotNull(inputChannelRow);
         Assert.Equal("Collapsed", (string?)inputChannelRow!.Attribute("Visibility"));
 
         var inputLabel = document.Descendants()
-            .FirstOrDefault(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "MicrophoneInputChannelLabel");
+            .FirstOrDefault(e => (string?)e.Attribute(XamlNamespace + "Name") == "MicrophoneInputChannelLabel");
         Assert.Equal("Mic is on", (string?)inputLabel?.Attribute("Text"));
 
         var mainWindowCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.xaml.cs"));
