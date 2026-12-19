@@ -233,6 +233,7 @@ public partial class App : Application, IAsyncDisposable
         _resourceProbe = new WindowsSystemResourceProbe(_dataDirectory);
         InitializeMeetingsInfrastructure();
         InitializeIdleUpdateMeetingHook();
+        InitializeSetupRules();
 
         // THE WINDOW IS READ WHEN THE STORE IS FIRST ASKED, not now: it does not exist yet, and the
         // Store needs it as the owner of its install prompt.
@@ -587,6 +588,7 @@ public partial class App : Application, IAsyncDisposable
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);
         StartCloudKeyLaunchCheck(settings);
         _ = CheckForStoreUpdatesAtLaunchAsync();
+        StartSetupRulesRefresh();
         SignalPerformanceUatReady();
         StartPublicFixtureJourneyUat();
         ApplyReliabilityUatExit();
