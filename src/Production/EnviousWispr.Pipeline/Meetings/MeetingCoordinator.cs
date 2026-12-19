@@ -568,14 +568,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
 
             var mergedParties = MeetingCallerFormatter.MergeParties(record.CallParties, reading.Parties);
-            var nextTitle = record.Title;
-            if (!reading.IsMergedCall &&
-                mergedParties.Count == 1 &&
-                MeetingCallerFormatter.CanApplyAutoCallerTitle(record))
-            {
-                nextTitle = MeetingCallerFormatter.FormatAutoTitle(mergedParties, isMergedCall: false)
-                    ?? record.Title;
-            }
+            var nextTitle = MeetingCallerFormatter.ResolveAutoTitleForCallerUpdate(
+                record,
+                mergedParties,
+                reading.IsMergedCall);
 
             var persistedParties = mergedParties.Count == 0 ? null : mergedParties;
             var partiesChanged = !MeetingCallerFormatter.AreEquivalent(record.CallParties, persistedParties);

@@ -171,6 +171,42 @@ public sealed class Wave11BGoogleVoiceCallerTests
         Assert.Equal("Maya Lin", maya.Name);
         Assert.Equal("(555) 234-5678", maya.Number);
 
+        // 2b. Structural UIA container with "Hang up" nested inside a toolbar must NOT collapse onto
+        // the button or pick sibling recent-call sidebar items.
+        var toolbarDoc = new GoogleVoiceUiNode(
+            "Document",
+            Name: "Google Voice",
+            Children:
+            [
+                new GoogleVoiceUiNode(
+                    "Group",
+                    Children:
+                    [
+                        new GoogleVoiceUiNode("Text", Name: "Recent caller sidebar noise"),
+                    ]),
+                new GoogleVoiceUiNode(
+                    "Group",
+                    Children:
+                    [
+                        new GoogleVoiceUiNode("Heading", Name: "Alex Rivera"),
+                        new GoogleVoiceUiNode("Text", Name: "+1 (555) 010-9988"),
+                        new GoogleVoiceUiNode(
+                            "Group",
+                            Children:
+                            [
+                                new GoogleVoiceUiNode("Button", Name: "Mute"),
+                                new GoogleVoiceUiNode("Button", Name: "Hang up"),
+                            ]),
+                    ]),
+            ]);
+
+        var toolbarReading = WindowsGoogleVoiceCallerReader.ParsePanelSnapshot(toolbarDoc);
+        Assert.Equal(GoogleVoiceCallerReadStatus.Ok, toolbarReading.Status);
+        Assert.False(toolbarReading.IsMergedCall);
+        var toolbarParty = Assert.Single(toolbarReading.Parties);
+        Assert.Equal("Alex Rivera", toolbarParty.Name);
+        Assert.Equal("+1 (555) 010-9988", toolbarParty.Number);
+
         // 3. Merged call with multiple active-call containers returns IsMergedCall == true and refuses auto-title.
         var mergedDoc = new GoogleVoiceUiNode(
             "Document",
@@ -407,6 +443,32 @@ public sealed class Wave11BGoogleVoiceCallerTests
             var mergedRecord = await store.TryGetAsync(mergedId);
             Assert.Equal("Google Voice call", mergedRecord?.Title);
             Assert.Equal(2, mergedRecord?.CallParties?.Count);
+            await coordinator.StopMeetingAsync();
+
+            // Same-recording 1:1 auto-title reverts to "Google Voice call" if the live call later merges.
+            var transitionStart = await coordinator.StartMeetingAsync(
+                captureSystemAudio: true,
+                initialTitle: "Google Voice call",
+                isDefaultCallTitle: true);
+            Assert.True(transitionStart.Succeeded);
+            var transitionId = transitionStart.Record!.Id;
+            await coordinator.ApplyCallPartiesReadingAsync(
+                transitionId,
+                new GoogleVoiceCallerReading(
+                    GoogleVoiceCallerReadStatus.Ok,
+                    [new MeetingCallParty("Alex Rivera", "+1 (555) 010-9988")]));
+            Assert.Equal("Call with Alex Rivera", (await store.TryGetAsync(transitionId))?.Title);
+
+            await coordinator.ApplyCallPartiesReadingAsync(
+                transitionId,
+                new GoogleVoiceCallerReading(
+                    GoogleVoiceCallerReadStatus.Ok,
+                    [new MeetingCallParty("Alex Rivera", "+1 (555) 010-9988"), new MeetingCallParty("Dana Lee", "+1 (555) 010-9999")],
+                    IsMergedCall: true));
+            var transitionedRecord = await store.TryGetAsync(transitionId);
+            Assert.Equal("Google Voice call", transitionedRecord?.Title);
+            Assert.Equal(2, transitionedRecord?.CallParties?.Count);
+            Assert.False(transitionedRecord?.HasCustomTitle);
             await coordinator.StopMeetingAsync();
 
             // JsonHistoryStore + HistoryDiaryPresentation.MatchesSearch also searches caller tokens.

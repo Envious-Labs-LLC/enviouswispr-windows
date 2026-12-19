@@ -1,9 +1,7 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using EnviousWispr.Core.Meetings;
-using EnviousWispr.Services.Input;
 
 namespace EnviousWispr.Services.Meetings;
 
@@ -375,7 +373,16 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         TimeSpan budget,
         CancellationToken cancellationToken)
     {
-        var candidates = EnumerateCandidateBrowserWindows();
+        var visibleWindows = WindowsVisibleWindowSource.EnumerateNativeVisibleWindows();
+        var candidates = new List<WindowsVisibleWindowSource.EnumeratedWindowInfo>();
+        foreach (var window in visibleWindows)
+        {
+            if (CallAppCatalog.ClassifyProcess(window.ProcessName, out _) == CallAppRole.Browser)
+            {
+                candidates.Add(window);
+            }
+        }
+
         if (candidates.Count == 0)
         {
             return GoogleVoiceCallerReading.Empty(GoogleVoiceCallerReadStatus.NoActiveCall);
@@ -391,7 +398,7 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
                 return GoogleVoiceCallerReading.Empty(GoogleVoiceCallerReadStatus.TimedOut);
             }
 
-            if (NativeMethods.IsHungAppWindow(candidate.Hwnd))
+            if (WindowsVisibleWindowSource.IsHungAppWindow(candidate.Hwnd))
             {
                 continue;
             }
@@ -416,7 +423,7 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
     }
 
     private static (bool TimedOut, List<GoogleVoiceUiNode> Documents) TryCaptureGoogleVoiceDocuments(
-        BrowserWindowCandidate candidate,
+        WindowsVisibleWindowSource.EnumeratedWindowInfo candidate,
         long deadlineTicks,
         CancellationToken cancellationToken)
     {
@@ -459,18 +466,18 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
                 var props = current.Current;
                 var controlType = props.ControlType;
 
-                if (controlType == ControlType.Edit && IsAddressBarEditControl(props))
+                if (controlType == ControlType.Edit && WindowsVisibleWindowSource.IsAddressBarEditControl(props))
                 {
-                    addressBarUrl ??= TryReadValuePatternUrl(current);
+                    addressBarUrl ??= WindowsVisibleWindowSource.TryReadValuePatternUrl(current);
                     continue;
                 }
 
                 if (controlType == ControlType.Document)
                 {
-                    var docUrl = TryReadValuePatternUrl(current);
+                    var docUrl = WindowsVisibleWindowSource.TryReadValuePatternUrl(current);
                     var resolvedUrl = docUrl ?? addressBarUrl;
                     var browserMatch = CallAppCatalog.ClassifyBrowserWindow(
-                        new OpenWindowInfo(candidate.ProcessId, candidate.ProcessName, candidate.Title, resolvedUrl));
+                        new OpenWindowInfo(candidate.Pid, candidate.ProcessName, candidate.Title, resolvedUrl));
                     if (string.Equals(browserMatch?.AppName, "Google Voice", StringComparison.Ordinal))
                     {
                         if (resolvedUrl is not null)
@@ -841,7 +848,8 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
             documentRoot,
             out hangupButtons,
             out hasOngoingMarker,
-            out hasMergedMarker);
+            out hasMergedMarker,
+            out _);
 
         if (hangupButtons == 0 && !hasOngoingMarker)
         {
@@ -889,20 +897,32 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         GoogleVoiceUiNode node,
         out int hangupButtons,
         out bool hasOngoingMarker,
-        out bool hasMergedMarker)
+        out bool hasMergedMarker,
+        out bool hasCandidateLabel)
     {
         hangupButtons = 0;
         hasOngoingMarker = false;
         hasMergedMarker = false;
+        hasCandidateLabel = false;
+
+        if (IsIgnoredStatusSubtree(node))
+        {
+            return null;
+        }
 
         var selfHangup = IsHangupButton(node) ? 1 : 0;
         var cleaned = MeetingCallerFormatter.CleanLabel(node.Name);
         var selfOngoing = cleaned is not null && string.Equals(cleaned, "Ongoing call", StringComparison.OrdinalIgnoreCase);
         var selfMerged = cleaned is not null && IsMergedIndicatorText(cleaned);
+        var selfCandidate = !IsButtonNode(node) &&
+            (IsHeadingNode(node) || IsTextNode(node)) &&
+            cleaned is not null &&
+            !IsIgnoredUiLabel(cleaned);
 
         hangupButtons = selfHangup;
         hasOngoingMarker = selfOngoing;
         hasMergedMarker = selfMerged;
+        hasCandidateLabel = selfCandidate;
 
         if (node.Children is null || node.Children.Count == 0)
         {
@@ -910,6 +930,7 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         }
 
         GoogleVoiceUiNode? tightestMatch = null;
+        var tightestHasCandidate = false;
         var childWithEvidence = 0;
 
         foreach (var child in node.Children)
@@ -918,24 +939,41 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
                 child,
                 out var cHangup,
                 out var cOngoing,
-                out var cMerged);
+                out var cMerged,
+                out var cHasCandidate);
             hangupButtons += cHangup;
             hasOngoingMarker |= cOngoing;
             hasMergedMarker |= cMerged;
+            hasCandidateLabel |= cHasCandidate;
 
             if (cHangup > 0 || cOngoing)
             {
                 childWithEvidence++;
-                tightestMatch = childBest ?? child;
+                if (childBest is not null && !IsButtonNode(childBest) && cHasCandidate)
+                {
+                    tightestMatch = childBest;
+                    tightestHasCandidate = true;
+                }
+                else if (!IsButtonNode(child) && cHasCandidate)
+                {
+                    tightestMatch = child;
+                    tightestHasCandidate = true;
+                }
             }
         }
 
-        if (childWithEvidence == 1 && selfHangup == 0 && !selfOngoing)
+        // Only tighten into a child subtree that is non-button and actually holds caller candidates
+        // so toolbar wrappers around a standalone "Hang up" button never hide sibling caller labels.
+        if (childWithEvidence == 1 &&
+            selfHangup == 0 &&
+            !selfOngoing &&
+            tightestMatch is not null &&
+            tightestHasCandidate)
         {
             return tightestMatch;
         }
 
-        if (hangupButtons > 0 || hasOngoingMarker)
+        if ((hangupButtons > 0 || hasOngoingMarker) && !IsButtonNode(node) && hasCandidateLabel)
         {
             return node;
         }
@@ -1168,107 +1206,6 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         return false;
     }
 
-    private static string? TryReadValuePatternUrl(AutomationElement element)
-    {
-        try
-        {
-            if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var patternObj) &&
-                patternObj is ValuePattern valuePattern)
-            {
-                return WindowsVisibleWindowSource.TryNormalizeAddressBarText(valuePattern.Current.Value);
-            }
-        }
-        catch (Exception exception) when (exception is ElementNotAvailableException or InvalidOperationException or COMException or UnauthorizedAccessException or NotSupportedException)
-        {
-        }
-
-        return null;
-    }
-
-    private static bool IsAddressBarEditControl(AutomationElement.AutomationElementInformation props)
-    {
-        var className = props.ClassName ?? string.Empty;
-        if (className.EndsWith(WindowsBrowserAddressBarDetector.ChromiumOmniboxClassSuffix, StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        if (string.Equals(props.AutomationId, "urlbar-input", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var name = props.Name ?? string.Empty;
-        return name.Contains("address", StringComparison.OrdinalIgnoreCase) &&
-               !name.Contains("email", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static List<BrowserWindowCandidate> EnumerateCandidateBrowserWindows()
-    {
-        var results = new List<BrowserWindowCandidate>();
-        var processNames = new Dictionary<int, string>();
-
-        NativeMethods.EnumWindows((hwnd, lParam) =>
-        {
-            if (!NativeMethods.IsWindowVisible(hwnd))
-            {
-                return true;
-            }
-
-            _ = lParam;
-            _ = NativeMethods.GetWindowThreadProcessId(hwnd, out var rawPid);
-            if (rawPid == 0)
-            {
-                return true;
-            }
-
-            var pid = unchecked((int)rawPid);
-            var processName = ResolveProcessName(pid, processNames);
-            if (CallAppCatalog.ClassifyProcess(processName, out _) != CallAppRole.Browser)
-            {
-                return true;
-            }
-
-            var titleLength = NativeMethods.GetWindowTextLengthW(hwnd);
-            var title = string.Empty;
-            if (titleLength > 0)
-            {
-                var buffer = new char[titleLength + 1];
-                var copied = NativeMethods.GetWindowTextW(hwnd, buffer, buffer.Length);
-                if (copied > 0)
-                {
-                    title = new string(buffer, 0, copied);
-                }
-            }
-
-            results.Add(new BrowserWindowCandidate(hwnd, pid, processName, title));
-            return true;
-        }, IntPtr.Zero);
-
-        return results;
-    }
-
-    private static string ResolveProcessName(int processId, Dictionary<int, string> cache)
-    {
-        if (cache.TryGetValue(processId, out var existing))
-        {
-            return existing;
-        }
-
-        try
-        {
-            using var process = Process.GetProcessById(processId);
-            var name = process.ProcessName ?? string.Empty;
-            cache[processId] = name;
-            return name;
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
-        {
-            cache[processId] = string.Empty;
-            return string.Empty;
-        }
-    }
-
     private static TimeSpan ClampBudget(TimeSpan requested, TimeSpan maxAllowed)
     {
         if (requested <= TimeSpan.Zero)
@@ -1277,43 +1214,5 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         }
 
         return requested > maxAllowed ? maxAllowed : requested;
-    }
-
-    private sealed record BrowserWindowCandidate(
-        IntPtr Hwnd,
-        int ProcessId,
-        string ProcessName,
-        string Title);
-
-    private static class NativeMethods
-    {
-        public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool IsWindowVisible(IntPtr hwnd);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        public static extern int GetWindowTextLengthW(IntPtr hwnd);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        public static extern int GetWindowTextW(IntPtr hwnd, [Out] char[] lpString, int nMaxCount);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint lpdwProcessId);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool IsHungAppWindow(IntPtr hwnd);
     }
 }

@@ -10,6 +10,7 @@ public static class MeetingCallerFormatter
 {
     public const string DefaultSource = "google_voice";
     public const string DefaultCallWithPrefix = "Call with ";
+    public const string DefaultGoogleVoiceTitle = "Google Voice call";
     public const int MaxAutoTitleLength = 120;
     public const int MaxSummaryNames = 5;
     public const int MaxSummaryNameLength = 80;
@@ -304,7 +305,7 @@ public static class MeetingCallerFormatter
 
         var trimmed = title.Trim();
         return string.Equals(trimmed, "Untitled meeting", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(trimmed, "Google Voice call", StringComparison.OrdinalIgnoreCase);
+               string.Equals(trimmed, DefaultGoogleVoiceTitle, StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool CanApplyAutoCallerTitle(MeetingRecord record)
@@ -316,14 +317,48 @@ public static class MeetingCallerFormatter
             return false;
         }
 
-        if (IsDefaultCallDetectorTitle(record.Title))
+        return IsDefaultCallDetectorTitle(record.Title) || IsAutoPartyTitleForRecord(record);
+    }
+
+    public static string? ResolveAutoTitleForCallerUpdate(
+        MeetingRecord record,
+        IReadOnlyList<MeetingCallParty> mergedParties,
+        bool isMergedCall,
+        string fallbackMultiPartyTitle = DefaultGoogleVoiceTitle)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(mergedParties);
+
+        if (!CanApplyAutoCallerTitle(record))
         {
-            return true;
+            return record.Title;
+        }
+
+        if (isMergedCall || mergedParties.Count > 1)
+        {
+            return IsAutoPartyTitleForRecord(record)
+                ? fallbackMultiPartyTitle
+                : record.Title;
+        }
+
+        if (mergedParties.Count == 1)
+        {
+            return FormatAutoTitle(mergedParties, isMergedCall: false) ?? record.Title;
+        }
+
+        return record.Title;
+    }
+
+    private static bool IsAutoPartyTitleForRecord(MeetingRecord record)
+    {
+        if (record.HasCustomTitle || string.IsNullOrWhiteSpace(record.Title))
+        {
+            return false;
         }
 
         var previousAutoTitle = FormatAutoTitle(record.CallParties);
         return previousAutoTitle is not null &&
-               string.Equals(record.Title?.Trim(), previousAutoTitle, StringComparison.Ordinal);
+               string.Equals(record.Title.Trim(), previousAutoTitle, StringComparison.Ordinal);
     }
 
     public static string? FormatSummaryCallWithLine(IReadOnlyList<MeetingCallParty>? parties)
