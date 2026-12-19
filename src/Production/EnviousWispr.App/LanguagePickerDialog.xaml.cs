@@ -1,6 +1,5 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Settings;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -119,7 +118,7 @@ public sealed partial class LanguagePickerDialog : ContentDialog
 
         _initialScrollQueued = true;
         if (!DispatcherQueue.TryEnqueue(
-            DispatcherQueuePriority.Low,
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             RunQueuedInitialLanguageScroll))
         {
             _initialScrollQueued = false;
