@@ -124,7 +124,7 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         Assert.Null(happyOutcome.FallbackReason);
         Assert.Equal(rawInput, happyOutcome.OriginalText);
         Assert.NotNull(seenVocabulary);
-        Assert.Contains("Kubernetes", seenVocabulary!, StringComparison.Ordinal);
+        Assert.Contains("Kubernetes", seenVocabulary!, StringComparer.Ordinal);
         Assert.Contains("Kubernetes", happyOutcome.DisplayText, StringComparison.Ordinal);
         Assert.Contains("colour", happyOutcome.DisplayText, StringComparison.Ordinal);
         Assert.Equal("openai", happyOutcome.ProviderId);
