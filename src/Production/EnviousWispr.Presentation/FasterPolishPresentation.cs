@@ -81,11 +81,11 @@ public static class FasterPolishPresentation
         return $"This model has no fast mode. Models with fast mode today: {JoinListWithAnd(displayNames)}.";
     }
 
-    private static string JoinListWithAnd(IReadOnlyList<string> items) => items.Count switch
+    private static string JoinListWithAnd(string[] items) => items.Length switch
     {
         0 => string.Empty,
         1 => items[0],
         2 => $"{items[0]} and {items[1]}",
-        _ => $"{string.Join(", ", items.Take(items.Count - 1))}, and {items[^1]}",
+        _ => $"{string.Join(", ", items, 0, items.Length - 1)}, and {items[^1]}",
     };
 }

@@ -95,7 +95,7 @@ public sealed class SpokenPunctuationEditorPresentation
         {
             var rules = SpokenPunctuationRules.ActiveStartWordRules(Language, EnglishPeriodWordEnabled);
             var periodRule = rules?.FirstOrDefault(static r => r.Command == SpokenPunctuationCommand.Period);
-            var form = periodRule?.SpokenForms.FirstOrDefault();
+            var form = periodRule?.SpokenForms is { Count: > 0 } ? periodRule.SpokenForms[0] : null;
             if (string.IsNullOrEmpty(form))
             {
                 return null;
@@ -293,8 +293,9 @@ public sealed class SpokenPunctuationEditorPresentation
         foreach (var form in spokenForms)
         {
             var normalizedForm = form.Normalize(NormalizationForm.FormC).ToLower(culture);
+            var formTokens = normalizedForm.Split([' ', '\t', '\u00A0', '-'], StringSplitOptions.RemoveEmptyEntries);
             if (normalizedForm == folded ||
-                normalizedForm.Split([' ', '\t', '\u00A0', '-'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() == folded)
+                (formTokens.Length > 0 && formTokens[0] == folded))
             {
                 return StartWordRejectionReason.CollidesWithCommand;
             }

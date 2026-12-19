@@ -176,7 +176,7 @@ public sealed class TranscriptFinalizer
             persistRecoveryText: true,
             cancellationToken);
 
-    public async Task<FinalizedTranscript> FinalizeAsync(
+    public Task<FinalizedTranscript> FinalizeAsync(
         Transcript transcript,
         IReadOnlyList<CustomWordEntry> customWords,
         DeterministicTextOptions options,

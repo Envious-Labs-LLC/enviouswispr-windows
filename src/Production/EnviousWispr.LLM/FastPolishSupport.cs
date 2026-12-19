@@ -97,10 +97,7 @@ public static class FastAttemptRunner
         if (!ReferenceEquals(completed, sendTask))
         {
             ObserveFault(sendTask);
-            if (callerCancellation.IsCancellationRequested)
-            {
-                throw new OperationCanceledException(callerCancellation);
-            }
+            callerCancellation.ThrowIfCancellationRequested();
 
             return new FastSendResult(FastSendStatus.Missed, Reason: "budget");
         }
