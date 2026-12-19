@@ -276,15 +276,25 @@ public sealed class Wave14ESetupLipsAndMeterDrainTests
         // Stall of 250 ms = 5 intervals (4 skipped slots + 1 current sample).
         Assert.True(history.Sample(0.05f, TimeSpan.FromMilliseconds(350)));
 
-        // Previous peaks shifted 5 positions left instead of lingering 1 slot from the right edge.
+        // Previous peaks shifted 5 positions left AND exponentially decayed across the 250 ms UI stall,
+        // while the newly captured 0.05f sample arrives at full strength on the right edge.
+        var expectedDecay = MathF.Exp((float)(-RecordingLevelHistory.DecayRatePerSecond * 0.25));
         Assert.Equal(0.05f, history.Levels[^1]);
         Assert.Equal(0f, history.Levels[^2]);
         Assert.Equal(0f, history.Levels[^3]);
         Assert.Equal(0f, history.Levels[^4]);
         Assert.Equal(0f, history.Levels[^5]);
-        Assert.Equal(1.0f, history.Levels[^6]);
-        Assert.Equal(0.9f, history.Levels[^7]);
-        Assert.Equal(0.8f, history.Levels[^8]);
+        Assert.Equal(1.0f * expectedDecay, history.Levels[^6], precision: 4);
+        Assert.Equal(0.9f * expectedDecay, history.Levels[^7], precision: 4);
+        Assert.Equal(0.8f * expectedDecay, history.Levels[^8], precision: 4);
+
+        // Single peak 1.0f at 0 ms -> 0.05f at 250 ms verifies stalled catch-up decays the retained bar too.
+        var directCatchUp = new RecordingLevelHistory();
+        Assert.True(directCatchUp.Sample(1.0f, TimeSpan.Zero));
+        Assert.True(directCatchUp.Sample(0.05f, TimeSpan.FromMilliseconds(250)));
+        Assert.Equal(0.05f, directCatchUp.Levels[^1]);
+        Assert.Equal(expectedDecay, directCatchUp.Levels[^6], precision: 4);
+        Assert.Equal(0f, directCatchUp.Levels[^2]);
 
         // Extended >= 1200 ms stall drains all prior slots to silence floor, keeping only the fresh sample.
         Assert.True(history.Sample(0.3f, TimeSpan.FromMilliseconds(2000)));

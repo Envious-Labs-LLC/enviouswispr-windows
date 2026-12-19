@@ -102,6 +102,15 @@ public sealed class RecordingLevelHistory
                 return false;
             }
 
+            if (_hasActiveEnergy && now - last >= DrainGraceInterval)
+            {
+                var drainDt = now - (_lastDrainAt ?? last);
+                if (drainDt > TimeSpan.Zero)
+                {
+                    ApplyExponentialDecay(drainDt);
+                }
+            }
+
             var gridBase = _lastGridAdvanceAt ?? last;
             var gridElapsed = now - gridBase;
             steps = gridElapsed > TimeSpan.Zero
@@ -198,6 +207,12 @@ public sealed class RecordingLevelHistory
             }
         }
 
+        ApplyExponentialDecay(dt);
+        return true;
+    }
+
+    private void ApplyExponentialDecay(TimeSpan dt)
+    {
         var decayFactor = MathF.Exp((float)(-DecayRatePerSecond * dt.TotalSeconds));
         var active = false;
         for (var i = 0; i < Capacity; i++)
@@ -216,7 +231,6 @@ public sealed class RecordingLevelHistory
         }
 
         _hasActiveEnergy = active;
-        return true;
     }
 
     /// <summary>Forgets everything, so a new recording starts on an empty meter.</summary>
