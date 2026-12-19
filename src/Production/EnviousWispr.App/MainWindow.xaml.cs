@@ -344,6 +344,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             // When the user returns from Windows Settings (ms-settings:startupapps) or Task Manager, re-read the
             // startup registration so a DisabledByUser toggle turned back on outside the app refreshes immediately.
+            ApplySunlitBackdrop();
             _ = LoadStartupRegistrationAsync();
             _ = LoadMicrophonesAsync();
             return;

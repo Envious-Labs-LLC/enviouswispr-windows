@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
@@ -10,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.Win32;
 using Windows.System;
 using Windows.UI.ViewManagement;
 
@@ -567,51 +569,74 @@ public sealed partial class MainWindow
         storyboard.Begin();
     }
 
-    private AccessibilitySettings? _accessibilitySettings;
+    private const uint SunlitWmSysColorChange = 0x0015;
+    private const uint SunlitWmSettingChange = 0x001A;
+    private const uint SunlitWmNcDestroy = 0x0082;
+    private const uint SunlitWmThemeChanged = 0x031A;
+    private const nuint SunlitSubclassId = 0x45573336;
+    private const string WindowsPersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+    private delegate nint SunlitSubclassProc(
+        nint hWnd, uint uMsg, nint wParam, nint lParam, nuint uIdSubclass, nuint dwRefData);
+
     private UISettings? _backdropUiSettings;
-    private bool _sunlitObserverAttached;
+    private nint _sunlitSubclassedHwnd;
+    private SunlitSubclassProc? _sunlitSubclassProc;
 
     private void InitializeSunlitThemeObserver()
     {
-        if (_sunlitObserverAttached)
+        if (_sunlitSubclassedHwnd != 0)
         {
             return;
         }
 
-        _accessibilitySettings ??= new AccessibilitySettings();
-        _backdropUiSettings ??= new UISettings();
-        _accessibilitySettings.HighContrastChanged += OnAccessibilityHighContrastChanged;
-        _backdropUiSettings.AdvancedEffectsEnabledChanged += OnUiSettingsBackdropChanged;
-        _backdropUiSettings.ColorValuesChanged += OnUiSettingsBackdropChanged;
-        _sunlitObserverAttached = true;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (hwnd == 0)
+        {
+            return;
+        }
+
+        _sunlitSubclassProc = OnSunlitWindowMessage;
+        if (SetWindowSubclass(hwnd, _sunlitSubclassProc, SunlitSubclassId, 0))
+        {
+            _sunlitSubclassedHwnd = hwnd;
+        }
+        else
+        {
+            _sunlitSubclassProc = null;
+        }
     }
 
     private void DisposeSunlitThemeObserver()
     {
-        if (!_sunlitObserverAttached)
+        if (_sunlitSubclassedHwnd == 0 || _sunlitSubclassProc is null)
         {
+            _sunlitSubclassedHwnd = 0;
+            _sunlitSubclassProc = null;
             return;
         }
 
-        if (_accessibilitySettings is not null)
-        {
-            _accessibilitySettings.HighContrastChanged -= OnAccessibilityHighContrastChanged;
-        }
-
-        if (_backdropUiSettings is not null)
-        {
-            _backdropUiSettings.AdvancedEffectsEnabledChanged -= OnUiSettingsBackdropChanged;
-            _backdropUiSettings.ColorValuesChanged -= OnUiSettingsBackdropChanged;
-        }
-
-        _sunlitObserverAttached = false;
+        _ = RemoveWindowSubclass(_sunlitSubclassedHwnd, _sunlitSubclassProc, SunlitSubclassId);
+        _sunlitSubclassedHwnd = 0;
+        _sunlitSubclassProc = null;
     }
 
-    private void OnAccessibilityHighContrastChanged(AccessibilitySettings sender, object args) =>
-        EnqueueApplySunlitBackdrop();
+    private nint OnSunlitWindowMessage(
+        nint hWnd, uint uMsg, nint wParam, nint lParam, nuint uIdSubclass, nuint dwRefData)
+    {
+        if (uMsg is SunlitWmSettingChange or SunlitWmThemeChanged or SunlitWmSysColorChange)
+        {
+            EnqueueApplySunlitBackdrop();
+        }
+        else if (uMsg == SunlitWmNcDestroy && _sunlitSubclassProc is not null)
+        {
+            _ = RemoveWindowSubclass(hWnd, _sunlitSubclassProc, uIdSubclass);
+            _sunlitSubclassedHwnd = 0;
+            _sunlitSubclassProc = null;
+        }
 
-    private void OnUiSettingsBackdropChanged(UISettings sender, object args) =>
-        EnqueueApplySunlitBackdrop();
+        return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+    }
 
     private void EnqueueApplySunlitBackdrop()
     {
@@ -629,6 +654,30 @@ public sealed partial class MainWindow
         });
     }
 
+    private bool TryReadAdvancedEffectsEnabled()
+    {
+        try
+        {
+            return (_backdropUiSettings ??= new UISettings()).AdvancedEffectsEnabled;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or PlatformNotSupportedException)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(WindowsPersonalizeKey);
+                if (key?.GetValue("EnableTransparency") is int enabled)
+                {
+                    return enabled != 0;
+                }
+            }
+            catch (Exception regEx) when (regEx is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+            {
+            }
+
+            return true;
+        }
+    }
+
     /// <summary>
     /// Applies the Sunlit Light Theme gradient wash behind pages strictly in Light mode when transparency
     /// and standard contrast are active, falling back cleanly to solid Light or untouched Dark/HighContrast.
@@ -641,8 +690,8 @@ public sealed partial class MainWindow
         }
 
         var isLightTheme = WindowRoot.ActualTheme == ElementTheme.Light;
-        var advancedEffectsEnabled = (_backdropUiSettings ??= new UISettings()).AdvancedEffectsEnabled;
-        var highContrastEnabled = (_accessibilitySettings ??= new AccessibilitySettings()).HighContrast
+        var advancedEffectsEnabled = TryReadAdvancedEffectsEnabled();
+        var highContrastEnabled = ThemeResourceLookup.IsHighContrastActive()
             || SunlitThemePresentation.ParseFlagEnvironmentVariable(
                 Environment.GetEnvironmentVariable(SunlitThemePresentation.HighContrastEnvVar));
         var forceReduceTransparency = SunlitThemePresentation.ParseFlagEnvironmentVariable(
@@ -675,6 +724,20 @@ public sealed partial class MainWindow
             OnboardingFooter.Background = isSunlit ? null : ResolveWindowThemeBrush("BrandOnboardingCanvasBgBrush");
         }
     }
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(
+        nint hWnd, SunlitSubclassProc pfnSubclass, nuint uIdSubclass, nuint dwRefData);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWindowSubclass(
+        nint hWnd, SunlitSubclassProc pfnSubclass, nuint uIdSubclass);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(
+        nint hWnd, uint uMsg, nint wParam, nint lParam);
 
     private static string? NullIfBlank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 }

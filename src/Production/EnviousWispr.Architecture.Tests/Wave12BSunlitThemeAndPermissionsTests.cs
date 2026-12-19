@@ -150,9 +150,14 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
 
         var chromeCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.ChromeAndFeedback.cs"));
         Assert.Contains("SunlitThemePresentation.Resolve(", chromeCode, StringComparison.Ordinal);
-        Assert.Contains("AdvancedEffectsEnabledChanged", chromeCode, StringComparison.Ordinal);
-        Assert.Contains("HighContrastChanged", chromeCode, StringComparison.Ordinal);
+        Assert.Contains("SetWindowSubclass(", chromeCode, StringComparison.Ordinal);
+        Assert.Contains("SunlitWmSettingChange", chromeCode, StringComparison.Ordinal);
+        Assert.Contains("TryReadAdvancedEffectsEnabled()", chromeCode, StringComparison.Ordinal);
+        Assert.Contains("ThemeResourceLookup.IsHighContrastActive()", chromeCode, StringComparison.Ordinal);
         Assert.Contains("ApplySunlitBackdrop()", chromeCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("HighContrastChanged", chromeCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("AdvancedEffectsEnabledChanged", chromeCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("ColorValuesChanged", chromeCode, StringComparison.Ordinal);
 
         var mainCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.xaml.cs"));
         Assert.Contains("InitializeSunlitThemeObserver()", mainCode, StringComparison.Ordinal);
