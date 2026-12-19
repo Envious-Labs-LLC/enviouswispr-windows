@@ -447,8 +447,11 @@ public sealed class FluentShellTests
 
         var row = toggle.Parent!;
         var textStack = row.Elements(XName.Get("StackPanel", PresentationNamespace)).Single();
-        var helperText = textStack.Elements(XName.Get("TextBlock", PresentationNamespace)).Single();
-        Assert.Equal("Fits text to the spacing and capitals around your cursor.", (string?)helperText.Attribute("Text"));
+        var stackBlocks = textStack.Elements(XName.Get("TextBlock", PresentationNamespace)).ToArray();
+        Assert.True(stackBlocks.Length >= 2);
+        Assert.Equal("Fits text to the spacing and capitals around your cursor.", (string?)stackBlocks[0].Attribute("Text"));
+        var pausedNote = FindNamed(document, "SmartInsertionPausedText");
+        Assert.Equal("Paused while copy-only mode is on.", (string?)pausedNote.Attribute("Text"));
 
         var flyoutText = helpButton.Descendants(XName.Get("TextBlock", PresentationNamespace)).Single();
         Assert.Equal(
