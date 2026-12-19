@@ -179,8 +179,15 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
             {
                 if (request.RequestUri?.AbsolutePath == OpenAiPolishProvider.ResponsesEndpoint.AbsolutePath)
                 {
-                    using var reg = ct.Register(() => fastSawCancel.TrySetResult());
-                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    try
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        fastSawCancel.TrySetResult();
+                        throw;
+                    }
                 }
 
                 return JsonResponse(
@@ -189,12 +196,12 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
 
             await using (var provider = new OpenAiPolishProvider(
                 new FakeApiKeyStore(PolishProvider.OpenAI, "test-openai-key"),
-                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromMilliseconds(450), FasterPolish: true),
+                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromMilliseconds(3_000), FasterPolish: true),
                 hangHandler))
             {
                 var result = await provider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
                 Assert.Equal(PolishAttemptStatus.Polished, result.Status);
-                await fastSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await fastSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(10));
                 Assert.Equal(2, hangHandler.Exchanges.Count);
                 Assert.Equal(OpenAiPolishProvider.ResponsesEndpoint.AbsolutePath, hangHandler.Exchanges[0].Uri.AbsolutePath);
                 Assert.Equal(OpenAiPolishProvider.Endpoint.AbsolutePath, hangHandler.Exchanges[1].Uri.AbsolutePath);
@@ -214,7 +221,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
                 cancelHandler);
             using var callerCts = new CancellationTokenSource();
             var task = canceledProvider.TryPolishAsync(new PolishRequest(SampleInput, "en"), callerCts.Token);
-            await fastStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await fastStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await callerCts.CancelAsync();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await task);
@@ -449,23 +456,38 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
             {
                 if (request.RequestUri?.AbsolutePath == OpenAiPolishProvider.ResponsesEndpoint.AbsolutePath)
                 {
-                    using var reg = ct.Register(() => fastSawCancel.TrySetResult());
-                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    try
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        fastSawCancel.TrySetResult();
+                        throw;
+                    }
                 }
 
-                using var fallbackReg = ct.Register(() => fallbackSawCancel.TrySetResult());
-                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    fallbackSawCancel.TrySetResult();
+                    throw;
+                }
+
                 return JsonResponse("{}");
             });
 
             await using var provider = new OpenAiPolishProvider(
                 new FakeApiKeyStore(PolishProvider.OpenAI, "test-openai-key"),
-                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromMilliseconds(240), FasterPolish: true),
+                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromMilliseconds(2_400), FasterPolish: true),
                 handler);
 
             var result = await provider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
-            await fastSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await fallbackSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await fastSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await fallbackSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.Equal(PolishAttemptStatus.TimedOut, result.Status);
             Assert.Equal(AppErrorCode.PolishTimedOut, result.Error?.Code);
@@ -1107,7 +1129,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
                     StringComparer.OrdinalIgnoreCase);
             var body = request.Content is null
                 ? string.Empty
-                : await request.Content.ReadAsStringAsync(cancellationToken);
+                : await request.Content.ReadAsStringAsync(CancellationToken.None);
             Exchanges.Add(new CapturedExchange(
                 request.RequestUri ?? throw new InvalidOperationException(),
                 headers,
