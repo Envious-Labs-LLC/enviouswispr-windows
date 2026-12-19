@@ -161,7 +161,8 @@ public sealed class VocabularyPresenter
 
     /// <summary>
     /// Saves one Quick Add word under either Self-Learning (contextual checker) or Hard swap
-    /// (direct replacement), merging into any existing user word with the same canonical spelling.
+    /// (direct replacement), merging only with an existing user word whose exact capitalization
+    /// and strictness match cleanly.
     /// </summary>
     public Task<SettingsSaveResult> SaveQuickAddWordAsync(
         string spokenForm,
@@ -172,9 +173,23 @@ public sealed class VocabularyPresenter
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(spokenForm);
         ArgumentException.ThrowIfNullOrWhiteSpace(replacement);
+        return SaveQuickAddWordAsync(
+            new CustomWordEntry(spokenForm.Trim(), replacement.Trim(), strictness),
+            saveKind,
+            learnedAt);
+    }
 
-        var cleanSpoken = spokenForm.Trim();
-        var cleanReplacement = replacement.Trim();
+    public Task<SettingsSaveResult> SaveQuickAddWordAsync(
+        CustomWordEntry word,
+        Core.Learning.QuickAddSaveKind saveKind,
+        DateTimeOffset learnedAt)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        _ = learnedAt;
+
+        var cleanSpoken = word.SpokenForm.Trim();
+        var cleanReplacement = word.Replacement.Trim();
+        var strictness = word.Strictness;
         var isSelfLearning = saveKind == Core.Learning.QuickAddSaveKind.SelfLearning;
 
         return ChangeAsync(data =>
@@ -192,21 +207,33 @@ public sealed class VocabularyPresenter
             CustomWordEntry? sameCanonical = null;
             foreach (var entry in data.CustomWords)
             {
+                if (entry.Aliases.Count == 0)
+                {
+                    if (!string.Equals(entry.SpokenForm, cleanSpoken, StringComparison.OrdinalIgnoreCase))
+                    {
+                        stripped.Add(entry);
+                    }
+
+                    continue;
+                }
+
                 var remainingAliases = entry.Aliases
                     .Where(alias => !string.Equals(alias, cleanSpoken, StringComparison.OrdinalIgnoreCase))
                     .ToArray();
                 if (sameCanonical is null &&
-                    string.Equals(entry.Replacement, cleanReplacement, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(entry.Replacement, cleanReplacement, StringComparison.Ordinal) &&
+                    entry.Strictness == strictness &&
+                    remainingAliases.Length < CustomWordEntry.MaximumAliasesPerEntry)
                 {
-                    sameCanonical = entry with
-                    {
-                        Aliases = CustomWordEntry.NormalizeAliases(remainingAliases.Append(cleanSpoken)),
-                    };
+                    sameCanonical = entry;
                     continue;
                 }
 
                 if (remainingAliases.Length > 0)
                 {
+                    var survivingLearned = entry.EffectiveLearnedAliases()
+                        .Where(alias => !string.Equals(alias, cleanSpoken, StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
                     stripped.Add(remainingAliases.Length == entry.Aliases.Count
                         ? entry
                         : new CustomWordEntry(
@@ -215,8 +242,8 @@ public sealed class VocabularyPresenter
                             entry.Strictness,
                             entry.Category,
                             entry.Id,
-                            entry.LearnedAliases,
-                            entry.LearnedAt,
+                            survivingLearned,
+                            survivingLearned.Length > 0 ? entry.LearnedAt : null,
                             CustomWordOrigin.User));
                 }
             }
@@ -224,32 +251,38 @@ public sealed class VocabularyPresenter
             CustomWordEntry saved;
             if (sameCanonical is not null)
             {
+                var remainingOnTarget = sameCanonical.Aliases
+                    .Where(alias => !string.Equals(alias, cleanSpoken, StringComparison.OrdinalIgnoreCase));
+                var mergedAliases = CustomWordEntry.NormalizeAliases(remainingOnTarget.Append(cleanSpoken));
+                var existingLearned = sameCanonical.EffectiveLearnedAliases();
                 var nextLearned = isSelfLearning
                     ? CustomWordEntry.NormalizeLearnedAliases(
-                        sameCanonical.LearnedAliases.Append(cleanSpoken),
-                        sameCanonical.Aliases)
-                    : sameCanonical.LearnedAliases
+                        existingLearned.Append(cleanSpoken),
+                        mergedAliases)
+                    : existingLearned
                         .Where(alias => !string.Equals(alias, cleanSpoken, StringComparison.OrdinalIgnoreCase))
                         .ToArray();
                 saved = new CustomWordEntry(
-                    sameCanonical.Aliases,
+                    mergedAliases,
                     sameCanonical.Replacement,
-                    strictness != MatchStrictness.Default ? strictness : sameCanonical.Strictness,
+                    sameCanonical.Strictness,
                     sameCanonical.Category,
                     sameCanonical.Id,
                     nextLearned,
-                    nextLearned.Count > 0 ? sameCanonical.LearnedAt ?? learnedAt : null,
+                    nextLearned.Count > 0 ? sameCanonical.LearnedAt : null,
                     CustomWordOrigin.User);
             }
-            else if (matchedBuiltin is not null)
+            else if (matchedBuiltin is not null &&
+                     string.Equals(matchedBuiltin.Entry.Replacement, cleanReplacement, StringComparison.Ordinal))
             {
                 var mergedAliases = CustomWordEntry.NormalizeAliases(matchedBuiltin.Entry.Aliases.Append(cleanSpoken));
+                var baseLearned = matchedBuiltin.Entry.EffectiveLearnedAliases();
                 var nextLearned = isSelfLearning
                     ? CustomWordEntry.NormalizeLearnedAliases(
-                        matchedBuiltin.Entry.LearnedAliases.Append(cleanSpoken),
+                        baseLearned.Append(cleanSpoken),
                         mergedAliases)
                     : CustomWordEntry.NormalizeLearnedAliases(
-                        matchedBuiltin.Entry.LearnedAliases,
+                        baseLearned,
                         mergedAliases);
                 saved = new CustomWordEntry(
                     mergedAliases,
@@ -258,7 +291,7 @@ public sealed class VocabularyPresenter
                     matchedBuiltin.Entry.Category,
                     id: matchedBuiltin.Entry.Id,
                     learnedAliases: nextLearned,
-                    learnedAt: isSelfLearning ? learnedAt : null,
+                    learnedAt: null,
                     origin: CustomWordOrigin.User);
             }
             else
@@ -270,7 +303,7 @@ public sealed class VocabularyPresenter
                     category: WordCategoryFormatting.Classify(cleanReplacement),
                     id: Guid.NewGuid().ToString("D"),
                     learnedAliases: isSelfLearning ? [cleanSpoken] : [],
-                    learnedAt: isSelfLearning ? learnedAt : null,
+                    learnedAt: null,
                     origin: CustomWordOrigin.User);
             }
 

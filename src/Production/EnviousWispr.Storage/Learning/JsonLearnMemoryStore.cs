@@ -45,7 +45,9 @@ public sealed class JsonLearnMemoryStore : ILearnMemoryStore
     private readonly object _inProcessLock = new();
     private Dictionary<string, LearnMemoryEntry> _pairs = new(StringComparer.Ordinal);
     private Dictionary<string, List<WitnessCandidate>> _witnessBuckets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _mutationRevisionByKey = new(StringComparer.Ordinal);
     private string? _fileId;
+    private long _revision;
     private long _forgetEpoch;
     private bool _isVerified = true;
     private FileStamp? _stamp;
@@ -362,15 +364,16 @@ public sealed class JsonLearnMemoryStore : ILearnMemoryStore
 
                         outcome = LearnMemoryMutation.Commit(false);
                     }
-                    else
-                    {
-                        Prune(loaded, _clock());
-                        loaded[token.Key] = token.Entry;
-                        WriteAtomically(new StoreFile(CurrentVersion, loaded, loadedFileId));
-                        AdoptInMemoryLocked(loaded, loadedFileId, ReadStamp(), verified: true);
-                        changed = true;
-                        outcome = LearnMemoryMutation.Commit(true);
-                    }
+                        else
+                        {
+                            Prune(loaded, _clock());
+                            loaded[token.Key] = token.Entry;
+                            WriteAtomically(new StoreFile(CurrentVersion, loaded, loadedFileId));
+                            RecordInMemoryRevisionsLocked(loaded);
+                            AdoptInMemoryLocked(loaded, loadedFileId, ReadStamp(), verified: true);
+                            changed = true;
+                            outcome = LearnMemoryMutation.Commit(true);
+                        }
                 }
             }
             catch (Exception exception) when (IsStorageException(exception) || exception is JsonException)
@@ -411,11 +414,14 @@ public sealed class JsonLearnMemoryStore : ILearnMemoryStore
         lock (_inProcessLock)
         {
             RefreshIfChanged();
+            var at = _clock();
             return new LookAlikeWitnessBaseline(
-                _clock().Subtract(UnblockedLifetime),
+                at,
+                at.Subtract(UnblockedLifetime),
                 _fileId,
                 _forgetEpoch,
-                _isVerified);
+                _isVerified,
+                _revision);
         }
     }
 
@@ -465,6 +471,13 @@ public sealed class JsonLearnMemoryStore : ILearnMemoryStore
                 }
 
                 var entry = candidate.Entry;
+                if (entry.LastSeen > baseline.BookedAt ||
+                    (_mutationRevisionByKey.TryGetValue(candidate.Key, out var mutRev) &&
+                     mutRev > baseline.BookedRevision))
+                {
+                    continue;
+                }
+
                 var eligible = entry.Blocked ||
                     ((entry.JudgeRefusals >= 1 || entry.UserNos >= 1) && entry.LastSeen >= effectiveCutoff);
                 if (!eligible)
@@ -571,6 +584,8 @@ public sealed class JsonLearnMemoryStore : ILearnMemoryStore
                 erased = !File.Exists(_filePath) && GetCorruptedCopies().Length == 0;
                 if (erased)
                 {
+                    _mutationRevisionByKey.Clear();
+                    _revision++;
                     AdoptInMemoryLocked(
                         new Dictionary<string, LearnMemoryEntry>(StringComparer.Ordinal),
                         fileId: null,
@@ -632,6 +647,7 @@ public sealed class JsonLearnMemoryStore : ILearnMemoryStore
             Prune(fresh, _clock());
             var nextFileId = existingFileId ?? Guid.NewGuid().ToString("D");
             WriteAtomically(new StoreFile(CurrentVersion, fresh, nextFileId));
+            RecordInMemoryRevisionsLocked(fresh);
             AdoptInMemoryLocked(fresh, nextFileId, ReadStamp(), verified: true);
             return LearnMemoryMutation.Commit(value);
         }
@@ -772,6 +788,18 @@ public sealed class JsonLearnMemoryStore : ILearnMemoryStore
         catch (Exception exception) when (IsStorageException(exception) || exception is JsonException)
         {
             return (ReadStatus.Unreadable, null, null);
+        }
+    }
+
+    private void RecordInMemoryRevisionsLocked(Dictionary<string, LearnMemoryEntry> nextPairs)
+    {
+        var nextRev = ++_revision;
+        foreach (var (key, entry) in nextPairs)
+        {
+            if (!_pairs.TryGetValue(key, out var prev) || prev != entry)
+            {
+                _mutationRevisionByKey[key] = nextRev;
+            }
         }
     }
 

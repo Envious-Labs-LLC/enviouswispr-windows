@@ -64,7 +64,7 @@ public static class DictionaryHelpCatalog
         new(
             DictionaryHelpTopic.AddingWords,
             "When should I choose Self-Learning vs Hard swap?",
-            "Choose Self-Learning when the mishearing could be a real English word in other sentences, so EnviousWispr checks context first. Choose Hard swap when you always want the spoken form replaced immediately."),
+            "Choose Self-Learning when the mishearing could be a real English word in other sentences, so EG-1 checks sentence context when active instead of always replacing. Choose Hard swap when you always want the spoken form replaced immediately."),
         new(
             DictionaryHelpTopic.AddingWords,
             "What do Balanced, Loose, and Strict match rules mean?",

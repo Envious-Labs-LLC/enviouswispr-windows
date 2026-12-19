@@ -312,7 +312,9 @@ public sealed class DeterministicTextPipeline
         };
     }
 
-    private static IReadOnlyList<TextSpan> RebaseSpans(
+    private readonly record struct SpanToken(int Start, int Length, string Value);
+
+    private static List<TextSpan> RebaseSpans(
         string beforeText,
         IReadOnlyList<TextSpan> spans,
         string afterText)
@@ -338,8 +340,10 @@ public sealed class DeterministicTextPipeline
 
         var tailDelta = afterText.Length - beforeText.Length;
         var beforeTailStart = beforeText.Length - suffixLen;
+        List<SpanToken>? beforeTokens = null;
+        List<SpanToken>? afterTokens = null;
+        Dictionary<int, int>? tokenMap = null;
         var rebased = new List<TextSpan>(spans.Count);
-        var searchCursor = 0;
 
         foreach (var span in spans)
         {
@@ -351,32 +355,159 @@ public sealed class DeterministicTextPipeline
             if (span.End <= prefixLen)
             {
                 rebased.Add(span);
-                searchCursor = Math.Max(searchCursor, span.End);
                 continue;
             }
 
             if (span.Start >= beforeTailStart)
             {
                 var shiftedStart = span.Start + tailDelta;
-                if (shiftedStart >= searchCursor && shiftedStart + span.Length <= afterText.Length)
+                if (shiftedStart >= 0 && shiftedStart + span.Length <= afterText.Length)
                 {
                     rebased.Add(new TextSpan(shiftedStart, span.Length));
-                    searchCursor = shiftedStart + span.Length;
                 }
 
                 continue;
             }
 
-            var slice = beforeText.Substring(span.Start, span.Length);
-            var hit = afterText.IndexOf(slice, searchCursor, StringComparison.Ordinal);
-            if (hit >= 0)
+            beforeTokens ??= TokenizeNonWhitespace(beforeText);
+            afterTokens ??= TokenizeNonWhitespace(afterText);
+            tokenMap ??= BuildTokenAlignmentMap(beforeTokens, afterTokens);
+            if (TryMapSpanThroughTokens(span, beforeTokens, afterTokens, tokenMap, out var mapped))
             {
-                rebased.Add(new TextSpan(hit, span.Length));
-                searchCursor = hit + span.Length;
+                rebased.Add(mapped);
             }
         }
 
         return rebased;
+    }
+
+    private static List<SpanToken> TokenizeNonWhitespace(string text)
+    {
+        var tokens = new List<SpanToken>();
+        var i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && char.IsWhiteSpace(text[i]))
+            {
+                i++;
+            }
+
+            if (i >= text.Length)
+            {
+                break;
+            }
+
+            var start = i;
+            while (i < text.Length && !char.IsWhiteSpace(text[i]))
+            {
+                i++;
+            }
+
+            tokens.Add(new SpanToken(start, i - start, text.Substring(start, i - start)));
+        }
+
+        return tokens;
+    }
+
+    private static Dictionary<int, int> BuildTokenAlignmentMap(
+        List<SpanToken> before,
+        List<SpanToken> after)
+    {
+        var map = new Dictionary<int, int>();
+        var n = before.Count;
+        var m = after.Count;
+        if (n == 0 || m == 0 || n * m > 65_536)
+        {
+            return map;
+        }
+
+        var dp = new int[n + 1, m + 1];
+        for (var i = n - 1; i >= 0; i--)
+        {
+            for (var j = m - 1; j >= 0; j--)
+            {
+                if (string.Equals(before[i].Value, after[j].Value, StringComparison.Ordinal))
+                {
+                    dp[i, j] = dp[i + 1, j + 1] + 1;
+                }
+                else
+                {
+                    dp[i, j] = Math.Max(dp[i + 1, j], dp[i, j + 1]);
+                }
+            }
+        }
+
+        var bi = 0;
+        var ai = 0;
+        while (bi < n && ai < m)
+        {
+            if (string.Equals(before[bi].Value, after[ai].Value, StringComparison.Ordinal))
+            {
+                map[bi] = ai;
+                bi++;
+                ai++;
+            }
+            else if (dp[bi + 1, ai] >= dp[bi, ai + 1])
+            {
+                bi++;
+            }
+            else
+            {
+                ai++;
+            }
+        }
+
+        return map;
+    }
+
+    private static bool TryMapSpanThroughTokens(
+        TextSpan span,
+        List<SpanToken> beforeTokens,
+        List<SpanToken> afterTokens,
+        Dictionary<int, int> tokenMap,
+        out TextSpan mapped)
+    {
+        mapped = default;
+        var firstIdx = -1;
+        var lastIdx = -1;
+        for (var i = 0; i < beforeTokens.Count; i++)
+        {
+            var tok = beforeTokens[i];
+            if (tok.Start < span.End && tok.Start + tok.Length > span.Start)
+            {
+                if (firstIdx < 0)
+                {
+                    firstIdx = i;
+                }
+
+                lastIdx = i;
+            }
+        }
+
+        if (firstIdx < 0 || !tokenMap.TryGetValue(firstIdx, out var afterFirst) || !tokenMap.TryGetValue(lastIdx, out var afterLast))
+        {
+            return false;
+        }
+
+        for (var i = firstIdx; i <= lastIdx; i++)
+        {
+            if (!tokenMap.ContainsKey(i))
+            {
+                return false;
+            }
+        }
+
+        var startDelta = span.Start - beforeTokens[firstIdx].Start;
+        var endTrim = (beforeTokens[lastIdx].Start + beforeTokens[lastIdx].Length) - span.End;
+        var outStart = afterTokens[afterFirst].Start + Math.Max(0, startDelta);
+        var outEnd = (afterTokens[afterLast].Start + afterTokens[afterLast].Length) - Math.Max(0, endTrim);
+        if (outEnd <= outStart)
+        {
+            return false;
+        }
+
+        mapped = new TextSpan(outStart, outEnd - outStart);
+        return true;
     }
 
     /// <summary>

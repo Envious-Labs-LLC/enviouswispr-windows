@@ -66,7 +66,7 @@ public sealed partial class MainWindow
             ? CurrentCustomWords.FirstOrDefault(w =>
                 string.Equals(w.Replacement, cleanReplacement, StringComparison.OrdinalIgnoreCase))
             : null;
-        var createdFromEdits = dictOn && fixOn && (existingTarget?.IsPureAutoLearned == true);
+        var createdFromEdits = dictOn && fixOn && (existingTarget?.LearnedAt.HasValue == true);
         return QuickAddSavePolicy.Evaluate(
             cleanSpoken,
             cleanReplacement,
@@ -375,15 +375,13 @@ public sealed partial class MainWindow
     /// </remarks>
     private async Task<bool> SaveCustomWordFromPickerAsync(string spokenForm, string replacement)
     {
-        var strictness = WordStrictnessComboBox.SelectedValue as MatchStrictness? ?? MatchStrictness.Default;
+        var word = new CustomWordEntry(
+            spokenForm,
+            replacement,
+            WordStrictnessComboBox.SelectedValue as MatchStrictness? ?? MatchStrictness.Default);
         var decision = EvaluateQuickAddSave(spokenForm, replacement);
         var saved = await CommitVocabularyAsync(
-            _session.Vocabulary.SaveQuickAddWordAsync(
-                spokenForm,
-                replacement,
-                strictness,
-                decision.EffectiveKind,
-                DateTimeOffset.UtcNow),
+            _session.Vocabulary.SaveQuickAddWordAsync(word, decision.EffectiveKind, DateTimeOffset.UtcNow),
             "Dictionary saved").ConfigureAwait(true);
         if (saved)
         {
@@ -1168,7 +1166,27 @@ public sealed partial class MainWindow
                             confirmForgetBanner.Visibility = Visibility.Collapsed;
                             RefreshLearnMemoryUi();
                             RebuildRows();
+                            return;
                         }
+
+                        var stillExists = false;
+                        if (QueryBlockedLearnPairs?.Invoke() is { } currentBlocked)
+                        {
+                            foreach (var currentPair in currentBlocked)
+                            {
+                                if (string.Equals(currentPair.Key, capturedPair.Key, StringComparison.Ordinal))
+                                {
+                                    stillExists = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        transientNote = stillExists
+                            ? "Could not remove blocked pair. Try again."
+                            : "That blocked pair was already removed.";
+                        RefreshLearnMemoryUi();
+                        RebuildRows();
                     };
 
                     var rowGrid = new Grid { ColumnSpacing = spacingS };
@@ -1194,7 +1212,21 @@ public sealed partial class MainWindow
 
         undoButton.Click += (_, _) =>
         {
-            if (activeUndoToken is { } token && RestoreBlockedLearnPair?.Invoke(token) == true)
+            if (activeUndoToken is not { } token)
+            {
+                RebuildRows();
+                return;
+            }
+
+            if (IsBlockedLearnPairRestorable?.Invoke(token) != true)
+            {
+                activeUndoToken = null;
+                transientNote = "Could not restore because learning memory changed.";
+                RebuildRows();
+                return;
+            }
+
+            if (RestoreBlockedLearnPair?.Invoke(token) == true)
             {
                 activeUndoToken = null;
                 transientNote = "Blocked pair restored.";
@@ -1203,7 +1235,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                activeUndoToken = null;
+                transientNote = "Could not restore blocked pair. Try again.";
                 RebuildRows();
             }
         };

@@ -33,10 +33,12 @@ public sealed record LearnUnblockToken(
     string? StoreFileId);
 
 public readonly record struct LookAlikeWitnessBaseline(
+    DateTimeOffset BookedAt,
     DateTimeOffset BookedCutoff,
     string? StoreFileId,
     long ForgetEpoch,
-    bool StoreVerified);
+    bool StoreVerified,
+    long BookedRevision = 0);
 
 public interface ILearnMemoryStore
 {

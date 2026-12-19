@@ -534,8 +534,8 @@ public partial class App
                                     text,
                                     customWords,
                                     transcript.DetectedLanguage ?? transcript.RecognitionLanguage,
-                                    token,
-                                    processed.HardSwapSpans).ConfigureAwait(false);
+                                    processed.HardSwapSpans,
+                                    token).ConfigureAwait(false);
                                 if (checkOutcome.Flagged > 0)
                                 {
                                     _logger.Write(new AppLogEntry(

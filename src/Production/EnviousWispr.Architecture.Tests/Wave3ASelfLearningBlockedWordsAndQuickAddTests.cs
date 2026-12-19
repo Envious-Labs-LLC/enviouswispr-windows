@@ -161,6 +161,11 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
         var baselineAllInside = store.CaptureWitnessBaseline();
         Assert.Equal(oldKey, store.FindLookAlikeWitness("vesperize", "Wisparize", baselineAllInside));
 
+        // A judge refusal added AFTER CaptureWitnessBaseline (same paste watch) must not self-witness.
+        var sameWatchKey = CorrectionPairKey.Make("alphaqqq", "Wisparize");
+        Assert.True(store.RecordJudgeRefusal(sameWatchKey).Committed);
+        Assert.Null(store.FindLookAlikeWitness("alphaqqr", "Wisparize", baselineAllInside));
+
         // Push 32 newer non-look-alike entries for the same canonical to push oldKey past ComparisonBudget (32).
         for (var i = 0; i < LookAlikeMisheard.ComparisonBudget; i++)
         {
@@ -319,17 +324,38 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
             detResult.Output.Text,
             [hardProducesCase, learnedTarget],
             "en",
-            hardSwapSpans: detResult.HardSwapSpans).WaitAsync(Patience);
+            detResult.HardSwapSpans).WaitAsync(Patience);
         Assert.Equal("baz here", checkOutcome.Text);
         Assert.Equal(0, checkOutcome.Flagged);
 
-        // Non-overlapping learned token still runs normally.
+        // Non-overlapping learned token still runs normally, and multi-hunk DP rebasing never mis-anchors
+        // an earlier identical phrase when fillers are removed before AND after the Hard swap.
+        var multiHunkResult = await pipeline.ProcessAsync(new DeterministicTextRequest(
+            new Transcript(DictationSessionId.Create(), "um baz and foo bar and um", "whisper", DetectedLanguage: "en"),
+            [hardProducesCase, learnedTarget],
+            new DeterministicTextOptions(
+                WordCorrectionEnabled: true,
+                FillerRemovalEnabled: true,
+                EmojiFormatterEnabled: false,
+                SpokenPunctuationEnabled: false,
+                FixLearnedWordsEnabled: true))).WaitAsync(Patience);
+        Assert.Equal("baz and baz and", multiHunkResult.Output.Text);
+        Assert.Single(multiHunkResult.HardSwapSpans);
+        Assert.Equal(new TextSpan(8, 3), multiHunkResult.HardSwapSpans[0]);
+
+        var multiHunkCheck = await checker.ProcessAsync(
+            multiHunkResult.Output.Text,
+            [hardProducesCase, learnedTarget],
+            "en",
+            multiHunkResult.HardSwapSpans).WaitAsync(Patience);
+        Assert.Equal("BAZ_OVERRIDE and baz and", multiHunkCheck.Text);
+
         var bothText = CustomWordCorrector.Correct("Say foo bar and baz.", [hardProducesCase, learnedTarget], null, excludeLearnedAliases: true);
         var bothCheck = await checker.ProcessAsync(
             bothText.Text,
             [hardProducesCase, learnedTarget],
             "en",
-            hardSwapSpans: bothText.HardSwapSpans).WaitAsync(Patience);
+            bothText.HardSwapSpans).WaitAsync(Patience);
         Assert.Equal("Say baz and BAZ_OVERRIDE.", bothCheck.Text);
     }
 
@@ -372,26 +398,47 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
         Assert.False(blocked.SelfLearningEnabled);
         Assert.Equal(QuickAddSaveKind.HardSwap, blocked.EffectiveKind);
 
-        // Presenter persistence merges Self-Learning and Hard-swap aliases cleanly on the same word.
-        var store = new InMemorySettingsStore();
-        var presenter = new VocabularyPresenter(new SettingsPresenter(store, AppSettings.Default));
+        var blockedFromEdits = QuickAddSavePolicy.Evaluate(
+            "saurab", "Saurabh", dictionaryEnabled: true, fixLearnedWordsEnabled: true, isPairBlocked: true, createdFromEdits: true);
+        Assert.False(blockedFromEdits.SelfLearningEnabled);
+        Assert.True(blockedFromEdits.HardSwapEnabled);
+        Assert.Equal(QuickAddSaveKind.HardSwap, blockedFromEdits.EffectiveKind);
+
+        // Presenter persistence keeps zero-alias entries intact, separates distinct strictness/casing,
+        // leaves LearnedAt null on manual Quick Add, and uses EffectiveLearnedAliases when merging.
         var now = new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
+        var zeroAlias = new CustomWordEntry([], "UnrelatedCanonical");
+        var legacyLearned = new CustomWordEntry(["oldlearnt"], "LegacyWord", learnedAt: now);
+        var strictOther = new CustomWordEntry(["strictsrc"], "Saurabh", MatchStrictness.Strict);
+        var store = new InMemorySettingsStore(
+            AppSettings.Default with { UserData = new ReusableUserData([zeroAlias, legacyLearned, strictOther], []) });
+        var presenter = new VocabularyPresenter(new SettingsPresenter(store, store.Current));
 
         var saveSelfLearning = await presenter.SaveQuickAddWordAsync(
             "saurab", "Saurabh", MatchStrictness.Default, QuickAddSaveKind.SelfLearning, now).WaitAsync(Patience);
         Assert.True(saveSelfLearning.Saved);
-        var entry1 = Assert.Single(store.Current.UserData.CustomWords);
+        var entry1 = Assert.Single(store.Current.UserData.CustomWords, w => w.Replacement == "Saurabh" && w.Strictness == MatchStrictness.Default);
         Assert.Equal(["saurab"], entry1.LearnedAliases);
-        Assert.Equal(now, entry1.LearnedAt);
+        Assert.Null(entry1.LearnedAt);
+        Assert.Contains(store.Current.UserData.CustomWords, w => w.Replacement == "UnrelatedCanonical");
+        Assert.Contains(store.Current.UserData.CustomWords, w => w.Replacement == "Saurabh" && w.Strictness == MatchStrictness.Strict);
 
         var saveHardSwap = await presenter.SaveQuickAddWordAsync(
             "sorob", "Saurabh", MatchStrictness.Default, QuickAddSaveKind.HardSwap, now).WaitAsync(Patience);
         Assert.True(saveHardSwap.Saved);
-        var entry2 = Assert.Single(store.Current.UserData.CustomWords);
+        var entry2 = Assert.Single(store.Current.UserData.CustomWords, w => w.Replacement == "Saurabh" && w.Strictness == MatchStrictness.Default);
         Assert.Contains("saurab", entry2.Aliases);
         Assert.Contains("sorob", entry2.Aliases);
         Assert.Equal(["saurab"], entry2.LearnedAliases);
         Assert.False(entry2.IsPureAutoLearned);
+
+        // Merging a Hard swap onto a legacy LearnedAt entry keeps prior learned aliases learned.
+        var saveHardOnLegacy = await presenter.SaveQuickAddWordAsync(
+            "oldmanual", "LegacyWord", MatchStrictness.Default, QuickAddSaveKind.HardSwap, now).WaitAsync(Patience);
+        Assert.True(saveHardOnLegacy.Saved);
+        var legacyAfter = Assert.Single(store.Current.UserData.CustomWords, w => w.Replacement == "LegacyWord");
+        Assert.Equal(["oldlearnt"], legacyAfter.LearnedAliases);
+        Assert.Contains("oldmanual", legacyAfter.Aliases);
     }
 
     [Fact]
@@ -482,9 +529,9 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
             Task.FromResult<LearnedWordCheckResult?>(new LearnedWordCheckResult(fn(questions), "stub"));
     }
 
-    private sealed class InMemorySettingsStore : ISettingsStore
+    private sealed class InMemorySettingsStore(AppSettings? initial = null) : ISettingsStore
     {
-        public AppSettings Current { get; private set; } = AppSettings.Default;
+        public AppSettings Current { get; private set; } = initial ?? AppSettings.Default;
 
         public Task<SettingsLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new SettingsLoadResult(Current, SettingsLoadStatus.Loaded));

@@ -21,7 +21,7 @@ public static class QuickAddSavePolicy
     public const string HardSwapLabel = "Hard swap";
 
     public const string SelfLearningHint =
-        "Checked against the sentence first, so it only changes when you meant your word.";
+        "Uses sentence context when EG-1 local polish is active, or falls back to your saved spelling rules.";
 
     public const string HardSwapHint =
         "Replaces what you said every time without asking first.";
@@ -47,18 +47,6 @@ public static class QuickAddSavePolicy
         bool createdFromEdits = false,
         QuickAddSaveKind? preferredKind = null)
     {
-        if (createdFromEdits)
-        {
-            return new QuickAddSaveDecision(
-                EffectiveKind: QuickAddSaveKind.SelfLearning,
-                DisplayedKind: QuickAddSaveKind.SelfLearning,
-                SelfLearningEnabled: true,
-                HardSwapEnabled: false,
-                CheckerWouldAsk: true,
-                Hint: SelfLearningHint,
-                RestrictionNotice: null);
-        }
-
         var cleanSpoken = spokenForm?.Trim() ?? string.Empty;
         var cleanReplacement = replacement?.Trim() ?? string.Empty;
         var checkerWouldAsk = cleanSpoken.Length > 0 &&
@@ -70,18 +58,22 @@ public static class QuickAddSavePolicy
             !isPairBlocked &&
             checkerWouldAsk;
 
+        var disallowHardSwap = createdFromEdits && selfLearningEnabled;
+
         var defaultKind = selfLearningEnabled
             ? QuickAddSaveKind.SelfLearning
             : QuickAddSaveKind.HardSwap;
 
-        var effectiveKind = preferredKind switch
-        {
-            QuickAddSaveKind.SelfLearning => selfLearningEnabled
-                ? QuickAddSaveKind.SelfLearning
-                : QuickAddSaveKind.HardSwap,
-            QuickAddSaveKind.HardSwap => QuickAddSaveKind.HardSwap,
-            _ => defaultKind,
-        };
+        var effectiveKind = disallowHardSwap
+            ? QuickAddSaveKind.SelfLearning
+            : preferredKind switch
+            {
+                QuickAddSaveKind.SelfLearning => selfLearningEnabled
+                    ? QuickAddSaveKind.SelfLearning
+                    : QuickAddSaveKind.HardSwap,
+                QuickAddSaveKind.HardSwap => QuickAddSaveKind.HardSwap,
+                _ => defaultKind,
+            };
 
         string? notice = null;
         if (!dictionaryEnabled)
@@ -109,7 +101,7 @@ public static class QuickAddSavePolicy
             EffectiveKind: effectiveKind,
             DisplayedKind: effectiveKind,
             SelfLearningEnabled: selfLearningEnabled,
-            HardSwapEnabled: true,
+            HardSwapEnabled: !disallowHardSwap,
             CheckerWouldAsk: checkerWouldAsk,
             Hint: hint,
             RestrictionNotice: notice);
