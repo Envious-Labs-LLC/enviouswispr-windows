@@ -391,6 +391,22 @@ public sealed partial class MainWindow
             };
         }
 
+        if (AutoStopSecondsBox is not null)
+        {
+            AutoStopSecondsBox.NumberFormatter = new DecimalFormatter
+            {
+                IntegerDigits = 1,
+                FractionDigits = 0,
+                IsDecimalPointAlwaysDisplayed = false,
+                IsGrouped = false,
+                NumberRounder = new IncrementNumberRounder
+                {
+                    Increment = 0.01,
+                    RoundingAlgorithm = RoundingAlgorithm.RoundHalfUp,
+                },
+            };
+        }
+
         // A keybind field waiting for a keystroke must notify the global hook on focus changes.
         foreach (var box in new[] { HotkeyTextBox, RecordUnpolishedHotkeyTextBox, RecordTranslateHotkeyTextBox, CancelHotkeyTextBox, QuickAddHotkeyTextBox, PasteLastHotkeyTextBox, CopyLastHotkeyTextBox })
         {
@@ -668,15 +684,19 @@ public sealed partial class MainWindow
             return;
         }
 
-        var highlighted = (_transcribeFileDropZoneHovering || _transcribeFileDropZoneDragActive) && _transcribeFileRun is null;
+        var highlighted = (_transcribeFileDropZoneDragActive
+            || (_transcribeFileDropZoneHovering && _stagedTranscribeFilePath is null))
+            && _transcribeFileRun is null;
         if (highlighted)
         {
             TranscribeFileDashedBorder.Stroke = (Brush)Application.Current.Resources["BrandAccentBrush"];
+            TranscribeFileDashedBorder.StrokeThickness = 2.0;
             TranscribeFileDropZone.Background = (Brush)Application.Current.Resources["BrandAccentLightBrush"];
         }
         else
         {
             TranscribeFileDashedBorder.ClearValue(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty);
+            TranscribeFileDashedBorder.StrokeThickness = 1.5;
             TranscribeFileDropZone.ClearValue(Panel.BackgroundProperty);
         }
     }

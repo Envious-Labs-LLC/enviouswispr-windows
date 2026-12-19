@@ -459,6 +459,27 @@ public sealed partial class MainWindow
         }
 
         AutoStopSecondsBox.IsEnabled = AutoStopToggle.IsOn;
+        UpdateAutoStopDurationDisplay();
+    }
+
+    private void UpdateAutoStopDurationDisplay()
+    {
+        if (AutoStopSecondsBox is null)
+        {
+            return;
+        }
+
+        var formatted = AutoStopDurationFormatting.FormatSeconds(
+            AutoStopSecondsBox.Value,
+            System.Globalization.CultureInfo.CurrentCulture);
+        if (AutoStopSecondsValueText is not null)
+        {
+            AutoStopSecondsValueText.Text = formatted;
+        }
+
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            AutoStopSecondsBox,
+            $"Seconds of silence before stopping, {formatted}");
     }
 
     /// <summary>The five shortcut fields with the roles the presenter's Save checks them under: the live warning and the refusal share one detector and one set of names.</summary>

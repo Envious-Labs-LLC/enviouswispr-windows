@@ -445,7 +445,7 @@ public sealed partial class MainWindow
             .OfType<ComboBoxItem>()
             .First(item => item.Tag is MatchStrictness.Default or (int)MatchStrictness.Default);
 
-    internal bool IsClosing => _session.Closing;
+    internal bool IsClosing => _session.Closing || _shuttingDownProductWindows;
 
     internal IReadOnlyList<CustomWordEntry> CurrentCustomWords =>
         _settings?.UserData?.EffectiveCustomWords() ?? (IReadOnlyList<CustomWordEntry>)Array.Empty<CustomWordEntry>();

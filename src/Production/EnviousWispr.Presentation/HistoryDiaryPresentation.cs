@@ -69,6 +69,17 @@ public static class HistoryDiaryPresentation
         _ => "Any time",
     };
 
+    /// <summary>Search box placeholder copy scoped to the active History tab.</summary>
+    public static string SearchPlaceholder(HistoryKindFilter filter) => filter switch
+    {
+        HistoryKindFilter.TranscribeFile => "Search transcripts",
+        HistoryKindFilter.Meeting => "Search meetings",
+        _ => "Search history",
+    };
+
+    /// <summary>Accessible name for the History search box scoped to the active History tab.</summary>
+    public static string SearchAccessibleName(HistoryKindFilter filter) => SearchPlaceholder(filter);
+
     /// <summary>Matches transcript text, unpolished original words, speech engine, or polish model names.</summary>
     public static bool MatchesSearch(DictationHistoryEntry entry, string trimmedQuery)
     {

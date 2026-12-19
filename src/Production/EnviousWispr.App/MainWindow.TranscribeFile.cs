@@ -182,6 +182,12 @@ public sealed partial class MainWindow
         UpdateTranscribeDropZoneVisualState();
     }
 
+    internal void TranscribeFileDropZone_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        _transcribeFileDropZoneHovering = false;
+        UpdateTranscribeDropZoneVisualState();
+    }
+
     private async Task PickAndStartFileTranscriptionAsync()
     {
         if (TranscribeFile is not { } || _transcribeFileRun is not null)
@@ -226,6 +232,8 @@ public sealed partial class MainWindow
         }
         else
         {
+            _transcribeFileDropZoneDragActive = false;
+            UpdateTranscribeDropZoneVisualState();
             e.AcceptedOperation = DataPackageOperation.None;
         }
     }
@@ -239,6 +247,7 @@ public sealed partial class MainWindow
     internal async void TranscribeFileDropZone_Drop(object sender, DragEventArgs e)
     {
         _transcribeFileDropZoneDragActive = false;
+        _transcribeFileDropZoneHovering = false;
         UpdateTranscribeDropZoneVisualState();
 
         if (!e.DataView.Contains(StandardDataFormats.StorageItems))

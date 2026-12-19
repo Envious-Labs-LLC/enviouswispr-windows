@@ -88,7 +88,7 @@
                                     <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Switching from another dictation app?" />
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Import your existing vocabulary from Wispr Flow, Superwhisper, CSV, or a copied list." TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Button x:Name="BannerImportWordsButton" x:FieldModifier="internal" Grid.Column="2" Content="Import" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import from another app or list">
+                                <Button x:Name="BannerImportWordsButton" x:FieldModifier="internal" Grid.Column="2" Content="Import..." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import from another app or list">
                                     <Button.Flyout>
                                         <MenuFlyout>
                                             <MenuFlyoutItem Text="From another app" Click="WordsFromAnotherAppButton_Click" />
@@ -118,7 +118,7 @@
                                         <TextBlock x:Name="WordCountText" x:FieldModifier="internal" Style="{StaticResource BrandSubsectionEyebrowStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" Text="0 WORDS" />
                                         <StackPanel x:Name="WordListActionButtonsPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                             <Button x:Name="OpenAddWordDialogButton" x:FieldModifier="internal" Click="OpenAddWordDialogButton_Click" Content="+ Add word" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
-                                            <Button x:Name="ImportWordsMenuButton" x:FieldModifier="internal" Content="Import" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import words">
+                                            <Button x:Name="ImportWordsMenuButton" x:FieldModifier="internal" Content="Import..." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import words">
                                                 <Button.Flyout>
                                                     <MenuFlyout>
                                                         <MenuFlyoutItem Text="Open a file" Click="ImportWordsButton_Click" />
@@ -156,10 +156,12 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="WordSelectionCountText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Visibility="Collapsed" />
-                                            <Button x:Name="SelectAllWordsButton" x:FieldModifier="internal" Grid.Column="1" IsEnabled="False" Click="SelectAllWordsButton_Click" AutomationProperties.HelpText="Selects every word in the list. Press again to clear the selection." Content="Select all" Style="{StaticResource BrandQuietButtonStyle}" />
-                                            <Button x:Name="RemoveWordButton" x:FieldModifier="internal" Grid.Column="2" IsEnabled="False" Click="RemoveWordButton_Click" Content="Delete selected" Style="{StaticResource BrandDestructiveButtonStyle}" />
+                                            <Button x:Name="ShowSelectedWordsButton" Grid.Column="1" Click="ShowSelectedWordsButton_Click" Content="Show selected" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                                            <Button x:Name="SelectAllWordsButton" x:FieldModifier="internal" Grid.Column="2" IsEnabled="False" Click="SelectAllWordsButton_Click" AutomationProperties.HelpText="Selects every word in the list. Press again to clear the selection." Content="Select all" Style="{StaticResource BrandQuietButtonStyle}" />
+                                            <Button x:Name="RemoveWordButton" x:FieldModifier="internal" Grid.Column="3" IsEnabled="False" Click="RemoveWordButton_Click" Content="Delete selected" Style="{StaticResource BrandDestructiveButtonStyle}" />
                                         </Grid>
                                     </Border>
                                 </StackPanel>

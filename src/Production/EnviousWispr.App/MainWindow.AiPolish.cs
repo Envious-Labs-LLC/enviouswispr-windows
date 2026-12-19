@@ -126,6 +126,9 @@ public sealed partial class MainWindow
         public override string ToString() => DisplayName;
     }
 
+    private static readonly FontFamily PolishModelBodyFont = new("Segoe UI Variable Text, Segoe UI");
+    private static readonly FontFamily PolishModelRawIdFont = new("Cascadia Mono, Consolas, Courier New");
+
     private string _selectedPolishModelId = string.Empty;
     private string? _selectedEgOneModelId;
     private PolishProvider? _cloudKeyRejectedProvider;
@@ -1618,8 +1621,15 @@ public sealed partial class MainWindow
         await ApplySelectedPolishProviderCardAsync(selectedIndex, provider).ConfigureAwait(true);
     }
 
+    internal void PolishModelPicker_DropDownOpened(object? sender, object e)
+    {
+        StylePolishModelDropdownContainers();
+        _ = DispatcherQueue?.TryEnqueue(StylePolishModelDropdownContainers);
+    }
+
     internal void PolishModelPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        ApplyPolishModelPickerFonts();
         if (_isApplyingSettings || _isUpdatingPolishModelPicker || _settings is null)
         {
             return;
@@ -1691,6 +1701,7 @@ public sealed partial class MainWindow
 
                 _cloudKeyRejectedProvider = null;
                 _cloudUnavailableModel = null;
+                _discoveredCloudModelIds.Remove(provider);
                 CloudKeyCheckInvalidated?.Invoke(provider);
                 RefreshApiKeyStatus();
                 UpdateHistoryPolishState();
@@ -1735,10 +1746,12 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = $"Remove the stored {PolishProviderCopy.DisplayName(provider)} key?",
-            Content = "This deletes the EnviousWispr credential from Windows Credential Manager. Settings, history, dictionary entries, and snippets are not affected.",
-            PrimaryButtonText = "Remove key",
-            CloseButtonText = "Cancel",
+            RequestedTheme = WindowRoot.ActualTheme,
+            Title = ProviderKeyRemovalCopy.ConfirmTitle(provider),
+            Content = ProviderKeyRemovalCopy.ConfirmMessage(provider),
+            PrimaryButtonText = ProviderKeyRemovalCopy.ConfirmButtonText,
+            PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+            CloseButtonText = ProviderKeyRemovalCopy.CancelButtonText,
             DefaultButton = ContentDialogButton.Close,
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
@@ -1751,6 +1764,7 @@ public sealed partial class MainWindow
             ApiKeyPasswordBox.Password = string.Empty;
             _cloudKeyRejectedProvider = null;
             _cloudUnavailableModel = null;
+            _discoveredCloudModelIds.Remove(provider);
             CloudKeyCheckInvalidated?.Invoke(provider);
             RefreshApiKeyStatus();
             UpdateFasterPolishUi();
@@ -1821,17 +1835,6 @@ public sealed partial class MainWindow
         var hasSavedCloudKey = !isCloudProvider ||
             (isPlanMode ? IsChatGptPlanReadyForModelListing() : apiKeyFound);
         var usesAModel = ProviderSettingsPresenter.UsesAModel(provider);
-        var showModelPicker = usesAModel && hasSavedCloudKey;
-        PolishModelPickerRow.Visibility = showModelPicker ? Visibility.Visible : Visibility.Collapsed;
-        CloudModelsKeyRequiredRow.Visibility = isCloudProvider && !hasSavedCloudKey
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        if (CloudModelsKeyRequiredText is not null)
-        {
-            CloudModelsKeyRequiredText.Text = isPlanMode
-                ? "Sign in with ChatGPT to load available models"
-                : "Save your API key to load available models";
-        }
 
         OllamaEndpointTextBoxRow.Visibility = provider == PolishProvider.Ollama
             ? Visibility.Visible
@@ -1849,27 +1852,45 @@ public sealed partial class MainWindow
                 : Visibility.Collapsed;
         }
 
-        RefreshPolishModelsButtonRow.Visibility = provider == PolishProvider.Ollama ||
-            (isCloudProvider && hasSavedCloudKey)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        RefreshPolishModelsButton.IsEnabled = false;
+        var hasSavedModelForProvider = !isPlanMode && HasSavedModelForProvider(provider);
+        IReadOnlyList<string>? cachedCloudIds = null;
+        var hasCachedCloudModels = isCloudProvider
+            && !isPlanMode
+            && _discoveredCloudModelIds.TryGetValue(provider, out cachedCloudIds)
+            && cachedCloudIds.Count > 0;
+        var initialLoadedModels = isCloudProvider
+            ? hasCachedCloudModels
+            : PolishModelPicker.ItemsSource is PolishModelChoice[] currentItems && currentItems.Length > 0;
 
-        if (isCloudProvider && !hasSavedCloudKey)
+        if (isCloudProvider && (isPlanMode || !hasSavedCloudKey))
         {
-            _isUpdatingPolishModelPicker = true;
-            try
-            {
-                PolishModelPicker.ItemsSource = Array.Empty<PolishModelChoice>();
-                PolishModelPicker.SelectedIndex = -1;
-                PolishModelPicker.PlaceholderText = "No models listed";
-                PolishModelPicker.IsEnabled = false;
-            }
-            finally
-            {
-                _isUpdatingPolishModelPicker = false;
-            }
+            PopulatePolishModelPickerItems(provider, Array.Empty<string>(), selectedIndex: -1);
         }
+        else if (isCloudProvider && !isPlanMode && hasSavedCloudKey && (hasCachedCloudModels || hasSavedModelForProvider))
+        {
+            var preRefreshListing = new PolishModelListing(
+                0,
+                provider,
+                hasCachedCloudModels ? cachedCloudIds! : Array.Empty<string>(),
+                null);
+            var preRefreshChoices = _session.Provider.Choose(preRefreshListing, _selectedPolishModelId, chooseDefault: false);
+            var displayedPreRefresh = ProviderSettingsPresenter.IncludeActiveSelectionIfMissing(
+                preRefreshChoices,
+                _selectedPolishModelId);
+            PopulatePolishModelPickerItems(provider, displayedPreRefresh.Models, displayedPreRefresh.SelectedIndex);
+        }
+        else if (isCloudProvider && hasSavedCloudKey)
+        {
+            PopulatePolishModelPickerItems(provider, Array.Empty<string>(), selectedIndex: -1);
+        }
+
+        ApplyPolishModelRowState(
+            provider,
+            hasSavedCloudKey,
+            isPlanMode,
+            initialLoadedModels,
+            hasSavedModelForProvider,
+            isRefreshing: usesAModel && (!isCloudProvider || hasSavedCloudKey));
 
         // THE ENDPOINT AND SELECTION ARE READ HERE, ON THE UI THREAD, BEFORE THE DISCOVERY;
         // if another refresh overtakes this one, or if the person changes provider/selection meanwhile,
@@ -1904,11 +1925,42 @@ public sealed partial class MainWindow
         if (isCloudProvider && !stillHasCloudCredential)
         {
             RefreshApiKeyStatus();
+            ApplyPolishModelRowState(
+                provider,
+                hasSavedCredential: false,
+                isPlanMode,
+                hasLoadedModels: false,
+                hasSavedModelForProvider: false,
+                isRefreshing: false);
             return;
         }
 
         var selectedMeanwhile = !string.Equals(_selectedPolishModelId, selectionBefore, StringComparison.Ordinal);
-        var choices = _session.Provider.Choose(listing, _selectedPolishModelId, chooseDefault && !selectedMeanwhile);
+        var discoveryReady = listing.Discovery is { Status: PolishModelDiscoveryStatus.Ready, ModelIds.Count: > 0 };
+        if (isCloudProvider && !isPlanMode && discoveryReady && listing.Discovery is { } readyDiscovery)
+        {
+            _discoveredCloudModelIds[provider] = readyDiscovery.ModelIds;
+        }
+        else if (isCloudProvider && !isPlanMode)
+        {
+            _discoveredCloudModelIds.Remove(provider);
+        }
+
+        var hasLoadedModelsNow = isCloudProvider
+            ? (isPlanMode ? listing.Models.Count > 0 : discoveryReady)
+            : listing.Models.Count > 0;
+
+        PolishModelChoices choices;
+        if (isCloudProvider && !isPlanMode && !discoveryReady)
+        {
+            // Avoid auto-selecting an unverified recommended model when key discovery returned nothing.
+            choices = new PolishModelChoices(provider, Array.Empty<string>(), -1, null, listing.Discovery);
+        }
+        else
+        {
+            choices = _session.Provider.Choose(listing, _selectedPolishModelId, chooseDefault && !selectedMeanwhile);
+        }
+
         var replaceUnsupportedPlanModel = isPlanMode &&
             choices.Discovery is { Status: PolishModelDiscoveryStatus.Ready } &&
             choices.Models.Count > 0 &&
@@ -1931,50 +1983,39 @@ public sealed partial class MainWindow
         var displayedChoices = pickerReady && !skipInjectingActiveSelection
             ? ProviderSettingsPresenter.IncludeActiveSelectionIfMissing(choices, _selectedPolishModelId)
             : choices;
-        RefreshPolishModelsButton.IsEnabled = pickerReady;
-        _isUpdatingPolishModelPicker = true;
         var appliedAutoModel = false;
-        try
+        var resolvedIndex = displayedChoices.SelectedIndex;
+        if (displayedChoices.ModelToApply is { } model)
         {
-            var pickerItems = displayedChoices.Models
-                .Select(id => new PolishModelChoice(id, CloudModelDisplayNames.Format(id, provider)))
-                .ToArray();
-            PolishModelPicker.ItemsSource = pickerItems;
-            PolishModelPicker.PlaceholderText = pickerItems.Length > 0
-                ? "Choose an available model"
-                : "No models listed";
-            PolishModelPicker.IsEnabled = pickerReady && pickerItems.Length > 0;
-            if (displayedChoices.ModelToApply is { } model)
+            appliedAutoModel = !string.Equals(_selectedPolishModelId, model, StringComparison.Ordinal);
+            _selectedPolishModelId = _polishModelSetByApp = model;
+        }
+
+        if (ollamaChange is not null &&
+            !selectedMeanwhile &&
+            displayedChoices.Discovery is { Status: PolishModelDiscoveryStatus.Ready } &&
+            OllamaModelsPresenter.RepairSelection(
+                displayedChoices.Models,
+                _selectedPolishModelId,
+                _polishModelSetByApp,
+                ollamaChange) is { } repaired)
+        {
+            _selectedPolishModelId = _polishModelSetByApp = repaired;
+            resolvedIndex = -1;
+            for (var i = 0; i < displayedChoices.Models.Count && resolvedIndex < 0; i++)
             {
-                appliedAutoModel = !string.Equals(_selectedPolishModelId, model, StringComparison.Ordinal);
-                _selectedPolishModelId = _polishModelSetByApp = model;
-            }
-
-            PolishModelPicker.SelectedIndex = displayedChoices.SelectedIndex;
-
-            if (ollamaChange is not null &&
-                !selectedMeanwhile &&
-                displayedChoices.Discovery is { Status: PolishModelDiscoveryStatus.Ready } &&
-                OllamaModelsPresenter.RepairSelection(
-                    displayedChoices.Models,
-                    _selectedPolishModelId,
-                    _polishModelSetByApp,
-                    ollamaChange) is { } repaired)
-            {
-                _selectedPolishModelId = _polishModelSetByApp = repaired;
-                var repairedIndex = -1;
-                for (var i = 0; i < displayedChoices.Models.Count && repairedIndex < 0; i++)
-                {
-                    repairedIndex = OllamaModelCatalog.SameModel(displayedChoices.Models[i], repaired) ? i : -1;
-                }
-
-                PolishModelPicker.SelectedIndex = repairedIndex;
+                resolvedIndex = OllamaModelCatalog.SameModel(displayedChoices.Models[i], repaired) ? i : -1;
             }
         }
-        finally
-        {
-            _isUpdatingPolishModelPicker = false;
-        }
+
+        PopulatePolishModelPickerItems(provider, displayedChoices.Models, resolvedIndex);
+        ApplyPolishModelRowState(
+            provider,
+            stillHasCloudCredential,
+            isPlanMode,
+            hasLoadedModelsNow,
+            !isPlanMode && HasSavedModelForProvider(provider),
+            isRefreshing: false);
 
         if (replaceUnsupportedPlanModel && appliedAutoModel)
         {
@@ -1983,11 +2024,6 @@ public sealed partial class MainWindow
 
         if (choices.Discovery is { } discovery)
         {
-            if (isCloudProvider && discovery.Status == PolishModelDiscoveryStatus.Ready)
-            {
-                _discoveredCloudModelIds[provider] = discovery.ModelIds;
-            }
-
             _cloudKeyRejectedProvider = discovery.Status == PolishModelDiscoveryStatus.KeyRejected
                 ? provider
                 : null;
@@ -2015,6 +2051,126 @@ public sealed partial class MainWindow
         else
         {
             UpdateFasterPolishUi();
+        }
+    }
+
+    private bool HasSavedModelForProvider(PolishProvider provider)
+    {
+        var candidate = _selectedPolishModelId.Trim();
+        if (candidate.Length == 0)
+        {
+            return false;
+        }
+
+        return !IsCloudProvider(provider) || _session.Provider.ModelIdBelongsTo(candidate, provider);
+    }
+
+    private void PopulatePolishModelPickerItems(
+        PolishProvider provider,
+        IReadOnlyList<string> modelIds,
+        int selectedIndex)
+    {
+        _isUpdatingPolishModelPicker = true;
+        try
+        {
+            var pickerItems = modelIds
+                .Select(id => new PolishModelChoice(id, CloudModelDisplayNames.Format(id, provider)))
+                .ToArray();
+            PolishModelPicker.ItemsSource = pickerItems;
+            PolishModelPicker.PlaceholderText = pickerItems.Length > 0
+                ? "Choose an available model"
+                : "No models listed";
+            PolishModelPicker.SelectedIndex = selectedIndex >= 0 && selectedIndex < pickerItems.Length
+                ? selectedIndex
+                : -1;
+        }
+        finally
+        {
+            _isUpdatingPolishModelPicker = false;
+        }
+
+        ApplyPolishModelPickerFonts();
+    }
+
+    private void ApplyPolishModelRowState(
+        PolishProvider provider,
+        bool hasSavedCredential,
+        bool isPlanMode,
+        bool hasLoadedModels,
+        bool hasSavedModelForProvider,
+        bool isRefreshing)
+    {
+        if (PolishModelPicker is null || PolishModelPickerRow is null || CloudModelsKeyRequiredRow is null || RefreshPolishModelsButton is null || RefreshPolishModelsButtonRow is null)
+        {
+            return;
+        }
+
+        var pickerItemsCount = PolishModelPicker.Items.Count;
+        var state = PolishModelRowPresentation.Describe(
+            provider,
+            hasSavedCredential,
+            isPlanMode,
+            hasLoadedModels,
+            hasSavedModelForProvider,
+            isRefreshing,
+            pickerHasItems: pickerItemsCount > 0);
+
+        PolishModelPickerRow.Visibility = state.ShowPickerRow ? Visibility.Visible : Visibility.Collapsed;
+        PolishModelPicker.IsEnabled = state.PickerEnabled;
+        CloudModelsKeyRequiredRow.Visibility = state.ShowKeyRequiredRow ? Visibility.Visible : Visibility.Collapsed;
+        if (CloudModelsKeyRequiredText is not null)
+        {
+            CloudModelsKeyRequiredText.Text = state.KeyRequiredMessage;
+        }
+
+        if (CloudModelsNotLoadedRow is not null)
+        {
+            CloudModelsNotLoadedRow.Visibility = state.ShowNotLoadedRow ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (CloudModelsNotLoadedText is not null)
+        {
+            CloudModelsNotLoadedText.Text = state.NotLoadedMessage;
+        }
+
+        RefreshPolishModelsButtonRow.Visibility = state.ShowRefreshRow ? Visibility.Visible : Visibility.Collapsed;
+        RefreshPolishModelsButton.IsEnabled = state.RefreshEnabled;
+        RefreshPolishModelsButton.Content = state.RefreshButtonText;
+        var styleKey = state.UsePrimaryRefreshButton ? "BrandAccentButtonStyle" : "BrandQuietButtonStyle";
+        if (Application.Current.Resources[styleKey] is Style buttonStyle)
+        {
+            RefreshPolishModelsButton.Style = buttonStyle;
+        }
+    }
+
+    private void ApplyPolishModelPickerFonts()
+    {
+        if (PolishModelPicker is null)
+        {
+            return;
+        }
+
+        var isRawSelected = PolishModelPicker.SelectedItem is PolishModelChoice choice
+            && PolishModelRowPresentation.IsRawModelId(choice.Id, choice.DisplayName);
+        PolishModelPicker.FontFamily = isRawSelected ? PolishModelRawIdFont : PolishModelBodyFont;
+    }
+
+    private void StylePolishModelDropdownContainers()
+    {
+        if (PolishModelPicker is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < PolishModelPicker.Items.Count; i++)
+        {
+            if (PolishModelPicker.ContainerFromIndex(i) is ComboBoxItem container
+                && PolishModelPicker.Items[i] is PolishModelChoice choice)
+            {
+                container.FontFamily = PolishModelRowPresentation.IsRawModelId(choice.Id, choice.DisplayName)
+                    ? PolishModelRawIdFont
+                    : PolishModelBodyFont;
+            }
         }
     }
 
@@ -2050,13 +2206,14 @@ public sealed partial class MainWindow
         }
 
         var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
-        var listed = _discoveredCloudModelIds.TryGetValue(provider, out var ids) ? ids : null;
+        var isPlanMode = provider == PolishProvider.OpenAI && _openAiAuthMode == OpenAiAuthMode.ChatGptPlan;
+        var listed = !isPlanMode && _discoveredCloudModelIds.TryGetValue(provider, out var ids) ? ids : null;
         var state = FasterPolishPresentation.Describe(
             provider,
             _selectedPolishModelId,
             _openAiFasterPolish,
             _anthropicFasterPolish,
-            provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey,
+            isPlanMode ? OpenAiAuthMode.ChatGptPlan : OpenAiAuthMode.ApiKey,
             listed);
 
         FasterPolishRow.Visibility = state.RowVisible ? Visibility.Visible : Visibility.Collapsed;
@@ -2087,7 +2244,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (outcome.AvailableModelIds.Count > 0)
+        var isPlanOutcome = outcome.Provider == PolishProvider.OpenAI && _openAiAuthMode == OpenAiAuthMode.ChatGptPlan;
+        if (outcome.AvailableModelIds.Count > 0 && !isPlanOutcome)
         {
             _discoveredCloudModelIds[outcome.Provider] = outcome.AvailableModelIds;
         }
@@ -2162,13 +2320,14 @@ public sealed partial class MainWindow
         var isCloudProvider = IsCloudProvider(provider);
         ApiKeyPasswordBox.IsEnabled = isCloudProvider;
         SaveApiKeyButton.IsEnabled = isCloudProvider;
-        RemoveApiKeyButton.IsEnabled = isCloudProvider;
         ApiKeyPasswordBox.PlaceholderText = isCloudProvider
             ? $"Enter {PolishProviderCopy.DisplayName(provider)} API key"
             : "Choose a direct cloud provider to manage its key";
 
         if (!isCloudProvider)
         {
+            RemoveApiKeyButton.IsEnabled = false;
+            RemoveApiKeyButton.Visibility = Visibility.Collapsed;
             SetLiveText(
                 ApiKeyStatusText,
                 PolishProviderCopy.DirectProviderKeyStatus(provider));
@@ -2177,13 +2336,20 @@ public sealed partial class MainWindow
 
         if (provider == PolishProvider.OpenAI && _openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
         {
+            RemoveApiKeyButton.IsEnabled = false;
+            RemoveApiKeyButton.Visibility = Visibility.Collapsed;
             UpdateOpenAiAuthModeUi();
             return;
         }
 
+        var keyStatus = _session.Provider.KeyStatus(provider);
+        var hasRemovableKey = keyStatus != ApiKeyReadStatus.Missing;
+        RemoveApiKeyButton.Content = ProviderKeyRemovalCopy.RemoveKeyButtonText;
+        RemoveApiKeyButton.IsEnabled = hasRemovableKey;
+        RemoveApiKeyButton.Visibility = hasRemovableKey ? Visibility.Visible : Visibility.Collapsed;
         SetLiveText(
             ApiKeyStatusText,
-            PolishProviderCopy.CloudKeyStatus(provider, _session.Provider.KeyStatus(provider)));
+            PolishProviderCopy.CloudKeyStatus(provider, keyStatus));
     }
 
     private static PolishProvider PolishProviderFromIndex(int index) => SettingsPresenter.PolishProviderFromIndex(index);

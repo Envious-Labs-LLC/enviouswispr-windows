@@ -212,8 +212,15 @@ public sealed partial class MainWindow
         return null;
     }
 
-    internal void ListSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    internal void ListSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_shuttingDownProductWindows || _session.Closing)
+        {
+            return;
+        }
+
         UpdateSelectionDependentButtons();
+    }
 
     internal static void UpdateListAndEmptyStateVisibility(
         ListView list,
