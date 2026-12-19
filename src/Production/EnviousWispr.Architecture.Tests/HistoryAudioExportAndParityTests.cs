@@ -117,9 +117,8 @@ public sealed class HistoryAudioExportAndParityTests
         await File.WriteAllBytesAsync(destinationPath, []);
         var approvedStamp = ExportFileStamp.Capture(destinationPath);
 
-        var workflow = new HistoryAudioExportWorkflow();
         var pruneRanDuringExport = false;
-        var result = await workflow.ExportAdmittedAudioAsync(
+        var result = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
             entryA.Id,
             destinationPath,
             approvedStamp,
@@ -166,8 +165,7 @@ public sealed class HistoryAudioExportAndParityTests
 
         // Case 1: Source WAV deleted before publish.
         var store = new InMemoryLookupHistoryStore([entry]);
-        var workflow = new HistoryAudioExportWorkflow();
-        var deletedResult = await workflow.ExportAdmittedAudioAsync(
+        var deletedResult = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
             entry.Id,
             existingDest,
             ExportFileStamp.Capture(existingDest),
@@ -191,7 +189,7 @@ public sealed class HistoryAudioExportAndParityTests
         var placeholderDest = Path.Combine(exportDir, "picker-placeholder.wav");
         await File.WriteAllBytesAsync(placeholderDest, []);
 
-        var modifiedResult = await workflow.ExportAdmittedAudioAsync(
+        var modifiedResult = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
             entry.Id,
             placeholderDest,
             ExportFileStamp.Capture(placeholderDest),
@@ -233,9 +231,8 @@ public sealed class HistoryAudioExportAndParityTests
         var approvedStamp = ExportFileStamp.Capture(destPath); // Non-existent when approved
         var externalBytes = "written-by-another-app"u8.ToArray();
 
-        var workflow = new HistoryAudioExportWorkflow();
         var store = new InMemoryLookupHistoryStore([entry]);
-        var result = await workflow.ExportAdmittedAudioAsync(
+        var result = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
             entry.Id,
             destPath,
             approvedStamp,
@@ -267,11 +264,10 @@ public sealed class HistoryAudioExportAndParityTests
         var originalBytes = "previous-existing-wav"u8.ToArray();
         await File.WriteAllBytesAsync(destPath, originalBytes);
 
-        var workflow = new HistoryAudioExportWorkflow();
         var store = new InMemoryLookupHistoryStore([entry]);
 
         // 1. Original displaced to backupPath before IOException -> workflow restores original back to destPath.
-        var restoredResult = await workflow.ExportAdmittedAudioAsync(
+        var restoredResult = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
             entry.Id,
             destPath,
             ExportFileStamp.Capture(destPath),
@@ -290,7 +286,7 @@ public sealed class HistoryAudioExportAndParityTests
         Assert.Empty(Directory.EnumerateFiles(exportDir, "*.tmp"));
 
         // 2. Destination path remains occupied on rollback -> original preserved beside it as "replace-me (original).wav".
-        var preservedResult = await workflow.ExportAdmittedAudioAsync(
+        var preservedResult = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
             entry.Id,
             destPath,
             ExportFileStamp.Capture(destPath),
@@ -337,7 +333,7 @@ public sealed class HistoryAudioExportAndParityTests
         var destPath = Path.Combine(exportDir, "cancelled.wav");
         await File.WriteAllBytesAsync(destPath, []);
 
-        var exportTask = workflow.ExportAdmittedAudioAsync(
+        var exportTask = HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
             entry.Id,
             destPath,
             ExportFileStamp.Capture(destPath),

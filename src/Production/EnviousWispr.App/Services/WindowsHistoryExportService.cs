@@ -30,7 +30,6 @@ internal static class WindowsHistoryExportService
     public static async Task<HistoryAudioExportResult> ExportCardAudioWithPickerAsync(
         Window window,
         DictationHistoryEntry entry,
-        HistoryAudioExportWorkflow workflow,
         IDictationAudioArchive archive,
         Func<Guid, CancellationToken, Task<DictationHistoryEntry?>> getEntryAsync,
         CancellationToken cancellationToken)
@@ -46,7 +45,7 @@ internal static class WindowsHistoryExportService
         }
 
         var approvedStamp = ExportFileStamp.Capture(file.Path);
-        var result = await workflow.ExportAdmittedAudioAsync(
+        var result = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
             entry.Id,
             file.Path,
             approvedStamp,

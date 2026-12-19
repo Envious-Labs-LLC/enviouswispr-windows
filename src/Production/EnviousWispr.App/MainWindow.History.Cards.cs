@@ -252,7 +252,6 @@ public sealed partial class MainWindow
             var result = await WindowsHistoryExportService.ExportCardAudioWithPickerAsync(
                 this,
                 card.Entry,
-                _audioExportWorkflow,
                 archive,
                 (id, ct) => _session.History.GetEntryAsync(id, ct),
                 exportClaim.Token).ConfigureAwait(true);

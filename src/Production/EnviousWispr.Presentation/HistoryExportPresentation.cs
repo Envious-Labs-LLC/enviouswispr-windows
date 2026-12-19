@@ -272,7 +272,7 @@ public sealed class HistoryAudioExportWorkflow
         }
     }
 
-    public async Task<HistoryAudioExportResult> ExportAdmittedAudioAsync(
+    public static async Task<HistoryAudioExportResult> ExportAdmittedAudioAsync(
         Guid entryId,
         string destinationPath,
         ExportFileStamp approvedDestinationStamp,
