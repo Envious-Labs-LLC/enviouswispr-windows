@@ -219,7 +219,7 @@ public static partial class CustomWordCorrector
         if (index.HasFuzzyCandidates)
         {
             tokens ??= WordTokenRegex().Matches(text).ToArray();
-            FuzzyProposals(tokens, index, claimed, proposals, allowLearned);
+            FuzzyProposals(text, tokens, index, claimed, proposals, allowLearned);
         }
     }
 
@@ -446,22 +446,22 @@ public static partial class CustomWordCorrector
                     continue;
                 }
 
-                if (TryMatchNearPhrase(text, found.Start, found.Length, found.Phrase, found.Words, rivals, allowLearned, out var nearProposal))
-                {
-                    if (nearProposal.HasValue)
-                    {
-                        proposals.Add(nearProposal.Value);
-                    }
-
-                    claimed.Add(new Span(found.Start, found.Length));
-                    wordIndex += run - 1;
-                    break;
-                }
-
                 if (TryExtractPossessivePhraseStem(found, out var stemLength, out var stemWords))
                 {
+                    if (TryMatchNearPhrase(text, found.Start, found.Length, found.Phrase, found.Words, rivals, allowLearned, allowSimilarity: false, out var exactAlreadyRight))
+                    {
+                        if (exactAlreadyRight.HasValue)
+                        {
+                            proposals.Add(exactAlreadyRight.Value);
+                        }
+
+                        claimed.Add(new Span(found.Start, found.Length));
+                        wordIndex += run - 1;
+                        break;
+                    }
+
                     var stemPhrase = string.Join(' ', stemWords);
-                    if (TryMatchNearPhrase(text, found.Start, stemLength, stemPhrase, stemWords, rivals, allowLearned, out var stemNearProposal))
+                    if (TryMatchNearPhrase(text, found.Start, stemLength, stemPhrase, stemWords, rivals, allowLearned, allowSimilarity: true, out var stemNearProposal))
                     {
                         if (stemNearProposal.HasValue)
                         {
@@ -472,6 +472,20 @@ public static partial class CustomWordCorrector
                         wordIndex += run - 1;
                         break;
                     }
+
+                    continue;
+                }
+
+                if (TryMatchNearPhrase(text, found.Start, found.Length, found.Phrase, found.Words, rivals, allowLearned, allowSimilarity: true, out var nearProposal))
+                {
+                    if (nearProposal.HasValue)
+                    {
+                        proposals.Add(nearProposal.Value);
+                    }
+
+                    claimed.Add(new Span(found.Start, found.Length));
+                    wordIndex += run - 1;
+                    break;
                 }
             }
         }
@@ -517,6 +531,7 @@ public static partial class CustomWordCorrector
         string[] words,
         CompiledCandidate[] rivals,
         bool allowLearned,
+        bool allowSimilarity,
         out Proposal? proposal)
     {
         proposal = null;
@@ -554,6 +569,11 @@ public static partial class CustomWordCorrector
             }
 
             return true;
+        }
+
+        if (!allowSimilarity)
+        {
+            return false;
         }
 
         var everyday = false;
@@ -748,6 +768,7 @@ public static partial class CustomWordCorrector
 
                 var spanLength = length;
                 var candidateWords = words;
+                var usedStem = false;
                 var concat = string.Concat(candidateWords);
                 if (concat.Length < 3 || !index.NoSpaceCanonicals.TryGetValue(concat, out var entry))
                 {
@@ -762,6 +783,7 @@ public static partial class CustomWordCorrector
                         continue;
                     }
 
+                    usedStem = true;
                     candidateWords = stemWords;
                     concat = string.Concat(candidateWords);
                     if (concat.Length < 3 || !index.NoSpaceCanonicals.TryGetValue(concat, out entry))
@@ -781,9 +803,10 @@ public static partial class CustomWordCorrector
                     continue;
                 }
 
-                // Dec 6 longest-match precedence: yield to a strictly longer exact Hard swap starting here.
+                // Dec 6 longest-match precedence: yield to a strictly longer exact Hard swap starting here
+                // (or an eligible same-start explicit Hard swap on the full input when matched via stem).
                 if (entry.IsHardSwap &&
-                    TryFindStrictlyLongerHardSwapPhraseRun(text, tokens, wordIndex, run, index, out var longerRun))
+                    TryFindConflictingHardSwapPhraseRun(text, tokens, wordIndex, usedStem ? run : run + 1, index, out var longerRun))
                 {
                     wordIndex += longerRun - 1;
                     break;
@@ -808,22 +831,22 @@ public static partial class CustomWordCorrector
         }
     }
 
-    private static bool TryFindStrictlyLongerHardSwapPhraseRun(
+    private static bool TryFindConflictingHardSwapPhraseRun(
         string text,
         Match[] tokens,
         int wordIndex,
-        int currentRun,
+        int minRun,
         CompiledWordIndex index,
         out int matchedRun)
     {
         matchedRun = 0;
-        if (!index.HasPhrases || index.LongestPhraseWordCount <= currentRun)
+        if (!index.HasPhrases || index.LongestPhraseWordCount < minRun)
         {
             return false;
         }
 
         var maxRun = Math.Min(index.LongestPhraseWordCount, tokens.Length - wordIndex);
-        for (var longerRun = maxRun; longerRun > currentRun; longerRun--)
+        for (var longerRun = maxRun; longerRun >= minRun; longerRun--)
         {
             if (!index.PhrasesByLength.TryGetValue(longerRun, out var bucket))
             {
@@ -995,6 +1018,7 @@ public static partial class CustomWordCorrector
 
     /// <summary>Finds single words close enough to a custom word (then lower-authority pack words) to be that word.</summary>
     private static void FuzzyProposals(
+        string text,
         Match[] tokens,
         CompiledWordIndex index,
         List<Span> claimed,
@@ -1013,26 +1037,6 @@ public static partial class CustomWordCorrector
             var token = match.Value;
             if (IsClaimed(claimed, match.Index, match.Length))
             {
-                continue;
-            }
-
-            if (TryMatchFuzzyToken(
-                text,
-                match.Index,
-                match.Length,
-                token,
-                index,
-                nonPackPoolPenalty,
-                lowestPossibleNonPackThreshold,
-                packAliasPoolPenalty,
-                lowestPossiblePackAliasThreshold,
-                packCanonicalPoolPenalty,
-                lowestPossiblePackCanonicalThreshold,
-                allowLearned,
-                out var proposal))
-            {
-                claimed.Add(new Span(match.Index, match.Length));
-                proposals.Add(proposal);
                 continue;
             }
 
@@ -1058,6 +1062,27 @@ public static partial class CustomWordCorrector
                     claimed.Add(new Span(match.Index, stemLength));
                     proposals.Add(stemProposal);
                 }
+
+                continue;
+            }
+
+            if (TryMatchFuzzyToken(
+                text,
+                match.Index,
+                match.Length,
+                token,
+                index,
+                nonPackPoolPenalty,
+                lowestPossibleNonPackThreshold,
+                packAliasPoolPenalty,
+                lowestPossiblePackAliasThreshold,
+                packCanonicalPoolPenalty,
+                lowestPossiblePackCanonicalThreshold,
+                allowLearned,
+                out var proposal))
+            {
+                claimed.Add(new Span(match.Index, match.Length));
+                proposals.Add(proposal);
             }
         }
     }

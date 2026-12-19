@@ -105,6 +105,17 @@ public sealed class ObservedCorrectionWatcher
         }
     }
 
+    internal int WeakHeldCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _watch?.WeakHeld.Count ?? 0;
+            }
+        }
+    }
+
     public void OnPasteCompleted(PasteCompletedEvent paste)
     {
         ArgumentNullException.ThrowIfNull(paste);
@@ -672,8 +683,9 @@ public sealed class ObservedCorrectionWatcher
             alignment.Runs,
             new CorrectionCandidateFilter.Inputs(_userWords(), _packTerms(), blockedKeys));
 
-        // Whole changed runs first, then single-word substitution/casing steps, so an edit to
-        // a neighbouring word that merges into the same run does not hide a held fix (#3101/#5401).
+        // Whole changed runs first, then contiguous run subranges / single-word steps bounded
+        // by MaxWordsPerSide so a neighbour edit merging into the same run does not hide a held
+        // or weak-refused fix (#3101/#5401).
         var current = new Dictionary<string, List<(string Original, string Replacement, int OriginalStart)>>(StringComparer.Ordinal);
         void RecordOccurrence(string key, string original, string corrected, int start)
         {
@@ -696,29 +708,77 @@ public sealed class ObservedCorrectionWatcher
             RecordOccurrence(item.PairKey, item.Run.CoreOriginal, item.Run.CoreReplacement, item.Run.OriginalStart);
         }
 
-        var pastedToken = 0;
-        foreach (var step in alignment.Steps)
+        if (w.WeakHeld.Count > 0 || w.WeakRefusedKeys.Count > 0)
         {
-            var start = pastedToken;
-            if (step.Original is not null)
+            var trackedKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var held in w.WeakHeld)
             {
-                pastedToken++;
+                trackedKeys.Add(held.PairKey);
             }
 
-            if (step.Kind is not (EditAlignment.Label.Substitute or EditAlignment.Label.Casing) ||
-                step.Original is null ||
-                step.Edited is null)
+            foreach (var refusedKey in w.WeakRefusedKeys)
             {
-                continue;
+                trackedKeys.Add(refusedKey);
             }
 
-            var (original, corrected) = EditAlignment.LearnCores(step.Original, step.Edited);
-            if (original.Length == 0 || corrected.Length == 0)
+            void ScanRunSubranges(EditAlignment.Run run)
             {
-                continue;
+                var origTokens = EditAlignment.SplitWords(run.Original);
+                var editTokens = EditAlignment.SplitWords(run.Replacement);
+                if (origTokens.Length == 0 ||
+                    editTokens.Length == 0 ||
+                    origTokens.Length > 24 ||
+                    editTokens.Length > 24)
+                {
+                    return;
+                }
+
+                var maxOrigLen = Math.Min(EditAlignment.MaxWordsPerSide, origTokens.Length);
+                var maxEditLen = Math.Min(EditAlignment.MaxWordsPerSide, editTokens.Length);
+                for (var oStart = 0; oStart < origTokens.Length; oStart++)
+                {
+                    for (var oLen = 1; oLen <= maxOrigLen && oStart + oLen <= origTokens.Length; oLen++)
+                    {
+                        var origSub = string.Join(" ", origTokens, oStart, oLen);
+                        for (var eStart = 0; eStart < editTokens.Length; eStart++)
+                        {
+                            for (var eLen = 1; eLen <= maxEditLen && eStart + eLen <= editTokens.Length; eLen++)
+                            {
+                                var editSub = string.Join(" ", editTokens, eStart, eLen);
+                                if (EditAlignment.IsCasingOrPunctuationOnly(origSub, editSub))
+                                {
+                                    continue;
+                                }
+
+                                var (original, corrected) = EditAlignment.LearnCores(origSub, editSub);
+                                if (original.Length == 0 || corrected.Length == 0)
+                                {
+                                    continue;
+                                }
+
+                                var key = CorrectionPairKey.Make(original, corrected);
+                                if (trackedKeys.Contains(key))
+                                {
+                                    RecordOccurrence(key, original, corrected, run.OriginalStart + oStart);
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
-            RecordOccurrence(CorrectionPairKey.Make(original, corrected), original, corrected, start);
+            foreach (var run in alignment.Runs)
+            {
+                ScanRunSubranges(run);
+            }
+
+            foreach (var dropped in alignment.DroppedRuns)
+            {
+                if (dropped.Reason == EditAlignment.DropReason.TooLong)
+                {
+                    ScanRunSubranges(dropped.Run);
+                }
+            }
         }
 
         foreach (var refusedKey in w.WeakRefusedKeys)

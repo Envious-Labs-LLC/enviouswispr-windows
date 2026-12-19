@@ -10,6 +10,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.ModelDelivery;
 using EnviousWispr.Pipeline;
+using EnviousWispr.PostProcessing.Learning;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Runtime;
 
@@ -673,6 +674,7 @@ public partial class App
                                     customWords,
                                     transcript.DetectedLanguage ?? transcript.RecognitionLanguage,
                                     processed.HardSwapSpans,
+                                    LearnedWordCandidates.ExtractKnownSpellings(customWords),
                                     token).ConfigureAwait(false);
                                 if (checkOutcome.Flagged > 0)
                                 {

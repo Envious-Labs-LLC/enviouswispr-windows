@@ -2,6 +2,8 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
+using EnviousWispr.Core.Polish;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
@@ -187,13 +189,13 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
             DateTimeOffset.UtcNow));
         await observer.Started.Task.WaitAsync(Patience);
 
-        // Weak settle holds bare ("Quentin", "Qwen") without saving yet.
+        // Wait deterministically for WeakHeld recording before neighbour edit + strong settle.
         observer.Emit(new PastedRegionEvent.Settled("Ask Qwen's team today", SettleEvidence.Weak));
-        await WaitUntilAsync(() => Volatile.Read(ref judgeCallCount) == 1 && events.Any(e => e.Event == AppEventCode.LearnJudged));
+        await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
         Assert.False(presenter.ShownQueue.Task.IsCompleted);
         Assert.Empty(store.Current.UserData.CustomWords);
 
-        // Strong settle after neighbour edit merges runs, yet step-level LearnCores still recovers held ("Quentin", "Qwen").
+        // Strong settle after neighbour edit merges runs, yet subrange LearnCores still recovers held ("Quentin", "Qwen").
         observer.Emit(new PastedRegionEvent.Settled("Ask Qwen's group today", SettleEvidence.Strong));
         var pill = await presenter.ShownQueue.Task.WaitAsync(Patience);
         Assert.Equal("Qwen", pill.Canonical);
@@ -206,6 +208,71 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         {
             Assert.Single(judgeRequests, c => c.Original == "Quentin" && c.Replacement == "Qwen");
         }
+    }
+
+    [Fact]
+    public async Task WatcherWeakHeldMultiWordPossessiveFixSurvivesNeighbourEditAndTooLongMerge()
+    {
+        var dir = CreateTempDir();
+        var memory = new StoreLearnMemory(Path.Combine(dir, StoreLearnMemory.FileName));
+        var store = new InMemorySettingsStore();
+        var vocabulary = new VocabularyPresenter(new SettingsPresenter(store, AppSettings.Default));
+        var events = new List<AppLogEntry>();
+        var logger = new CapturingLogger(events);
+        var coordinator = new LearnedCorrectionCoordinator(vocabulary, memory, () => [], logger);
+        var presenter = new FakePresenter(coordinator);
+        coordinator.AttachPresenter(presenter);
+
+        var judgeCalls = 0;
+        var judge = new DelegateJudge(req =>
+        {
+            var call = Interlocked.Increment(ref judgeCalls);
+            if (call == 1)
+            {
+                return new CorrectionJudgeOutcome.Verdict(
+                    req.Candidates
+                        .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.VocabularyCorrection, Probability: 0.80))
+                        .ToArray(),
+                    "test-judge");
+            }
+
+            return new CorrectionJudgeOutcome.Verdict(
+                req.Candidates
+                    .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.NotCorrection))
+                    .ToArray(),
+                "test-judge");
+        });
+
+        var observer = new FakePastedRegionObserver();
+        var watcher = new ObservedCorrectionWatcher(
+            () => true,
+            () => judge,
+            observer,
+            () => store.Current.UserData.CustomWords,
+            () => [],
+            coordinator,
+            memory,
+            logger);
+
+        watcher.OnPasteCompleted(new PasteCompletedEvent(
+            "Try Open AI's old baseline model.",
+            new TargetWindowId(1, 2, "notepad"),
+            "en",
+            DateTimeOffset.UtcNow));
+        await observer.Started.Task.WaitAsync(Patience);
+
+        // Weak settle holds multi-word ("Open AI", "OpenAI").
+        observer.Emit(new PastedRegionEvent.Settled("Try OpenAI's old baseline model.", SettleEvidence.Weak));
+        await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
+        Assert.Empty(store.Current.UserData.CustomWords);
+
+        // Neighbour edits produce a 5-word changed run (TooLong), yet bounded subrange search still recovers ("Open AI", "OpenAI").
+        observer.Emit(new PastedRegionEvent.Settled("Try OpenAI's brand new production engine.", SettleEvidence.Strong));
+        var pill = await presenter.ShownQueue.Task.WaitAsync(Patience);
+        Assert.Equal("OpenAI", pill.Canonical);
+
+        var saved = Assert.Single(store.Current.UserData.CustomWords);
+        Assert.Equal(["Open AI"], saved.LearnedAliases);
     }
 
     [Fact]
@@ -236,6 +303,23 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         Assert.Equal("Nano", plainMatch.OriginalSpan);
         Assert.Empty(LearnedWordCandidates.Search("dinner at Nano's tonight", nandos));
         Assert.Empty(LearnedWordCandidates.Search("dinner at Nano\u2019s tonight", nandos));
+    }
+
+    [Fact]
+    public void LearnedWordCandidatesPreservePauseCommaAndQuotedBoundaryMatches()
+    {
+        LearnedWord[] commaLearned = [new LearnedWord("Kubernetes", ["cue burnett"])];
+        var commaMatch = Assert.Single(LearnedWordCandidates.Search("deploy cue, burnett today", commaLearned));
+        Assert.Equal("cue, burnett", commaMatch.OriginalSpan);
+
+        LearnedWord[] quotedLearned = [new LearnedWord("Qwen", ["quinten"])];
+        Assert.Single(LearnedWordCandidates.Search("say 'quinten'", quotedLearned));
+        Assert.Single(LearnedWordCandidates.Search("say \u2018quinten\u2019.", quotedLearned));
+        Assert.Single(LearnedWordCandidates.Search("say \"quinten.\"", quotedLearned));
+        Assert.Single(LearnedWordCandidates.Search("say 'quinten.'", quotedLearned));
+        Assert.Empty(LearnedWordCandidates.Search("say 'quinten now", quotedLearned));
+        Assert.Empty(LearnedWordCandidates.Search("say quinten'", quotedLearned));
+        Assert.Empty(LearnedWordCandidates.Search("say quinten.io", quotedLearned));
     }
 
     [Fact]
@@ -309,6 +393,67 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         Assert.Equal("EnviousWispr'd go and EnviousWispr.io and don't", CustomWordCorrector.Correct(
             "EnviousWispr'd go and EnviousWispr.io and don't",
             [savedWord, new CustomWordEntry("don", "DON")]).Text);
+
+        // 4. Fuzzy single-word & fuzzy multi-word matching never swallow or drop trailing possessive 's.
+        var intlWord = new CustomWordEntry("Internationalization", "Internationalization");
+        var intlPhrase = new CustomWordEntry("Internationalization group", "Internationalization group");
+        Assert.Equal(
+            "Internationalization's impact",
+            CustomWordCorrector.Correct("Internatonalization's impact", [intlWord]).Text);
+        Assert.Equal(
+            "Internationalization group's impact",
+            CustomWordCorrector.Correct("Internatonalization group's impact", [intlPhrase]).Text);
+
+        // 5. Same-start explicit 's hard-swap alias yields cleanly from Pass 0 compound stem fallback.
+        var openAiCompound = new CustomWordEntry("OpenAI", "OpenAI");
+        var openAiResearch = new CustomWordEntry("open ai's", "OpenAI Research");
+        Assert.Equal(
+            "ask OpenAI Research about it",
+            CustomWordCorrector.Correct("ask open ai's about it", [openAiCompound, openAiResearch]).Text);
+        Assert.Equal(
+            "ask OpenAI's model",
+            CustomWordCorrector.Correct("ask open a i's model", [openAiCompound, openAiResearch]).Text);
+    }
+
+    [Fact]
+    public async Task TranscriptFinalizerUsesExtractedKnownSpellingsToProtectSavedCustomWordsBeforePossessive()
+    {
+        var savedViaAlias = new CustomWordEntry("envy wispr", "EnviousWispr");
+        var learnedShadow = new CustomWordEntry(
+            aliases: ["EnviousWispr"],
+            replacement: "EnviousSales",
+            learnedAliases: ["EnviousWispr"],
+            learnedAt: new DateTimeOffset(2026, 12, 19, 15, 0, 0, TimeSpan.Zero));
+        CustomWordEntry[] words = [savedViaAlias, learnedShadow];
+
+        var pipeline = new DeterministicTextPipeline();
+        var effects = new NoOpFinalizationEffects();
+        var finalizer = new TranscriptFinalizer(
+            pipeline,
+            new PolishExecutor(new AllowAllAdmission(), effects, () => words),
+            effects,
+            new SnippetExpansionStage(
+                new SnippetExpander(),
+                TimeProvider.System,
+                () => System.Globalization.CultureInfo.InvariantCulture,
+                _ => Task.FromResult<string?>(null),
+                TimeSpan.FromSeconds(1)),
+            new LearnedWordCheckStep(() => new ApproveAllChecker()));
+
+        var result = await finalizer.FinalizeAsync(
+            new Transcript(DictationSessionId.Create(), "Check EnviousWispr's team.", "test", DetectedLanguage: "en"),
+            words,
+            new DeterministicTextOptions(
+                WordCorrectionEnabled: true,
+                FillerRemovalEnabled: false,
+                EmojiFormatterEnabled: false,
+                SpokenPunctuationEnabled: false,
+                FixLearnedWordsEnabled: true),
+            SnippetVocabulary.Empty,
+            polish: null,
+            CancellationToken.None);
+
+        Assert.Equal("Check EnviousWispr's team.", result.Processed.Output.Text);
     }
 
     [Fact]
@@ -317,11 +462,17 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         Assert.True(LearnedWordCandidates.IsWholeWord("Quentin's team", 0, 7, allowPossessive: true));
         Assert.False(LearnedWordCandidates.IsWholeWord("Quentin's team", 0, 7, allowPossessive: false));
         Assert.True(LearnedWordCandidates.IsWholeWord("Quentin\u2019s.", 0, 7, allowPossessive: true));
+        Assert.True(LearnedWordCandidates.IsWholeWord("say 'quinten'", 5, 7, allowPossessive: true));
+        Assert.True(LearnedWordCandidates.IsWholeWord("say \u2018quinten\u2019.", 5, 7, allowPossessive: true));
+        Assert.True(LearnedWordCandidates.IsWholeWord("say \"quinten.\"", 5, 7, allowPossessive: true));
+        Assert.True(LearnedWordCandidates.IsWholeWord("say 'quinten.'", 5, 7, allowPossessive: true));
+        Assert.True(LearnedWordCandidates.IsWholeWord("say 'Quentin's'", 5, 7, allowPossessive: true));
         Assert.True(LearnedWordCandidates.IsWholeWord("the U.S. policy", 4, 4, allowPossessive: true));
         Assert.False(LearnedWordCandidates.IsWholeWord("the U.S. policy", 4, 3, allowPossessive: true));
         Assert.False(LearnedWordCandidates.IsWholeWord("Quentin'd", 0, 7, allowPossessive: true));
         Assert.False(LearnedWordCandidates.IsWholeWord("Quentin-x", 0, 7, allowPossessive: true));
         Assert.False(LearnedWordCandidates.IsWholeWord("Quentin.io", 0, 7, allowPossessive: true));
+        Assert.False(LearnedWordCandidates.IsWholeWord("Quentin'", 0, 7, allowPossessive: true));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
@@ -443,5 +594,33 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         }
 
         public void CancelObservation() => IsObserving = false;
+    }
+
+    private sealed class AllowAllAdmission : IRuntimeResourceAdmission
+    {
+        public Task<RuntimeResourceAcquireResult> AcquireAsync(
+            RuntimeResourceKind resource,
+            RuntimeWorkloadKind workload,
+            TimeSpan timeout,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new RuntimeResourceAcquireResult(true, new NoOpLease()));
+
+        private sealed class NoOpLease : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class NoOpFinalizationEffects : ITranscriptFinalizationEffects
+    {
+        public IPolishAttemptEffects Polish => this;
+        public void RecordDeterministicProcessingStarted() { }
+        public void EmitStageReceipts(IReadOnlyList<DeterministicStageReceipt> receipts, bool emojiRestorationOnly) { }
+        public Task SaveRecoveryTextAsync(ProcessedText output, CancellationToken cancellationToken) => Task.CompletedTask;
+        public void RecordPolishStarted(string providerId) { }
+        public void RecordPolishFinished(string providerId, PolishResult result, bool usedLocalRuntime, long elapsedMilliseconds) { }
+        public void RecordPolishRefused() { }
+        public void RecordLearnedWordCheck(long elapsedMilliseconds, DiagnosticProvider? provider, bool changed) { }
+        public void RecordDeterministicProcessingFinished(bool degraded, long elapsedMilliseconds, bool empty = false) { }
     }
 }
