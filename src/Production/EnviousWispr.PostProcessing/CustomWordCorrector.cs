@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.PostProcessing.Learning;
 
 namespace EnviousWispr.PostProcessing;
 
@@ -359,6 +360,11 @@ public static partial class CustomWordCorrector
 
             var value = text.AsSpan(hit.Start, hit.Length);
             var alreadyExact = MemoryExtensions.Equals(value, hit.Candidate.Replacement.AsSpan(), StringComparison.Ordinal);
+            if (!IsWholeWordWithPossessiveCheck(text, hit.Start, hit.Length, hit.Candidate.Replacement, alreadyExact))
+            {
+                continue;
+            }
+
             if (alreadyExact)
             {
                 if (hit.Candidate.IsHardSwap && hit.Candidate.IsAlias)
@@ -391,27 +397,40 @@ public static partial class CustomWordCorrector
             var settled = false;
             for (var run = Math.Min(longest, tokens.Length - wordIndex); run >= 2 && !settled; run--)
             {
-                if (!Reachable(text, index, claimed, tokens, wordIndex, run, out var rivals, out var exactMap, out var here))
+                if (!Reachable(text, index, claimed, tokens, wordIndex, run, out var rivals, out var exactMap, out var here) ||
+                    exactMap is null)
                 {
                     continue;
                 }
 
-                if (exactMap is null ||
-                    !exactMap.TryGetValue(here.Phrase, out var written) ||
-                    (!allowLearned && written.IsLearned))
+                if (TryAcceptExactPhrase(text, here.Start, here.Length, here.Phrase, exactMap, allowLearned, out var fullExact))
                 {
+                    if (fullExact.HasValue)
+                    {
+                        proposals.Add(fullExact.Value);
+                    }
+
+                    claimed.Add(new Span(here.Start, here.Length));
+                    wordIndex += run - 1;
+                    settled = true;
                     continue;
                 }
 
-                var mutates = !here.Phrase.Equals(written.Replacement, StringComparison.Ordinal);
-                if (mutates || (written.IsHardSwap && written.IsAlias))
+                if (TryExtractPossessivePhraseStem(here, out var stemLength, out var stemWords))
                 {
-                    proposals.Add(new Proposal(here.Start, here.Length, written.Replacement, written.IsHardSwap, MutatesText: mutates));
-                }
+                    var stemPhrase = string.Join(' ', stemWords);
+                    if (TryAcceptExactPhrase(text, here.Start, stemLength, stemPhrase, exactMap, allowLearned, out var stemExact))
+                    {
+                        if (stemExact.HasValue)
+                        {
+                            proposals.Add(stemExact.Value);
+                        }
 
-                claimed.Add(new Span(here.Start, here.Length));
-                wordIndex += run - 1;
-                settled = true;
+                        claimed.Add(new Span(here.Start, stemLength));
+                        wordIndex += run - 1;
+                        settled = true;
+                    }
+                }
             }
 
             if (settled)
@@ -427,116 +446,233 @@ public static partial class CustomWordCorrector
                     continue;
                 }
 
-                var (start, length, phrase, words) = found;
-
-                // SAYING IT RIGHT IS A FACT ABOUT WHAT WAS SAID, so it is settled before any
-                // competition between rules and against EVERY rule.
-                var alreadyRight = false;
-                Candidate? alreadyRightCandidate = null;
-                foreach (var candidate in rivals)
+                if (TryMatchNearPhrase(text, found.Start, found.Length, found.Phrase, found.Words, rivals, allowLearned, out var nearProposal))
                 {
-                    if (!allowLearned && candidate.IsLearned)
+                    if (nearProposal.HasValue)
                     {
-                        continue;
+                        proposals.Add(nearProposal.Value);
                     }
 
-                    if (phrase.Equals(candidate.Replacement, StringComparison.Ordinal))
-                    {
-                        alreadyRight = true;
-                        alreadyRightCandidate = candidate.Source;
-                        break;
-                    }
-                }
-
-                if (alreadyRight)
-                {
-                    if (alreadyRightCandidate is { IsHardSwap: true, IsAlias: true })
-                    {
-                        proposals.Add(new Proposal(start, length, alreadyRightCandidate.Replacement, IsHardSwap: true, MutatesText: false));
-                    }
-
-                    claimed.Add(new Span(start, length));
+                    claimed.Add(new Span(found.Start, found.Length));
                     wordIndex += run - 1;
                     break;
                 }
 
-                var everyday = false;
-                for (var w = 0; w < words.Length; w++)
+                if (TryExtractPossessivePhraseStem(found, out var stemLength, out var stemWords))
                 {
-                    if (PhraseStopWords.Contains(words[w]))
+                    var stemPhrase = string.Join(' ', stemWords);
+                    if (TryMatchNearPhrase(text, found.Start, stemLength, stemPhrase, stemWords, rivals, allowLearned, out var stemNearProposal))
                     {
-                        everyday = true;
+                        if (stemNearProposal.HasValue)
+                        {
+                            proposals.Add(stemNearProposal.Value);
+                        }
+
+                        claimed.Add(new Span(found.Start, stemLength));
+                        wordIndex += run - 1;
                         break;
                     }
                 }
-
-                var phraseLower = phrase.ToLowerInvariant();
-                var phraseRunes = TextSimilarity.ToRuneArray(phraseLower);
-                var phraseMask = ComputeRuneMask(phraseRunes);
-
-                CompiledCandidate? best = null;
-                var bestScore = double.NegativeInfinity;
-                CompiledCandidate? secondBestDifferent = null;
-                var secondScore = double.NegativeInfinity;
-
-                foreach (var candidate in rivals)
-                {
-                    if (!allowLearned && candidate.IsLearned)
-                    {
-                        continue;
-                    }
-
-                    var threshold = PhraseThreshold(candidate.Strictness, everyday);
-                    var maxLength = Math.Max(phraseRunes.Length, candidate.SurfaceRunes.Length);
-                    var maxAllowedDistance = MaxDistanceForThreshold(threshold, maxLength);
-                    if (Math.Abs(phraseRunes.Length - candidate.SurfaceRunes.Length) > maxAllowedDistance ||
-                        MaskLowerBoundDistance(phraseMask, candidate.CharMask) > maxAllowedDistance)
-                    {
-                        continue;
-                    }
-
-                    var score = TextSimilarity.LevenshteinSimilarity(
-                        phraseRunes.AsSpan(),
-                        candidate.SurfaceRunes.AsSpan(),
-                        maxAllowedDistance);
-                    if (score < threshold)
-                    {
-                        continue;
-                    }
-
-                    UpdateTopTwo(
-                        candidate,
-                        score,
-                        ref best,
-                        ref bestScore,
-                        ref secondBestDifferent,
-                        ref secondScore);
-                }
-
-                if (best is null)
-                {
-                    continue;
-                }
-
-                if (secondBestDifferent is not null && bestScore - secondScore < AmbiguityMargin)
-                {
-                    continue;
-                }
-
-                // Inflected English phrases are not mishearings; checked after ambiguity.
-                if (IsInflection(phraseLower, best.SurfaceLower))
-                {
-                    continue;
-                }
-
-                claimed.Add(new Span(start, length));
-                proposals.Add(new Proposal(start, length, best.Replacement, best.IsHardSwap));
-                wordIndex += run - 1;
-                break;
             }
         }
 
         return proposals;
+    }
+
+    private static bool TryAcceptExactPhrase(
+        string text,
+        int start,
+        int length,
+        string phrase,
+        Dictionary<string, Candidate> exactMap,
+        bool allowLearned,
+        out Proposal? proposal)
+    {
+        proposal = null;
+        if (!exactMap.TryGetValue(phrase, out var written) ||
+            (!allowLearned && written.IsLearned))
+        {
+            return false;
+        }
+
+        var mutates = !phrase.Equals(written.Replacement, StringComparison.Ordinal);
+        if (!IsWholeWordWithPossessiveCheck(text, start, length, written.Replacement, !mutates))
+        {
+            return false;
+        }
+
+        if (mutates || (written.IsHardSwap && written.IsAlias))
+        {
+            proposal = new Proposal(start, length, written.Replacement, written.IsHardSwap, MutatesText: mutates);
+        }
+
+        return true;
+    }
+
+    private static bool TryMatchNearPhrase(
+        string text,
+        int start,
+        int length,
+        string phrase,
+        string[] words,
+        CompiledCandidate[] rivals,
+        bool allowLearned,
+        out Proposal? proposal)
+    {
+        proposal = null;
+
+        // SAYING IT RIGHT IS A FACT ABOUT WHAT WAS SAID, so it is settled before any
+        // competition between rules and against EVERY rule.
+        var alreadyRight = false;
+        Candidate? alreadyRightCandidate = null;
+        foreach (var candidate in rivals)
+        {
+            if (!allowLearned && candidate.IsLearned)
+            {
+                continue;
+            }
+
+            if (phrase.Equals(candidate.Replacement, StringComparison.Ordinal))
+            {
+                alreadyRight = true;
+                alreadyRightCandidate = candidate.Source;
+                break;
+            }
+        }
+
+        if (alreadyRight)
+        {
+            var canonical = alreadyRightCandidate?.Replacement ?? phrase;
+            if (!IsWholeWordWithPossessiveCheck(text, start, length, canonical, alreadyExact: true))
+            {
+                return false;
+            }
+
+            if (alreadyRightCandidate is { IsHardSwap: true, IsAlias: true })
+            {
+                proposal = new Proposal(start, length, alreadyRightCandidate.Replacement, IsHardSwap: true, MutatesText: false);
+            }
+
+            return true;
+        }
+
+        var everyday = false;
+        for (var w = 0; w < words.Length; w++)
+        {
+            if (PhraseStopWords.Contains(words[w]))
+            {
+                everyday = true;
+                break;
+            }
+        }
+
+        var phraseLower = phrase.ToLowerInvariant();
+        var phraseRunes = TextSimilarity.ToRuneArray(phraseLower);
+        var phraseMask = ComputeRuneMask(phraseRunes);
+
+        CompiledCandidate? best = null;
+        var bestScore = double.NegativeInfinity;
+        CompiledCandidate? secondBestDifferent = null;
+        var secondScore = double.NegativeInfinity;
+
+        foreach (var candidate in rivals)
+        {
+            if (!allowLearned && candidate.IsLearned)
+            {
+                continue;
+            }
+
+            var threshold = PhraseThreshold(candidate.Strictness, everyday);
+            var maxLength = Math.Max(phraseRunes.Length, candidate.SurfaceRunes.Length);
+            var maxAllowedDistance = MaxDistanceForThreshold(threshold, maxLength);
+            if (Math.Abs(phraseRunes.Length - candidate.SurfaceRunes.Length) > maxAllowedDistance ||
+                MaskLowerBoundDistance(phraseMask, candidate.CharMask) > maxAllowedDistance)
+            {
+                continue;
+            }
+
+            var score = TextSimilarity.LevenshteinSimilarity(
+                phraseRunes.AsSpan(),
+                candidate.SurfaceRunes.AsSpan(),
+                maxAllowedDistance);
+            if (score < threshold)
+            {
+                continue;
+            }
+
+            UpdateTopTwo(
+                candidate,
+                score,
+                ref best,
+                ref bestScore,
+                ref secondBestDifferent,
+                ref secondScore);
+        }
+
+        if (best is null)
+        {
+            return false;
+        }
+
+        if (secondBestDifferent is not null && bestScore - secondScore < AmbiguityMargin)
+        {
+            return false;
+        }
+
+        // Inflected English phrases are not mishearings; checked after ambiguity.
+        if (IsInflection(phraseLower, best.SurfaceLower))
+        {
+            return false;
+        }
+
+        if (!IsWholeWordWithPossessiveCheck(text, start, length, best.Replacement, alreadyExact: false))
+        {
+            return false;
+        }
+
+        proposal = new Proposal(start, length, best.Replacement, best.IsHardSwap);
+        return true;
+    }
+
+    private static bool TryExtractPossessivePhraseStem(
+        Run run,
+        out int stemLength,
+        out string[] stemWords)
+    {
+        if (!TryExtractPossessiveWordsStem(run.Words, out stemWords))
+        {
+            stemLength = 0;
+            return false;
+        }
+
+        stemLength = run.Length - (run.Words[^1].Length - stemWords[^1].Length);
+        return stemLength > 0;
+    }
+
+    private static bool TryExtractPossessiveWordsStem(
+        string[] words,
+        out string[] stemWords)
+    {
+        if (words.Length == 0 || EditAlignment.PossessiveStem(words[^1]) is not { } stemLast)
+        {
+            stemWords = [];
+            return false;
+        }
+
+        stemWords = (string[])words.Clone();
+        stemWords[^1] = stemLast;
+        return true;
+    }
+
+    private static bool IsWholeWordWithPossessiveCheck(
+        string text,
+        int start,
+        int length,
+        string replacement,
+        bool alreadyExact)
+    {
+        var allowPossessive = alreadyExact || EditAlignment.PossessiveStem(replacement) is null;
+        return LearnedWordCandidates.IsWholeWord(text, start, length, allowPossessive);
     }
 
     private static readonly string[] InflectionEndings = ["ing", "ers", "er", "ed", "es", "s"];
@@ -610,10 +746,28 @@ public static partial class CustomWordCorrector
                     continue;
                 }
 
-                var concat = string.Concat(words);
+                var spanLength = length;
+                var candidateWords = words;
+                var concat = string.Concat(candidateWords);
                 if (concat.Length < 3 || !index.NoSpaceCanonicals.TryGetValue(concat, out var entry))
                 {
-                    continue;
+                    if (!TryExtractPossessiveWordsStem(words, out var stemWords))
+                    {
+                        continue;
+                    }
+
+                    spanLength = length - (words[^1].Length - stemWords[^1].Length);
+                    if (spanLength <= 0)
+                    {
+                        continue;
+                    }
+
+                    candidateWords = stemWords;
+                    concat = string.Concat(candidateWords);
+                    if (concat.Length < 3 || !index.NoSpaceCanonicals.TryGetValue(concat, out entry))
+                    {
+                        continue;
+                    }
                 }
 
                 if (!allowLearned && entry.IsLearned)
@@ -622,7 +776,7 @@ public static partial class CustomWordCorrector
                 }
 
                 var canonical = entry.Canonical;
-                if (JoinsThroughStopword(words, canonical))
+                if (JoinsThroughStopword(candidateWords, canonical))
                 {
                     continue;
                 }
@@ -635,13 +789,19 @@ public static partial class CustomWordCorrector
                     break;
                 }
 
-                if (MemoryExtensions.Equals(text.AsSpan(start, length), canonical.AsSpan(), StringComparison.Ordinal))
+                var alreadyExact = MemoryExtensions.Equals(text.AsSpan(start, spanLength), canonical.AsSpan(), StringComparison.Ordinal);
+                if (!IsWholeWordWithPossessiveCheck(text, start, spanLength, canonical, alreadyExact))
+                {
+                    continue;
+                }
+
+                if (alreadyExact)
                 {
                     break;
                 }
 
-                proposals.Add(new Proposal(start, length, canonical, entry.IsHardSwap, MutatesText: true));
-                claimed.Add(new Span(start, length));
+                proposals.Add(new Proposal(start, spanLength, canonical, entry.IsHardSwap, MutatesText: true));
+                claimed.Add(new Span(start, spanLength));
                 wordIndex += run - 1;
                 break;
             }
@@ -851,95 +1011,164 @@ public static partial class CustomWordCorrector
         foreach (var match in tokens)
         {
             var token = match.Value;
-            if (token.Length < 5 ||
-                ReservedTriggerWords.Contains(token) ||
-                FuzzyStopWords.Contains(token) ||
-                IsClaimed(claimed, match.Index, match.Length))
+            if (IsClaimed(claimed, match.Index, match.Length))
             {
                 continue;
             }
 
-            var tokenLower = token.ToLowerInvariant();
-            var tokenRunes = TextSimilarity.ToRuneArray(tokenLower);
-            var tokenLen = tokenRunes.Length;
-            if (tokenLen < 5)
-            {
-                continue;
-            }
-
-            var tokenMask = ComputeRuneMask(tokenRunes);
-
-            // Tier 1: user/non-pack fuzzy matching always runs first with its own unpenalized pool size.
-            if (index.FuzzyPoolSize > 0 &&
-                TryMatchFuzzyTier(
-                    token,
-                    tokenRunes,
-                    tokenLen,
-                    tokenMask,
-                    index.FuzzyByRuneLength,
-                    index.MinFuzzyRuneLength,
-                    index.MaxFuzzyRuneLength,
-                    nonPackPoolPenalty,
-                    lowestPossibleNonPackThreshold,
-                    thresholdBump: 0.0,
-                    suppressCaseOnly: false,
-                    allowLearned: allowLearned,
-                    out var userMatch))
+            if (TryMatchFuzzyToken(
+                text,
+                match.Index,
+                match.Length,
+                token,
+                index,
+                nonPackPoolPenalty,
+                lowestPossibleNonPackThreshold,
+                packAliasPoolPenalty,
+                lowestPossiblePackAliasThreshold,
+                packCanonicalPoolPenalty,
+                lowestPossiblePackCanonicalThreshold,
+                allowLearned,
+                out var proposal))
             {
                 claimed.Add(new Span(match.Index, match.Length));
-                proposals.Add(new Proposal(match.Index, match.Length, userMatch.Replacement, userMatch.IsHardSwap));
+                proposals.Add(proposal);
                 continue;
             }
 
-            // Tier 2 (macOS #992): lower-authority pack fuzzy runs only after user fuzzy misses,
-            // never rewrites a token already recognized by the user vocabulary, requires surface length >= 7,
-            // adds +0.05 threshold bump, and suppresses case-only changes.
-            if (!index.HasPackFuzzyCandidates || index.NonPackExactKeys.Contains(tokenLower))
+            if (EditAlignment.PossessiveStem(token) is { } stem)
             {
-                continue;
-            }
-
-            if (index.PackAliasFuzzyPoolSize > 0 &&
-                TryMatchFuzzyTier(
-                    token,
-                    tokenRunes,
-                    tokenLen,
-                    tokenMask,
-                    index.PackAliasFuzzyByRuneLength,
-                    index.MinPackAliasFuzzyRuneLength,
-                    index.MaxPackAliasFuzzyRuneLength,
-                    packAliasPoolPenalty,
-                    lowestPossiblePackAliasThreshold,
-                    thresholdBump: PackFuzzyThresholdBump,
-                    suppressCaseOnly: true,
-                    allowLearned: allowLearned,
-                    out var packAliasMatch))
-            {
-                claimed.Add(new Span(match.Index, match.Length));
-                proposals.Add(new Proposal(match.Index, match.Length, packAliasMatch.Replacement));
-                continue;
-            }
-
-            if (index.PackCanonicalFuzzyPoolSize > 0 &&
-                TryMatchFuzzyTier(
-                    token,
-                    tokenRunes,
-                    tokenLen,
-                    tokenMask,
-                    index.PackCanonicalFuzzyByRuneLength,
-                    index.MinPackCanonicalFuzzyRuneLength,
-                    index.MaxPackCanonicalFuzzyRuneLength,
-                    packCanonicalPoolPenalty,
-                    lowestPossiblePackCanonicalThreshold,
-                    thresholdBump: PackFuzzyThresholdBump,
-                    suppressCaseOnly: true,
-                    allowLearned: allowLearned,
-                    out var packCanonicalMatch))
-            {
-                claimed.Add(new Span(match.Index, match.Length));
-                proposals.Add(new Proposal(match.Index, match.Length, packCanonicalMatch.Replacement));
+                var stemLength = stem.Length;
+                if (stemLength > 0 &&
+                    TryMatchFuzzyToken(
+                        text,
+                        match.Index,
+                        stemLength,
+                        stem,
+                        index,
+                        nonPackPoolPenalty,
+                        lowestPossibleNonPackThreshold,
+                        packAliasPoolPenalty,
+                        lowestPossiblePackAliasThreshold,
+                        packCanonicalPoolPenalty,
+                        lowestPossiblePackCanonicalThreshold,
+                        allowLearned,
+                        out var stemProposal))
+                {
+                    claimed.Add(new Span(match.Index, stemLength));
+                    proposals.Add(stemProposal);
+                }
             }
         }
+    }
+
+    private static bool TryMatchFuzzyToken(
+        string text,
+        int start,
+        int length,
+        string token,
+        CompiledWordIndex index,
+        double nonPackPoolPenalty,
+        double lowestPossibleNonPackThreshold,
+        double packAliasPoolPenalty,
+        double lowestPossiblePackAliasThreshold,
+        double packCanonicalPoolPenalty,
+        double lowestPossiblePackCanonicalThreshold,
+        bool allowLearned,
+        out Proposal proposal)
+    {
+        proposal = default;
+        if (token.Length < 5 ||
+            ReservedTriggerWords.Contains(token) ||
+            FuzzyStopWords.Contains(token) ||
+            !LearnedWordCandidates.IsWholeWord(text, start, length, allowPossessive: true))
+        {
+            return false;
+        }
+
+        var tokenLower = token.ToLowerInvariant();
+        var tokenRunes = TextSimilarity.ToRuneArray(tokenLower);
+        var tokenLen = tokenRunes.Length;
+        if (tokenLen < 5)
+        {
+            return false;
+        }
+
+        var tokenMask = ComputeRuneMask(tokenRunes);
+
+        // Tier 1: user/non-pack fuzzy matching always runs first with its own unpenalized pool size.
+        if (index.FuzzyPoolSize > 0 &&
+            TryMatchFuzzyTier(
+                token,
+                tokenRunes,
+                tokenLen,
+                tokenMask,
+                index.FuzzyByRuneLength,
+                index.MinFuzzyRuneLength,
+                index.MaxFuzzyRuneLength,
+                nonPackPoolPenalty,
+                lowestPossibleNonPackThreshold,
+                thresholdBump: 0.0,
+                suppressCaseOnly: false,
+                allowLearned: allowLearned,
+                out var userMatch) &&
+            IsWholeWordWithPossessiveCheck(text, start, length, userMatch.Replacement, alreadyExact: false))
+        {
+            proposal = new Proposal(start, length, userMatch.Replacement, userMatch.IsHardSwap);
+            return true;
+        }
+
+        // Tier 2 (macOS #992): lower-authority pack fuzzy runs only after user fuzzy misses,
+        // never rewrites a token already recognized by the user vocabulary, requires surface length >= 7,
+        // adds +0.05 threshold bump, and suppresses case-only changes.
+        if (!index.HasPackFuzzyCandidates || index.NonPackExactKeys.Contains(tokenLower))
+        {
+            return false;
+        }
+
+        if (index.PackAliasFuzzyPoolSize > 0 &&
+            TryMatchFuzzyTier(
+                token,
+                tokenRunes,
+                tokenLen,
+                tokenMask,
+                index.PackAliasFuzzyByRuneLength,
+                index.MinPackAliasFuzzyRuneLength,
+                index.MaxPackAliasFuzzyRuneLength,
+                packAliasPoolPenalty,
+                lowestPossiblePackAliasThreshold,
+                thresholdBump: PackFuzzyThresholdBump,
+                suppressCaseOnly: true,
+                allowLearned: allowLearned,
+                out var packAliasMatch) &&
+            IsWholeWordWithPossessiveCheck(text, start, length, packAliasMatch.Replacement, alreadyExact: false))
+        {
+            proposal = new Proposal(start, length, packAliasMatch.Replacement);
+            return true;
+        }
+
+        if (index.PackCanonicalFuzzyPoolSize > 0 &&
+            TryMatchFuzzyTier(
+                token,
+                tokenRunes,
+                tokenLen,
+                tokenMask,
+                index.PackCanonicalFuzzyByRuneLength,
+                index.MinPackCanonicalFuzzyRuneLength,
+                index.MaxPackCanonicalFuzzyRuneLength,
+                packCanonicalPoolPenalty,
+                lowestPossiblePackCanonicalThreshold,
+                thresholdBump: PackFuzzyThresholdBump,
+                suppressCaseOnly: true,
+                allowLearned: allowLearned,
+                out var packCanonicalMatch) &&
+            IsWholeWordWithPossessiveCheck(text, start, length, packCanonicalMatch.Replacement, alreadyExact: false))
+        {
+            proposal = new Proposal(start, length, packCanonicalMatch.Replacement);
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryMatchFuzzyTier(
@@ -1285,9 +1514,6 @@ public static partial class CustomWordCorrector
 
     internal static string CollapseSpaces(string value) =>
         WhitespaceRegex().Replace(value.Trim(), " ");
-
-    internal static string SurfacePattern(string surface) =>
-        $@"(?<![\p{{L}}\p{{N}}]){string.Join(@"[\s,.!?\u2014\u2013-]+", surface.Split(' ').Select(Regex.Escape))}(?![\p{{L}}\p{{N}}])";
 
     private static bool IsClaimed(List<Span> claimed, int start, int length) =>
         claimed.Any(span => start < span.Start + span.Length && span.Start < start + length);
