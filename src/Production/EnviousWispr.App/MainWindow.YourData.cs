@@ -238,20 +238,12 @@ public sealed partial class MainWindow
         RefreshRecordingsStorageUi();
         if (RecordingsStorageNoticeText is not null)
         {
-            if (succeeded)
-            {
-                RecordingsStorageNoticeText.Text = "Saved dictation recordings deleted. Your transcript text stays in History.";
-            }
-            else if (refusal is { } holdRefusal)
-            {
-                RecordingsStorageNoticeText.Text = DeletionRefusalSentence(holdRefusal);
-            }
-            else
-            {
-                RecordingsStorageNoticeText.Text = error ?? "Could not delete all dictation recordings.";
-            }
-
-            RecordingsStorageNoticeText.Visibility = Visibility.Visible;
+            var noticeText = succeeded
+                ? "Saved dictation recordings deleted. Your transcript text stays in History."
+                : refusal is { } holdRefusal
+                    ? DeletionRefusalSentence(holdRefusal)
+                    : error ?? "Could not delete all dictation recordings.";
+            SetLiveRegion(RecordingsStorageNoticeText, noticeText, Visibility.Visible);
         }
 
         if (deletionRan)

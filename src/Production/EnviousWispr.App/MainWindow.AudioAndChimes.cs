@@ -129,6 +129,7 @@ public sealed partial class MainWindow
 
         if (ChimeHeaderWaveformPanel is not null)
         {
+            ChimeHeaderWaveformPanel.Spacing = 2;
             ChimeHeaderWaveformPanel.Children.Clear();
             _chimeHeaderWaveformBars.Clear();
             var initialHeights = Audio.RecordingChimeWaveform.GetBarHeights(_selectedRecordingSoundPairing);

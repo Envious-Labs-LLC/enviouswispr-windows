@@ -675,7 +675,7 @@
                                     <TextBlock x:Name="ChimeSelectedNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Whisper Tick" />
                                     <TextBlock x:Name="ChimeSelectedStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Selected for start and stop. Hear any sound with play without changing your choice." TextWrapping="Wrap" />
                                 </StackPanel>
-                                <StackPanel x:Name="ChimeHeaderWaveformPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="2" Height="20" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel x:Name="ChimeHeaderWaveformPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Height="20" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
                             </Grid>
                         </StackPanel>
                     </Border>
