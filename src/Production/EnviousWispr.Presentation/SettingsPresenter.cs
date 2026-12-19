@@ -147,7 +147,8 @@ public sealed record GeneralSettingsInput(
     bool FixLearnedWords = true,
     bool SmartInsertionEnabled = true,
     int WarmMicrophonePolicyIndex = (int)MicrophoneWarmPolicy.Seconds30,
-    bool SilentMicWarningsEnabled = true);
+    bool SilentMicWarningsEnabled = true,
+    int OtherAudioBehaviorIndex = (int)OtherAudioBehavior.Off);
 
 /// <summary>Which shortcut field a General save found wanting, for the window to put the focus in.</summary>
 public enum GeneralShortcutField
@@ -435,7 +436,8 @@ public sealed class SettingsPresenter : IDisposable
             input.ReturnToStartWindow
                 ? PasteTargetMode.WhereDictationStarted
                 : PasteTargetMode.WhereCursorIsAtRelease,
-            SmartInsertionEnabled: input.SmartInsertionEnabled);
+            SmartInsertionEnabled: input.SmartInsertionEnabled,
+            OtherAudioBehavior: OtherAudioBehaviorFromIndex(input.OtherAudioBehaviorIndex));
 
         // THE VALUES WERE READ ON THE UI THREAD AND ARE APPLIED INSIDE THE GATE: the record above is
         // built now, from what was read; the transform below touches the three fields it replaces and
@@ -443,12 +445,40 @@ public sealed class SettingsPresenter : IDisposable
         var save = await SaveAsync(current => current with
         {
             PreferredMicrophoneId = input.MicrophoneId,
-            Preferences = preferences,
+            Preferences = preferences with
+            {
+                InputChannelByDeviceId = current.Preferences.InputChannelByDeviceId,
+            },
             Observability = observability,
         }).ConfigureAwait(false);
         return save.Saved
             ? new GeneralSaveOutcome(GeneralSaveStatus.Saved, Theme: theme, Save: save)
             : new GeneralSaveOutcome(GeneralSaveStatus.NotSaved, Save: save);
+    }
+
+    /// <summary>Persists a remembered 0-based input channel index for a specific multi-channel microphone.</summary>
+    public Task<SettingsSaveResult> SaveInputChannelAsync(
+        string deviceId,
+        int channelIndex,
+        int channelCount)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
+
+        return SaveAsync(current =>
+        {
+            var updatedChannels = EnviousWispr.Core.Audio.InputChannelSelectionPolicy.WithUpdatedChannel(
+                current.Preferences.InputChannelByDeviceId,
+                deviceId,
+                channelIndex,
+                channelCount);
+            return current with
+            {
+                Preferences = current.Preferences with
+                {
+                    InputChannelByDeviceId = updatedChannels,
+                },
+            };
+        });
     }
 
     /// <summary>The three shortcut fields as the conflict detector reads them; the page's live warning asks with the same roles.</summary>
@@ -564,6 +594,22 @@ public sealed class SettingsPresenter : IDisposable
         MicrophoneWarmPolicy.Seconds60 => 3,
         MicrophoneWarmPolicy.Always => 4,
         _ => 2,
+    };
+
+    public static OtherAudioBehavior OtherAudioBehaviorFromIndex(int index) => index switch
+    {
+        1 => OtherAudioBehavior.TurnDown,
+        2 => OtherAudioBehavior.Mute,
+        3 => OtherAudioBehavior.Pause,
+        _ => OtherAudioBehavior.Off,
+    };
+
+    public static int OtherAudioBehaviorIndex(OtherAudioBehavior behavior) => behavior switch
+    {
+        OtherAudioBehavior.TurnDown => 1,
+        OtherAudioBehavior.Mute => 2,
+        OtherAudioBehavior.Pause => 3,
+        _ => 0,
     };
 
     private static string? NullIfBlank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

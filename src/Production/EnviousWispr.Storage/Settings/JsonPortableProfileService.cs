@@ -95,11 +95,19 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                 if (profile.Preferences is not null)
                 {
                     var updatedPreferences = SettingsSchemaMigration.SeedEgOneModelIdIfMissing(profile.Preferences)!;
-                    if (!document.RootElement.TryGetProperty("preferences", out var preferencesElement) ||
-                        preferencesElement.ValueKind != JsonValueKind.Object ||
+                    var hasPreferencesObject =
+                        document.RootElement.TryGetProperty("preferences", out var preferencesElement) &&
+                        preferencesElement.ValueKind == JsonValueKind.Object;
+                    if (!hasPreferencesObject ||
                         !preferencesElement.TryGetProperty("smartInsertionEnabled", out _))
                     {
                         updatedPreferences = SettingsSchemaMigration.ApplySmartInsertionDefault(updatedPreferences);
+                    }
+
+                    if (!hasPreferencesObject ||
+                        !preferencesElement.TryGetProperty("otherAudioBehavior", out _))
+                    {
+                        updatedPreferences = SettingsSchemaMigration.ApplyOtherAudioBehaviorDefault(updatedPreferences);
                     }
 
                     profile = profile with

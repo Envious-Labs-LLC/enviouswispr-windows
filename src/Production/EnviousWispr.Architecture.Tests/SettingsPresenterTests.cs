@@ -652,6 +652,43 @@ public sealed class SettingsPresenterTests
         Assert.Equal(MicrophoneWarmPolicy.Seconds30, presenter.Current.Preferences.Dictation.WarmMicrophonePolicy);
         Assert.True(presenter.Current.Preferences.Dictation.SilentMicWarningsEnabled);
     }
+
+    [Fact]
+    public async Task SaveGeneralRoundTripsOtherAudioBehaviorAndPreservesInputChannelMappings()
+    {
+        Assert.Equal(OtherAudioBehavior.Off, UserPreferences.Default.OtherAudioBehavior);
+
+        var store = new BlockingStore();
+        store.LetSavesFinish();
+        using var presenter = new SettingsPresenter(store, AppSettings.Default);
+
+        var channelSave = await presenter.SaveInputChannelAsync("scarlett-4i4", channelIndex: 2, channelCount: 4);
+        Assert.True(channelSave.Saved);
+        Assert.Equal(2, presenter.Current.Preferences.InputChannelByDeviceId!["scarlett-4i4"]);
+
+        foreach (var behavior in Enum.GetValues<OtherAudioBehavior>())
+        {
+            var outcome = await presenter.SaveGeneralAsync(General() with
+            {
+                OtherAudioBehaviorIndex = SettingsPresenter.OtherAudioBehaviorIndex(behavior),
+            });
+
+            Assert.Equal(GeneralSaveStatus.Saved, outcome.Status);
+            Assert.Equal(behavior, presenter.Current.Preferences.OtherAudioBehavior);
+            Assert.Equal(behavior, store.LastSaved!.Preferences.OtherAudioBehavior);
+            Assert.Equal(behavior, presenter.Current.ToPortableProfile().Preferences.OtherAudioBehavior);
+            Assert.Equal(2, presenter.Current.Preferences.InputChannelByDeviceId!["scarlett-4i4"]);
+        }
+
+        var fallback = await presenter.SaveGeneralAsync(General() with
+        {
+            OtherAudioBehaviorIndex = -1,
+        });
+
+        Assert.Equal(GeneralSaveStatus.Saved, fallback.Status);
+        Assert.Equal(OtherAudioBehavior.Off, presenter.Current.Preferences.OtherAudioBehavior);
+        Assert.Equal(2, presenter.Current.Preferences.InputChannelByDeviceId!["scarlett-4i4"]);
+    }
     // ---- The sentence a refused save is answered with ----------------------------------------------------------------
 
     /// <summary>

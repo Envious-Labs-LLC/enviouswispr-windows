@@ -402,6 +402,8 @@ public sealed partial class MainWindow
             ApplyMicrophoneReadinessToControls(readiness, _latestMicrophoneConsent);
         }
 
+        RefreshMicrophoneInputChannelUi();
+
         if (_hasSpeedCheckResult)
         {
             SetSpeedCheckResult(_latestSpeedCheckSummary);

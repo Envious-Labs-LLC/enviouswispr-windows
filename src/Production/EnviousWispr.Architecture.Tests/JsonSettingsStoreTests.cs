@@ -584,6 +584,55 @@ public sealed class JsonSettingsStoreTests
         });
     }
 
+    [Fact]
+    public async Task LoadMigratesVersionThirtyOneOtherAudioDefaultWhilePreservingExplicitChoiceAndChannels()
+    {
+        await WithTestDirectoryAsync(async directory =>
+        {
+            var missingPath = Path.Combine(directory, "settings-v31-missing.json");
+            var baseV31 = CreatePopulatedSettings() with { SchemaVersion = 31 };
+            var missingRoot = System.Text.Json.Nodes.JsonNode.Parse(
+                System.Text.Json.JsonSerializer.Serialize(baseV31, JsonSettingsStore.SerializerOptions))!.AsObject();
+            missingRoot["preferences"]!.AsObject().Remove("otherAudioBehavior");
+            await File.WriteAllTextAsync(missingPath, missingRoot.ToJsonString(JsonSettingsStore.SerializerOptions));
+
+            var migratedMissing = await new JsonSettingsStore(missingPath).LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Migrated, migratedMissing.Status);
+            Assert.Equal(31, migratedMissing.SourceSchemaVersion);
+            Assert.Equal(AppSettings.CurrentSchemaVersion, migratedMissing.Settings.SchemaVersion);
+            Assert.Equal(OtherAudioBehavior.Off, migratedMissing.Settings.Preferences.OtherAudioBehavior);
+
+            var explicitPausePath = Path.Combine(directory, "settings-v31-pause.json");
+            var pauseV31 = CreatePopulatedSettings() with
+            {
+                SchemaVersion = 31,
+                Preferences = CreatePopulatedSettings().Preferences with
+                {
+                    OtherAudioBehavior = OtherAudioBehavior.Pause,
+                    InputChannelByDeviceId = new Dictionary<string, int> { ["mic-2ch"] = 1 },
+                },
+            };
+            await File.WriteAllTextAsync(
+                explicitPausePath,
+                System.Text.Json.JsonSerializer.Serialize(pauseV31, JsonSettingsStore.SerializerOptions));
+
+            var migratedPause = await new JsonSettingsStore(explicitPausePath).LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Migrated, migratedPause.Status);
+            Assert.Equal(AppSettings.CurrentSchemaVersion, migratedPause.Settings.SchemaVersion);
+            Assert.Equal(OtherAudioBehavior.Pause, migratedPause.Settings.Preferences.OtherAudioBehavior);
+            Assert.Equal(1, migratedPause.Settings.Preferences.InputChannelByDeviceId!["mic-2ch"]);
+
+            var invalidBehaviorPath = Path.Combine(directory, "settings-invalid-other-audio.json");
+            var invalidRoot = System.Text.Json.Nodes.JsonNode.Parse(
+                System.Text.Json.JsonSerializer.Serialize(CreatePopulatedSettings(), JsonSettingsStore.SerializerOptions))!.AsObject();
+            invalidRoot["preferences"]!.AsObject()["otherAudioBehavior"] = 999;
+            await File.WriteAllTextAsync(invalidBehaviorPath, invalidRoot.ToJsonString(JsonSettingsStore.SerializerOptions));
+
+            var invalidResult = await new JsonSettingsStore(invalidBehaviorPath).LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Invalid, invalidResult.Status);
+        });
+    }
+
     internal static AppSettings CreatePopulatedSettings() => AppSettings.Default with
     {
         LaunchCount = 7,

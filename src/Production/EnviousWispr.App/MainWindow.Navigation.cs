@@ -533,7 +533,7 @@ public sealed partial class MainWindow
     {
         var (title, description, section, companion) = tabKey switch
         {
-            "microphone" => ("Microphone", "Choose your input source and readiness behavior.", (FrameworkElement?)MicrophoneSection, (FrameworkElement?)null),
+            "microphone" => ("Microphone", "Choose your input source, media handling, and readiness behavior.", (FrameworkElement?)MicrophoneSection, (FrameworkElement?)null),
             "live-preview" => ("Live Preview", "See your words on screen while you are still speaking, and choose how the recording pill looks.", (FrameworkElement?)LivePreviewSection, (FrameworkElement?)null),
             "pill" => ("Recording Pill", "Choose where and how the recording pill appears while you dictate.", (FrameworkElement?)RecordingPillSection, (FrameworkElement?)null),
             "sounds" => ("Sounds", "Play a short sound when recording starts and stops.", (FrameworkElement?)SoundSection, (FrameworkElement?)null),

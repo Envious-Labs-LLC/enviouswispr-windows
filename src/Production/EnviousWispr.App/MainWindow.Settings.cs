@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -13,6 +14,7 @@ public sealed partial class MainWindow
     private int _selectedThemeIndex;
     private int _selectedOverlayPositionIndex;
     private int _warmMicrophonePolicyIndex = SettingsPresenter.WarmMicrophonePolicyIndex(DictationPreferences.Default.WarmMicrophonePolicy);
+    private int _otherAudioBehaviorIndex = SettingsPresenter.OtherAudioBehaviorIndex(UserPreferences.Default.OtherAudioBehavior);
     private RecordingPillDesign _lastWithoutWordsPillDesign = RecordingPillDesign.Classic;
 
     /// <summary>Auto-saves settings changes quietly whenever a control is updated.</summary>
@@ -91,7 +93,10 @@ public sealed partial class MainWindow
             FixLearnedWords: FixLearnedWordsToggle?.IsOn ?? dictation.FixLearnedWordsEnabled,
             SmartInsertionEnabled: SmartInsertionToggle?.IsOn ?? prefs.SmartInsertionEnabled,
             WarmMicrophonePolicyIndex: _warmMicrophonePolicyIndex,
-            SilentMicWarningsEnabled: SilentMicWarningsToggle?.IsOn ?? dictation.SilentMicWarningsEnabled);
+            SilentMicWarningsEnabled: SilentMicWarningsToggle?.IsOn ?? dictation.SilentMicWarningsEnabled,
+            OtherAudioBehaviorIndex: IsSettingsPageLoaded
+                ? _otherAudioBehaviorIndex
+                : SettingsPresenter.OtherAudioBehaviorIndex(prefs.OtherAudioBehavior));
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
@@ -185,7 +190,34 @@ public sealed partial class MainWindow
             RefreshLanguageControls();
             _ = TriggerAutoSaveAsync();
         };
-        MicrophoneComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
+        MicrophoneComboBox.SelectionChanged += (_, _) =>
+        {
+            _selectedMicrophoneChoice = MicrophoneComboBox.SelectedItem as MicrophoneChoice;
+            RefreshMicrophoneInputChannelUi();
+            _ = TriggerAutoSaveAsync();
+        };
+        MicrophoneInputChannel1Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(0);
+        MicrophoneInputChannel2Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(1);
+        MicrophoneInputChannel3Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(2);
+        MicrophoneInputChannel4Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(3);
+        MicrophoneInputChannel5Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(4);
+        MicrophoneInputChannel6Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(5);
+        MicrophoneInputChannelComboBox.SelectionChanged += (_, _) =>
+        {
+            if (_isApplyingSettings || _isRefreshingMicrophones || _isRefreshingInputChannel)
+            {
+                return;
+            }
+
+            if (MicrophoneInputChannelComboBox.SelectedItem is InputChannelChoice choice)
+            {
+                _ = SelectMicrophoneInputChannelAsync(choice.ChannelIndex);
+            }
+        };
+        OtherAudioContinueSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(0, triggerSave: true);
+        OtherAudioLowerSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(1, triggerSave: true);
+        OtherAudioMuteSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(2, triggerSave: true);
+        OtherAudioPauseSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(3, triggerSave: true);
         MicReadinessOffSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(0, triggerSave: true);
         MicReadiness10sSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(1, triggerSave: true);
         MicReadiness30sSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(2, triggerSave: true);
@@ -277,6 +309,35 @@ public sealed partial class MainWindow
             MicReadinessAlwaysNotice.Visibility = _warmMicrophonePolicyIndex == 4
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+        }
+    }
+
+    private void SetOtherAudioBehaviorSelection(int index, bool triggerSave)
+    {
+        var behavior = SettingsPresenter.OtherAudioBehaviorFromIndex(index);
+        _otherAudioBehaviorIndex = SettingsPresenter.OtherAudioBehaviorIndex(behavior);
+        UpdateOtherAudioSegmentButtons(behavior);
+
+        if (triggerSave && !_isApplyingSettings && _settings is not null)
+        {
+            _ = TriggerAutoSaveAsync();
+        }
+    }
+
+    private void UpdateOtherAudioSegmentButtons(OtherAudioBehavior behavior)
+    {
+        if (OtherAudioContinueSegmentButton is null)
+        {
+            return;
+        }
+
+        ApplySegmentButtonState(OtherAudioContinueSegmentButton, behavior == OtherAudioBehavior.Off);
+        ApplySegmentButtonState(OtherAudioLowerSegmentButton, behavior == OtherAudioBehavior.TurnDown);
+        ApplySegmentButtonState(OtherAudioMuteSegmentButton, behavior == OtherAudioBehavior.Mute);
+        ApplySegmentButtonState(OtherAudioPauseSegmentButton, behavior == OtherAudioBehavior.Pause);
+        if (OtherAudioFootnoteText is not null)
+        {
+            OtherAudioFootnoteText.Text = OtherAudioCopy.Footnote(behavior);
         }
     }
 
@@ -559,6 +620,7 @@ public sealed partial class MainWindow
         {
             var preferences = _settings.Preferences;
             EnviousWispr.Audio.AudioInputChannelRegistry.Configure(preferences.InputChannelByDeviceId);
+            _otherAudioBehaviorIndex = SettingsPresenter.OtherAudioBehaviorIndex(preferences.OtherAudioBehavior);
             _lastActiveEngine = preferences.Dictation.FinalEngine;
             _selectedWhisperLanguage = LanguageCatalog.NormalizeOrDefault(preferences.Dictation.WhisperLanguage);
             _recordingModeIndex = (int)preferences.Dictation.RecordingMode;
@@ -707,6 +769,10 @@ public sealed partial class MainWindow
         SetWarmMicrophonePolicySelection(
             SettingsPresenter.WarmMicrophonePolicyIndex(preferences.Dictation.WarmMicrophonePolicy),
             triggerSave: false);
+        SetOtherAudioBehaviorSelection(
+            SettingsPresenter.OtherAudioBehaviorIndex(preferences.OtherAudioBehavior),
+            triggerSave: false);
+        RefreshMicrophoneInputChannelUi();
         if (SilentMicWarningsToggle is not null)
         {
             SilentMicWarningsToggle.IsOn = preferences.Dictation.SilentMicWarningsEnabled;
