@@ -287,6 +287,7 @@ public sealed partial class MainWindow
         }
 
         _activeDetailMeetingId = meetingId;
+        RefreshActiveMeetingDetailSummaryCard();
         ShowPage("meeting-detail");
         await LoadMeetingDetailAsync(meetingId).ConfigureAwait(true);
     }
@@ -439,20 +440,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        var provider = MeetingSummaryEngineCatalog.ProviderForIndex(view.MeetingSummaryProviderComboBox.SelectedIndex);
-        var model = NormalizeOptional(view.MeetingSummaryModelBox.Text);
-        var endpoint = NormalizeOptional(view.MeetingSummaryOllamaEndpointBox.Text);
-        var userName = NormalizeOptional(view.MeetingSummaryUserNameBox.Text);
-        var userContext = NormalizeOptional(view.MeetingSummaryUserContextBox.Text);
-
-        await _meetingHost.SaveMeetingPreferencesAsync(p => p with
-        {
-            SummaryProvider = provider,
-            SummaryModelId = model,
-            SummaryOllamaEndpoint = endpoint,
-            SummaryUserName = userName,
-            SummaryUserContext = userContext,
-        }).ConfigureAwait(true);
+        var applyFields = CaptureSummaryFieldsFromView(view);
+        await _meetingHost.SaveMeetingPreferencesAsync(applyFields).ConfigureAwait(true);
     }
 
     private async Task LoadMeetingDetailAsync(Guid meetingId)
@@ -545,8 +534,8 @@ public sealed partial class MainWindow
             return;
         }
 
+        RenderMeetingDetailSummaryReadiness(view, detail);
         var hasSummary = !string.IsNullOrWhiteSpace(detail.Summary);
-        view.MeetingGenerateSummaryButton.Content = hasSummary ? "Write again" : "Write summary";
         view.MeetingSummaryBodyText.Text = detail.Summary;
         view.MeetingSummaryBodyText.Visibility = hasSummary ? Visibility.Visible : Visibility.Collapsed;
 
@@ -835,7 +824,7 @@ public sealed partial class MainWindow
         _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
         _meetingDetailView.MeetingSummaryProgress.IsActive = true;
         _meetingDetailView.MeetingSummaryProgress.Visibility = Visibility.Visible;
-        _meetingDetailView.MeetingGenerateSummaryButton.IsEnabled = false;
+        RefreshActiveMeetingDetailSummaryCard();
 
         try
         {
@@ -860,7 +849,7 @@ public sealed partial class MainWindow
             {
                 _meetingDetailView.MeetingSummaryProgress.IsActive = false;
                 _meetingDetailView.MeetingSummaryProgress.Visibility = Visibility.Collapsed;
-                _meetingDetailView.MeetingGenerateSummaryButton.IsEnabled = true;
+                RefreshActiveMeetingDetailSummaryCard();
             }
         }
     }

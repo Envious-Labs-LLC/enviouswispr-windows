@@ -191,42 +191,60 @@
                 </Border>
 
                 <!-- Independent Summary engine & About you -->
-                <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                <Border x:Name="MeetingSummarySection" x:FieldModifier="internal" Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
                         <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                             <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="AI Summary engine" />
                             <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Choose a separate provider and model for meeting summaries, independent of dictation AI Polish." TextWrapping="Wrap" />
                         </StackPanel>
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid x:Name="MeetingSummaryCurrentRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="MeetingSummaryProviderLabel" Style="{StaticResource BrandRowLabelStyle}" Text="Summary provider" VerticalAlignment="Center" />
-                            <ComboBox x:Name="MeetingSummaryProviderComboBox" x:FieldModifier="internal" Grid.Column="1" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryProviderLabel, Mode=OneTime}" SelectionChanged="MeetingSummaryProviderComboBox_SelectionChanged" />
-                        </Grid>
-                        <Grid x:Name="MeetingSummaryModelRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                <TextBlock x:Name="MeetingSummaryModelLabel" Style="{StaticResource BrandRowLabelStyle}" Text="Model ID" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Leave blank to use the default model for cloud providers. Required for Ollama." TextWrapping="Wrap" />
+                                <TextBlock x:Name="MeetingSummaryCurrentEngineText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="No summary engine chosen" TextWrapping="Wrap" />
+                                <TextBlock x:Name="MeetingSummaryCurrentDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Choose an engine when you are ready. Meetings are not summarized until then." TextWrapping="Wrap" />
+                                <HyperlinkButton x:Name="MeetingSummaryCredentialLinkButton" x:FieldModifier="internal" Click="MeetingSummaryCredentialLinkButton_Click" Content="Open AI Polish settings" Style="{StaticResource BrandHyperlinkButtonStyle}" HorizontalAlignment="Left" Padding="0,2" Visibility="Collapsed" />
                             </StackPanel>
-                            <TextBox x:Name="MeetingSummaryModelBox" x:FieldModifier="internal" Grid.Column="1" MinWidth="220" PlaceholderText="Default model" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryModelLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
+                            <Border x:Name="MeetingSummaryStatusChip" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
+                                <TextBlock x:Name="MeetingSummaryStatusChipText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Off" />
+                            </Border>
+                            <Button x:Name="MeetingSummaryChangeButton" x:FieldModifier="internal" Grid.Column="2" Click="MeetingSummaryChangeButton_Click" Content="Change" AutomationProperties.Name="Change summary engine" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                         </Grid>
-                        <Grid x:Name="MeetingSummaryOllamaEndpointRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                <TextBlock x:Name="MeetingSummaryOllamaEndpointLabel" Style="{StaticResource BrandRowLabelStyle}" Text="Ollama endpoint" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Optional override URL. Uses your local Ollama endpoint by default." TextWrapping="Wrap" />
-                            </StackPanel>
-                            <TextBox x:Name="MeetingSummaryOllamaEndpointBox" x:FieldModifier="internal" Grid.Column="1" MinWidth="220" PlaceholderText="http://127.0.0.1:11434" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryOllamaEndpointLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
-                        </Grid>
+                        <StackPanel x:Name="MeetingSummaryChoicesPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MeetingSummaryProviderLabel" Style="{StaticResource BrandRowLabelStyle}" Text="Summary provider" VerticalAlignment="Center" />
+                                <ComboBox x:Name="MeetingSummaryProviderComboBox" x:FieldModifier="internal" Grid.Column="1" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryProviderLabel, Mode=OneTime}" SelectionChanged="MeetingSummaryProviderComboBox_SelectionChanged" />
+                            </Grid>
+                            <Grid x:Name="MeetingSummaryModelRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <TextBlock x:Name="MeetingSummaryModelLabel" Style="{StaticResource BrandRowLabelStyle}" Text="Model ID" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Leave blank to use the default model for cloud providers. Required for Ollama." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBox x:Name="MeetingSummaryModelBox" x:FieldModifier="internal" Grid.Column="1" MinWidth="220" PlaceholderText="Default model" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryModelLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
+                            </Grid>
+                            <Grid x:Name="MeetingSummaryOllamaEndpointRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <TextBlock x:Name="MeetingSummaryOllamaEndpointLabel" Style="{StaticResource BrandRowLabelStyle}" Text="Ollama endpoint" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Optional override URL. Uses your local Ollama endpoint by default." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBox x:Name="MeetingSummaryOllamaEndpointBox" x:FieldModifier="internal" Grid.Column="1" MinWidth="220" PlaceholderText="http://127.0.0.1:11434" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryOllamaEndpointLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
+                            </Grid>
+                        </StackPanel>
 
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 

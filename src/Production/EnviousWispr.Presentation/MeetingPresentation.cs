@@ -1,6 +1,8 @@
 using System.Globalization;
+using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 
@@ -474,4 +476,433 @@ public static class MeetingTranscriptEngineOptions
 
         return items;
     }
+}
+
+/// <summary>Closed-card readiness state for the EnviousMeet AI Summary engine.</summary>
+public enum MeetingSummaryCardState
+{
+    None = 0,
+    SelectedNeedsSetup = 1,
+    Ready = 2,
+}
+
+/// <summary>Settings page destination that resolves a summary readiness blocker.</summary>
+public enum MeetingSummarySettingsTarget
+{
+    None = 0,
+    MeetingsSummarySettings = 1,
+    AiPolishSettings = 2,
+}
+
+/// <summary>Inputs needed to evaluate EnviousMeet AI Summary readiness without touching UI controls or stores.</summary>
+public sealed record MeetingSummaryReadinessContext(
+    PolishProvider SummaryProvider,
+    string? SummaryModelId,
+    bool IsOllamaEndpointValid,
+    bool HasCloudCredential,
+    bool IsCloudKeyRejected = false,
+    OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ApiKey,
+    ChatGptSessionSnapshot? ChatGptSession = null,
+    bool ChatGptStorageUnreadable = false);
+
+/// <summary>Presentation state for the closed/open AI Summary engine card in EnviousMeet settings.</summary>
+public sealed record MeetingSummarySettingsCardModel(
+    MeetingSummaryCardState State,
+    string EngineTitle,
+    string DetailText,
+    string StatusBadgeText,
+    string ChipStyleKey,
+    string ChipTextStyleKey,
+    string ChangeButtonText,
+    string ChangeButtonAccessibleName,
+    bool ShowCredentialLink,
+    string CredentialLinkText);
+
+/// <summary>Single-source readiness presentation for the AI Summary card on a meeting detail view.</summary>
+public sealed record MeetingSummaryDetailCardModel(
+    MeetingSummaryCardState ProviderState,
+    bool IsReady,
+    bool CanWriteSummary,
+    string ButtonText,
+    string HintText,
+    bool ShowReadinessExplanation,
+    string ExplanationText,
+    bool ShowSettingsAction,
+    string SettingsActionText,
+    MeetingSummarySettingsTarget SettingsTarget);
+
+/// <summary>Pure readiness and disclosure rules for the EnviousMeet summary cards.</summary>
+public static class MeetingSummaryCardPresentation
+{
+    public const string ReadyHintText =
+        "Generate a structured overview with key points, decisions, and action items.";
+
+    public const string ChangeButtonClosedText = "Change";
+
+    public const string ChangeButtonOpenText = "Done";
+
+    public static MeetingSummaryCardState ResolveState(MeetingSummaryReadinessContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return EvaluateProviderReadiness(context).State;
+    }
+
+    public static MeetingSummarySettingsCardModel DescribeSettings(
+        MeetingSummaryReadinessContext context,
+        bool isExpanded)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var providerEval = EvaluateProviderReadiness(context);
+        var showCredentialLink = providerEval.State == MeetingSummaryCardState.SelectedNeedsSetup &&
+            providerEval.SettingsTarget == MeetingSummarySettingsTarget.AiPolishSettings;
+        return new MeetingSummarySettingsCardModel(
+            State: providerEval.State,
+            EngineTitle: providerEval.EngineTitle,
+            DetailText: providerEval.SettingsDetailText,
+            StatusBadgeText: providerEval.StatusBadgeText,
+            ChipStyleKey: providerEval.ChipStyleKey,
+            ChipTextStyleKey: providerEval.ChipTextStyleKey,
+            ChangeButtonText: isExpanded ? ChangeButtonOpenText : ChangeButtonClosedText,
+            ChangeButtonAccessibleName: isExpanded ? "Done changing summary engine" : "Change summary engine",
+            ShowCredentialLink: showCredentialLink,
+            CredentialLinkText: "Open AI Polish settings");
+    }
+
+    public static MeetingSummaryDetailCardModel DescribeDetail(
+        MeetingRecord record,
+        string? notesText,
+        bool hasExistingSummary,
+        MeetingSummaryReadinessContext readiness)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return DescribeDetail(
+            record.State,
+            record.TranscriptText,
+            notesText,
+            hasExistingSummary,
+            readiness);
+    }
+
+    public static MeetingSummaryDetailCardModel DescribeDetail(
+        MeetingLifecycleState state,
+        string? transcriptText,
+        string? notesText,
+        bool hasExistingSummary,
+        MeetingSummaryReadinessContext readiness)
+    {
+        ArgumentNullException.ThrowIfNull(readiness);
+
+        var buttonText = hasExistingSummary ? "Write again" : "Write summary";
+        var providerEval = EvaluateProviderReadiness(readiness);
+
+        if (state is MeetingLifecycleState.Recording
+            or MeetingLifecycleState.Stopping
+            or MeetingLifecycleState.Interrupted
+            or MeetingLifecycleState.Queued
+            or MeetingLifecycleState.Processing)
+        {
+            return new MeetingSummaryDetailCardModel(
+                ProviderState: providerEval.State,
+                IsReady: false,
+                CanWriteSummary: false,
+                ButtonText: buttonText,
+                HintText: ReadyHintText,
+                ShowReadinessExplanation: true,
+                ExplanationText: "Finish transcribing the meeting first.",
+                ShowSettingsAction: false,
+                SettingsActionText: string.Empty,
+                SettingsTarget: MeetingSummarySettingsTarget.None);
+        }
+
+        if (string.IsNullOrWhiteSpace(transcriptText) && string.IsNullOrWhiteSpace(notesText))
+        {
+            var emptyReason = state == MeetingLifecycleState.Failed
+                ? "Transcribe this meeting or add notes before writing a summary."
+                : "Nothing to summarize yet. No transcript speech or notes were captured.";
+            return new MeetingSummaryDetailCardModel(
+                ProviderState: providerEval.State,
+                IsReady: false,
+                CanWriteSummary: false,
+                ButtonText: buttonText,
+                HintText: ReadyHintText,
+                ShowReadinessExplanation: true,
+                ExplanationText: emptyReason,
+                ShowSettingsAction: false,
+                SettingsActionText: string.Empty,
+                SettingsTarget: MeetingSummarySettingsTarget.None);
+        }
+
+        if (providerEval.State != MeetingSummaryCardState.Ready)
+        {
+            var showAction = providerEval.SettingsTarget != MeetingSummarySettingsTarget.None;
+            return new MeetingSummaryDetailCardModel(
+                ProviderState: providerEval.State,
+                IsReady: false,
+                CanWriteSummary: false,
+                ButtonText: buttonText,
+                HintText: ReadyHintText,
+                ShowReadinessExplanation: true,
+                ExplanationText: providerEval.DetailExplanation,
+                ShowSettingsAction: showAction,
+                SettingsActionText: providerEval.SettingsActionText,
+                SettingsTarget: providerEval.SettingsTarget);
+        }
+
+        return new MeetingSummaryDetailCardModel(
+            ProviderState: MeetingSummaryCardState.Ready,
+            IsReady: true,
+            CanWriteSummary: true,
+            ButtonText: buttonText,
+            HintText: ReadyHintText,
+            ShowReadinessExplanation: false,
+            ExplanationText: string.Empty,
+            ShowSettingsAction: false,
+            SettingsActionText: string.Empty,
+            SettingsTarget: MeetingSummarySettingsTarget.None);
+    }
+
+    private static ProviderReadinessEvaluation EvaluateProviderReadiness(MeetingSummaryReadinessContext context)
+    {
+        switch (context.SummaryProvider)
+        {
+            case PolishProvider.EgOne:
+                return new ProviderReadinessEvaluation(
+                    State: MeetingSummaryCardState.SelectedNeedsSetup,
+                    EngineTitle: "EG-1",
+                    SettingsDetailText: "EG-1 cannot write meeting summaries. Choose another provider.",
+                    StatusBadgeText: "Needs setup",
+                    ChipStyleKey: "BrandWarningChipStyle",
+                    ChipTextStyleKey: "BrandWarningChipTextStyle",
+                    DetailExplanation: "EG-1 cannot write meeting summaries. Choose another AI Summary provider in EnviousMeet settings.",
+                    SettingsActionText: "EnviousMeet settings",
+                    SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+
+            case PolishProvider.OpenAI when context.OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan:
+                return EvaluateChatGptPlanSummaryProvider(context);
+
+            case PolishProvider.OpenAI:
+            case PolishProvider.Anthropic:
+            case PolishProvider.Gemini:
+                return EvaluateApiKeyCloudSummaryProvider(context);
+
+            case PolishProvider.Ollama:
+                return EvaluateOllamaSummaryProvider(context);
+
+            case PolishProvider.None:
+            default:
+                return new ProviderReadinessEvaluation(
+                    State: MeetingSummaryCardState.None,
+                    EngineTitle: "No summary engine chosen",
+                    SettingsDetailText: "Choose an engine when you are ready. Meetings are not summarized until then.",
+                    StatusBadgeText: "Off",
+                    ChipStyleKey: "BrandNeutralChipStyle",
+                    ChipTextStyleKey: "BrandNeutralChipTextStyle",
+                    DetailExplanation: "Choose an AI Summary provider in EnviousMeet settings.",
+                    SettingsActionText: "EnviousMeet settings",
+                    SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+    }
+
+    private static ProviderReadinessEvaluation EvaluateChatGptPlanSummaryProvider(
+        MeetingSummaryReadinessContext context)
+    {
+        if (ChatGptSignInPresentation.IsPlanReady(context.ChatGptSession, context.ChatGptStorageUnreadable))
+        {
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.Ready,
+                EngineTitle: "OpenAI",
+                SettingsDetailText: FormatModelSummary(context.SummaryModelId, PolishProvider.OpenAI, isChatGptPlan: true),
+                StatusBadgeText: "Ready",
+                ChipStyleKey: "BrandSuccessChipStyle",
+                ChipTextStyleKey: "BrandSuccessChipTextStyle",
+                DetailExplanation: string.Empty,
+                SettingsActionText: string.Empty,
+                SettingsTarget: MeetingSummarySettingsTarget.None);
+        }
+
+        var block = context.ChatGptSession?.Block;
+        var (badge, explanation) = block switch
+        {
+            ChatGptPlanBlock.LimitReached => (
+                "Limit reached",
+                "Your ChatGPT plan reached its usage limit. Switch to an API key in AI Polish settings or choose another provider."),
+            ChatGptPlanBlock.NotEligible => (
+                "Needs setup",
+                "Your ChatGPT plan cannot be used for summaries. Switch to an API key in AI Polish settings or choose another provider."),
+            ChatGptPlanBlock.PlanUseDisabled => (
+                "Needs setup",
+                "Turn on ChatGPT plan use in AI Polish settings to write summaries."),
+            _ when context.ChatGptSession?.Status == ChatGptSessionStatus.SignedOutByServer => (
+                "Sign in",
+                "Sign in with ChatGPT again in AI Polish settings to write summaries."),
+            _ => (
+                "Sign in",
+                "Sign in with ChatGPT in AI Polish settings to write summaries."),
+        };
+
+        return new ProviderReadinessEvaluation(
+            State: MeetingSummaryCardState.SelectedNeedsSetup,
+            EngineTitle: "OpenAI",
+            SettingsDetailText: explanation,
+            StatusBadgeText: badge,
+            ChipStyleKey: "BrandWarningChipStyle",
+            ChipTextStyleKey: "BrandWarningChipTextStyle",
+            DetailExplanation: explanation,
+            SettingsActionText: "AI Polish settings",
+            SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
+    }
+
+    private static ProviderReadinessEvaluation EvaluateApiKeyCloudSummaryProvider(
+        MeetingSummaryReadinessContext context)
+    {
+        var catalogTitle = CatalogLabelFor(context.SummaryProvider);
+        var shortName = PolishProviderCopy.DisplayName(context.SummaryProvider);
+
+        if (!context.HasCloudCredential)
+        {
+            var missingDetail = $"Add an API key for {shortName} in AI Polish settings to write summaries.";
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: catalogTitle,
+                SettingsDetailText: missingDetail,
+                StatusBadgeText: "Needs key",
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle",
+                DetailExplanation: $"Add an API key for {shortName} to write summaries.",
+                SettingsActionText: "AI Polish settings",
+                SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
+        }
+
+        if (context.IsCloudKeyRejected)
+        {
+            var rejectedDetail = $"Replace your rejected {shortName} API key in AI Polish settings.";
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: catalogTitle,
+                SettingsDetailText: rejectedDetail,
+                StatusBadgeText: "Key rejected",
+                ChipStyleKey: "BrandErrorChipStyle",
+                ChipTextStyleKey: "BrandErrorChipTextStyle",
+                DetailExplanation: $"Replace your rejected {shortName} API key in AI Polish settings to write summaries.",
+                SettingsActionText: "AI Polish settings",
+                SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
+        }
+
+        return new ProviderReadinessEvaluation(
+            State: MeetingSummaryCardState.Ready,
+            EngineTitle: catalogTitle,
+            SettingsDetailText: FormatModelSummary(context.SummaryModelId, context.SummaryProvider, isChatGptPlan: false),
+            StatusBadgeText: "Ready",
+            ChipStyleKey: "BrandSuccessChipStyle",
+            ChipTextStyleKey: "BrandSuccessChipTextStyle",
+            DetailExplanation: string.Empty,
+            SettingsActionText: string.Empty,
+            SettingsTarget: MeetingSummarySettingsTarget.None);
+    }
+
+    private static ProviderReadinessEvaluation EvaluateOllamaSummaryProvider(
+        MeetingSummaryReadinessContext context)
+    {
+        const string engineTitle = "Ollama (local or cloud)";
+
+        if (!context.IsOllamaEndpointValid)
+        {
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: engineTitle,
+                SettingsDetailText: "Enter a valid local Ollama endpoint URL.",
+                StatusBadgeText: "Needs setup",
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle",
+                DetailExplanation: "Enter a valid local Ollama endpoint in EnviousMeet settings.",
+                SettingsActionText: "EnviousMeet settings",
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (string.IsNullOrWhiteSpace(context.SummaryModelId))
+        {
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: engineTitle,
+                SettingsDetailText: "Enter an Ollama model ID to write summaries.",
+                StatusBadgeText: "Needs model",
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle",
+                DetailExplanation: "Add an Ollama model ID in EnviousMeet settings to write summaries.",
+                SettingsActionText: "EnviousMeet settings",
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (IsSmallDictationOnlyModel(context.SummaryModelId))
+        {
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: engineTitle,
+                SettingsDetailText: "This model is too small to summarize meetings. Choose another model.",
+                StatusBadgeText: "Unsupported",
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle",
+                DetailExplanation: "The selected Ollama model is too small to summarize meetings. Choose another model in EnviousMeet settings.",
+                SettingsActionText: "EnviousMeet settings",
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        return new ProviderReadinessEvaluation(
+            State: MeetingSummaryCardState.Ready,
+            EngineTitle: engineTitle,
+            SettingsDetailText: $"Model: {context.SummaryModelId.Trim()}",
+            StatusBadgeText: "Configured",
+            ChipStyleKey: "BrandNeutralChipStyle",
+            ChipTextStyleKey: "BrandNeutralChipTextStyle",
+            DetailExplanation: string.Empty,
+            SettingsActionText: string.Empty,
+            SettingsTarget: MeetingSummarySettingsTarget.None);
+    }
+
+    private static string CatalogLabelFor(PolishProvider provider)
+    {
+        foreach (var choice in MeetingSummaryEngineCatalog.Choices)
+        {
+            if (choice.Provider == provider)
+            {
+                return choice.Label;
+            }
+        }
+
+        return PolishProviderCopy.DisplayName(provider);
+    }
+
+    private static string FormatModelSummary(string? modelId, PolishProvider provider, bool isChatGptPlan)
+    {
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            return isChatGptPlan
+                ? "Using your ChatGPT plan with the default OpenAI model."
+                : "Using the default cloud model.";
+        }
+
+        var formatted = CloudModelDisplayNames.Format(modelId.Trim(), provider);
+        return isChatGptPlan
+            ? $"Using your ChatGPT plan ({formatted})."
+            : $"Model: {formatted}";
+    }
+
+    private static bool IsSmallDictationOnlyModel(string modelId)
+    {
+        var lower = modelId.Trim().ToLowerInvariant();
+        return lower.StartsWith("eg-1", StringComparison.Ordinal) ||
+               lower.StartsWith("eg1", StringComparison.Ordinal) ||
+               lower.Contains("s1-mini", StringComparison.Ordinal);
+    }
+
+    private sealed record ProviderReadinessEvaluation(
+        MeetingSummaryCardState State,
+        string EngineTitle,
+        string SettingsDetailText,
+        string StatusBadgeText,
+        string ChipStyleKey,
+        string ChipTextStyleKey,
+        string DetailExplanation,
+        string SettingsActionText,
+        MeetingSummarySettingsTarget SettingsTarget);
 }
