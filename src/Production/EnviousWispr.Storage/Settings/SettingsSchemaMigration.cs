@@ -173,6 +173,15 @@ internal static class SettingsSchemaMigration
             ShowBluetoothTips = UserPreferences.Default.ShowBluetoothTips,
         };
 
+    internal static UserPreferences ApplyWave6BMeetingDefaults(UserPreferences preferences) =>
+        preferences with
+        {
+            Meetings = preferences.EffectiveMeetings with
+            {
+                LiveWordsEnabled = MeetingPreferences.Default.LiveWordsEnabled,
+            },
+        };
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;

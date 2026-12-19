@@ -49,6 +49,12 @@ public enum DictationOverlayState
     /// <summary>Floating theme-aware card explaining remote desktop copy-only default.</summary>
     RemoteDesktopDiscovery,
 
+    /// <summary>Floating theme-aware card asking whether to record a newly detected call.</summary>
+    MeetingCallAsk,
+
+    /// <summary>Floating theme-aware card counting down to stop after a detected call ended.</summary>
+    MeetingCallEndCountdown,
+
     /// <summary>Replaying encrypted interrupted audio from a previous run into History.</summary>
     Recovering,
 
@@ -119,6 +125,18 @@ public enum PillActionKind
 
     /// <summary>Dismiss the active persistent overlay card without opening settings.</summary>
     DismissOverlayCard,
+
+    /// <summary>Start an EnviousMeet recording from a detected call ask prompt.</summary>
+    StartDetectedMeeting,
+
+    /// <summary>Dismiss the detected call ask prompt without recording.</summary>
+    DismissMeetingCallPrompt,
+
+    /// <summary>Stop and save the active call-detected meeting immediately.</summary>
+    StopDetectedMeetingNow,
+
+    /// <summary>Cancel automatic call-end countdown and keep recording manually.</summary>
+    KeepDetectedMeetingRecording,
 }
 
 /// <summary>The one button a notice may carry.</summary>
@@ -278,6 +296,30 @@ public readonly record struct DictationStatus(
                 RemoteDesktopDiscoveryCopy.DontShowAgainLabel,
                 PillActionKind.DismissRemoteDesktopDiscovery,
                 "Don't show remote desktop discovery card again"));
+
+    /// <summary>Floating prompt card asking whether to record an active detected call.</summary>
+    public static DictationStatus MeetingCallAsk(string? appName = null) =>
+        new(
+            MeetingCallCardCopy.AskTitle(appName),
+            DictationOverlayState.MeetingCallAsk,
+            Action: new(MeetingCallCardCopy.AskRecordLabel, PillActionKind.StartDetectedMeeting, "Record this call"),
+            Subtitle: MeetingCallCardCopy.AskBody,
+            SecondaryAction: new(
+                MeetingCallCardCopy.AskNotNowLabel,
+                PillActionKind.DismissMeetingCallPrompt,
+                "Dismiss call recording prompt"));
+
+    /// <summary>Floating countdown card offered when a tracked call releases the microphone.</summary>
+    public static DictationStatus MeetingCallEndCountdown(string? appName = null, int remainingSeconds = 10) =>
+        new(
+            MeetingCallCardCopy.EndCountdownTitle(remainingSeconds),
+            DictationOverlayState.MeetingCallEndCountdown,
+            Action: new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow, "Stop and save meeting now"),
+            Subtitle: MeetingCallCardCopy.EndCountdownBody(appName),
+            SecondaryAction: new(
+                MeetingCallCardCopy.EndKeepRecordingLabel,
+                PillActionKind.KeepDetectedMeetingRecording,
+                "Keep recording meeting"));
 
     /// <summary>Replaying an orphaned recovery spool into History on startup, with a Discard action.</summary>
     public static DictationStatus Recovering(string text = "Recovering last recording...") =>

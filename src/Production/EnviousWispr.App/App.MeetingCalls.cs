@@ -1,0 +1,311 @@
+using EnviousWispr.Audio;
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Preview;
+using EnviousWispr.Pipeline.Meetings;
+using EnviousWispr.Runtime;
+using EnviousWispr.Services.Meetings;
+
+namespace EnviousWispr.App;
+
+/// <summary>EnviousMeet call-detection coordinator, Live Words runtime streaming, and UAT call hooks.</summary>
+public partial class App
+{
+    private MeetingLiveWordsController? _meetingLiveWordsController;
+    private WindowsCallDetector? _callDetector;
+    private string? _pendingCallAppName;
+    private bool _wasMeetingRecording;
+    private bool _nextMeetingStartOwnedByCallDetector;
+    private int _callDecisionHandlingInProgress;
+
+    private void InitializeCallDetectionAndLiveWords()
+    {
+        _meetingLiveWordsController = new MeetingLiveWordsController(
+            createEngine: CreateMeetingLiveWordsEngine,
+            isEnabled: () => _settings.Preferences.EffectiveMeetings.LiveWordsEnabled,
+            isDictationActive: () =>
+                _sessionController?.CurrentSession is not null ||
+                _sessionCoordinator?.IsProcessing == true,
+            getBackgroundPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken,
+            timeProvider: TimeProvider.System);
+
+        _callDetector = new WindowsCallDetector(
+            captureSource: new WindowsCaptureAudioSessionWatcher(),
+            windowSource: new WindowsVisibleWindowSource(),
+            getMode: () => _settings.Preferences.EffectiveMeetings.CallDetectionMode,
+            isMeetingRecording: () => _meetingCoordinator?.IsRecording == true,
+            isDictationActive: () =>
+                _sessionController?.CurrentSession is not null ||
+                _sessionCoordinator?.IsProcessing == true,
+            timeProvider: TimeProvider.System);
+        _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
+        _callDetector.Start();
+    }
+
+    private ILivePreviewEngine? CreateMeetingLiveWordsEngine()
+    {
+        var options = _livePreviewOptions;
+        return options is null
+            ? null
+            : new RuntimeWorkerLivePreviewEngine(options, _resourceArbiter);
+    }
+
+    private void OnMeetingStateChangedForCallsAndLiveWords()
+    {
+        var coordinator = _meetingCoordinator;
+        var isRecording = coordinator?.IsRecording == true;
+        var activeId = coordinator?.ActiveMeetingId;
+
+        if (isRecording && !_wasMeetingRecording)
+        {
+            _wasMeetingRecording = true;
+            if (activeId.HasValue)
+            {
+                _meetingLiveWordsController?.BeginSession(activeId.Value);
+            }
+
+            if (_nextMeetingStartOwnedByCallDetector)
+            {
+                _nextMeetingStartOwnedByCallDetector = false;
+            }
+            else
+            {
+                _callDetector?.NotifyRecordingStartedManually();
+            }
+
+            PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
+            return;
+        }
+
+        if (!isRecording && _wasMeetingRecording)
+        {
+            _wasMeetingRecording = false;
+            _nextMeetingStartOwnedByCallDetector = false;
+            _callDetector?.NotifyRecordingStopped();
+            _ = _meetingLiveWordsController?.StopSessionAsync();
+            PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
+        }
+    }
+
+    private void SeedMeetingLiveWordsUatTranscript(Guid meetingId)
+    {
+        const string sampleLiveWords =
+            "[00:08] Call audio: Let's double check that EnviousMeet captures both tracks cleanly.\n" +
+            "[00:17] You: Call detection and live words are streaming locally while yielding to dictation.\n" +
+            "[00:29] Call audio: Sounds great. Let's review the release checklist next.";
+        _meetingLiveWordsController?.SeedTranscriptForUat(meetingId, sampleLiveWords);
+    }
+
+    private void ApplyMeetingCallUatEventIfConfigured()
+    {
+        var requested = Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_CALL_EVENT")?.Trim();
+        if (string.IsNullOrEmpty(requested))
+        {
+            return;
+        }
+
+        if (string.Equals(requested, "ask", StringComparison.OrdinalIgnoreCase))
+        {
+            _pendingCallAppName = "Zoom";
+            PostToLiveWindow(window => window.TryShowMeetingCallAskCard("Zoom"));
+        }
+        else if (string.Equals(requested, "end-countdown", StringComparison.OrdinalIgnoreCase))
+        {
+            PostToLiveWindow(window => window.TryShowMeetingCallEndCountdownCard("Zoom", remainingSeconds: 8));
+        }
+    }
+
+    private void OnCallDetectorDecisionRaised(CallDetectionDecision decision)
+    {
+        if (Leaving || _disposed)
+        {
+            return;
+        }
+
+        switch (decision.Action)
+        {
+            case CallDetectionActionKind.ShowAskPrompt:
+                _pendingCallAppName = decision.AppName;
+                PostToLiveWindow(window => window.TryShowMeetingCallAskCard(decision.AppName));
+                break;
+
+            case CallDetectionActionKind.DismissAskPrompt:
+                PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
+                break;
+
+            case CallDetectionActionKind.StartAutoRecording:
+                if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
+                {
+                    _ = StartMeetingFromCallDetectorAsync(decision.AppName, isAutoStart: true);
+                }
+
+                break;
+
+            case CallDetectionActionKind.ShowEndCountdown:
+            case CallDetectionActionKind.UpdateEndCountdown:
+                PostToLiveWindow(window =>
+                    window.TryShowMeetingCallEndCountdownCard(decision.AppName, decision.RemainingSeconds));
+                break;
+
+            case CallDetectionActionKind.DismissEndCountdown:
+                PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
+                break;
+
+            case CallDetectionActionKind.AutoStopRecording:
+                if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
+                {
+                    _ = StopMeetingFromCallDetectorAsync();
+                }
+
+                break;
+        }
+    }
+
+    internal async Task StartMeetingFromCallAskAsync(CancellationToken cancellationToken = default)
+    {
+        if (Leaving || _disposed)
+        {
+            return;
+        }
+
+        var appName = _pendingCallAppName;
+        if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
+        {
+            await StartMeetingFromCallDetectorAsync(appName, isAutoStart: false, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    internal void DismissCallAskFromUi()
+    {
+        _callDetector?.NotifyAskDismissed();
+    }
+
+    internal async Task StopMeetingFromCallEndAsync(CancellationToken cancellationToken = default)
+    {
+        if (Leaving || _disposed)
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
+        {
+            await StopMeetingFromCallDetectorAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    internal void KeepRecordingFromCallEndUi()
+    {
+        _callDetector?.NotifyKeepRecording();
+    }
+
+    private async Task StartMeetingFromCallDetectorAsync(
+        string? appName,
+        bool isAutoStart,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (Leaving || _meetingCoordinator is null || _meetingCoordinator.IsRecording)
+            {
+                return;
+            }
+
+            _nextMeetingStartOwnedByCallDetector = true;
+            if (!isAutoStart)
+            {
+                _callDetector?.NotifyRecordingStartedFromAsk(appName);
+            }
+
+            var initialTitle = string.IsNullOrWhiteSpace(appName) ? null : $"{appName} call";
+            var startResult = await _meetingCoordinator
+                .StartMeetingAsync(initialTitle: initialTitle, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            if (!startResult.Succeeded)
+            {
+                _nextMeetingStartOwnedByCallDetector = false;
+                _callDetector?.NotifyRecordingStopped();
+                NotifyMeetingActionNotice(
+                    "Meeting recording could not start",
+                    startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
+                    isError: true);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _nextMeetingStartOwnedByCallDetector = false;
+        }
+        catch
+        {
+            _nextMeetingStartOwnedByCallDetector = false;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _callDecisionHandlingInProgress, 0);
+        }
+    }
+
+    private async Task StopMeetingFromCallDetectorAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
+            if (Leaving || _meetingCoordinator is null || !_meetingCoordinator.IsRecording)
+            {
+                return;
+            }
+
+            var stopResult = await _meetingCoordinator.StopMeetingAsync(cancellationToken).ConfigureAwait(false);
+            if (!stopResult.Succeeded)
+            {
+                NotifyMeetingActionNotice(
+                    "Meeting recording could not stop cleanly",
+                    stopResult.ErrorMessage ?? "Check your audio and storage settings.",
+                    isError: true);
+                return;
+            }
+
+            if (stopResult.UsedMicOnlyFallback)
+            {
+                NotifyMeetingActionNotice(
+                    "Recorded microphone only",
+                    "Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed.",
+                    isError: false);
+            }
+
+            if (stopResult.Record is { } stoppedRecord)
+            {
+                PostToLiveWindow(window =>
+                {
+                    _ = window.NotifyHistoryChangedAsync();
+                    _ = window.OpenMeetingDetailAsync(stoppedRecord.Id);
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _callDecisionHandlingInProgress, 0);
+        }
+    }
+
+    private async Task DisposeCallDetectionAndLiveWordsAsync()
+    {
+        if (_callDetector is { } detector)
+        {
+            _callDetector = null;
+            detector.DecisionRaised -= OnCallDetectorDecisionRaised;
+            await detector.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (_meetingLiveWordsController is { } liveWords)
+        {
+            _meetingLiveWordsController = null;
+            await liveWords.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+}

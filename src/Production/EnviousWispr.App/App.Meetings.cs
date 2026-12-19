@@ -47,7 +47,11 @@ public partial class App
                 _sessionCoordinator?.IsProcessing == true,
             GetBackgroundPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken,
             GetHistoryRetentionDays: () => _settings.Preferences.History.RetentionDays,
-            TimeProvider.System));
+            TimeProvider.System,
+            OnLiveSamples: (track, samples, elapsedMs) =>
+                _meetingLiveWordsController?.PushSamples(track, samples, elapsedMs)));
+
+        InitializeCallDetectionAndLiveWords();
 
         _meetingSummaryService = new MeetingSummaryService(
             _meetingStore,
@@ -196,6 +200,7 @@ public partial class App
     private void OnAppMeetingStateChanged()
     {
         UpdateTrayMeetingState();
+        OnMeetingStateChangedForCallsAndLiveWords();
     }
 
     private void UpdateTrayMeetingState()
@@ -253,6 +258,7 @@ public partial class App
     private async Task DisposeMeetingsAsync()
     {
         StopTrayMeetingTimer();
+        await DisposeCallDetectionAndLiveWordsAsync().ConfigureAwait(false);
         if (_historyStore is SqliteHistoryStore sqliteHistory)
         {
             sqliteHistory.MeetingIdsRemoved -= OnHistoryMeetingIdsRemoved;
@@ -297,6 +303,7 @@ public partial class App
                 activeRecord,
                 new UatSyntheticMeetingRecordingSession(meetingId, activeRecord.CreatedAtUtc),
                 cancellationToken).ConfigureAwait(false);
+            SeedMeetingLiveWordsUatTranscript(meetingId);
             PostToLiveWindow(window => window.OpenPage("meetings"));
             return;
         }
@@ -401,6 +408,7 @@ public partial class App
             if (result.Saved)
             {
                 _settings = presentation.Settings.Current;
+                _meetingLiveWordsController?.NotifyPreferencesChanged();
             }
         }
     }
@@ -417,11 +425,21 @@ public partial class App
                 coordinator.StateChanged += () => StateChanged?.Invoke();
                 coordinator.MeetingUpdated += id => MeetingUpdated?.Invoke(id);
             }
+
+            if (_app._meetingLiveWordsController is { } liveWords)
+            {
+                liveWords.LiveWordsUpdated += () => LiveWordsUpdated?.Invoke();
+            }
         }
 
         public event Action? StateChanged;
 
         public event Action<Guid>? MeetingUpdated;
+
+        public event Action? LiveWordsUpdated;
+
+        public string GetLiveWordsText() =>
+            _app._meetingLiveWordsController?.CurrentTranscript ?? string.Empty;
 
         public MeetingRuntimeSnapshot GetRuntimeSnapshot()
         {
@@ -431,7 +449,8 @@ public partial class App
                 coordinator?.ActiveMeetingId,
                 coordinator?.ActiveElapsed ?? TimeSpan.Zero,
                 coordinator?.ActiveUsedMicOnlyFallback ?? false,
-                _app._settings.Preferences.EffectiveMeetings);
+                _app._settings.Preferences.EffectiveMeetings,
+                _app._meetingLiveWordsController?.CurrentTranscript ?? string.Empty);
         }
 
         public Task<MeetingStartResult> StartMeetingAsync(CancellationToken cancellationToken = default) =>
@@ -554,6 +573,18 @@ public partial class App
             Func<MeetingPreferences, MeetingPreferences> update,
             CancellationToken cancellationToken = default) =>
             _app.SaveMeetingPreferencesFromAppAsync(update, cancellationToken);
+
+        public Task StartDetectedMeetingFromPromptAsync(CancellationToken cancellationToken = default) =>
+            _app.StartMeetingFromCallAskAsync(cancellationToken);
+
+        public void DismissDetectedCallPrompt() =>
+            _app.DismissCallAskFromUi();
+
+        public Task StopDetectedMeetingFromCountdownAsync(CancellationToken cancellationToken = default) =>
+            _app.StopMeetingFromCallEndAsync(cancellationToken);
+
+        public void KeepDetectedMeetingRecording() =>
+            _app.KeepRecordingFromCallEndUi();
     }
 
     private static void WriteUatSampleToneWav(string path, int durationSeconds)

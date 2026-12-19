@@ -137,6 +137,18 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                         updatedPreferences = SettingsSchemaMigration.ApplyWave6ABluetoothTipsDefault(updatedPreferences);
                     }
 
+                    if (updatedPreferences.Meetings is not null)
+                    {
+                        JsonElement meetingsElement = default;
+                        var hasMeetings = hasPreferencesObject &&
+                            preferencesElement.TryGetProperty("meetings", out meetingsElement) &&
+                            meetingsElement.ValueKind == JsonValueKind.Object;
+                        if (hasMeetings && !meetingsElement.TryGetProperty("liveWordsEnabled", out _))
+                        {
+                            updatedPreferences = SettingsSchemaMigration.ApplyWave6BMeetingDefaults(updatedPreferences);
+                        }
+                    }
+
                     if (updatedPreferences.Dictation is not null)
                     {
                         JsonElement dictationElement = default;

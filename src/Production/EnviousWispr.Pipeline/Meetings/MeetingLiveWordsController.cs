@@ -1,0 +1,697 @@
+using System.Globalization;
+using System.Text;
+using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Preview;
+
+namespace EnviousWispr.Pipeline.Meetings;
+
+/// <summary>
+/// Streams dual-track live PCM frames during an active EnviousMeet recording through Windows's
+/// local Live Preview engine in bounded chunks, formatting rolling display-only live words
+/// while yielding immediately whenever foreground dictation or shutdown arrives.
+/// </summary>
+public sealed class MeetingLiveWordsController : IAsyncDisposable
+{
+    private const int SampleRate = MeetingAudioFormat.SampleRate;
+    private const int MinimumChunkSamples = SampleRate * 3 / 2; // 1.5s
+    private const int StrideNewSamples = SampleRate; // 1.0s
+    private const int MaxChunkSamples = SampleRate * 6; // 6.0s
+    private const long SilenceCommitGapMs = 1_200;
+    private const float SpeechEnergyRmsThreshold = 0.0025f;
+    private const int MaxRetainedLines = 200;
+    private const int IdleEngineTimeoutMs = 8_000;
+
+    private readonly Func<ILivePreviewEngine?> _createEngine;
+    private readonly Func<bool> _isEnabled;
+    private readonly Func<bool> _isDictationActive;
+    private readonly Func<CancellationToken> _getBackgroundPreemptionToken;
+    private readonly TimeProvider _timeProvider;
+    private readonly object _gate = new();
+    private readonly SemaphoreSlim _signal = new(0, int.MaxValue);
+    private readonly SemaphoreSlim _engineGate = new(1, 1);
+
+    private readonly TrackAccumulator _micTrack = new(MeetingTrackKind.Microphone);
+    private readonly TrackAccumulator _systemTrack = new(MeetingTrackKind.System);
+    private readonly List<string> _committedLines = [];
+
+    private CancellationTokenSource? _sessionCts;
+    private Task? _workerTask;
+    private ILivePreviewEngine? _activeEngine;
+    private bool _engineStarted;
+    private Guid? _activeMeetingId;
+    private DictationSessionId _previewSessionId = DictationSessionId.Create();
+    private long _sequence;
+    private string _uatSeedText = string.Empty;
+    private bool _disposed;
+
+    public MeetingLiveWordsController(
+        Func<ILivePreviewEngine?> createEngine,
+        Func<bool> isEnabled,
+        Func<bool> isDictationActive,
+        Func<CancellationToken> getBackgroundPreemptionToken,
+        TimeProvider? timeProvider = null)
+    {
+        _createEngine = createEngine ?? throw new ArgumentNullException(nameof(createEngine));
+        _isEnabled = isEnabled ?? throw new ArgumentNullException(nameof(isEnabled));
+        _isDictationActive = isDictationActive ?? throw new ArgumentNullException(nameof(isDictationActive));
+        _getBackgroundPreemptionToken = getBackgroundPreemptionToken ?? throw new ArgumentNullException(nameof(getBackgroundPreemptionToken));
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public event Action? LiveWordsUpdated;
+
+    public string CurrentTranscript
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return BuildFormattedTranscriptLocked();
+            }
+        }
+    }
+
+    public void BeginSession(Guid meetingId)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        CancellationTokenSource? previousCts;
+        Task? previousWorker;
+        lock (_gate)
+        {
+            previousCts = _sessionCts;
+            previousWorker = _workerTask;
+
+            _activeMeetingId = meetingId;
+            _previewSessionId = DictationSessionId.Create();
+            _sequence = 0;
+            _micTrack.Reset();
+            _systemTrack.Reset();
+            _committedLines.Clear();
+            _uatSeedText = string.Empty;
+
+            _sessionCts = new CancellationTokenSource();
+            _workerTask = RunWorkerLoopAsync(meetingId, _sessionCts.Token);
+        }
+
+        previousCts?.Cancel();
+        previousCts?.Dispose();
+        _ = previousWorker;
+        LiveWordsUpdated?.Invoke();
+    }
+
+    public void SeedTranscriptForUat(Guid meetingId, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_activeMeetingId.HasValue && _activeMeetingId.Value != meetingId)
+            {
+                return;
+            }
+
+            _activeMeetingId = meetingId;
+            _uatSeedText = text.Trim();
+        }
+
+        LiveWordsUpdated?.Invoke();
+    }
+
+    public void PushSamples(MeetingTrackKind track, ReadOnlyMemory<float> samples, long elapsedMs)
+    {
+        if (_disposed || samples.IsEmpty || !_isEnabled())
+        {
+            return;
+        }
+
+        var span = samples.Span;
+        var hasVoice = ComputeRms(span) >= SpeechEnergyRmsThreshold;
+        var shouldWake = false;
+
+        lock (_gate)
+        {
+            if (!_activeMeetingId.HasValue)
+            {
+                return;
+            }
+
+            var target = track == MeetingTrackKind.Microphone ? _micTrack : _systemTrack;
+            if (!target.HasSamples)
+            {
+                if (!hasVoice)
+                {
+                    return;
+                }
+
+                target.ChunkStartElapsedMs = Math.Max(0, elapsedMs);
+            }
+
+            target.Append(span, Math.Max(0, elapsedMs), hasVoice);
+            if (target.ShouldProcess())
+            {
+                shouldWake = true;
+            }
+        }
+
+        if (shouldWake)
+        {
+            _signal.Release();
+        }
+    }
+
+    public void NotifyPreferencesChanged()
+    {
+        if (!_isEnabled())
+        {
+            _ = ReleaseEngineAsync();
+        }
+
+        _signal.Release();
+    }
+
+    public async Task StopSessionAsync()
+    {
+        CancellationTokenSource? cts;
+        Task? worker;
+        lock (_gate)
+        {
+            _activeMeetingId = null;
+            cts = _sessionCts;
+            worker = _workerTask;
+            _sessionCts = null;
+            _workerTask = null;
+            CommitPartialLocked(_micTrack);
+            CommitPartialLocked(_systemTrack);
+        }
+
+        if (cts is not null)
+        {
+            await cts.CancelAsync().ConfigureAwait(false);
+            cts.Dispose();
+        }
+
+        if (worker is not null)
+        {
+            try
+            {
+                await worker.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
+
+        await ReleaseEngineAsync().ConfigureAwait(false);
+        LiveWordsUpdated?.Invoke();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        await StopSessionAsync().ConfigureAwait(false);
+        _signal.Dispose();
+        _engineGate.Dispose();
+    }
+
+    private async Task RunWorkerLoopAsync(Guid meetingId, CancellationToken cancellationToken)
+    {
+        var lastWorkUtc = _timeProvider.GetUtcNow();
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                _ = await _signal.WaitAsync(TimeSpan.FromMilliseconds(500), delayCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var preemptionToken = _getBackgroundPreemptionToken();
+            if (!_isEnabled() || _isDictationActive() || preemptionToken.IsCancellationRequested)
+            {
+                await ReleaseEngineAsync().ConfigureAwait(false);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(150), _timeProvider, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
+                continue;
+            }
+
+            FlushQuietTracks(meetingId);
+
+            if (!TryDequeueWork(meetingId, out var workTrack, out var pcm, out var forceCommit))
+            {
+                if (_timeProvider.GetUtcNow() - lastWorkUtc > TimeSpan.FromMilliseconds(IdleEngineTimeoutMs))
+                {
+                    await ReleaseEngineAsync().ConfigureAwait(false);
+                }
+
+                continue;
+            }
+
+            lastWorkUtc = _timeProvider.GetUtcNow();
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, preemptionToken);
+            using var preemptionReg = preemptionToken.Register(() => _ = AbortEngineOnPreemptionAsync());
+
+            var updateText = await RecognizeChunkAsync(workTrack, pcm, linkedCts.Token).ConfigureAwait(false);
+            if (linkedCts.IsCancellationRequested)
+            {
+                await AbortEngineOnPreemptionAsync().ConfigureAwait(false);
+                continue;
+            }
+
+            if (updateText is null)
+            {
+                continue;
+            }
+
+            var changed = false;
+            lock (_gate)
+            {
+                if (_activeMeetingId != meetingId)
+                {
+                    continue;
+                }
+
+                var track = workTrack == MeetingTrackKind.Microphone ? _micTrack : _systemTrack;
+                var normalized = updateText.Trim();
+                if (!string.Equals(track.PartialText, normalized, StringComparison.Ordinal))
+                {
+                    track.PartialText = normalized;
+                    changed = true;
+                }
+
+                if (forceCommit)
+                {
+                    if (CommitPartialLocked(track))
+                    {
+                        changed = true;
+                    }
+                    else
+                    {
+                        track.Reset();
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                LiveWordsUpdated?.Invoke();
+            }
+        }
+    }
+
+    private void FlushQuietTracks(Guid meetingId)
+    {
+        var changed = false;
+        lock (_gate)
+        {
+            if (_activeMeetingId != meetingId)
+            {
+                return;
+            }
+
+            foreach (var track in new[] { _micTrack, _systemTrack })
+            {
+                if (!track.HasSamples || track.LastVoiceElapsedMs <= 0)
+                {
+                    continue;
+                }
+
+                if (track.LatestElapsedMs - track.LastVoiceElapsedMs >= SilenceCommitGapMs)
+                {
+                    if (CommitPartialLocked(track))
+                    {
+                        changed = true;
+                    }
+                    else
+                    {
+                        track.Reset();
+                    }
+                }
+            }
+        }
+
+        if (changed)
+        {
+            LiveWordsUpdated?.Invoke();
+        }
+    }
+
+    private bool TryDequeueWork(
+        Guid meetingId,
+        out MeetingTrackKind trackKind,
+        out float[] samples,
+        out bool forceCommit)
+    {
+        trackKind = MeetingTrackKind.Microphone;
+        samples = [];
+        forceCommit = false;
+
+        lock (_gate)
+        {
+            if (_activeMeetingId != meetingId)
+            {
+                return false;
+            }
+
+            var candidate = SelectPriorityTrackLocked();
+            if (candidate is null || !candidate.ShouldProcess())
+            {
+                return false;
+            }
+
+            trackKind = candidate.Kind;
+            samples = candidate.TakeRecognitionWindow(out forceCommit);
+            return samples.Length >= MinimumChunkSamples;
+        }
+    }
+
+    private TrackAccumulator? SelectPriorityTrackLocked()
+    {
+        var micReady = _micTrack.ShouldProcess();
+        var sysReady = _systemTrack.ShouldProcess();
+        if (!micReady && !sysReady)
+        {
+            return null;
+        }
+
+        if (micReady && !sysReady)
+        {
+            return _micTrack;
+        }
+
+        if (!micReady && sysReady)
+        {
+            return _systemTrack;
+        }
+
+        return _micTrack.PendingNewSamples >= _systemTrack.PendingNewSamples
+            ? _micTrack
+            : _systemTrack;
+    }
+
+    private async Task<string?> RecognizeChunkAsync(
+        MeetingTrackKind trackKind,
+        float[] samples,
+        CancellationToken cancellationToken)
+    {
+        _ = trackKind;
+        await _engineGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (cancellationToken.IsCancellationRequested || _isDictationActive() || !_isEnabled())
+            {
+                return null;
+            }
+
+            if (_activeEngine is null)
+            {
+                _activeEngine = _createEngine();
+                _engineStarted = false;
+            }
+
+            if (_activeEngine is null)
+            {
+                return null;
+            }
+
+            if (!_engineStarted)
+            {
+                var startResult = await _activeEngine.StartAsync(cancellationToken).ConfigureAwait(false);
+                if (!startResult.Succeeded)
+                {
+                    await DisposeActiveEngineLockedAsync().ConfigureAwait(false);
+                    return null;
+                }
+
+                _engineStarted = true;
+            }
+
+            var sequence = Interlocked.Increment(ref _sequence) - 1;
+            var snapshot = new AudioSnapshot(_previewSessionId, samples, SampleRate, Channels: 1);
+            var update = await _activeEngine.PreviewAsync(snapshot, sequence, cancellationToken).ConfigureAwait(false);
+            if (!update.Succeeded)
+            {
+                if (update.Error is { Code: Core.Errors.AppErrorCode.RuntimeResourceBusy or Core.Errors.AppErrorCode.RuntimeWorkerFailed })
+                {
+                    await DisposeActiveEngineLockedAsync().ConfigureAwait(false);
+                }
+
+                return null;
+            }
+
+            return LivePreviewTextBound.Apply(update.Text);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            return null;
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+    }
+
+    private async Task ReleaseEngineAsync()
+    {
+        if (!await _engineGate.WaitAsync(TimeSpan.FromMilliseconds(400)).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        try
+        {
+            await DisposeActiveEngineLockedAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+    }
+
+    private async Task AbortEngineOnPreemptionAsync()
+    {
+        var engine = _activeEngine;
+        if (engine is IAbortableLivePreviewEngine abortable)
+        {
+            try
+            {
+                await abortable.AbortAsync(TimeSpan.FromMilliseconds(400)).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
+
+        await ReleaseEngineAsync().ConfigureAwait(false);
+    }
+
+    private async Task DisposeActiveEngineLockedAsync()
+    {
+        var engine = _activeEngine;
+        _activeEngine = null;
+        _engineStarted = false;
+        if (engine is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await engine.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+
+        if (engine is IAsyncDisposable asyncDisposable)
+        {
+            try
+            {
+                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private bool CommitPartialLocked(TrackAccumulator track)
+    {
+        var text = track.PartialText.Trim();
+        var timestampMs = track.ChunkStartElapsedMs;
+        track.Reset();
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        var line = string.Format(
+            CultureInfo.InvariantCulture,
+            "[{0}] {1}: {2}",
+            FormatTimestamp(timestampMs),
+            track.Kind.SpeakerLabel(),
+            text);
+        _committedLines.Add(line);
+        while (_committedLines.Count > MaxRetainedLines)
+        {
+            _committedLines.RemoveAt(0);
+        }
+
+        return true;
+    }
+
+    private string BuildFormattedTranscriptLocked()
+    {
+        if (!string.IsNullOrEmpty(_uatSeedText) && _committedLines.Count == 0 &&
+            string.IsNullOrEmpty(_micTrack.PartialText) && string.IsNullOrEmpty(_systemTrack.PartialText))
+        {
+            return _uatSeedText;
+        }
+
+        var builder = new StringBuilder();
+        foreach (var line in _committedLines)
+        {
+            if (builder.Length > 0)
+            {
+                builder.AppendLine();
+            }
+
+            builder.Append(line);
+        }
+
+        AppendActivePartial(builder, _micTrack);
+        AppendActivePartial(builder, _systemTrack);
+        return builder.ToString();
+    }
+
+    private static void AppendActivePartial(StringBuilder builder, TrackAccumulator track)
+    {
+        if (string.IsNullOrWhiteSpace(track.PartialText))
+        {
+            return;
+        }
+
+        if (builder.Length > 0)
+        {
+            builder.AppendLine();
+        }
+
+        builder.Append(CultureInfo.InvariantCulture, $"[{FormatTimestamp(track.ChunkStartElapsedMs)}] {track.Kind.SpeakerLabel()}: {track.PartialText}");
+    }
+
+    private static string FormatTimestamp(long elapsedMs)
+    {
+        var elapsed = TimeSpan.FromMilliseconds(Math.Max(0, elapsedMs));
+        return elapsed.TotalHours >= 1
+            ? string.Format(CultureInfo.InvariantCulture, "{0}:{1:D2}:{2:D2}", (int)elapsed.TotalHours, elapsed.Minutes, elapsed.Seconds)
+            : string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}", elapsed.Minutes, elapsed.Seconds);
+    }
+
+    private static float ComputeRms(ReadOnlySpan<float> samples)
+    {
+        if (samples.IsEmpty)
+        {
+            return 0f;
+        }
+
+        double sum = 0;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var v = samples[i];
+            sum += v * v;
+        }
+
+        return (float)Math.Sqrt(sum / samples.Length);
+    }
+
+    private sealed class TrackAccumulator(MeetingTrackKind kind)
+    {
+        private readonly List<float> _buffer = [];
+
+        public MeetingTrackKind Kind { get; } = kind;
+
+        public long ChunkStartElapsedMs { get; set; }
+
+        public long LatestElapsedMs { get; private set; }
+
+        public long LastVoiceElapsedMs { get; private set; }
+
+        public int PendingNewSamples { get; private set; }
+
+        public string PartialText { get; set; } = string.Empty;
+
+        public bool HasSamples => _buffer.Count > 0;
+
+        public void Append(ReadOnlySpan<float> samples, long elapsedMs, bool hasVoice)
+        {
+            if (_buffer.Count >= MaxChunkSamples + SampleRate)
+            {
+                return;
+            }
+
+            for (var i = 0; i < samples.Length; i++)
+            {
+                _buffer.Add(samples[i]);
+            }
+
+            LatestElapsedMs = elapsedMs;
+            if (hasVoice)
+            {
+                LastVoiceElapsedMs = elapsedMs;
+            }
+
+            PendingNewSamples += samples.Length;
+        }
+
+        public bool ShouldProcess() =>
+            _buffer.Count >= MinimumChunkSamples &&
+            (PendingNewSamples >= StrideNewSamples || _buffer.Count >= MaxChunkSamples);
+
+        public float[] TakeRecognitionWindow(out bool reachesMaxWindow)
+        {
+            var count = Math.Min(_buffer.Count, MaxChunkSamples);
+            reachesMaxWindow = count >= MaxChunkSamples;
+            PendingNewSamples = 0;
+            return _buffer.Take(count).ToArray();
+        }
+
+        public void Reset()
+        {
+            _buffer.Clear();
+            ChunkStartElapsedMs = 0;
+            LatestElapsedMs = 0;
+            LastVoiceElapsedMs = 0;
+            PendingNewSamples = 0;
+            PartialText = string.Empty;
+        }
+    }
+}

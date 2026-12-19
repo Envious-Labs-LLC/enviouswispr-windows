@@ -594,6 +594,22 @@ public sealed partial class MainWindow : Window, IDisposable
                 DismissActiveOverlayCard();
                 break;
 
+            case PillActionKind.StartDetectedMeeting:
+                InvokeStartDetectedMeetingAction();
+                break;
+
+            case PillActionKind.DismissMeetingCallPrompt:
+                InvokeDismissMeetingCallPromptAction();
+                break;
+
+            case PillActionKind.StopDetectedMeetingNow:
+                InvokeStopDetectedMeetingNowAction();
+                break;
+
+            case PillActionKind.KeepDetectedMeetingRecording:
+                InvokeKeepDetectedMeetingRecordingAction();
+                break;
+
             // An enum can hold a value nobody declared. Appearance is the harmless page: it changes
             // nothing and shows the person something they can read.
             default:

@@ -43,6 +43,18 @@ public sealed partial class MeetingsPageView : UserControl
     private void PauseDictationDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
         Host.PauseDictationDuringMeetingsToggle_Toggled(sender, e);
 
+    private void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
+        Host.LiveWordsDuringMeetingsToggle_Toggled(sender, e);
+
+    private void CallDetectionOffButton_Click(object sender, RoutedEventArgs e) =>
+        Host.CallDetectionOffButton_Click(sender, e);
+
+    private void CallDetectionAskButton_Click(object sender, RoutedEventArgs e) =>
+        Host.CallDetectionAskButton_Click(sender, e);
+
+    private void CallDetectionAutoStartButton_Click(object sender, RoutedEventArgs e) =>
+        Host.CallDetectionAutoStartButton_Click(sender, e);
+
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) =>
         Host.SettingRow_Tapped(sender, e);
 

@@ -39,7 +39,9 @@ public static class TrayIconStates
             or DictationOverlayState.CorrectionLearned
             or DictationOverlayState.BluetoothCard
             or DictationOverlayState.PolishSetupCard
-            or DictationOverlayState.RemoteDesktopDiscovery => TrayIconState.Idle,
+            or DictationOverlayState.RemoteDesktopDiscovery
+            or DictationOverlayState.MeetingCallAsk
+            or DictationOverlayState.MeetingCallEndCountdown => TrayIconState.Idle,
         _ => TrayIconState.Idle,
     };
 }

@@ -207,6 +207,8 @@ public partial class App
             "bluetooth-card" => DictationStatus.BluetoothCard(),
             "polish-setup-card" => DictationStatus.PolishSetupCard("Choose a model for Claude.", "Select a new cloud model"),
             "remote-desktop-card" => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),
+            "meeting-call-ask" => DictationStatus.MeetingCallAsk("Zoom"),
+            "meeting-call-end-countdown" => DictationStatus.MeetingCallEndCountdown("Zoom", 8),
             _ => null,
         };
         if (status.HasValue)

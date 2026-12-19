@@ -506,6 +506,13 @@ public enum OtherAudioBehavior
     Pause = 3,
 }
 
+public enum MeetingCallDetectionMode
+{
+    Off = 0,
+    Ask = 1,
+    AutoStart = 2,
+}
+
 public sealed record MeetingPreferences(
     PolishProvider SummaryProvider = PolishProvider.None,
     string? SummaryModelId = null,
@@ -513,7 +520,9 @@ public sealed record MeetingPreferences(
     bool PauseDictationDuringMeetings = false,
     string? SummaryUserName = null,
     string? SummaryUserContext = null,
-    bool ShowOnboardingIntro = true)
+    bool ShowOnboardingIntro = true,
+    MeetingCallDetectionMode CallDetectionMode = MeetingCallDetectionMode.Off,
+    bool LiveWordsEnabled = true)
 {
     public static MeetingPreferences Default { get; } = new();
 }

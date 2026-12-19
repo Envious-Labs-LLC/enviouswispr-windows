@@ -14,7 +14,8 @@ public sealed record MeetingRuntimeSnapshot(
     Guid? ActiveMeetingId,
     TimeSpan Elapsed,
     bool UsedMicOnlyFallback,
-    MeetingPreferences Preferences);
+    MeetingPreferences Preferences,
+    string LiveWordsText = "");
 
 /// <summary>Headless bridge connecting MainWindow EnviousMeet views with App-owned coordinators and stores.</summary>
 public interface IMeetingUiHost
@@ -22,6 +23,10 @@ public interface IMeetingUiHost
     event Action? StateChanged;
 
     event Action<Guid>? MeetingUpdated;
+
+    event Action? LiveWordsUpdated;
+
+    string GetLiveWordsText();
 
     MeetingRuntimeSnapshot GetRuntimeSnapshot();
 
@@ -58,4 +63,12 @@ public interface IMeetingUiHost
     Task SaveMeetingPreferencesAsync(
         Func<MeetingPreferences, MeetingPreferences> update,
         CancellationToken cancellationToken = default);
+
+    Task StartDetectedMeetingFromPromptAsync(CancellationToken cancellationToken = default);
+
+    void DismissDetectedCallPrompt();
+
+    Task StopDetectedMeetingFromCountdownAsync(CancellationToken cancellationToken = default);
+
+    void KeepDetectedMeetingRecording();
 }

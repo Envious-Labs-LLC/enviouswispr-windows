@@ -22,6 +22,7 @@ public partial class App
     private string? _cudaRuntimeDirectory;
     private RuntimeWorkerTranscriptionEngine? _transcriptionEngine;
     private RuntimeWorkerLivePreviewEngine? _previewEngine;
+    private RuntimeWorkerTranscriptionOptions? _livePreviewOptions;
     /// <summary>Why <see cref="_previewEngine"/> could not be built, or null when it was.</summary>
     /// <remarks>
     /// HELD RATHER THAN LOGGED WHERE IT IS DISCOVERED. Configuration runs on every launch,
@@ -37,6 +38,7 @@ public partial class App
         EnviousWispr.Audio.AudioInputChannelRegistry.Configure(_settings.Preferences.InputChannelByDeviceId);
         // WHAT THE GRAPHICS RUNTIME OFFER READS, reset first so a configuration that stops early offers nothing.
         _configuredTranscription = null;
+        _livePreviewOptions = null;
         // THE FIRST-RUN GATE READS THIS, NOT THE SENTENCES BELOW: every return from here says which it was.
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Preparing, configuredEngine);
         if (string.Equals(
@@ -283,6 +285,7 @@ public partial class App
         _previewEngine = new RuntimeWorkerLivePreviewEngine(
             options,
             _resourceArbiter);
+        _livePreviewOptions = options;
     }
 
     private RuntimeWorkerTranscriptionEngine? CreateParakeetEngine(

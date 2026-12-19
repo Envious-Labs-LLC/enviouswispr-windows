@@ -52,6 +52,21 @@
                             <Button x:Name="MeetingsViewHistoryButton" x:FieldModifier="internal" Click="MeetingsViewHistoryButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Content="View recorded meetings" />
                         </StackPanel>
                         <TextBlock x:Name="MeetingsWarningText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <StackPanel x:Name="MeetingsLiveWordsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Live words" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Display only, yielding to dictation" VerticalAlignment="Center" />
+                            </Grid>
+                            <Border Padding="12" CornerRadius="{StaticResource BrandSectionRadius}" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1">
+                                <ScrollViewer x:Name="MeetingsLiveWordsScroll" x:FieldModifier="internal" MaxHeight="180" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <TextBlock x:Name="MeetingsLiveWordsText" x:FieldModifier="internal" AutomationProperties.Name="Live words transcript" IsTextSelectionEnabled="True" Style="{StaticResource BrandBodyStyle}" Text="Listening for speech from your mic and call audio..." TextWrapping="Wrap" />
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
@@ -69,6 +84,40 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="When enabled, pressing your dictation shortcut during a meeting recording is ignored instead of pausing your meeting transcription." TextWrapping="Wrap" />
                             </StackPanel>
                             <ToggleSwitch x:Name="PauseDictationDuringMeetingsToggle" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.LabeledBy="{x:Bind PauseDictationDuringMeetingsLabel, Mode=OneTime}" Toggled="PauseDictationDuringMeetingsToggle_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+
+                        <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <TextBlock x:Name="LiveWordsDuringMeetingsLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Show Live Preview while recording" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Show rolling live speech in this window while recording a meeting. Always yields to dictation." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="LiveWordsDuringMeetingsToggle" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.LabeledBy="{x:Bind LiveWordsDuringMeetingsLabel, Mode=OneTime}" Toggled="LiveWordsDuringMeetingsToggle_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Call detection" />
+                                <TextBlock x:Name="CallDetectionModeHintText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Manual recording only. Microphone activity in call apps is not monitored." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border Grid.Column="1" CornerRadius="9" Background="{ThemeResource BrandAccentLightBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                    <Button x:Name="CallDetectionOffButton" x:FieldModifier="internal" Click="CallDetectionOffButton_Click" Content="Off" AutomationProperties.Name="Call detection off. Manual recording only." Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                    <Button x:Name="CallDetectionAskButton" x:FieldModifier="internal" Click="CallDetectionAskButton_Click" Content="Ask before recording" AutomationProperties.Name="Ask before recording when a call uses your microphone." Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                    <Button x:Name="CallDetectionAutoStartButton" x:FieldModifier="internal" Click="CallDetectionAutoStartButton_Click" Content="Start automatically" AutomationProperties.Name="Start recording automatically when a call uses your microphone." Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                </StackPanel>
+                            </Border>
                         </Grid>
                     </StackPanel>
                 </Border>

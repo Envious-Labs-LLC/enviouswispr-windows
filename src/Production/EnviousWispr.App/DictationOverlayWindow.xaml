@@ -417,7 +417,7 @@
                     </Border>
                 </StackPanel>
 
-                <!-- Load-on-demand host for LearnedCorrectionPillView, BluetoothAwarenessCardView, PolishSetupCardView, and RemoteDesktopDiscoveryCardView -->
+                <!-- Load-on-demand host for LearnedCorrectionPillView, BluetoothAwarenessCardView, PolishSetupCardView, RemoteDesktopDiscoveryCardView, and MeetingCallPromptCardView -->
                 <Grid x:Name="DeferredSurfaceHost" Visibility="Collapsed" />
 
                 <!-- Animated bottom countdown rail for Self-Learning Dictionary Undo -->

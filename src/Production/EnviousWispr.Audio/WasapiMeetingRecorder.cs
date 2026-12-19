@@ -254,12 +254,30 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         {
             var elapsedMs = Math.Max(0, (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
             _micWriter?.WriteSamples(samples.Span, elapsedMs);
+            NotifyLiveSamples(MeetingTrackKind.Microphone, samples, elapsedMs);
         }
 
         private void OnSystemSamplesAvailable(object? sender, ReadOnlyMemory<float> samples)
         {
             var elapsedMs = Math.Max(0, (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
             _systemWriter?.WriteSamples(samples.Span, elapsedMs);
+            NotifyLiveSamples(MeetingTrackKind.System, samples, elapsedMs);
+        }
+
+        private void NotifyLiveSamples(MeetingTrackKind track, ReadOnlyMemory<float> samples, long elapsedMs)
+        {
+            if (_stopped || samples.IsEmpty || _options.OnLiveSamples is not { } listener)
+            {
+                return;
+            }
+
+            try
+            {
+                listener(track, samples, elapsedMs);
+            }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+            {
+            }
         }
 
         private void OnMicStopped(object? sender, Exception? exception)
