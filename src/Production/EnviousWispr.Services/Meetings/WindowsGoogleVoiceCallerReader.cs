@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Services.Input;
 
 namespace EnviousWispr.Services.Meetings;
 
@@ -194,7 +195,7 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         }
 
         var singleParties = ParseUatParties(trimmed);
-        if (singleParties.Count == 0)
+        if (singleParties.Length == 0)
         {
             reading = GoogleVoiceCallerReading.Empty(GoogleVoiceCallerReadStatus.NoActiveCall, usedUatOverride: true);
             return true;
@@ -203,7 +204,7 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         reading = new GoogleVoiceCallerReading(
             GoogleVoiceCallerReadStatus.Ok,
             singleParties,
-            IsMergedCall: singleParties.Count > 1,
+            IsMergedCall: singleParties.Length > 1,
             UsedUatOverride: true);
         return true;
     }
@@ -1207,13 +1208,14 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         var results = new List<BrowserWindowCandidate>();
         var processNames = new Dictionary<int, string>();
 
-        NativeMethods.EnumWindows((hwnd, _) =>
+        NativeMethods.EnumWindows((hwnd, lParam) =>
         {
             if (!NativeMethods.IsWindowVisible(hwnd))
             {
                 return true;
             }
 
+            _ = lParam;
             _ = NativeMethods.GetWindowThreadProcessId(hwnd, out var rawPid);
             if (rawPid == 0)
             {
