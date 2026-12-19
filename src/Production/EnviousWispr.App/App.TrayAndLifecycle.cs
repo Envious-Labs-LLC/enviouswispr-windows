@@ -35,6 +35,9 @@ public partial class App
     private CancellationTokenSource? _heartbeatCancellation;
     private Task? _heartbeatLoop;
     private int _activationPending;
+    private bool _storeUpdateAvailable;
+    private string? _storeUpdateVersion;
+    private Task<UpdateOperationResult>? _inFlightUpdateCheck;
 
     private void OnDuplicateActivationReceived(object? sender, SingleInstanceActivationEventArgs args)
     {
@@ -239,11 +242,87 @@ public partial class App
         // NO SESSION HOLD FOR A CHECK. Asking the Store downloads and applies nothing, so a dictation
         // may start or finish while it runs; only the install below needs the session idle.
         _window?.SetUpdateCheckInProgress();
-        var result = await _updateService.CheckAsync().ConfigureAwait(true);
-        // THE APP MAY HAVE LEFT WHILE THE STORE ANSWERED; the window is not told anything then.
-        if (!_exitRequested && !_disposed)
+        _ = await RunCoalescedStoreUpdateCheckAsync().ConfigureAwait(true);
+    }
+
+    private async Task CheckForStoreUpdatesAtLaunchAsync()
+    {
+        if (Leaving ||
+            !_updateService.IsStoreInstalled ||
+            string.Equals(
+                Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_UPDATE_AVAILABLE"),
+                "1",
+                StringComparison.Ordinal))
         {
-            _window?.SetUpdateStatus(result);
+            return;
+        }
+
+        try
+        {
+            await RunCoalescedStoreUpdateCheckAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+        }
+    }
+
+    private Task<UpdateOperationResult> RunCoalescedStoreUpdateCheckAsync()
+    {
+        if (_inFlightUpdateCheck is { IsCompleted: false } existing)
+        {
+            return existing;
+        }
+
+        var task = ExecuteStoreUpdateCheckAsync();
+        _inFlightUpdateCheck = task;
+        return task;
+    }
+
+    private async Task<UpdateOperationResult> ExecuteStoreUpdateCheckAsync()
+    {
+        try
+        {
+            var result = await _updateService.CheckAsync().ConfigureAwait(true);
+            // THE APP MAY HAVE LEFT WHILE THE STORE ANSWERED; the window is not told anything then.
+            if (!Leaving)
+            {
+                ApplyStoreUpdateResult(result);
+                _window?.SetUpdateStatus(result);
+            }
+
+            return result;
+        }
+        finally
+        {
+            _inFlightUpdateCheck = null;
+        }
+    }
+
+    private void ApplyStoreUpdateResult(UpdateOperationResult result)
+    {
+        if (result.Status == UpdateOperationStatus.UpdateAvailable)
+        {
+            _storeUpdateAvailable = true;
+            _storeUpdateVersion = result.Version;
+        }
+        else if (result.Status is UpdateOperationStatus.NoUpdate
+            or UpdateOperationStatus.Installing
+            or UpdateOperationStatus.NotPackaged
+            or UpdateOperationStatus.Cancelled
+            or UpdateOperationStatus.Failed)
+        {
+            // StoreUpdateService.RequestInstallAsync consumes _pending via Interlocked.Exchange, so Cancelled/Failed
+            // also require a fresh check before any install can proceed; only Busy* refusals keep _pending intact.
+            _storeUpdateAvailable = false;
+            _storeUpdateVersion = null;
+        }
+
+        try
+        {
+            _trayIcon?.SetUpdateAvailability(_storeUpdateAvailable, _storeUpdateVersion);
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
@@ -309,7 +388,9 @@ public partial class App
             return;
         }
 
-        _window?.SetUpdateStatus(new UpdateOperationResult(status));
+        var updateResult = new UpdateOperationResult(status);
+        ApplyStoreUpdateResult(updateResult);
+        _window?.SetUpdateStatus(updateResult);
         if (status != UpdateOperationStatus.Installing)
         {
             return;
@@ -341,6 +422,8 @@ public partial class App
             _settings.Preferences.Dictation.FinalEngine,
             _settings.Preferences.Polish.Provider);
         _trayIcon.SetTheme(_settings.Preferences.Theme);
+        _trayIcon.SetShowUpdateAlert(_settings.Preferences.ShowTrayUpdateAlert);
+        _trayIcon.SetUpdateAvailability(_storeUpdateAvailable, _storeUpdateVersion);
         _trayIcon.ShowWindowRequested += () => ShowMainWindow(openSettings: false);
         _trayIcon.OpenSettingsRequested += () => ShowMainWindow(openSettings: true);
         _trayIcon.ExitRequested += ExitFromTray;
@@ -353,6 +436,8 @@ public partial class App
         _trayIcon.TranscribeFileRequested += () => ShowWindowOnPage("settings-transcribe-file");
         _trayIcon.AddToDictionaryRequested += () => ShowWindowOnPage("dictionary", "your-words");
         _trayIcon.CheckForUpdatesRequested += () => ShowWindowOnPage("settings-app", "updates-licenses");
+        _trayIcon.OverlayCardActionRequested += kind =>
+            PostToLiveWindow(window => window.InvokeOverlayCardActionFromTray(kind));
         _trayIcon.LastDictationPreviewRequested += RefreshLastDictationPreview;
         _trayIcon.MicrophoneMenuOpeningRequested += RefreshTrayMicrophones;
         _trayIcon.MicrophoneSelected += deviceId => _ = SelectMicrophoneFromTrayAsync(deviceId);

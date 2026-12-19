@@ -192,6 +192,7 @@ public sealed partial class MainWindow : Window, IDisposable
         InitializeHistoryUi();
         UppercaseEyebrowsIn(HistoryPage);
         _overlayWindow.ActionInvoked += OnPillActionInvoked;
+        _overlayWindow.ActiveStatusChanged += OnOverlayActiveStatusChanged;
         _overlayWindow.LearnedUndoRequested += pillId => LearnedPillUndoRequested?.Invoke(pillId);
         _overlayWindow.LearnedEnded += pillId => LearnedPillEnded?.Invoke(pillId);
         _overlayWindow.LearnedDismissed += pillId => LearnedPillEnded?.Invoke(pillId);
@@ -543,9 +544,11 @@ public sealed partial class MainWindow : Window, IDisposable
         switch (kind)
         {
             case PillActionKind.OpenPolishSettings:
+                BringToFront();
                 OpenPage("settings-ai-polish");
                 break;
             case PillActionKind.OpenTranscriptionSettings:
+                BringToFront();
                 OpenPage("settings-transcription");
                 break;
             case PillActionKind.OpenMicrophoneSettings:
@@ -555,7 +558,11 @@ public sealed partial class MainWindow : Window, IDisposable
                 OpenMicrophonePrivacySettings();
                 break;
             case PillActionKind.OpenFileTranscription:
+                BringToFront();
                 OpenPage("settings-transcribe-file");
+                break;
+            case PillActionKind.OpenClipboardSettings:
+                OpenClipboardSettings();
                 break;
 
             // NOT NAVIGATION. Sending it to a page would open the settings and leave the thing the
@@ -576,6 +583,14 @@ public sealed partial class MainWindow : Window, IDisposable
                 InvokeRecoveryDiscard();
                 break;
 
+            case PillActionKind.DismissRemoteDesktopDiscovery:
+                DismissRemoteDesktopDiscovery();
+                break;
+
+            case PillActionKind.DismissOverlayCard:
+                DismissActiveOverlayCard();
+                break;
+
             // An enum can hold a value nobody declared. Appearance is the harmless page: it changes
             // nothing and shows the person something they can read.
             default:
@@ -584,7 +599,17 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void OpenMicrophoneSettings() => OpenPage("settings-dictation", "microphone");
+    private void OpenMicrophoneSettings()
+    {
+        BringToFront();
+        OpenPage("settings-dictation", "microphone");
+    }
+
+    private void OpenClipboardSettings()
+    {
+        BringToFront();
+        OpenPage("settings-dictation", "clipboard");
+    }
 
     private async void OpenMicrophonePrivacySettings()
     {
@@ -609,6 +634,26 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void InvokeRecoveryDiscard() => RecoveryDiscardRequested?.Invoke();
 
+    private void DismissActiveOverlayCard() => _overlayWindow.DismissNonPreviewCard();
+
+    private void DismissRemoteDesktopDiscovery()
+    {
+        _overlayWindow.DismissNonPreviewCard();
+        DismissRemoteDesktopDiscoveryPermanently?.Invoke();
+    }
+
+    public void InvokeOverlayCardActionFromTray(PillActionKind kind)
+    {
+        _overlayWindow.DismissNonPreviewCard();
+        OnPillActionInvoked(kind);
+    }
+
+    public event Action<DictationStatus?>? OverlayStatusChanged;
+
+    public Action? DismissRemoteDesktopDiscoveryPermanently { get; set; }
+
+    public Func<Guid, CancellationToken, Task<string?>>? ReadHistoryEntryText { get; set; }
+
     public bool TryShowBluetoothAwarenessCard()
     {
         if (_overlayWindow.IsActiveNonPreview || _overlayWindow.IsPreviewVisible)
@@ -619,6 +664,22 @@ public sealed partial class MainWindow : Window, IDisposable
         _overlayWindow.ShowState(DictationStatus.BluetoothCard());
         return true;
     }
+
+    public bool TryShowRemoteDesktopDiscoveryCard(string? appName)
+    {
+        if (_overlayWindow.IsActiveNonPreview || _overlayWindow.IsPreviewVisible)
+        {
+            return false;
+        }
+
+        _overlayWindow.ShowState(DictationStatus.RemoteDesktopDiscovery(appName));
+        return true;
+    }
+
+    public bool DismissRemoteDesktopDiscoveryIfVisible() =>
+        _overlayWindow.IsShowingRemoteDesktopDiscovery && _overlayWindow.DismissNonPreviewCard();
+
+    private void OnOverlayActiveStatusChanged(DictationStatus? status) => OverlayStatusChanged?.Invoke(status);
 
     public bool TryShowPolishSetupCard(string title, string buttonLabel)
     {
@@ -716,6 +777,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _deviceCatalog = null;
         }
 
+        _overlayWindow.ActiveStatusChanged -= OnOverlayActiveStatusChanged;
         _overlayWindow.PreviewActionPressed -= OnOverlayPreviewActionPressed;
         _overlayWindow.Shutdown();
     }

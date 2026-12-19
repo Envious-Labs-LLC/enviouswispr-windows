@@ -2,6 +2,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Settings;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -131,11 +132,17 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
         if (request.ForcedRefusalReason != TextDeliveryRefusalReason.None)
         {
-            return await WindowsClipboardPaste.CopyOnlyAsync(
+            var forcedCopy = await WindowsClipboardPaste.CopyOnlyAsync(
                 request.FallbackText.Text,
                 request.ForcedRefusalReason,
                 cancellationToken,
                 _boardOwnership).ConfigureAwait(false);
+            return request.ForcedRefusalReason == TextDeliveryRefusalReason.RemoteDesktopTarget
+                ? forcedCopy with
+                {
+                    RemoteDesktopAppName = RemoteDesktopTargetCatalog.DescribeAppName(ResolveProcessName(request.Target)),
+                }
+                : forcedCopy;
         }
 
         if (request.ExpectedContext is null)
@@ -200,10 +207,14 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 _boardOwnership).ConfigureAwait(false);
         }
 
-        var keystroke = ResolveCommitKeystroke(current.Context, commitRule);
-        var processName = !string.IsNullOrWhiteSpace(request.Target.ProcessName)
-            ? request.Target.ProcessName
-            : WindowsWindowIdentity.TryGetProcessName(request.Target.ProcessId);
+        var processName = ResolveProcessName(request.Target);
+        var isRemoteDesktopSend = !request.Options.CopyInsteadOfPaste &&
+            request.Options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.SendCtrlV &&
+            RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(processName);
+        var keystroke = isRemoteDesktopSend
+            ? PasteKeystrokeKind.CtrlV
+            : ResolveCommitKeystroke(current.Context, commitRule);
+        var restoreClipboard = !isRemoteDesktopSend && request.Options.RestoreClipboardAfterPaste;
         var settleFloor = TimeSpan.FromMilliseconds(commitRule.MinimumPasteSettleMilliseconds);
         var settleDelay = _revealPatience.GetSettleDelay(processName, settleFloor);
         var dispatchToken = _revealPatience.RecordDispatch(processName);
@@ -212,7 +223,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var dispatch = await WindowsClipboardPaste.PasteDeferredRestoreAsync(
             request.Text.Text,
             request.FallbackText.Text,
-            request.Options.RestoreClipboardAfterPaste,
+            restoreClipboard,
             keystroke,
             () => GuardedPreflight(() => PreflightInput(
                 request.Target,
@@ -221,16 +232,27 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 verifyCaretText)),
             cancellationToken,
             onPasteDispatched: () => dispatchedWatch = Stopwatch.StartNew(),
-            boardOwnership: _boardOwnership).ConfigureAwait(false);
+            boardOwnership: _boardOwnership,
+            excludeFromClipboardHistory: request.Options.ExcludeFromClipboardHistory).ConfigureAwait(false);
 
         if (!dispatch.Result.Delivered || dispatch.Result.Route != TextDeliveryRoute.ClipboardPaste)
         {
             return dispatch.Result;
         }
 
+        if (isRemoteDesktopSend)
+        {
+            return dispatch.Result with
+            {
+                ClipboardCleanupPending = false,
+                RemoteDesktopAppName = RemoteDesktopTargetCatalog.DescribeAppName(processName),
+            };
+        }
+
         // Schedule settle delay + UIA arrival observation (ahead of conditional GiveBack) asynchronously
         // so CommitAsync returns promptly after SendInput while tracking cleanup for preemption & shutdown.
-        var eligibleForRetention = request.ExpectedContext is { IsScreenDerived: false } &&
+        var eligibleForRetention = !isRemoteDesktopSend &&
+            request.ExpectedContext is { IsScreenDerived: false } &&
             request.TargetKind != TextTargetKind.Terminal;
         _cleanupTracker.SchedulePostPaste(new PendingPostPasteCleanup
         {
@@ -703,6 +725,18 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 null);
         }
 
+        var processName = ResolveProcessName(target);
+        if (!options.CopyInsteadOfPaste &&
+            options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.Off &&
+            RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(processName))
+        {
+            return (
+                new TargetContextResult(
+                    TargetContextStatus.Available,
+                    RefusalReason: TextDeliveryRefusalReason.RemoteDesktopTarget),
+                null);
+        }
+
         if (wasReactivated)
         {
             while (!budget.IsExhausted && !IsFocusSettledForProcess(target.Value, target.ProcessId))
@@ -725,6 +759,43 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         }
 
         var win32ChildFocusId = WindowsWindowIdentity.TryCaptureDistinctWin32ChildFocusId(target.Value, target.ProcessId);
+        if (!options.CopyInsteadOfPaste &&
+            options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.SendCtrlV &&
+            RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(processName))
+        {
+            FocusedElementFacts? remoteFocus = null;
+            if (budget.TryAdmit())
+            {
+                try
+                {
+                    var focusedElement = Automation(static () => AutomationElement.FocusedElement);
+                    remoteFocus = ReadFocusedElementFacts(focusedElement);
+                }
+                catch (AutomationRefusalException)
+                {
+                    remoteFocus = null;
+                }
+            }
+
+            var focusMatchesProcess = remoteFocus is null ||
+                WindowsWindowIdentity.IsMatchingFocusProcess(target.Value, target.ProcessId, remoteFocus.ProcessId);
+            var evaluation = WindowsTextDeliveryPolicy.EvaluateRemoteDesktopFocus(
+                target,
+                remoteFocus,
+                win32ChildFocusId,
+                focusMatchesProcess);
+            if (evaluation.Failure is not null)
+            {
+                return (evaluation.Failure, remoteFocus);
+            }
+
+            return (
+                new TargetContextResult(
+                    TargetContextStatus.Available,
+                    EmptyContext(target, evaluation.EffectiveFocusId, TextTargetKind.Unknown)),
+                remoteFocus);
+        }
+
         if (!budget.TryAdmit())
         {
             return (
@@ -1206,6 +1277,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
         return Automation(() => WindowsBrowserAddressBarDetector.IsChromiumAddressBar(element, processName));
     }
+
+    private static string? ResolveProcessName(TargetWindowId target) =>
+        !string.IsNullOrWhiteSpace(target.ProcessName)
+            ? target.ProcessName
+            : WindowsWindowIdentity.TryGetProcessName(target.ProcessId);
 
     private static TargetContextStatus ActivateAndValidateWindow(
         TargetWindowId target,

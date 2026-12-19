@@ -506,11 +506,98 @@ public sealed class TrayIconTests
             tray.SimulateMenuOpeningForTest();
             Assert.True(previewRequested);
             Assert.True(micsRequested);
+
+            // Update badge + Update available menu item + ShowTrayUpdateAlert toggle OFF.
+            tray.SetShowUpdateAlert(true);
+            tray.SetUpdateAvailability(true, "2.0.0");
+            Assert.True(tray.IsUpdateBadgeShown);
+            Assert.True(tray.IsUpdateAvailableMenuItemVisible);
+            Assert.Equal("Update available (v2.0.0) · Open Updates", tray.UpdateAvailableMenuItemText);
+            Assert.Contains("Update available (v2.0.0) · Open Updates", tray.VisibleMenuItemTexts);
+            Assert.Contains("Check for Updates...", tray.VisibleMenuItemTexts);
+
+            tray.SetShowUpdateAlert(false);
+            Assert.False(tray.IsUpdateBadgeShown);
+            Assert.Contains("Check for Updates...", tray.VisibleMenuItemTexts);
+
+            tray.SetShowUpdateAlert(true);
+            Assert.True(tray.IsUpdateBadgeShown);
+            tray.SetUpdateAvailability(false);
+            Assert.False(tray.IsUpdateBadgeShown);
+            Assert.False(tray.IsUpdateAvailableMenuItemVisible);
+
+            // Persistent overlay card actions surface at the top of tray menu and route through OverlayCardActionRequested.
+            PillActionKind? invokedCardAction = null;
+            tray.OverlayCardActionRequested += kind => invokedCardAction = kind;
+            tray.SetOverlayCardMenu(OverlayCardMenu.Make(DictationStatus.RemoteDesktopDiscovery("Remote Desktop")));
+            var visibleWithCard = tray.VisibleMenuItemTexts;
+            Assert.Equal("Copied for Remote Desktop", visibleWithCard[0]);
+            Assert.Contains(RemoteDesktopDiscoveryCopy.OpenSettingsLabel, visibleWithCard);
+            Assert.Contains(RemoteDesktopDiscoveryCopy.DontShowAgainLabel, visibleWithCard);
+            Assert.True(tray.TryInvokeMenuItemForTest(RemoteDesktopDiscoveryCopy.OpenSettingsLabel));
+            Assert.Equal(PillActionKind.OpenClipboardSettings, invokedCardAction);
+
+            tray.SetOverlayCardMenu(null);
+            Assert.DoesNotContain("Copied for Remote Desktop", tray.VisibleMenuItemTexts);
         }
         finally
         {
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
+    }
+
+    [Fact]
+    public void UpdateBadgeDrawsDistinctPixelsOnIdleAndClearsInRendererWhenDisabled()
+    {
+        using var plain = TrayIconRenderer.Render(TrayIconState.Idle, 32, TrayIconPalette.Brand, showUpdateBadge: false);
+        using var badged = TrayIconRenderer.Render(TrayIconState.Idle, 32, TrayIconPalette.Brand, showUpdateBadge: true);
+        Assert.NotEqual(Fingerprint(plain), Fingerprint(badged));
+
+        var amberPixelsBadged = CountAmberBadgePixels(badged);
+        var amberPixelsPlain = CountAmberBadgePixels(plain);
+        Assert.True(amberPixelsBadged > 0, $"Expected amber update badge pixels on Brand Idle icon, found {amberPixelsBadged}.");
+        Assert.Equal(0, amberPixelsPlain);
+
+        var chosen = Color.FromArgb(0x00, 0x33, 0x66);
+        using var highContrastBadged = TrayIconRenderer.Render(
+            TrayIconState.Idle,
+            32,
+            TrayIconPalette.ForSystem(chosen),
+            showUpdateBadge: true);
+        for (var x = 0; x < highContrastBadged.Width; x++)
+        {
+            for (var y = 0; y < highContrastBadged.Height; y++)
+            {
+                var pixel = highContrastBadged.GetPixel(x, y);
+                if (pixel.A < 64)
+                {
+                    continue;
+                }
+
+                Assert.True(
+                    Math.Abs(pixel.R - chosen.R) <= 6
+                        && Math.Abs(pixel.G - chosen.G) <= 6
+                        && Math.Abs(pixel.B - chosen.B) <= 6);
+            }
+        }
+    }
+
+    private static int CountAmberBadgePixels(Bitmap bitmap)
+    {
+        var count = 0;
+        for (var x = 0; x < bitmap.Width; x++)
+        {
+            for (var y = 0; y < bitmap.Height; y++)
+            {
+                var pixel = bitmap.GetPixel(x, y);
+                if (pixel.A >= 128 && pixel.R > 220 && pixel.G > 150 && pixel.B < 100)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 
     private static List<double> SampleSolidLuminance(Bitmap bitmap)

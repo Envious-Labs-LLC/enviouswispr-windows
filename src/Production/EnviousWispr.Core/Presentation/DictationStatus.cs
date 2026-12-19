@@ -46,6 +46,9 @@ public enum DictationOverlayState
     /// <summary>Floating theme-aware card inviting the user to finish AI polish setup.</summary>
     PolishSetupCard,
 
+    /// <summary>Floating theme-aware card explaining remote desktop copy-only default.</summary>
+    RemoteDesktopDiscovery,
+
     /// <summary>Replaying encrypted interrupted audio from a previous run into History.</summary>
     Recovering,
 
@@ -107,6 +110,15 @@ public enum PillActionKind
 
     /// <summary>Discard the pending startup recovery spool rather than saving it to History.</summary>
     DiscardRecovery,
+
+    /// <summary>Open the Clipboard settings section in Settings.</summary>
+    OpenClipboardSettings,
+
+    /// <summary>Permanently dismiss the once-per-launch remote desktop discovery card.</summary>
+    DismissRemoteDesktopDiscovery,
+
+    /// <summary>Dismiss the active persistent overlay card without opening settings.</summary>
+    DismissOverlayCard,
 }
 
 /// <summary>The one button a notice may carry.</summary>
@@ -239,21 +251,33 @@ public readonly record struct DictationStatus(
     /// <summary>Floating educational card shown once per launch when a Bluetooth mic is selected.</summary>
     public static DictationStatus BluetoothCard() =>
         new(
-            "Bluetooth mic detected",
+            OverlayCardCopy.BluetoothCardTitle,
             DictationOverlayState.BluetoothCard,
-            Action: new("Adjust settings", PillActionKind.OpenMicrophoneSettings, "Adjust microphone settings"),
-            Subtitle: "Bluetooth microphones can take a moment on a cold start.");
+            Action: new(OverlayCardCopy.BluetoothAdjustSettingsLabel, PillActionKind.OpenMicrophoneSettings, "Adjust microphone settings"),
+            Subtitle: OverlayCardCopy.BluetoothCardSubtitle);
 
     /// <summary>Floating prompt card shown when AI polish needs model setup or credentials.</summary>
     public static DictationStatus PolishSetupCard(
-        string title = "Polish needs setup.",
-        string buttonLabel = "Set up AI polish",
-        string subtitle = "Pasted without AI polish.") =>
+        string title = OverlayCardCopy.PolishSetupDefaultTitle,
+        string buttonLabel = OverlayCardCopy.PolishSetupDefaultPrimaryLabel,
+        string subtitle = OverlayCardCopy.PolishSetupDefaultSubtitle) =>
         new(
             title,
             DictationOverlayState.PolishSetupCard,
             Action: new(buttonLabel, PillActionKind.OpenPolishSettings, "Open AI polish settings"),
             Subtitle: subtitle);
+
+    /// <summary>Floating discovery card shown once per launch when dictating into a remote desktop or VM viewer.</summary>
+    public static DictationStatus RemoteDesktopDiscovery(string? appName = null) =>
+        new(
+            RemoteDesktopDiscoveryCopy.Title(appName),
+            DictationOverlayState.RemoteDesktopDiscovery,
+            Action: new(RemoteDesktopDiscoveryCopy.OpenSettingsLabel, PillActionKind.OpenClipboardSettings, "Open Clipboard settings"),
+            Subtitle: RemoteDesktopDiscoveryCopy.Body,
+            SecondaryAction: new(
+                RemoteDesktopDiscoveryCopy.DontShowAgainLabel,
+                PillActionKind.DismissRemoteDesktopDiscovery,
+                "Don't show remote desktop discovery card again"));
 
     /// <summary>Replaying an orphaned recovery spool into History on startup, with a Discard action.</summary>
     public static DictationStatus Recovering(string text = "Recovering last recording...") =>

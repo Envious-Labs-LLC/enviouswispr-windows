@@ -79,6 +79,12 @@ public static class TrayMenuFormatting
     public static string FormatRecordingItemText(TrayIconState state) =>
         state == TrayIconState.Recording ? "Stop Recording" : "Start Recording";
 
+    /// <summary>Returns the update banner cue shown in the tray menu while a Store update is available.</summary>
+    public static string FormatUpdateAvailableItemText(string? version) =>
+        string.IsNullOrWhiteSpace(version)
+            ? "Update available · Open Updates"
+            : $"Update available (v{version.Trim()}) · Open Updates";
+
     /// <summary>Escapes Windows Forms mnemonic ampersands so labels render literally.</summary>
     public static string EscapeMnemonic(string text)
     {

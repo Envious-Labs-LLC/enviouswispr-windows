@@ -582,6 +582,7 @@ public partial class App : Application, IAsyncDisposable
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ShellShown));
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);
         StartCloudKeyLaunchCheck(settings);
+        _ = CheckForStoreUpdatesAtLaunchAsync();
         SignalPerformanceUatReady();
         StartPublicFixtureJourneyUat();
         ApplyReliabilityUatExit();
@@ -626,7 +627,9 @@ public partial class App : Application, IAsyncDisposable
                 KeybindCaptureActiveChanged: OnKeybindCaptureActiveChanged,
                 OnboardingKeyRehearsalActiveChanged: OnOnboardingKeyRehearsalActiveChanged,
                 ApplyOnboardingRecordingKey: TryApplyOnboardingRecordingKeyAsync,
-                TranscribeFile: TranscribeFileAsync),
+                TranscribeFile: TranscribeFileAsync,
+                OverlayStatusChanged: OnOverlayStatusChanged,
+                DismissRemoteDesktopDiscoveryPermanently: OnDismissRemoteDesktopDiscoveryPermanently),
             History: new WindowHistoryHost(
                 RecoveryCleared: OnRecoveryCleared,
                 RecoveryUndoRequested: OnRecoveryUndoRequested,
@@ -636,7 +639,8 @@ public partial class App : Application, IAsyncDisposable
                 DictationAudioArchive: _dictationAudioArchive,
                 TranscriptTimingStore: _transcriptTimingStore,
                 QueryDictationAudioStorage: QueryDictationAudioStorage,
-                DeleteAllDictationAudio: DeleteAllDictationAudioAsync),
+                DeleteAllDictationAudio: DeleteAllDictationAudioAsync,
+                ReadHistoryEntryText: ReadHistoryEntryTextAsync),
             Vocabulary: BuildVocabularyHostContract(),
             Models: new WindowModelHost(
                 ModelDownloadRequested: OnModelDownloadRequested,
@@ -723,6 +727,8 @@ public partial class App : Application, IAsyncDisposable
         var previousPreviewEngine = _settings.Preferences.LivePreviewEngine;
         var previousPolish = _settings.Preferences.Polish;
         var previousLearnFromEdits = _settings.Preferences.Dictation.LearnFromEditsEnabled;
+        var previousRemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode;
+        var previousCopyInsteadOfPaste = _settings.Preferences.CopyInsteadOfPaste;
         _settings = settings;
         _customWords = settings.UserData.EffectiveCustomWords();
         _enabledVocabularyPackIds = settings.UserData.EnabledVocabularyPackIds;
@@ -735,9 +741,17 @@ public partial class App : Application, IAsyncDisposable
                 settings.Preferences.Dictation.FinalEngine,
                 settings.Preferences.Polish.Provider);
             _trayIcon?.SetTheme(settings.Preferences.Theme);
+            _trayIcon?.SetShowUpdateAlert(settings.Preferences.ShowTrayUpdateAlert);
         }
         catch (ObjectDisposedException)
         {
+        }
+
+        if ((previousRemoteDesktopPasteMode != settings.Preferences.RemoteDesktopPasteMode &&
+             settings.Preferences.RemoteDesktopPasteMode != RemoteDesktopPasteMode.Off) ||
+            (!previousCopyInsteadOfPaste && settings.Preferences.CopyInsteadOfPaste))
+        {
+            _window?.DismissRemoteDesktopDiscoveryIfVisible();
         }
 
         var observability = settings.Observability ?? ObservabilityPreferences.Default;
@@ -903,6 +917,11 @@ public partial class App : Application, IAsyncDisposable
         public void ReportDelivery(DeliveryReport delivered, string? detectedLanguage) =>
             app.PostToLiveWindow(window =>
             {
+                if (app.TryConsumeRemoteDesktopDiscoveryForDelivery(delivered, window))
+                {
+                    return;
+                }
+
                 window.ReportDeliveryAndMaybeOfferLanguage(delivered, detectedLanguage);
                 app.MaybeShowPolishSetupCard(delivered, window);
             });
@@ -946,6 +965,12 @@ public partial class App : Application, IAsyncDisposable
         _elsLanguageDetector = null;
         adapter?.Dispose();
         languageDetector?.Dispose();
+    }
+
+    private async Task<string?> ReadHistoryEntryTextAsync(Guid entryId, CancellationToken cancellationToken)
+    {
+        var entry = await _historyStore.GetAsync(entryId, cancellationToken).ConfigureAwait(false);
+        return entry?.Text;
     }
 
     private static AppFailureCategory FailureFor(AppError? error) => AppFailureCategories.For(error);

@@ -453,17 +453,24 @@ internal static partial class WindowsClipboardPaste
             }
         }
 
-        AttachTransientMarkers(copy);
+        AttachTransientMarkers(copy, excludeFromClipboardHistory: true);
         return copy;
     }
 
-    private static void AttachTransientMarkers(DataObject data)
+    private static void AttachTransientMarkers(DataObject data, bool excludeFromClipboardHistory = true)
     {
-        // Zero DWORDs signal to Windows Clipboard History (Win+V) and Cloud Clipboard to exclude
+        // Always prevent Cloud Clipboard sync of temporary paste payloads even when local Win+V history
+        // recording is explicitly allowed by the user.
+        data.SetData(CanUploadToCloudClipboardFormatName, autoConvert: false, new MemoryStream([0, 0, 0, 0]));
+        if (!excludeFromClipboardHistory)
+        {
+            return;
+        }
+
+        // Zero DWORDs signal to Windows Clipboard History (Win+V) and clipboard monitors to exclude
         // temporary paste transfers and restored snapshots from recording duplicate history entries.
         data.SetData(ExcludeMonitorFormatName, autoConvert: false, new MemoryStream([0, 0, 0, 0]));
         data.SetData(CanIncludeInClipboardHistoryFormatName, autoConvert: false, new MemoryStream([0, 0, 0, 0]));
-        data.SetData(CanUploadToCloudClipboardFormatName, autoConvert: false, new MemoryStream([0, 0, 0, 0]));
     }
 
     private static void RestoreNativeEntriesOnce(

@@ -156,7 +156,10 @@ public sealed record GeneralSettingsInput(
     string RecordUnpolishedShortcut = "",
     string RecordTranslateShortcut = "",
     string TranslationTargetLanguage = EnviousWispr.Core.Dictation.TranslationTargetCatalog.DefaultCode,
-    OpenAiAuthMode? OpenAiAuthMode = null);
+    OpenAiAuthMode? OpenAiAuthMode = null,
+    int RemoteDesktopPasteModeIndex = (int)RemoteDesktopPasteMode.Off,
+    bool ExcludeDictationsFromClipboardHistory = true,
+    bool ShowTrayUpdateAlert = true);
 
 /// <summary>Which shortcut field a General save found wanting, for the window to put the focus in.</summary>
 public enum GeneralShortcutField
@@ -465,7 +468,10 @@ public sealed class SettingsPresenter : IDisposable
                 ? PasteTargetMode.WhereDictationStarted
                 : PasteTargetMode.WhereCursorIsAtRelease,
             SmartInsertionEnabled: input.SmartInsertionEnabled,
-            OtherAudioBehavior: OtherAudioBehaviorFromIndex(input.OtherAudioBehaviorIndex));
+            OtherAudioBehavior: OtherAudioBehaviorFromIndex(input.OtherAudioBehaviorIndex),
+            RemoteDesktopPasteMode: RemoteDesktopPasteModeFromIndex(input.RemoteDesktopPasteModeIndex),
+            ExcludeDictationsFromClipboardHistory: input.ExcludeDictationsFromClipboardHistory,
+            ShowTrayUpdateAlert: input.ShowTrayUpdateAlert);
 
         // THE VALUES WERE READ ON THE UI THREAD AND ARE APPLIED INSIDE THE GATE: the record above is
         // built now, from what was read; the transform below touches the three fields it replaces and
@@ -655,6 +661,18 @@ public sealed class SettingsPresenter : IDisposable
         OtherAudioBehavior.TurnDown => 1,
         OtherAudioBehavior.Mute => 2,
         OtherAudioBehavior.Pause => 3,
+        _ => 0,
+    };
+
+    public static RemoteDesktopPasteMode RemoteDesktopPasteModeFromIndex(int index) => index switch
+    {
+        1 => RemoteDesktopPasteMode.SendCtrlV,
+        _ => RemoteDesktopPasteMode.Off,
+    };
+
+    public static int RemoteDesktopPasteModeIndex(RemoteDesktopPasteMode mode) => mode switch
+    {
+        RemoteDesktopPasteMode.SendCtrlV => 1,
         _ => 0,
     };
 

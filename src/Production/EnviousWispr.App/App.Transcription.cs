@@ -565,10 +565,13 @@ public partial class App
                 result = Refused();
             }
 
+            Guid? savedHistoryEntryId = null;
+            var historySaveAttempted = false;
             if (result.Outcome == FileTranscriptionOutcome.Completed &&
                 !string.IsNullOrWhiteSpace(result.Text) &&
                 _settings.Preferences.History.IsEnabled)
             {
+                historySaveAttempted = true;
                 try
                 {
                     var fileTranscript = new Transcript(
@@ -577,7 +580,7 @@ public partial class App
                         string.IsNullOrWhiteSpace(result.EngineId) ? "file-transcription" : result.EngineId,
                         [],
                         DetectedLanguage: result.DetectedLanguage);
-                    await _sessionPersistence.SaveHistoryAsync(
+                    savedHistoryEntryId = await _sessionPersistence.SaveHistoryAsync(
                         fileTranscript,
                         result.Text,
                         HistoryWriteIntent.FileTranscription(),
@@ -588,8 +591,15 @@ public partial class App
                 }
                 catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
                 {
+                    savedHistoryEntryId = null;
                 }
             }
+
+            result = result with
+            {
+                SavedHistoryEntryId = savedHistoryEntryId,
+                HistorySaveAttempted = historySaveAttempted,
+            };
 
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,

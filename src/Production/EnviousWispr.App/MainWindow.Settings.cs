@@ -122,7 +122,16 @@ public sealed partial class MainWindow
                 : dictation.TranslationTargetLanguage,
             OpenAiAuthMode: IsSettingsPageLoaded
                 ? _openAiAuthMode
-                : prefs.Polish.OpenAiAuthMode);
+                : prefs.Polish.OpenAiAuthMode,
+            RemoteDesktopPasteModeIndex: IsSettingsPageLoaded && RemoteDesktopPasteModeComboBox is not null
+                ? RemoteDesktopPasteModeComboBox.SelectedIndex
+                : SettingsPresenter.RemoteDesktopPasteModeIndex(prefs.RemoteDesktopPasteMode),
+            ExcludeDictationsFromClipboardHistory: IsSettingsPageLoaded && ExcludeFromClipboardHistoryToggle is not null
+                ? ExcludeFromClipboardHistoryToggle.IsOn
+                : prefs.ExcludeDictationsFromClipboardHistory,
+            ShowTrayUpdateAlert: IsSettingsPageLoaded && ShowTrayUpdateAlertToggle is not null
+                ? ShowTrayUpdateAlertToggle.IsOn
+                : prefs.ShowTrayUpdateAlert);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
@@ -261,6 +270,18 @@ public sealed partial class MainWindow
         if (SmartInsertionToggle is not null)
         {
             SmartInsertionToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        }
+        if (ExcludeFromClipboardHistoryToggle is not null)
+        {
+            ExcludeFromClipboardHistoryToggle.Toggled += (s, args) => _ = TriggerAutoSaveAsync();
+        }
+        if (RemoteDesktopPasteModeComboBox is not null)
+        {
+            RemoteDesktopPasteModeComboBox.SelectionChanged += (s, args) => _ = TriggerAutoSaveAsync();
+        }
+        if (ShowTrayUpdateAlertToggle is not null)
+        {
+            ShowTrayUpdateAlertToggle.Toggled += (s, args) => _ = TriggerAutoSaveAsync();
         }
         LocalDiagnosticsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         ShareUsageMetricsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
@@ -926,6 +947,19 @@ public sealed partial class MainWindow
         if (SmartInsertionToggle is not null)
         {
             SmartInsertionToggle.IsOn = preferences.SmartInsertionEnabled;
+        }
+        if (ExcludeFromClipboardHistoryToggle is not null)
+        {
+            ExcludeFromClipboardHistoryToggle.IsOn = preferences.ExcludeDictationsFromClipboardHistory;
+        }
+        if (RemoteDesktopPasteModeComboBox is not null)
+        {
+            RemoteDesktopPasteModeComboBox.SelectedIndex = SettingsPresenter.RemoteDesktopPasteModeIndex(
+                preferences.RemoteDesktopPasteMode);
+        }
+        if (ShowTrayUpdateAlertToggle is not null)
+        {
+            ShowTrayUpdateAlertToggle.IsOn = preferences.ShowTrayUpdateAlert;
         }
         SelectChimePairing(preferences.RecordingSoundPairing, triggerSave: false);
         UpdatePillDesignControls();

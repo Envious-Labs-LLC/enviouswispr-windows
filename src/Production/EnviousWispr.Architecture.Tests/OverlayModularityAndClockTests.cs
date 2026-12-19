@@ -50,7 +50,7 @@ public sealed class OverlayModularityAndClockTests
         var btDef = OverlayPillCatalog.Resolve(bt);
         Assert.Equal(OverlayPillSurfaceKind.BluetoothCard, btDef.Surface);
         Assert.Equal(
-            "Bluetooth mic detected. Bluetooth microphones can take a moment on a cold start.",
+            $"Bluetooth mic detected. Bluetooth microphones can take a moment on a cold start. {OverlayCardMenu.MenuHint}",
             OverlayPillCatalog.ComputeSpokenName(DictationOverlayState.BluetoothCard, bt, btDef.Title));
 
         var cold = DictationStatus.ColdStart("Warming", "Parakeet");

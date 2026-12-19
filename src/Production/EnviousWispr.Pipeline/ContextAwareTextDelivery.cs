@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline;
@@ -106,6 +107,48 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                 Delivered: false,
                 ClipboardFallback: false,
                 RefusalReason: TextDeliveryRefusalReason.TargetUnavailable);
+        }
+
+        if (request.Options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.Off &&
+            RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(request.Target.ProcessName))
+        {
+            TextCommitResult remoteCopied;
+            try
+            {
+                remoteCopied = await _targetAdapter.CommitAsync(
+                    new TextCommitRequest(
+                        request.Text,
+                        request.Text,
+                        request.Target,
+                        ExpectedContext: null,
+                        TextTargetKind.Unknown,
+                        request.Options,
+                        ForcedRefusalReason: TextDeliveryRefusalReason.RemoteDesktopTarget),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsNamed(exception))
+            {
+                return Stopped(request, DeliveryStage.Commit, exception, cancellationToken);
+            }
+
+            if (remoteCopied.Delivered || remoteCopied.ClipboardFallback)
+            {
+                RecoveryText = null;
+            }
+
+            return new DeliveryResult(
+                request.Text.SessionId,
+                remoteCopied.Delivered,
+                remoteCopied.ClipboardFallback,
+                remoteCopied.Route,
+                remoteCopied.RefusalReason,
+                ClipboardRestored: remoteCopied.ClipboardRestored,
+                ClipboardUncertain: remoteCopied.ClipboardUncertain,
+                ArrivalStatus: remoteCopied.ArrivalStatus,
+                ArrivalElapsedMilliseconds: remoteCopied.ArrivalElapsedMilliseconds,
+                ClipboardCleanupPending: remoteCopied.ClipboardCleanupPending,
+                RemoteDesktopAppName: remoteCopied.RemoteDesktopAppName
+                    ?? RemoteDesktopTargetCatalog.DescribeAppName(request.Target.ProcessName));
         }
 
         TargetContextResult capture;
@@ -241,7 +284,11 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             LowercasedFirst: repair.LowercasedFirst,
             CaseDecision: repair.CaseDecision,
             CandidateDeletesDictatedText: repair.CandidateDeletesDictatedText,
-            ClipboardCleanupPending: commit.ClipboardCleanupPending);
+            ClipboardCleanupPending: commit.ClipboardCleanupPending,
+            RemoteDesktopAppName: commit.RemoteDesktopAppName
+                ?? (commit.RefusalReason == TextDeliveryRefusalReason.RemoteDesktopTarget
+                    ? RemoteDesktopTargetCatalog.DescribeAppName(request.Target.ProcessName)
+                    : null));
     }
 
     private static TextDeliveryRefusalReason RefusalFor(TargetContextResult capture) =>

@@ -55,6 +55,7 @@ public enum PillPreviewKind
     LanguageChip,
     BluetoothAwarenessCard,
     PolishSetupCard,
+    RemoteDesktopDiscoveryCard,
 }
 
 /// <summary>Presentation descriptor for a single entry in the Diagnostics Pill Preview gallery.</summary>
@@ -218,6 +219,7 @@ public static class PillPreviewCatalog
             new PillAction("Lock", PillActionKind.LockDetectedLanguage, "Lock Spanish for dictation")),
         PillPreviewKind.BluetoothAwarenessCard => DictationStatus.BluetoothCard(),
         PillPreviewKind.PolishSetupCard => DictationStatus.PolishSetupCard("Choose a model for Claude.", "Select a new cloud model"),
+        PillPreviewKind.RemoteDesktopDiscoveryCard => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),
         _ => DictationStatus.Quiet("Unknown pill"),
     };
 
@@ -534,6 +536,13 @@ public static class PillPreviewCatalog
             TitleFor(PillPreviewGroup.CardsAndChips),
             "Polish Setup Card",
             "320px theme-aware card with bold heading, Pasted without AI polish subtitle, purple CTA, and Not now link.",
+            PersistsUntilDismissed: true),
+        new(
+            PillPreviewKind.RemoteDesktopDiscoveryCard,
+            PillPreviewGroup.CardsAndChips,
+            TitleFor(PillPreviewGroup.CardsAndChips),
+            "Remote Desktop Discovery Card",
+            "320px theme-aware card shown once per launch when dictating into remote desktop apps in copy-only mode.",
             PersistsUntilDismissed: true),
     ];
 }

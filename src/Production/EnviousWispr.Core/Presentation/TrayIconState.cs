@@ -38,7 +38,8 @@ public static class TrayIconStates
             or DictationOverlayState.EscapeRecovery
             or DictationOverlayState.CorrectionLearned
             or DictationOverlayState.BluetoothCard
-            or DictationOverlayState.PolishSetupCard => TrayIconState.Idle,
+            or DictationOverlayState.PolishSetupCard
+            or DictationOverlayState.RemoteDesktopDiscovery => TrayIconState.Idle,
         _ => TrayIconState.Idle,
     };
 }

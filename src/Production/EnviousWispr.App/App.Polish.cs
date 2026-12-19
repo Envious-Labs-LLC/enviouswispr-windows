@@ -35,6 +35,7 @@ public partial class App
     private string? _configuredEgOneModelPath;
     private PolishModelSource? _polishModelSource;
     private bool _polishSetupCardShownThisLaunch;
+    private bool _remoteDesktopDiscoveryShownThisLaunch;
 
     private void CancelPolishWarmup()
     {
@@ -965,6 +966,66 @@ public partial class App
         if (window.TryShowPolishSetupCard(title, button))
         {
             _polishSetupCardShownThisLaunch = true;
+        }
+    }
+
+    internal bool TryConsumeRemoteDesktopDiscoveryForDelivery(DeliveryReport delivered, MainWindow window)
+    {
+        if (!delivered.IsRemoteDesktopCopyOnly ||
+            _remoteDesktopDiscoveryShownThisLaunch ||
+            _settings.RemoteDesktopDiscoveryDismissed ||
+            _settings.Preferences.CopyInsteadOfPaste ||
+            _settings.Preferences.RemoteDesktopPasteMode != RemoteDesktopPasteMode.Off ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_OVERLAY_STATE")))
+        {
+            return false;
+        }
+
+        if (!window.ShowRemoteDesktopDiscoveryForDelivery(delivered))
+        {
+            return false;
+        }
+
+        _remoteDesktopDiscoveryShownThisLaunch = true;
+        return true;
+    }
+
+    private void OnOverlayStatusChanged(DictationStatus? status)
+    {
+        try
+        {
+            _trayIcon?.SetOverlayCardMenu(OverlayCardMenu.Make(status));
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private async void OnDismissRemoteDesktopDiscoveryPermanently()
+    {
+        _remoteDesktopDiscoveryShownThisLaunch = true;
+        _settings = _settings with { RemoteDesktopDiscoveryDismissed = true };
+        if (Leaving || _presentation is not { } presentation ||
+            !presentation.TryEnter(out var lease))
+        {
+            return;
+        }
+
+        try
+        {
+            using (lease)
+            {
+                var result = await presentation.Settings
+                    .SaveAsync(current => current with { RemoteDesktopDiscoveryDismissed = true })
+                    .ConfigureAwait(true);
+                if (result.Saved && !Leaving)
+                {
+                    _settings = presentation.Settings.Current;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
         }
     }
 

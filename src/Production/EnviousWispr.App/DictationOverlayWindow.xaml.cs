@@ -55,12 +55,14 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private LearnedCorrectionPillView? _learnedPillView;
     private BluetoothAwarenessCardView? _bluetoothCardView;
     private PolishSetupCardView? _polishSetupCardView;
+    private RemoteDesktopDiscoveryCardView? _remoteDesktopCardView;
 
     private LearnedCorrectionPillModel? _learnedModel;
     private DictationOverlayState _state = DictationOverlayState.Hidden;
     private DictationStatus _currentStatus = DictationStatus.Quiet(string.Empty);
     private DateTimeOffset _recordingStartedAt;
     private PillAction? _action;
+    private PillAction? _secondaryAction;
     private string? _previewText;
     private RecordingNoticeKind _recordingNotice;
     private OverlayPillPosition _position = OverlayPillPosition.Top;
@@ -133,6 +135,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     public bool IsActiveNonPreview => _state != DictationOverlayState.Hidden && !_isPreviewSession;
 
     public bool IsPreviewVisible => _state != DictationOverlayState.Hidden && _isPreviewSession;
+
+    public bool IsShowingRemoteDesktopDiscovery =>
+        _state == DictationOverlayState.RemoteDesktopDiscovery && !_isPreviewSession;
+
+    public event Action<DictationStatus?>? ActiveStatusChanged;
 
     public event Action<string>? PreviewActionPressed;
 
@@ -249,6 +256,20 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     public bool DismissPreview()
     {
         if (!_isPreviewSession || _state == DictationOverlayState.Hidden)
+        {
+            return false;
+        }
+
+        HideOverlay();
+        return true;
+    }
+
+    public bool DismissNonPreviewCard()
+    {
+        if (_isPreviewSession || _state is not (
+                DictationOverlayState.BluetoothCard
+                or DictationOverlayState.PolishSetupCard
+                or DictationOverlayState.RemoteDesktopDiscovery))
         {
             return false;
         }
@@ -479,7 +500,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 _levelTimer.Stop();
             }
         }
-        else if (definition.Surface is OverlayPillSurfaceKind.BluetoothCard or OverlayPillSurfaceKind.PolishSetupCard)
+        else if (definition.Surface is OverlayPillSurfaceKind.BluetoothCard
+                 or OverlayPillSurfaceKind.PolishSetupCard
+                 or OverlayPillSurfaceKind.RemoteDesktopDiscovery)
         {
             _elapsedTimer.Stop();
             _levelTimer.Stop();
@@ -522,7 +545,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         {
             AnnounceStateChange(ProcessingLabel, state);
         }
-        else if (definition.Surface is OverlayPillSurfaceKind.BluetoothCard or OverlayPillSurfaceKind.PolishSetupCard)
+        else if (definition.Surface is OverlayPillSurfaceKind.BluetoothCard
+                 or OverlayPillSurfaceKind.PolishSetupCard
+                 or OverlayPillSurfaceKind.RemoteDesktopDiscovery)
         {
             LiveAnnouncementText.Text = spokenName;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(LiveAnnouncementText, spokenName);
@@ -532,6 +557,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         {
             AnnounceStateChange(StateTitle, state);
         }
+
+        NotifyActiveStatusChanged(isPreview ? null : status);
 
         if (state == DictationOverlayState.EscapeRecovery && _action is not null)
         {
@@ -572,6 +599,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _recordingNotice = RecordingNoticeKind.None;
         _previewText = null;
         _action = null;
+        _secondaryAction = null;
 
         FinishLearnedPresentation(notifyEnded: !isPreview && _learnedModel is not null && _learnedModel.PillId != model.PillId);
         _learnedModel = model;
@@ -582,6 +610,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _win32Host.PositionOnForegroundMonitor(_position);
         _win32Host.ShowUnactivated();
         view.AnnounceTitle();
+        NotifyActiveStatusChanged(null);
 
         var seconds = OverlayPillCatalog.ResolveLearnedDwellSeconds(model.Phase);
         if (seconds > 0)
@@ -617,6 +646,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         DeactivateSurfaces();
 
         _action = null;
+        _secondaryAction = null;
         _handsFree = false;
         _autoCapNoticeShown = false;
         _recordingNotice = RecordingNoticeKind.None;
@@ -633,6 +663,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _win32Host.PositionOnForegroundMonitor(_position);
         _win32Host.ShowUnactivated();
         AnnounceStateChange(StateTitle, DictationOverlayState.Error);
+        NotifyActiveStatusChanged(null);
 
         _expiryDriver.ArmFixedDwell(
             TimeSpan.FromSeconds(OverlayPillCatalog.LearnedErrorDwellSeconds),
@@ -657,6 +688,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         if (_polishSetupCardView is not null)
         {
             _polishSetupCardView.Visibility = Visibility.Collapsed;
+        }
+
+        if (_remoteDesktopCardView is not null)
+        {
+            _remoteDesktopCardView.Visibility = Visibility.Collapsed;
         }
 
         CapsuleHandsFreeLock.Visibility = Visibility.Collapsed;
@@ -695,12 +731,14 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _recordingNotice = RecordingNoticeKind.None;
         _previewText = null;
         _action = null;
+        _secondaryAction = null;
         _win32Host.ResetDrag();
         _isPreviewSession = false;
         _previewHoldOpen = false;
         _previewDesignOverride = null;
         _state = DictationOverlayState.Hidden;
         _win32Host.Hide();
+        NotifyActiveStatusChanged(null);
     }
 
     private void ConfigureRecordingDesign()
@@ -825,7 +863,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _chrome.ApplyHairline(visible: false, breathes: false, distress: false);
 
         var isBluetooth = status.State == DictationOverlayState.BluetoothCard;
+        var isRemoteDesktop = status.State == DictationOverlayState.RemoteDesktopDiscovery;
         _action = status.Action;
+        _secondaryAction = status.SecondaryAction;
 
         DeferredSurfaceHost.Visibility = Visibility.Visible;
         double measuredH;
@@ -838,6 +878,34 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 _polishSetupCardView.Visibility = Visibility.Collapsed;
             }
 
+            if (_remoteDesktopCardView is not null)
+            {
+                _remoteDesktopCardView.Visibility = Visibility.Collapsed;
+            }
+
+            measuredH = card.MeasureDesiredHeight(FloatingCardWidth);
+        }
+        else if (isRemoteDesktop)
+        {
+            var card = EnsureRemoteDesktopCardView();
+            card.Visibility = Visibility.Visible;
+            if (_bluetoothCardView is not null)
+            {
+                _bluetoothCardView.Visibility = Visibility.Collapsed;
+            }
+
+            if (_polishSetupCardView is not null)
+            {
+                _polishSetupCardView.Visibility = Visibility.Collapsed;
+            }
+
+            card.Configure(
+                string.IsNullOrWhiteSpace(status.Text) ? RemoteDesktopDiscoveryCopy.Title(null) : status.Text,
+                string.IsNullOrWhiteSpace(status.Subtitle) ? RemoteDesktopDiscoveryCopy.Body : status.Subtitle,
+                status.Action?.Label ?? RemoteDesktopDiscoveryCopy.OpenSettingsLabel,
+                status.Action?.SpokenLabel ?? "Open Clipboard settings",
+                status.SecondaryAction?.Label ?? RemoteDesktopDiscoveryCopy.DontShowAgainLabel,
+                status.SecondaryAction?.SpokenLabel ?? "Don't show remote desktop discovery card again");
             measuredH = card.MeasureDesiredHeight(FloatingCardWidth);
         }
         else
@@ -849,11 +917,16 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 _bluetoothCardView.Visibility = Visibility.Collapsed;
             }
 
+            if (_remoteDesktopCardView is not null)
+            {
+                _remoteDesktopCardView.Visibility = Visibility.Collapsed;
+            }
+
             card.Configure(
-                string.IsNullOrWhiteSpace(status.Text) ? "Polish needs setup." : status.Text,
-                string.IsNullOrWhiteSpace(status.Subtitle) ? "Pasted without AI polish." : status.Subtitle,
-                status.Action?.Label ?? "Set up AI polish",
-                status.Action?.SpokenLabel ?? "Set up AI polish");
+                string.IsNullOrWhiteSpace(status.Text) ? OverlayCardCopy.PolishSetupDefaultTitle : status.Text,
+                string.IsNullOrWhiteSpace(status.Subtitle) ? OverlayCardCopy.PolishSetupDefaultSubtitle : status.Subtitle,
+                status.Action?.Label ?? OverlayCardCopy.PolishSetupDefaultPrimaryLabel,
+                status.Action?.SpokenLabel ?? OverlayCardCopy.PolishSetupDefaultPrimaryLabel);
             measuredH = card.MeasureDesiredHeight(FloatingCardWidth);
         }
 
@@ -1443,6 +1516,29 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         return view;
     }
 
+    private RemoteDesktopDiscoveryCardView EnsureRemoteDesktopCardView()
+    {
+        if (_remoteDesktopCardView is not null)
+        {
+            return _remoteDesktopCardView;
+        }
+
+        var view = new RemoteDesktopDiscoveryCardView();
+        view.OpenSettingsClicked += OnCardActionClicked;
+        view.DontShowAgainClicked += OnCardSecondaryActionClicked;
+        DeferredSurfaceHost.Children.Add(view);
+        _remoteDesktopCardView = view;
+        return view;
+    }
+
+    private void NotifyActiveStatusChanged(DictationStatus? status)
+    {
+        if (!_cleanedUp)
+        {
+            ActiveStatusChanged?.Invoke(status);
+        }
+    }
+
     private void OnOverlayRootActualThemeChanged(FrameworkElement sender, object args)
     {
         var silentMic = _state == DictationOverlayState.Recording && IsSilentMicNotice(_recordingNotice);
@@ -1704,6 +1800,26 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
 
         _action = null;
+        _secondaryAction = null;
+        HideOverlay();
+        ActionInvoked?.Invoke(action.Kind);
+    }
+
+    private void OnCardSecondaryActionClicked()
+    {
+        if (_secondaryAction is not { } action)
+        {
+            return;
+        }
+
+        if (_isPreviewSession)
+        {
+            PreviewActionPressed?.Invoke($"Action pressed: {action.Label} (preview only)");
+            return;
+        }
+
+        _action = null;
+        _secondaryAction = null;
         HideOverlay();
         ActionInvoked?.Invoke(action.Kind);
     }
@@ -1722,6 +1838,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
 
         _action = null;
+        _secondaryAction = null;
         HideOverlay();
         ActionInvoked?.Invoke(action.Kind);
     }
@@ -1837,6 +1954,14 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             _polishSetupCardView.Detach();
         }
 
+        if (_remoteDesktopCardView is not null)
+        {
+            _remoteDesktopCardView.OpenSettingsClicked -= OnCardActionClicked;
+            _remoteDesktopCardView.DontShowAgainClicked -= OnCardSecondaryActionClicked;
+            _remoteDesktopCardView.Detach();
+        }
+
+        ActiveStatusChanged = null;
         _win32Host.Dispose();
     }
 }

@@ -2,6 +2,7 @@ using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Presentation;
@@ -205,6 +206,7 @@ public partial class App
                 RichErrorVariant.MicNotResponding),
             "bluetooth-card" => DictationStatus.BluetoothCard(),
             "polish-setup-card" => DictationStatus.PolishSetupCard("Choose a model for Claude.", "Select a new cloud model"),
+            "remote-desktop-card" => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),
             _ => null,
         };
         if (status.HasValue)
@@ -214,6 +216,16 @@ public partial class App
             // see what a name introduced by a pattern is, and a gate that cannot tell has to
             // refuse. Saying it plainly here is cheaper than widening what the gate accepts.
             _window?.SetSessionStatus(status.Value);
+        }
+
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_UPDATE_AVAILABLE"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            var uatUpdate = new UpdateOperationResult(UpdateOperationStatus.UpdateAvailable);
+            ApplyStoreUpdateResult(uatUpdate);
+            _window?.SetUpdateStatus(uatUpdate);
         }
     }
 

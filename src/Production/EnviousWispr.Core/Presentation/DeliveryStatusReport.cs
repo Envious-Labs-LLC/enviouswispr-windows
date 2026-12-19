@@ -39,6 +39,8 @@ public static class DeliveryStatusReport
         // fall into them and tell the user it pasted somewhere it never went.
         { Delivered: true, Route: TextDeliveryRoute.ClipboardOnly } =>
             DictationStatus.Success("Copied to your clipboard"),
+        { Delivered: true, RemoteDesktopAppName.Length: > 0 } =>
+            DictationStatus.Quiet("Sent Ctrl+V; text kept on clipboard"),
         { Delivered: true, ClipboardRestored: true } =>
             DictationStatus.Quiet("Pasted safely and restored your clipboard"),
         { Delivered: true } => DictationStatus.Quiet("Pasted safely"),
@@ -54,6 +56,8 @@ public static class DeliveryStatusReport
             DictationStatus.Warning("Automatic paste is unsafe here, so the text was copied only"),
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.InputStateUnsafe } =>
             DictationStatus.Warning("A key was held, so the text was copied only. Paste manually"),
+        { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.RemoteDesktopTarget } =>
+            DictationStatus.Warning("Copied. Paste it yourself."),
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.AccessibilityUnavailable } =>
             DictationStatus.Warning("Windows accessibility did not answer, so the text was copied only. Press Ctrl+V"),
         { ClipboardFallback: true } => DictationStatus.Warning("Copied. Press Ctrl+V"),

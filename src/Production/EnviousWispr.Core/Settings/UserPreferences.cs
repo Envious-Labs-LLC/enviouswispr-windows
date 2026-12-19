@@ -192,6 +192,13 @@ public enum PasteTargetMode
     WhereCursorIsAtRelease = 1,
 }
 
+/// <summary>How EnviousWispr delivers dictation into recognized remote desktop and VM viewer windows.</summary>
+public enum RemoteDesktopPasteMode
+{
+    Off = 0,
+    SendCtrlV = 1,
+}
+
 public enum AppTheme
 {
     System,
@@ -516,7 +523,10 @@ public sealed record UserPreferences(
     PasteTargetMode PasteTargetMode = PasteTargetMode.WhereDictationStarted,
     bool SmartInsertionEnabled = true,
     IReadOnlyDictionary<string, int>? InputChannelByDeviceId = null,
-    OtherAudioBehavior OtherAudioBehavior = OtherAudioBehavior.Off)
+    OtherAudioBehavior OtherAudioBehavior = OtherAudioBehavior.Off,
+    RemoteDesktopPasteMode RemoteDesktopPasteMode = RemoteDesktopPasteMode.Off,
+    bool ExcludeDictationsFromClipboardHistory = true,
+    bool ShowTrayUpdateAlert = true)
 {
     public static UserPreferences Default { get; } = new(
         DictationPreferences.Default,
@@ -534,5 +544,8 @@ public sealed record UserPreferences(
         PasteTargetMode: PasteTargetMode.WhereDictationStarted,
         SmartInsertionEnabled: true,
         InputChannelByDeviceId: null,
-        OtherAudioBehavior: OtherAudioBehavior.Off);
+        OtherAudioBehavior: OtherAudioBehavior.Off,
+        RemoteDesktopPasteMode: RemoteDesktopPasteMode.Off,
+        ExcludeDictationsFromClipboardHistory: true,
+        ShowTrayUpdateAlert: true);
 }

@@ -2,6 +2,7 @@ using EnviousWispr.App.Services;
 using EnviousWispr.Core.History;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.Presentation;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -26,6 +27,10 @@ public sealed partial class MainWindow
     private string? _stagedTranscribeFilePath;
     private string? _lastTranscribedFilePath;
     private FileTranscriptionResult? _lastTranscribeFileResult;
+    private readonly FileTranscriptionSaveGuard _transcribeFileSaveGuard = new();
+    private int _transcribeFileGuardGeneration;
+    private Task? _transcribeFilePresenceRefresh;
+    private bool _isConfirmingDiscardTranscribe;
     private bool _isExportingFileSubtitles;
 
     /// <summary>Runs one file through the app's transcription; null until the app has an engine to offer.</summary>
@@ -101,6 +106,11 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (!await ConfirmDiscardUnsavedTranscribeFileAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         _stagedTranscribeFilePath = null;
         SyncTranscribeFileStateToView();
         await StartFileTranscriptionAsync(check.ResolvedPath, restoreStagedOnRefusal: check.ResolvedPath)
@@ -162,6 +172,11 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (!await ConfirmDiscardUnsavedTranscribeFileAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         _stagedTranscribeFilePath = null;
         SyncTranscribeFileStateToView();
         await StartFileTranscriptionAsync(file.Path).ConfigureAwait(true);
@@ -213,6 +228,11 @@ public sealed partial class MainWindow
             {
                 var display = string.IsNullOrWhiteSpace(ext) ? "This file type" : $"'{ext}'";
                 ShowMessage("Unsupported file type", $"{display} is not a supported audio or video format.", InfoBarSeverity.Warning);
+                return;
+            }
+
+            if (!await ConfirmDiscardUnsavedTranscribeFileAsync().ConfigureAwait(true))
+            {
                 return;
             }
 
@@ -280,6 +300,8 @@ public sealed partial class MainWindow
     private void ShowTranscribeFileProgress(FileTranscriptionProgress progress)
     {
         // THE JOB HAS THE SESSION: the last file's words go now, and not before - a refused start keeps them.
+        _transcribeFileSaveGuard.Clear();
+        ApplyTranscribeFileSaveNoticeUi();
         TranscribeFileResultPanel.Visibility = Visibility.Collapsed;
         SetTranscribeFileStep(FileTranscriptionStepState.StepForProgress(progress));
         if (progress.PiecesDone == 0)
@@ -328,6 +350,14 @@ public sealed partial class MainWindow
         ShowTranscribeFileStatus(status);
         TranscribeFileResultText.Text = showText ? result.Text : string.Empty;
         TranscribeFileResultPanel.Visibility = showText ? Visibility.Visible : Visibility.Collapsed;
+        _transcribeFileSaveGuard.RecordResult(
+            isCompleted: result.Outcome == FileTranscriptionOutcome.Completed,
+            isCancelled: result.Outcome == FileTranscriptionOutcome.Cancelled,
+            displayedText: showText ? result.Text : null,
+            savedHistoryEntryId: result.SavedHistoryEntryId,
+            rawTranscriptText: result.Text,
+            cleanedVersionSaved: result.SavedHistoryEntryId.HasValue);
+        ApplyTranscribeFileSaveNoticeUi();
         ResetTranscribeFileCopyVisual();
         SyncTranscribeFileStateToView();
     }
@@ -361,6 +391,12 @@ public sealed partial class MainWindow
         {
             var ready = CanExportCurrentFileSubtitles();
             TranscribeFileExportSubtitlesButton.IsEnabled = ready && !_isExportingFileSubtitles;
+        }
+
+        if (_transcribeFileSaveGuard.HasDocument &&
+            TranscribeFileResultPanel?.Visibility == Visibility.Visible)
+        {
+            _ = RefreshAndApplyTranscribeFileHistoryNoticeAsync();
         }
     }
 
@@ -630,16 +666,41 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void TranscribeFileNewButton_Click(object sender, RoutedEventArgs e)
+    internal void TranscribeFileGoToReviewButton_Click(object sender, RoutedEventArgs e)
+    {
+        TranscribeFileResultPanel?.StartBringIntoView();
+        TranscribeFileResultScrollViewer?.ChangeView(null, 0, null);
+        if (TranscribeFileResultText is not null && TranscribeFileResultText.Focus(FocusState.Programmatic))
+        {
+            return;
+        }
+
+        TranscribeFileCopyButton?.Focus(FocusState.Programmatic);
+    }
+
+    internal async void TranscribeFileNewButton_Click(object sender, RoutedEventArgs e)
     {
         if (_transcribeFileRun is not null)
         {
             return;
         }
 
+        if (!await ConfirmDiscardUnsavedTranscribeFileAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        ResetTranscribeFileWorkspace();
+    }
+
+    private void ResetTranscribeFileWorkspace()
+    {
         _stagedTranscribeFilePath = null;
         _lastTranscribeFileResult = null;
         _lastTranscribedFilePath = null;
+        _transcribeFileGuardGeneration++;
+        _transcribeFileSaveGuard.Clear();
+        ApplyTranscribeFileSaveNoticeUi();
         ResetTranscribeFileCopyVisual();
         TranscribeFileResultText.Text = string.Empty;
         TranscribeFileResultPanel.Visibility = Visibility.Collapsed;
@@ -647,6 +708,139 @@ public sealed partial class MainWindow
         SetTranscribeFileStep(FileTranscriptionStepState.ChooseFileStep);
         SyncTranscribeFileStateToView();
         UpdateTranscribeDropZoneVisualState();
+    }
+
+    private async Task RefreshTranscribeFileHistoryPresenceAsync()
+    {
+        if (_transcribeFilePresenceRefresh is { IsCompleted: false } existing)
+        {
+            await existing.ConfigureAwait(true);
+            return;
+        }
+
+        var refreshTask = ExecuteTranscribeFilePresenceRefreshAsync();
+        _transcribeFilePresenceRefresh = refreshTask;
+        try
+        {
+            await refreshTask.ConfigureAwait(true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_transcribeFilePresenceRefresh, refreshTask))
+            {
+                _transcribeFilePresenceRefresh = null;
+            }
+        }
+    }
+
+    private async Task ExecuteTranscribeFilePresenceRefreshAsync()
+    {
+        var generation = ++_transcribeFileGuardGeneration;
+        if (!_transcribeFileSaveGuard.HasDocument ||
+            _transcribeFileSaveGuard.HistoryEntryId is not { } entryId ||
+            ReadHistoryEntryText is not { } readHistory)
+        {
+            return;
+        }
+
+        string? persisted;
+        try
+        {
+            persisted = await readHistory(entryId, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+            return;
+        }
+
+        if (_shuttingDownProductWindows || generation != _transcribeFileGuardGeneration)
+        {
+            return;
+        }
+
+        _transcribeFileSaveGuard.UpdateHistoryPresence(persisted);
+    }
+
+    private async Task RefreshAndApplyTranscribeFileHistoryNoticeAsync()
+    {
+        await RefreshTranscribeFileHistoryPresenceAsync().ConfigureAwait(true);
+        if (!_shuttingDownProductWindows)
+        {
+            ApplyTranscribeFileSaveNoticeUi();
+        }
+    }
+
+    private void ApplyTranscribeFileSaveNoticeUi()
+    {
+        if (TranscribeFileResultHeadingText is not null)
+        {
+            TranscribeFileResultHeadingText.Text = _transcribeFileSaveGuard.DoneHeading ?? "Transcript";
+        }
+
+        if (TranscribeFileUnsavedNoticeBar is null || TranscribeFileUnsavedNoticeText is null)
+        {
+            return;
+        }
+
+        var notice = _transcribeFileSaveGuard.HistorySaveNotice;
+        var showNotice = !string.IsNullOrWhiteSpace(notice);
+        TranscribeFileUnsavedNoticeBar.Visibility = showNotice ? Visibility.Visible : Visibility.Collapsed;
+        SetLiveRegion(
+            TranscribeFileUnsavedNoticeText,
+            notice ?? string.Empty,
+            showNotice ? Visibility.Visible : Visibility.Collapsed);
+
+        if (TranscribeFileGoToReviewButton is not null)
+        {
+            TranscribeFileGoToReviewButton.Visibility = _transcribeFileSaveGuard.ShowGoToReviewAction
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    private async Task<bool> ConfirmDiscardUnsavedTranscribeFileAsync()
+    {
+        if (_isConfirmingDiscardTranscribe)
+        {
+            return false;
+        }
+
+        _isConfirmingDiscardTranscribe = true;
+        try
+        {
+            await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
+            if (!_transcribeFileSaveGuard.StartOverDiscardsUnsavedWork)
+            {
+                return true;
+            }
+
+            var xamlRoot = WindowRoot.XamlRoot ?? Content?.XamlRoot;
+            if (xamlRoot is null)
+            {
+                return false;
+            }
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = xamlRoot,
+                RequestedTheme = WindowRoot.ActualTheme,
+                Title = FileTranscriptionSaveGuard.DiscardDialogTitle,
+                Content = new TextBlock
+                {
+                    Text = _transcribeFileSaveGuard.DiscardWarning,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                PrimaryButtonText = FileTranscriptionSaveGuard.DiscardDialogConfirmLabel,
+                PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+                CloseButtonText = FileTranscriptionSaveGuard.DiscardDialogCancelLabel,
+                DefaultButton = ContentDialogButton.Close,
+            };
+            return await dialog.ShowAsync().AsTask().ConfigureAwait(true) == ContentDialogResult.Primary;
+        }
+        finally
+        {
+            _isConfirmingDiscardTranscribe = false;
+        }
     }
 
     private static string Minutes(TimeSpan span) =>

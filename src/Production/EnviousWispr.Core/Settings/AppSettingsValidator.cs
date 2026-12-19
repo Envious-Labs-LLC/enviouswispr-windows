@@ -136,7 +136,8 @@ public static class AppSettingsValidator
         Enum.IsDefined(preferences.RecordingSoundPairing) &&
         Enum.IsDefined(preferences.LivePreviewEngine) &&
         Enum.IsDefined(preferences.PasteTargetMode) &&
-        Enum.IsDefined(preferences.OtherAudioBehavior);
+        Enum.IsDefined(preferences.OtherAudioBehavior) &&
+        Enum.IsDefined(preferences.RemoteDesktopPasteMode);
 
     private static bool IsValidRecentLanguages(IReadOnlyList<string>? recentLanguages)
     {

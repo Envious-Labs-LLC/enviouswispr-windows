@@ -82,7 +82,9 @@ public sealed record FileTranscriptionResult(
     string? EngineId = null,
     string? DetectedLanguage = null,
     string? RawText = null,
-    TranscriptTimingSidecar? TimingSidecar = null);
+    TranscriptTimingSidecar? TimingSidecar = null,
+    Guid? SavedHistoryEntryId = null,
+    bool HistorySaveAttempted = false);
 
 /// <summary>Everything a job touches, handed in so a test drives it without an engine or a file.</summary>
 /// <param name="Transcribe">One piece through the final engine.</param>

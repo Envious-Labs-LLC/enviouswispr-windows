@@ -436,7 +436,13 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileStatusText => _settingsPageView?.TranscribeFileStatusText;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileCancelButton => _settingsPageView?.TranscribeFileCancelButton;
     private global::Microsoft.UI.Xaml.Controls.Border TranscribeFileResultPanel => _settingsPageView?.TranscribeFileResultPanel;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileResultHeadingText => _settingsPageView?.TranscribeFileResultHeadingText;
+    private global::Microsoft.UI.Xaml.Controls.Border TranscribeFileUnsavedNoticeBar => _settingsPageView?.TranscribeFileUnsavedNoticeBar;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileUnsavedNoticeText => _settingsPageView?.TranscribeFileUnsavedNoticeText;
+    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileGoToReviewButton => _settingsPageView?.TranscribeFileGoToReviewButton;
+    private global::Microsoft.UI.Xaml.Controls.ScrollViewer TranscribeFileResultScrollViewer => _settingsPageView?.TranscribeFileResultScrollViewer;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileResultText => _settingsPageView?.TranscribeFileResultText;
+    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileCopyButton => _settingsPageView?.TranscribeFileCopyButton;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileExportSubtitlesButton => _settingsPageView?.TranscribeFileExportSubtitlesButton;
     private global::Microsoft.UI.Xaml.Controls.FontIcon TranscribeFileCopyIcon => _settingsPageView?.TranscribeFileCopyIcon;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileCopyText => _settingsPageView?.TranscribeFileCopyText;
@@ -663,6 +669,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock StartAtLoginStatusText => _settingsPageView?.StartAtLoginStatusText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch StartAtLoginToggle => _settingsPageView?.StartAtLoginToggle;
     private global::Microsoft.UI.Xaml.Controls.Button OpenStartupSettingsButton => _settingsPageView?.OpenStartupSettingsButton;
+    private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ShowTrayUpdateAlertToggle => _settingsPageView?.ShowTrayUpdateAlertToggle;
     private global::Microsoft.UI.Xaml.Controls.Border LivePreviewSection => _settingsPageView?.LivePreviewSection;
     private global::Microsoft.UI.Xaml.Controls.TextBlock LivePreviewStatusDetailText => _settingsPageView?.LivePreviewStatusDetailText;
     private global::Microsoft.UI.Xaml.Controls.Border LivePreviewReadyBadge => _settingsPageView?.LivePreviewReadyBadge;
@@ -695,6 +702,8 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch CopyInsteadOfPasteToggle => _settingsPageView?.CopyInsteadOfPasteToggle;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ReturnToStartWindowToggle => _settingsPageView?.ReturnToStartWindowToggle;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch SmartInsertionToggle => _settingsPageView?.SmartInsertionToggle;
+    private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ExcludeFromClipboardHistoryToggle => _settingsPageView?.ExcludeFromClipboardHistoryToggle;
+    private global::Microsoft.UI.Xaml.Controls.ComboBox RemoteDesktopPasteModeComboBox => _settingsPageView?.RemoteDesktopPasteModeComboBox;
     private global::Microsoft.UI.Xaml.Controls.Border DiagnosticsSection => _settingsPageView?.DiagnosticsSection;
     private global::Microsoft.UI.Xaml.Controls.Button RunSpeedCheckButton => _settingsPageView?.RunSpeedCheckButton;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SpeedCheckUnavailableText => _settingsPageView?.SpeedCheckUnavailableText;

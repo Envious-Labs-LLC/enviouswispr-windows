@@ -35,9 +35,12 @@ public sealed record AppSettings(
     IReadOnlyList<string>? RecentLanguages = null,
 
     /// <summary>Whether the user dismissed the first-use ChatGPT plan sign-in notice in AI Polish settings.</summary>
-    bool ChatGptPlanNoticeAcknowledged = false)
+    bool ChatGptPlanNoticeAcknowledged = false,
+
+    /// <summary>Whether the person permanently muted the remote desktop discovery card on this PC.</summary>
+    bool RemoteDesktopDiscoveryDismissed = false)
 {
-    public const int CurrentSchemaVersion = 35;
+    public const int CurrentSchemaVersion = 36;
 
     public static AppSettings Default { get; } = new(
         CurrentSchemaVersion,
