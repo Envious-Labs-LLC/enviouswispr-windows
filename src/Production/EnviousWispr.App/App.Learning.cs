@@ -110,6 +110,25 @@ public partial class App
 
                 return cleared;
             },
+            QueryBlockedLearnPairs: () =>
+                _learnMemoryStore is { } store
+                    ? store.BlockedPairs
+                    : [],
+            RemoveBlockedLearnPair: pairKey =>
+            {
+                if (_learnMemoryStore is not { } store)
+                {
+                    return null;
+                }
+
+                var mutation = store.RemoveBlocked(pairKey);
+                return mutation.Committed ? mutation.Value : null;
+            },
+            RestoreBlockedLearnPair: token =>
+                _learnMemoryStore is { } store &&
+                store.RestoreBlocked(token) is { Committed: true, Value: true },
+            IsBlockedLearnPairRestorable: token =>
+                _learnMemoryStore is { } store && store.IsRestorable(token),
             WordsRemovedFromDictionary: entries =>
                 _learnedCoordinator?.RecordManualWordRemovals(entries),
             LearnedAliasesRemovedFromDictionary: (replacement, aliases) =>

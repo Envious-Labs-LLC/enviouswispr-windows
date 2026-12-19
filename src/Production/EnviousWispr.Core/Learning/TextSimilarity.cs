@@ -2,9 +2,9 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 
-namespace EnviousWispr.PostProcessing;
+namespace EnviousWispr.Core.Learning;
 
-internal static class TextSimilarity
+public static class TextSimilarity
 {
     public static double LevenshteinSimilarity(string left, string right)
     {
@@ -13,7 +13,7 @@ internal static class TextSimilarity
         return LevenshteinSimilarity(a.AsSpan(), b.AsSpan());
     }
 
-    internal static double LevenshteinSimilarity(
+    public static double LevenshteinSimilarity(
         ReadOnlySpan<Rune> a,
         ReadOnlySpan<Rune> b,
         int maxAllowedDistance = int.MaxValue)
@@ -89,11 +89,15 @@ internal static class TextSimilarity
         }
     }
 
-    internal static Rune[] ToRuneArray(string value) =>
-        value.EnumerateRunes().ToArray();
+    public static Rune[] ToRuneArray(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.EnumerateRunes().ToArray();
+    }
 
     public static string Soundex(string value)
     {
+        ArgumentNullException.ThrowIfNull(value);
         var letters = value.Normalize(NormalizationForm.FormD)
             .Where(character => char.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
             .Where(char.IsLetter)

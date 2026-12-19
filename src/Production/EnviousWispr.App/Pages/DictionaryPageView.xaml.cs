@@ -50,6 +50,7 @@ public sealed partial class DictionaryPageView : UserControl
         InitializeComponent();
         DictionaryList.ItemsSource = _dictionaryRows;
         PackWordsList.ItemsSource = _packWordRows;
+        PopulateHelpFaq(DictionaryHelpTopic.All);
         _dictionaryViewDirty = true;
         Visibility = DictionaryPage.Visibility;
         _visibilityCallbackToken = DictionaryPage.RegisterPropertyChangedCallback(
@@ -166,9 +167,110 @@ public sealed partial class DictionaryPageView : UserControl
 
     private void GoToQuickAddKeybindButton_Click(object sender, RoutedEventArgs e) => Host.GoToQuickAddKeybindButton_Click(sender, e);
 
+    private void GoToQuickAddTabButton_Click(object sender, RoutedEventArgs e) => Host.SelectDictionaryTab("quick-add");
+
+    private void HelpFaqFilterChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string tag)
+        {
+            return;
+        }
+
+        var topic = tag switch
+        {
+            "self-learning" => DictionaryHelpTopic.SelfLearning,
+            "adding-words" => DictionaryHelpTopic.AddingWords,
+            "general" => DictionaryHelpTopic.General,
+            _ => DictionaryHelpTopic.All,
+        };
+
+        var active = (Style)Application.Current.Resources["BrandTabStripActiveButtonStyle"];
+        var normal = (Style)Application.Current.Resources["BrandTabStripButtonStyle"];
+        HelpFaqFilterAllChip.Style = topic == DictionaryHelpTopic.All ? active : normal;
+        HelpFaqFilterSelfLearningChip.Style = topic == DictionaryHelpTopic.SelfLearning ? active : normal;
+        HelpFaqFilterAddingWordsChip.Style = topic == DictionaryHelpTopic.AddingWords ? active : normal;
+        HelpFaqFilterGeneralChip.Style = topic == DictionaryHelpTopic.General ? active : normal;
+        PopulateHelpFaq(topic);
+    }
+
+    private void PopulateHelpFaq(DictionaryHelpTopic topic)
+    {
+        if (HelpFaqItemsHost is null)
+        {
+            return;
+        }
+
+        HelpFaqItemsHost.Children.Clear();
+        var cardStyle = (Style)Application.Current.Resources["BrandSettingsCardStyle"];
+        var titleStyle = (Style)Application.Current.Resources["BrandRowLabelStyle"];
+        var answerStyle = (Style)Application.Current.Resources["BrandHelperStyle"];
+        var spacing = MainWindow.LayoutDouble("BrandSpacingS");
+
+        foreach (var question in DictionaryHelpCatalog.Filter(topic))
+        {
+            var chevron = new FontIcon
+            {
+                Glyph = "\uE70D",
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var promptText = new TextBlock
+            {
+                Text = question.Prompt,
+                Style = titleStyle,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var headerGrid = new Grid { ColumnSpacing = spacing };
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerGrid.Children.Add(promptText);
+            Grid.SetColumn(chevron, 1);
+            headerGrid.Children.Add(chevron);
+
+            var answerText = new TextBlock
+            {
+                Text = question.Answer,
+                Style = answerStyle,
+                TextWrapping = TextWrapping.Wrap,
+                Visibility = Visibility.Collapsed,
+            };
+
+            var toggleButton = new Button
+            {
+                Content = headerGrid,
+                Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+            };
+            AutomationProperties.SetName(toggleButton, question.Prompt);
+            toggleButton.Click += (_, _) =>
+            {
+                var expand = answerText.Visibility != Visibility.Visible;
+                answerText.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+                chevron.Glyph = expand ? "\uE70E" : "\uE70D";
+            };
+
+            var cardBody = new StackPanel { Spacing = spacing };
+            cardBody.Children.Add(toggleButton);
+            cardBody.Children.Add(answerText);
+
+            HelpFaqItemsHost.Children.Add(new Border
+            {
+                Style = cardStyle,
+                Padding = new Thickness(14, 12, 14, 12),
+                Child = cardBody,
+            });
+        }
+    }
+
     private void ImportWordsButton_Click(object sender, RoutedEventArgs e) => Host.ImportWordsButton_Click(sender, e);
 
     private void ListSelectionChanged(object sender, SelectionChangedEventArgs e) => Host.ListSelectionChanged(sender, e);
+
+    private void ManageBlockedWordsButton_Click(object sender, RoutedEventArgs e) => Host.ManageBlockedWordsButton_Click(sender, e);
 
     private void MassEditWordsToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -191,11 +293,15 @@ public sealed partial class DictionaryPageView : UserControl
 
     private void PasteWordsButton_Click(object sender, RoutedEventArgs e) => Host.PasteWordsButton_Click(sender, e);
 
+    private void QuickAddSaveKindButton_Click(object sender, RoutedEventArgs e) => Host.QuickAddSaveKindButton_Click(sender, e);
+
     private void QuickAddStepsGrid_SizeChanged(object sender, SizeChangedEventArgs e) => Host.QuickAddStepsGrid_SizeChanged(sender, e);
 
     private void RemoveWordButton_Click(object sender, RoutedEventArgs e) => Host.RemoveWordButton_Click(sender, e);
 
     private void ReplacementBox_TextChanged(object sender, TextChangedEventArgs e) => Host.ReplacementBox_TextChanged(sender, e);
+
+    private void SpokenFormBox_TextChanged(object sender, TextChangedEventArgs e) => Host.SpokenFormBox_TextChanged(sender, e);
 
     /// <summary>Selects every word, or clears the selection when they are all already chosen.</summary>
     private void SelectAllWordsButton_Click(object sender, RoutedEventArgs e)
@@ -232,6 +338,8 @@ public sealed partial class DictionaryPageView : UserControl
     private void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) => Host.SettingsTabStrip_SizeChanged(sender, e);
 
     private void SuggestAliasesButton_Click(object sender, RoutedEventArgs e) => Host.SuggestAliasesButton_Click(sender, e);
+
+    private void TurnOnDictionaryFromPausedBanner_Click(object sender, RoutedEventArgs e) => Host.TurnOnDictionaryFromPausedBanner_Click(sender, e);
 
     private void WordFilterChip_Click(object sender, RoutedEventArgs e)
     {

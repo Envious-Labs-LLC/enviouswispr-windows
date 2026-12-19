@@ -327,6 +327,7 @@ public sealed class TranscriptFinalizer
                 processed.Output.Text,
                 customWords,
                 processed.LearnLanguage ?? processed.CleanupLanguage ?? transcript.DetectedLanguage ?? transcript.RecognitionLanguage,
+                processed.HardSwapSpans,
                 cancellationToken).ConfigureAwait(false);
             if (checkOutcome.Flagged > 0)
             {

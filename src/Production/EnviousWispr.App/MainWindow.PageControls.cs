@@ -212,18 +212,24 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Button DictTabPacks => _dictionaryPageView?.DictTabPacks;
     private global::Microsoft.UI.Xaml.Controls.Button DictTabLearnFrom => _dictionaryPageView?.DictTabLearnFrom;
     private global::Microsoft.UI.Xaml.Controls.Button DictTabQuickAdd => _dictionaryPageView?.DictTabQuickAdd;
+    private global::Microsoft.UI.Xaml.Controls.Button DictTabHelp => _dictionaryPageView?.DictTabHelp;
     private global::Microsoft.UI.Xaml.Controls.Grid DictPanelYourWords => _dictionaryPageView?.DictPanelYourWords;
     private global::Microsoft.UI.Xaml.Controls.Grid WordListHeaderGrid => _dictionaryPageView?.WordListHeaderGrid;
     private global::Microsoft.UI.Xaml.Controls.TextBlock WordCountText => _dictionaryPageView?.WordCountText;
     private global::Microsoft.UI.Xaml.Controls.StackPanel WordListActionButtonsPanel => _dictionaryPageView?.WordListActionButtonsPanel;
     private global::Microsoft.UI.Xaml.Controls.Grid DictPanelPacks => _dictionaryPageView?.DictPanelPacks;
+    private global::Microsoft.UI.Xaml.Controls.Border DictPacksPausedBanner => _dictionaryPageView?.DictPacksPausedBanner;
     private global::Microsoft.UI.Xaml.Controls.StackPanel VocabularyPacksList => _dictionaryPageView?.VocabularyPacksList;
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer DictPanelLearnFrom => _dictionaryPageView?.DictPanelLearnFrom;
+    private global::Microsoft.UI.Xaml.Controls.Border DictLearnFromPausedBanner => _dictionaryPageView?.DictLearnFromPausedBanner;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock DictLearnFromPausedText => _dictionaryPageView?.DictLearnFromPausedText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch LearnFromEditsToggle => _dictionaryPageView?.LearnFromEditsToggle;
     private global::Microsoft.UI.Xaml.Controls.TextBlock LearnFromEditsStatusText => _dictionaryPageView?.LearnFromEditsStatusText;
     private global::Microsoft.UI.Xaml.Controls.Grid LearnMemoryRow => _dictionaryPageView?.LearnMemoryRow;
     private global::Microsoft.UI.Xaml.Controls.TextBlock LearnMemorySummaryText => _dictionaryPageView?.LearnMemorySummaryText;
+    private global::Microsoft.UI.Xaml.Controls.Button ManageBlockedWordsButton => _dictionaryPageView?.ManageBlockedWordsButton;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch FixLearnedWordsToggle => _dictionaryPageView?.FixLearnedWordsToggle;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock FixLearnedWordsStatusText => _dictionaryPageView?.FixLearnedWordsStatusText;
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer DictPanelQuickAdd => _dictionaryPageView?.DictPanelQuickAdd;
     private global::Microsoft.UI.Xaml.Controls.Grid QuickAddStepsGrid => _dictionaryPageView?.QuickAddStepsGrid;
     private global::Microsoft.UI.Xaml.Controls.Border QuickAddStep1Card => _dictionaryPageView?.QuickAddStep1Card;
@@ -232,11 +238,17 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock QuickAddCurrentShortcutText => _dictionaryPageView?.QuickAddCurrentShortcutText;
     private global::Microsoft.UI.Xaml.Controls.TextBox SpokenFormBox => _dictionaryPageView?.SpokenFormBox;
     private global::Microsoft.UI.Xaml.Controls.TextBox ReplacementBox => _dictionaryPageView?.ReplacementBox;
+    private global::Microsoft.UI.Xaml.Controls.Button QuickAddSaveKindSelfLearningButton => _dictionaryPageView?.QuickAddSaveKindSelfLearningButton;
+    private global::Microsoft.UI.Xaml.Controls.Button QuickAddSaveKindHardSwapButton => _dictionaryPageView?.QuickAddSaveKindHardSwapButton;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock QuickAddSaveKindHintText => _dictionaryPageView?.QuickAddSaveKindHintText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock QuickAddSaveKindNoticeText => _dictionaryPageView?.QuickAddSaveKindNoticeText;
     private global::Microsoft.UI.Xaml.Controls.ComboBox WordStrictnessComboBox => _dictionaryPageView?.WordStrictnessComboBox;
     private global::Microsoft.UI.Xaml.Controls.Button SuggestAliasesButton => _dictionaryPageView?.SuggestAliasesButton;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SuggestAliasesStatusText => _dictionaryPageView?.SuggestAliasesStatusText;
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer SuggestedAliasesScroller => _dictionaryPageView?.SuggestedAliasesScroller;
     private global::Microsoft.UI.Xaml.Controls.StackPanel SuggestedAliasesPanel => _dictionaryPageView?.SuggestedAliasesPanel;
+    private global::Microsoft.UI.Xaml.Controls.ScrollViewer DictPanelHelp => _dictionaryPageView?.DictPanelHelp;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock HelpQuickAddShortcutText => _dictionaryPageView?.HelpQuickAddShortcutText;
 
     // SnippetsPageView
     private global::Microsoft.UI.Xaml.Controls.Grid SnippetsPage => _snippetsPageView?.SnippetsPage;

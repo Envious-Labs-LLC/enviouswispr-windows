@@ -1,5 +1,14 @@
 namespace EnviousWispr.Core.Learning;
 
+/// <summary>Half-open UTF-16 character span within a processed string.</summary>
+public readonly record struct TextSpan(int Start, int Length)
+{
+    public int End => Start + Length;
+
+    public bool Overlaps(int start, int length) =>
+        Length > 0 && length > 0 && Start < start + length && start < Start + Length;
+}
+
 /// <summary>One auto-learned dictionary word with the spoken misspellings that may trigger it.</summary>
 public sealed record LearnedWord(
     string Canonical,

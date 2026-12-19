@@ -67,6 +67,10 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.WordImportReported += h, _vocabulary.WordImportReported);
             _window.QueryLearnMemoryState = _vocabulary.QueryLearnMemoryState;
             _window.ForgetLearnMemory = _vocabulary.ForgetLearnMemory;
+            _window.QueryBlockedLearnPairs = _vocabulary.QueryBlockedLearnPairs;
+            _window.RemoveBlockedLearnPair = _vocabulary.RemoveBlockedLearnPair;
+            _window.RestoreBlockedLearnPair = _vocabulary.RestoreBlockedLearnPair;
+            _window.IsBlockedLearnPairRestorable = _vocabulary.IsBlockedLearnPairRestorable;
             _window.WordsRemovedFromDictionary = _vocabulary.WordsRemovedFromDictionary;
             _window.LearnedAliasesRemovedFromDictionary = _vocabulary.LearnedAliasesRemovedFromDictionary;
             _window.ExportLearnMemory = _vocabulary.ExportLearnMemory;
@@ -166,6 +170,10 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.WordImportReported -= h, _vocabulary.WordImportReported);
             _window.QueryLearnMemoryState = null;
             _window.ForgetLearnMemory = null;
+            _window.QueryBlockedLearnPairs = null;
+            _window.RemoveBlockedLearnPair = null;
+            _window.RestoreBlockedLearnPair = null;
+            _window.IsBlockedLearnPairRestorable = null;
             _window.WordsRemovedFromDictionary = null;
             _window.LearnedAliasesRemovedFromDictionary = null;
             _window.ExportLearnMemory = null;

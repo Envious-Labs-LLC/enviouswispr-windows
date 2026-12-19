@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 
@@ -58,6 +59,7 @@ public sealed record DeterministicTextResult(
     public string? LearnLanguage { get; init; }
     public DictationConfidenceBucket ConfidenceBucket { get; init; }
     public ItnRoute? ItnRoute { get; init; }
+    public IReadOnlyList<TextSpan> HardSwapSpans { get; init; } = [];
 }
 
 public sealed record DeterministicTextContext(
@@ -74,7 +76,8 @@ public sealed record DeterministicTextContext(
     string? TextLanguage = null,
     string? LearnLanguage = null,
     DictationConfidenceBucket ConfidenceBucket = DictationConfidenceBucket.None,
-    ItnRoute? ItnRoute = null);
+    ItnRoute? ItnRoute = null,
+    IReadOnlyList<TextSpan>? HardSwapSpans = null);
 
 public interface IDeterministicTextStep
 {
@@ -169,6 +172,8 @@ public sealed class DeterministicTextPipeline
                 continue;
             }
 
+            var previousText = context.Text;
+            var previousSpans = context.HardSwapSpans;
             var execution = await _executor.ExecuteAsync(
                 step,
                 context,
@@ -177,6 +182,16 @@ public sealed class DeterministicTextPipeline
                     !string.Equals(input.PolishedText, output.PolishedText, StringComparison.Ordinal),
                 cancellationToken).ConfigureAwait(false);
             context = execution.Context;
+            if (step.Stage != DeterministicTextStage.CustomWords &&
+                previousSpans is { Count: > 0 } &&
+                !string.Equals(previousText, context.Text, StringComparison.Ordinal))
+            {
+                context = context with
+                {
+                    HardSwapSpans = RebaseSpans(previousText, previousSpans, context.Text),
+                };
+            }
+
             receipts.Add(execution.Receipt);
             degraded |= execution.IsDegraded;
         }
@@ -196,6 +211,7 @@ public sealed class DeterministicTextPipeline
             LearnLanguage = context.LearnLanguage,
             ConfidenceBucket = context.ConfidenceBucket,
             ItnRoute = context.ItnRoute,
+            HardSwapSpans = context.HardSwapSpans ?? [],
         };
     }
 
@@ -292,7 +308,254 @@ public sealed class DeterministicTextPipeline
             LearnLanguage = deterministicResult.LearnLanguage,
             ConfidenceBucket = deterministicResult.ConfidenceBucket,
             ItnRoute = deterministicResult.ItnRoute,
+            HardSwapSpans = deterministicResult.HardSwapSpans,
         };
+    }
+
+    private readonly record struct SpanToken(
+        int Start,
+        int Length,
+        string Value,
+        int CoreStart,
+        int CoreLength,
+        string CoreValue);
+
+    private static List<TextSpan> RebaseSpans(
+        string beforeText,
+        IReadOnlyList<TextSpan> spans,
+        string afterText)
+    {
+        if (spans.Count == 0 || string.IsNullOrEmpty(afterText))
+        {
+            return [];
+        }
+
+        var prefixLen = 0;
+        var minLen = Math.Min(beforeText.Length, afterText.Length);
+        while (prefixLen < minLen && beforeText[prefixLen] == afterText[prefixLen])
+        {
+            prefixLen++;
+        }
+
+        var suffixLen = 0;
+        while (suffixLen < minLen - prefixLen &&
+               beforeText[beforeText.Length - 1 - suffixLen] == afterText[afterText.Length - 1 - suffixLen])
+        {
+            suffixLen++;
+        }
+
+        var tailDelta = afterText.Length - beforeText.Length;
+        var beforeTailStart = beforeText.Length - suffixLen;
+        List<SpanToken>? beforeTokens = null;
+        List<SpanToken>? afterTokens = null;
+        Dictionary<int, int>? tokenMap = null;
+        var rebased = new List<TextSpan>(spans.Count);
+
+        foreach (var span in spans)
+        {
+            if (span.Length <= 0 || span.Start < 0 || span.End > beforeText.Length)
+            {
+                continue;
+            }
+
+            if (span.End <= prefixLen)
+            {
+                rebased.Add(span);
+                continue;
+            }
+
+            if (span.Start >= beforeTailStart)
+            {
+                var shiftedStart = span.Start + tailDelta;
+                if (shiftedStart >= 0 && shiftedStart + span.Length <= afterText.Length)
+                {
+                    rebased.Add(new TextSpan(shiftedStart, span.Length));
+                }
+
+                continue;
+            }
+
+            beforeTokens ??= TokenizeNonWhitespace(beforeText);
+            afterTokens ??= TokenizeNonWhitespace(afterText);
+            tokenMap ??= BuildTokenAlignmentMap(beforeTokens, afterTokens);
+            if (TryMapSpanThroughTokens(span, beforeTokens, afterTokens, tokenMap, out var mapped))
+            {
+                rebased.Add(mapped);
+            }
+        }
+
+        return rebased;
+    }
+
+    private static List<SpanToken> TokenizeNonWhitespace(string text)
+    {
+        var tokens = new List<SpanToken>();
+        var i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && char.IsWhiteSpace(text[i]))
+            {
+                i++;
+            }
+
+            if (i >= text.Length)
+            {
+                break;
+            }
+
+            var start = i;
+            while (i < text.Length && !char.IsWhiteSpace(text[i]))
+            {
+                i++;
+            }
+
+            var length = i - start;
+            var coreStart = start;
+            var coreEnd = i;
+            while (coreStart < coreEnd && char.IsPunctuation(text[coreStart]))
+            {
+                coreStart++;
+            }
+
+            while (coreEnd > coreStart && char.IsPunctuation(text[coreEnd - 1]))
+            {
+                coreEnd--;
+            }
+
+            var coreLength = coreEnd > coreStart ? coreEnd - coreStart : length;
+            var effectiveCoreStart = coreEnd > coreStart ? coreStart : start;
+            tokens.Add(new SpanToken(
+                start,
+                length,
+                text.Substring(start, length),
+                effectiveCoreStart,
+                coreLength,
+                text.Substring(effectiveCoreStart, coreLength)));
+        }
+
+        return tokens;
+    }
+
+    private static Dictionary<int, int> BuildTokenAlignmentMap(
+        List<SpanToken> before,
+        List<SpanToken> after)
+    {
+        var map = new Dictionary<int, int>();
+        var n = before.Count;
+        var m = after.Count;
+        if (n == 0 || m == 0 || n * m > 65_536)
+        {
+            return map;
+        }
+
+        static int MatchWeight(SpanToken a, SpanToken b) =>
+            string.Equals(a.Value, b.Value, StringComparison.Ordinal)
+                ? 2
+                : string.Equals(a.CoreValue, b.CoreValue, StringComparison.Ordinal)
+                    ? 1
+                    : 0;
+
+        var dp = new int[n + 1, m + 1];
+        for (var i = n - 1; i >= 0; i--)
+        {
+            for (var j = m - 1; j >= 0; j--)
+            {
+                var weight = MatchWeight(before[i], after[j]);
+                var best = Math.Max(dp[i + 1, j], dp[i, j + 1]);
+                if (weight > 0)
+                {
+                    best = Math.Max(best, dp[i + 1, j + 1] + weight);
+                }
+
+                dp[i, j] = best;
+            }
+        }
+
+        var bi = 0;
+        var ai = 0;
+        while (bi < n && ai < m)
+        {
+            var weight = MatchWeight(before[bi], after[ai]);
+            if (weight > 0 && dp[bi, ai] == dp[bi + 1, ai + 1] + weight)
+            {
+                map[bi] = ai;
+                bi++;
+                ai++;
+            }
+            else if (dp[bi + 1, ai] >= dp[bi, ai + 1])
+            {
+                bi++;
+            }
+            else
+            {
+                ai++;
+            }
+        }
+
+        return map;
+    }
+
+    private static bool TryMapSpanThroughTokens(
+        TextSpan span,
+        List<SpanToken> beforeTokens,
+        List<SpanToken> afterTokens,
+        Dictionary<int, int> tokenMap,
+        out TextSpan mapped)
+    {
+        mapped = default;
+        var firstIdx = -1;
+        var lastIdx = -1;
+        for (var i = 0; i < beforeTokens.Count; i++)
+        {
+            var tok = beforeTokens[i];
+            if (tok.Start < span.End && tok.Start + tok.Length > span.Start)
+            {
+                if (firstIdx < 0)
+                {
+                    firstIdx = i;
+                }
+
+                lastIdx = i;
+            }
+        }
+
+        if (firstIdx < 0 || !tokenMap.TryGetValue(firstIdx, out var afterFirst) || !tokenMap.TryGetValue(lastIdx, out var afterLast))
+        {
+            return false;
+        }
+
+        for (var i = firstIdx; i <= lastIdx; i++)
+        {
+            if (!tokenMap.ContainsKey(i))
+            {
+                return false;
+            }
+        }
+
+        var beforeFirstTok = beforeTokens[firstIdx];
+        var beforeLastTok = beforeTokens[lastIdx];
+        var afterFirstTok = afterTokens[afterFirst];
+        var afterLastTok = afterTokens[afterLast];
+
+        var firstExact = string.Equals(beforeFirstTok.Value, afterFirstTok.Value, StringComparison.Ordinal);
+        var lastExact = string.Equals(beforeLastTok.Value, afterLastTok.Value, StringComparison.Ordinal);
+
+        var outStart = firstExact
+            ? afterFirstTok.Start + Math.Max(0, span.Start - beforeFirstTok.Start)
+            : afterFirstTok.CoreStart + Math.Max(0, span.Start - beforeFirstTok.CoreStart);
+
+        var beforeLastCoreEnd = beforeLastTok.CoreStart + beforeLastTok.CoreLength;
+        var outEnd = lastExact
+            ? (afterLastTok.Start + afterLastTok.Length) - Math.Max(0, (beforeLastTok.Start + beforeLastTok.Length) - span.End)
+            : (afterLastTok.CoreStart + afterLastTok.CoreLength) - Math.Max(0, beforeLastCoreEnd - span.End);
+
+        if (outEnd <= outStart)
+        {
+            return false;
+        }
+
+        mapped = new TextSpan(outStart, outEnd - outStart);
+        return true;
     }
 
     /// <summary>
@@ -416,14 +679,16 @@ public sealed class DeterministicTextPipeline
         {
             cancellationToken.ThrowIfCancellationRequested();
             var packEntries = VocabularyPacks.ResolveEntries(context.EnabledVocabularyPackIds, context.VocabularyPackOverrides);
+            var corrected = CustomWordCorrector.Correct(
+                context.Text,
+                context.CustomWords,
+                packEntries,
+                excludeLearnedAliases: true,
+                reserveExcludedLearnedAliases: context.Options.FixLearnedWordsEnabled);
             return context with
             {
-                Text = CustomWordCorrector.Correct(
-                    context.Text,
-                    context.CustomWords,
-                    packEntries,
-                    excludeLearnedAliases: true,
-                    reserveExcludedLearnedAliases: context.Options.FixLearnedWordsEnabled).Text,
+                Text = corrected.Text,
+                HardSwapSpans = corrected.HardSwapSpans,
             };
         }
     }

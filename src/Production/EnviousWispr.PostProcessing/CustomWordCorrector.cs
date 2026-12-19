@@ -2,11 +2,15 @@ using System.Buffers;
 using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
+using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.PostProcessing;
 
-public sealed record WordCorrectionResult(string Text, int ReplacementCount);
+public sealed record WordCorrectionResult(string Text, int ReplacementCount)
+{
+    public IReadOnlyList<TextSpan> HardSwapSpans { get; init; } = [];
+}
 
 public static partial class CustomWordCorrector
 {
@@ -123,31 +127,16 @@ public static partial class CustomWordCorrector
         Match[]? tokens = null;
         var proposals = new List<Proposal>();
 
-        // Pass 0 (#3893): N-gram compound canonical matching ("Chat G P T" -> "ChatGPT") across
-        // whitespace-only boundaries, guarding against stopwords unless spelling out initials.
-        if (index.HasNoSpaceCanonicals)
+        if (index.HasLearnedCandidates)
         {
-            tokens = WordTokenRegex().Matches(text).ToArray();
-            CompoundNgramProposals(text, tokens, index, claimed, proposals);
+            // Dec 6 precedence: settle every non-learned Hard swap (compound, phrase, exact, fuzzy) before
+            // any Self-Learning entry can claim overlapping text in either direction.
+            RunCorrectionPasses(text, index, claimed, proposals, ref tokens, allowLearned: false);
+            RunCorrectionPasses(text, index, claimed, proposals, ref tokens, allowLearned: true);
         }
-
-        if (index.HasPhrases)
+        else
         {
-            tokens ??= WordTokenRegex().Matches(text).ToArray();
-            proposals.AddRange(PhraseProposals(text, tokens, index, claimed));
-        }
-
-        // SINGLE WORDS AFTERWARDS, both exact and near, over whatever the phrases left. A rule that
-        // accounts for more of the sentence explains it better, so it settles its words first.
-        if (index.HasSingleWords)
-        {
-            ExactProposals(text, index, claimed, proposals);
-        }
-
-        if (index.HasFuzzyCandidates)
-        {
-            tokens ??= WordTokenRegex().Matches(text).ToArray();
-            FuzzyProposals(tokens, index, claimed, proposals);
+            RunCorrectionPasses(text, index, claimed, proposals, ref tokens, allowLearned: true);
         }
 
         if (proposals.Count == 0)
@@ -155,14 +144,82 @@ public static partial class CustomWordCorrector
             return new WordCorrectionResult(text, 0);
         }
 
-        // RIGHT TO LEFT, so every proposal's position is still the position it was found at.
-        var rewritten = new StringBuilder(text);
-        foreach (var proposal in proposals.OrderByDescending(proposal => proposal.Start))
+        // LEFT TO RIGHT over non-overlapping settled spans to build output text, replacement count,
+        // and final post-rewrite HardSwapSpans in one linear pass.
+        proposals.Sort(static (a, b) => a.Start.CompareTo(b.Start));
+        var rewritten = new StringBuilder(text.Length);
+        var hardSwapSpans = new List<TextSpan>();
+        var cursor = 0;
+        var delta = 0;
+        var replacementCount = 0;
+
+        foreach (var proposal in proposals)
         {
-            rewritten.Remove(proposal.Start, proposal.Length).Insert(proposal.Start, proposal.Replacement);
+            if (proposal.IsHardSwap)
+            {
+                hardSwapSpans.Add(new TextSpan(proposal.Start + delta, proposal.Replacement.Length));
+            }
+
+            if (!proposal.MutatesText)
+            {
+                continue;
+            }
+
+            rewritten.Append(text, cursor, proposal.Start - cursor);
+            rewritten.Append(proposal.Replacement);
+            delta += proposal.Replacement.Length - proposal.Length;
+            cursor = proposal.Start + proposal.Length;
+            replacementCount++;
         }
 
-        return new WordCorrectionResult(rewritten.ToString(), proposals.Count);
+        if (replacementCount == 0)
+        {
+            return new WordCorrectionResult(text, 0)
+            {
+                HardSwapSpans = hardSwapSpans,
+            };
+        }
+
+        rewritten.Append(text, cursor, text.Length - cursor);
+        return new WordCorrectionResult(rewritten.ToString(), replacementCount)
+        {
+            HardSwapSpans = hardSwapSpans,
+        };
+    }
+
+    private static void RunCorrectionPasses(
+        string text,
+        CompiledWordIndex index,
+        List<Span> claimed,
+        List<Proposal> proposals,
+        ref Match[]? tokens,
+        bool allowLearned)
+    {
+        // Pass 0 (#3893): N-gram compound canonical matching ("Chat G P T" -> "ChatGPT") across
+        // whitespace-only boundaries, yielding to any strictly longer valid Hard-swap phrase at the same start.
+        if (index.HasNoSpaceCanonicals)
+        {
+            tokens ??= WordTokenRegex().Matches(text).ToArray();
+            CompoundNgramProposals(text, tokens, index, claimed, proposals, allowLearned);
+        }
+
+        if (index.HasPhrases)
+        {
+            tokens ??= WordTokenRegex().Matches(text).ToArray();
+            proposals.AddRange(PhraseProposals(text, tokens, index, claimed, allowLearned));
+        }
+
+        // SINGLE WORDS AFTERWARDS, both exact and near, over whatever the phrases left.
+        if (index.HasSingleWords)
+        {
+            ExactProposals(text, index, claimed, proposals, allowLearned);
+        }
+
+        if (index.HasFuzzyCandidates)
+        {
+            tokens ??= WordTokenRegex().Matches(text).ToArray();
+            FuzzyProposals(tokens, index, claimed, proposals, allowLearned);
+        }
     }
 
     private static CompiledWordIndex GetOrBuildIndex(
@@ -233,7 +290,8 @@ public static partial class CustomWordCorrector
         string text,
         CompiledWordIndex index,
         List<Span> claimed,
-        List<Proposal> accepted)
+        List<Proposal> accepted,
+        bool allowLearned)
     {
         var hits = new List<ExactHit>();
 
@@ -258,7 +316,8 @@ public static partial class CustomWordCorrector
 
                 var length = pos - start;
                 var slice = text.Substring(start, length);
-                if (index.ExactAlnumSingleWords.TryGetValue(slice, out var candidate))
+                if (index.ExactAlnumSingleWords.TryGetValue(slice, out var candidate) &&
+                    (allowLearned || !candidate.IsLearned))
                 {
                     hits.Add(new ExactHit(start, length, candidate));
                 }
@@ -266,7 +325,10 @@ public static partial class CustomWordCorrector
         }
 
         // 2. Single O(text.Length) pass over Aho-Corasick trie for surfaces containing punctuation/hyphens.
-        index.ExactComplexMatcher?.FindMatches(text, hits);
+        if (index.ExactComplexMatcher is not null)
+        {
+            index.ExactComplexMatcher.FindMatches(text, hits, allowLearned);
+        }
 
         if (hits.Count == 0)
         {
@@ -290,15 +352,26 @@ public static partial class CustomWordCorrector
 
         foreach (var hit in hits)
         {
-            var value = text.AsSpan(hit.Start, hit.Length);
-            if (MemoryExtensions.Equals(value, hit.Candidate.Replacement.AsSpan(), StringComparison.Ordinal) ||
-                IsClaimed(claimed, hit.Start, hit.Length))
+            if (IsClaimed(claimed, hit.Start, hit.Length))
             {
                 continue;
             }
 
+            var value = text.AsSpan(hit.Start, hit.Length);
+            var alreadyExact = MemoryExtensions.Equals(value, hit.Candidate.Replacement.AsSpan(), StringComparison.Ordinal);
+            if (alreadyExact)
+            {
+                if (hit.Candidate.IsHardSwap && hit.Candidate.IsAlias)
+                {
+                    claimed.Add(new Span(hit.Start, hit.Length));
+                    accepted.Add(new Proposal(hit.Start, hit.Length, hit.Candidate.Replacement, IsHardSwap: true, MutatesText: false));
+                }
+
+                continue;
+            }
+
             claimed.Add(new Span(hit.Start, hit.Length));
-            accepted.Add(new Proposal(hit.Start, hit.Length, hit.Candidate.Replacement));
+            accepted.Add(new Proposal(hit.Start, hit.Length, hit.Candidate.Replacement, hit.Candidate.IsHardSwap));
         }
     }
 
@@ -307,16 +380,14 @@ public static partial class CustomWordCorrector
         string text,
         Match[] tokens,
         CompiledWordIndex index,
-        List<Span> claimed)
+        List<Span> claimed,
+        bool allowLearned)
     {
         var longest = index.LongestPhraseWordCount;
         var proposals = new List<Proposal>();
         for (var wordIndex = 0; wordIndex < tokens.Length; wordIndex++)
         {
-            // EXACT FIRST ACROSS EVERY RUN LENGTH, AND ONLY THEN NEAR MATCHES. A phrase written the
-            // way the list spells it settles this position outright; asking "is this near anything"
-            // before "is this exactly something" would let a near miss of a longer phrase beat an
-            // exact shorter one starting in the same place.
+            // EXACT FIRST ACROSS EVERY RUN LENGTH, AND ONLY THEN NEAR MATCHES.
             var settled = false;
             for (var run = Math.Min(longest, tokens.Length - wordIndex); run >= 2 && !settled; run--)
             {
@@ -325,14 +396,17 @@ public static partial class CustomWordCorrector
                     continue;
                 }
 
-                if (exactMap is null || !exactMap.TryGetValue(here.Phrase, out var written))
+                if (exactMap is null ||
+                    !exactMap.TryGetValue(here.Phrase, out var written) ||
+                    (!allowLearned && written.IsLearned))
                 {
                     continue;
                 }
 
-                if (!here.Phrase.Equals(written.Replacement, StringComparison.Ordinal))
+                var mutates = !here.Phrase.Equals(written.Replacement, StringComparison.Ordinal);
+                if (mutates || (written.IsHardSwap && written.IsAlias))
                 {
-                    proposals.Add(new Proposal(here.Start, here.Length, written.Replacement));
+                    proposals.Add(new Proposal(here.Start, here.Length, written.Replacement, written.IsHardSwap, MutatesText: mutates));
                 }
 
                 claimed.Add(new Span(here.Start, here.Length));
@@ -356,21 +430,31 @@ public static partial class CustomWordCorrector
                 var (start, length, phrase, words) = found;
 
                 // SAYING IT RIGHT IS A FACT ABOUT WHAT WAS SAID, so it is settled before any
-                // competition between rules and against EVERY rule rather than against whichever
-                // scored highest - a run that already reads as one rule's answer is correct however
-                // well some other rule happens to score against it.
+                // competition between rules and against EVERY rule.
                 var alreadyRight = false;
+                Candidate? alreadyRightCandidate = null;
                 foreach (var candidate in rivals)
                 {
+                    if (!allowLearned && candidate.IsLearned)
+                    {
+                        continue;
+                    }
+
                     if (phrase.Equals(candidate.Replacement, StringComparison.Ordinal))
                     {
                         alreadyRight = true;
+                        alreadyRightCandidate = candidate.Source;
                         break;
                     }
                 }
 
                 if (alreadyRight)
                 {
+                    if (alreadyRightCandidate is { IsHardSwap: true, IsAlias: true })
+                    {
+                        proposals.Add(new Proposal(start, length, alreadyRightCandidate.Replacement, IsHardSwap: true, MutatesText: false));
+                    }
+
                     claimed.Add(new Span(start, length));
                     wordIndex += run - 1;
                     break;
@@ -397,6 +481,11 @@ public static partial class CustomWordCorrector
 
                 foreach (var candidate in rivals)
                 {
+                    if (!allowLearned && candidate.IsLearned)
+                    {
+                        continue;
+                    }
+
                     var threshold = PhraseThreshold(candidate.Strictness, everyday);
                     var maxLength = Math.Max(phraseRunes.Length, candidate.SurfaceRunes.Length);
                     var maxAllowedDistance = MaxDistanceForThreshold(threshold, maxLength);
@@ -434,16 +523,14 @@ public static partial class CustomWordCorrector
                     continue;
                 }
 
-                // Inflected English phrases (e.g. "envious whispering" vs alias "envious whisper")
-                // are not mishearings; checked after ambiguity so the excluded candidate still competes
-                // for the margin against other rivals (matching macOS #3339).
+                // Inflected English phrases are not mishearings; checked after ambiguity.
                 if (IsInflection(phraseLower, best.SurfaceLower))
                 {
                     continue;
                 }
 
                 claimed.Add(new Span(start, length));
-                proposals.Add(new Proposal(start, length, best.Replacement));
+                proposals.Add(new Proposal(start, length, best.Replacement, best.IsHardSwap));
                 wordIndex += run - 1;
                 break;
             }
@@ -503,7 +590,8 @@ public static partial class CustomWordCorrector
         Match[] tokens,
         CompiledWordIndex index,
         List<Span> claimed,
-        List<Proposal> proposals)
+        List<Proposal> proposals,
+        bool allowLearned)
     {
         for (var wordIndex = 0; wordIndex < tokens.Length; wordIndex++)
         {
@@ -523,14 +611,28 @@ public static partial class CustomWordCorrector
                 }
 
                 var concat = string.Concat(words);
-                if (concat.Length < 3 || !index.NoSpaceCanonicals.TryGetValue(concat, out var canonical))
+                if (concat.Length < 3 || !index.NoSpaceCanonicals.TryGetValue(concat, out var entry))
                 {
                     continue;
                 }
 
+                if (!allowLearned && entry.IsLearned)
+                {
+                    continue;
+                }
+
+                var canonical = entry.Canonical;
                 if (JoinsThroughStopword(words, canonical))
                 {
                     continue;
+                }
+
+                // Dec 6 longest-match precedence: yield to a strictly longer exact Hard swap starting here.
+                if (entry.IsHardSwap &&
+                    TryFindStrictlyLongerHardSwapPhraseRun(text, tokens, wordIndex, run, index, out var longerRun))
+                {
+                    wordIndex += longerRun - 1;
+                    break;
                 }
 
                 if (MemoryExtensions.Equals(text.AsSpan(start, length), canonical.AsSpan(), StringComparison.Ordinal))
@@ -538,12 +640,46 @@ public static partial class CustomWordCorrector
                     break;
                 }
 
-                proposals.Add(new Proposal(start, length, canonical));
+                proposals.Add(new Proposal(start, length, canonical, entry.IsHardSwap, MutatesText: true));
                 claimed.Add(new Span(start, length));
                 wordIndex += run - 1;
                 break;
             }
         }
+    }
+
+    private static bool TryFindStrictlyLongerHardSwapPhraseRun(
+        string text,
+        Match[] tokens,
+        int wordIndex,
+        int currentRun,
+        CompiledWordIndex index,
+        out int matchedRun)
+    {
+        matchedRun = 0;
+        if (!index.HasPhrases || index.LongestPhraseWordCount <= currentRun)
+        {
+            return false;
+        }
+
+        var maxRun = Math.Min(index.LongestPhraseWordCount, tokens.Length - wordIndex);
+        for (var longerRun = maxRun; longerRun > currentRun; longerRun--)
+        {
+            if (!index.PhrasesByLength.TryGetValue(longerRun, out var bucket))
+            {
+                continue;
+            }
+
+            if (TryBuildWhitespaceSpan(text, claimed: [], tokens, wordIndex, longerRun, out _, out _, out var words) &&
+                bucket.ExactBySurface.TryGetValue(string.Join(' ', words), out var candidate) &&
+                candidate.IsHardSwap)
+            {
+                matchedRun = longerRun;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool HasSpelledInitials(string[] words)
@@ -702,7 +838,8 @@ public static partial class CustomWordCorrector
         Match[] tokens,
         CompiledWordIndex index,
         List<Span> claimed,
-        List<Proposal> proposals)
+        List<Proposal> proposals,
+        bool allowLearned)
     {
         var nonPackPoolPenalty = LargeVocabularyPenalty(index.FuzzyPoolSize);
         var lowestPossibleNonPackThreshold = LooseSimilarityThreshold - 0.04 + nonPackPoolPenalty;
@@ -746,10 +883,11 @@ public static partial class CustomWordCorrector
                     lowestPossibleNonPackThreshold,
                     thresholdBump: 0.0,
                     suppressCaseOnly: false,
+                    allowLearned: allowLearned,
                     out var userMatch))
             {
                 claimed.Add(new Span(match.Index, match.Length));
-                proposals.Add(new Proposal(match.Index, match.Length, userMatch.Replacement));
+                proposals.Add(new Proposal(match.Index, match.Length, userMatch.Replacement, userMatch.IsHardSwap));
                 continue;
             }
 
@@ -774,6 +912,7 @@ public static partial class CustomWordCorrector
                     lowestPossiblePackAliasThreshold,
                     thresholdBump: PackFuzzyThresholdBump,
                     suppressCaseOnly: true,
+                    allowLearned: allowLearned,
                     out var packAliasMatch))
             {
                 claimed.Add(new Span(match.Index, match.Length));
@@ -794,6 +933,7 @@ public static partial class CustomWordCorrector
                     lowestPossiblePackCanonicalThreshold,
                     thresholdBump: PackFuzzyThresholdBump,
                     suppressCaseOnly: true,
+                    allowLearned: allowLearned,
                     out var packCanonicalMatch))
             {
                 claimed.Add(new Span(match.Index, match.Length));
@@ -814,6 +954,7 @@ public static partial class CustomWordCorrector
         double lowestPossibleThreshold,
         double thresholdBump,
         bool suppressCaseOnly,
+        bool allowLearned,
         out CompiledCandidate matched)
     {
         matched = null!;
@@ -836,6 +977,11 @@ public static partial class CustomWordCorrector
             var maxLen = Math.Max(tokenLen, candidateLen);
             foreach (var candidate in bucket)
             {
+                if (!allowLearned && candidate.IsLearned)
+                {
+                    continue;
+                }
+
                 if (string.Equals(candidate.Replacement, token, StringComparison.Ordinal))
                 {
                     continue;
@@ -1022,7 +1168,8 @@ public static partial class CustomWordCorrector
         bool overwriteExistingAliases,
         bool excludeLearnedAliases = false,
         HashSet<string>? skipSurfaces = null,
-        bool includeCanonicalSelfEntries = true)
+        bool includeCanonicalSelfEntries = true,
+        bool isPack = false)
     {
         foreach (var entry in entries)
         {
@@ -1031,13 +1178,15 @@ public static partial class CustomWordCorrector
                 continue;
             }
 
-            var effectiveLearned = excludeLearnedAliases ? entry.EffectiveLearnedAliases() : [];
+            var effectiveLearned = entry.EffectiveLearnedAliases();
             HashSet<string>? learnedAliases = effectiveLearned.Count > 0
                 ? effectiveLearned.ToHashSet(StringComparer.OrdinalIgnoreCase)
                 : null;
             foreach (var alias in entry.Aliases)
             {
-                if (learnedAliases is not null && learnedAliases.Contains(alias))
+                var isLearnedAlias = entry.HasCheckerAliases &&
+                    (learnedAliases is not null ? learnedAliases.Contains(alias) : entry.IsPureAutoLearned);
+                if (excludeLearnedAliases && isLearnedAlias)
                 {
                     continue;
                 }
@@ -1048,11 +1197,27 @@ public static partial class CustomWordCorrector
                     continue;
                 }
 
-                if (!ContainsReservedTrigger(surface) &&
-                    (overwriteExistingAliases || !owners.ContainsKey(surface)))
+                if (ContainsReservedTrigger(surface))
                 {
-                    owners[surface] = new Candidate(surface, entry.Replacement, entry.Strictness);
+                    continue;
                 }
+
+                var isHardSwap = !isPack && !isLearnedAlias;
+                if (owners.TryGetValue(surface, out var existing))
+                {
+                    if (!overwriteExistingAliases)
+                    {
+                        continue;
+                    }
+
+                    // A learned alias never hijacks an existing user Hard swap.
+                    if (existing.IsHardSwap && isLearnedAlias)
+                    {
+                        continue;
+                    }
+                }
+
+                owners[surface] = new Candidate(surface, entry.Replacement, entry.Strictness, isHardSwap, isLearnedAlias, IsAlias: true);
             }
         }
 
@@ -1074,11 +1239,13 @@ public static partial class CustomWordCorrector
                 continue;
             }
 
+            var isLearnedSelf = entry.IsPureAutoLearned;
+            var isHardSwap = !isPack && !isLearnedSelf;
             if ((WordCount(surface) == 1 || entry.Aliases.Count == 0) &&
                 !ContainsReservedTrigger(surface) &&
                 !owners.ContainsKey(surface))
             {
-                owners[surface] = new Candidate(surface, entry.Replacement, entry.Strictness);
+                owners[surface] = new Candidate(surface, entry.Replacement, entry.Strictness, isHardSwap, isLearnedSelf, IsAlias: false);
             }
         }
     }
@@ -1125,9 +1292,11 @@ public static partial class CustomWordCorrector
     private static bool IsClaimed(List<Span> claimed, int start, int length) =>
         claimed.Any(span => start < span.Start + span.Length && span.Start < start + length);
 
+    private readonly record struct NoSpaceEntry(string Canonical, bool IsHardSwap, bool IsLearned);
+
     private sealed class CompiledWordIndex
     {
-        public Dictionary<string, string> NoSpaceCanonicals { get; }
+        public Dictionary<string, NoSpaceEntry> NoSpaceCanonicals { get; }
 
         public Dictionary<string, Candidate> ExactAlnumSingleWords { get; }
 
@@ -1163,6 +1332,8 @@ public static partial class CustomWordCorrector
 
         public int MaxPackCanonicalFuzzyRuneLength { get; }
 
+        public bool HasLearnedCandidates { get; }
+
         public bool HasNoSpaceCanonicals => NoSpaceCanonicals.Count > 0;
 
         public bool HasPhrases => PhrasesByLength.Count > 0;
@@ -1176,7 +1347,7 @@ public static partial class CustomWordCorrector
         public bool IsEmpty => !HasNoSpaceCanonicals && !HasPhrases && !HasSingleWords && !HasFuzzyCandidates;
 
         private CompiledWordIndex(
-            Dictionary<string, string> noSpaceCanonicals,
+            Dictionary<string, NoSpaceEntry> noSpaceCanonicals,
             Dictionary<string, Candidate> exactAlnumSingleWords,
             AhoCorasickMatcher? exactComplexMatcher,
             Dictionary<int, PhraseBucket> phrasesByLength,
@@ -1193,7 +1364,8 @@ public static partial class CustomWordCorrector
             Dictionary<int, CompiledCandidate[]> packCanonicalFuzzyByRuneLength,
             int packCanonicalFuzzyPoolSize,
             int minPackCanonicalFuzzyRuneLength,
-            int maxPackCanonicalFuzzyRuneLength)
+            int maxPackCanonicalFuzzyRuneLength,
+            bool hasLearnedCandidates)
         {
             NoSpaceCanonicals = noSpaceCanonicals;
             ExactAlnumSingleWords = exactAlnumSingleWords;
@@ -1213,6 +1385,7 @@ public static partial class CustomWordCorrector
             PackCanonicalFuzzyPoolSize = packCanonicalFuzzyPoolSize;
             MinPackCanonicalFuzzyRuneLength = minPackCanonicalFuzzyRuneLength;
             MaxPackCanonicalFuzzyRuneLength = maxPackCanonicalFuzzyRuneLength;
+            HasLearnedCandidates = hasLearnedCandidates;
         }
 
         public static CompiledWordIndex Build(
@@ -1227,7 +1400,8 @@ public static partial class CustomWordCorrector
                 nonPackOwners,
                 overwriteExistingAliases: true,
                 excludeLearnedAliases: excludeLearnedAliases,
-                includeCanonicalSelfEntries: true);
+                includeCanonicalSelfEntries: true,
+                isPack: false);
 
             // Every recognized non-pack exact key (aliases + canonicals, including multi-word canonicals)
             // so lower-authority pack entries never hijack or rewrite user-owned words (#992).
@@ -1281,7 +1455,8 @@ public static partial class CustomWordCorrector
                     overwriteExistingAliases: false,
                     excludeLearnedAliases: false,
                     skipSurfaces: packSkipSurfaces,
-                    includeCanonicalSelfEntries: false);
+                    includeCanonicalSelfEntries: false,
+                    isPack: true);
             }
 
             var exactAlnum = new Dictionary<string, Candidate>(StringComparer.OrdinalIgnoreCase);
@@ -1403,7 +1578,7 @@ public static partial class CustomWordCorrector
                         continue;
                     }
 
-                    var compiled = CompileCandidate(new Candidate(canonicalSurface, entry.Replacement, MatchStrictness.Default));
+                    var compiled = CompileCandidate(new Candidate(canonicalSurface, entry.Replacement, MatchStrictness.Default, IsHardSwap: false, IsLearned: false));
                     if (compiled.SurfaceRunes.Length >= PackFuzzyMinLength)
                     {
                         AddToLengthBucket(
@@ -1424,8 +1599,8 @@ public static partial class CustomWordCorrector
             }
 
             // No-space compound namespace (non-pack only, macOS WordCorrector Pass 0):
-            // Canonical is unconditional and last-writer wins; aliases gap-fill empty slots (first-wins).
-            var noSpaceCanonicals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // Canonical is unconditional and last-writer wins (preferring non-learned); aliases gap-fill.
+            var noSpaceCanonicals = new Dictionary<string, NoSpaceEntry>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in customWords)
             {
                 if (entry is null || !IsUsable(entry) || (excludeLearnedAliases && entry.IsPureAutoLearned))
@@ -1440,18 +1615,29 @@ public static partial class CustomWordCorrector
                 }
 
                 var canonicalNoSpace = canonicalSurface.Replace(" ", string.Empty, StringComparison.Ordinal);
+                var entryLearnedSelf = entry.IsPureAutoLearned;
                 if (canonicalNoSpace.Length >= 3)
                 {
-                    noSpaceCanonicals[canonicalNoSpace] = canonicalSurface;
+                    if (!noSpaceCanonicals.TryGetValue(canonicalNoSpace, out var existing) ||
+                        existing.IsLearned ||
+                        !entryLearnedSelf)
+                    {
+                        noSpaceCanonicals[canonicalNoSpace] = new NoSpaceEntry(
+                            canonicalSurface,
+                            IsHardSwap: !entryLearnedSelf,
+                            IsLearned: entryLearnedSelf);
+                    }
                 }
 
-                var effectiveLearned = excludeLearnedAliases ? entry.EffectiveLearnedAliases() : [];
+                var effectiveLearned = entry.EffectiveLearnedAliases();
                 HashSet<string>? learnedAliases = effectiveLearned.Count > 0
                     ? effectiveLearned.ToHashSet(StringComparer.OrdinalIgnoreCase)
                     : null;
                 foreach (var alias in entry.Aliases)
                 {
-                    if (learnedAliases is not null && learnedAliases.Contains(alias))
+                    var isLearnedAlias = entry.HasCheckerAliases &&
+                        (learnedAliases is not null ? learnedAliases.Contains(alias) : entry.IsPureAutoLearned);
+                    if (excludeLearnedAliases && isLearnedAlias)
                     {
                         continue;
                     }
@@ -1465,10 +1651,15 @@ public static partial class CustomWordCorrector
 
                     if (aliasSurface.Length >= 3)
                     {
-                        noSpaceCanonicals.TryAdd(aliasSurface, canonicalSurface);
+                        noSpaceCanonicals.TryAdd(
+                            aliasSurface,
+                            new NoSpaceEntry(canonicalSurface, IsHardSwap: !isLearnedAlias, IsLearned: isLearnedAlias));
                     }
                 }
             }
+
+            var hasLearnedCandidates = nonPackOwners.Values.Any(c => c.IsLearned) ||
+                noSpaceCanonicals.Values.Any(v => v.IsLearned);
 
             return new CompiledWordIndex(
                 noSpaceCanonicals,
@@ -1488,7 +1679,8 @@ public static partial class CustomWordCorrector
                 ToArrayBuckets(packCanonicalFuzzyGrouped),
                 packCanonicalFuzzyPoolSize,
                 minPackCanonicalFuzzyLen,
-                maxPackCanonicalFuzzyLen);
+                maxPackCanonicalFuzzyLen,
+                hasLearnedCandidates);
         }
 
         private static CompiledCandidate CompileCandidate(Candidate candidate)
@@ -1503,7 +1695,8 @@ public static partial class CustomWordCorrector
                 runes,
                 ComputeRuneMask(runes),
                 BaseThreshold(candidate.Strictness),
-                LengthAwareAdjustment(candidate.Surface.Length));
+                LengthAwareAdjustment(candidate.Surface.Length),
+                candidate);
         }
 
         private static void AddToLengthBucket(
@@ -1629,7 +1822,7 @@ public static partial class CustomWordCorrector
             return new AhoCorasickMatcher(nodes.ToArray());
         }
 
-        public void FindMatches(string text, List<ExactHit> hits)
+        public void FindMatches(string text, List<ExactHit> hits, bool allowLearned)
         {
             Dictionary<Candidate, int>? lastEndByCandidate = null;
             var state = 0;
@@ -1660,6 +1853,11 @@ public static partial class CustomWordCorrector
 
                 foreach (var candidate in outputs)
                 {
+                    if (!allowLearned && candidate.IsLearned)
+                    {
+                        continue;
+                    }
+
                     var len = candidate.Surface.Length;
                     var start = end - len;
                     if (start < 0 || (start > 0 && IsWordChar(text[start - 1])))
@@ -1692,7 +1890,12 @@ public static partial class CustomWordCorrector
         Rune[] SurfaceRunes,
         ulong CharMask,
         double BaseThreshold,
-        double LengthAdjustment);
+        double LengthAdjustment,
+        Candidate Source)
+    {
+        public bool IsHardSwap => Source.IsHardSwap;
+        public bool IsLearned => Source.IsLearned;
+    }
 
     private readonly record struct ExactHit(int Start, int Length, Candidate Candidate);
 
@@ -1752,13 +1955,24 @@ public static partial class CustomWordCorrector
         }
     }
 
-    private sealed record Candidate(string Surface, string Replacement, MatchStrictness Strictness);
+    private sealed record Candidate(
+        string Surface,
+        string Replacement,
+        MatchStrictness Strictness,
+        bool IsHardSwap = true,
+        bool IsLearned = false,
+        bool IsAlias = true);
 
     /// <summary>Part of the original sentence that is spoken for, whether or not it is changed.</summary>
     private readonly record struct Span(int Start, int Length);
 
-    /// <summary>A change to make to the original sentence.</summary>
-    private readonly record struct Proposal(int Start, int Length, string Replacement);
+    /// <summary>A change or protected Hard swap in the original sentence.</summary>
+    private readonly record struct Proposal(
+        int Start,
+        int Length,
+        string Replacement,
+        bool IsHardSwap = false,
+        bool MutatesText = true);
 
     [GeneratedRegex(@"[\p{L}\p{N}][\p{L}\p{N}'\u2019-]*", RegexOptions.CultureInvariant)]
     private static partial Regex WordTokenRegex();

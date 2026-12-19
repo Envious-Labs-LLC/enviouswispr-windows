@@ -70,7 +70,13 @@ public static class AppSettingsValidator
                 key.Length > 512 ||
                 entry is null ||
                 entry.JudgeRefusals < 0 ||
-                entry.UserNos < 0)
+                entry.UserNos < 0 ||
+                (entry.Display is not null &&
+                 (entry.Display.Count != 2 ||
+                  string.IsNullOrWhiteSpace(entry.Display[0]) ||
+                  string.IsNullOrWhiteSpace(entry.Display[1]) ||
+                  entry.Display[0].Length > 256 ||
+                  entry.Display[1].Length > 256)))
             {
                 return false;
             }

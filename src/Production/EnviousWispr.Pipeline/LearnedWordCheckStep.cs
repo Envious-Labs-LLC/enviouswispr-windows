@@ -35,10 +35,18 @@ public sealed class LearnedWordCheckStep
         _answerDeadline = answerDeadline is { } d && d > TimeSpan.Zero ? d : DefaultAnswerDeadline;
     }
 
+    public Task<LearnedWordCheckOutcome> ProcessAsync(
+        string text,
+        IReadOnlyList<CustomWordEntry> customWords,
+        string? language,
+        CancellationToken cancellationToken = default) =>
+        ProcessAsync(text, customWords, language, hardSwapSpans: null, cancellationToken);
+
     public async Task<LearnedWordCheckOutcome> ProcessAsync(
         string text,
         IReadOnlyList<CustomWordEntry> customWords,
         string? language,
+        IReadOnlyList<TextSpan>? hardSwapSpans,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -60,7 +68,8 @@ public sealed class LearnedWordCheckStep
         var questions = LearnedWordCandidates.Search(
             text,
             learned,
-            searchBudget: searchBudget > TimeSpan.Zero ? searchBudget : TimeSpan.Zero);
+            searchBudget: searchBudget > TimeSpan.Zero ? searchBudget : TimeSpan.Zero,
+            hardSwapSpans: hardSwapSpans);
         if (questions.Count == 0)
         {
             return new LearnedWordCheckOutcome(text, 0, 0, 0, 0, timer.ElapsedMilliseconds, null, false);
