@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using EnviousWispr.App.Composition;
 using EnviousWispr.Core.Diagnostics;
@@ -40,6 +41,7 @@ public partial class App
     private string? _suppressedAutoUpdateVersionKey;
     private bool _autoUpdateInstallInFlight;
     private bool _pendingUpdateInstallExit;
+    private bool _pendingUpdateInstallRelaunch;
     private EnviousWispr.Pipeline.Meetings.MeetingCoordinator? _idleUpdateMeetingHookedCoordinator;
     private Task<UpdateOperationResult>? _inFlightUpdateCheck;
 
@@ -378,7 +380,7 @@ public partial class App
 
     private void OnMeetingCoordinatorStateChangedForIdleUpdate()
     {
-        if (Leaving || _meetingCoordinator?.IsRecordingOrTransitioning == true)
+        if (Leaving || _meetingCoordinator?.HasPendingWork == true)
         {
             return;
         }
@@ -399,7 +401,7 @@ public partial class App
 
     private async Task CompleteIdleAfterMeetingAsync()
     {
-        if (Leaving || _meetingCoordinator?.IsRecordingOrTransitioning == true)
+        if (Leaving || _meetingCoordinator?.HasPendingWork == true)
         {
             return;
         }
@@ -407,9 +409,9 @@ public partial class App
         if (_pendingUpdateInstallExit)
         {
             _pendingUpdateInstallExit = false;
-            _exitRequested = true;
-            await PrepareForExitAsync().ConfigureAwait(true);
-            Exit();
+            var shouldRelaunch = _pendingUpdateInstallRelaunch;
+            _pendingUpdateInstallRelaunch = false;
+            await FinishStoreUpdateInstallAndExitAsync(shouldRelaunch).ConfigureAwait(true);
             return;
         }
 
@@ -431,7 +433,7 @@ public partial class App
                 _exitRequested,
                 _disposed,
                 Volatile.Read(ref _autoUpdateInstallInFlight),
-                _meetingCoordinator?.IsRecordingOrTransitioning == true,
+                _meetingCoordinator?.HasPendingWork == true,
                 isSilentSupported))
         {
             return;
@@ -447,7 +449,7 @@ public partial class App
             return;
         }
 
-        if (_meetingCoordinator?.IsRecordingOrTransitioning == true)
+        if (_meetingCoordinator?.HasPendingWork == true)
         {
             if (!isAutomatic)
             {
@@ -464,7 +466,7 @@ public partial class App
 
         // THE INSTALL IS ASKED FOR ONLY WHEN IDLE, and the session is held from before the request until
         // the app has left: a press admitted in between would open a microphone under an update. A dictation,
-        // file transcription, or active meeting refuses the hold cleanly without interruption.
+        // file transcription, or active/finalizing meeting refuses cleanly without interruption.
         var attempt = _sessionCoordinator?.TryHold(SessionHolder.UpdateApply) ?? new SessionHoldAttempt(NoScope.Instance);
         if (attempt.Hold is not { } hold)
         {
@@ -477,7 +479,7 @@ public partial class App
         }
 
         Volatile.Write(ref _autoUpdateInstallInFlight, true);
-        if (_meetingCoordinator?.IsRecordingOrTransitioning == true)
+        if (_meetingCoordinator?.HasPendingWork == true)
         {
             Volatile.Write(ref _autoUpdateInstallInFlight, false);
             hold.Dispose();
@@ -498,11 +500,7 @@ public partial class App
         var status = UpdateOperationStatus.Failed;
         try
         {
-            if (!isAutomatic)
-            {
-                _window?.SetUpdateInstallInProgress();
-            }
-
+            _window?.SetUpdateInstallInProgress();
             status = await _updateService.RequestInstallAsync(silentOnly: isAutomatic).ConfigureAwait(true);
         }
         finally
@@ -516,8 +514,14 @@ public partial class App
             }
         }
 
-        if (_exitRequested || _disposed || status == UpdateOperationStatus.UpdateAvailable)
+        if (_exitRequested || _disposed)
         {
+            return;
+        }
+
+        if (status == UpdateOperationStatus.UpdateAvailable)
+        {
+            _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.UpdateAvailable, targetVersion));
             return;
         }
 
@@ -535,19 +539,74 @@ public partial class App
             return;
         }
 
-        if (_meetingCoordinator?.IsRecordingOrTransitioning == true)
+        if (_meetingCoordinator?.HasPendingWork == true)
         {
             _pendingUpdateInstallExit = true;
+            _pendingUpdateInstallRelaunch = isAutomatic;
             return;
         }
 
+        await FinishStoreUpdateInstallAndExitAsync(relaunchAfterExit: isAutomatic).ConfigureAwait(true);
+    }
+
+    private async Task FinishStoreUpdateInstallAndExitAsync(bool relaunchAfterExit)
+    {
         // THE APP LEAVES ITSELF RATHER THAN WAITING TO BE CLOSED. Microsoft says a completed install may
         // need the app to restart and does not promise to close a full-trust process, so waiting would
         // leave dictation held until the person quit. The orderly exit runs with the hold still parked;
         // admission closes first and only then gives it back, so no key is admitted in between.
         _exitRequested = true;
         await PrepareForExitAsync().ConfigureAwait(true);
+
+        if (relaunchAfterExit && TryReleaseSingleInstanceLockForRelaunch())
+        {
+            TryLaunchUpdatedStorePackage();
+        }
+
         Exit();
+    }
+
+    private bool TryReleaseSingleInstanceLockForRelaunch()
+    {
+        var instanceLock = Interlocked.Exchange(ref _singleInstanceLock, null);
+        if (instanceLock is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            instanceLock.Dispose();
+            return true;
+        }
+        catch (ApplicationException)
+        {
+            return false;
+        }
+    }
+
+    private void TryLaunchUpdatedStorePackage()
+    {
+        if (_updateService.PackagedAppUserModelTarget is not { } shellTarget)
+        {
+            return;
+        }
+
+        try
+        {
+            var explorerPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                "explorer.exe");
+            var startInfo = new ProcessStartInfo(explorerPath)
+            {
+                UseShellExecute = false,
+            };
+            startInfo.ArgumentList.Add(shellTarget);
+            Process.Start(startInfo);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+        }
     }
 
     private string CurrentAppVersion() =>

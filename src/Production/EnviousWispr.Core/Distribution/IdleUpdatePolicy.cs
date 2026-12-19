@@ -12,6 +12,21 @@ public static class IdleUpdatePolicy
         !string.IsNullOrEmpty(suppressedVersionKey) &&
         string.Equals(NormalizeVersionKey(availableVersion), suppressedVersionKey, StringComparison.OrdinalIgnoreCase);
 
+    public static bool TryBuildShellAppsFolderTarget(
+        string? packageFamilyName,
+        string applicationId,
+        out string target)
+    {
+        if (string.IsNullOrWhiteSpace(packageFamilyName) || string.IsNullOrWhiteSpace(applicationId))
+        {
+            target = string.Empty;
+            return false;
+        }
+
+        target = $@"shell:AppsFolder\{packageFamilyName.Trim()}!{applicationId.Trim()}";
+        return true;
+    }
+
     public static bool ShouldAutoApply(
         bool isStoreInstalled,
         bool autoInstallEnabled,

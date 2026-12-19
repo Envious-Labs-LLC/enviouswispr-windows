@@ -65,6 +65,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     private Task _processingTail = Task.CompletedTask;
     private int _isDictationYieldDelayMs = 150;
     private int _transitionCount;
+    private int _drainingCount;
     private bool _disposed;
 
     public MeetingCoordinator(MeetingCoordinatorEnvironment environment)
@@ -81,6 +82,23 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     /// <summary>True while a meeting is actively recording OR inside start/stop finalization.</summary>
     public bool IsRecordingOrTransitioning => IsRecording || Volatile.Read(ref _transitionCount) > 0;
+
+    /// <summary>True while a meeting is recording, transitioning, or queued/running final-pass transcription.</summary>
+    public bool HasPendingWork
+    {
+        get
+        {
+            if (IsRecordingOrTransitioning)
+            {
+                return true;
+            }
+
+            lock (_queueLock)
+            {
+                return _activeFinalPassId is not null || !_pendingQueue.IsEmpty || _drainingCount > 0;
+            }
+        }
+    }
 
     public Guid? ActiveMeetingId => _activeRecord?.Id;
 
@@ -547,6 +565,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
 
             _pendingQueue.Enqueue(meetingId);
+            _drainingCount++;
             _processingTail = _processingTail.ContinueWith(
                 _ => DrainQueueAsync(),
                 CancellationToken.None,
@@ -557,9 +576,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     private async Task DrainQueueAsync()
     {
-        await _workerGate.WaitAsync(_disposeCts.Token).ConfigureAwait(false);
+        var enteredWorkerGate = false;
         try
         {
+            await _workerGate.WaitAsync(_disposeCts.Token).ConfigureAwait(false);
+            enteredWorkerGate = true;
             while (true)
             {
                 Guid nextId;
@@ -581,7 +602,22 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
         finally
         {
-            _workerGate.Release();
+            if (enteredWorkerGate)
+            {
+                _workerGate.Release();
+            }
+
+            var becameIdle = false;
+            lock (_queueLock)
+            {
+                _drainingCount = Math.Max(0, _drainingCount - 1);
+                becameIdle = !_disposed && _drainingCount == 0 && _pendingQueue.IsEmpty && _activeFinalPassId is null;
+            }
+
+            if (becameIdle)
+            {
+                NotifyStateChanged();
+            }
         }
     }
 

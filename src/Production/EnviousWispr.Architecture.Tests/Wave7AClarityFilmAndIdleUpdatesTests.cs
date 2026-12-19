@@ -140,6 +140,14 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.True(IdleUpdatePolicy.IsVersionSuppressed(null, pendingKey));
         Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, null, pendingKey, false, false, false, false));
         Assert.True(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.5.0", pendingKey, false, false, false, false));
+
+        Assert.True(IdleUpdatePolicy.TryBuildShellAppsFolderTarget(
+            "EnviousLabsLLC.EnviousWispr_abc123",
+            "EnviousWispr",
+            out var shellTarget));
+        Assert.Equal("shell:AppsFolder\\EnviousLabsLLC.EnviousWispr_abc123!EnviousWispr", shellTarget);
+        Assert.False(IdleUpdatePolicy.TryBuildShellAppsFolderTarget(null, "EnviousWispr", out _));
+        Assert.False(IdleUpdatePolicy.TryBuildShellAppsFolderTarget("   ", "EnviousWispr", out _));
     }
 
     [Fact]
@@ -151,12 +159,16 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Contains("SessionHolder.UpdateApply", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("IdleUpdatePolicy.ShouldAutoApply", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("IdleUpdatePolicy.NormalizeVersionKey", lifecycleSource, StringComparison.Ordinal);
-        Assert.Contains("_meetingCoordinator?.IsRecordingOrTransitioning == true", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("_meetingCoordinator?.HasPendingWork == true", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("GetUpdateInstallMeetingStartBlocker", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("UpdateOperationStatus.BusyRecordingMeeting", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("StateChanged += OnMeetingCoordinatorStateChangedForIdleUpdate", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("silentOnly: isAutomatic", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("_window?.SetUpdateStatus(updateResult);", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("FinishStoreUpdateInstallAndExitAsync(relaunchAfterExit: isAutomatic)", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("TryReleaseSingleInstanceLockForRelaunch", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("TryLaunchUpdatedStorePackage", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.UpdateAvailable, targetVersion))", lifecycleSource, StringComparison.Ordinal);
         Assert.DoesNotContain("if (!isAutomatic || status == UpdateOperationStatus.Installing)", lifecycleSource, StringComparison.Ordinal);
 
         var meetingsAppSource = File.ReadAllText(Path.Combine(
@@ -166,6 +178,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         var meetingCoordinatorSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.Pipeline", "Meetings", "MeetingCoordinator.cs"));
         Assert.Contains("public bool IsRecordingOrTransitioning =>", meetingCoordinatorSource, StringComparison.Ordinal);
+        Assert.Contains("public bool HasPendingWork", meetingCoordinatorSource, StringComparison.Ordinal);
         Assert.Contains("GetExternalStartBlocker", meetingCoordinatorSource, StringComparison.Ordinal);
 
         var storeUpdateSource = File.ReadAllText(Path.Combine(
