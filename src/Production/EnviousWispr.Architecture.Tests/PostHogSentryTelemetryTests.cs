@@ -708,11 +708,16 @@ public sealed class PostHogSentryTelemetryTests
                 StringComparison.Ordinal);
 
             using var postHogDoc = JsonDocument.Parse(postHogHandler.Requests[0].Body);
-            var eventNames = postHogDoc.RootElement.GetProperty("batch")
+            var batch = postHogDoc.RootElement.GetProperty("batch");
+            var eventNames = batch
                 .EnumerateArray()
                 .Select(item => item.GetProperty("event").GetString() ?? string.Empty)
                 .ToArray();
             Assert.Equal(ExpectedLifecycleBatchEvents, eventNames);
+
+            var launchedMemory = batch[0].GetProperty("properties").GetProperty("system_memory_gb");
+            Assert.Equal(JsonValueKind.Number, launchedMemory.ValueKind);
+            Assert.Equal(32, launchedMemory.GetInt32());
         });
     }
 

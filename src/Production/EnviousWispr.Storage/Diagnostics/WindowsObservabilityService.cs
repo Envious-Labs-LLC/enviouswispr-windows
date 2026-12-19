@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 
@@ -198,6 +199,11 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(speechModelsInstalled))
         {
             props["speech_models_installed"] = speechModelsInstalled;
+        }
+
+        if (FormatSystemMemoryGb(hardware?.TotalPhysicalMemoryBytes) is { } systemMemoryGb)
+        {
+            props["system_memory_gb"] = systemMemoryGb;
         }
 
         return props;
@@ -713,6 +719,27 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
             _ => "17+",
         };
 
+    /// <summary>
+    /// Converts installed physical memory in bytes to whole GiB (rounded away from zero),
+    /// returning <c>null</c> when unavailable, zero, or outside valid positive range.
+    /// </summary>
+    internal static int? FormatSystemMemoryGb(ulong? bytes)
+    {
+        if (bytes is null or 0)
+        {
+            return null;
+        }
+
+        var gb = bytes.Value / (double)EgOneMemoryFacts.BytesPerGiB;
+        if (!double.IsFinite(gb) || gb <= 0d)
+        {
+            return null;
+        }
+
+        var rounded = Math.Round(gb, MidpointRounding.AwayFromZero);
+        return rounded >= 1d && rounded <= int.MaxValue ? (int)rounded : null;
+    }
+
     private static string FormatRamBucket(ulong? bytes)
     {
         if (bytes is null or 0)
@@ -720,7 +747,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
             return "unknown";
         }
 
-        var gb = bytes.Value / (1024.0 * 1024.0 * 1024.0);
+        var gb = bytes.Value / (double)EgOneMemoryFacts.BytesPerGiB;
         return gb switch
         {
             <= 8.5 => "<=8",

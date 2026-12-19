@@ -30,11 +30,11 @@ public sealed record OllamaCatalogEntry(
     OllamaModelVerdict Verdict,
     string Note);
 
-/// <summary>The curated local models and what macOS measured about them. Ref: #213, macOS OllamaSetupService.modelCatalog.</summary>
+/// <summary>The curated local models offered by the Ollama picker. Ref: #213, macOS OllamaSetupService.modelCatalog and #5385.</summary>
 /// <remarks>
 /// A LIST RATHER THAN THE LIBRARY. Ollama's library holds thousands of models and most of them cannot clean a
-/// dictation; these eleven are the ones macOS measured, so each row can say what it did. Anything else a person
-/// has installed still appears on the page and in the picker, as "Not tested by us".
+/// dictation; the eleven benchmarked models carry macOS verdicts, and additional curated library entries carry
+/// <see cref="OllamaModelVerdict.NotTested"/>. Anything else installed locally also shows as "Not tested by us".
 /// </remarks>
 public static class OllamaModelCatalog
 {
@@ -60,6 +60,8 @@ public static class OllamaModelCatalog
         new("qwen2.5:7b", "Qwen 2.5 (7B)", "7B", "~4.7 GB", OllamaModelVerdict.Recommended, "resists dictated instructions, sometimes drops or invents words"),
         new("qwen3:0.6b", "Qwen 3 (0.6B)", "0.6B", "~523 MB", OllamaModelVerdict.Recommended, "scored well in our tests, very small download"),
         new("tinyllama", "TinyLlama", "1.1B", "~638 MB", OllamaModelVerdict.NotRecommended, FailedEverything),
+        new("gemma4:e2b", "Gemma 4 (E2B)", "E2B", "~4.6 GB", OllamaModelVerdict.NotTested, "smaller Gemma 4 option for 8 GB PCs"),
+        new("qwen3.5:2b", "Qwen 3.5 (2B)", "2B", "~2.7 GB", OllamaModelVerdict.NotTested, "small, fast Qwen 3.5 option useful for 8 GB PCs"),
     ];
 
     private const string Mixed = "mixed results, often mishandles other languages";
