@@ -501,8 +501,11 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
 
             if (string.IsNullOrWhiteSpace(refreshToken) || string.IsNullOrWhiteSpace(clientId))
             {
-                await TransitionToSignedOutByServerAsync(initiatingGeneration).ConfigureAwait(false);
-                return new ChatGptTokenAcquireResult(ChatGptTokenAcquireStatus.SignedOutByServer);
+                var transitioned = await TransitionToSignedOutByServerAsync(initiatingGeneration)
+                    .ConfigureAwait(false);
+                return new ChatGptTokenAcquireResult(transitioned
+                    ? ChatGptTokenAcquireStatus.SignedOutByServer
+                    : ChatGptTokenAcquireStatus.SignedOut);
             }
 
             var exchange = await _oauthClient.RefreshTokenAsync(
@@ -514,8 +517,11 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
             {
                 if (exchange.ErrorKind == ChatGptTokenRefreshErrorKind.Terminal)
                 {
-                    await TransitionToSignedOutByServerAsync(initiatingGeneration).ConfigureAwait(false);
-                    return new ChatGptTokenAcquireResult(ChatGptTokenAcquireStatus.SignedOutByServer);
+                    var transitioned = await TransitionToSignedOutByServerAsync(initiatingGeneration)
+                        .ConfigureAwait(false);
+                    return new ChatGptTokenAcquireResult(transitioned
+                        ? ChatGptTokenAcquireStatus.SignedOutByServer
+                        : ChatGptTokenAcquireStatus.SignedOut);
                 }
 
                 return new ChatGptTokenAcquireResult(
@@ -590,15 +596,16 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
         }
     }
 
-    private async Task TransitionToSignedOutByServerAsync(long expectedGeneration)
+    private async Task<bool> TransitionToSignedOutByServerAsync(long expectedGeneration)
     {
         ChatGptSessionSnapshot? snapshot = null;
+        var transitioned = false;
         await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             if (_sessionGeneration != expectedGeneration || _session is null)
             {
-                return;
+                return false;
             }
 
             var updated = _session with
@@ -620,6 +627,7 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
             }
 
             snapshot = BuildSnapshotUnsafe();
+            transitioned = true;
         }
         finally
         {
@@ -630,6 +638,8 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
         {
             SnapshotChanged?.Invoke(snapshot);
         }
+
+        return transitioned;
     }
 
     private bool IsExpiringSoon(DateTimeOffset? expiresAt) =>

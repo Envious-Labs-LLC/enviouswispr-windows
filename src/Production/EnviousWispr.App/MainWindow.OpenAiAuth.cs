@@ -251,11 +251,26 @@ public sealed partial class MainWindow
         _ = TriggerAutoSaveAsync();
     }
 
+    internal void ShowChatGptSignOutStorageError()
+    {
+        ShowMessage(
+            "Could not remove ChatGPT sign-in",
+            "Could not remove the saved ChatGPT sign-in. Try again.",
+            InfoBarSeverity.Error);
+    }
+
     internal async void ChatGptContinueButton_Click(object sender, RoutedEventArgs e)
     {
         if (ChatGptSignInRequested is { } signIn)
         {
-            await signIn(false).ConfigureAwait(true);
+            try
+            {
+                await signIn(false).ConfigureAwait(true);
+            }
+            catch (ChatGptSessionStorageException)
+            {
+                ShowChatGptSignOutStorageError();
+            }
         }
     }
 
@@ -263,7 +278,14 @@ public sealed partial class MainWindow
     {
         if (ChatGptSignInRequested is { } signIn)
         {
-            await signIn(true).ConfigureAwait(true);
+            try
+            {
+                await signIn(true).ConfigureAwait(true);
+            }
+            catch (ChatGptSessionStorageException)
+            {
+                ShowChatGptSignOutStorageError();
+            }
         }
     }
 
@@ -290,7 +312,14 @@ public sealed partial class MainWindow
 
         if (ChatGptSignInRequested is { } signIn)
         {
-            await signIn(false).ConfigureAwait(true);
+            try
+            {
+                await signIn(false).ConfigureAwait(true);
+            }
+            catch (ChatGptSessionStorageException)
+            {
+                ShowChatGptSignOutStorageError();
+            }
         }
     }
 
@@ -298,7 +327,14 @@ public sealed partial class MainWindow
     {
         if (ChatGptSignOutRequested is { } signOut)
         {
-            await signOut().ConfigureAwait(true);
+            try
+            {
+                await signOut().ConfigureAwait(true);
+            }
+            catch (ChatGptSessionStorageException)
+            {
+                ShowChatGptSignOutStorageError();
+            }
         }
     }
 

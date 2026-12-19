@@ -231,7 +231,15 @@ public partial class App
             var store = EnsureChatGptSessionStore();
             if (useAnotherAccount)
             {
-                await store.SignOutAsync(_startupCancellation.Token).ConfigureAwait(true);
+                try
+                {
+                    await store.SignOutAsync(_startupCancellation.Token).ConfigureAwait(true);
+                }
+                catch (ChatGptSessionStorageException)
+                {
+                    PostToLiveWindow(window => window.ShowChatGptSignOutStorageError());
+                    return;
+                }
             }
 
             var currentSnapshot = store.CurrentSnapshot;
@@ -395,7 +403,16 @@ public partial class App
         }
 
         var store = EnsureChatGptSessionStore();
-        await store.SignOutAsync(_startupCancellation.Token).ConfigureAwait(true);
+        try
+        {
+            await store.SignOutAsync(_startupCancellation.Token).ConfigureAwait(true);
+        }
+        catch (ChatGptSessionStorageException)
+        {
+            PostToLiveWindow(window => window.ShowChatGptSignOutStorageError());
+            return;
+        }
+
         SetChatGptSignInPhase(new ChatGptSignInUiPhase(ChatGptSignInPhaseKind.Idle));
         await TryReconfigurePolishUnderHoldAsync().ConfigureAwait(true);
     }

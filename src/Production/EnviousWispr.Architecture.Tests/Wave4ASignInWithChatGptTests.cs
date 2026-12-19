@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
@@ -52,34 +53,36 @@ public sealed class Wave4ASignInWithChatGptTests
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
             var settingsV34Path = Path.Combine(directory, "settings-v34.json");
-            await File.WriteAllTextAsync(
-                settingsV34Path,
-                """
+            var v34Settings = AppSettings.Default with
+            {
+                SchemaVersion = 34,
+                LaunchCount = 4,
+                HasCompletedOnboarding = true,
+                Preferences = UserPreferences.Default with
                 {
-                  "schemaVersion": 34,
-                  "launchCount": 4,
-                  "hasCompletedOnboarding": true,
-                  "preferences": {
-                    "dictation": {
-                      "finalEngine": "Parakeet",
-                      "pushToTalkGesture": "Ctrl+Win",
-                      "wordCorrectionEnabled": true,
-                      "fillerRemovalEnabled": true,
-                      "emojiFormatterEnabled": true,
-                      "spokenPunctuationEnabled": false
+                    Polish = PolishPreferences.Default with
+                    {
+                        Provider = PolishProvider.OpenAI,
+                        ModelId = "gpt-4o-mini",
                     },
-                    "polish": { "provider": "OpenAI", "modelId": "gpt-4o-mini" },
-                    "history": { "isEnabled": true, "retentionDays": 30 },
-                    "theme": "System"
-                  },
-                  "userData": { "customWords": [], "snippets": [] }
-                }
-                """);
+                },
+            };
+            var v34Node = JsonNode.Parse(JsonSerializer.Serialize(v34Settings, JsonSettingsStore.SerializerOptions))!;
+            v34Node["preferences"]!["polish"]!.AsObject().Remove("openAiAuthMode");
+            await File.WriteAllTextAsync(settingsV34Path, v34Node.ToJsonString());
 
             var migratedSettings = await new JsonSettingsStore(settingsV34Path).LoadAsync();
             Assert.Equal(SettingsLoadStatus.Migrated, migratedSettings.Status);
             Assert.Equal(AppSettings.CurrentSchemaVersion, migratedSettings.Settings.SchemaVersion);
             Assert.Equal(OpenAiAuthMode.ApiKey, migratedSettings.Settings.Preferences.Polish.OpenAiAuthMode);
+
+            var explicitV34Path = Path.Combine(directory, "settings-v34-explicit.json");
+            await File.WriteAllTextAsync(
+                explicitV34Path,
+                JsonSerializer.Serialize(v34Settings, JsonSettingsStore.SerializerOptions));
+            var explicitMigrated = await new JsonSettingsStore(explicitV34Path).LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Migrated, explicitMigrated.Status);
+            Assert.Equal(OpenAiAuthMode.ChatGptPlan, explicitMigrated.Settings.Preferences.Polish.OpenAiAuthMode);
 
             var missingStore = new JsonSettingsStore(Path.Combine(directory, "missing-settings.json"));
             var freshLoad = await missingStore.LoadAsync();
@@ -87,27 +90,20 @@ public sealed class Wave4ASignInWithChatGptTests
             Assert.Equal(OpenAiAuthMode.ChatGptPlan, freshLoad.Settings.Preferences.Polish.OpenAiAuthMode);
 
             var profileV27Path = Path.Combine(directory, "profile-v27.enviouswispr.json");
-            await File.WriteAllTextAsync(
-                profileV27Path,
-                """
+            var v27Profile = (AppSettings.Default with
+            {
+                Preferences = UserPreferences.Default with
                 {
-                  "schemaVersion": 27,
-                  "preferences": {
-                    "dictation": {
-                      "finalEngine": "Parakeet",
-                      "pushToTalkGesture": "Ctrl+Win",
-                      "wordCorrectionEnabled": true,
-                      "fillerRemovalEnabled": true,
-                      "emojiFormatterEnabled": true,
-                      "spokenPunctuationEnabled": false
+                    Polish = PolishPreferences.Default with
+                    {
+                        Provider = PolishProvider.OpenAI,
+                        ModelId = "gpt-4o-mini",
                     },
-                    "polish": { "provider": "OpenAI", "modelId": "gpt-4o-mini" },
-                    "history": { "isEnabled": true, "retentionDays": 30 },
-                    "theme": "System"
-                  },
-                  "userData": { "customWords": [], "snippets": [] }
-                }
-                """);
+                },
+            }).ToPortableProfile() with { SchemaVersion = 27 };
+            var v27Node = JsonNode.Parse(JsonSerializer.Serialize(v27Profile, JsonSettingsStore.SerializerOptions))!;
+            v27Node["preferences"]!["polish"]!.AsObject().Remove("openAiAuthMode");
+            await File.WriteAllTextAsync(profileV27Path, v27Node.ToJsonString());
 
             var importedProfile = await new JsonPortableProfileService().ImportAsync(profileV27Path);
             Assert.Equal(PortableProfileImportStatus.Imported, importedProfile.Status);
@@ -534,17 +530,6 @@ public sealed class Wave4ASignInWithChatGptTests
                     };
                 }
 
-                if (call == 3)
-                {
-                    const string truncatedSse =
-                        "event: response.output_text.delta\n" +
-                        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Half\"}\n\n";
-                    return new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = new StringContent(truncatedSse, Encoding.UTF8, "text/event-stream"),
-                    };
-                }
-
                 return new HttpResponseMessage(HttpStatusCode.Forbidden)
                 {
                     Content = new StringContent(
@@ -603,11 +588,6 @@ public sealed class Wave4ASignInWithChatGptTests
         Assert.DoesNotContain("\"temperature\"", capturedBody, StringComparison.Ordinal);
         Assert.DoesNotContain("\"service_tier\"", capturedBody, StringComparison.Ordinal);
 
-        var truncatedResult = await provider.TryPolishAsync(
-            new PolishRequest(new ProcessedText(new DictationSessionId(Guid.NewGuid()), "full sentence here")));
-        Assert.True(truncatedResult.UsedFallback);
-        Assert.Equal("full sentence here", truncatedResult.Output.Text);
-
         var blockedResult = await provider.TryPolishAsync(
             new PolishRequest(new ProcessedText(new DictationSessionId(Guid.NewGuid()), "second take")));
         Assert.True(blockedResult.UsedFallback);
@@ -625,6 +605,46 @@ public sealed class Wave4ASignInWithChatGptTests
             ChatGptPlanModels.PreferredModelId,
             OpenAiAuthMode.ChatGptPlan);
         Assert.Equal(CloudKeyHealthStatus.NotApplicable, health.Status);
+    }
+
+    [Fact]
+    public async Task OpenAiPlanProviderRejectsTruncatedSseStreamWithoutCompletionEvent()
+    {
+        var apiKeyStore = new ThrowingApiKeyStore();
+        var tokenSource = new FakeChatGptTokenSource(
+            initialToken: "plan_token",
+            refreshedToken: "plan_token");
+        var postCalls = 0;
+
+        using var handler = new StubHttpMessageHandler((_, _) =>
+        {
+            Interlocked.Increment(ref postCalls);
+            const string truncatedSse =
+                "event: response.output_text.delta\n" +
+                "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Half\"}\n\n";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(truncatedSse, Encoding.UTF8, "text/event-stream"),
+            });
+        });
+
+        await using var provider = new OpenAiPolishProvider(
+            apiKeyStore,
+            new CloudPolishOptions(
+                PolishProvider.OpenAI,
+                ChatGptPlanModels.PreferredModelId,
+                OpenAiAuthMode: OpenAiAuthMode.ChatGptPlan),
+            tokenSource,
+            handler,
+            delay: (_, _) => Task.CompletedTask);
+
+        var truncatedResult = await provider.TryPolishAsync(
+            new PolishRequest(new ProcessedText(new DictationSessionId(Guid.NewGuid()), "full sentence here")));
+
+        Assert.Equal(3, postCalls);
+        Assert.True(truncatedResult.UsedFallback);
+        Assert.Equal(AppErrorCode.PolishFailed, truncatedResult.Error?.Code);
+        Assert.Equal("full sentence here", truncatedResult.Output.Text);
     }
 
     [Fact]
