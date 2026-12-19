@@ -120,6 +120,21 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.Equal("Sign in", chatGptNotSignedIn.StatusBadgeText);
         Assert.True(chatGptNotSignedIn.ShowCredentialLink);
 
+        var chatGptLimitReached = MeetingSummaryCardPresentation.DescribeSettings(
+            new MeetingSummaryReadinessContext(
+                SummaryProvider: PolishProvider.OpenAI,
+                SummaryModelId: null,
+                IsOllamaEndpointValid: false,
+                HasCloudCredential: false,
+                OpenAiAuthMode: OpenAiAuthMode.ChatGptPlan,
+                ChatGptSession: new ChatGptSessionSnapshot(
+                    ChatGptSessionStatus.Ready,
+                    Block: ChatGptPlanBlock.LimitReached)),
+            isExpanded: false);
+        Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, chatGptLimitReached.State);
+        Assert.Equal("Limit reached", chatGptLimitReached.StatusBadgeText);
+        Assert.True(chatGptLimitReached.ShowCredentialLink);
+
         var chatGptReady = MeetingSummaryCardPresentation.DescribeSettings(
             new MeetingSummaryReadinessContext(
                 SummaryProvider: PolishProvider.OpenAI,
@@ -129,8 +144,8 @@ public sealed class Wave13CEnviousMeetCraftTests
                 OpenAiAuthMode: OpenAiAuthMode.ChatGptPlan,
                 ChatGptSession: new ChatGptSessionSnapshot(
                     ChatGptSessionStatus.Ready,
-                    AccountLabel: "user@example.com",
-                    SubscriptionLabel: "Plus",
+                    Email: "user@example.com",
+                    PlanType: "Plus",
                     Block: null)),
             isExpanded: false);
         Assert.Equal(MeetingSummaryCardState.Ready, chatGptReady.State);
