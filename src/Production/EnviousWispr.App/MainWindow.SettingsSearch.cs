@@ -15,9 +15,13 @@ namespace EnviousWispr.App;
 public sealed partial class MainWindow
 {
     private const double SearchHighlightPaddingPixels = 4;
+    private const double SearchRevealHintGapPixels = 6;
+    private const double SearchRevealHintMarginPixels = 8;
     private const int SearchHighlightTickMilliseconds = 50;
     private const int SearchHighlightFadeStartTick = 24;
     private const int SearchHighlightTotalTicks = 32;
+    private const int SearchHintFadeStartTick = 52;
+    private const int SearchHintTotalTicks = 64;
     private const int MaxSearchTargetLayoutRetries = 6;
 
     private sealed record PendingSettingsSearchNavigation(
@@ -32,8 +36,12 @@ public sealed partial class MainWindow
     private KeyEventHandler? _settingsSearchKeyDownHandler;
     private DispatcherTimer? _settingsSearchHighlightTimer;
     private FrameworkElement? _highlightedSearchTarget;
+    private FrameworkElement? _highlightedSearchPageElement;
     private ScrollViewer? _highlightedSearchScrollViewer;
+    private string? _activeSearchRevealHint;
     private int _settingsSearchHighlightTick;
+    private int _settingsSearchHighlightTotalTicks = SearchHighlightTotalTicks;
+    private int _settingsSearchHighlightFadeStartTick = SearchHighlightFadeStartTick;
 
     private void InitializeSettingsSearch()
     {
@@ -46,6 +54,22 @@ public sealed partial class MainWindow
         // clearing query text, so handledEventsToo ensures our Escape clear/unfocus runs reliably.
         _settingsSearchKeyDownHandler = SidebarSearchBox_KeyDown;
         SidebarSearchBox.AddHandler(UIElement.KeyDownEvent, _settingsSearchKeyDownHandler, handledEventsToo: true);
+        if (ProductNavigation is not null)
+        {
+            ProductNavigation.SelectionChanged += OnSettingsSearchNavigationSelectionChanged;
+        }
+    }
+
+    private void OnSettingsSearchNavigationSelectionChanged(
+        NavigationView sender,
+        NavigationViewSelectionChangedEventArgs args)
+    {
+        if (_isHandlingGuardedNavigation)
+        {
+            return;
+        }
+
+        StopSettingsSearchHighlight();
     }
 
     private sealed record SearchSuggestionRow(
@@ -131,6 +155,8 @@ public sealed partial class MainWindow
         {
             return;
         }
+
+        StopSettingsSearchHighlight();
 
         if (!string.IsNullOrEmpty(box.Text) || box.IsSuggestionListOpen || box.ItemsSource is not null)
         {
@@ -310,11 +336,10 @@ public sealed partial class MainWindow
             return;
         }
 
-        var target = FindVisibleSearchElement(nameScopeRoot, entry.TargetElementName)
-            ?? FindVisibleSearchElement(nameScopeRoot, entry.FallbackElementName)
-            ?? FindVisibleSearchElement(MainContentGrid, entry.TargetElementName)
-            ?? FindVisibleSearchElement(MainContentGrid, entry.FallbackElementName)
-            ?? pageVisibilityElement;
+        var (target, matchedElementName, landedOnTarget) = ResolveVisibleSearchTarget(
+            nameScopeRoot,
+            pageVisibilityElement,
+            entry);
 
         if (!target.IsLoaded || target.XamlRoot is null)
         {
@@ -377,7 +402,33 @@ public sealed partial class MainWindow
             focusable.Focus(FocusState.Programmatic);
         }
 
-        StartSettingsSearchHighlight(target, token);
+        var revealHint = entry.ResolveRevealHint(matchedElementName, landedOnTarget);
+        StartSettingsSearchHighlight(target, pageVisibilityElement, revealHint, token);
+    }
+
+    private (FrameworkElement Target, string? MatchedElementName, bool LandedOnTarget) ResolveVisibleSearchTarget(
+        FrameworkElement nameScopeRoot,
+        FrameworkElement pageVisibilityElement,
+        SettingsSearchEntry entry)
+    {
+        var primary = FindVisibleSearchElement(nameScopeRoot, entry.TargetElementName)
+            ?? FindVisibleSearchElement(MainContentGrid, entry.TargetElementName);
+        if (primary is not null)
+        {
+            return (primary, entry.TargetElementName, true);
+        }
+
+        foreach (var step in entry.EnumerateFallbackSteps())
+        {
+            var fallback = FindVisibleSearchElement(nameScopeRoot, step.ElementName)
+                ?? FindVisibleSearchElement(MainContentGrid, step.ElementName);
+            if (fallback is not null)
+            {
+                return (fallback, step.ElementName, false);
+            }
+        }
+
+        return (pageVisibilityElement, null, false);
     }
 
     private (FrameworkElement? VisibilityElement, FrameworkElement? NameScopeRoot) ResolveSearchPageHost(string resolvedTag) =>
@@ -426,7 +477,11 @@ public sealed partial class MainWindow
         return element.Visibility == Visibility.Visible;
     }
 
-    private void StartSettingsSearchHighlight(FrameworkElement target, long token)
+    private void StartSettingsSearchHighlight(
+        FrameworkElement target,
+        FrameworkElement pageVisibilityElement,
+        string? revealHint,
+        long token)
     {
         StopSettingsSearchHighlight();
         if (_shuttingDownProductWindows || token != _settingsSearchToken)
@@ -435,6 +490,27 @@ public sealed partial class MainWindow
         }
 
         _highlightedSearchTarget = target;
+        _highlightedSearchPageElement = pageVisibilityElement;
+        _activeSearchRevealHint = string.IsNullOrWhiteSpace(revealHint) ? null : revealHint;
+        var hasRevealHint = _activeSearchRevealHint is not null;
+        _settingsSearchHighlightTotalTicks = hasRevealHint ? SearchHintTotalTicks : SearchHighlightTotalTicks;
+        _settingsSearchHighlightFadeStartTick = hasRevealHint ? SearchHintFadeStartTick : SearchHighlightFadeStartTick;
+
+        if (SettingsSearchRevealHintBanner is not null && SettingsSearchRevealHintText is not null)
+        {
+            if (_activeSearchRevealHint is not null)
+            {
+                SettingsSearchRevealHintBanner.Visibility = Visibility.Visible;
+                SetLiveText(SettingsSearchRevealHintText, _activeSearchRevealHint);
+            }
+            else
+            {
+                SettingsSearchRevealHintBanner.Opacity = 0;
+                SettingsSearchRevealHintBanner.Visibility = Visibility.Collapsed;
+                SetLiveText(SettingsSearchRevealHintText, string.Empty);
+            }
+        }
+
         _highlightedSearchScrollViewer = FindAncestor<ScrollViewer>(target);
         if (_highlightedSearchScrollViewer is not null)
         {
@@ -464,8 +540,16 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (_highlightedSearchTarget is not { } target ||
+            _highlightedSearchPageElement is not { Visibility: Visibility.Visible } pageElement ||
+            !IsElementVisibleInTree(target, pageElement))
+        {
+            StopSettingsSearchHighlight();
+            return;
+        }
+
         _settingsSearchHighlightTick++;
-        if (_settingsSearchHighlightTick >= SearchHighlightTotalTicks)
+        if (_settingsSearchHighlightTick >= _settingsSearchHighlightTotalTicks)
         {
             StopSettingsSearchHighlight();
             return;
@@ -477,20 +561,19 @@ public sealed partial class MainWindow
     private void UpdateSettingsSearchHighlightBounds()
     {
         var target = _highlightedSearchTarget;
+        var pageElement = _highlightedSearchPageElement;
         if (target is null ||
+            pageElement is null ||
             SettingsSearchHighlightCanvas is null ||
             SettingsSearchHighlightRing is null ||
             target.XamlRoot is null ||
             SettingsSearchHighlightCanvas.XamlRoot is null ||
-            target.Visibility != Visibility.Visible ||
+            pageElement.Visibility != Visibility.Visible ||
+            !IsElementVisibleInTree(target, pageElement) ||
             target.ActualWidth <= 0 ||
             target.ActualHeight <= 0)
         {
-            if (SettingsSearchHighlightRing is not null)
-            {
-                SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
-            }
-
+            HideSettingsSearchOverlayVisuals();
             return;
         }
 
@@ -501,33 +584,122 @@ public sealed partial class MainWindow
         }
         catch (Exception exception) when (exception is COMException or InvalidOperationException or ArgumentException)
         {
-            SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
+            HideSettingsSearchOverlayVisuals();
             return;
         }
 
         var centerY = origin.Y + (target.ActualHeight * 0.5);
+        var canvasWidth = SettingsSearchHighlightCanvas.ActualWidth;
         var canvasHeight = SettingsSearchHighlightCanvas.ActualHeight;
         if (canvasHeight > 0 && (centerY < 0 || centerY > canvasHeight))
         {
-            SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
+            HideSettingsSearchOverlayVisuals();
             return;
         }
 
-        Canvas.SetLeft(SettingsSearchHighlightRing, origin.X - SearchHighlightPaddingPixels);
-        Canvas.SetTop(SettingsSearchHighlightRing, origin.Y - SearchHighlightPaddingPixels);
-        SettingsSearchHighlightRing.Width = target.ActualWidth + (SearchHighlightPaddingPixels * 2);
-        SettingsSearchHighlightRing.Height = target.ActualHeight + (SearchHighlightPaddingPixels * 2);
+        var ringLeft = origin.X - SearchHighlightPaddingPixels;
+        var ringTop = origin.Y - SearchHighlightPaddingPixels;
+        var ringWidth = target.ActualWidth + (SearchHighlightPaddingPixels * 2);
+        var ringHeight = target.ActualHeight + (SearchHighlightPaddingPixels * 2);
+
+        Canvas.SetLeft(SettingsSearchHighlightRing, ringLeft);
+        Canvas.SetTop(SettingsSearchHighlightRing, ringTop);
+        SettingsSearchHighlightRing.Width = ringWidth;
+        SettingsSearchHighlightRing.Height = ringHeight;
         SettingsSearchHighlightRing.Visibility = Visibility.Visible;
 
-        if (!_animationsEnabled || _settingsSearchHighlightTick <= SearchHighlightFadeStartTick)
+        double opacity;
+        if (!_animationsEnabled || _settingsSearchHighlightTick <= _settingsSearchHighlightFadeStartTick)
         {
-            SettingsSearchHighlightRing.Opacity = 1.0;
+            opacity = 1.0;
         }
         else
         {
-            var fadeRange = Math.Max(1, SearchHighlightTotalTicks - SearchHighlightFadeStartTick);
-            var remaining = Math.Max(0, SearchHighlightTotalTicks - _settingsSearchHighlightTick);
-            SettingsSearchHighlightRing.Opacity = (double)remaining / fadeRange;
+            var fadeRange = Math.Max(1, _settingsSearchHighlightTotalTicks - _settingsSearchHighlightFadeStartTick);
+            var remaining = Math.Max(0, _settingsSearchHighlightTotalTicks - _settingsSearchHighlightTick);
+            opacity = (double)remaining / fadeRange;
+        }
+
+        SettingsSearchHighlightRing.Opacity = opacity;
+        PositionSearchRevealHintBanner(ringLeft, ringTop, ringHeight, canvasWidth, canvasHeight, opacity);
+    }
+
+    private void PositionSearchRevealHintBanner(
+        double ringLeft,
+        double ringTop,
+        double ringHeight,
+        double canvasWidth,
+        double canvasHeight,
+        double opacity)
+    {
+        if (SettingsSearchRevealHintBanner is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_activeSearchRevealHint))
+        {
+            SettingsSearchRevealHintBanner.Opacity = 0;
+            SettingsSearchRevealHintBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SettingsSearchRevealHintBanner.Visibility = Visibility.Visible;
+        var bannerWidth = SettingsSearchRevealHintBanner.ActualWidth;
+        var bannerHeight = SettingsSearchRevealHintBanner.ActualHeight;
+        if (bannerWidth <= 0 || bannerHeight <= 0)
+        {
+            var maxBannerWidth = double.IsFinite(SettingsSearchRevealHintBanner.MaxWidth)
+                ? SettingsSearchRevealHintBanner.MaxWidth
+                : 440.0;
+            var availableWidth = canvasWidth > (SearchRevealHintMarginPixels * 2)
+                ? Math.Min(canvasWidth - (SearchRevealHintMarginPixels * 2), maxBannerWidth)
+                : maxBannerWidth;
+            var availableHeight = canvasHeight > 0 ? canvasHeight : 400.0;
+            SettingsSearchRevealHintBanner.Measure(new Size(availableWidth, availableHeight));
+            bannerWidth = SettingsSearchRevealHintBanner.DesiredSize.Width;
+            bannerHeight = SettingsSearchRevealHintBanner.DesiredSize.Height;
+        }
+
+        var maxLeft = canvasWidth > 0
+            ? Math.Max(SearchRevealHintMarginPixels, canvasWidth - bannerWidth - SearchRevealHintMarginPixels)
+            : Math.Max(SearchRevealHintMarginPixels, ringLeft);
+        var hintLeft = Math.Clamp(ringLeft, SearchRevealHintMarginPixels, maxLeft);
+
+        var belowTop = ringTop + ringHeight + SearchRevealHintGapPixels;
+        var aboveTop = ringTop - bannerHeight - SearchRevealHintGapPixels;
+        double hintTop;
+        if (canvasHeight <= 0 || belowTop + bannerHeight <= canvasHeight - SearchRevealHintMarginPixels)
+        {
+            hintTop = belowTop;
+        }
+        else if (aboveTop >= SearchRevealHintMarginPixels)
+        {
+            hintTop = aboveTop;
+        }
+        else
+        {
+            var maxTop = Math.Max(
+                SearchRevealHintMarginPixels,
+                canvasHeight - bannerHeight - SearchRevealHintMarginPixels);
+            hintTop = Math.Clamp(belowTop, SearchRevealHintMarginPixels, maxTop);
+        }
+
+        Canvas.SetLeft(SettingsSearchRevealHintBanner, hintLeft);
+        Canvas.SetTop(SettingsSearchRevealHintBanner, hintTop);
+        SettingsSearchRevealHintBanner.Opacity = opacity;
+    }
+
+    private void HideSettingsSearchOverlayVisuals()
+    {
+        if (SettingsSearchHighlightRing is not null)
+        {
+            SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
+        }
+
+        if (SettingsSearchRevealHintBanner is not null)
+        {
+            SettingsSearchRevealHintBanner.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -546,11 +718,27 @@ public sealed partial class MainWindow
         }
 
         _highlightedSearchTarget = null;
+        _highlightedSearchPageElement = null;
+        _activeSearchRevealHint = null;
         _settingsSearchHighlightTick = 0;
+        _settingsSearchHighlightTotalTicks = SearchHighlightTotalTicks;
+        _settingsSearchHighlightFadeStartTick = SearchHighlightFadeStartTick;
+
         if (SettingsSearchHighlightRing is not null)
         {
             SettingsSearchHighlightRing.Opacity = 0;
             SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
+        }
+
+        if (SettingsSearchRevealHintBanner is not null)
+        {
+            SettingsSearchRevealHintBanner.Opacity = 0;
+            SettingsSearchRevealHintBanner.Visibility = Visibility.Collapsed;
+        }
+
+        if (SettingsSearchRevealHintText is not null)
+        {
+            SetLiveText(SettingsSearchRevealHintText, string.Empty);
         }
     }
 

@@ -617,6 +617,9 @@
 
                     <Canvas Grid.Row="1" x:Name="SettingsSearchHighlightCanvas" IsHitTestVisible="False" Canvas.ZIndex="20">
                         <Border x:Name="SettingsSearchHighlightRing" AutomationProperties.AutomationId="SettingsSearchHighlightRing" BorderBrush="{ThemeResource BrandAccentBrush}" BorderThickness="2" CornerRadius="{StaticResource BrandSectionRadius}" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed" />
+                        <Border x:Name="SettingsSearchRevealHintBanner" AutomationProperties.AutomationId="SettingsSearchRevealHintBanner" Background="{ThemeResource BrandCardBgBrush}" BorderBrush="{ThemeResource BrandAccentBrush}" BorderThickness="1" CornerRadius="{StaticResource BrandSectionRadius}" Padding="12,8" MaxWidth="{StaticResource BrandInlineContentMaxWidth}" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed">
+                            <TextBlock x:Name="SettingsSearchRevealHintText" AutomationProperties.AutomationId="SettingsSearchRevealHintText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" TextWrapping="Wrap" />
+                        </Border>
                     </Canvas>
 
                     <InfoBar Grid.Row="2" x:Name="DeletionLeftoverInfoBar" Margin="0,12,0,0" IsOpen="False" IsClosable="True" Severity="Warning" VerticalAlignment="Bottom" />
