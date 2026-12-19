@@ -601,7 +601,9 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
     private sealed class MutablePreferences
     {
-        public DictationPreferences Build() => DictationPreferences.Default;
+        public DictationPreferences Value { get; set; } = DictationPreferences.Default;
+
+        public DictationPreferences Build() => Value;
     }
 
     private sealed class FaultInjectableSalvageEngine : ISalvageableWorkerEngine, ITranscriptionFallback
