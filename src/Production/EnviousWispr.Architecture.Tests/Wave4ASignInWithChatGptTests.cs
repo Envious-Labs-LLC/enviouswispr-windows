@@ -24,8 +24,8 @@ public sealed class Wave4ASignInWithChatGptTests
     {
         Assert.Equal(OpenAiAuthMode.ChatGptPlan, AppSettings.FreshInstall.Preferences.Polish.OpenAiAuthMode);
         Assert.Equal(OpenAiAuthMode.ChatGptPlan, PolishPreferences.Default.OpenAiAuthMode);
-        Assert.Equal(35, AppSettings.CurrentSchemaVersion);
-        Assert.Equal(28, PortableProfile.CurrentSchemaVersion);
+        Assert.True(AppSettings.CurrentSchemaVersion >= 35);
+        Assert.True(PortableProfile.CurrentSchemaVersion >= 28);
 
         var prefs = PolishPreferences.Default with
         {

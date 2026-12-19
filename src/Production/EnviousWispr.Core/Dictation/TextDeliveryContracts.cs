@@ -71,6 +71,9 @@ public enum TextDeliveryRefusalReason
 
     /// <summary>A defect inside the delivery - an exception nobody expected - stopped it; <see cref="DeliveryResult.Fault"/> says which, content-free.</summary>
     DeliveryFaulted,
+
+    /// <summary>Target is a recognized remote desktop or VM viewer and auto-paste is Off (text kept on clipboard).</summary>
+    RemoteDesktopTarget,
 }
 
 /// <summary>Where in a delivery an unexpected exception was thrown.</summary>
@@ -213,7 +216,9 @@ public sealed record TextDeliveryOptions(
     bool CopyInsteadOfPaste = false,
     bool IsExplicitHistoryPaste = false,
     PasteTargetMode TargetMode = PasteTargetMode.WhereDictationStarted,
-    bool SmartInsertionEnabled = true)
+    bool SmartInsertionEnabled = true,
+    bool ExcludeFromClipboardHistory = true,
+    RemoteDesktopPasteMode RemoteDesktopPasteMode = RemoteDesktopPasteMode.Off)
 {
     public static TextDeliveryOptions Default { get; } = new(
         RestoreClipboardAfterPaste: true,
@@ -222,7 +227,9 @@ public sealed record TextDeliveryOptions(
         CopyInsteadOfPaste: false,
         IsExplicitHistoryPaste: false,
         TargetMode: PasteTargetMode.WhereDictationStarted,
-        SmartInsertionEnabled: true);
+        SmartInsertionEnabled: true,
+        ExcludeFromClipboardHistory: true,
+        RemoteDesktopPasteMode: RemoteDesktopPasteMode.Off);
 }
 
 /// <param name="SnippetExpanded">
@@ -291,7 +298,8 @@ public sealed record TextCommitResult(
     bool ClipboardUncertain = false,
     PasteArrivalStatus ArrivalStatus = PasteArrivalStatus.NotAttempted,
     int? ArrivalElapsedMilliseconds = null,
-    bool ClipboardCleanupPending = false);
+    bool ClipboardCleanupPending = false,
+    string? RemoteDesktopAppName = null);
 
 /// <param name="Fault">The defect that stopped the delivery, for <see cref="TextDeliveryRefusalReason.DeliveryFaulted"/> and <see cref="TextDeliveryRefusalReason.DeliveryDisposed"/>; null otherwise.</param>
 /// <param name="ClipboardUncertain">Carried from <see cref="TextCommitResult.ClipboardUncertain"/>: the clipboard could not be given back, and the person is told.</param>
@@ -312,7 +320,8 @@ public sealed record DeliveryResult(
     bool LowercasedFirst = false,
     CaseRepairDecision CaseDecision = CaseRepairDecision.None,
     bool CandidateDeletesDictatedText = false,
-    bool ClipboardCleanupPending = false);
+    bool ClipboardCleanupPending = false,
+    string? RemoteDesktopAppName = null);
 
 public interface ITextTargetAdapter
 {

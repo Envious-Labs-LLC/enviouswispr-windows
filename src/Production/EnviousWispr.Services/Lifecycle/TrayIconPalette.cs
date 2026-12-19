@@ -17,6 +17,17 @@ public sealed record TrayIconPalette(Color Idle, Color Fault, Color[] Spectrum)
 {
     private static readonly Color FaultRed = Color.FromArgb(0xE5, 0x48, 0x4D);
 
+    /// <summary>Accent update badge colour drawn on the tray icon when a Store update is waiting.</summary>
+    public static readonly Color UpdateBadgeAccent = Color.FromArgb(0xFF, 0xB8, 0x30);
+
+    public Color ResolveUpdateBadgeColor()
+    {
+        var isMonochromeSystem = Fault.ToArgb() == Idle.ToArgb() &&
+            Spectrum.Length > 0 &&
+            Spectrum.All(c => c.ToArgb() == Idle.ToArgb());
+        return isMonochromeSystem ? Idle : UpdateBadgeAccent;
+    }
+
     private static readonly Color[] BrandSpectrum =
     [
         Color.FromArgb(0xFF, 0x2A, 0x40),

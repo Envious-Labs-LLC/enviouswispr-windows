@@ -855,8 +855,20 @@
                             <!-- Result panel -->
                             <Border x:Name="TranscribeFileResultPanel" x:FieldModifier="internal" Visibility="Collapsed" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
                                 <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Transcript" />
-                                    <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
+                                    <TextBlock x:Name="TranscribeFileResultHeadingText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Transcript" />
+                                    <Border x:Name="TranscribeFileUnsavedNoticeBar" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" BorderBrush="{ThemeResource BrandWarningBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Visibility="Collapsed">
+                                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
+                                            <TextBlock Grid.Column="1" x:Name="TranscribeFileUnsavedNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                            <Button Grid.Column="2" x:Name="TranscribeFileGoToReviewButton" x:FieldModifier="internal" Click="TranscribeFileGoToReviewButton_Click" Content="Go to Review" VerticalAlignment="Center" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer x:Name="TranscribeFileResultScrollViewer" x:FieldModifier="internal" MaxHeight="360" VerticalScrollBarVisibility="Auto">
                                         <TextBlock x:Name="TranscribeFileResultText" x:FieldModifier="internal" AutomationProperties.Name="Transcript" IsTextSelectionEnabled="True" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
                                     </ScrollViewer>
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
@@ -880,71 +892,6 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                    </Border>
-                    <!-- 2x2 grid of 4 privacy/feature tiles -->
-                    <Border BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Background="{ThemeResource BrandCardBgBrush}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <!-- Tile 1: Voice stays here -->
-                            <Border Grid.Row="0" Grid.Column="0" Padding="16,14" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,0,1,1">
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <Border Width="36" Height="36" CornerRadius="8" Style="{StaticResource BrandIconTileStyle}">
-                                        <FontIcon FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72E;" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Your voice stays here" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Audio never leaves this PC." TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                            <!-- Tile 2: Local transcription -->
-                            <Border Grid.Row="0" Grid.Column="1" Padding="16,14" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,0,0,1">
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <Border Width="36" Height="36" CornerRadius="8" Style="{StaticResource BrandIconTileStyle}">
-                                        <FontIcon FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE945;" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Local transcription" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Fast, on-device transcription." TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                            <!-- Tile 3: Optional AI polish -->
-                            <Border Grid.Row="1" Grid.Column="0" Padding="16,14" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,0,1,0">
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <Border Width="36" Height="36" CornerRadius="8" Style="{StaticResource BrandIconTileStyle}">
-                                        <FontIcon FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE70F;" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Optional AI polish" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="On device, or your own cloud key." TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                            <!-- Tile 4: Original kept -->
-                            <Border Grid.Row="1" Grid.Column="1" Padding="16,14">
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <Border Width="36" Height="36" CornerRadius="8" Style="{StaticResource BrandIconTileStyle}">
-                                        <FontIcon FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xEA18;" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Original kept" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Never overwritten." TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                        </Grid>
                     </Border>
                     <!-- Secure. Private. Local. caption -->
                     <Border CornerRadius="{ThemeResource BrandSectionRadius}" Background="{ThemeResource BrandAccentLightBrush}" Padding="16,12">
@@ -1834,6 +1781,20 @@
                                 <Border Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <Button x:Name="OpenStartupSettingsButton" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.HelpText="Opens the Windows Startup Apps page, where apps turned off in Windows Settings or Task Manager can be turned back on." Click="OpenStartupSettingsButton_Click" Content="Open Windows startup settings" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                             </Grid>
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                            <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE895;" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="ShowTrayUpdateAlertToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Show update badge in system tray" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Show update badge in system tray" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Shows an update badge on the tray icon and menu while a Microsoft Store update is ready. When off, the tray icon stays plain and you can still install updates from the tray menu or Settings." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Highlights the system tray icon when an update is waiting." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ShowTrayUpdateAlertToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ShowTrayUpdateAlertToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Shows an update badge on the system tray icon when an update is available." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                            </Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -2041,6 +2002,29 @@
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Fits text to the spacing and capitals around your cursor." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind SmartInsertionToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="SmartInsertionToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                            <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE77F;" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="ExcludeFromClipboardHistoryToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Keep dictations out of clipboard history" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Keep dictations out of clipboard history" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Marks temporary paste transfers so Windows Clipboard History (Win+V) and clipboard managers do not record each pasted dictation. Turn this off if you want pasted dictations kept in Win+V." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Hides temporary paste transfers from Windows Clipboard History (Win+V)." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ExcludeFromClipboardHistoryToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ExcludeFromClipboardHistoryToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE8AF;" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="RemoteDesktopPasteModeLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Remote desktop &amp; VM apps" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Remote desktop &amp; VM apps" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Remote desktop clients and virtual machine consoles often ignore simulated paste or use guest clipboard sync. Off (copy only) keeps text on the clipboard for reliable manual paste, while Ctrl+V (experimental) tries automatic paste without restoring your clipboard." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Copies instead of pasting in remote desktop and VM apps by default." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ComboBox Grid.Column="2" x:Name="RemoteDesktopPasteModeComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind RemoteDesktopPasteModeLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedChoiceTemplate}" MinWidth="180" VerticalAlignment="Center">
+                                    <x:String>Off (copy only)</x:String>
+                                    <x:String>Ctrl+V (experimental)</x:String>
+                                </ComboBox>
                             </Grid>
                         </StackPanel>
                     </Border>

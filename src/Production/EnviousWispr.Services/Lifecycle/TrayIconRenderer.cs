@@ -141,7 +141,8 @@ public static class TrayIconRenderer
         TrayIconState state,
         int size,
         TrayIconPalette? palette = null,
-        double rotationDegrees = 0)
+        double rotationDegrees = 0,
+        bool showUpdateBadge = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
 
@@ -195,7 +196,73 @@ public static class TrayIconRenderer
             ApplyMonochromeTint(output, tint);
         }
 
+        if (showUpdateBadge)
+        {
+            DrawUpdateBadgeDot(output, size, colours.ResolveUpdateBadgeColor());
+        }
+
         return output;
+    }
+
+    private static void DrawUpdateBadgeDot(Bitmap output, int targetSize, Color badgeColor)
+    {
+        var supersampledSize = targetSize * SupersampleFactor;
+        var diameter = Math.Max(16f, supersampledSize * 0.28f);
+        var margin = Math.Max(2f, supersampledSize * 0.04f);
+        var dotX = supersampledSize - diameter - margin;
+        var dotY = margin;
+        var haloExpand = Math.Max(2f, SupersampleFactor * 1.1f);
+
+        using (var cutout = Graphics.FromImage(output))
+        {
+            cutout.SmoothingMode = SmoothingMode.AntiAlias;
+            cutout.CompositingMode = CompositingMode.SourceCopy;
+            using var transparentBrush = new SolidBrush(Color.Transparent);
+            cutout.FillEllipse(
+                transparentBrush,
+                (dotX - haloExpand) / SupersampleFactor,
+                (dotY - haloExpand) / SupersampleFactor,
+                (diameter + (haloExpand * 2f)) / SupersampleFactor,
+                (diameter + (haloExpand * 2f)) / SupersampleFactor);
+        }
+
+        using var badgeLayer = new Bitmap(supersampledSize, supersampledSize, PixelFormat.Format32bppPArgb);
+        using (var badgeCanvas = Graphics.FromImage(badgeLayer))
+        {
+            badgeCanvas.SmoothingMode = SmoothingMode.AntiAlias;
+            badgeCanvas.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            badgeCanvas.CompositingQuality = CompositingQuality.HighQuality;
+            badgeCanvas.Clear(Color.Transparent);
+            // Render in pure white before bicubic downsampling and ApplyMonochromeTint so both
+            // Brand amber (#FFB830) and High Contrast system colours keep exact RGB on anti-aliased edges.
+            using var dotBrush = new SolidBrush(Color.White);
+            badgeCanvas.FillEllipse(dotBrush, dotX, dotY, diameter, diameter);
+        }
+
+        using var badgeDownsampled = new Bitmap(targetSize, targetSize, PixelFormat.Format32bppArgb);
+        using (var badgeDownsampleCanvas = Graphics.FromImage(badgeDownsampled))
+        {
+            badgeDownsampleCanvas.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            badgeDownsampleCanvas.SmoothingMode = SmoothingMode.AntiAlias;
+            badgeDownsampleCanvas.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            badgeDownsampleCanvas.CompositingQuality = CompositingQuality.HighQuality;
+            badgeDownsampleCanvas.Clear(Color.Transparent);
+            badgeDownsampleCanvas.DrawImage(
+                badgeLayer,
+                new Rectangle(0, 0, targetSize, targetSize),
+                new Rectangle(0, 0, supersampledSize, supersampledSize),
+                GraphicsUnit.Pixel);
+        }
+
+        ApplyMonochromeTint(badgeDownsampled, badgeColor);
+
+        using var outputCanvas = Graphics.FromImage(output);
+        outputCanvas.CompositingMode = CompositingMode.SourceOver;
+        outputCanvas.DrawImage(
+            badgeDownsampled,
+            new Rectangle(0, 0, targetSize, targetSize),
+            new Rectangle(0, 0, targetSize, targetSize),
+            GraphicsUnit.Pixel);
     }
 
     private static Color? ResolveMonochromeTint(TrayIconState state, TrayIconPalette colours)

@@ -257,6 +257,8 @@ public sealed partial class SettingsPageView : UserControl
 
     private void TranscribeFileExportVttMenuItem_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileExportVttMenuItem_Click(sender, e);
 
+    private void TranscribeFileGoToReviewButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileGoToReviewButton_Click(sender, e);
+
     private void TranscribeFileNewButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileNewButton_Click(sender, e);
 
     private void TranscribeFileSaveButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileSaveButton_Click(sender, e);

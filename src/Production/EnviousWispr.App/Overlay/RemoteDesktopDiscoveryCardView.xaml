@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Overlay.RemoteDesktopDiscoveryCardView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel
+        x:Name="RemoteDesktopCardPanel"
+        Width="{StaticResource PillCardWidth}"
+        Padding="20,18,20,16"
+        Spacing="{StaticResource PillCardSpacing}">
+        <TextBlock
+            x:Name="RemoteDesktopCardTitle"
+            FontSize="16"
+            FontWeight="SemiBold"
+            HorizontalAlignment="Center"
+            Style="{StaticResource PillCardTitleTextStyle}"
+            Text="Copied for remote desktop"
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+        <TextBlock
+            x:Name="RemoteDesktopCardSubtitle"
+            FontSize="14"
+            HorizontalAlignment="Center"
+            Style="{StaticResource PillCardBodyTextStyle}"
+            Text="EnviousWispr copies instead of pasting in remote desktop apps by default. You can try experimental auto-paste in Settings."
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+        <Button
+            x:Name="RemoteDesktopOpenSettingsButton"
+            Click="OpenSettingsButton_Click"
+            Content="Open Settings"
+            FontSize="14"
+            FontWeight="SemiBold"
+            HorizontalAlignment="Stretch"
+            Style="{StaticResource PillCardPrimaryButtonStyle}" />
+        <Button
+            x:Name="RemoteDesktopDontShowAgainButton"
+            Click="DontShowAgainButton_Click"
+            Content="Don't show again"
+            FontSize="14"
+            HorizontalAlignment="Center"
+            Style="{StaticResource PillCardLinkButtonStyle}" />
+    </StackPanel>
+</UserControl>

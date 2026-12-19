@@ -444,6 +444,95 @@ internal static class WindowsTextDeliveryPolicy
             Rule: rule);
     }
 
+    internal static WindowsTextTargetAdapter.FocusEvaluationResult EvaluateRemoteDesktopFocus(
+        TargetWindowId target,
+        WindowsTextTargetAdapter.FocusedElementFacts? focus,
+        string? win32ChildFocusId,
+        bool focusProcessMatchesTarget)
+    {
+        if (focus is not null)
+        {
+            if (focus.ProcessId != 0 && !focusProcessMatchesTarget)
+            {
+                return new WindowsTextTargetAdapter.FocusEvaluationResult(
+                    new TargetContextResult(
+                        TargetContextStatus.TargetChanged,
+                        RefusalReason: TextDeliveryRefusalReason.TargetChanged),
+                    WindowFallbackOnly: false,
+                    EffectiveFocusId: string.Empty,
+                    Rule: null);
+            }
+
+            var effectiveId = !string.IsNullOrEmpty(focus.RuntimeId)
+                ? (!string.IsNullOrEmpty(win32ChildFocusId)
+                    ? WindowsWindowIdentity.CombineFocusIdentity(win32ChildFocusId, focus.RuntimeId)
+                    : focus.RuntimeId)
+                : (win32ChildFocusId ?? string.Empty);
+
+            if (focus.IsPassword)
+            {
+                return new WindowsTextTargetAdapter.FocusEvaluationResult(
+                    new TargetContextResult(
+                        TargetContextStatus.Protected,
+                        EmptyContext(target, effectiveId, TextTargetKind.Unknown),
+                        TextDeliveryRefusalReason.ProtectedField),
+                    WindowFallbackOnly: false,
+                    EffectiveFocusId: effectiveId,
+                    Rule: null);
+            }
+
+            if (!focus.IsEnabled)
+            {
+                return new WindowsTextTargetAdapter.FocusEvaluationResult(
+                    new TargetContextResult(
+                        TargetContextStatus.AccessibilityUnavailable,
+                        EmptyContext(target, effectiveId, TextTargetKind.Unknown),
+                        TextDeliveryRefusalReason.UnsupportedTarget),
+                    WindowFallbackOnly: false,
+                    EffectiveFocusId: effectiveId,
+                    Rule: null);
+            }
+
+            if (!string.IsNullOrEmpty(target.FocusedElementId) &&
+                !string.IsNullOrEmpty(effectiveId) &&
+                !string.Equals(effectiveId, target.FocusedElementId, StringComparison.Ordinal))
+            {
+                return new WindowsTextTargetAdapter.FocusEvaluationResult(
+                    new TargetContextResult(
+                        TargetContextStatus.TargetChanged,
+                        RefusalReason: TextDeliveryRefusalReason.TargetChanged),
+                    WindowFallbackOnly: false,
+                    EffectiveFocusId: effectiveId,
+                    Rule: null);
+            }
+
+            return new WindowsTextTargetAdapter.FocusEvaluationResult(
+                Failure: null,
+                WindowFallbackOnly: false,
+                EffectiveFocusId: effectiveId,
+                Rule: null);
+        }
+
+        if (!string.IsNullOrEmpty(target.FocusedElementId) &&
+            !string.IsNullOrEmpty(win32ChildFocusId) &&
+            !string.Equals(win32ChildFocusId, target.FocusedElementId, StringComparison.Ordinal))
+        {
+            return new WindowsTextTargetAdapter.FocusEvaluationResult(
+                new TargetContextResult(
+                    TargetContextStatus.TargetChanged,
+                    RefusalReason: TextDeliveryRefusalReason.TargetChanged),
+                WindowFallbackOnly: false,
+                EffectiveFocusId: win32ChildFocusId,
+                Rule: null);
+        }
+
+        return new WindowsTextTargetAdapter.FocusEvaluationResult(
+            Failure: null,
+            WindowFallbackOnly: true,
+            EffectiveFocusId: win32ChildFocusId ?? string.Empty,
+            Rule: null);
+    }
+
     internal static CaretContext EmptyContext(
         TargetWindowId target,
         string focusedId,

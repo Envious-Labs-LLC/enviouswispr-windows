@@ -14,6 +14,7 @@ public enum OverlayPillSurfaceKind
     LearnedCorrection,
     BluetoothCard,
     PolishSetupCard,
+    RemoteDesktopDiscovery,
 }
 
 /// <summary>Theme resource keys describing icon, border edge, and background wash styles.</summary>
@@ -57,6 +58,7 @@ public static class OverlayPillCatalog
         DictationOverlayState.CorrectionLearned => OverlayPillSurfaceKind.LearnedCorrection,
         DictationOverlayState.BluetoothCard => OverlayPillSurfaceKind.BluetoothCard,
         DictationOverlayState.PolishSetupCard => OverlayPillSurfaceKind.PolishSetupCard,
+        DictationOverlayState.RemoteDesktopDiscovery => OverlayPillSurfaceKind.RemoteDesktopDiscovery,
         _ => OverlayPillSurfaceKind.Notice,
     };
 
@@ -88,7 +90,8 @@ public static class OverlayPillCatalog
                 or DictationOverlayState.ImportStatus
                 or DictationOverlayState.EscapeRecovery
                 or DictationOverlayState.BluetoothCard
-                or DictationOverlayState.PolishSetupCard =>
+                or DictationOverlayState.PolishSetupCard
+                or DictationOverlayState.RemoteDesktopDiscovery =>
                 ("PillNeutralIconStyle", "PillNeutralEdgeStyle", "PillNeutralWashStyle"),
             DictationOverlayState.CorrectionLearned =>
                 ("PillLearnedIconStyle", "PillLearnedEdgeStyle", "PillLearnedWashStyle"),
@@ -105,7 +108,9 @@ public static class OverlayPillCatalog
                 ? "PillWellEdgeStyle"
                 : "PillCapsuleEdgeStyle",
             DictationOverlayState.EscapeRecovery => "PillEscapeEdgeStyle",
-            DictationOverlayState.BluetoothCard or DictationOverlayState.PolishSetupCard => "PillCardEdgeStyle",
+            DictationOverlayState.BluetoothCard
+                or DictationOverlayState.PolishSetupCard
+                or DictationOverlayState.RemoteDesktopDiscovery => "PillCardEdgeStyle",
             DictationOverlayState.CorrectionLearned => "PillLearnedEdgeStyle",
             _ => "PillCapsuleEdgeStyle",
         };
@@ -131,8 +136,13 @@ public static class OverlayPillCatalog
             DictationOverlayState.Distress => (string.IsNullOrWhiteSpace(detail) ? "Recording interrupted." : detail, string.Empty),
             DictationOverlayState.Error => (string.IsNullOrWhiteSpace(detail) ? "Something went wrong. Try again." : detail, "\uEA39"),
             DictationOverlayState.EscapeRecovery => (string.IsNullOrWhiteSpace(detail) ? "Dictation cancelled" : detail, string.Empty),
-            DictationOverlayState.BluetoothCard => ("Bluetooth mic detected", "\uE7F6"),
-            DictationOverlayState.PolishSetupCard => (string.IsNullOrWhiteSpace(detail) ? "Polish needs setup." : detail, "\uE82F"),
+            DictationOverlayState.BluetoothCard => (OverlayCardCopy.BluetoothCardTitle, "\uE7F6"),
+            DictationOverlayState.PolishSetupCard => (
+                string.IsNullOrWhiteSpace(detail) ? OverlayCardCopy.PolishSetupDefaultTitle : detail,
+                "\uE82F"),
+            DictationOverlayState.RemoteDesktopDiscovery => (
+                string.IsNullOrWhiteSpace(detail) ? RemoteDesktopDiscoveryCopy.Title(null) : detail,
+                "\uE7F4"),
             _ => (fallback, "\uE720"),
         };
     }
@@ -213,9 +223,11 @@ public static class OverlayPillCatalog
             ? title
             : $"{title}. {status.Subtitle}",
         DictationOverlayState.BluetoothCard =>
-            "Bluetooth mic detected. Bluetooth microphones can take a moment on a cold start.",
+            $"{OverlayCardCopy.BluetoothCardTitle}. {OverlayCardCopy.BluetoothCardSubtitle} {OverlayCardMenu.MenuHint}",
         DictationOverlayState.PolishSetupCard =>
-            $"{title}. {status.Subtitle ?? "Pasted without AI polish."}",
+            $"{title}. {status.Subtitle ?? OverlayCardCopy.PolishSetupDefaultSubtitle} {OverlayCardMenu.MenuHint}",
+        DictationOverlayState.RemoteDesktopDiscovery =>
+            $"{RemoteDesktopDiscoveryCopy.Announcement(title)} {OverlayCardMenu.MenuHint}",
         _ => string.IsNullOrWhiteSpace(status.Subtitle)
             ? title
             : $"{title}. {status.Subtitle}",

@@ -26,6 +26,12 @@ public sealed class WindowsTrayIcon : IDisposable
     private readonly ToolStripMenuItem _appearanceSystemItem;
     private readonly ToolStripMenuItem _appearanceLightItem;
     private readonly ToolStripMenuItem _appearanceDarkItem;
+    private readonly ToolStripMenuItem _updateAvailableItem;
+    private readonly List<ToolStripItem> _overlayCardItems = [];
+    private OverlayCardMenu? _overlayCardMenu;
+    private bool _updateAvailable;
+    private string? _availableUpdateVersion;
+    private bool _showUpdateAlert = true;
     private TrayIconState _state = TrayIconState.Idle;
     private Icon? _renderedIcon;
     private TrayIconPalette _palette = TrayIconPalette.Brand;
@@ -114,6 +120,11 @@ public sealed class WindowsTrayIcon : IDisposable
         // 4. App surfaces & exit.
         _menu.Items.Add(CreateActionItem("Open EnviousWispr", () => ShowWindowRequested?.Invoke()));
         _menu.Items.Add(CreateActionItem("Settings", () => OpenSettingsRequested?.Invoke()));
+        _updateAvailableItem = CreateActionItem(
+            TrayMenuFormatting.EscapeMnemonic(TrayMenuFormatting.FormatUpdateAvailableItemText(null)),
+            () => CheckForUpdatesRequested?.Invoke());
+        _updateAvailableItem.Visible = false;
+        _menu.Items.Add(_updateAvailableItem);
         _menu.Items.Add(CreateActionItem("Check for Updates...", () => CheckForUpdatesRequested?.Invoke()));
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateActionItem("Exit EnviousWispr", () => ExitRequested?.Invoke()));
@@ -179,6 +190,49 @@ public sealed class WindowsTrayIcon : IDisposable
 
     /// <summary>The user clicked Check for Updates... in the tray menu.</summary>
     public event Action? CheckForUpdatesRequested;
+
+    /// <summary>The user selected an active persistent overlay card action from the top of the tray menu.</summary>
+    public event Action<PillActionKind>? OverlayCardActionRequested;
+
+    /// <summary>Surfaces active persistent overlay card choices at the top of the tray menu, or clears them when null.</summary>
+    public void SetOverlayCardMenu(OverlayCardMenu? cardMenu)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _overlayCardMenu = cardMenu;
+        RebuildOverlayCardMenuItems();
+    }
+
+    /// <summary>Updates Store update availability shown on the tray icon and menu.</summary>
+    public void SetUpdateAvailability(bool updateAvailable, string? version = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var normalizedVersion = string.IsNullOrWhiteSpace(version) ? null : version.Trim();
+        if (_updateAvailable == updateAvailable &&
+            string.Equals(_availableUpdateVersion, normalizedVersion, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _updateAvailable = updateAvailable;
+        _availableUpdateVersion = normalizedVersion;
+        _updateAvailableItem.Text = TrayMenuFormatting.EscapeMnemonic(
+            TrayMenuFormatting.FormatUpdateAvailableItemText(normalizedVersion));
+        _updateAvailableItem.Visible = updateAvailable;
+        PaintState();
+    }
+
+    /// <summary>Controls whether an available Store update draws the accent badge dot on the tray icon.</summary>
+    public void SetShowUpdateAlert(bool showUpdateAlert)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_showUpdateAlert == showUpdateAlert)
+        {
+            return;
+        }
+
+        _showUpdateAlert = showUpdateAlert;
+        PaintState();
+    }
 
     /// <summary>Updates the active engine and AI polish summary shown at the top of the tray menu.</summary>
     public void SetEngineAndPolishSummary(FinalAsrEngine engine, PolishProvider polish) =>
@@ -310,6 +364,36 @@ public sealed class WindowsTrayIcon : IDisposable
     internal string RecordItemShortcut => _recordItem.ShortcutKeyDisplayString ?? string.Empty;
 
     internal TrayMenuThemeMode EffectiveMenuThemeMode => _menuColors.Mode;
+
+    internal bool IsUpdateBadgeShown => _updateAvailable && _showUpdateAlert;
+
+    internal bool IsUpdateAvailableMenuItemVisible => _updateAvailableItem.Available;
+
+    internal string UpdateAvailableMenuItemText => _updateAvailableItem.Text ?? string.Empty;
+
+    internal IReadOnlyList<string> VisibleMenuItemTexts =>
+        _menu.Items
+            .Cast<ToolStripItem>()
+            .Where(item => item is not ToolStripSeparator && item.Available)
+            .Select(item => item.Text ?? string.Empty)
+            .ToArray();
+
+    internal bool TryInvokeMenuItemForTest(string exactText)
+    {
+        var item = _menu.Items
+            .OfType<ToolStripMenuItem>()
+            .FirstOrDefault(candidate =>
+                candidate.Available &&
+                candidate.Enabled &&
+                string.Equals(candidate.Text, exactText, StringComparison.Ordinal));
+        if (item is null)
+        {
+            return false;
+        }
+
+        item.PerformClick();
+        return true;
+    }
 
     internal IReadOnlyList<(string Text, bool Checked)> MicrophoneMenuItems =>
         _microphoneMenu.DropDownItems
@@ -510,9 +594,50 @@ public sealed class WindowsTrayIcon : IDisposable
         work();
     }
 
+    private void RebuildOverlayCardMenuItems()
+    {
+        foreach (var existing in _overlayCardItems)
+        {
+            _menu.Items.Remove(existing);
+            existing.Dispose();
+        }
+
+        _overlayCardItems.Clear();
+
+        if (_overlayCardMenu is not { } card || card.Choices.Count == 0)
+        {
+            return;
+        }
+
+        var insertionIndex = 0;
+        var header = CreateInfoItem(TrayMenuFormatting.EscapeMnemonic(card.Title));
+        _overlayCardItems.Add(header);
+        _menu.Items.Insert(insertionIndex++, header);
+
+        foreach (var choice in card.Choices)
+        {
+            var capturedAction = choice.Action;
+            var item = CreateActionItem(
+                TrayMenuFormatting.EscapeMnemonic(choice.Title),
+                () => OverlayCardActionRequested?.Invoke(capturedAction));
+            _overlayCardItems.Add(item);
+            _menu.Items.Insert(insertionIndex++, item);
+        }
+
+        var separator = new ToolStripSeparator();
+        _overlayCardItems.Add(separator);
+        _menu.Items.Insert(insertionIndex, separator);
+        ApplyMenuTheme();
+    }
+
     private void PaintState()
     {
-        using var frame = TrayIconRenderer.Render(_state, _iconSize, _palette, _sweepAngle);
+        using var frame = TrayIconRenderer.Render(
+            _state,
+            _iconSize,
+            _palette,
+            _sweepAngle,
+            showUpdateBadge: _updateAvailable && _showUpdateAlert);
         var handle = frame.GetHicon();
         try
         {
@@ -551,6 +676,7 @@ public sealed class WindowsTrayIcon : IDisposable
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _sweepTimer.Dispose();
+        _overlayCardItems.Clear();
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _menu.Dispose();

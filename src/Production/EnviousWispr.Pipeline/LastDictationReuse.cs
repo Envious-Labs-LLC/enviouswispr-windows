@@ -297,7 +297,8 @@ public static class DeliveryErrorCodes
         TextDeliveryRefusalReason.InputStateUnsafe or
             TextDeliveryRefusalReason.InputBlocked => EnviousWispr.Core.Errors.AppErrorCode.DeliveryInputBlocked,
         TextDeliveryRefusalReason.UnsupportedTarget or
-            TextDeliveryRefusalReason.UnsafeMultilineTarget => EnviousWispr.Core.Errors.AppErrorCode.DeliveryUnsupportedTarget,
+            TextDeliveryRefusalReason.UnsafeMultilineTarget or
+            TextDeliveryRefusalReason.RemoteDesktopTarget => EnviousWispr.Core.Errors.AppErrorCode.DeliveryUnsupportedTarget,
         TextDeliveryRefusalReason.AccessibilityUnavailable => EnviousWispr.Core.Errors.AppErrorCode.DeliveryAccessibilityUnavailable,
         TextDeliveryRefusalReason.DirectWriteUnverified => EnviousWispr.Core.Errors.AppErrorCode.DeliveryUnverified,
         TextDeliveryRefusalReason.Cancelled => EnviousWispr.Core.Errors.AppErrorCode.DeliveryCancelled,

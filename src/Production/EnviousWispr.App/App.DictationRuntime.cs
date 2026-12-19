@@ -480,6 +480,8 @@ public partial class App
             () => TextDeliveryOptions.Default with
             {
                 SmartInsertionEnabled = _settings.Preferences.SmartInsertionEnabled,
+                ExcludeFromClipboardHistory = _settings.Preferences.ExcludeDictationsFromClipboardHistory,
+                RemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode,
             },
             (window, cancellation) => WindowsForegroundTargetProvider.ReacquireAsync(
                 window,
@@ -509,6 +511,8 @@ public partial class App
             () => TextDeliveryOptions.Default with
             {
                 SmartInsertionEnabled = _settings.Preferences.SmartInsertionEnabled,
+                ExcludeFromClipboardHistory = _settings.Preferences.ExcludeDictationsFromClipboardHistory,
+                RemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode,
             },
             (window, cancellation) => WindowsForegroundTargetProvider.ReacquireAsync(
                 window,
@@ -529,6 +533,8 @@ public partial class App
                 CopyInsteadOfPaste = _settings.Preferences.CopyInsteadOfPaste,
                 TargetMode = _settings.Preferences.PasteTargetMode,
                 SmartInsertionEnabled = _settings.Preferences.SmartInsertionEnabled,
+                ExcludeFromClipboardHistory = _settings.Preferences.ExcludeDictationsFromClipboardHistory,
+                RemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode,
             },
             preferredAudioDevice: string.IsNullOrWhiteSpace(_settings.PreferredMicrophoneId)
                 ? null
@@ -1050,6 +1056,10 @@ public partial class App
         else if (result.Delivery is { ClipboardUncertain: true } clipboardNotRestored)
         {
             ShowLastDictationStatus(DeliveryStatusReport.For(clipboardNotRestored));
+        }
+        else if (result.Delivery is { Delivered: true, RemoteDesktopAppName.Length: > 0 } remoteSent)
+        {
+            ShowLastDictationStatus(DeliveryStatusReport.For(remoteSent));
         }
         else if (LastDictationStatus(result.Outcome) is { } shown)
         {

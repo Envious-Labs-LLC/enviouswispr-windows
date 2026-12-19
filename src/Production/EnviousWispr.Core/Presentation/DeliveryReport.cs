@@ -58,6 +58,13 @@ public sealed class DeliveryReport
     /// <summary>Optional top-vs-runner-up LID probability margin in [0, 1].</summary>
     public double? DetectedLanguageMargin { get; }
 
+    /// <summary>True when delivery fell back to copy-only because the foreground app is a remote desktop or VM viewer.</summary>
+    public bool IsRemoteDesktopCopyOnly =>
+        _result.ClipboardFallback && _result.RefusalReason == TextDeliveryRefusalReason.RemoteDesktopTarget;
+
+    /// <summary>Friendly remote desktop client name for once-per-launch discovery when copy-only fired.</summary>
+    public string? RemoteDesktopAppName => IsRemoteDesktopCopyOnly ? _result.RemoteDesktopAppName : null;
+
     /// <summary>The report for one delivery.</summary>
     public static DeliveryReport For(
         DeliveryResult result,

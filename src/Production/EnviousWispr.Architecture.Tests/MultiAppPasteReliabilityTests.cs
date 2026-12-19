@@ -329,6 +329,55 @@ public sealed class MultiAppPasteReliabilityTests
         Assert.Equal("retained manual fallback", RunOnSta(() => Clipboard.GetText()));
     }
 
+    [ClipboardFact]
+    public async Task TemporaryPasteToggleOffOmitsClipboardHistoryExclusionMarkers()
+    {
+        using var guard = LocalClipboardGuard.Capture();
+        RunOnSta(() =>
+        {
+            WindowsClipboardPaste.SetClipboardTextOrThrow("before toggle off paste");
+            return true;
+        });
+
+        string[]? formatsDuringPaste = null;
+        string? textDuringPaste = null;
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated text kept in history",
+            "dictated text kept in history ",
+            restoreClipboard: true,
+            static () => TextDeliveryRefusalReason.None,
+            WindowsClipboardPaste.TemporaryClipboardWriter(excludeFromClipboardHistory: false),
+            () =>
+            {
+                (textDuringPaste, formatsDuringPaste) = RunOnSta(() =>
+                {
+                    var text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+                    return (text, WindowsClipboardPaste.TryGetClipboardFormatNames());
+                });
+                return true;
+            },
+            CancellationToken.None,
+            settleDelay: TimeSpan.FromMilliseconds(20));
+
+        Assert.True(pasted.Delivered);
+        Assert.True(pasted.ClipboardRestored);
+        Assert.Equal("dictated text kept in history", textDuringPaste);
+        Assert.NotNull(formatsDuringPaste);
+        Assert.DoesNotContain(
+            WindowsClipboardPaste.CanIncludeInClipboardHistoryFormatName,
+            formatsDuringPaste!,
+            StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain(
+            WindowsClipboardPaste.ExcludeMonitorFormatName,
+            formatsDuringPaste!,
+            StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(
+            WindowsClipboardPaste.CanUploadToCloudClipboardFormatName,
+            formatsDuringPaste!,
+            StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("before toggle off paste", RunOnSta(() => Clipboard.GetText()));
+    }
+
     [Fact]
     public void ArrivalDiagnosticEventsSerializeAndPruneSafely()
     {

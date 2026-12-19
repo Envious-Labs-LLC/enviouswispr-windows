@@ -119,6 +119,18 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                         updatedPreferences = SettingsSchemaMigration.ApplyOpenAiAuthModeLegacyDefault(updatedPreferences);
                     }
 
+                    var setExcludeClipboardHistory = !hasPreferencesObject ||
+                        !preferencesElement.TryGetProperty("excludeDictationsFromClipboardHistory", out _);
+                    var setShowTrayUpdateAlert = !hasPreferencesObject ||
+                        !preferencesElement.TryGetProperty("showTrayUpdateAlert", out _);
+                    if (setExcludeClipboardHistory || setShowTrayUpdateAlert)
+                    {
+                        updatedPreferences = SettingsSchemaMigration.ApplyWave5AClipboardAndTrayDefaults(
+                            updatedPreferences,
+                            setExcludeClipboardHistory,
+                            setShowTrayUpdateAlert);
+                    }
+
                     if (updatedPreferences.Dictation is not null)
                     {
                         JsonElement dictationElement = default;

@@ -81,6 +81,19 @@ public sealed partial class MainWindow
     /// the clipboard. Onboarding and the offer read where the words went from the delivery, never
     /// from the pill: a landed paste raises no pill at all.
     /// </remarks>
+    public bool ShowRemoteDesktopDiscoveryForDelivery(DeliveryReport delivered)
+    {
+        ArgumentNullException.ThrowIfNull(delivered);
+        ObserveDeliveryForOnboarding(delivered.Landing);
+        if (_overlayWindow.IsPreviewVisible)
+        {
+            return false;
+        }
+
+        SetSessionStatus(DictationStatus.RemoteDesktopDiscovery(delivered.RemoteDesktopAppName));
+        return true;
+    }
+
     public void ReportDeliveryAndMaybeOfferLanguage(DeliveryReport delivered, string? detectedLanguage)
     {
         ObserveDeliveryForOnboarding(delivered.Landing);

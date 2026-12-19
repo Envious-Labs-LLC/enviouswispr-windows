@@ -48,6 +48,8 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.OnboardingKeyRehearsalActiveChanged += h, _dictation.OnboardingKeyRehearsalActiveChanged);
             _window.ApplyOnboardingRecordingKey = _dictation.ApplyOnboardingRecordingKey;
             _window.TranscribeFile = _dictation.TranscribeFile;
+            Subscribe(h => _window.OverlayStatusChanged += h, _dictation.OverlayStatusChanged);
+            _window.DismissRemoteDesktopDiscoveryPermanently = _dictation.DismissRemoteDesktopDiscoveryPermanently;
         }
 
         private void AttachHistory()
@@ -61,6 +63,7 @@ internal static class MainWindowHostBinder
             _window.TranscriptTimingStore = _history.TranscriptTimingStore;
             _window.QueryDictationAudioStorage = _history.QueryDictationAudioStorage;
             _window.DeleteAllDictationAudio = _history.DeleteAllDictationAudio;
+            _window.ReadHistoryEntryText = _history.ReadHistoryEntryText;
         }
 
         private void AttachVocabulary()
@@ -161,6 +164,8 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.OnboardingKeyRehearsalActiveChanged -= h, _dictation.OnboardingKeyRehearsalActiveChanged);
             _window.ApplyOnboardingRecordingKey = null;
             _window.TranscribeFile = null;
+            Unsubscribe(h => _window.OverlayStatusChanged -= h, _dictation.OverlayStatusChanged);
+            _window.DismissRemoteDesktopDiscoveryPermanently = null;
         }
 
         private void DetachHistory()
@@ -174,6 +179,7 @@ internal static class MainWindowHostBinder
             _window.TranscriptTimingStore = null;
             _window.QueryDictationAudioStorage = null;
             _window.DeleteAllDictationAudio = null;
+            _window.ReadHistoryEntryText = null;
         }
 
         private void DetachVocabulary()

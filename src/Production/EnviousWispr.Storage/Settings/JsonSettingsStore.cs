@@ -17,6 +17,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int EnglishPeriodWordDefaultSchema = 33;
     private const int PowerShortcutsDefaultSchema = 34;
     private const int OpenAiAuthModeDefaultSchema = 35;
+    private const int Wave5ADefaultsSchema = 36;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -243,6 +244,27 @@ public sealed class JsonSettingsStore : ISettingsStore
                 {
                     Preferences = SettingsSchemaMigration.ApplyOpenAiAuthModeLegacyDefault(settings.Preferences),
                 };
+            }
+
+            if (settings.Preferences is not null && schemaVersion < Wave5ADefaultsSchema)
+            {
+                var hasWave5APrefs =
+                    document.RootElement.TryGetProperty("preferences", out var wave5APrefsElement) &&
+                    wave5APrefsElement.ValueKind == JsonValueKind.Object;
+                var setExcludeClipboardHistory = !hasWave5APrefs ||
+                    !wave5APrefsElement.TryGetProperty("excludeDictationsFromClipboardHistory", out _);
+                var setShowTrayUpdateAlert = !hasWave5APrefs ||
+                    !wave5APrefsElement.TryGetProperty("showTrayUpdateAlert", out _);
+                if (setExcludeClipboardHistory || setShowTrayUpdateAlert)
+                {
+                    settings = settings with
+                    {
+                        Preferences = SettingsSchemaMigration.ApplyWave5AClipboardAndTrayDefaults(
+                            settings.Preferences,
+                            setExcludeClipboardHistory,
+                            setShowTrayUpdateAlert),
+                    };
+                }
             }
 
             settings = ApplyUserDataPostLoadNormalization(settings);

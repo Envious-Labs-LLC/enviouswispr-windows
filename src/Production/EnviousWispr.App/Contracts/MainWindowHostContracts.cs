@@ -27,7 +27,9 @@ internal sealed record WindowDictationHost(
     Action<bool>? KeybindCaptureActiveChanged = null,
     Action<bool>? OnboardingKeyRehearsalActiveChanged = null,
     Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey = null,
-    Func<string, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null);
+    Func<string, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
+    Action<DictationStatus?>? OverlayStatusChanged = null,
+    Action? DismissRemoteDesktopDiscoveryPermanently = null);
 
 internal sealed record WindowHistoryHost(
     Action? RecoveryCleared = null,
@@ -38,7 +40,8 @@ internal sealed record WindowHistoryHost(
     IDictationAudioArchive? DictationAudioArchive = null,
     ITranscriptTimingStore? TranscriptTimingStore = null,
     Func<DictationAudioStorageSnapshot>? QueryDictationAudioStorage = null,
-    Func<Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio = null);
+    Func<Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio = null,
+    Func<Guid, CancellationToken, Task<string?>>? ReadHistoryEntryText = null);
 
 internal sealed record WindowVocabularyHost(
     Action<DiagnosticSnippetImport>? SnippetImportReported = null,

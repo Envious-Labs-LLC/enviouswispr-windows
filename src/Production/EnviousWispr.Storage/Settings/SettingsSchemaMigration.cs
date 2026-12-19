@@ -153,6 +153,20 @@ internal static class SettingsSchemaMigration
             },
         };
 
+    internal static UserPreferences ApplyWave5AClipboardAndTrayDefaults(
+        UserPreferences preferences,
+        bool setExcludeClipboardHistory = true,
+        bool setShowTrayUpdateAlert = true) =>
+        preferences with
+        {
+            ExcludeDictationsFromClipboardHistory = setExcludeClipboardHistory
+                ? UserPreferences.Default.ExcludeDictationsFromClipboardHistory
+                : preferences.ExcludeDictationsFromClipboardHistory,
+            ShowTrayUpdateAlert = setShowTrayUpdateAlert
+                ? UserPreferences.Default.ShowTrayUpdateAlert
+                : preferences.ShowTrayUpdateAlert,
+        };
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;

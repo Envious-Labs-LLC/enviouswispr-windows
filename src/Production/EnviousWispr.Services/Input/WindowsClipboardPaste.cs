@@ -356,7 +356,8 @@ internal static partial class WindowsClipboardPaste
         Func<TextDeliveryRefusalReason> preflight,
         CancellationToken cancellationToken,
         Action? onPasteDispatched = null,
-        ClipboardBoardOwnership? boardOwnership = null)
+        ClipboardBoardOwnership? boardOwnership = null,
+        bool excludeFromClipboardHistory = true)
     {
         ArgumentNullException.ThrowIfNull(preflight);
         await using var takeover = await ClipboardBoardOwnershipOrShared(boardOwnership)
@@ -368,7 +369,7 @@ internal static partial class WindowsClipboardPaste
                 fallbackText,
                 restoreClipboard,
                 preflight,
-                SetTemporaryClipboardTextOrThrow,
+                TemporaryClipboardWriter(excludeFromClipboardHistory),
                 SetClipboardTextOrThrow,
                 keystroke == PasteKeystrokeKind.ShiftInsert ? SendShiftInsert : SendCtrlV,
                 settleDelay: TimeSpan.Zero,
@@ -433,7 +434,8 @@ internal static partial class WindowsClipboardPaste
         Func<TextDeliveryRefusalReason> preflight,
         CancellationToken cancellationToken,
         TimeSpan? settleDelay = null,
-        Action? onPasteDispatched = null)
+        Action? onPasteDispatched = null,
+        bool excludeFromClipboardHistory = true)
     {
         ArgumentNullException.ThrowIfNull(preflight);
         return PasteAsync(
@@ -441,7 +443,7 @@ internal static partial class WindowsClipboardPaste
             fallbackText,
             restoreClipboard,
             preflight,
-            SetTemporaryClipboardTextOrThrow,
+            TemporaryClipboardWriter(excludeFromClipboardHistory),
             keystroke == PasteKeystrokeKind.ShiftInsert ? SendShiftInsert : SendCtrlV,
             cancellationToken,
             settleDelay,
@@ -770,14 +772,25 @@ internal static partial class WindowsClipboardPaste
     /// Atomic temporary clipboard write for paste transfers and selection probes: publishes the text
     /// together with Windows history/monitor/cloud exclusion markers in one <see cref="DataObject"/>.
     /// </summary>
-    internal static void SetTemporaryClipboardTextOrThrow(string text)
+    internal static void SetTemporaryClipboardTextOrThrow(string text) =>
+        SetTemporaryClipboardTextOrThrow(text, excludeFromClipboardHistory: true);
+
+    internal static void SetTemporaryClipboardTextUnexcludedOrThrow(string text) =>
+        SetTemporaryClipboardTextOrThrow(text, excludeFromClipboardHistory: false);
+
+    internal static Action<string> TemporaryClipboardWriter(bool excludeFromClipboardHistory) =>
+        excludeFromClipboardHistory
+            ? SetTemporaryClipboardTextOrThrow
+            : SetTemporaryClipboardTextUnexcludedOrThrow;
+
+    internal static void SetTemporaryClipboardTextOrThrow(string text, bool excludeFromClipboardHistory)
     {
         ArgumentNullException.ThrowIfNull(text);
         WithPumpingRetry(() =>
         {
             var data = new DataObject();
             data.SetData(DataFormats.UnicodeText, autoConvert: true, text);
-            AttachTransientMarkers(data);
+            AttachTransientMarkers(data, excludeFromClipboardHistory);
             lock (ProcessClipboardGate)
             {
                 Clipboard.SetDataObject(data, copy: true, retryTimes: 0, retryDelay: 0);
