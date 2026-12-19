@@ -371,6 +371,14 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         return _postHog.Capture("settings.changed", props);
     }
 
+    public const string FileImportJourneyEventName = "file_import_journey";
+
+    public bool CaptureFileImportJourney(FileImportJourneySummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        return _postHog.Capture(FileImportJourneyEventName, summary.ToProperties());
+    }
+
     public bool RecordMeetingCallerObserved(bool callerRead, bool hasSpeakerNames)
     {
         var props = BuildMeetingCallerObservedProperties(callerRead, hasSpeakerNames);

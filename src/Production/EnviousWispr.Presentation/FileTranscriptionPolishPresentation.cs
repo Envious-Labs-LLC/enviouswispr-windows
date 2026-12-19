@@ -264,6 +264,73 @@ public static class FileTranscriptionPolishPresentation
         return true;
     }
 
+    public static string? ClassifyPolishBlockCategory(HistoryPolishReadiness readiness)
+    {
+        ArgumentNullException.ThrowIfNull(readiness);
+        if (readiness.IsReady)
+        {
+            return null;
+        }
+
+        if (!readiness.IsEnabled || readiness.Provider == PolishProvider.None)
+        {
+            return "off";
+        }
+
+        var status = readiness.StatusText;
+        if (status.Contains("No key", StringComparison.OrdinalIgnoreCase))
+        {
+            return "no_key";
+        }
+
+        if (status.Contains("Key rejected", StringComparison.OrdinalIgnoreCase))
+        {
+            return "key_rejected";
+        }
+
+        if (status.Contains("Sign in", StringComparison.OrdinalIgnoreCase) ||
+            status.Contains("Signed out", StringComparison.OrdinalIgnoreCase))
+        {
+            return "sign_in";
+        }
+
+        if (status.Contains("Limit reached", StringComparison.OrdinalIgnoreCase))
+        {
+            return "limit_reached";
+        }
+
+        if (status.Contains("Plan", StringComparison.OrdinalIgnoreCase))
+        {
+            return "plan_unavailable";
+        }
+
+        if (status.Contains("model", StringComparison.OrdinalIgnoreCase))
+        {
+            return "needs_model";
+        }
+
+        if (status.Contains("endpoint", StringComparison.OrdinalIgnoreCase))
+        {
+            return "invalid_endpoint";
+        }
+
+        return "needs_setup";
+    }
+
+    public static bool DoesFollowDictationPolishPolicy(
+        HistoryPolishReadiness readiness,
+        bool isOllamaHosted,
+        bool currentChoiceEnabled)
+    {
+        ArgumentNullException.ThrowIfNull(readiness);
+        var defaultEnabled = DescribeToggleState(
+            readiness,
+            userPreference: null,
+            isMockMode: false,
+            isOllamaHosted: isOllamaHosted).IsChecked;
+        return currentChoiceEnabled == defaultEnabled;
+    }
+
     public static bool HasAlternateOriginalView(
         bool wasPolished,
         string? cleanedText,

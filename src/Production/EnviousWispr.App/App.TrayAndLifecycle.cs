@@ -660,6 +660,7 @@ public partial class App
             }
 
             _window.BringToFront();
+            _window.NotifyTranscribeFileWindowHiddenToTray(isHiddenToTray: false);
             _window.OpenPage(pageTag, tabKey);
             _window.AnnouncePendingHistoryState();
         });
@@ -860,6 +861,7 @@ public partial class App
 
         args.Cancel = true;
         sender.Hide();
+        _window?.NotifyTranscribeFileWindowHiddenToTray(isHiddenToTray: true);
         if (!_backgroundNoticeShown)
         {
             _backgroundNoticeShown = true;
@@ -880,6 +882,7 @@ public partial class App
             }
 
             _window.BringToFront();
+            _window.NotifyTranscribeFileWindowHiddenToTray(isHiddenToTray: false);
             if (openSettings)
             {
                 _window.OpenSettings();
@@ -933,8 +936,17 @@ public partial class App
         using var dictation = _sessionController?.CurrentSession is { } recording
             ? DictationScope.Begin(recording.Id.Value)
             : NoScope.Instance;
+        FlushFileImportJourneyForExit();
         _disposed = true;
         return Lifetime().ExitAsync();
+    }
+
+    private void FlushFileImportJourneyForExit()
+    {
+        if (_window?.CompleteFileImportJourneyForExit() is { } summary)
+        {
+            _observabilityService?.CaptureFileImportJourney(summary);
+        }
     }
 
     /// <summary>The exit, reached as a disposal: the same shared task the exit paths await.</summary>

@@ -109,7 +109,8 @@ internal sealed record WindowSystemHost(
     Func<FeedbackDiagnosticsSnapshot>? BuildFeedbackDiagnosticsSnapshot = null,
     Func<FeedbackSubmission, CancellationToken, Task<FeedbackSendResult>>? SubmitFeedback = null,
     Func<CancellationToken, Task>? FlushFeedbackOutbox = null,
-    Func<CancellationToken, Task<bool>>? CheckUndeliverableFeedback = null);
+    Func<CancellationToken, Task<bool>>? CheckUndeliverableFeedback = null,
+    Action<FileImportJourneySummary>? CaptureFileImportJourney = null);
 
 internal sealed record WindowMeetingsHost(
     IMeetingUiHost? Host = null,
