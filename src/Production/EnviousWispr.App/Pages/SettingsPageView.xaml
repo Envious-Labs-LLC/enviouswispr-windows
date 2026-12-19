@@ -162,7 +162,7 @@
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Keep the microphone engine active for a short time after dictation so the next recording starts instantly and captures your first words." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Keeps the microphone active between dictations so follow-ups start right away without waking the mic again. Keeping it active uses a little extra power and keeps the Windows microphone indicator on longer." TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
@@ -212,7 +212,7 @@
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Shows a notice on the pill when no sound arrives." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Shows a notice on the pill when no sound arrives. Keeps recording until you stop." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind SilentMicWarningsToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="SilentMicWarningsToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
                             </Grid>
@@ -1693,7 +1693,7 @@
                                     </Border>
                                 </Viewbox>
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Capsule" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="A compact pill with the rainbow mark and a timer." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="A compact pill with the rainbow mark and a timer. Turns Live Preview off." TextWrapping="Wrap" />
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="LevelRailPillButton" x:FieldModifier="internal" Grid.Column="1" Checked="PillStyleCardChecked" AutomationProperties.Name="Level Rail. A wider capsule with a live rainbow meter beside the timer." GroupName="RecordingPillStyle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}">
@@ -1753,7 +1753,7 @@
                                     </Border>
                                 </Viewbox>
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Level Rail" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="A wider capsule with a live rainbow meter beside the timer." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="A wider capsule with a live rainbow meter beside the timer. Turns Live Preview off." TextWrapping="Wrap" />
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="ReadingWellPillButton" x:FieldModifier="internal" Grid.Column="2" Checked="PillStyleCardChecked" AutomationProperties.Name="Reading Well. A wide panel that shows your words as you speak." GroupName="RecordingPillStyle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}">
@@ -1808,6 +1808,18 @@
                         </RadioButton>
                     </Grid>
                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Choosing Reading Well turns Live Preview on automatically. Capsule and Level Rail keep live words off screen." TextWrapping="Wrap" />
+                    <Border x:Name="RecordingPillBlockerBanner" x:FieldModifier="internal" Padding="14,12,14,12" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
+                            <TextBlock Grid.Column="1" x:Name="RecordingPillBlockerText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Reading Well needs Live Preview turned on." TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" x:Name="OpenLivePreviewFromPillButton" x:FieldModifier="internal" Click="OpenLivePreviewFromPillButton_Click" Content="Open Live Preview" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
                     <HyperlinkButton x:Name="ConfigureLivePreviewLink" x:FieldModifier="internal" AutomationProperties.HelpText="Opens the Live Preview settings, where you choose the engine that shows your words while you speak." Click="ConfigureLivePreviewLink_Click" Content="Configure Live Preview" HorizontalAlignment="Left" Style="{StaticResource BrandHyperlinkButtonStyle}" />
                 </StackPanel>
             </Border>
@@ -1857,6 +1869,24 @@
                                 <Border Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <Button x:Name="OpenStartupSettingsButton" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.HelpText="Opens the Windows Startup Apps page, where apps turned off in Windows Settings or Task Manager can be turned back on." Click="OpenStartupSettingsButton_Click" Content="Open Windows startup settings" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                             </Grid>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="UPDATES" />
+                    <Border Style="{StaticResource BrandSettingsCardStyle}">
+                        <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                            <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE72C;" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="InstallUpdatesAutomaticallyToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Install updates automatically" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Install updates automatically" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="When on, EnviousWispr checks for Microsoft Store updates and installs them quietly while dictation, file transcription, and meetings are idle." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Automatically checks and installs Store updates while idle." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind InstallUpdatesAutomaticallyToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="InstallUpdatesAutomaticallyToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Automatically checks and installs Microsoft Store updates when idle." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                            </Grid>
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                             <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                                 <Grid.ColumnDefinitions>
@@ -1891,6 +1921,7 @@
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="LivePreviewToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Show Live Preview while speaking" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Show Live Preview while speaking" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Shows a live, display-only rough transcript in the recording pill while you speak. Delivered text always comes from your final transcription engine." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
                                     <TextBlock x:Name="LivePreviewStatusDetailText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Text="Switch it on and this bar will show whether anything else is needed." TextWrapping="Wrap" />
+                                    <Button x:Name="LivePreviewActionButton" x:FieldModifier="internal" Click="LivePreviewActionButton_Click" Content="Open Engine settings" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                     <Border x:Name="LivePreviewReadyBadge" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipStyle}" Visibility="Collapsed"><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}"><Ellipse Width="{StaticResource BrandStatusDotSize}" Height="{StaticResource BrandStatusDotSize}" Fill="{ThemeResource BrandSuccessBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" /><TextBlock x:Name="LivePreviewReadyBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="Ready" /></StackPanel></Border>
@@ -2066,6 +2097,7 @@
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="ReturnToStartWindowToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Return to the app where dictation started" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Return to the app where dictation started" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="By default, EnviousWispr brings back focus to the window where you pressed your dictation key so switching windows mid-sentence never pastes in the wrong place. Turn this off if you prefer to start speaking and click into another app before releasing." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="On: pastes back into the window where you started speaking, even if you switched apps. Off: pastes into whichever typing field is focused when you finish." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="ReturnToStartWindowPausedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Paused while copy-only mode is on." TextWrapping="Wrap" Visibility="Collapsed" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ReturnToStartWindowToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ReturnToStartWindowToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
                             </Grid>
@@ -2076,6 +2108,7 @@
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="SmartInsertionToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Smart insertion" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Smart insertion" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Matches spacing and capitalization to the text around your cursor when you dictate into the middle of a sentence." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Fits text to the spacing and capitals around your cursor." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SmartInsertionPausedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Paused while copy-only mode is on." TextWrapping="Wrap" Visibility="Collapsed" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind SmartInsertionToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="SmartInsertionToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
                             </Grid>
@@ -2096,6 +2129,7 @@
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="RemoteDesktopPasteModeLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Remote desktop &amp; VM apps" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Remote desktop &amp; VM apps" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Remote desktop clients and virtual machine consoles often ignore simulated paste or use guest clipboard sync. Off (copy only) keeps text on the clipboard for reliable manual paste, while Ctrl+V (experimental) tries automatic paste without restoring your clipboard." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Copies instead of pasting in remote desktop and VM apps by default." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="RemoteDesktopPausedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Paused while copy-only mode is on." TextWrapping="Wrap" Visibility="Collapsed" />
                                 </StackPanel>
                                 <ComboBox Grid.Column="2" x:Name="RemoteDesktopPasteModeComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind RemoteDesktopPasteModeLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedChoiceTemplate}" MinWidth="180" VerticalAlignment="Center">
                                     <x:String>Off (copy only)</x:String>

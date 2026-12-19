@@ -160,7 +160,8 @@ public sealed record GeneralSettingsInput(
     int RemoteDesktopPasteModeIndex = (int)RemoteDesktopPasteMode.Off,
     bool ExcludeDictationsFromClipboardHistory = true,
     bool ShowTrayUpdateAlert = true,
-    bool ShowBluetoothTips = true);
+    bool ShowBluetoothTips = true,
+    bool InstallUpdatesAutomatically = true);
 
 /// <summary>Which shortcut field a General save found wanting, for the window to put the focus in.</summary>
 public enum GeneralShortcutField
@@ -473,7 +474,8 @@ public sealed class SettingsPresenter : IDisposable
             RemoteDesktopPasteMode: RemoteDesktopPasteModeFromIndex(input.RemoteDesktopPasteModeIndex),
             ExcludeDictationsFromClipboardHistory: input.ExcludeDictationsFromClipboardHistory,
             ShowTrayUpdateAlert: input.ShowTrayUpdateAlert,
-            ShowBluetoothTips: input.ShowBluetoothTips);
+            ShowBluetoothTips: input.ShowBluetoothTips,
+            InstallUpdatesAutomatically: input.InstallUpdatesAutomatically);
 
         // THE VALUES WERE READ ON THE UI THREAD AND ARE APPLIED INSIDE THE GATE: the record above is
         // built now, from what was read; the transform below touches the three fields it replaces and

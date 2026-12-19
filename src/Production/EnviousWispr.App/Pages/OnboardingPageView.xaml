@@ -747,10 +747,10 @@
                                 <TextBlock x:Name="OnboardingKeycapHintText" x:FieldModifier="internal" HorizontalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Click the keycap to capture a custom key, or pick a preset below." TextAlignment="Center" TextWrapping="Wrap" />
 
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Center">
-                                    <Button x:Name="OnboardingPresetCtrlWinButton" x:FieldModifier="internal" Click="OnboardingPresetHotkeyButton_Click" Tag="Ctrl+Win" Content="Ctrl+Win" Style="{StaticResource BrandQuietActiveButtonStyle}" />
-                                    <Button x:Name="OnboardingPresetRightCtrlButton" x:FieldModifier="internal" Click="OnboardingPresetHotkeyButton_Click" Tag="RightCtrl" Content="RightCtrl" Style="{StaticResource BrandQuietButtonStyle}" />
-                                    <Button x:Name="OnboardingPresetF8Button" x:FieldModifier="internal" Click="OnboardingPresetHotkeyButton_Click" Tag="F8" Content="F8" Style="{StaticResource BrandQuietButtonStyle}" />
-                                    <Button x:Name="OnboardingPresetAltSpaceButton" x:FieldModifier="internal" Click="OnboardingPresetHotkeyButton_Click" Tag="Alt+Space" Content="Alt+Space" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    <Button x:Name="OnboardingPresetCtrlWinButton" x:FieldModifier="internal" Click="OnboardingPresetHotkeyButton_Click" Tag="Ctrl+Win" Content="Ctrl+Win" Style="{StaticResource BrandOnboardingPresetKeyActiveStyle}" />
+                                    <Button x:Name="OnboardingPresetRightCtrlButton" x:FieldModifier="internal" Click="OnboardingPresetHotkeyButton_Click" Tag="RightCtrl" Content="RightCtrl" Style="{StaticResource BrandOnboardingPresetKeyStyle}" />
+                                    <Button x:Name="OnboardingPresetF8Button" x:FieldModifier="internal" Click="OnboardingPresetHotkeyButton_Click" Tag="F8" Content="F8" Style="{StaticResource BrandOnboardingPresetKeyStyle}" />
+                                    <Button x:Name="OnboardingPresetAltSpaceButton" x:FieldModifier="internal" Click="OnboardingPresetHotkeyButton_Click" Tag="Alt+Space" Content="Alt+Space" Style="{StaticResource BrandOnboardingPresetKeyStyle}" />
                                 </StackPanel>
 
                                 <TextBlock x:Name="OnboardingKeyStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" HorizontalAlignment="Center" Style="{StaticResource BrandHelperStyle}" TextAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />

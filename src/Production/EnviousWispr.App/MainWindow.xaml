@@ -581,7 +581,7 @@
                                 <StackPanel x:Name="HistoryEmptyState" AutomationProperties.Name="No dictation history yet" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                                     <FontIcon FontSize="32" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE720;" HorizontalAlignment="Center" />
                                     <TextBlock x:Name="HistoryEmptyTitle" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowTitleStyle}" Text="Ready to Transcribe" TextAlignment="Center" />
-                                    <TextBlock Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="Press the record button or hold your shortcut to start dictating. Saved transcripts will appear here chronologically." TextAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="HistoryEmptyDescription" Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="Press the record button or hold your shortcut to start dictating. Saved transcripts will appear here chronologically." TextAlignment="Center" TextWrapping="Wrap" />
                                     <TextBlock x:Name="HistoryDetailReadyHotkeyText" Style="{StaticResource BrandHelperStyle}" Text="Keybind: Ctrl+Win" TextAlignment="Center" />
                                 </StackPanel>
 

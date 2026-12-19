@@ -370,7 +370,7 @@ public sealed class MultiAliasAndPackParityTests
         Assert.Contains("PackWordRowView", xaml, StringComparison.Ordinal);
         Assert.Contains("Add a mishearing (e.g. clawed)", packRowXaml, StringComparison.Ordinal);
         Assert.Contains("OfflineAliasSuggester", editorCs, StringComparison.Ordinal);
-        Assert.Contains("\"See all\"", dictPageCs, StringComparison.Ordinal);
+        Assert.Contains("\"View words\"", dictPageCs, StringComparison.Ordinal);
         Assert.Contains("Couldn't save this pack change. Nothing was changed. Try again.", dictPageCs, StringComparison.Ordinal);
     }
 

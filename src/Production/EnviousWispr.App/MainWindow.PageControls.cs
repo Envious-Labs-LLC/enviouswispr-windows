@@ -668,6 +668,8 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.RadioButton CapsulePillButton => _settingsPageView?.CapsulePillButton;
     private global::Microsoft.UI.Xaml.Controls.RadioButton LevelRailPillButton => _settingsPageView?.LevelRailPillButton;
     private global::Microsoft.UI.Xaml.Controls.RadioButton ReadingWellPillButton => _settingsPageView?.ReadingWellPillButton;
+    private global::Microsoft.UI.Xaml.Controls.Border RecordingPillBlockerBanner => _settingsPageView?.RecordingPillBlockerBanner;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock RecordingPillBlockerText => _settingsPageView?.RecordingPillBlockerText;
     private global::Microsoft.UI.Xaml.Controls.Border AppearanceSection => _settingsPageView?.AppearanceSection;
     private global::Microsoft.UI.Xaml.Controls.Button SystemThemeSegmentButton => _settingsPageView?.SystemThemeSegmentButton;
     private global::Microsoft.UI.Xaml.Controls.Button LightThemeSegmentButton => _settingsPageView?.LightThemeSegmentButton;
@@ -675,10 +677,12 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock StartAtLoginStatusText => _settingsPageView?.StartAtLoginStatusText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch StartAtLoginToggle => _settingsPageView?.StartAtLoginToggle;
     private global::Microsoft.UI.Xaml.Controls.Button OpenStartupSettingsButton => _settingsPageView?.OpenStartupSettingsButton;
+    private global::Microsoft.UI.Xaml.Controls.ToggleSwitch InstallUpdatesAutomaticallyToggle => _settingsPageView?.InstallUpdatesAutomaticallyToggle;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ShowTrayUpdateAlertToggle => _settingsPageView?.ShowTrayUpdateAlertToggle;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ShowBluetoothTipsToggle => _settingsPageView?.ShowBluetoothTipsToggle;
     private global::Microsoft.UI.Xaml.Controls.Border LivePreviewSection => _settingsPageView?.LivePreviewSection;
     private global::Microsoft.UI.Xaml.Controls.TextBlock LivePreviewStatusDetailText => _settingsPageView?.LivePreviewStatusDetailText;
+    private global::Microsoft.UI.Xaml.Controls.Button LivePreviewActionButton => _settingsPageView?.LivePreviewActionButton;
     private global::Microsoft.UI.Xaml.Controls.Border LivePreviewReadyBadge => _settingsPageView?.LivePreviewReadyBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock LivePreviewReadyBadgeText => _settingsPageView?.LivePreviewReadyBadgeText;
     private global::Microsoft.UI.Xaml.Controls.Border LivePreviewWarningBadge => _settingsPageView?.LivePreviewWarningBadge;
@@ -708,9 +712,12 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border ClipboardSection => _settingsPageView?.ClipboardSection;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch CopyInsteadOfPasteToggle => _settingsPageView?.CopyInsteadOfPasteToggle;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ReturnToStartWindowToggle => _settingsPageView?.ReturnToStartWindowToggle;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock ReturnToStartWindowPausedText => _settingsPageView?.ReturnToStartWindowPausedText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch SmartInsertionToggle => _settingsPageView?.SmartInsertionToggle;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock SmartInsertionPausedText => _settingsPageView?.SmartInsertionPausedText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ExcludeFromClipboardHistoryToggle => _settingsPageView?.ExcludeFromClipboardHistoryToggle;
     private global::Microsoft.UI.Xaml.Controls.ComboBox RemoteDesktopPasteModeComboBox => _settingsPageView?.RemoteDesktopPasteModeComboBox;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock RemoteDesktopPausedText => _settingsPageView?.RemoteDesktopPausedText;
     private global::Microsoft.UI.Xaml.Controls.Border DiagnosticsSection => _settingsPageView?.DiagnosticsSection;
     private global::Microsoft.UI.Xaml.Controls.Button RunSpeedCheckButton => _settingsPageView?.RunSpeedCheckButton;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SpeedCheckUnavailableText => _settingsPageView?.SpeedCheckUnavailableText;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using EnviousWispr.App.Composition;
 using EnviousWispr.Core.Diagnostics;
@@ -37,6 +38,11 @@ public partial class App
     private int _activationPending;
     private bool _storeUpdateAvailable;
     private string? _storeUpdateVersion;
+    private string? _suppressedAutoUpdateVersionKey;
+    private bool _autoUpdateInstallInFlight;
+    private bool _pendingUpdateInstallExit;
+    private bool _pendingUpdateInstallRelaunch;
+    private EnviousWispr.Pipeline.Meetings.MeetingCoordinator? _idleUpdateMeetingHookedCoordinator;
     private Task<UpdateOperationResult>? _inFlightUpdateCheck;
 
     private void OnDuplicateActivationReceived(object? sender, SingleInstanceActivationEventArgs args)
@@ -288,6 +294,7 @@ public partial class App
             {
                 ApplyStoreUpdateResult(result);
                 _window?.SetUpdateStatus(result);
+                TryAutoApplyIdleStoreUpdate();
             }
 
             return result;
@@ -347,21 +354,144 @@ public partial class App
             ? UpdateOperationStatus.BusyTranscribingFile
             : UpdateOperationStatus.BusyDictating;
 
-    private async void OnUpdateApplyRequested()
+    private async void OnUpdateApplyRequested() =>
+        await ExecuteStoreUpdateInstallAsync(isAutomatic: false).ConfigureAwait(true);
+
+    private void InitializeIdleUpdateMeetingHook()
     {
-        if (_exitRequested || _disposed)
+        if (_meetingCoordinator is null || ReferenceEquals(_idleUpdateMeetingHookedCoordinator, _meetingCoordinator))
         {
             return;
         }
 
+        DisposeIdleUpdateMeetingHook();
+        _idleUpdateMeetingHookedCoordinator = _meetingCoordinator;
+        _meetingCoordinator.StateChanged += OnMeetingCoordinatorStateChangedForIdleUpdate;
+    }
+
+    private void DisposeIdleUpdateMeetingHook()
+    {
+        if (_idleUpdateMeetingHookedCoordinator is { } coordinator)
+        {
+            _idleUpdateMeetingHookedCoordinator = null;
+            coordinator.StateChanged -= OnMeetingCoordinatorStateChangedForIdleUpdate;
+        }
+    }
+
+    private void OnMeetingCoordinatorStateChangedForIdleUpdate()
+    {
+        if (Leaving || _meetingCoordinator?.HasPendingWork == true)
+        {
+            return;
+        }
+
+        PostToLiveWindow(window => { _ = CompleteIdleAfterMeetingAsync(); });
+    }
+
+    private string? GetUpdateInstallMeetingStartBlocker() =>
+        Volatile.Read(ref _autoUpdateInstallInFlight) ||
+        Volatile.Read(ref _updateInstallHold) is not null ||
+        _pendingUpdateInstallExit ||
+        Leaving
+            ? "EnviousWispr is finishing an app update. Restart the app before starting a meeting."
+            : null;
+
+    private void OnSessionBecameIdleForIdleUpdate() =>
+        PostToLiveWindow(window => TryAutoApplyIdleStoreUpdate());
+
+    private async Task CompleteIdleAfterMeetingAsync()
+    {
+        if (Leaving || _meetingCoordinator?.HasPendingWork == true)
+        {
+            return;
+        }
+
+        if (_pendingUpdateInstallExit)
+        {
+            _pendingUpdateInstallExit = false;
+            var shouldRelaunch = _pendingUpdateInstallRelaunch;
+            _pendingUpdateInstallRelaunch = false;
+            await FinishStoreUpdateInstallAndExitAsync(shouldRelaunch).ConfigureAwait(true);
+            return;
+        }
+
+        TryAutoApplyIdleStoreUpdate();
+    }
+
+    internal void TryAutoApplyIdleStoreUpdate()
+    {
+        var isSilentSupported =
+            _updateService.IsStoreInstalled &&
+            _storeUpdateAvailable &&
+            _updateService.CanSilentlyInstallUpdates();
+        if (!IdleUpdatePolicy.ShouldAutoApply(
+                _updateService.IsStoreInstalled,
+                _settings.Preferences.InstallUpdatesAutomatically,
+                _storeUpdateAvailable,
+                _storeUpdateVersion,
+                _suppressedAutoUpdateVersionKey,
+                _exitRequested,
+                _disposed,
+                Volatile.Read(ref _autoUpdateInstallInFlight),
+                _meetingCoordinator?.HasPendingWork == true,
+                isSilentSupported))
+        {
+            return;
+        }
+
+        _ = ExecuteStoreUpdateInstallAsync(isAutomatic: true);
+    }
+
+    private async Task ExecuteStoreUpdateInstallAsync(bool isAutomatic)
+    {
+        if (_exitRequested || _disposed || Volatile.Read(ref _autoUpdateInstallInFlight))
+        {
+            return;
+        }
+
+        if (_meetingCoordinator?.HasPendingWork == true)
+        {
+            if (!isAutomatic)
+            {
+                _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
+            }
+
+            return;
+        }
+
+        if (!isAutomatic)
+        {
+            _suppressedAutoUpdateVersionKey = null;
+        }
+
         // THE INSTALL IS ASKED FOR ONLY WHEN IDLE, and the session is held from before the request until
-        // the app has left: a press admitted in between would open a microphone under an update. A dictation or a file already running refuses the hold, and nothing is requested.
+        // the app has left: a press admitted in between would open a microphone under an update. A dictation,
+        // file transcription, or active/finalizing meeting refuses cleanly without interruption.
         var attempt = _sessionCoordinator?.TryHold(SessionHolder.UpdateApply) ?? new SessionHoldAttempt(NoScope.Instance);
         if (attempt.Hold is not { } hold)
         {
-            _window?.SetUpdateStatus(new UpdateOperationResult(UpdateBusyStatus(attempt)));
+            if (!isAutomatic)
+            {
+                _window?.SetUpdateStatus(new UpdateOperationResult(UpdateBusyStatus(attempt)));
+            }
+
             return;
         }
+
+        Volatile.Write(ref _autoUpdateInstallInFlight, true);
+        if (_meetingCoordinator?.HasPendingWork == true)
+        {
+            Volatile.Write(ref _autoUpdateInstallInFlight, false);
+            hold.Dispose();
+            if (!isAutomatic)
+            {
+                _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
+            }
+
+            return;
+        }
+
+        var targetVersion = _storeUpdateVersion;
 
         // PUBLISHED BEFORE THE STORE IS ASKED. An exit that starts during the Store's prompt or download
         // closes admission and takes this hold on its way out; a hold still in a local here would be one
@@ -371,10 +501,11 @@ public partial class App
         try
         {
             _window?.SetUpdateInstallInProgress();
-            status = await _updateService.RequestInstallAsync().ConfigureAwait(true);
+            status = await _updateService.RequestInstallAsync(silentOnly: isAutomatic).ConfigureAwait(true);
         }
         finally
         {
+            Volatile.Write(ref _autoUpdateInstallInFlight, false);
             // GIVEN BACK UNLESS THE STORE IS INSTALLING: a declined or failed request lets dictation
             // resume at once. Taken atomically, because an exit may already have taken it.
             if (status != UpdateOperationStatus.Installing || _exitRequested || _disposed)
@@ -388,21 +519,94 @@ public partial class App
             return;
         }
 
+        if (status == UpdateOperationStatus.UpdateAvailable)
+        {
+            _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.UpdateAvailable, targetVersion));
+            return;
+        }
+
+        if (isAutomatic && status is UpdateOperationStatus.Cancelled or UpdateOperationStatus.Failed)
+        {
+            _suppressedAutoUpdateVersionKey = IdleUpdatePolicy.NormalizeVersionKey(targetVersion);
+        }
+
         var updateResult = new UpdateOperationResult(status);
         ApplyStoreUpdateResult(updateResult);
         _window?.SetUpdateStatus(updateResult);
+
         if (status != UpdateOperationStatus.Installing)
         {
             return;
         }
 
+        if (_meetingCoordinator?.HasPendingWork == true)
+        {
+            _pendingUpdateInstallExit = true;
+            _pendingUpdateInstallRelaunch = isAutomatic;
+            return;
+        }
+
+        await FinishStoreUpdateInstallAndExitAsync(relaunchAfterExit: isAutomatic).ConfigureAwait(true);
+    }
+
+    private async Task FinishStoreUpdateInstallAndExitAsync(bool relaunchAfterExit)
+    {
         // THE APP LEAVES ITSELF RATHER THAN WAITING TO BE CLOSED. Microsoft says a completed install may
         // need the app to restart and does not promise to close a full-trust process, so waiting would
         // leave dictation held until the person quit. The orderly exit runs with the hold still parked;
         // admission closes first and only then gives it back, so no key is admitted in between.
         _exitRequested = true;
         await PrepareForExitAsync().ConfigureAwait(true);
+
+        if (relaunchAfterExit && TryReleaseSingleInstanceLockForRelaunch())
+        {
+            TryLaunchUpdatedStorePackage();
+        }
+
         Exit();
+    }
+
+    private bool TryReleaseSingleInstanceLockForRelaunch()
+    {
+        var instanceLock = Interlocked.Exchange(ref _singleInstanceLock, null);
+        if (instanceLock is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            instanceLock.Dispose();
+            return true;
+        }
+        catch (ApplicationException)
+        {
+            return false;
+        }
+    }
+
+    private void TryLaunchUpdatedStorePackage()
+    {
+        if (_updateService.PackagedAppUserModelTarget is not { } shellTarget)
+        {
+            return;
+        }
+
+        try
+        {
+            var explorerPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                "explorer.exe");
+            var startInfo = new ProcessStartInfo(explorerPath)
+            {
+                UseShellExecute = false,
+            };
+            startInfo.ArgumentList.Add(shellTarget);
+            Process.Start(startInfo);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+        }
     }
 
     private string CurrentAppVersion() =>
@@ -885,7 +1089,11 @@ public partial class App
         DisposeSessionDependencies: (LifetimeStep[])
         [
             // Drain EnviousMeet while transcription engine, arbiter, and history store are still alive.
-            new LifetimeStep("enviousmeet", DisposeMeetingsAsync),
+            new LifetimeStep("enviousmeet", async () =>
+            {
+                DisposeIdleUpdateMeetingHook();
+                await DisposeMeetingsAsync().ConfigureAwait(true);
+            }),
             // THE SESSION ITSELF IS NOT HERE: the controller, its capture and the delivery route are
             // disposed by the executor's teardown under the session's shutdown, in its order, and a
             // shell that never composed a coordinator never built them either.

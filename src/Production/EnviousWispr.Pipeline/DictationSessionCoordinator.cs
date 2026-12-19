@@ -263,6 +263,9 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     private readonly List<Task> _expiries = [];
 
     public event Action? HoldReleased;
+
+    /// <summary>Raised outside the admission lock whenever a hold or command leaves the session completely idle.</summary>
+    public event Action? BecameIdle;
     private bool _expiryFaulted;
     private readonly Task _consumer;
     private QueuedCommand? _activeQueued;
@@ -397,6 +400,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         if (notifyAvailable)
         {
             HoldReleased?.Invoke();
+            BecameIdle?.Invoke();
         }
     }
 
@@ -1145,6 +1149,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 _retainedSlotReleased?.TrySetResult();
             }
 
+            NotifyIfBecameIdle();
             return true;
         }
 
@@ -1180,7 +1185,22 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             _retainedSlotReleased?.TrySetResult();
         }
 
+        NotifyIfBecameIdle();
         return true;
+    }
+
+    private void NotifyIfBecameIdle()
+    {
+        bool becameIdle;
+        lock (_admission)
+        {
+            becameIdle = !_closed && !_gateDisposed && _holds == 0 && _recording is null && _pendingOrRunning == 0;
+        }
+
+        if (becameIdle)
+        {
+            BecameIdle?.Invoke();
+        }
     }
 
     private async Task<bool> JoinRetainedAsync()

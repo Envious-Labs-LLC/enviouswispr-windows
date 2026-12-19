@@ -20,6 +20,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int Wave5ADefaultsSchema = 36;
     private const int Wave6ABluetoothTipsSchema = 38;
     private const int Wave6BMeetingsDefaultsSchema = 39;
+    private const int Wave7AAutoUpdatesSchema = 40;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -296,6 +297,20 @@ public sealed class JsonSettingsStore : ISettingsStore
                     settings = settings with
                     {
                         Preferences = SettingsSchemaMigration.ApplyWave6BMeetingDefaults(settings.Preferences),
+                    };
+                }
+            }
+
+            if (settings.Preferences is not null && schemaVersion < Wave7AAutoUpdatesSchema)
+            {
+                var hasWave7APrefs =
+                    document.RootElement.TryGetProperty("preferences", out var wave7APrefsElement) &&
+                    wave7APrefsElement.ValueKind == JsonValueKind.Object;
+                if (!hasWave7APrefs || !wave7APrefsElement.TryGetProperty("installUpdatesAutomatically", out _))
+                {
+                    settings = settings with
+                    {
+                        Preferences = SettingsSchemaMigration.ApplyWave7AAutoUpdatesDefault(settings.Preferences),
                     };
                 }
             }

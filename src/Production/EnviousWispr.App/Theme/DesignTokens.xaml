@@ -125,6 +125,10 @@
             <SolidColorBrush x:Key="BrandOnboardingKeycapBevelBrush" Color="#D4CBE6" />
             <Color x:Key="BrandOnboardingFilmMistakeBgColor">#24C0392B</Color>
             <SolidColorBrush x:Key="BrandOnboardingFilmMistakeBgBrush" Color="#24C0392B" />
+            <LinearGradientBrush x:Key="BrandFilmBottomFadeBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Offset="0.0" Color="#00F8F5FF" />
+                <GradientStop Offset="1.0" Color="#F8F5FF" />
+            </LinearGradientBrush>
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
@@ -249,6 +253,10 @@
             <SolidColorBrush x:Key="BrandOnboardingKeycapBevelBrush" Color="#141020" />
             <Color x:Key="BrandOnboardingFilmMistakeBgColor">#30EF7C89</Color>
             <SolidColorBrush x:Key="BrandOnboardingFilmMistakeBgBrush" Color="#30EF7C89" />
+            <LinearGradientBrush x:Key="BrandFilmBottomFadeBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Offset="0.0" Color="#00131019" />
+                <GradientStop Offset="1.0" Color="#131019" />
+            </LinearGradientBrush>
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
@@ -362,6 +370,7 @@
             <SolidColorBrush x:Key="BrandOnboardingKeycapBevelBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <Color x:Key="BrandOnboardingFilmMistakeBgColor">Transparent</Color>
             <SolidColorBrush x:Key="BrandOnboardingFilmMistakeBgBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BrandFilmBottomFadeBrush" Color="Transparent" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

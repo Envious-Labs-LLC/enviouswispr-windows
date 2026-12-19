@@ -549,7 +549,8 @@ public sealed record UserPreferences(
     bool ExcludeDictationsFromClipboardHistory = true,
     bool ShowTrayUpdateAlert = true,
     MeetingPreferences? Meetings = null,
-    bool ShowBluetoothTips = true)
+    bool ShowBluetoothTips = true,
+    bool InstallUpdatesAutomatically = true)
 {
     [JsonIgnore]
     public MeetingPreferences EffectiveMeetings => Meetings ?? MeetingPreferences.Default;
@@ -575,5 +576,6 @@ public sealed record UserPreferences(
         ExcludeDictationsFromClipboardHistory: true,
         ShowTrayUpdateAlert: true,
         Meetings: null,
-        ShowBluetoothTips: true);
+        ShowBluetoothTips: true,
+        InstallUpdatesAutomatically: true);
 }

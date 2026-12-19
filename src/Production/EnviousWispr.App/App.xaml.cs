@@ -232,6 +232,7 @@ public partial class App : Application, IAsyncDisposable
         _silentMic = _runtime.SilentMic;
         _resourceProbe = new WindowsSystemResourceProbe(_dataDirectory);
         InitializeMeetingsInfrastructure();
+        InitializeIdleUpdateMeetingHook();
 
         // THE WINDOW IS READ WHEN THE STORE IS FIRST ASKED, not now: it does not exist yet, and the
         // Store needs it as the owner of its install prompt.
@@ -735,6 +736,7 @@ public partial class App : Application, IAsyncDisposable
         var previousLearnFromEdits = _settings.Preferences.Dictation.LearnFromEditsEnabled;
         var previousRemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode;
         var previousCopyInsteadOfPaste = _settings.Preferences.CopyInsteadOfPaste;
+        var previousAutoInstall = _settings.Preferences.InstallUpdatesAutomatically;
         _settings = settings;
         _customWords = settings.UserData.EffectiveCustomWords();
         _enabledVocabularyPackIds = settings.UserData.EnabledVocabularyPackIds;
@@ -751,6 +753,12 @@ public partial class App : Application, IAsyncDisposable
         }
         catch (ObjectDisposedException)
         {
+        }
+
+        if (!previousAutoInstall && settings.Preferences.InstallUpdatesAutomatically)
+        {
+            _suppressedAutoUpdateVersionKey = null;
+            TryAutoApplyIdleStoreUpdate();
         }
 
         if ((previousRemoteDesktopPasteMode != settings.Preferences.RemoteDesktopPasteMode &&

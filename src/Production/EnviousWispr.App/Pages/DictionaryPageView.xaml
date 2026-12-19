@@ -231,7 +231,7 @@
                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictionary is paused" />
                                             <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Turn on Enable Dictionary above to use vocabulary packs." TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <Button Grid.Column="2" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Turn on" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="2" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Enable Dictionary" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
                                     </Grid>
                                 </Border>
                                 <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}" VerticalAlignment="Top">
@@ -374,7 +374,7 @@
                                         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictionary is paused" />
                                         <TextBlock x:Name="DictLearnFromPausedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Turn on Enable Dictionary above to use learned words." TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <Button Grid.Column="2" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Turn on" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" x:Name="SelfLearningPausedTurnOnButton" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Enable Dictionary" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
                                 </Grid>
                             </Border>
                             <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}">
@@ -405,7 +405,7 @@
                                                 <TextBlock x:Name="LearnMemorySummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Learning memory: 0 blocked" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                                     <Button x:Name="ManageBlockedWordsButton" x:FieldModifier="internal" Click="ManageBlockedWordsButton_Click" Content="Blocked words..." Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="View, unblock, or reset blocked self-learning fixes." />
-                                                    <Button x:Name="ForgetLearnMemoryButton" x:FieldModifier="internal" Click="ForgetLearnMemoryButton_Click" Content="Forget" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="Forget what EnviousWispr remembers about your fixes so blocked words may be learned again." />
+                                                    <Button x:Name="ForgetLearnMemoryButton" x:FieldModifier="internal" Click="ForgetLearnMemoryButton_Click" Content="Reset learning memory" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="Reset all learning memory so blocked words may be learned again." />
                                                 </StackPanel>
                                             </Grid>
                                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />

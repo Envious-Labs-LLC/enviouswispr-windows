@@ -25,7 +25,8 @@ public sealed record MeetingCoordinatorEnvironment(
     Func<CancellationToken> GetBackgroundPreemptionToken,
     Func<int> GetHistoryRetentionDays,
     TimeProvider? TimeProvider = null,
-    Action<MeetingTrackKind, ReadOnlyMemory<float>, long>? OnLiveSamples = null);
+    Action<MeetingTrackKind, ReadOnlyMemory<float>, long>? OnLiveSamples = null,
+    Func<string?>? GetExternalStartBlocker = null);
 
 public sealed record MeetingStartResult(
     bool Succeeded,
@@ -63,6 +64,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     private CancellationTokenSource? _activeFinalPassCts;
     private Task _processingTail = Task.CompletedTask;
     private int _isDictationYieldDelayMs = 150;
+    private int _transitionCount;
+    private int _drainingCount;
     private bool _disposed;
 
     public MeetingCoordinator(MeetingCoordinatorEnvironment environment)
@@ -76,6 +79,26 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     public event Action<Guid>? MeetingUpdated;
 
     public bool IsRecording => _activeSession is not null;
+
+    /// <summary>True while a meeting is actively recording OR inside start/stop finalization.</summary>
+    public bool IsRecordingOrTransitioning => IsRecording || Volatile.Read(ref _transitionCount) > 0;
+
+    /// <summary>True while a meeting is recording, transitioning, or queued/running final-pass transcription.</summary>
+    public bool HasPendingWork
+    {
+        get
+        {
+            if (IsRecordingOrTransitioning)
+            {
+                return true;
+            }
+
+            lock (_queueLock)
+            {
+                return _activeFinalPassId is not null || !_pendingQueue.IsEmpty || _drainingCount > 0;
+            }
+        }
+    }
 
     public Guid? ActiveMeetingId => _activeRecord?.Id;
 
@@ -128,12 +151,20 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        Interlocked.Increment(ref _transitionCount);
+        var enteredGate = false;
         try
         {
+            await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            enteredGate = true;
             if (_activeSession is not null)
             {
                 return new MeetingStartResult(false, _activeRecord, "A meeting is already recording.");
+            }
+
+            if (_env.GetExternalStartBlocker?.Invoke() is { } externalBlocker)
+            {
+                return new MeetingStartResult(false, ErrorMessage: externalBlocker);
             }
 
             var meetingId = Guid.NewGuid();
@@ -227,7 +258,15 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
         finally
         {
-            _sessionGate.Release();
+            if (enteredGate)
+            {
+                _sessionGate.Release();
+            }
+
+            if (Interlocked.Decrement(ref _transitionCount) == 0)
+            {
+                NotifyStateChanged();
+            }
         }
     }
 
@@ -237,9 +276,12 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         MeetingRecord? finalRecord;
         bool usedMicOnlyFallback;
 
-        await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        Interlocked.Increment(ref _transitionCount);
+        var enteredGate = false;
         try
         {
+            await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            enteredGate = true;
             var session = _activeSession;
             var record = _activeRecord;
             if (session is null || record is null)
@@ -324,13 +366,20 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
 
             MeetingUpdated?.Invoke(finalRecord.Id);
+            return new MeetingStopResult(true, finalRecord, usedMicOnlyFallback);
         }
         finally
         {
-            _sessionGate.Release();
-        }
+            if (enteredGate)
+            {
+                _sessionGate.Release();
+            }
 
-        return new MeetingStopResult(true, finalRecord, usedMicOnlyFallback);
+            if (Interlocked.Decrement(ref _transitionCount) == 0)
+            {
+                NotifyStateChanged();
+            }
+        }
     }
 
     public async Task<IReadOnlyList<MeetingRecord>> RecoverInterruptedMeetingsAsync(
@@ -516,6 +565,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
 
             _pendingQueue.Enqueue(meetingId);
+            _drainingCount++;
             _processingTail = _processingTail.ContinueWith(
                 _ => DrainQueueAsync(),
                 CancellationToken.None,
@@ -526,9 +576,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     private async Task DrainQueueAsync()
     {
-        await _workerGate.WaitAsync(_disposeCts.Token).ConfigureAwait(false);
+        var enteredWorkerGate = false;
         try
         {
+            await _workerGate.WaitAsync(_disposeCts.Token).ConfigureAwait(false);
+            enteredWorkerGate = true;
             while (true)
             {
                 Guid nextId;
@@ -550,7 +602,22 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
         finally
         {
-            _workerGate.Release();
+            if (enteredWorkerGate)
+            {
+                _workerGate.Release();
+            }
+
+            var becameIdle = false;
+            lock (_queueLock)
+            {
+                _drainingCount = Math.Max(0, _drainingCount - 1);
+                becameIdle = !_disposed && _drainingCount == 0 && _pendingQueue.IsEmpty && _activeFinalPassId is null;
+            }
+
+            if (becameIdle)
+            {
+                NotifyStateChanged();
+            }
         }
     }
 

@@ -121,7 +121,6 @@ public sealed partial class MainWindow
         _historySearchDebounce.Stop();
         _allMatchingSelected = false;
         HistorySearchBox.Text = string.Empty;
-        _historyKindFilter = HistoryKindFilter.Dictation;
         _historyDateRangeFilter = HistoryDateRangeFilter.AnyTime;
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
         if (HistoryDateFilterText is not null)

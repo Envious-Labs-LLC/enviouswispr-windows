@@ -147,6 +147,8 @@ public sealed partial class SettingsPageView : UserControl
 
     private void LightThemeSegmentButton_Click(object sender, RoutedEventArgs e) => Host.LightThemeSegmentButton_Click(sender, e);
 
+    private void LivePreviewActionButton_Click(object sender, RoutedEventArgs e) => Host.LivePreviewActionButton_Click(sender, e);
+
     private void LivePreviewEngineCard_Checked(object sender, RoutedEventArgs e) => Host.LivePreviewEngineCard_Checked(sender, e);
 
     private void LivePreviewEngineCardsPanel_SizeChanged(object sender, SizeChangedEventArgs e) => Host.LivePreviewEngineCardsPanel_SizeChanged(sender, e);
@@ -168,6 +170,8 @@ public sealed partial class SettingsPageView : UserControl
     private void OllamaSetupActionButton_Click(object sender, RoutedEventArgs e) => Host.OllamaSetupActionButton_Click(sender, e);
 
     private void OpenAiAuthModeCard_Checked(object sender, RoutedEventArgs e) => Host.OpenAiAuthModeCard_Checked(sender, e);
+
+    private void OpenLivePreviewFromPillButton_Click(object sender, RoutedEventArgs e) => Host.OpenLivePreviewFromPillButton_Click(sender, e);
 
     private void OpenMicrophonePrivacyButton_Click(object sender, RoutedEventArgs e) => Host.OpenMicrophonePrivacyButton_Click(sender, e);
 

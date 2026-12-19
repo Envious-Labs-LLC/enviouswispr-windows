@@ -814,7 +814,9 @@ public sealed partial class MainWindow
     private void ApplyPresetButtonStyle(Button button, string activeKey)
     {
         var isMatch = button.Tag is string tag && string.Equals(tag, activeKey, StringComparison.OrdinalIgnoreCase);
-        ApplyOnboardingStyle(button, isMatch ? "BrandQuietActiveButtonStyle" : "BrandQuietButtonStyle");
+        ApplyOnboardingStyle(
+            button,
+            isMatch ? "BrandOnboardingPresetKeyActiveStyle" : "BrandOnboardingPresetKeyStyle");
     }
 
     private void DrawOnboardingGettingReady()

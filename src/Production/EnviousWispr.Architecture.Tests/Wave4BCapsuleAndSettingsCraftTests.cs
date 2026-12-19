@@ -225,7 +225,7 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
         Assert.Contains(
             mainWindowDoc.Descendants(),
             el => el.Name.LocalName == "TextBlock"
-                && (string?)el.Attribute("Text") == "A compact pill with the rainbow mark and a timer.");
+                && (string?)el.Attribute("Text") == "A compact pill with the rainbow mark and a timer. Turns Live Preview off.");
         Assert.Contains(
             mainWindowDoc.Descendants(),
             el => el.Name.LocalName == "TextBlock"

@@ -1088,14 +1088,14 @@ public sealed partial class MainWindow
         };
         var forgetAllButton = new Button
         {
-            Content = "Forget all",
+            Content = "Reset learning memory...",
             Style = quietButtonStyle,
             VerticalAlignment = VerticalAlignment.Center,
         };
         var confirmForgetText = new TextBlock
         {
             Style = helperStyle,
-            Text = "Reset all learning memory? Blocked words may be learned again, and earlier decisions will be forgotten. Your Words will stay untouched.",
+            Text = "Reset all learning memory? Clears all blocks and past correction decisions, even outside this search. Words in Your Words stay saved.",
             TextWrapping = TextWrapping.Wrap,
         };
         var confirmCancelButton = new Button
@@ -1105,7 +1105,7 @@ public sealed partial class MainWindow
         };
         var confirmResetButton = new Button
         {
-            Content = "Reset learning memory",
+            Content = "Reset memory",
             Style = destructiveButtonStyle,
         };
         var confirmActions = new StackPanel
@@ -1190,13 +1190,13 @@ public sealed partial class MainWindow
                     };
                     var removeBtn = new Button
                     {
-                        Content = "Remove",
+                        Content = "Unblock",
                         Style = quietButtonStyle,
                         VerticalAlignment = VerticalAlignment.Center,
                     };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
                         removeBtn,
-                        $"Remove {pair.Heard} to {pair.Fixed}");
+                        $"Unblock {pair.Heard}, fixed as {pair.Fixed}");
                     var capturedPair = pair;
                     removeBtn.Click += (_, _) =>
                     {
@@ -1349,9 +1349,9 @@ public sealed partial class MainWindow
     internal async void ForgetLearnMemoryButton_Click(object sender, RoutedEventArgs e)
     {
         if (!await ConfirmAsync(
-                "Forget what EnviousWispr remembers about your fixes?",
-                "Blocked words may be learned again.",
-                "Forget").ConfigureAwait(true))
+                "Reset all learning memory?",
+                "Clears all blocks and past correction decisions. Words in Your Words stay saved.",
+                "Reset memory").ConfigureAwait(true))
         {
             return;
         }

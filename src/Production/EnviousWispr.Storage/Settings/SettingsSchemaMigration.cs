@@ -182,6 +182,12 @@ internal static class SettingsSchemaMigration
             },
         };
 
+    internal static UserPreferences ApplyWave7AAutoUpdatesDefault(UserPreferences preferences) =>
+        preferences with
+        {
+            InstallUpdatesAutomatically = UserPreferences.Default.InstallUpdatesAutomatically,
+        };
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;

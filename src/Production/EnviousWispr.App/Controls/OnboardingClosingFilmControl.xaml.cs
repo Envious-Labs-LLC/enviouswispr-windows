@@ -653,8 +653,9 @@ public sealed partial class OnboardingClosingFilmControl : UserControl
 
     private void RenderMoreScene(ClosingFilmEvaluation frame)
     {
-        var drift = frame.ReduceMotion ? 0.0 : frame.Value(OnboardingClosingFilmEngine.More.Drift);
-        MoreFeaturesTranslate.Y = -36.0 * drift;
+        // Reduce Motion evaluates More.Drift at EndSeconds (1.0), drawing the settled wall cleanly inside the stage.
+        var drift = frame.Value(OnboardingClosingFilmEngine.More.Drift);
+        MoreFeaturesTranslate.Y = -24.0 * drift;
 
         for (var i = 0; i < _moreTileBorders.Count; i++)
         {
@@ -806,7 +807,8 @@ public sealed partial class OnboardingClosingFilmControl : UserControl
             var translate = new TranslateTransform();
             var tile = new Border
             {
-                Padding = new Thickness(12, 10, 12, 10),
+                Padding = new Thickness(12, 8, 12, 8),
+                MinHeight = 44,
                 CornerRadius = new CornerRadius(12),
                 BorderThickness = new Thickness(1),
                 RenderTransform = translate,

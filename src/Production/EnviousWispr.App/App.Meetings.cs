@@ -48,7 +48,8 @@ public partial class App
             GetBackgroundPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken,
             GetHistoryRetentionDays: () => _settings.Preferences.History.RetentionDays,
             TimeProvider.System,
-            OnLiveSamples: OnMeetingLiveSamples));
+            OnLiveSamples: OnMeetingLiveSamples,
+            GetExternalStartBlocker: GetUpdateInstallMeetingStartBlocker));
 
         InitializeCallDetectionAndLiveWords();
 
