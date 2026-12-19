@@ -151,7 +151,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
             var meetingId = Guid.NewGuid();
             var meetingDir = Path.Combine(dir, meetingId.ToString("D"));
             var factory = new FakeTrackCaptureFactory();
-            var recorder = new WasapiMeetingRecorder(factory, TimeProvider.System);
+            var recorder = new WasapiMeetingRecorder(factory, new FrozenMeetingClock(DateTimeOffset.UtcNow));
 
             await using var session = await recorder.StartAsync(
                 new MeetingStartOptions(meetingId, meetingDir, PreferredMicrophoneId: null, CaptureSystemAudio: true));
@@ -1075,7 +1075,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
 
         public int CallCount => Volatile.Read(ref _calls);
 
-        public string EngineId => "parakeet-tdt-0.6b-v3:cpu:in-process";
+        public string EngineId => $"{ParakeetModelIds.Final}:cpu:in-process";
 
         public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
         {
@@ -1257,5 +1257,14 @@ public sealed class Wave5BEnviousMeetPhase1Tests
 
         public Task DeleteMeetingAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
             inner.DeleteMeetingAsync(meetingId, cancellationToken);
+    }
+
+    private sealed class FrozenMeetingClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override long TimestampFrequency => 10_000_000L;
+
+        public override long GetTimestamp() => 1_000_000L;
     }
 }

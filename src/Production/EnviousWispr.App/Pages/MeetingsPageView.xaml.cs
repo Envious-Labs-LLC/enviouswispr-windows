@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace EnviousWispr.App.Pages;
 
@@ -41,6 +42,9 @@ public sealed partial class MeetingsPageView : UserControl
 
     private void PauseDictationDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
         Host.PauseDictationDuringMeetingsToggle_Toggled(sender, e);
+
+    private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) =>
+        Host.SettingRow_Tapped(sender, e);
 
     private void MeetingSummaryProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         Host.MeetingSummaryProviderComboBox_SelectionChanged(sender, e);
