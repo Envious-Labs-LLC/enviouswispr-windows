@@ -475,6 +475,43 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         Assert.Contains("!isPlanOutcome", launchOutcomeMethod.Body!.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void DictionaryPageViewDetachClearsSelectionAndMarksInactiveBeforeClearingRowsDuringShutdown()
+    {
+        var root = FindRepositoryRoot();
+        var dictCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));
+        var dictTree = CSharpSyntaxTree.ParseText(dictCs).GetRoot();
+
+        var detach = dictTree.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "Detach");
+        var detachBody = detach.Body!.ToString();
+        var detachPos = detachBody.IndexOf("_isDetached = true;", StringComparison.Ordinal);
+        var clearSelectionPos = detachBody.IndexOf("DictionaryList.SelectedItems.Clear();", StringComparison.Ordinal);
+        var modeNonePos = detachBody.IndexOf("DictionaryList.SelectionMode = ListViewSelectionMode.None;", StringComparison.Ordinal);
+        var clearRowsPos = detachBody.IndexOf("_dictionaryRows.Clear();", StringComparison.Ordinal);
+        Assert.True(detachPos >= 0 && clearSelectionPos > detachPos && modeNonePos > clearSelectionPos && clearRowsPos > modeNonePos);
+        Assert.Contains("_isReconcilingDictionarySelection = true;", detachBody, StringComparison.Ordinal);
+
+        foreach (var guardedMethod in new[] { "ListSelectionChanged", "ScheduleRefresh", "ApplyFilteredDictionaryRows", "UpdateSelectionUi" })
+        {
+            var method = dictTree.DescendantNodes()
+                .OfType<MethodDeclarationSyntax>()
+                .Single(m => m.Identifier.ValueText == guardedMethod);
+            Assert.Contains("if (IsInactive)", method.Body!.ToString(), StringComparison.Ordinal);
+        }
+
+        var settingsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Settings.cs"));
+        var updateButtons = CSharpSyntaxTree.ParseText(settingsCs).GetRoot()
+            .DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "UpdateSelectionDependentButtons");
+        Assert.Contains("_shuttingDownProductWindows || _session.Closing", updateButtons.Body!.ToString(), StringComparison.Ordinal);
+
+        var mainDictCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Dictionary.cs"));
+        Assert.Contains("IsClosing => _session.Closing || _shuttingDownProductWindows;", mainDictCs, StringComparison.Ordinal);
+    }
+
     private static string NormalizeWhitespace(string value) =>
         string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 

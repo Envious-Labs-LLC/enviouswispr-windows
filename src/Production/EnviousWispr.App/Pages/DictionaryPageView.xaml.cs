@@ -30,6 +30,7 @@ public sealed partial class DictionaryPageView : UserControl
     private bool _isDictionaryMassEdit;
     private bool _showSelectedWordsOnly;
     private bool _isReconcilingDictionarySelection;
+    private bool _isDetached;
     private readonly HashSet<string> _selectedWordIds = new(StringComparer.Ordinal);
     private IReadOnlyList<CustomWordEntry> _latestWords = Array.Empty<CustomWordEntry>();
     private bool _syncingVocabularyPacks;
@@ -64,8 +65,16 @@ public sealed partial class DictionaryPageView : UserControl
 
     internal MainWindow Host { get; }
 
+    internal bool IsInactive => _isDetached || _visibilityCallbackToken == 0 || Host.IsClosing;
+
     internal void Detach()
     {
+        if (_isDetached)
+        {
+            return;
+        }
+
+        _isDetached = true;
         if (_visibilityCallbackToken != 0)
         {
             DictionaryPage.UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityCallbackToken);
@@ -73,6 +82,27 @@ public sealed partial class DictionaryPageView : UserControl
         }
 
         InvalidatePendingRefresh();
+        _isDictionaryMassEdit = false;
+        _showSelectedWordsOnly = false;
+        _selectedWordIds.Clear();
+        _isReconcilingDictionarySelection = true;
+        try
+        {
+            if (DictionaryList is not null)
+            {
+                if (DictionaryList.SelectionMode != ListViewSelectionMode.None)
+                {
+                    DictionaryList.SelectedItems.Clear();
+                }
+
+                DictionaryList.SelectionMode = ListViewSelectionMode.None;
+            }
+        }
+        finally
+        {
+            _isReconcilingDictionarySelection = false;
+        }
+
         _dictionaryRowCache = null;
         _dictionaryRows.Clear();
         ClosePackDetail();
@@ -82,6 +112,11 @@ public sealed partial class DictionaryPageView : UserControl
 
     internal void ApplyWords(IReadOnlyList<CustomWordEntry> allWords, bool isPageVisible)
     {
+        if (_isDetached || Host.IsClosing)
+        {
+            return;
+        }
+
         _latestWords = allWords;
         PruneSelectedWordIds(allWords);
         _dictionaryViewDirty = true;
@@ -99,6 +134,11 @@ public sealed partial class DictionaryPageView : UserControl
 
     internal void FlushPendingRefresh(IReadOnlyList<CustomWordEntry> allWords)
     {
+        if (IsInactive)
+        {
+            return;
+        }
+
         _latestWords = allWords;
         PruneSelectedWordIds(allWords);
         if (_dictionaryViewDirty)
@@ -154,6 +194,11 @@ public sealed partial class DictionaryPageView : UserControl
 
     internal void UpdateSelectionUi(int totalWordCount)
     {
+        if (IsInactive)
+        {
+            return;
+        }
+
         if (RemoveWordButton is not null
             && SelectAllWordsButton is not null
             && WordSelectionCountText is not null
@@ -404,6 +449,11 @@ public sealed partial class DictionaryPageView : UserControl
 
     private void ListSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (IsInactive)
+        {
+            return;
+        }
+
         if (!_isReconcilingDictionarySelection && _isDictionaryMassEdit && DictionaryList.SelectionMode == ListViewSelectionMode.Multiple)
         {
             foreach (var added in e.AddedItems)
@@ -685,6 +735,11 @@ public sealed partial class DictionaryPageView : UserControl
 
     private void ScheduleRefresh(IReadOnlyList<CustomWordEntry> allWords, bool debounce)
     {
+        if (IsInactive)
+        {
+            return;
+        }
+
         _latestWords = allWords;
         PruneSelectedWordIds(allWords);
         InvalidatePendingRefresh();
@@ -833,6 +888,11 @@ public sealed partial class DictionaryPageView : UserControl
 
     private void ApplyFilteredDictionaryRows(DictionaryWordRow[] rows, int totalCount)
     {
+        if (IsInactive)
+        {
+            return;
+        }
+
         _dictionaryViewDirty = false;
         if (DictionaryList is not null)
         {

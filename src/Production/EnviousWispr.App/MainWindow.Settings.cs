@@ -589,6 +589,11 @@ public sealed partial class MainWindow
     /// </remarks>
     private void UpdateSelectionDependentButtons()
     {
+        if (_shuttingDownProductWindows || _session.Closing)
+        {
+            return;
+        }
+
         UpdateHistorySelectionDependentButtons();
 
         if (IsDictionaryPageLoaded)
