@@ -208,11 +208,11 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         Assert.True(whileRecordingMeeting.ShouldShowBanner);
         Assert.Equal(UpdateUrgency.RecommendedWhenTwoPlusBehind, whileRecordingMeeting.Urgency);
         Assert.Contains("2 versions behind", whileRecordingMeeting.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("meeting is being recorded", whileRecordingMeeting.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("deferred", whileRecordingMeeting.Message, StringComparison.Ordinal);
 
-        Assert.Equal("Finish or cancel your dictation, then choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyDictating));
-        Assert.Equal("A file is being transcribed. Let it finish or stop it, then choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyTranscribingFile));
-        Assert.Equal("A meeting is being recorded. Stop or finish it, then choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyRecordingMeeting));
+        Assert.Equal("The update was deferred while you were dictating. When you're ready, choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyDictating));
+        Assert.Equal("The update was deferred while a file was being transcribed. When you're ready, choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyTranscribingFile));
+        Assert.Equal("The update was deferred while a meeting was being recorded. When you're ready, choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyRecordingMeeting));
         Assert.Null(UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.UpdateAvailable));
 
         var notPackagedNotice = UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(UpdateOperationStatus.NotPackaged, isStoreInstalled: false);

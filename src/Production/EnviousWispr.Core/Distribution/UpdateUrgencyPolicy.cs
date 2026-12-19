@@ -406,11 +406,11 @@ public static class UpdateUrgencyPolicy
     public static string? ResolveBusyMessage(UpdateOperationStatus status) => status switch
     {
         UpdateOperationStatus.BusyDictating =>
-            "Finish or cancel your dictation, then choose Update now.",
+            "The update was deferred while you were dictating. When you're ready, choose Update now.",
         UpdateOperationStatus.BusyTranscribingFile =>
-            "A file is being transcribed. Let it finish or stop it, then choose Update now.",
+            "The update was deferred while a file was being transcribed. When you're ready, choose Update now.",
         UpdateOperationStatus.BusyRecordingMeeting =>
-            "A meeting is being recorded. Stop or finish it, then choose Update now.",
+            "The update was deferred while a meeting was being recorded. When you're ready, choose Update now.",
         _ => null,
     };
 

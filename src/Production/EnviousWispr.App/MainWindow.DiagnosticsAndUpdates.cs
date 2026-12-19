@@ -153,7 +153,7 @@ public sealed partial class MainWindow
             {
                 if (UpdateUrgencyPolicy.ResolveBusyMessage(effectiveResult.Status) is { } busyMessage)
                 {
-                    ShowMessage("Finish current session first", busyMessage, InfoBarSeverity.Informational);
+                    ShowMessage("Update deferred", busyMessage, InfoBarSeverity.Informational);
                 }
             }
             else if (UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(effectiveResult.Status, _storeInstalled) is { } notice)
