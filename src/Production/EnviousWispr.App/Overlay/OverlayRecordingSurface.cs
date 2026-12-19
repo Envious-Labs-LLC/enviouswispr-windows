@@ -240,6 +240,26 @@ internal sealed class OverlayRecordingSurface
         }
     }
 
+    public void DrawLevelHistory(
+        RecordingPillDesign activeDesign,
+        RecordingLevelHistory history,
+        TimeSpan monotonicTimestamp)
+    {
+        history.AdvanceDrainIfStalled(monotonicTimestamp);
+        DrawLevelHistory(activeDesign, history);
+    }
+
+    public void AdvanceMeterDrainIfStalled(
+        RecordingPillDesign activeDesign,
+        RecordingLevelHistory history,
+        TimeSpan monotonicTimestamp)
+    {
+        if (history.AdvanceDrainIfStalled(monotonicTimestamp))
+        {
+            DrawLevelHistory(activeDesign, history);
+        }
+    }
+
     public void ResetLevelVisuals(RecordingLevelHistory history)
     {
         ApplyLipsColoring(distress: false, silentMic: false);

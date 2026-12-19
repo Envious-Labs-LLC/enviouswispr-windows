@@ -68,8 +68,20 @@ public sealed class RecordingLevelHistory
         return Math.Clamp((decibels - FloorDecibels) / -FloorDecibels, 0f, 1f);
     }
 
+    /// <summary>Grace period (2 live poll intervals = 100 ms) matching macOS before stale bars start draining.</summary>
+    public static readonly TimeSpan DrainGraceInterval = TimeSpan.FromTicks(SampleInterval.Ticks * 2);
+
+    /// <summary>Exponential per-second decay applied smoothly across stalled intervals.</summary>
+    public const double DecayRatePerSecond = 8.0;
+
+    private const float FloorRestEpsilon = 0.001f;
+
     private readonly float[] _levels = new float[Capacity];
     private TimeSpan? _lastSampleAt;
+    private TimeSpan? _lastGridAdvanceAt;
+    private TimeSpan? _lastDrainAt;
+    private long _accumulatedStallTicks;
+    private bool _hasActiveEnergy;
 
     /// <summary>The kept levels, oldest first.</summary>
     public IReadOnlyList<float> Levels => _levels;
@@ -82,21 +94,143 @@ public sealed class RecordingLevelHistory
     /// <returns>True when the level was appended and the meter should be redrawn.</returns>
     public bool Sample(float level, TimeSpan now)
     {
-        if (_lastSampleAt is { } last && now - last < SampleInterval)
+        var steps = 1;
+        if (_lastSampleAt is { } last)
+        {
+            if (now - last < SampleInterval)
+            {
+                return false;
+            }
+
+            if (_hasActiveEnergy && now - last >= DrainGraceInterval)
+            {
+                var drainDt = now - (_lastDrainAt ?? last);
+                if (drainDt > TimeSpan.Zero)
+                {
+                    ApplyExponentialDecay(drainDt);
+                }
+            }
+
+            var gridBase = _lastGridAdvanceAt ?? last;
+            var gridElapsed = now - gridBase;
+            steps = gridElapsed > TimeSpan.Zero
+                ? Math.Clamp((int)(gridElapsed.Ticks / SampleInterval.Ticks), 1, Capacity)
+                : 1;
+        }
+
+        _lastSampleAt = now;
+        _lastGridAdvanceAt = now;
+        _lastDrainAt = null;
+        _accumulatedStallTicks = 0;
+
+        // NOT-A-NUMBER SURVIVES A CLAMP, WHICH IS THE ONE VALUE THAT MUST NOT REACH A BAR HEIGHT.
+        // Math.Clamp hands NaN straight back, and a NaN height is a layout the pill cannot draw.
+        // Silence is the honest reading of a level nobody could measure.
+        var clamped = float.IsFinite(level) ? Math.Clamp(level, 0f, 1f) : 0f;
+
+        // OLDEST FALLS OFF THE LEFT, NEWEST ARRIVES ON THE RIGHT, advancing by remaining 50 ms slots
+        // not already drained during UI gaps so stale peaks never freeze or double-shift on catch-up.
+        if (steps < Capacity)
+        {
+            Array.Copy(_levels, steps, _levels, 0, Capacity - steps);
+            if (steps > 1)
+            {
+                Array.Clear(_levels, Capacity - steps, steps - 1);
+            }
+        }
+        else
+        {
+            Array.Clear(_levels, 0, Capacity - 1);
+        }
+
+        _levels[^1] = clamped;
+
+        var active = clamped > 0f;
+        if (!active)
+        {
+            for (var i = 0; i < Capacity - 1; i++)
+            {
+                if (_levels[i] > 0f)
+                {
+                    active = true;
+                    break;
+                }
+            }
+        }
+
+        _hasActiveEnergy = active;
+        return true;
+    }
+
+    /// <summary>
+    /// Smoothly advances and decays bars toward the silence floor when dispatch intervals stall past
+    /// <see cref="DrainGraceInterval"/> without a fresh <see cref="Sample"/> call (#5383). Active
+    /// steady audio whose <see cref="Sample"/> keeps arriving on cadence never triggers this drain.
+    /// </summary>
+    /// <returns>True when at least one bar decayed or shifted toward floor and needs redraw.</returns>
+    public bool AdvanceDrainIfStalled(TimeSpan now)
+    {
+        if (!_hasActiveEnergy || _lastSampleAt is not { } lastSample)
         {
             return false;
         }
 
-        _lastSampleAt = now;
+        if (now - lastSample < DrainGraceInterval)
+        {
+            return false;
+        }
 
-        // OLDEST FALLS OFF THE LEFT, NEWEST ARRIVES ON THE RIGHT, so the rail reads in the order the
-        // sentence was said.
-        Array.Copy(_levels, 1, _levels, 0, _levels.Length - 1);
-        // NOT-A-NUMBER SURVIVES A CLAMP, WHICH IS THE ONE VALUE THAT MUST NOT REACH A BAR HEIGHT.
-        // Math.Clamp hands NaN straight back, and a NaN height is a layout the pill cannot draw.
-        // Silence is the honest reading of a level nobody could measure.
-        _levels[^1] = float.IsNaN(level) ? 0f : Math.Clamp(level, 0f, 1f);
+        var drainBaseline = _lastDrainAt ?? lastSample;
+        var dt = now - drainBaseline;
+        if (dt <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        _lastDrainAt = now;
+        _lastGridAdvanceAt ??= lastSample;
+        _accumulatedStallTicks += dt.Ticks;
+        var intervalTicks = SampleInterval.Ticks;
+        var shift = (int)Math.Min(Capacity, _accumulatedStallTicks / intervalTicks);
+        if (shift > 0)
+        {
+            _accumulatedStallTicks -= shift * intervalTicks;
+            _lastGridAdvanceAt = _lastGridAdvanceAt.Value + TimeSpan.FromTicks(shift * intervalTicks);
+            if (shift < Capacity)
+            {
+                Array.Copy(_levels, shift, _levels, 0, Capacity - shift);
+                Array.Clear(_levels, Capacity - shift, shift);
+            }
+            else
+            {
+                Array.Clear(_levels);
+            }
+        }
+
+        ApplyExponentialDecay(dt);
         return true;
+    }
+
+    private void ApplyExponentialDecay(TimeSpan dt)
+    {
+        var decayFactor = MathF.Exp((float)(-DecayRatePerSecond * dt.TotalSeconds));
+        var active = false;
+        for (var i = 0; i < Capacity; i++)
+        {
+            var decayed = _levels[i] * decayFactor;
+            if (decayed < FloorRestEpsilon)
+            {
+                decayed = 0f;
+            }
+            else
+            {
+                active = true;
+            }
+
+            _levels[i] = decayed;
+        }
+
+        _hasActiveEnergy = active;
     }
 
     /// <summary>Forgets everything, so a new recording starts on an empty meter.</summary>
@@ -109,5 +243,9 @@ public sealed class RecordingLevelHistory
     {
         Array.Clear(_levels);
         _lastSampleAt = null;
+        _lastGridAdvanceAt = null;
+        _lastDrainAt = null;
+        _accumulatedStallTicks = 0;
+        _hasActiveEnergy = false;
     }
 }

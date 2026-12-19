@@ -41,11 +41,6 @@ public sealed partial class MainWindow
             _onboardingKeyHoldTimer.Stop();
         }
 
-        if (screenChanged && previousStep == OnboardingStep.Language)
-        {
-            _onboardingLanguageSpeakingActive = false;
-        }
-
         if (screenChanged && step != OnboardingStep.GettingReady)
         {
             _onboardingSlowPolishTimer.Stop();
@@ -754,13 +749,6 @@ public sealed partial class MainWindow
         _onboardingMicConsent = consent;
         _onboarding.ReportMicrophone(consent);
         var rowState = PermissionRowPresentation.ForOnboardingMicrophone(_onboardingMicrophone, consent);
-        var allowed = rowState.ShowAllowedBadge;
-        if (allowed && !_drawnMicAllowed)
-        {
-            OnboardingRainbowLips?.TriggerBurst();
-        }
-
-        _drawnMicAllowed = allowed;
         OnboardingMicAllowedBadge.Visibility = rowState.ShowAllowedBadge
             ? Visibility.Visible
             : Visibility.Collapsed;

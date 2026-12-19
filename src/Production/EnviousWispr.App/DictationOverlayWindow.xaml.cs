@@ -882,7 +882,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
         else
         {
-            _recordingSurface.DrawLevelHistory(_activeDesign, _levelHistory);
+            _recordingSurface.DrawLevelHistory(_activeDesign, _levelHistory, _levelClock.Elapsed);
         }
     }
 
@@ -1803,24 +1803,31 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
 
         var framePeak = Interlocked.Exchange(ref _latestLevel, 0f);
-        if (!_levelHistory.Sample(framePeak, _levelClock.Elapsed))
+        var now = _levelClock.Elapsed;
+        var silentMic = IsSilentMicNotice(_recordingNotice);
+        if (!_levelHistory.Sample(framePeak, now))
         {
             AccumulatePeak(framePeak);
+            if (!silentMic)
+            {
+                _recordingSurface.AdvanceMeterDrainIfStalled(_activeDesign, _levelHistory, now);
+            }
+
             return;
         }
 
         if (LipsMark.Visibility == Visibility.Visible)
         {
-            _recordingSurface.DrawLips(IsSilentMicNotice(_recordingNotice) ? 0f : framePeak);
+            _recordingSurface.DrawLips(silentMic ? 0f : framePeak);
         }
 
-        if (IsSilentMicNotice(_recordingNotice))
+        if (silentMic)
         {
             _recordingSurface.FlattenMetersForSilence();
         }
         else
         {
-            _recordingSurface.DrawLevelHistory(_activeDesign, _levelHistory);
+            _recordingSurface.DrawLevelHistory(_activeDesign, _levelHistory, now);
         }
     }
 
