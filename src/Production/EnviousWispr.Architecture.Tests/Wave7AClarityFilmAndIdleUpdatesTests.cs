@@ -16,18 +16,18 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
     private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
-    public async Task InstallUpdatesAutomaticallyDefaultsTrueMigratesFromV38AndPersistsThroughSettingsPresenter()
+    public async Task InstallUpdatesAutomaticallyDefaultsTrueMigratesFromV39AndPersistsThroughSettingsPresenter()
     {
         Assert.True(UserPreferences.Default.InstallUpdatesAutomatically);
-        Assert.True(AppSettings.CurrentSchemaVersion >= 39);
-        Assert.True(PortableProfile.CurrentSchemaVersion >= 32);
+        Assert.True(AppSettings.CurrentSchemaVersion >= 40);
+        Assert.True(PortableProfile.CurrentSchemaVersion >= 33);
 
         await WithTemporaryDirectoryAsync(async directory =>
         {
-            var settingsPath = Path.Combine(directory, "settings-v38-missing.json");
-            var legacyV38 = JsonSettingsStoreTests.CreatePopulatedSettings() with { SchemaVersion = 38 };
+            var settingsPath = Path.Combine(directory, "settings-v39-missing.json");
+            var legacyV39 = JsonSettingsStoreTests.CreatePopulatedSettings() with { SchemaVersion = 39 };
             var root = JsonNode.Parse(
-                JsonSerializer.Serialize(legacyV38, JsonSettingsStore.SerializerOptions))!.AsObject();
+                JsonSerializer.Serialize(legacyV39, JsonSettingsStore.SerializerOptions))!.AsObject();
             root["preferences"]!.AsObject().Remove("installUpdatesAutomatically");
             await File.WriteAllTextAsync(settingsPath, root.ToJsonString(JsonSettingsStore.SerializerOptions));
 
@@ -36,22 +36,22 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
             Assert.Equal(AppSettings.CurrentSchemaVersion, loaded.Settings.SchemaVersion);
             Assert.True(loaded.Settings.Preferences.InstallUpdatesAutomatically);
 
-            var explicitFalsePath = Path.Combine(directory, "settings-v38-false.json");
-            var falseV38 = legacyV38 with
+            var explicitFalsePath = Path.Combine(directory, "settings-v39-false.json");
+            var falseV39 = legacyV39 with
             {
-                Preferences = legacyV38.Preferences with { InstallUpdatesAutomatically = false },
+                Preferences = legacyV39.Preferences with { InstallUpdatesAutomatically = false },
             };
             await File.WriteAllTextAsync(
                 explicitFalsePath,
-                JsonSerializer.Serialize(falseV38, JsonSettingsStore.SerializerOptions));
+                JsonSerializer.Serialize(falseV39, JsonSettingsStore.SerializerOptions));
             var loadedFalse = await new JsonSettingsStore(explicitFalsePath).LoadAsync();
             Assert.Equal(SettingsLoadStatus.Migrated, loadedFalse.Status);
             Assert.False(loadedFalse.Settings.Preferences.InstallUpdatesAutomatically);
 
-            var profilePath = Path.Combine(directory, "profile-v31-missing.json");
+            var profilePath = Path.Combine(directory, "profile-v32-missing.json");
             var legacyProfile = JsonSettingsStoreTests.CreatePopulatedSettings().ToPortableProfile() with
             {
-                SchemaVersion = 31,
+                SchemaVersion = 32,
             };
             var profileRoot = JsonNode.Parse(
                 JsonSerializer.Serialize(legacyProfile, JsonSettingsStore.SerializerOptions))!.AsObject();
@@ -151,12 +151,22 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Contains("SessionHolder.UpdateApply", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("IdleUpdatePolicy.ShouldAutoApply", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("IdleUpdatePolicy.NormalizeVersionKey", lifecycleSource, StringComparison.Ordinal);
-        Assert.Contains("_meetingCoordinator?.IsRecording == true", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("_meetingCoordinator?.IsRecordingOrTransitioning == true", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("GetUpdateInstallMeetingStartBlocker", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("UpdateOperationStatus.BusyRecordingMeeting", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("StateChanged += OnMeetingCoordinatorStateChangedForIdleUpdate", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("silentOnly: isAutomatic", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("_window?.SetUpdateStatus(updateResult);", lifecycleSource, StringComparison.Ordinal);
         Assert.DoesNotContain("if (!isAutomatic || status == UpdateOperationStatus.Installing)", lifecycleSource, StringComparison.Ordinal);
+
+        var meetingsAppSource = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.App", "App.Meetings.cs"));
+        Assert.Contains("GetExternalStartBlocker: GetUpdateInstallMeetingStartBlocker", meetingsAppSource, StringComparison.Ordinal);
+
+        var meetingCoordinatorSource = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.Pipeline", "Meetings", "MeetingCoordinator.cs"));
+        Assert.Contains("public bool IsRecordingOrTransitioning =>", meetingCoordinatorSource, StringComparison.Ordinal);
+        Assert.Contains("GetExternalStartBlocker", meetingCoordinatorSource, StringComparison.Ordinal);
 
         var storeUpdateSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "StoreUpdateService.cs"));

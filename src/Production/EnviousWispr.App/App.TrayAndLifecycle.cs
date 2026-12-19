@@ -378,7 +378,7 @@ public partial class App
 
     private void OnMeetingCoordinatorStateChangedForIdleUpdate()
     {
-        if (Leaving || _meetingCoordinator?.IsRecording == true)
+        if (Leaving || _meetingCoordinator?.IsRecordingOrTransitioning == true)
         {
             return;
         }
@@ -386,12 +386,20 @@ public partial class App
         PostToLiveWindow(window => { _ = CompleteIdleAfterMeetingAsync(); });
     }
 
+    private string? GetUpdateInstallMeetingStartBlocker() =>
+        Volatile.Read(ref _autoUpdateInstallInFlight) ||
+        Volatile.Read(ref _updateInstallHold) is not null ||
+        _pendingUpdateInstallExit ||
+        Leaving
+            ? "EnviousWispr is finishing an app update. Restart the app before starting a meeting."
+            : null;
+
     private void OnSessionBecameIdleForIdleUpdate() =>
         PostToLiveWindow(window => TryAutoApplyIdleStoreUpdate());
 
     private async Task CompleteIdleAfterMeetingAsync()
     {
-        if (Leaving || _meetingCoordinator?.IsRecording == true)
+        if (Leaving || _meetingCoordinator?.IsRecordingOrTransitioning == true)
         {
             return;
         }
@@ -422,8 +430,8 @@ public partial class App
                 _suppressedAutoUpdateVersionKey,
                 _exitRequested,
                 _disposed,
-                _autoUpdateInstallInFlight,
-                _meetingCoordinator?.IsRecording == true,
+                Volatile.Read(ref _autoUpdateInstallInFlight),
+                _meetingCoordinator?.IsRecordingOrTransitioning == true,
                 isSilentSupported))
         {
             return;
@@ -434,12 +442,12 @@ public partial class App
 
     private async Task ExecuteStoreUpdateInstallAsync(bool isAutomatic)
     {
-        if (_exitRequested || _disposed || _autoUpdateInstallInFlight)
+        if (_exitRequested || _disposed || Volatile.Read(ref _autoUpdateInstallInFlight))
         {
             return;
         }
 
-        if (_meetingCoordinator?.IsRecording == true)
+        if (_meetingCoordinator?.IsRecordingOrTransitioning == true)
         {
             if (!isAutomatic)
             {
@@ -468,8 +476,10 @@ public partial class App
             return;
         }
 
-        if (_meetingCoordinator?.IsRecording == true)
+        Volatile.Write(ref _autoUpdateInstallInFlight, true);
+        if (_meetingCoordinator?.IsRecordingOrTransitioning == true)
         {
+            Volatile.Write(ref _autoUpdateInstallInFlight, false);
             hold.Dispose();
             if (!isAutomatic)
             {
@@ -479,7 +489,6 @@ public partial class App
             return;
         }
 
-        _autoUpdateInstallInFlight = true;
         var targetVersion = _storeUpdateVersion;
 
         // PUBLISHED BEFORE THE STORE IS ASKED. An exit that starts during the Store's prompt or download
@@ -498,7 +507,7 @@ public partial class App
         }
         finally
         {
-            _autoUpdateInstallInFlight = false;
+            Volatile.Write(ref _autoUpdateInstallInFlight, false);
             // GIVEN BACK UNLESS THE STORE IS INSTALLING: a declined or failed request lets dictation
             // resume at once. Taken atomically, because an exit may already have taken it.
             if (status != UpdateOperationStatus.Installing || _exitRequested || _disposed)
@@ -526,7 +535,7 @@ public partial class App
             return;
         }
 
-        if (_meetingCoordinator?.IsRecording == true)
+        if (_meetingCoordinator?.IsRecordingOrTransitioning == true)
         {
             _pendingUpdateInstallExit = true;
             return;
