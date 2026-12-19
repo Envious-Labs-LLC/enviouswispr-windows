@@ -58,7 +58,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private static readonly SearchableSettingItem[] SearchableSettings =
     [
         new("Transcription Engine", "settings-dictation", "engine", "model whisper parakeet speed english language spelling"),
-        new("Casual mode", "settings-dictation", "engine", "casual mode period full stop punctuation"),
+        new("Casual mode", "settings-dictation", "engine", "casual mode period full stop punctuation start word configure"),
         new("Microphone & Input", "settings-dictation", "microphone", "mic audio device source channel input readiness test media"),
         new("Media during dictation", "settings-dictation", "microphone", "other audio music video lower mute pause spotify youtube"),
         new("Microphone input channel", "settings-dictation", "microphone", "mic is on channel input stereo interface"),
@@ -68,7 +68,7 @@ public sealed partial class MainWindow : Window, IDisposable
         new("Clipboard & Paste", "settings-dictation", "clipboard", "copy paste direct insert"),
         new("Keybinds", "settings-keybinds", null, "shortcut hotkey push to talk toggle cancel hold"),
         new("Transcribe a File", "settings-transcribe-file", null, "audio recording file wav mp3 m4a dropzone"),
-        new("AI Polish", "settings-ai-polish", null, "rewrite grammar fix format eg-1 ollama openai llm"),
+        new("AI Polish", "settings-ai-polish", null, "rewrite grammar fix format eg-1 ollama openai llm faster polish speed"),
         new("Dictionary", "dictionary", "your-words", "custom words vocabulary spellings jargon replacements"),
         new("Vocabulary Packs", "dictionary", "packs", "medical legal tech terminology packs"),
         new("Learn From", "dictionary", "learn-from", "self learning automatic edits memory import analyze documents"),
@@ -404,6 +404,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         OnWindowActivationChangedForOllama(active: true);
+        CloudKeyActivationRetryRequested?.Invoke();
         if (_initialFocusAssigned)
         {
             // When the user returns from Windows Settings (ms-settings:startupapps) or Task Manager, re-read the
@@ -667,6 +668,10 @@ public sealed partial class MainWindow : Window, IDisposable
         _overlayWindow.ShowLearnedSaveError(canonical);
 
     public event Action? ManualDictationToggleRequested;
+
+    public event Action<PolishProvider>? CloudKeyCheckInvalidated;
+
+    public event Action? CloudKeyActivationRetryRequested;
 
 
     public void ShutdownProductWindows()

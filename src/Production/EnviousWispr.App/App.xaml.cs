@@ -429,6 +429,10 @@ public partial class App : Application, IAsyncDisposable
         InitializeSelfLearning();
         _windowHostBinding = MainWindowHostBinder.Attach(_window, BuildMainWindowHostContracts());
         _window.PrepareMicrophoneForTestAsync = TearDownWarmAudioCaptureAsync;
+        if (_latestCloudKeyLaunchOutcome is { } latestLaunchOutcome)
+        {
+            _window.ApplyCloudKeyLaunchOutcome(latestLaunchOutcome);
+        }
         _window.RefreshLearnMemoryUi();
         ReportDataDeletionLeftover(_window);
         _window.AppWindow.Closing += OnAppWindowClosing;
@@ -558,6 +562,7 @@ public partial class App : Application, IAsyncDisposable
         StartSyntheticLevelRampIfRequested();
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ShellShown));
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);
+        StartCloudKeyLaunchCheck(settings);
         SignalPerformanceUatReady();
         StartPublicFixtureJourneyUat();
         ApplyReliabilityUatExit();
@@ -630,7 +635,9 @@ public partial class App : Application, IAsyncDisposable
                 PreviewModelRemoveRequested: OnPreviewModelRemoveRequested,
                 GraphicsRuntimeDownloadRequested: OnGraphicsRuntimeDownloadRequested,
                 GraphicsRuntimeDownloadCancelRequested: OnGraphicsRuntimeDownloadCancelRequested,
-                GraphicsRuntimeRemoveRequested: OnGraphicsRuntimeRemoveRequested),
+                GraphicsRuntimeRemoveRequested: OnGraphicsRuntimeRemoveRequested,
+                CloudKeyCheckInvalidated: InvalidateCloudKeyLaunchCheck,
+                CloudKeyActivationRetryRequested: TriggerCloudKeyLaunchRetryOnActivated),
             System: new WindowSystemHost(
                 SettingsChanged: OnSettingsChanged,
                 DiagnosticsExportCompleted: OnDiagnosticsExportCompleted,

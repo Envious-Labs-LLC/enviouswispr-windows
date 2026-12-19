@@ -631,7 +631,9 @@ public sealed partial class MainWindow
 
             if (entry.WasPolished)
             {
-                var polishName = HistoryDiaryPresentation.FormatPolishModelLabel(entry.PolishModelId)
+                var polishName = HistoryDiaryPresentation.FormatPolishModelLabel(
+                    entry.PolishModelId,
+                    HistoryDiaryPresentation.ParsePolishProviderId(entry.PolishProviderId))
                     ?? HistoryDiaryPresentation.FormatPolishProviderLabel(entry.PolishProviderId);
                 parts.Add(string.IsNullOrWhiteSpace(polishName) ? "AI Polish" : polishName);
             }

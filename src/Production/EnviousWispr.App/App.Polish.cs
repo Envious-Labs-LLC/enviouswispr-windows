@@ -418,15 +418,23 @@ public partial class App
 
         if (provider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini)
         {
-            var configuredModel = CloudPolishOptions.ModelIdLooksLikeProvider(
-                preferences.ModelId,
-                provider)
-                ? preferences.ModelId!
-                : CloudPolishOptions.DefaultModel(provider);
+            var configuredModel = ProviderConfiguredCloudModelId(preferences, provider);
+            var fasterPolish = preferences.FasterPolishFor(provider) &&
+                FastPolishCatalog.IsFastModel(provider, configuredModel);
             _polishProvider = provider switch
             {
-                PolishProvider.OpenAI => new OpenAiPolishProvider(_credentialStore, configuredModel),
-                PolishProvider.Anthropic => new AnthropicPolishProvider(_credentialStore, configuredModel),
+                PolishProvider.OpenAI => new OpenAiPolishProvider(
+                    _credentialStore,
+                    new CloudPolishOptions(
+                        PolishProvider.OpenAI,
+                        configuredModel,
+                        FasterPolish: fasterPolish)),
+                PolishProvider.Anthropic => new AnthropicPolishProvider(
+                    _credentialStore,
+                    new CloudPolishOptions(
+                        PolishProvider.Anthropic,
+                        configuredModel,
+                        FasterPolish: fasterPolish)),
                 PolishProvider.Gemini => new GeminiPolishProvider(_credentialStore, configuredModel),
                 _ => null,
             };
@@ -568,6 +576,92 @@ public partial class App
 
     private void OnEgOneServerActivityChanged(object? sender, EventArgs args) =>
         NotifyWindowEgOneActivityChanged();
+
+    private CloudKeyLaunchChecker? _cloudKeyLaunchChecker;
+    private CloudKeyLaunchOutcome? _latestCloudKeyLaunchOutcome;
+
+    private static string ProviderConfiguredCloudModelId(
+        PolishPreferences preferences,
+        PolishProvider provider) =>
+        provider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini
+            ? CloudPolishOptions.ModelIdLooksLikeProvider(preferences.ModelId, provider)
+                ? preferences.ModelId!
+                : CloudPolishOptions.DefaultModel(provider)
+            : string.Empty;
+
+    private CloudKeyLaunchChecker EnsureCloudKeyLaunchChecker() =>
+        _cloudKeyLaunchChecker ??= new CloudKeyLaunchChecker(
+            ProbeCloudKeyHealthAsync,
+            ApplyCloudKeyLaunchOutcomeFromChecker);
+
+    private async Task<CloudKeyHealthResult> ProbeCloudKeyHealthAsync(
+        PolishProvider provider,
+        string? configuredModelId,
+        CancellationToken cancellationToken)
+    {
+        using var catalog = new CloudPolishModelCatalog(_credentialStore);
+        return await catalog.CheckSavedKeyHealthAsync(provider, configuredModelId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private void StartCloudKeyLaunchCheck(AppSettings settings)
+    {
+        if (Leaving)
+        {
+            return;
+        }
+
+        var polish = settings.Preferences.Polish;
+        var provider = EffectivePolishProvider(polish);
+        var modelId = ProviderConfiguredCloudModelId(polish, provider);
+        _ = EnsureCloudKeyLaunchChecker().TryStartAsync(
+            settings.HasCompletedOnboarding,
+            provider,
+            modelId,
+            _startupCancellation.Token);
+    }
+
+    private void TriggerCloudKeyLaunchRetryOnActivated()
+    {
+        if (Leaving || _cloudKeyLaunchChecker is not { HasPendingRetry: true } checker)
+        {
+            return;
+        }
+
+        var polish = _settings.Preferences.Polish;
+        var provider = EffectivePolishProvider(polish);
+        var modelId = ProviderConfiguredCloudModelId(polish, provider);
+        _ = checker.TryRetryOnActivationAsync(provider, modelId, _startupCancellation.Token);
+    }
+
+    private void InvalidateCloudKeyLaunchCheck(PolishProvider provider)
+    {
+        _cloudKeyLaunchChecker?.Invalidate(provider);
+        if (_latestCloudKeyLaunchOutcome?.Provider == provider)
+        {
+            _latestCloudKeyLaunchOutcome = null;
+        }
+    }
+
+    private void ApplyCloudKeyLaunchOutcomeFromChecker(CloudKeyLaunchOutcome outcome)
+    {
+        PostToLiveWindow(window =>
+        {
+            if (_cloudKeyLaunchChecker is { } checker &&
+                !checker.IsCurrent(outcome.Provider, outcome.Revision))
+            {
+                return;
+            }
+
+            if (EffectivePolishProvider(_settings.Preferences.Polish) != outcome.Provider)
+            {
+                return;
+            }
+
+            _latestCloudKeyLaunchOutcome = outcome;
+            window.ApplyCloudKeyLaunchOutcome(outcome);
+        });
+    }
 
     private void NotifyWindowEgOneActivityChanged() =>
         PostToLiveWindow(window => window.NotifyEgOneActivityChanged());

@@ -131,6 +131,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                 request.Input,
                 request.RecognitionLanguage,
                 request.TargetAppName,
+                request.AllowFastPolish,
                 timer,
                 cancellationToken).ConfigureAwait(false);
             timer.Stop();
@@ -153,6 +154,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                 chunkInput,
                 request.RecognitionLanguage,
                 request.TargetAppName,
+                request.AllowFastPolish,
                 timer,
                 cancellationToken).ConfigureAwait(false);
             if (chunkResult.UsedFallback)
@@ -179,17 +181,32 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
             ElapsedMilliseconds: timer.ElapsedMilliseconds);
     }
 
+    protected virtual bool SupportsFastPolish => false;
+
+    protected virtual Task<FastSendResult> SendFastOnceAsync(
+        string apiKey,
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new FastSendResult(FastSendStatus.Missed, Reason: "unsupported"));
+
+    protected virtual Task<string?> SendStandardFallbackOnceAsync(
+        string apiKey,
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken) =>
+        SendOnceAsync(apiKey, systemPrompt, userMessage, cancellationToken);
+
     private async Task<PolishResult> PolishSegmentAsync(
         string apiKey,
         ProcessedText segmentInput,
         string? recognitionLanguage,
         string? targetAppName,
+        bool allowFastPolish,
         Stopwatch timer,
         CancellationToken cancellationToken)
     {
-        using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken);
-        timeoutCancellation.CancelAfter(ResolveTimeout(_requestTimeout, segmentInput.Text.Length));
+        var segmentTimeout = ResolveTimeout(_requestTimeout, segmentInput.Text.Length);
         var wordCount = segmentInput.Text.Split(
             (char[]?)null,
             StringSplitOptions.RemoveEmptyEntries).Length;
@@ -199,17 +216,69 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
             targetAppName);
         var userMessage = CloudPolishPrompt.BuildUserMessage(segmentInput.Text);
 
+        using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken);
+        timeoutCancellation.CancelAfter(segmentTimeout);
+
         try
         {
+            var useStandardFallback = false;
+            if (allowFastPolish && Options.FasterPolish && SupportsFastPolish)
+            {
+                if (FastModeRefusals.Contains(Options.Provider, Options.ModelId))
+                {
+                    useStandardFallback = true;
+                }
+                else
+                {
+                    var fastBudget = FastAttemptRunner.ResolveFastBudget(segmentTimeout);
+                    var fastResult = await FastAttemptRunner.RunAsync(
+                        fastBudget,
+                        fastToken => SendFastOnceAsync(apiKey, systemPrompt, userMessage, fastToken),
+                        timeoutCancellation.Token).ConfigureAwait(false);
+
+                    if (fastResult.Status == FastSendStatus.Refused)
+                    {
+                        FastModeRefusals.Record(Options.Provider, Options.ModelId);
+                        useStandardFallback = true;
+                    }
+                    else if (fastResult.Status is FastSendStatus.ServedFast or FastSendStatus.AnsweredStandard)
+                    {
+                        var fastOutput = CleanOutput(fastResult.Output);
+                        if (fastOutput is not null && EgOnePolishProvider.IsSafeOutput(segmentInput.Text, fastOutput))
+                        {
+                            return new PolishResult(
+                                new ProcessedText(segmentInput.SessionId, fastOutput),
+                                string.Equals(segmentInput.Text, fastOutput, StringComparison.Ordinal)
+                                    ? PolishAttemptStatus.Unchanged
+                                    : PolishAttemptStatus.Polished,
+                                ElapsedMilliseconds: timer.ElapsedMilliseconds);
+                        }
+
+                        useStandardFallback = true;
+                    }
+                    else
+                    {
+                        useStandardFallback = true;
+                    }
+                }
+            }
+
             for (var attempt = 0; ; attempt++)
             {
                 try
                 {
-                    var output = await SendOnceAsync(
-                        apiKey,
-                        systemPrompt,
-                        userMessage,
-                        timeoutCancellation.Token).ConfigureAwait(false);
+                    var output = useStandardFallback
+                        ? await SendStandardFallbackOnceAsync(
+                            apiKey,
+                            systemPrompt,
+                            userMessage,
+                            timeoutCancellation.Token).ConfigureAwait(false)
+                        : await SendOnceAsync(
+                            apiKey,
+                            systemPrompt,
+                            userMessage,
+                            timeoutCancellation.Token).ConfigureAwait(false);
                     output = CleanOutput(output);
                     if (output is null || !EgOnePolishProvider.IsSafeOutput(segmentInput.Text, output))
                     {

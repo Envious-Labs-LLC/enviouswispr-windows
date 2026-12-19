@@ -1,3 +1,4 @@
+using EnviousWispr.App.Services;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
@@ -96,7 +97,19 @@ public sealed partial class MainWindow
             SilentMicWarningsEnabled: SilentMicWarningsToggle?.IsOn ?? dictation.SilentMicWarningsEnabled,
             OtherAudioBehaviorIndex: IsSettingsPageLoaded
                 ? _otherAudioBehaviorIndex
-                : SettingsPresenter.OtherAudioBehaviorIndex(prefs.OtherAudioBehavior));
+                : SettingsPresenter.OtherAudioBehaviorIndex(prefs.OtherAudioBehavior),
+            OpenAiFasterPolish: IsSettingsPageLoaded
+                ? _openAiFasterPolish
+                : prefs.Polish.OpenAiFasterPolish,
+            AnthropicFasterPolish: IsSettingsPageLoaded
+                ? _anthropicFasterPolish
+                : prefs.Polish.AnthropicFasterPolish,
+            SpokenPunctuationStartWords: IsSettingsPageLoaded
+                ? _spokenPunctuationStartWords
+                : prefs.Dictation.SpokenPunctuationStartWords,
+            EnglishPeriodWordEnabled: IsSettingsPageLoaded
+                ? _englishPeriodWordEnabled
+                : prefs.Dictation.EnglishPeriodWordEnabled);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
@@ -147,12 +160,61 @@ public sealed partial class MainWindow
         }
     }
 
+    private Dictionary<string, string>? _spokenPunctuationStartWords;
+    private bool _englishPeriodWordEnabled = true;
+    private bool _isConfigureSpokenPunctuationOpen;
+
+    private static Dictionary<string, string>? CloneStartWordOverrides(
+        IReadOnlyDictionary<string, string>? overrides)
+    {
+        if (SpokenPunctuationRules.NormalizeStartWordOverrides(overrides) is not { } normalized)
+        {
+            return null;
+        }
+
+        return new Dictionary<string, string>(normalized, StringComparer.Ordinal);
+    }
+
+    internal async void ConfigureSpokenPunctuationButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isConfigureSpokenPunctuationOpen || _session.Closing || WindowRoot?.XamlRoot is null)
+        {
+            return;
+        }
+
+        _isConfigureSpokenPunctuationOpen = true;
+        try
+        {
+            var editor = new SpokenPunctuationEditorPresentation(
+                _spokenPunctuationStartWords,
+                _englishPeriodWordEnabled,
+                _selectedWhisperLanguage);
+            await SpokenPunctuationConfigureDialog.ShowAsync(
+                WindowRoot.XamlRoot,
+                editor,
+                () =>
+                {
+                    _spokenPunctuationStartWords = CloneStartWordOverrides(editor.CurrentOverrides);
+                    _englishPeriodWordEnabled = editor.EnglishPeriodWordEnabled;
+                    _ = TriggerAutoSaveAsync();
+                }).ConfigureAwait(true);
+        }
+        finally
+        {
+            _isConfigureSpokenPunctuationOpen = false;
+        }
+    }
+
     private void WireSettingsPageAutoSave()
     {
         WordCorrectionToggle.Toggled += (_, _) => HandleWordCorrectionToggleChanged(WordCorrectionToggle);
         FillerRemovalToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         EmojiFormatterToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         SpokenPunctuationToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (FasterPolishToggle is not null)
+        {
+            FasterPolishToggle.Toggled += (_, _) => HandleFasterPolishToggleChanged();
+        }
         if (CasualModeToggle != null)
         {
             CasualModeToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
@@ -759,6 +821,10 @@ public sealed partial class MainWindow
         FillerRemovalToggle.IsOn = preferences.Dictation.FillerRemovalEnabled;
         EmojiFormatterToggle.IsOn = preferences.Dictation.EmojiFormatterEnabled;
         SpokenPunctuationToggle.IsOn = preferences.Dictation.SpokenPunctuationEnabled;
+        _spokenPunctuationStartWords = CloneStartWordOverrides(preferences.Dictation.SpokenPunctuationStartWords);
+        _englishPeriodWordEnabled = preferences.Dictation.EnglishPeriodWordEnabled;
+        _openAiFasterPolish = preferences.Polish.OpenAiFasterPolish;
+        _anthropicFasterPolish = preferences.Polish.AnthropicFasterPolish;
         if (CasualModeToggle != null)
         {
             CasualModeToggle.IsOn = preferences.Dictation.CasualModeEnabled;
@@ -785,6 +851,7 @@ public sealed partial class MainWindow
         }
         UpdateEgOneUnloadImmediatelyNotice();
         UpdateActivePolishProviderDisplay();
+        UpdateFasterPolishUi();
         OllamaEndpointTextBox.Text = preferences.Polish.OllamaEndpoint ?? string.Empty;
         HistoryEnabledToggle.IsOn = preferences.History.IsEnabled;
         ApplyHistoryRetentionChoice(preferences.History.RetentionDays);

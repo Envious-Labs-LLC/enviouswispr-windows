@@ -300,8 +300,64 @@ public sealed record DictationPreferences(
     bool LearnFromEditsEnabled = true,
     bool FixLearnedWordsEnabled = true,
     MicrophoneWarmPolicy WarmMicrophonePolicy = MicrophoneWarmPolicy.Seconds30,
-    bool SilentMicWarningsEnabled = true)
+    bool SilentMicWarningsEnabled = true,
+    IReadOnlyDictionary<string, string>? SpokenPunctuationStartWords = null,
+    bool EnglishPeriodWordEnabled = true)
 {
+    public bool Equals(DictationPreferences? other) =>
+        other is not null &&
+        FinalEngine == other.FinalEngine &&
+        string.Equals(PushToTalkGesture, other.PushToTalkGesture, StringComparison.Ordinal) &&
+        WordCorrectionEnabled == other.WordCorrectionEnabled &&
+        FillerRemovalEnabled == other.FillerRemovalEnabled &&
+        EmojiFormatterEnabled == other.EmojiFormatterEnabled &&
+        SpokenPunctuationEnabled == other.SpokenPunctuationEnabled &&
+        string.Equals(WhisperLanguage, other.WhisperLanguage, StringComparison.Ordinal) &&
+        RecordingMode == other.RecordingMode &&
+        string.Equals(CancelGesture, other.CancelGesture, StringComparison.Ordinal) &&
+        EscapeRecoveryEnabled == other.EscapeRecoveryEnabled &&
+        string.Equals(QuickAddGesture, other.QuickAddGesture, StringComparison.Ordinal) &&
+        AutoStopEnabled == other.AutoStopEnabled &&
+        AutoStopSilenceSeconds.Equals(other.AutoStopSilenceSeconds) &&
+        EnglishSpelling == other.EnglishSpelling &&
+        string.Equals(PasteLastGesture, other.PasteLastGesture, StringComparison.Ordinal) &&
+        string.Equals(CopyLastGesture, other.CopyLastGesture, StringComparison.Ordinal) &&
+        CasualModeEnabled == other.CasualModeEnabled &&
+        LearnFromEditsEnabled == other.LearnFromEditsEnabled &&
+        FixLearnedWordsEnabled == other.FixLearnedWordsEnabled &&
+        WarmMicrophonePolicy == other.WarmMicrophonePolicy &&
+        SilentMicWarningsEnabled == other.SilentMicWarningsEnabled &&
+        SpokenPunctuationRules.StartWordOverridesEqual(SpokenPunctuationStartWords, other.SpokenPunctuationStartWords) &&
+        EnglishPeriodWordEnabled == other.EnglishPeriodWordEnabled;
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(FinalEngine);
+        hash.Add(PushToTalkGesture, StringComparer.Ordinal);
+        hash.Add(WordCorrectionEnabled);
+        hash.Add(FillerRemovalEnabled);
+        hash.Add(EmojiFormatterEnabled);
+        hash.Add(SpokenPunctuationEnabled);
+        hash.Add(WhisperLanguage, StringComparer.Ordinal);
+        hash.Add(RecordingMode);
+        hash.Add(CancelGesture, StringComparer.Ordinal);
+        hash.Add(EscapeRecoveryEnabled);
+        hash.Add(QuickAddGesture, StringComparer.Ordinal);
+        hash.Add(AutoStopEnabled);
+        hash.Add(AutoStopSilenceSeconds);
+        hash.Add(EnglishSpelling);
+        hash.Add(PasteLastGesture, StringComparer.Ordinal);
+        hash.Add(CopyLastGesture, StringComparer.Ordinal);
+        hash.Add(CasualModeEnabled);
+        hash.Add(LearnFromEditsEnabled);
+        hash.Add(FixLearnedWordsEnabled);
+        hash.Add(WarmMicrophonePolicy);
+        hash.Add(SilentMicWarningsEnabled);
+        SpokenPunctuationRules.AddStartWordOverridesToHash(ref hash, SpokenPunctuationStartWords);
+        hash.Add(EnglishPeriodWordEnabled);
+        return hash.ToHashCode();
+    }
     /// <summary>Paste Last Dictation's default: Wispr Flow's Windows binding for the same action. Ref: #206.</summary>
     /// <remarks>
     /// Measured before it was chosen (issue #206): consuming the Z of Alt+Shift+Z let Windows' Alt+Shift layout toggle
@@ -367,8 +423,24 @@ public sealed record PolishPreferences(
     string? ModelId,
     string? OllamaEndpoint = null,
     string? EgOneModelId = null,
-    PolishUnloadPolicy UnloadPolicy = PolishUnloadPolicy.Never)
+    PolishUnloadPolicy UnloadPolicy = PolishUnloadPolicy.Never,
+    bool OpenAiFasterPolish = false,
+    bool AnthropicFasterPolish = false)
 {
+    public bool FasterPolishFor(PolishProvider provider) => provider switch
+    {
+        PolishProvider.OpenAI => OpenAiFasterPolish,
+        PolishProvider.Anthropic => AnthropicFasterPolish,
+        _ => false,
+    };
+
+    public PolishPreferences WithFasterPolish(PolishProvider provider, bool enabled) => provider switch
+    {
+        PolishProvider.OpenAI => this with { OpenAiFasterPolish = enabled },
+        PolishProvider.Anthropic => this with { AnthropicFasterPolish = enabled },
+        _ => this,
+    };
+
     public static PolishPreferences Default { get; } = new(
         PolishProvider.None,
         ModelId: null,

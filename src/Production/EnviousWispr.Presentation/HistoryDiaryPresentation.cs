@@ -112,7 +112,9 @@ public static class HistoryDiaryPresentation
                 return true;
             }
 
-            var displayPolishModel = FormatPolishModelLabel(entry.PolishModelId);
+            var displayPolishModel = FormatPolishModelLabel(
+                entry.PolishModelId,
+                ParsePolishProviderId(entry.PolishProviderId));
             if (!string.IsNullOrWhiteSpace(displayPolishModel)
                 && displayPolishModel.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
             {
@@ -179,22 +181,33 @@ public static class HistoryDiaryPresentation
         return raw;
     }
 
-    /// <summary>Formats a stored AI polish model ID into its display label.</summary>
-    public static string? FormatPolishModelLabel(string? modelId)
+    /// <summary>Formats a stored AI polish model ID into its display label (#5407).</summary>
+    public static string? FormatPolishModelLabel(string? modelId) =>
+        FormatPolishModelLabel(modelId, provider: null);
+
+    /// <summary>Formats a stored AI polish model ID into its display label using recorded provider context (#5407).</summary>
+    public static string? FormatPolishModelLabel(string? modelId, PolishProvider? provider)
     {
         if (string.IsNullOrWhiteSpace(modelId))
         {
             return null;
         }
 
-        return modelId.Trim().ToLowerInvariant() switch
-        {
-            "eg-1" or "eg1" => "EG-1",
-            "eg-1-mini" or "eg1-mini" => "EG-1 Mini",
-            "eg-1-micro" or "eg1-micro" => "EG-1 Micro",
-            _ => modelId.Trim(),
-        };
+        return EnviousWispr.Core.Polish.CloudModelDisplayNames.Format(modelId, provider);
     }
+
+    /// <summary>Parses a stored AI polish provider identifier when available.</summary>
+    public static PolishProvider? ParsePolishProviderId(string? providerId) =>
+        providerId?.Trim().ToLowerInvariant() switch
+        {
+            "openai" => PolishProvider.OpenAI,
+            "anthropic" => PolishProvider.Anthropic,
+            "gemini" => PolishProvider.Gemini,
+            "ollama" => PolishProvider.Ollama,
+            "eg_one" or "egone" or "eg-one" => PolishProvider.EgOne,
+            "none" => PolishProvider.None,
+            _ => null,
+        };
 
     /// <summary>Formats a stored AI polish provider ID into its display label.</summary>
     public static string? FormatPolishProviderLabel(string? providerId) =>

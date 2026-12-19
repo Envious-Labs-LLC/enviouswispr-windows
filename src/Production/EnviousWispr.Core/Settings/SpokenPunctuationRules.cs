@@ -386,4 +386,155 @@ public static class SpokenPunctuationRules
         validated = word;
         return true;
     }
+
+    /// <summary>Effective start word for a language after applying sparse saved overrides.</summary>
+    public static string EffectiveStartWord(
+        string? language,
+        IReadOnlyDictionary<string, string>? overrides)
+    {
+        if (BaseCode(language) is not { } baseCode)
+        {
+            return string.Empty;
+        }
+
+        if (overrides is not null && overrides.TryGetValue(baseCode, out var stored))
+        {
+            return stored ?? string.Empty;
+        }
+
+        return StartWordDefaultFor(baseCode) ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Normalizes start-word overrides by keeping only canonical supported languages whose stored value differs
+    /// from the shipped default, returning <c>null</c> when nothing differs from defaults.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string>? NormalizeStartWordOverrides(
+        IReadOnlyDictionary<string, string>? overrides)
+    {
+        if (overrides is null || overrides.Count == 0)
+        {
+            return null;
+        }
+
+        Dictionary<string, string>? normalized = null;
+        foreach (var language in StartWordLanguages)
+        {
+            if (!overrides.TryGetValue(language, out var raw))
+            {
+                continue;
+            }
+
+            var value = raw?.Trim() ?? string.Empty;
+            var defaultWord = StartWordDefaultFor(language) ?? string.Empty;
+            if (string.Equals(value, defaultWord, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            normalized ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            normalized[language] = value;
+        }
+
+        return normalized is { Count: > 0 } ? normalized : null;
+    }
+
+    /// <summary>Validates persisted start-word overrides against supported languages and start-word rules.</summary>
+    public static bool AreStartWordOverridesValid(IReadOnlyDictionary<string, string>? overrides)
+    {
+        if (overrides is null)
+        {
+            return true;
+        }
+
+        if (overrides.Count > StartWordLanguages.Count)
+        {
+            return false;
+        }
+
+        foreach (var (key, value) in overrides)
+        {
+            if (string.IsNullOrWhiteSpace(key) ||
+                BaseCode(key) is not { } baseCode ||
+                !string.Equals(key, baseCode, StringComparison.Ordinal) ||
+                !StartWordLanguages.Contains(key, StringComparer.Ordinal) ||
+                value is null ||
+                value.Length > 64)
+            {
+                return false;
+            }
+
+            if (value.Length == 0)
+            {
+                continue;
+            }
+
+            var spokenForms = StartWordFormsFor(key) ?? [];
+            if (!TryValidateStartWord(value, key, spokenForms, out var validated) ||
+                !string.Equals(value, validated, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Value-based dictionary comparison for record equality across persisted start-word overrides.</summary>
+    public static bool StartWordOverridesEqual(
+        IReadOnlyDictionary<string, string>? left,
+        IReadOnlyDictionary<string, string>? right)
+    {
+        var leftCount = left?.Count ?? 0;
+        var rightCount = right?.Count ?? 0;
+        if (leftCount == 0 && rightCount == 0)
+        {
+            return true;
+        }
+
+        if (left is null || right is null || leftCount != rightCount)
+        {
+            return false;
+        }
+
+        foreach (var (key, leftValue) in left)
+        {
+            if (!right.TryGetValue(key, out var rightValue) ||
+                !string.Equals(leftValue, rightValue, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Adds sparse start-word overrides to an order-independent hash code.</summary>
+    public static void AddStartWordOverridesToHash(
+        ref HashCode hash,
+        IReadOnlyDictionary<string, string>? overrides)
+    {
+        if (overrides is null || overrides.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var language in StartWordLanguages)
+        {
+            if (overrides.TryGetValue(language, out var value))
+            {
+                hash.Add(language, StringComparer.Ordinal);
+                hash.Add(value, StringComparer.Ordinal);
+            }
+        }
+
+        foreach (var (key, value) in overrides.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            if (!StartWordLanguages.Contains(key, StringComparer.Ordinal))
+            {
+                hash.Add(key, StringComparer.Ordinal);
+                hash.Add(value, StringComparer.Ordinal);
+            }
+        }
+    }
 }

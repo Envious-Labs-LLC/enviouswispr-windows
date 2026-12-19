@@ -176,6 +176,30 @@ public sealed class TranscriptFinalizer
             persistRecoveryText: true,
             cancellationToken);
 
+    public Task<FinalizedTranscript> FinalizeAsync(
+        Transcript transcript,
+        IReadOnlyList<CustomWordEntry> customWords,
+        DeterministicTextOptions options,
+        SnippetVocabulary snippets,
+        PolishSetup? polish,
+        string? targetAppName,
+        IReadOnlyList<string>? enabledVocabularyPackIds,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>? vocabularyPackOverrides,
+        bool persistRecoveryText,
+        CancellationToken cancellationToken) =>
+        FinalizeAsync(
+            transcript,
+            customWords,
+            options,
+            snippets,
+            polish,
+            targetAppName,
+            enabledVocabularyPackIds,
+            vocabularyPackOverrides,
+            persistRecoveryText,
+            allowFastPolish: false,
+            cancellationToken);
+
     public async Task<FinalizedTranscript> FinalizeAsync(
         Transcript transcript,
         IReadOnlyList<CustomWordEntry> customWords,
@@ -186,6 +210,7 @@ public sealed class TranscriptFinalizer
         IReadOnlyList<string>? enabledVocabularyPackIds,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>? vocabularyPackOverrides,
         bool persistRecoveryText,
+        bool allowFastPolish,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -289,6 +314,7 @@ public sealed class TranscriptFinalizer
                 resolvedLanguage,
                 targetAppName,
                 transcript.RecognitionLanguage,
+                allowFastPolish,
                 cancellationToken)
             .ConfigureAwait(false);
         var polishReview = polishResult is null || polishResult.UsedFallback

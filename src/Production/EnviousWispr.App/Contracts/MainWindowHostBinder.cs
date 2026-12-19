@@ -97,6 +97,8 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.GraphicsRuntimeDownloadRequested += h, _models.GraphicsRuntimeDownloadRequested);
             Subscribe(h => _window.GraphicsRuntimeDownloadCancelRequested += h, _models.GraphicsRuntimeDownloadCancelRequested);
             Subscribe(h => _window.GraphicsRuntimeRemoveRequested += h, _models.GraphicsRuntimeRemoveRequested);
+            Subscribe(h => _window.CloudKeyCheckInvalidated += h, _models.CloudKeyCheckInvalidated);
+            Subscribe(h => _window.CloudKeyActivationRetryRequested += h, _models.CloudKeyActivationRetryRequested);
         }
 
         private void AttachSystem()
@@ -193,6 +195,8 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.GraphicsRuntimeDownloadRequested -= h, _models.GraphicsRuntimeDownloadRequested);
             Unsubscribe(h => _window.GraphicsRuntimeDownloadCancelRequested -= h, _models.GraphicsRuntimeDownloadCancelRequested);
             Unsubscribe(h => _window.GraphicsRuntimeRemoveRequested -= h, _models.GraphicsRuntimeRemoveRequested);
+            Unsubscribe(h => _window.CloudKeyCheckInvalidated -= h, _models.CloudKeyCheckInvalidated);
+            Unsubscribe(h => _window.CloudKeyActivationRetryRequested -= h, _models.CloudKeyActivationRetryRequested);
         }
 
         private void DetachSystem()

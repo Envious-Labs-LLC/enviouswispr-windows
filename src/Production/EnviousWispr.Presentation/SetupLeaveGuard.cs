@@ -236,6 +236,7 @@ public enum PolishSetupProblemKind
     CloudKeyMissing,
     CloudKeyUnsavedDraft,
     CloudKeyRejected,
+    CloudModelUnavailable,
     CloudNoModel,
     OllamaNotInstalled,
     OllamaNotRunning,
@@ -263,7 +264,8 @@ public sealed record PolishSetupFacts(
     bool OllamaDownloading,
     bool OllamaSelectedModelInstalled,
     EgOneModelState? SelectedEgOneState,
-    bool EgOneServerExecutableExists);
+    bool EgOneServerExecutableExists,
+    bool CloudModelUnavailable = false);
 
 public sealed record PolishSetupLeaveRequest(
     SettingsRoute Target,
@@ -271,7 +273,8 @@ public sealed record PolishSetupLeaveRequest(
     PolishSetupProblemKind Problem,
     bool KeyNotSaved,
     string? EgOneModelId,
-    PolishProvider? GoBackProvider);
+    PolishProvider? GoBackProvider,
+    string? SelectedModelId = null);
 
 public enum PolishSetupLeaveOutcomeKind
 {
@@ -317,8 +320,13 @@ public static class PolishSetupLeaveGuard
                     return PolishSetupProblemKind.CloudKeyUnsavedDraft;
                 }
 
-                return string.IsNullOrWhiteSpace(facts.SelectedModelId)
-                    ? PolishSetupProblemKind.CloudNoModel
+                if (string.IsNullOrWhiteSpace(facts.SelectedModelId))
+                {
+                    return PolishSetupProblemKind.CloudNoModel;
+                }
+
+                return facts.CloudModelUnavailable
+                    ? PolishSetupProblemKind.CloudModelUnavailable
                     : PolishSetupProblemKind.None;
 
             case PolishProvider.Ollama:
@@ -432,7 +440,8 @@ public static class PolishSetupLeaveGuard
             problem,
             keyNotSaved,
             egOneModelId,
-            goBack);
+            goBack,
+            facts.SelectedModelId);
     }
 
     public static SetupLeaveDialogContent BuildContent(PolishSetupLeaveRequest request)
@@ -475,6 +484,8 @@ public static class PolishSetupLeaveGuard
                 $"Add your {providerName} API key to use AI polish.",
             PolishSetupProblemKind.CloudKeyRejected =>
                 $"{providerName} did not accept your API key.",
+            PolishSetupProblemKind.CloudModelUnavailable =>
+                FormatUnavailableCloudModelMessage(providerName, request.Provider, request.SelectedModelId),
             PolishSetupProblemKind.CloudNoModel =>
                 $"Choose a {providerName} model to use AI polish.",
             PolishSetupProblemKind.OllamaNotInstalled =>
@@ -512,6 +523,17 @@ public static class PolishSetupLeaveGuard
             Message: dialogMessage,
             Buttons: buttons,
             IsInformationalNotice: false);
+    }
+
+    private static string FormatUnavailableCloudModelMessage(
+        string providerName,
+        PolishProvider provider,
+        string? modelId)
+    {
+        var label = EnviousWispr.Core.Polish.CloudModelDisplayNames.Format(modelId, provider);
+        return string.IsNullOrWhiteSpace(label)
+            ? $"Your selected {providerName} model is no longer available on this account."
+            : $"{providerName} no longer lists {label} on this account.";
     }
 
     public static PolishSetupLeaveOutcome Resolve(

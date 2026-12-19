@@ -383,6 +383,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch WordCorrectionToggle => _settingsPageView?.WordCorrectionToggle;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch FillerRemovalToggle => _settingsPageView?.FillerRemovalToggle;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch EmojiFormatterToggle => _settingsPageView?.EmojiFormatterToggle;
+    private global::Microsoft.UI.Xaml.Controls.Button ConfigureSpokenPunctuationButton => _settingsPageView?.ConfigureSpokenPunctuationButton;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch SpokenPunctuationToggle => _settingsPageView?.SpokenPunctuationToggle;
     private global::Microsoft.UI.Xaml.Controls.ComboBox EnglishSpellingComboBox => _settingsPageView?.EnglishSpellingComboBox;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch CasualModeToggle => _settingsPageView?.CasualModeToggle;
@@ -545,6 +546,10 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Grid CloudModelsKeyRequiredRow => _settingsPageView?.CloudModelsKeyRequiredRow;
     private global::Microsoft.UI.Xaml.Controls.Grid RefreshPolishModelsButtonRow => _settingsPageView?.RefreshPolishModelsButtonRow;
     private global::Microsoft.UI.Xaml.Controls.Button RefreshPolishModelsButton => _settingsPageView?.RefreshPolishModelsButton;
+    private global::Microsoft.UI.Xaml.Controls.Grid FasterPolishRow => _settingsPageView?.FasterPolishRow;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock FasterPolishSubtitleText => _settingsPageView?.FasterPolishSubtitleText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock FasterPolishHelpText => _settingsPageView?.FasterPolishHelpText;
+    private global::Microsoft.UI.Xaml.Controls.ToggleSwitch FasterPolishToggle => _settingsPageView?.FasterPolishToggle;
     private global::Microsoft.UI.Xaml.Controls.Border DictationOutputLanguageCard => _settingsPageView?.DictationOutputLanguageCard;
     private global::Microsoft.UI.Xaml.Controls.TextBlock DictationOutputLanguageStatusText => _settingsPageView?.DictationOutputLanguageStatusText;
     private global::Microsoft.UI.Xaml.Controls.Border HistorySettingsSection => _settingsPageView?.HistorySettingsSection;

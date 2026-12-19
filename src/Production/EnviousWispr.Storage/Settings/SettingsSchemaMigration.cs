@@ -112,6 +112,15 @@ internal static class SettingsSchemaMigration
             OtherAudioBehavior = UserPreferences.Default.OtherAudioBehavior,
         };
 
+    internal static UserPreferences ApplyEnglishPeriodWordDefault(UserPreferences preferences) =>
+        preferences with
+        {
+            Dictation = preferences.Dictation with
+            {
+                EnglishPeriodWordEnabled = true,
+            },
+        };
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;
