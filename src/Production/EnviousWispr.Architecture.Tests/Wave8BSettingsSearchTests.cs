@@ -47,6 +47,15 @@ public sealed class Wave8BSettingsSearchTests
             Assert.DoesNotContain('\u2013', entry.DisplayName);
             Assert.DoesNotContain('\u2014', entry.SectionTitle);
             Assert.DoesNotContain('\u2013', entry.SectionTitle);
+            foreach (var step in entry.EnumerateFallbackSteps())
+            {
+                if (!string.IsNullOrWhiteSpace(step.RevealHint))
+                {
+                    Assert.DoesNotContain('\u2014', step.RevealHint!);
+                    Assert.DoesNotContain('\u2013', step.RevealHint!);
+                }
+            }
+
             Assert.Contains(entry.PageTag, validPageTags);
 
             switch (entry.PageTag)
@@ -125,6 +134,12 @@ public sealed class Wave8BSettingsSearchTests
             Assert.True(
                 names.Contains(entry.FallbackElementName),
                 $"Entry '{entry.Id}' falls back to '{entry.FallbackElementName}', which does not exist in {ownerFile}.");
+            foreach (var step in entry.EnumerateFallbackSteps())
+            {
+                Assert.True(
+                    names.Contains(step.ElementName),
+                    $"Entry '{entry.Id}' fallback step '{step.ElementName}' does not exist in {ownerFile}.");
+            }
         }
     }
 
@@ -153,6 +168,13 @@ public sealed class Wave8BSettingsSearchTests
             SettingsSearchCatalog.Entries,
             e => e.TargetElementName.EndsWith("HotkeyTextBox", StringComparison.Ordinal));
         AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
+        AssertTopHit("clean up with ai polish", "Clean up with AI Polish", "settings-transcribe-file", null, "TranscribeFileCleanWithPolishToggle");
+        AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "TranscribeFileResultViewControls");
+        AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", null, "MeetingTranscriptEngineComboBox");
+        AssertTopHit("meeting transcript language", "Meeting transcript language", "meetings", null, "MeetingTranscriptLanguageComboBox");
+        AssertTopHit("pause duration", "Seconds of silence before stopping", "settings-keybinds", null, "AutoStopSecondsBox");
+        AssertTopHit("ollama endpoint", "Ollama endpoint", "settings-ai-polish", null, "OllamaEndpointTextBoxRow");
+        AssertTopHit("ollama models", "Ollama models", "settings-ai-polish", null, "OllamaModelsRow");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
         AssertTopHit("manage storage", "Audio storage", "meetings", null, "ManageMeetingStorageButton");
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "appearance", "InstallUpdatesAutomaticallyToggle");
@@ -224,6 +246,11 @@ public sealed class Wave8BSettingsSearchTests
         var ring = doc.Descendants().Single(e => (string?)e.Attribute(XamlNamespace + "Name") == "SettingsSearchHighlightRing");
         Assert.Equal("Collapsed", (string?)ring.Attribute("Visibility"));
         Assert.Equal("False", (string?)ring.Attribute("IsHitTestVisible"));
+        var hintBanner = doc.Descendants().Single(e => (string?)e.Attribute(XamlNamespace + "Name") == "SettingsSearchRevealHintBanner");
+        Assert.Equal("Collapsed", (string?)hintBanner.Attribute("Visibility"));
+        Assert.Equal("False", (string?)hintBanner.Attribute("IsHitTestVisible"));
+        var hintText = doc.Descendants().Single(e => (string?)e.Attribute(XamlNamespace + "Name") == "SettingsSearchRevealHintText");
+        Assert.Equal("Polite", (string?)hintText.Attribute("AutomationProperties.LiveSetting"));
 
         var mainCs = File.ReadAllText(mainCsPath);
         Assert.DoesNotContain("SearchableSettings", mainCs, StringComparison.Ordinal);
@@ -244,6 +271,10 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains("target is not TextBox", searchCs, StringComparison.Ordinal);
         Assert.Contains("WaitForSearchElementLoadedAndRetry", searchCs, StringComparison.Ordinal);
         Assert.Contains("DetachPendingSearchLoadWaiter", searchCs, StringComparison.Ordinal);
+        Assert.Contains("PositionSearchRevealHintBanner", searchCs, StringComparison.Ordinal);
+        Assert.Contains("TryPromoteRevealedFallbackTarget", searchCs, StringComparison.Ordinal);
+        Assert.Contains("SetLiveText(SettingsSearchRevealHintText", searchCs, StringComparison.Ordinal);
+        Assert.Contains("ResolveRevealHint", searchCs, StringComparison.Ordinal);
         Assert.Contains("UpdateLayout();", searchCs, StringComparison.Ordinal);
         Assert.Contains("_animationsEnabled", searchCs, StringComparison.Ordinal);
 
@@ -256,6 +287,41 @@ public sealed class Wave8BSettingsSearchTests
         Assert.DoesNotContain('\u2013', catalogCs);
         Assert.DoesNotContain('\u2014', searchCs);
         Assert.DoesNotContain('\u2013', searchCs);
+    }
+
+    [Fact]
+    public void RevealHintsStayQuietOnVisibleTargetsAndExplainCollapsedFallbacks()
+    {
+        var apiKey = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "ai-polish.api-key");
+        Assert.Null(apiKey.ResolveRevealHint("ApiKeyPasswordBoxRow", landedOnTarget: true));
+        Assert.Contains("API key", apiKey.ResolveRevealHint("OpenAiApiKeyAuthCard", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Contains("OpenAI", apiKey.ResolveRevealHint("ChangePolishProviderButton", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Contains("Enable AI Polish", apiKey.ResolveRevealHint("EnableAiPolishToggle", landedOnTarget: false)!, StringComparison.Ordinal);
+
+        var pauseDuration = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "keybinds.auto-stop-seconds");
+        Assert.Null(pauseDuration.ResolveRevealHint("AutoStopSecondsBox", landedOnTarget: true));
+        Assert.Contains("Stop recording when I stop speaking", pauseDuration.ResolveRevealHint("AutoStopToggle", landedOnTarget: false)!, StringComparison.Ordinal);
+
+        var meetingLang = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "meetings.transcript-language");
+        Assert.Null(meetingLang.ResolveRevealHint("MeetingTranscriptLanguageComboBox", landedOnTarget: true));
+        Assert.Equal("MeetingTranscriptEngineComboBox", meetingLang.FallbackElementName);
+        Assert.Null(meetingLang.ResolveRevealHint("MeetingTranscriptEngineComboBox", landedOnTarget: false));
+
+        var polishModel = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "ai-polish.model");
+        Assert.Null(polishModel.ResolveRevealHint("PolishModelPickerRow", landedOnTarget: true));
+        Assert.Equal("CloudModelsKeyRequiredRow", polishModel.FallbackElementName);
+        Assert.Contains("API key", polishModel.ResolveRevealHint("CloudModelsKeyRequiredRow", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Contains("Ollama", polishModel.ResolveRevealHint("ChangePolishProviderButton", landedOnTarget: false)!, StringComparison.Ordinal);
+
+        var aboutYou = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "meetings.about-you");
+        Assert.Null(aboutYou.ResolveRevealHint("MeetingSummaryAboutYouFieldsPanel", landedOnTarget: true));
+        Assert.Contains("AI Summary provider", aboutYou.ResolveRevealHint("MeetingSummaryProviderComboBox", landedOnTarget: false)!, StringComparison.Ordinal);
+
+        var fileReview = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "transcribe-file.review");
+        Assert.Null(fileReview.ResolveRevealHint("TranscribeFileResultViewControls", landedOnTarget: true));
+        Assert.Equal("TranscribeFileResultPanel", fileReview.FallbackElementName);
+        Assert.Contains("AI Polish changes", fileReview.ResolveRevealHint("TranscribeFileResultPanel", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Contains("Clean up with AI Polish", fileReview.ResolveRevealHint("TranscribeFilePolishCard", landedOnTarget: false)!, StringComparison.Ordinal);
     }
 
     private static void AssertTopHit(

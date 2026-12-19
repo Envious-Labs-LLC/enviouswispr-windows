@@ -3,6 +3,10 @@ using System.Text;
 
 namespace EnviousWispr.Core.Presentation;
 
+public sealed record SettingsSearchFallbackStep(
+    string ElementName,
+    string? RevealHint = null);
+
 public sealed record SettingsSearchEntry(
     string Id,
     string DisplayName,
@@ -12,8 +16,53 @@ public sealed record SettingsSearchEntry(
     string TargetElementName,
     string FallbackElementName,
     string Keywords,
-    double ScoreAdjustment = 0)
+    double ScoreAdjustment = 0,
+    string? FallbackRevealHint = null,
+    IReadOnlyList<SettingsSearchFallbackStep>? AdditionalFallbacks = null,
+    string? TargetRevealHint = null)
 {
+    public IEnumerable<SettingsSearchFallbackStep> EnumerateFallbackSteps()
+    {
+        if (!string.IsNullOrWhiteSpace(FallbackElementName))
+        {
+            yield return new SettingsSearchFallbackStep(FallbackElementName, FallbackRevealHint);
+        }
+
+        if (AdditionalFallbacks is not null)
+        {
+            foreach (var step in AdditionalFallbacks)
+            {
+                if (!string.IsNullOrWhiteSpace(step.ElementName))
+                {
+                    yield return step;
+                }
+            }
+        }
+    }
+
+    public string? ResolveRevealHint(string? landedElementName, bool landedOnTarget)
+    {
+        if (landedOnTarget)
+        {
+            return TargetRevealHint;
+        }
+
+        if (string.IsNullOrWhiteSpace(landedElementName))
+        {
+            return null;
+        }
+
+        foreach (var step in EnumerateFallbackSteps())
+        {
+            if (string.Equals(step.ElementName, landedElementName, StringComparison.Ordinal))
+            {
+                return step.RevealHint;
+            }
+        }
+
+        return null;
+    }
+
     public override string ToString() => DisplayName;
 }
 
@@ -477,7 +526,7 @@ public static class SettingsSearchCatalog
 
         // Dictation > Microphone
         new("dictation.mic.device", "Microphone", "Microphone · Dictation Settings", "settings-dictation", "microphone", "MicrophoneComboBox", "MicrophoneSection", "audio input device headset usb source mic", ScoreAdjustment: 5),
-        new("dictation.mic.channel", "Microphone input channel", "Microphone · Dictation Settings", "settings-dictation", "microphone", "MicrophoneInputChannelRow", "MicrophoneSection", "mic is on channel input stereo interface mono splitter"),
+        new("dictation.mic.channel", "Microphone input channel", "Microphone · Dictation Settings", "settings-dictation", "microphone", "MicrophoneInputChannelRow", "MicrophoneComboBox", "mic is on channel input stereo interface mono splitter", FallbackRevealHint: "Choose a multi-channel microphone to show Microphone input channel.", AdditionalFallbacks: [new("MicrophoneSection", "Choose a multi-channel microphone to show Microphone input channel.")]),
         new("dictation.mic.other-audio", "Other audio during dictation", "Microphone · Dictation Settings", "settings-dictation", "microphone", "OtherAudioRow", "MicrophoneSection", "media during dictation duck lower turn down mute pause spotify youtube music video"),
         new("dictation.mic.readiness", "Microphone readiness", "Microphone · Dictation Settings", "settings-dictation", "microphone", "MicReadinessOffSegmentButton", "MicrophoneSection", "warm engine keep mic ready latency delay always 10s 30s 60s"),
         new("dictation.mic.silent-warnings", "Silent mic warnings", "Microphone · Dictation Settings", "settings-dictation", "microphone", "SilentMicWarningsToggle", "MicrophoneSection", "muted quiet input zero signal alert"),
@@ -510,6 +559,7 @@ public static class SettingsSearchCatalog
         new("keybinds.mode", "Recording mode", "Keybinds", "settings-keybinds", null, "PushToTalkSegmentButton", "KeybindsSection", "push to talk toggle tap press hold"),
         new("keybinds.hands-free", "Hold Space for hands-free", "Keybinds", "settings-keybinds", null, "HandsFreeGestureButton", "KeybindsSection", "hands free lock spacebar push to talk"),
         new("keybinds.auto-stop", "Auto-stop on silence", "Keybinds", "settings-keybinds", null, "AutoStopToggle", "KeybindsSection", "automatic stop timeout quiet seconds"),
+        new("keybinds.auto-stop-seconds", "Seconds of silence before stopping", "Keybinds", "settings-keybinds", null, "AutoStopSecondsBox", "AutoStopToggle", "pause duration silence timeout delay seconds before stopping auto stop", ScoreAdjustment: -4, FallbackRevealHint: "Turn on Stop recording when I stop speaking to show Seconds of silence before stopping."),
         new("keybinds.unpolished", "Record without AI Polish", "Keybinds", "settings-keybinds", null, "ChangeRecordUnpolishedHotkeyButton", "KeybindsSection", "unpolished raw transcript shortcut skip polish", ScoreAdjustment: -18),
         new("keybinds.translate", "Record and translate", "Keybinds", "settings-keybinds", null, "ChangeRecordTranslateHotkeyButton", "KeybindsSection", "translation shortcut output language translate"),
         new("keybinds.translate-language", "Translation target language", "Keybinds", "settings-keybinds", null, "RecordTranslateLanguageComboBox", "KeybindsSection", "translate language output french spanish german"),
@@ -520,8 +570,10 @@ public static class SettingsSearchCatalog
         new("keybinds.copy-last", "Copy last dictation shortcut", "Keybinds", "settings-keybinds", null, "ChangeCopyLastHotkeyButton", "KeybindsSection", "copy recent transcript clipboard hotkey"),
 
         // Transcribe a File
-        new("transcribe-file.main", "Transcribe a File", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileDropZone", "TranscribeFileSection", "audio video file import wav mp3 m4a ogg flac dropzone", ScoreAdjustment: 5),
-        new("transcribe-file.subtitles", "Export subtitles", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileResultPanel", "TranscribeFileSection", "srt vtt captions timestamps subtitles transcript export file"),
+        new("transcribe-file.main", "Transcribe a File", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileDropZone", "TranscribeFileSection", "audio video file import wav mp3 m4a ogg flac dropzone cleaned original ai polish", ScoreAdjustment: 5),
+        new("transcribe-file.polish", "Clean up with AI Polish", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileCleanWithPolishToggle", "TranscribeFilePolishCard", "transcribe file clean up ai polish punctuation paragraphing toggle", ScoreAdjustment: -18),
+        new("transcribe-file.review", "Cleaned & Original file review", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileResultViewControls", "TranscribeFileResultPanel", "cleaned original file transcript review diff compare tab unpolished", FallbackRevealHint: "Cleaned and Original tabs appear when AI Polish changes the finished transcript.", AdditionalFallbacks: [new("TranscribeFilePolishCard", "Transcribe a file with Clean up with AI Polish turned on to show Cleaned and Original review."), new("TranscribeFileDropZone", "Transcribe a file with Clean up with AI Polish turned on to show Cleaned and Original review."), new("TranscribeFileSection", "Transcribe a file with Clean up with AI Polish turned on to show Cleaned and Original review.")]),
+        new("transcribe-file.subtitles", "Export subtitles", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileResultPanel", "TranscribeFileDropZone", "srt vtt captions timestamps subtitles transcript export file", FallbackRevealHint: "Transcribe a file to show Export subtitles.", AdditionalFallbacks: [new("TranscribeFileSection", "Transcribe a file to show Export subtitles.")]),
 
         // EnviousMeet
         new("meetings.main", "EnviousMeet", "EnviousMeet", "meetings", null, "MeetingsRecordToggleButton", "MeetingsPage", "meeting calls dual track record audio speaker microphone", ScoreAdjustment: 6),
@@ -530,17 +582,22 @@ public static class SettingsSearchCatalog
         new("meetings.call-detection", "Call detection", "EnviousMeet", "meetings", null, "CallDetectionAskButton", "MeetingsPage", "detect calls zoom teams google meet slack webex discord ask auto start off"),
         new("meetings.follow-call-mute", "Follow call mute", "EnviousMeet", "meetings", null, "FollowCallMuteRow", "MeetingsPage", "mute muted silence mic track call app zoom teams meet"),
         new("meetings.audio-storage", "Audio storage", "EnviousMeet", "meetings", null, "ManageMeetingStorageButton", "MeetingsPage", "manage storage meeting retention audio cleanup disk space"),
+        new("meetings.transcript-engine", "Meeting transcript engine", "Transcription · EnviousMeet", "meetings", null, "MeetingTranscriptEngineComboBox", "MeetingsPage", "enviousmeet meeting transcript engine speech model whisper parakeet match dictation"),
+        new("meetings.transcript-language", "Meeting transcript language", "Transcription · EnviousMeet", "meetings", null, "MeetingTranscriptLanguageComboBox", "MeetingTranscriptEngineComboBox", "enviousmeet meeting transcript language whisper parakeet auto detect translate locale", AdditionalFallbacks: [new("MeetingsPage")]),
         new("meetings.summary-provider", "Meeting summary engine", "EnviousMeet", "meetings", null, "MeetingSummaryProviderComboBox", "MeetingsPage", "ai summary provider notes meeting recap", ScoreAdjustment: -10),
-        new("meetings.about-you", "About you", "EnviousMeet", "meetings", null, "MeetingSummaryAboutYouFieldsPanel", "MeetingSummaryProviderComboBox", "your name role company meeting summary identity context"),
+        new("meetings.summary-model", "Meeting summary model", "AI Summary engine · EnviousMeet", "meetings", null, "MeetingSummaryModelRow", "MeetingSummaryProviderComboBox", "enviousmeet meeting summary model id cloud ollama", ScoreAdjustment: -12, FallbackRevealHint: "Choose a summary provider to show Model ID.", AdditionalFallbacks: [new("MeetingsPage", "Choose a summary provider to show Model ID.")]),
+        new("meetings.about-you", "About you", "EnviousMeet", "meetings", null, "MeetingSummaryAboutYouFieldsPanel", "MeetingSummaryProviderComboBox", "your name role company meeting summary identity context", FallbackRevealHint: "Choose an AI Summary provider to show About you.", AdditionalFallbacks: [new("MeetingsPage", "Choose an AI Summary provider to show About you.")]),
 
         // AI Polish
         new("ai-polish.main", "AI Polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle", "AiPolishSection", "enable ai polish rewrite cleanup grammar format tone llm", ScoreAdjustment: 120),
-        new("ai-polish.provider", "AI Polish provider", "AI Polish", "settings-ai-polish", null, "PolishProviderComboBox", "ChangePolishProviderButton", "provider model engine eg-1 ollama openai anthropic claude gemini"),
-        new("ai-polish.eg1", "Local EG-1 models", "AI Polish", "settings-ai-polish", null, "EgOneSettingsPanel", "AiPolishSection", "eg-1 eg1 on device offline local polish lightest balanced full"),
-        new("ai-polish.chatgpt", "ChatGPT sign-in", "AI Polish", "settings-ai-polish", null, "ChatGptPrimaryTitleText", "AiPolishSection", "chatgpt plan subscription account oauth openai sign in"),
-        new("ai-polish.api-key", "API key", "AI Polish", "settings-ai-polish", null, "ApiKeyPasswordBoxRow", "AiPolishSection", "openai anthropic gemini secret token credential password key", ScoreAdjustment: 6),
-        new("ai-polish.model", "Polish model", "AI Polish", "settings-ai-polish", null, "PolishModelPickerRow", "AiPolishSection", "gpt claude gemini ollama model selector", ScoreAdjustment: -18),
-        new("ai-polish.faster", "Faster polish", "AI Polish", "settings-ai-polish", null, "FasterPolishRow", "AiPolishSection", "fast speed low latency thinking reasoning toggle", ScoreAdjustment: -18),
+        new("ai-polish.provider", "AI Polish provider", "AI Polish", "settings-ai-polish", null, "PolishProviderComboBox", "ChangePolishProviderButton", "provider model engine eg-1 ollama openai anthropic claude gemini openrouter groq", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish to show AI Polish provider."), new("AiPolishSection", "Turn on Enable AI Polish to show AI Polish provider.")]),
+        new("ai-polish.eg1", "Local EG-1 models", "AI Polish", "settings-ai-polish", null, "EgOneSettingsPanel", "ChangePolishProviderButton", "eg-1 eg1 on device offline local polish lightest balanced full", FallbackRevealHint: "Choose EG-1 in AI Polish provider to show Local EG-1 models.", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose EG-1, to show Local EG-1 models."), new("AiPolishSection", "Turn on Enable AI Polish, then choose EG-1, to show Local EG-1 models.")]),
+        new("ai-polish.ollama-endpoint", "Ollama endpoint", "AI Polish", "settings-ai-polish", null, "OllamaEndpointTextBoxRow", "ChangePolishProviderButton", "ollama url server host port endpoint local ai polish", ScoreAdjustment: -10, FallbackRevealHint: "Choose Ollama in AI Polish provider to show Ollama endpoint.", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose Ollama, to show Ollama endpoint."), new("AiPolishSection", "Turn on Enable AI Polish, then choose Ollama, to show Ollama endpoint.")]),
+        new("ai-polish.ollama-models", "Ollama models", "AI Polish", "settings-ai-polish", null, "OllamaModelsRow", "OllamaSettingsPanel", "ollama download pull local hosted chat model list", ScoreAdjustment: -10, FallbackRevealHint: "Start Ollama on this PC to show Ollama models.", AdditionalFallbacks: [new("ChangePolishProviderButton", "Choose Ollama in AI Polish provider to show Ollama models."), new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose Ollama, to show Ollama models."), new("AiPolishSection", "Turn on Enable AI Polish, then choose Ollama, to show Ollama models.")]),
+        new("ai-polish.chatgpt", "ChatGPT sign-in", "AI Polish", "settings-ai-polish", null, "ChatGptPrimaryTitleText", "OpenAiChatGptPlanAuthCard", "chatgpt plan subscription account oauth openai sign in", FallbackRevealHint: "Choose ChatGPT plan to show ChatGPT sign-in.", AdditionalFallbacks: [new("ChangePolishProviderButton", "Choose OpenAI, then ChatGPT plan, to show ChatGPT sign-in."), new("EnableAiPolishToggle", "Turn on Enable AI Polish, choose OpenAI, then ChatGPT plan, to show ChatGPT sign-in."), new("AiPolishSection", "Turn on Enable AI Polish, choose OpenAI, then ChatGPT plan, to show ChatGPT sign-in.")]),
+        new("ai-polish.api-key", "API key", "AI Polish", "settings-ai-polish", null, "ApiKeyPasswordBoxRow", "OpenAiApiKeyAuthCard", "openai anthropic claude gemini openrouter groq secret token credential password api key", ScoreAdjustment: 6, FallbackRevealHint: "Choose API key to show OpenAI API key.", AdditionalFallbacks: [new("ChangePolishProviderButton", "Choose OpenAI (then API key), Anthropic, Gemini, OpenRouter, or Groq to show API key."), new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose a cloud provider, to show API key."), new("AiPolishSection", "Turn on Enable AI Polish, then choose a cloud provider, to show API key.")]),
+        new("ai-polish.model", "Polish model", "AI Polish", "settings-ai-polish", null, "PolishModelPickerRow", "CloudModelsKeyRequiredRow", "gpt claude gemini ollama openrouter groq model selector", ScoreAdjustment: -18, FallbackRevealHint: "Save an API key or sign in with ChatGPT to load available models.", AdditionalFallbacks: [new("ChangePolishProviderButton", "Choose Ollama or a cloud provider to show Polish model."), new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose a provider, to show Polish model."), new("AiPolishSection", "Turn on Enable AI Polish, then choose a provider, to show Polish model.")]),
+        new("ai-polish.faster", "Faster polish", "AI Polish", "settings-ai-polish", null, "FasterPolishRow", "PolishModelPickerRow", "fast speed low latency thinking reasoning toggle", ScoreAdjustment: -18, FallbackRevealHint: "Choose a supported fast cloud model to show Faster polish.", AdditionalFallbacks: [new("ChangePolishProviderButton", "Choose OpenAI or a supported cloud provider to show Faster polish."), new("EnableAiPolishToggle", "Turn on Enable AI Polish and a supported cloud provider to show Faster polish."), new("AiPolishSection", "Turn on Enable AI Polish and a supported cloud provider to show Faster polish.")]),
         new("ai-polish.output-language", "Dictation output language", "AI Polish", "settings-ai-polish", null, "DictationOutputLanguageCard", "AiPolishSection", "output translation language polish english"),
 
         // Dictionary / Your Words
