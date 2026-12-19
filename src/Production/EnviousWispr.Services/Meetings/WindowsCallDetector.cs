@@ -38,8 +38,9 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
                 return true;
             }
 
-            _ = NativeMethods.GetWindowThreadProcessId(hwnd, out var rawPid);
-            if (rawPid == 0 || rawPid == (uint)currentProcessId)
+            if (NativeMethods.GetWindowThreadProcessId(hwnd, out var rawPid) == 0 ||
+                rawPid == 0 ||
+                rawPid == (uint)currentProcessId)
             {
                 return true;
             }

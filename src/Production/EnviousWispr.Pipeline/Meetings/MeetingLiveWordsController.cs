@@ -231,8 +231,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         {
             try
             {
-                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                _ = await _signal.WaitAsync(TimeSpan.FromMilliseconds(500), delayCts.Token).ConfigureAwait(false);
+                _ = await _signal.WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

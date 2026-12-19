@@ -285,10 +285,11 @@ public sealed class JsonSettingsStore : ISettingsStore
 
             if (settings.Preferences?.Meetings is not null && schemaVersion < Wave6BMeetingsDefaultsSchema)
             {
+                JsonElement meetingsEl = default;
                 var hasMeetings =
                     document.RootElement.TryGetProperty("preferences", out var prefsEl) &&
                     prefsEl.ValueKind == JsonValueKind.Object &&
-                    prefsEl.TryGetProperty("meetings", out var meetingsEl) &&
+                    prefsEl.TryGetProperty("meetings", out meetingsEl) &&
                     meetingsEl.ValueKind == JsonValueKind.Object;
                 if (hasMeetings && !meetingsEl.TryGetProperty("liveWordsEnabled", out _))
                 {
