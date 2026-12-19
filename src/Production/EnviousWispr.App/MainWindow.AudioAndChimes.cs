@@ -5,7 +5,6 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -830,8 +829,7 @@ public sealed partial class MainWindow
     {
         if (PermissionsMicrophoneText is null
             || PermissionsMicrophoneAllowedBadge is null
-            || PermissionsOpenMicrophoneSettingsButton is null
-            || PermissionsMicrophoneAttentionBadge is null)
+            || PermissionsOpenMicrophoneSettingsButton is null)
         {
             return;
         }
@@ -845,9 +843,6 @@ public sealed partial class MainWindow
         PermissionsOpenMicrophoneSettingsButton.Visibility = rowState.ShowActionButton
             ? Visibility.Visible
             : Visibility.Collapsed;
-        AutomationProperties.SetName(PermissionsMicrophoneAllowedBadge, rowState.AllowedAccessibleName);
-        AutomationProperties.SetName(PermissionsOpenMicrophoneSettingsButton, rowState.ActionAccessibleName);
-        PermissionsMicrophoneAttentionBadge.Visibility = Visibility.Collapsed;
     }
 
     private void OnAudioDevicesChanged(object? sender, AudioDeviceChange change)

@@ -507,7 +507,7 @@ public sealed partial class MainWindow
         _drawnStep = null;
         _drawnPractice = null;
         _drawnGate = null;
-        _drawnMicAllowed = _onboardingMicConsent != MicrophoneConsent.Blocked;
+        _drawnMicAllowed = _onboardingMicConsent == MicrophoneConsent.Allowed;
 
         _onboarding.Begin();
         _onboarding.ReportMicrophone(_onboardingMicConsent);

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Presentation;
 using Xunit;
 
@@ -15,21 +17,18 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
     private const string PresentationNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 
     [Theory]
-    [InlineData(true, true, false, false, SunlitBackdropMode.Sunlit, true, true, false)]
-    [InlineData(false, true, false, false, SunlitBackdropMode.Hidden, false, false, true)]
-    [InlineData(true, false, false, false, SunlitBackdropMode.PlainLight, false, false, true)]
-    [InlineData(true, true, false, true, SunlitBackdropMode.PlainLight, false, false, true)]
-    [InlineData(true, true, true, false, SunlitBackdropMode.Hidden, false, false, true)]
-    [InlineData(false, false, true, true, SunlitBackdropMode.Hidden, false, false, true)]
+    [InlineData(true, true, false, false, SunlitBackdropMode.Sunlit)]
+    [InlineData(false, true, false, false, SunlitBackdropMode.Hidden)]
+    [InlineData(true, false, false, false, SunlitBackdropMode.PlainLight)]
+    [InlineData(true, true, false, true, SunlitBackdropMode.PlainLight)]
+    [InlineData(true, true, true, false, SunlitBackdropMode.Hidden)]
+    [InlineData(false, false, true, true, SunlitBackdropMode.Hidden)]
     public void SunlitThemePolicyActivatesOnlyForLightWithEffectsAndStandardContrast(
         bool isLight,
         bool advancedEffects,
         bool highContrast,
         bool forceReduceTransparency,
-        SunlitBackdropMode expectedMode,
-        bool expectedBackdropLayer,
-        bool expectedTransparentHistory,
-        bool expectedSuppressQuiet)
+        SunlitBackdropMode expectedMode)
     {
         var plan = SunlitThemePresentation.Resolve(
             isLightTheme: isLight,
@@ -38,9 +37,6 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
             forceReduceTransparency: forceReduceTransparency);
 
         Assert.Equal(expectedMode, plan.Mode);
-        Assert.Equal(expectedBackdropLayer, plan.ShowSunlitBackdropLayer);
-        Assert.Equal(expectedTransparentHistory, plan.UseTransparentHistoryPageBackground);
-        Assert.Equal(expectedSuppressQuiet, plan.SuppressOnboardingQuietSunlit);
         Assert.Equal(expectedMode == SunlitBackdropMode.Sunlit, plan.IsSunlitActive);
     }
 
@@ -165,15 +161,13 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
     }
 
     [Fact]
-    public void PermissionRowPresentationUnifiesSettingsAndOnboardingStates()
+    public void PermissionRowPresentationUnifiesSettingsAndOnboardingStatesAcrossAllConsents()
     {
         var readinessOk = MicrophoneReadinessReport.For(MicrophoneConsent.Allowed, "Studio Mic");
         var settingsAllowed = PermissionRowPresentation.ForSettingsMicrophone(readinessOk, MicrophoneConsent.Allowed);
         Assert.True(settingsAllowed.ShowAllowedBadge);
         Assert.False(settingsAllowed.ShowActionButton);
         Assert.Equal("Open settings", settingsAllowed.ActionLabel);
-        Assert.Equal("Open microphone privacy settings", settingsAllowed.ActionAccessibleName);
-        Assert.Equal("Microphone permission: Allowed", settingsAllowed.AllowedAccessibleName);
         Assert.Equal(readinessOk.Sentence, settingsAllowed.StatusText);
 
         var readinessBlocked = MicrophoneReadinessReport.For(MicrophoneConsent.Blocked, null);
@@ -182,19 +176,36 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
         Assert.True(settingsBlocked.ShowActionButton);
         Assert.Equal(readinessBlocked.Sentence, settingsBlocked.StatusText);
 
+        var readinessUnknown = MicrophoneReadinessReport.For(MicrophoneConsent.Unknown, "Studio Mic");
+        var settingsUnknown = PermissionRowPresentation.ForSettingsMicrophone(readinessUnknown, MicrophoneConsent.Unknown);
+        Assert.False(settingsUnknown.ShowAllowedBadge);
+        Assert.True(settingsUnknown.ShowActionButton);
+        Assert.Equal("Open settings", settingsUnknown.ActionLabel);
+
         var onboardingAllowed = PermissionRowPresentation.ForOnboardingMicrophone(null, MicrophoneConsent.Allowed);
         Assert.True(onboardingAllowed.ShowAllowedBadge);
         Assert.False(onboardingAllowed.ShowActionButton);
         Assert.Contains("dictation", onboardingAllowed.StatusText, StringComparison.OrdinalIgnoreCase);
 
+        var onboardingUnknown = PermissionRowPresentation.ForOnboardingMicrophone(null, MicrophoneConsent.Unknown);
+        Assert.False(onboardingUnknown.ShowAllowedBadge);
+        Assert.True(onboardingUnknown.ShowActionButton);
+        Assert.Equal("Windows microphone access could not be verified.", onboardingUnknown.StatusText);
+
         var onboardingBlocked = PermissionRowPresentation.ForOnboardingMicrophone(null, MicrophoneConsent.Blocked);
         Assert.False(onboardingBlocked.ShowAllowedBadge);
         Assert.True(onboardingBlocked.ShowActionButton);
         Assert.Contains("Privacy Settings", onboardingBlocked.StatusText, StringComparison.Ordinal);
+
+        // Permissive Continue rule stays intact for Unknown so fresh/locked-down profiles cannot strand setup.
+        var flow = new OnboardingFlow();
+        flow.ForceStepForUat(OnboardingStep.Permissions);
+        Assert.True(flow.ContinueFromPermissions(MicrophoneConsent.Unknown));
+        Assert.Equal(OnboardingStep.Key, flow.Step);
     }
 
     [Fact]
-    public void SettingsAndOnboardingPermissionRowsFollowCalmSingleRowShapeWithoutManualRefreshClutter()
+    public void SettingsAndOnboardingPermissionRowsFollowCalmSingleRowShapeWithoutLegacyAttentionBadges()
     {
         var root = FindRepositoryRoot();
         var settingsDoc = XDocument.Load(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml"));
@@ -211,11 +222,17 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
             b => (string?)b.Attribute("Click") == "OpenMicrophonePrivacyButton_Click");
 
         var settingsAllowedBadge = FindNamed(permissionsSection, "PermissionsMicrophoneAllowedBadge");
+        Assert.Equal(
+            "Microphone permission: Allowed",
+            (string?)settingsAllowedBadge.Attribute("AutomationProperties.Name"));
         var allowedText = settingsAllowedBadge.Descendants(XName.Get("TextBlock", PresentationNamespace)).Single();
         Assert.Equal("Allowed", (string?)allowedText.Attribute("Text"));
 
         var onboardingPanel = FindNamed(onboardingDoc, "OnboardingPermissionsPanel");
         var onboardingAllowedBadge = FindNamed(onboardingPanel, "OnboardingMicAllowedBadge");
+        Assert.Equal(
+            "Microphone permission: Allowed",
+            (string?)onboardingAllowedBadge.Attribute("AutomationProperties.Name"));
         var onboardingAllowedText = onboardingAllowedBadge.Descendants(XName.Get("TextBlock", PresentationNamespace)).Single();
         Assert.Equal("Allowed", (string?)onboardingAllowedText.Attribute("Text"));
 
@@ -225,15 +242,60 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
             "Open microphone privacy settings",
             (string?)onboardingButton.Attribute("AutomationProperties.Name"));
 
-        Assert.DoesNotContain(
-            onboardingDoc.Descendants(),
-            e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "OnboardingRefreshMicButton");
+        foreach (var removedName in new[]
+                 {
+                     "OnboardingRefreshMicButton",
+                     "OnboardingMicNeedsAttentionBadge",
+                     "PermissionsMicrophoneAttentionBadge",
+                 })
+        {
+            Assert.DoesNotContain(
+                onboardingDoc.Descendants(),
+                e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == removedName);
+            Assert.DoesNotContain(
+                settingsDoc.Descendants(),
+                e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == removedName);
+        }
 
         var audioCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.AudioAndChimes.cs"));
         Assert.Contains("PermissionRowPresentation.ForSettingsMicrophone(", audioCode, StringComparison.Ordinal);
 
         var onboardingRenderCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Onboarding.Rendering.cs"));
         Assert.Contains("PermissionRowPresentation.ForOnboardingMicrophone(", onboardingRenderCode, StringComparison.Ordinal);
+        Assert.Contains("Windows microphone access could not be verified.", onboardingRenderCode, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WindowsMicrophoneConsentSupportsUatEnvironmentOverrideWithoutMutatingRegistry()
+    {
+        var previous = Environment.GetEnvironmentVariable(WindowsMicrophoneConsent.UatEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(WindowsMicrophoneConsent.UatEnvironmentVariable, null);
+            Assert.False(WindowsMicrophoneConsent.TryReadUatOverride(out _));
+
+            Environment.SetEnvironmentVariable(WindowsMicrophoneConsent.UatEnvironmentVariable, "allowed");
+            Assert.True(WindowsMicrophoneConsent.TryReadUatOverride(out var allowedConsent));
+            Assert.Equal(MicrophoneConsent.Allowed, allowedConsent);
+            Assert.Equal(MicrophoneConsent.Allowed, WindowsMicrophoneConsent.Read());
+
+            Environment.SetEnvironmentVariable(WindowsMicrophoneConsent.UatEnvironmentVariable, "blocked");
+            Assert.True(WindowsMicrophoneConsent.TryReadUatOverride(out var blockedConsent));
+            Assert.Equal(MicrophoneConsent.Blocked, blockedConsent);
+            Assert.Equal(MicrophoneConsent.Blocked, WindowsMicrophoneConsent.Read());
+
+            Environment.SetEnvironmentVariable(WindowsMicrophoneConsent.UatEnvironmentVariable, "unknown");
+            Assert.True(WindowsMicrophoneConsent.TryReadUatOverride(out var unknownConsent));
+            Assert.Equal(MicrophoneConsent.Unknown, unknownConsent);
+            Assert.Equal(MicrophoneConsent.Unknown, WindowsMicrophoneConsent.Read());
+
+            Environment.SetEnvironmentVariable(WindowsMicrophoneConsent.UatEnvironmentVariable, "invalid");
+            Assert.False(WindowsMicrophoneConsent.TryReadUatOverride(out _));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(WindowsMicrophoneConsent.UatEnvironmentVariable, previous);
+        }
     }
 
     [Fact]
@@ -244,6 +306,7 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
         {
             Path.Combine(root, "src", "Production", "EnviousWispr.Presentation", "SunlitThemePresentation.cs"),
             Path.Combine(root, "src", "Production", "EnviousWispr.Presentation", "PermissionRowPresentation.cs"),
+            Path.Combine(root, "src", "Production", "EnviousWispr.Audio", "WindowsMicrophoneConsent.cs"),
             Path.Combine(root, "src", "Production", "EnviousWispr.Architecture.Tests", "Wave12BSunlitThemeAndPermissionsTests.cs"),
         };
 

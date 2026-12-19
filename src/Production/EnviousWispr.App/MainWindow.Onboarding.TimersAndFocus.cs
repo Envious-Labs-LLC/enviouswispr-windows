@@ -52,7 +52,6 @@ public sealed partial class MainWindow
             _onboardingClosingSegmentFills[i].Background = fillBrush;
         }
 
-        ApplySunlitBackdrop();
         if (OnboardingView.Visibility == Visibility.Visible)
         {
             RenderOnboarding();
@@ -461,7 +460,7 @@ public sealed partial class MainWindow
             case OnboardingStep.Practice:
                 OnboardingPracticeBox.Focus(FocusState.Programmatic);
                 break;
-            case OnboardingStep.Permissions when !_onboarding.MicrophoneAllowed:
+            case OnboardingStep.Permissions when _onboarding.MicrophoneConsent != MicrophoneConsent.Allowed:
                 OnboardingOpenMicSettingsButton.Focus(FocusState.Programmatic);
                 break;
         }

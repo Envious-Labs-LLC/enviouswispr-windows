@@ -654,32 +654,25 @@ public sealed partial class MainWindow
             highContrastEnabled: highContrastEnabled,
             forceReduceTransparency: forceReduceTransparency);
 
+        var isSunlit = plan.IsSunlitActive;
         if (SunlitBackdropLayer is not null)
         {
-            SunlitBackdropLayer.Visibility = plan.ShowSunlitBackdropLayer
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            SunlitBackdropLayer.Visibility = isSunlit ? Visibility.Visible : Visibility.Collapsed;
         }
 
         if (HistoryPage is not null)
         {
-            HistoryPage.Background = plan.UseTransparentHistoryPageBackground
-                ? null
-                : ResolveWindowThemeBrush("BrandPageBgBrush");
+            HistoryPage.Background = isSunlit ? null : ResolveWindowThemeBrush("BrandPageBgBrush");
         }
 
         if (IsOnboardingLoaded && OnboardingSunlitQuietLayer is not null)
         {
-            OnboardingSunlitQuietLayer.Visibility = plan.SuppressOnboardingQuietSunlit
-                ? Visibility.Collapsed
-                : Visibility.Visible;
+            OnboardingSunlitQuietLayer.Visibility = isSunlit ? Visibility.Visible : Visibility.Collapsed;
         }
 
         if (IsOnboardingLoaded && OnboardingFooter is not null)
         {
-            OnboardingFooter.Background = plan.SuppressOnboardingQuietSunlit
-                ? ResolveWindowThemeBrush("BrandOnboardingCanvasBgBrush")
-                : null;
+            OnboardingFooter.Background = isSunlit ? null : ResolveWindowThemeBrush("BrandOnboardingCanvasBgBrush");
         }
     }
 

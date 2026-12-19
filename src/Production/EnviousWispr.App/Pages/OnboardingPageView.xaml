@@ -702,12 +702,6 @@
                                         </StackPanel>
                                     </Border>
                                     <Button x:Name="OnboardingOpenMicSettingsButton" x:FieldModifier="internal" AutomationProperties.Name="Open microphone privacy settings" AutomationProperties.HelpText="Opens the Windows microphone privacy controls." Click="OpenMicrophonePrivacyButton_Click" Content="Open settings" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
-                                    <Border x:Name="OnboardingMicNeedsAttentionBadge" x:FieldModifier="internal" Style="{StaticResource BrandWarningChipStyle}" Visibility="Collapsed">
-                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                            <Ellipse Width="{StaticResource BrandStatusDotSize}" Height="{StaticResource BrandStatusDotSize}" Fill="{ThemeResource BrandWarningBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
-                                            <TextBlock Style="{StaticResource BrandWarningChipTextStyle}" Text="Needs attention" />
-                                        </StackPanel>
-                                    </Border>
                                 </StackPanel>
                             </Grid>
                         </Border>

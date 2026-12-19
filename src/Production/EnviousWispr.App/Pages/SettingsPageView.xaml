@@ -2340,12 +2340,6 @@
                                         </StackPanel>
                                     </Border>
                                     <Button x:Name="PermissionsOpenMicrophoneSettingsButton" x:FieldModifier="internal" AutomationProperties.Name="Open microphone privacy settings" AutomationProperties.HelpText="Opens the Windows microphone privacy controls." Click="OpenMicrophonePrivacyButton_Click" Content="Open settings" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
-                                    <Border x:Name="PermissionsMicrophoneAttentionBadge" x:FieldModifier="internal" Style="{StaticResource BrandWarningChipStyle}" Visibility="Collapsed">
-                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                            <Ellipse Width="{StaticResource BrandStatusDotSize}" Height="{StaticResource BrandStatusDotSize}" Fill="{ThemeResource BrandWarningBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
-                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="Needs attention" />
-                                        </StackPanel>
-                                    </Border>
                                 </StackPanel>
                             </Grid>
                             <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Local content-free diagnostics have a 1 to 90 day retention control and can be exported or disabled. Anonymous usage metrics and crash reports are on by default and never include dictated text, audio, API keys, or file paths. You can turn either off anytime in Diagnostics." TextWrapping="Wrap" />

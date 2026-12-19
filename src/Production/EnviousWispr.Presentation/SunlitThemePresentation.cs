@@ -13,12 +13,8 @@ public enum SunlitBackdropMode
     Sunlit = 2,
 }
 
-/// <summary>Deterministic visual directives derived from effective theme and accessibility flags.</summary>
-public readonly record struct SunlitBackdropPlan(
-    SunlitBackdropMode Mode,
-    bool ShowSunlitBackdropLayer,
-    bool UseTransparentHistoryPageBackground,
-    bool SuppressOnboardingQuietSunlit)
+/// <summary>Deterministic visual directive derived from effective theme and accessibility flags.</summary>
+public readonly record struct SunlitBackdropPlan(SunlitBackdropMode Mode)
 {
     /// <summary>Gets whether the Sunlit gradient wash is actively displayed.</summary>
     public bool IsSunlitActive => Mode == SunlitBackdropMode.Sunlit;
@@ -42,27 +38,15 @@ public static class SunlitThemePresentation
     {
         if (!isLightTheme || highContrastEnabled)
         {
-            return new SunlitBackdropPlan(
-                SunlitBackdropMode.Hidden,
-                ShowSunlitBackdropLayer: false,
-                UseTransparentHistoryPageBackground: false,
-                SuppressOnboardingQuietSunlit: true);
+            return new SunlitBackdropPlan(SunlitBackdropMode.Hidden);
         }
 
         if (!advancedEffectsEnabled || forceReduceTransparency)
         {
-            return new SunlitBackdropPlan(
-                SunlitBackdropMode.PlainLight,
-                ShowSunlitBackdropLayer: false,
-                UseTransparentHistoryPageBackground: false,
-                SuppressOnboardingQuietSunlit: true);
+            return new SunlitBackdropPlan(SunlitBackdropMode.PlainLight);
         }
 
-        return new SunlitBackdropPlan(
-            SunlitBackdropMode.Sunlit,
-            ShowSunlitBackdropLayer: true,
-            UseTransparentHistoryPageBackground: true,
-            SuppressOnboardingQuietSunlit: false);
+        return new SunlitBackdropPlan(SunlitBackdropMode.Sunlit);
     }
 
     /// <summary>Parses a boolean override flag from environment configuration.</summary>
