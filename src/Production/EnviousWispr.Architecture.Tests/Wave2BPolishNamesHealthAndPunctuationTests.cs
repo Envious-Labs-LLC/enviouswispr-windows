@@ -808,7 +808,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
         Assert.NotNull(fasterRow);
         Assert.NotNull(fasterToggle);
         Assert.NotNull(cloudPanel);
-        Assert.True(cloudPanel!.Descendants().Contains(fasterRow));
+        Assert.Contains(fasterRow!, cloudPanel!.Descendants());
         Assert.Equal("Collapsed", (string?)fasterRow!.Attribute("Visibility"));
 
         var picker = FindNamed("PolishModelPicker");
