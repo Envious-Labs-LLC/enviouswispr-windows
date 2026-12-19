@@ -195,27 +195,8 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
     }
 
     [Fact]
-    public void UpdateUrgencyPolicyRespectsDictationFileAndMeetingGuardsDuringInstall()
+    public void UpdateUrgencyPolicyKeepsBannerCalmDuringBusyRefusalsAndProvidesTransientNotices()
     {
-        Assert.Equal(
-            UpdateOperationStatus.BusyRecordingMeeting,
-            UpdateUrgencyPolicy.ResolveManualInstallGuardStatus(true, false, true, true, true));
-        Assert.Equal(
-            UpdateOperationStatus.BusyTranscribingFile,
-            UpdateUrgencyPolicy.ResolveManualInstallGuardStatus(true, false, true, true, false));
-        Assert.Equal(
-            UpdateOperationStatus.BusyDictating,
-            UpdateUrgencyPolicy.ResolveManualInstallGuardStatus(true, false, true, false, false));
-        Assert.Equal(
-            UpdateOperationStatus.Installing,
-            UpdateUrgencyPolicy.ResolveManualInstallGuardStatus(true, true, true, true, true));
-        Assert.Equal(
-            UpdateOperationStatus.NoUpdate,
-            UpdateUrgencyPolicy.ResolveManualInstallGuardStatus(false, false, false, false, false));
-        Assert.Equal(
-            UpdateOperationStatus.UpdateAvailable,
-            UpdateUrgencyPolicy.ResolveManualInstallGuardStatus(true, false, false, false, false));
-
         var whileRecordingMeeting = UpdateUrgencyPolicy.Evaluate(
             updateOffered: true,
             currentVersion: "0.19.0.0",
@@ -226,10 +207,12 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
 
         Assert.True(whileRecordingMeeting.ShouldShowBanner);
         Assert.Equal(UpdateUrgency.RecommendedWhenTwoPlusBehind, whileRecordingMeeting.Urgency);
-        Assert.Contains("meeting is being recorded", whileRecordingMeeting.Message, StringComparison.Ordinal);
+        Assert.Contains("2 versions behind", whileRecordingMeeting.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("meeting is being recorded", whileRecordingMeeting.Message, StringComparison.Ordinal);
 
-        Assert.NotNull(UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyDictating));
-        Assert.NotNull(UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyTranscribingFile));
+        Assert.Equal("Finish or cancel your dictation, then choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyDictating));
+        Assert.Equal("A file is being transcribed. Let it finish or stop it, then choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyTranscribingFile));
+        Assert.Equal("A meeting is being recorded. Stop or finish it, then choose Update now.", UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.BusyRecordingMeeting));
         Assert.Null(UpdateUrgencyPolicy.ResolveBusyMessage(UpdateOperationStatus.UpdateAvailable));
 
         var notPackagedNotice = UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(UpdateOperationStatus.NotPackaged, isStoreInstalled: false);
@@ -352,6 +335,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
 
         var storeServiceSource = File.ReadAllText(touchedFiles[4]);
         Assert.Contains("UpdateUrgencyPolicy.TryCreateUatUpdateResult", storeServiceSource, StringComparison.Ordinal);
+        Assert.Contains("UpdateUrgencyPolicy.TryReadUatBehindCount", storeServiceSource, StringComparison.Ordinal);
 
         var diagnosticsPath = touchedFiles[5];
         var diagnosticsLines = File.ReadAllLines(diagnosticsPath);
@@ -363,6 +347,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         Assert.Contains("UpdateUrgencyLaterButton", diagnosticsSource, StringComparison.Ordinal);
         Assert.Contains("UnregisterPropertyChangedCallback", diagnosticsSource, StringComparison.Ordinal);
         Assert.Contains("SetLiveRegion", diagnosticsSource, StringComparison.Ordinal);
+        Assert.Contains("Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite", diagnosticsSource, StringComparison.Ordinal);
 
         var tree = CSharpSyntaxTree.ParseText(diagnosticsSource);
         var mainWindowDecl = tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()

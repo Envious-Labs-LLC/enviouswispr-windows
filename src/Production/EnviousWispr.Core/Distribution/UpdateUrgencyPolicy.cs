@@ -122,8 +122,10 @@ public readonly record struct UpdateVersion(
 
     private static int ComparePreReleasePart(string left, string right)
     {
-        var leftNumeric = IsAsciiDigits(left) && long.TryParse(left, NumberStyles.None, CultureInfo.InvariantCulture, out var leftValue);
-        var rightNumeric = IsAsciiDigits(right) && long.TryParse(right, NumberStyles.None, CultureInfo.InvariantCulture, out var rightValue);
+        long leftValue = 0;
+        var leftNumeric = IsAsciiDigits(left) && long.TryParse(left, NumberStyles.None, CultureInfo.InvariantCulture, out leftValue);
+        long rightValue = 0;
+        var rightNumeric = IsAsciiDigits(right) && long.TryParse(right, NumberStyles.None, CultureInfo.InvariantCulture, out rightValue);
 
         if (leftNumeric && rightNumeric)
         {
@@ -401,41 +403,6 @@ public static class UpdateUrgencyPolicy
         return true;
     }
 
-    public static UpdateOperationStatus ResolveManualInstallGuardStatus(
-        bool updateOffered,
-        bool installInProgress,
-        bool isDictationBusy,
-        bool isFileTranscriptionBusy,
-        bool isMeetingRecording)
-    {
-        if (installInProgress)
-        {
-            return UpdateOperationStatus.Installing;
-        }
-
-        if (!updateOffered)
-        {
-            return UpdateOperationStatus.NoUpdate;
-        }
-
-        if (isMeetingRecording)
-        {
-            return UpdateOperationStatus.BusyRecordingMeeting;
-        }
-
-        if (isFileTranscriptionBusy)
-        {
-            return UpdateOperationStatus.BusyTranscribingFile;
-        }
-
-        if (isDictationBusy)
-        {
-            return UpdateOperationStatus.BusyDictating;
-        }
-
-        return UpdateOperationStatus.UpdateAvailable;
-    }
-
     public static string? ResolveBusyMessage(UpdateOperationStatus status) => status switch
     {
         UpdateOperationStatus.BusyDictating =>
@@ -468,29 +435,17 @@ public static class UpdateUrgencyPolicy
             return HiddenAssessment(targetVersion);
         }
 
-        var behindCount = uatBehindOverride is { } forced && forced >= 1
-            ? forced
-            : EstimateVersionsBehind(currentVersion, targetVersion, knownVersions);
+        var (urgency, effectiveBehind, displayVersion) = ResolveUrgencyGap(
+            currentVersion,
+            targetVersion,
+            latestStatus,
+            uatBehindOverride,
+            knownVersions);
 
-        if (behindCount == 0 && latestStatus is UpdateOperationStatus.UpdateAvailable
-                or UpdateOperationStatus.BusyDictating
-                or UpdateOperationStatus.BusyTranscribingFile
-                or UpdateOperationStatus.BusyRecordingMeeting)
-        {
-            behindCount = string.IsNullOrWhiteSpace(targetVersion) ? 1 : 0;
-        }
-
-        if (behindCount <= 0 &&
-            TryCompareVersions(currentVersion, targetVersion, out var cmp) &&
-            cmp >= 0)
+        if (urgency == UpdateUrgency.None)
         {
             return HiddenAssessment(targetVersion);
         }
-
-        var effectiveBehind = Math.Max(1, behindCount);
-        var urgency = effectiveBehind >= RecommendedBehindThreshold
-            ? UpdateUrgency.RecommendedWhenTwoPlusBehind
-            : UpdateUrgency.Normal;
 
         if (IsDismissedForVersion(targetVersion, dismissedVersionKey))
         {
@@ -499,16 +454,12 @@ public static class UpdateUrgencyPolicy
                 Urgency: urgency,
                 VersionsBehind: effectiveBehind,
                 TargetVersion: targetVersion,
-                DisplayVersion: FormatDisplayVersion(targetVersion),
+                DisplayVersion: displayVersion,
                 Title: TitleFor(urgency),
                 Message: string.Empty,
                 PrimaryActionLabel: UpdateNowActionLabel,
                 DismissActionLabel: LaterActionLabel);
         }
-
-        var displayVersion = FormatDisplayVersion(targetVersion);
-        var busyMessage = ResolveBusyMessage(latestStatus);
-        var message = busyMessage ?? BuildReadyMessage(urgency, effectiveBehind, displayVersion);
 
         return new UpdatePromptAssessment(
             ShouldShowBanner: true,
@@ -517,7 +468,7 @@ public static class UpdateUrgencyPolicy
             TargetVersion: targetVersion,
             DisplayVersion: displayVersion,
             Title: TitleFor(urgency),
-            Message: message,
+            Message: BuildReadyMessage(urgency, effectiveBehind, displayVersion),
             PrimaryActionLabel: UpdateNowActionLabel,
             DismissActionLabel: LaterActionLabel);
     }
@@ -531,11 +482,13 @@ public static class UpdateUrgencyPolicy
 
         if (result.Status == UpdateOperationStatus.UpdateAvailable)
         {
-            var behind = uatBehindOverride is { } forced && forced >= 1
-                ? forced
-                : EstimateVersionsBehind(currentVersion, result.Version);
-            var displayVersion = FormatDisplayVersion(result.Version);
-            if (behind >= RecommendedBehindThreshold)
+            var (urgency, behind, displayVersion) = ResolveUrgencyGap(
+                currentVersion,
+                result.Version,
+                result.Status,
+                uatBehindOverride,
+                knownVersions: null);
+            if (urgency == UpdateUrgency.RecommendedWhenTwoPlusBehind)
             {
                 return displayVersion is not null
                     ? $"Update recommended: you are {behind} versions behind. Version {displayVersion} is ready; choose Install update when you are not dictating."
@@ -563,6 +516,40 @@ public static class UpdateUrgencyPolicy
                 "The update was not installed. Check for updates again when you are ready.",
             _ => "The Microsoft Store could not finish that. Your current version is unchanged. Try again later.",
         };
+    }
+
+    private static (UpdateUrgency Urgency, int VersionsBehind, string? DisplayVersion) ResolveUrgencyGap(
+        string? currentVersion,
+        string? targetVersion,
+        UpdateOperationStatus status,
+        int? uatBehindOverride,
+        IReadOnlyCollection<string>? knownVersions)
+    {
+        var displayVersion = FormatDisplayVersion(targetVersion);
+        var behindCount = uatBehindOverride is { } forced && forced >= 1
+            ? forced
+            : EstimateVersionsBehind(currentVersion, targetVersion, knownVersions);
+
+        if (behindCount == 0 && status is UpdateOperationStatus.UpdateAvailable
+                or UpdateOperationStatus.BusyDictating
+                or UpdateOperationStatus.BusyTranscribingFile
+                or UpdateOperationStatus.BusyRecordingMeeting)
+        {
+            behindCount = string.IsNullOrWhiteSpace(targetVersion) ? 1 : 0;
+        }
+
+        if (behindCount <= 0 &&
+            TryCompareVersions(currentVersion, targetVersion, out var cmp) &&
+            cmp >= 0)
+        {
+            return (UpdateUrgency.None, 0, displayVersion);
+        }
+
+        var effectiveBehind = Math.Max(1, behindCount);
+        var urgency = effectiveBehind >= RecommendedBehindThreshold
+            ? UpdateUrgency.RecommendedWhenTwoPlusBehind
+            : UpdateUrgency.Normal;
+        return (urgency, effectiveBehind, displayVersion);
     }
 
     public static (string Title, string Message, bool IsWarning)? ResolveBannerOutcomeNotice(

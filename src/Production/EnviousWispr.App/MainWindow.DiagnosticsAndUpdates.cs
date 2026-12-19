@@ -236,7 +236,7 @@ public sealed partial class MainWindow
         _updateBannerTitleText = new TextBlock { Style = (Style)Application.Current.Resources["BrandRowLabelStyle"], TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(_updateBannerTitleText, "UpdateUrgencyTitleText");
         _updateBannerBodyText = new TextBlock { Style = (Style)Application.Current.Resources["BrandHelperStyle"], TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-        AutomationProperties.SetLiveSetting(_updateBannerBodyText, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(_updateBannerBodyText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         AutomationProperties.SetAutomationId(_updateBannerBodyText, "UpdateUrgencyBodyText");
 
         var textPanel = new StackPanel { Spacing = LayoutDouble("BrandSpacingXs"), VerticalAlignment = VerticalAlignment.Center };

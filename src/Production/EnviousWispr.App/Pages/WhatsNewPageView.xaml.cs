@@ -50,28 +50,9 @@ public sealed partial class WhatsNewPageView : UserControl
     private void PopulateShowcase()
     {
         var showcase = WhatsNewPresentation.BuildShowcase();
-        if (WhatsNewReleaseVersionText is not null)
-        {
-            WhatsNewReleaseVersionText.Text = showcase.ReleaseVersionTitle;
-        }
-
-        if (WhatsNewReleaseChipText is not null)
-        {
-            WhatsNewReleaseChipText.Text = showcase.PlatformChipText;
-        }
-
-        if (WhatsNewReleaseSummaryText is not null)
-        {
-            WhatsNewReleaseSummaryText.Text = showcase.ReleaseSummaryText;
-        }
-
-        if (WhatsNewShowcasePanel is null)
-        {
-            return;
-        }
-
-        WhatsNewShowcasePanel.Children.Clear();
-        _showcaseIcons.Clear();
+        WhatsNewReleaseVersionText.Text = showcase.ReleaseVersionTitle;
+        WhatsNewReleaseChipText.Text = showcase.PlatformChipText;
+        WhatsNewReleaseSummaryText.Text = showcase.ReleaseSummaryText;
 
         var cardStyle = (Style)Application.Current.Resources["BrandSectionCardStyle"];
         var sectionTitleStyle = (Style)Application.Current.Resources["BrandRowTitleStyle"];

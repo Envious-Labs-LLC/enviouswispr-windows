@@ -89,7 +89,10 @@ internal sealed class StoreUpdateService
     /// <summary>Returns whether silent Store package updates are supported on this device/account right now.</summary>
     public bool CanSilentlyInstallUpdates()
     {
-        if (!IsStoreInstalled)
+        if (!IsStoreInstalled ||
+            UpdateUrgencyPolicy.TryReadUatBehindCount(
+                Environment.GetEnvironmentVariable(UpdateUrgencyPolicy.UatBehindEnvironmentVariable),
+                out _))
         {
             return false;
         }

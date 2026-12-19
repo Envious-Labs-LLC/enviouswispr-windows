@@ -17,12 +17,13 @@
                 <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                            <!-- Version text kept in markup for static XAML release checks; chip & summary come from WhatsNewPresentation -->
                             <TextBlock x:Name="WhatsNewReleaseVersionText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Version 0.19.0" VerticalAlignment="Center" />
                             <Border Style="{StaticResource BrandAccentChipStyle}">
-                                <TextBlock x:Name="WhatsNewReleaseChipText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="Windows 11 Fluent" />
+                                <TextBlock x:Name="WhatsNewReleaseChipText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" />
                             </Border>
                         </StackPanel>
-                        <TextBlock x:Name="WhatsNewReleaseSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="What's new in 2026 for Windows 11: EnviousMeet call recording and summaries, instant Control+F settings search, ChatGPT sign-in, Faster Polish, single-drop file transcription with subtitles, and refined audio, shortcut, and update controls." TextWrapping="Wrap" />
+                        <TextBlock x:Name="WhatsNewReleaseSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
                 <StackPanel x:Name="WhatsNewShowcasePanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingL}" />
