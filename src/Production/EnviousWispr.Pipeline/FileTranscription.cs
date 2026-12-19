@@ -93,7 +93,8 @@ public sealed record FileTranscriptionResult(
     bool WasPolished = false,
     string? PolishFallbackReason = null,
     string? PolishProviderId = null,
-    string? PolishModelId = null);
+    string? PolishModelId = null,
+    bool PolishUsedCloud = false);
 
 /// <summary>Everything a job touches, handed in so a test drives it without an engine or a file.</summary>
 /// <param name="Transcribe">One piece through the final engine.</param>
@@ -284,7 +285,8 @@ public static class FileTranscriptionJob
                 WasPolished: polishOutcome?.WasPolished ?? false,
                 PolishFallbackReason: polishOutcome?.FallbackReason,
                 PolishProviderId: polishOutcome?.ProviderId,
-                PolishModelId: polishOutcome?.ModelId);
+                PolishModelId: polishOutcome?.ModelId,
+                PolishUsedCloud: polishOutcome?.UsedCloud ?? false);
         }
         // EVERY WAY OUT KEEPS THE WORDS SO FAR. A Stop during the clean-up, or a file that stops
         // reading part way (a damaged recording, a drive unplugged), used to escape this method and

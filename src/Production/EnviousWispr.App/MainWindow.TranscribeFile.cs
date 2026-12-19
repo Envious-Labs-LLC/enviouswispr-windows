@@ -1,5 +1,6 @@
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
@@ -32,7 +33,8 @@ public sealed partial class MainWindow
     private Task? _transcribeFilePresenceRefresh;
     private bool _isConfirmingDiscardTranscribe;
     private bool _isExportingFileSubtitles;
-    private bool? _transcribeFileCleanWithPolishPreference;
+    private bool? _transcribeFileLocalPolishPreference;
+    private (PolishProvider Provider, bool IsHostedOllama)? _transcribeFileCloudOptInTarget;
     private bool _isUpdatingTranscribeFilePolishToggle;
     private FileTranscriptionResultViewMode _activeTranscribeFileView = FileTranscriptionResultViewMode.Cleaned;
     private FileTranscriptionPolishMockData? _transcribeFileUatMock;
@@ -407,7 +409,20 @@ public sealed partial class MainWindow
             return;
         }
 
-        _transcribeFileCleanWithPolishPreference = toggle.IsOn;
+        var readiness = GetCurrentPolishReadiness();
+        var isOllamaHosted = IsSelectedOllamaModelHosted();
+        if (_transcribeFileUatMock is null &&
+            FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, isOllamaHosted))
+        {
+            _transcribeFileCloudOptInTarget = toggle.IsOn ? (readiness.Provider, isOllamaHosted) : null;
+        }
+        else
+        {
+            _transcribeFileLocalPolishPreference = toggle.IsOn;
+        }
+
+        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted);
+        UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);
     }
 
     internal void TranscribeFileResultCleanedTab_Click(object sender, RoutedEventArgs e) =>
@@ -431,35 +446,92 @@ public sealed partial class MainWindow
 
     internal void UpdateTranscribeFilePolishToggleUi()
     {
-        if (TranscribeFileCleanWithPolishToggle is null || TranscribeFileCleanWithPolishHelperText is null)
+        if (TranscribeFilePolishCard is not null)
+        {
+            TranscribeFilePolishCard.Visibility = _transcribeFileRun is null
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        var readiness = GetCurrentPolishReadiness();
+        var isOllamaHosted = IsSelectedOllamaModelHosted();
+        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted);
+
+        if (TranscribeFileCleanWithPolishToggle is not null && TranscribeFileCleanWithPolishHelperText is not null)
+        {
+            _isUpdatingTranscribeFilePolishToggle = true;
+            try
+            {
+                TranscribeFileCleanWithPolishToggle.IsEnabled = state.IsEnabled;
+                TranscribeFileCleanWithPolishToggle.IsOn = state.IsChecked;
+            }
+            finally
+            {
+                _isUpdatingTranscribeFilePolishToggle = false;
+            }
+
+            TranscribeFileCleanWithPolishHelperText.Text = state.HelperText;
+        }
+
+        UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);
+    }
+
+    private FileTranscriptionPolishToggleState ResolveTranscribeFileToggleState(
+        HistoryPolishReadiness readiness,
+        bool isOllamaHosted)
+    {
+        var isMockMode = _transcribeFileUatMock is not null;
+        bool? preference = !isMockMode &&
+            FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, isOllamaHosted)
+            ? (_transcribeFileCloudOptInTarget == (readiness.Provider, isOllamaHosted) ? true : false)
+            : _transcribeFileLocalPolishPreference;
+        return FileTranscriptionPolishPresentation.DescribeToggleState(
+            readiness,
+            preference,
+            isMockMode,
+            isOllamaHosted);
+    }
+
+    private void UpdateTranscribeFilePrivacyBannerUi(
+        FileTranscriptionPolishToggleState toggleState,
+        bool isOllamaHosted)
+    {
+        if (TranscribeFilePrivacyTitleText is null || TranscribeFilePrivacyBodyText is null)
         {
             return;
         }
 
-        var state = FileTranscriptionPolishPresentation.DescribeToggleState(
-            GetCurrentPolishReadiness(),
-            _transcribeFileCleanWithPolishPreference,
-            _transcribeFileUatMock is not null);
-        _isUpdatingTranscribeFilePolishToggle = true;
-        try
+        var notice = FileTranscriptionPolishPresentation.DescribePrivacyNotice(
+            toggleState,
+            _lastTranscribeFileResult?.PolishUsedCloud == true,
+            _lastTranscribeFileResult?.PolishProviderId,
+            isOllamaHosted);
+        TranscribeFilePrivacyTitleText.Text = notice.Title;
+        TranscribeFilePrivacyBodyText.Text = notice.Body;
+
+        var backgroundKey = notice.IsLocalOnly ? "BrandAccentLightBrush" : "BrandWarningSoftBrush";
+        var foregroundKey = notice.IsLocalOnly ? "BrandSuccessBrush" : "BrandWarningBrush";
+        if (TranscribeFilePrivacyBanner is not null &&
+            Application.Current.Resources[backgroundKey] is Brush backgroundBrush)
         {
-            TranscribeFileCleanWithPolishToggle.IsEnabled = state.IsEnabled;
-            TranscribeFileCleanWithPolishToggle.IsOn = state.IsChecked;
-        }
-        finally
-        {
-            _isUpdatingTranscribeFilePolishToggle = false;
+            TranscribeFilePrivacyBanner.Background = backgroundBrush;
         }
 
-        TranscribeFileCleanWithPolishHelperText.Text = state.HelperText;
+        if (Application.Current.Resources[foregroundKey] is Brush foregroundBrush)
+        {
+            TranscribeFilePrivacyTitleText.Foreground = foregroundBrush;
+            if (TranscribeFilePrivacyIcon is not null)
+            {
+                TranscribeFilePrivacyIcon.Foreground = foregroundBrush;
+            }
+        }
     }
 
     private bool ShouldCleanCurrentFileWithPolish()
     {
-        var state = FileTranscriptionPolishPresentation.DescribeToggleState(
+        var state = ResolveTranscribeFileToggleState(
             GetCurrentPolishReadiness(),
-            _transcribeFileCleanWithPolishPreference,
-            _transcribeFileUatMock is not null);
+            IsSelectedOllamaModelHosted());
         return state.IsEnabled && state.IsChecked;
     }
 
@@ -791,138 +863,5 @@ public sealed partial class MainWindow
         SetTranscribeFileStep(FileTranscriptionStepState.ChooseFileStep);
         SyncTranscribeFileStateToView();
         UpdateTranscribeDropZoneVisualState();
-    }
-
-    private async Task RefreshTranscribeFileHistoryPresenceAsync()
-    {
-        if (_transcribeFilePresenceRefresh is { IsCompleted: false } existing)
-        {
-            await existing.ConfigureAwait(true);
-            return;
-        }
-
-        var refreshTask = ExecuteTranscribeFilePresenceRefreshAsync();
-        _transcribeFilePresenceRefresh = refreshTask;
-        try
-        {
-            await refreshTask.ConfigureAwait(true);
-        }
-        finally
-        {
-            if (ReferenceEquals(_transcribeFilePresenceRefresh, refreshTask))
-            {
-                _transcribeFilePresenceRefresh = null;
-            }
-        }
-    }
-
-    private async Task ExecuteTranscribeFilePresenceRefreshAsync()
-    {
-        var generation = ++_transcribeFileGuardGeneration;
-        if (!_transcribeFileSaveGuard.HasDocument ||
-            _transcribeFileSaveGuard.HistoryEntryId is not { } entryId ||
-            ReadHistoryEntryText is not { } readHistory)
-        {
-            return;
-        }
-
-        string? persisted;
-        try
-        {
-            persisted = await readHistory(entryId, CancellationToken.None).ConfigureAwait(true);
-        }
-        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
-        {
-            return;
-        }
-
-        if (_shuttingDownProductWindows || generation != _transcribeFileGuardGeneration)
-        {
-            return;
-        }
-
-        _transcribeFileSaveGuard.UpdateHistoryPresence(persisted);
-    }
-
-    private async Task RefreshAndApplyTranscribeFileHistoryNoticeAsync()
-    {
-        await RefreshTranscribeFileHistoryPresenceAsync().ConfigureAwait(true);
-        if (!_shuttingDownProductWindows)
-        {
-            ApplyTranscribeFileSaveNoticeUi();
-        }
-    }
-
-    private void ApplyTranscribeFileSaveNoticeUi()
-    {
-        if (TranscribeFileResultHeadingText is not null)
-        {
-            TranscribeFileResultHeadingText.Text = _transcribeFileSaveGuard.DoneHeading ?? "Transcript";
-        }
-
-        if (TranscribeFileUnsavedNoticeBar is null || TranscribeFileUnsavedNoticeText is null)
-        {
-            return;
-        }
-
-        var notice = _transcribeFileSaveGuard.HistorySaveNotice;
-        var showNotice = !string.IsNullOrWhiteSpace(notice);
-        TranscribeFileUnsavedNoticeBar.Visibility = showNotice ? Visibility.Visible : Visibility.Collapsed;
-        SetLiveRegion(
-            TranscribeFileUnsavedNoticeText,
-            notice ?? string.Empty,
-            showNotice ? Visibility.Visible : Visibility.Collapsed);
-
-        if (TranscribeFileGoToReviewButton is not null)
-        {
-            TranscribeFileGoToReviewButton.Visibility = _transcribeFileSaveGuard.ShowGoToReviewAction
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        }
-    }
-
-    private async Task<bool> ConfirmDiscardUnsavedTranscribeFileAsync()
-    {
-        if (_isConfirmingDiscardTranscribe)
-        {
-            return false;
-        }
-
-        _isConfirmingDiscardTranscribe = true;
-        try
-        {
-            await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
-            if (!_transcribeFileSaveGuard.StartOverDiscardsUnsavedWork)
-            {
-                return true;
-            }
-
-            var xamlRoot = WindowRoot.XamlRoot ?? Content?.XamlRoot;
-            if (xamlRoot is null)
-            {
-                return false;
-            }
-
-            var dialog = new ContentDialog
-            {
-                XamlRoot = xamlRoot,
-                RequestedTheme = WindowRoot.ActualTheme,
-                Title = FileTranscriptionSaveGuard.DiscardDialogTitle,
-                Content = new TextBlock
-                {
-                    Text = _transcribeFileSaveGuard.DiscardWarning,
-                    TextWrapping = TextWrapping.Wrap,
-                },
-                PrimaryButtonText = FileTranscriptionSaveGuard.DiscardDialogConfirmLabel,
-                PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-                CloseButtonText = FileTranscriptionSaveGuard.DiscardDialogCancelLabel,
-                DefaultButton = ContentDialogButton.Close,
-            };
-            return await dialog.ShowAsync().AsTask().ConfigureAwait(true) == ContentDialogResult.Primary;
-        }
-        finally
-        {
-            _isConfirmingDiscardTranscribe = false;
-        }
     }
 }

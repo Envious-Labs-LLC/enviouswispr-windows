@@ -84,6 +84,12 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         Assert.Equal(3, oversized.Count);
         var rebuiltRunOn = string.Join(' ', oversized.Select(c => c.Text));
         Assert.Equal(runOn, rebuiltRunOn);
+
+        const string singleBreaks = "Line one\nline two. Second sentence.\n\nThird line\nfourth line.";
+        var breakChunks = FileTranscriptionPolishPostProcessor.SplitIntoChunks(singleBreaks, maxWordsPerChunk: 6);
+        var rebuiltBreaks = string.Concat(breakChunks.Select(c => c.Text + c.TrailingSeparator));
+        Assert.Equal(singleBreaks, rebuiltBreaks);
+        Assert.Contains(breakChunks, c => c.Text.Contains('\n'));
     }
 
     [Fact]
@@ -146,12 +152,14 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(guardOutcome.FallbackReason));
         AssertNoTypographicDashes(guardOutcome.FallbackReason!);
 
-        // 3. Partial timeout keeps chunk 1 polished and preserves chunk 2 deterministic wording.
+        // 3. Partial timeout keeps chunk 1 polished and preserves chunk 2 deterministic wording including single \n breaks.
         var chunkCalls = 0;
         var multiParagraph =
             string.Join(' ', Enumerable.Range(1, 220).Select(i => $"alpha{i}")) +
             "\n\n" +
-            string.Join(' ', Enumerable.Range(1, 220).Select(i => $"beta{i}"));
+            string.Join(' ', Enumerable.Range(1, 110).Select(i => $"beta{i}")) +
+            "\n" +
+            string.Join(' ', Enumerable.Range(111, 110).Select(i => $"beta{i}"));
         var partialProvider = new ScriptedPolishProvider(
             "eg-one",
             async (req, ct) =>
@@ -176,30 +184,70 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
 
         Assert.True(partialOutcome.WasPolished);
         Assert.Contains("[polished]", partialOutcome.DisplayText, StringComparison.Ordinal);
-        Assert.Contains("beta1 ", partialOutcome.DisplayText, StringComparison.Ordinal);
+        Assert.Contains("beta110\nbeta111", partialOutcome.DisplayText, StringComparison.Ordinal);
         Assert.Contains("beta220", partialOutcome.DisplayText, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(partialOutcome.FallbackReason));
         AssertNoTypographicDashes(partialOutcome.FallbackReason!);
 
-        // 4. Terminal setup error (credential missing) short-circuits remaining chunks immediately.
-        var terminalProvider = new ScriptedPolishProvider(
+        // 4. Terminal setup and quota/plan errors short-circuit remaining chunks immediately.
+        foreach (var terminalCode in new[]
+        {
+            AppErrorCode.PolishCredentialMissing,
+            AppErrorCode.PolishQuotaExceeded,
+            AppErrorCode.PolishRateLimited,
+            AppErrorCode.PolishChatGptPlanLimitReached,
+        })
+        {
+            var terminalProvider = new ScriptedPolishProvider(
+                "openai",
+                (req, _) => Task.FromResult(new PolishResult(
+                    req.Input,
+                    PolishAttemptStatus.Unavailable,
+                    new AppError(terminalCode, AppErrorStage.CloudPolish, CanRetry: false))));
+            var terminalOutcome = await partialProcessor.PolishAsync(
+                multiParagraph,
+                detectedLanguage: "en",
+                new PolishSetup(terminalProvider, UsesLocalRuntime: true, RuntimeResourceKind.Cpu, EgOneModelCatalog.MicroId));
+
+            Assert.False(terminalOutcome.WasPolished);
+            Assert.Equal(1, terminalProvider.CallCount);
+            Assert.Equal(multiParagraph, terminalOutcome.DisplayText);
+            Assert.NotNull(terminalOutcome.FallbackReason);
+        }
+
+        // 5. PolishAttemptStatus.Unchanged succeeds cleanly without triggering any false failure banner.
+        var unchangedProvider = new ScriptedPolishProvider(
             "openai",
-            (req, _) => Task.FromResult(new PolishResult(
-                req.Input,
-                PolishAttemptStatus.Unavailable,
-                new AppError(AppErrorCode.PolishCredentialMissing, AppErrorStage.CloudPolish, CanRetry: false))));
-        var terminalOutcome = await partialProcessor.PolishAsync(
+            (req, _) => Task.FromResult(new PolishResult(req.Input, PolishAttemptStatus.Unchanged)));
+        var unchangedOutcome = await partialProcessor.PolishAsync(
             multiParagraph,
             detectedLanguage: "en",
-            new PolishSetup(terminalProvider, UsesLocalRuntime: true, RuntimeResourceKind.Cpu, EgOneModelCatalog.MicroId));
+            happySetup with { Provider = unchangedProvider });
+        Assert.False(unchangedOutcome.WasPolished);
+        Assert.Null(unchangedOutcome.FallbackReason);
+        Assert.Equal(multiParagraph, unchangedOutcome.DisplayText);
+        Assert.True(unchangedOutcome.UsedCloud);
 
-        Assert.False(terminalOutcome.WasPolished);
-        Assert.Equal(1, terminalProvider.CallCount);
-        Assert.Equal(multiParagraph, terminalOutcome.DisplayText);
-        Assert.NotNull(terminalOutcome.FallbackReason);
-        Assert.Contains("credentials", terminalOutcome.FallbackReason!, StringComparison.OrdinalIgnoreCase);
+        var mixedCalls = 0;
+        var mixedUnchangedProvider = new ScriptedPolishProvider(
+            "eg-one",
+            (req, _) =>
+            {
+                var call = Interlocked.Increment(ref mixedCalls);
+                return Task.FromResult(call == 1
+                    ? new PolishResult(req.Input, PolishAttemptStatus.Unchanged)
+                    : Polished(req, req.Input.Text + " [edited]"));
+            });
+        var mixedOutcome = await partialProcessor.PolishAsync(
+            multiParagraph,
+            detectedLanguage: "en",
+            egOneMicro with { Provider = mixedUnchangedProvider });
+        Assert.True(mixedOutcome.WasPolished);
+        Assert.Null(mixedOutcome.FallbackReason);
+        Assert.Contains("beta110\nbeta111", mixedOutcome.DisplayText, StringComparison.Ordinal);
+        Assert.Contains("[edited]", mixedOutcome.DisplayText, StringComparison.Ordinal);
 
-        // 5. Identical response suppresses WasPolished so Cleaned/Original tabs do not show duplicate text.
+        // 6. Identical response suppresses WasPolished so Cleaned/Original tabs do not show duplicate text.
         var echoProvider = new ScriptedPolishProvider(
             "openai",
             (req, _) => Task.FromResult(Polished(req, req.Input.Text)));
@@ -208,9 +256,10 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             detectedLanguage: "en",
             happySetup with { Provider = echoProvider });
         Assert.False(echoOutcome.WasPolished);
+        Assert.Null(echoOutcome.FallbackReason);
         Assert.Equal("Keep this sentence intact.", echoOutcome.DisplayText);
 
-        // 6. Null setup is an immediate no-op fallback.
+        // 7. Null setup is an immediate no-op fallback.
         var nullSetupOutcome = await partialProcessor.PolishAsync("Keep this sentence intact.", "en", setup: null);
         Assert.False(nullSetupOutcome.WasPolished);
         Assert.Equal("Keep this sentence intact.", nullSetupOutcome.DisplayText);
@@ -377,10 +426,51 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         var defaultOn = FileTranscriptionPolishPresentation.DescribeToggleState(readyReadiness, userPreference: null);
         Assert.True(defaultOn.IsEnabled);
         Assert.True(defaultOn.IsChecked);
+        Assert.False(defaultOn.IsCloudProvider);
 
         var userOptOut = FileTranscriptionPolishPresentation.DescribeToggleState(readyReadiness, userPreference: false);
         Assert.True(userOptOut.IsEnabled);
         Assert.False(userOptOut.IsChecked);
+
+        // Cloud and hosted Ollama providers must remain opted-out by default and disclose destination cleanly.
+        var openAiReady = new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI", IsEnabled: true, IsReady: true);
+        var cloudDefaultOff = FileTranscriptionPolishPresentation.DescribeToggleState(openAiReady, userPreference: null);
+        Assert.True(cloudDefaultOff.IsEnabled);
+        Assert.False(cloudDefaultOff.IsChecked);
+        Assert.True(cloudDefaultOff.IsCloudProvider);
+        Assert.Equal("OpenAI", cloudDefaultOff.DestinationLabel);
+        Assert.Contains("Off by default", cloudDefaultOff.HelperText, StringComparison.Ordinal);
+        Assert.Contains("OpenAI", cloudDefaultOff.HelperText, StringComparison.Ordinal);
+        AssertNoTypographicDashes(cloudDefaultOff.HelperText);
+
+        var cloudOptedIn = FileTranscriptionPolishPresentation.DescribeToggleState(openAiReady, userPreference: true);
+        Assert.True(cloudOptedIn.IsChecked);
+        Assert.True(cloudOptedIn.IsCloudProvider);
+
+        var hostedOllamaReady = new HistoryPolishReadiness(PolishProvider.Ollama, "Ollama", IsEnabled: true, IsReady: true);
+        var hostedOllamaOff = FileTranscriptionPolishPresentation.DescribeToggleState(hostedOllamaReady, userPreference: null, isOllamaHosted: true);
+        Assert.False(hostedOllamaOff.IsChecked);
+        Assert.True(hostedOllamaOff.IsCloudProvider);
+        Assert.Contains("Ollama's servers", hostedOllamaOff.HelperText, StringComparison.Ordinal);
+
+        var localOllamaOn = FileTranscriptionPolishPresentation.DescribeToggleState(hostedOllamaReady, userPreference: null, isOllamaHosted: false);
+        Assert.True(localOllamaOn.IsChecked);
+        Assert.False(localOllamaOn.IsCloudProvider);
+
+        var localPrivacy = FileTranscriptionPolishPresentation.DescribePrivacyNotice(defaultOn, resultUsedCloud: false);
+        Assert.True(localPrivacy.IsLocalOnly);
+        Assert.Equal("Secure. Private. Local.", localPrivacy.Title);
+        Assert.Contains("stay on this PC", localPrivacy.Body, StringComparison.Ordinal);
+
+        var optedInPrivacy = FileTranscriptionPolishPresentation.DescribePrivacyNotice(cloudOptedIn, resultUsedCloud: false);
+        Assert.False(optedInPrivacy.IsLocalOnly);
+        Assert.DoesNotContain("text both stay on this PC", optedInPrivacy.Body, StringComparison.Ordinal);
+        Assert.Contains("OpenAI", optedInPrivacy.Body, StringComparison.Ordinal);
+
+        var cloudResultPrivacy = FileTranscriptionPolishPresentation.DescribePrivacyNotice(off, resultUsedCloud: true, resultCloudProviderId: "anthropic");
+        Assert.False(cloudResultPrivacy.IsLocalOnly);
+        Assert.DoesNotContain("text both stay on this PC", cloudResultPrivacy.Body, StringComparison.Ordinal);
+        Assert.Contains("Anthropic", cloudResultPrivacy.Body, StringComparison.Ordinal);
 
         var mockToggle = FileTranscriptionPolishPresentation.DescribeToggleState(
             new HistoryPolishReadiness(PolishProvider.None, "Off", IsEnabled: false, IsReady: false),
@@ -505,11 +595,19 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             "TranscribeFilePolishStatusText",
             "TranscribeFilePolishNoticeBanner",
             "TranscribeFilePolishNoticeText",
+            "TranscribeFilePrivacyBanner",
+            "TranscribeFilePrivacyIcon",
+            "TranscribeFilePrivacyTitleText",
+            "TranscribeFilePrivacyBodyText",
         ];
         foreach (var name in requiredNames)
         {
             Assert.True(byName.ContainsKey(name), $"Missing SettingsPageView.xaml x:Name='{name}'.");
         }
+
+        // Toggle card sits outside TranscribeFileStagedPanel so Choose a file / Drop cannot bypass cloud opt-in.
+        var stagedPanel = byName["TranscribeFileStagedPanel"];
+        Assert.DoesNotContain(stagedPanel.Descendants(), el => (string?)el.Attribute(xamlNs + "Name") == "TranscribeFilePolishCard");
 
         var toggle = byName["TranscribeFileCleanWithPolishToggle"];
         Assert.Equal("ToggleSwitch", toggle.Name.LocalName);

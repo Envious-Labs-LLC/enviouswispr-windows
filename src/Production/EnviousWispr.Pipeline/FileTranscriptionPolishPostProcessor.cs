@@ -17,7 +17,8 @@ public sealed record FileTranscriptionPolishOutcome(
     bool WasPolished,
     string? FallbackReason = null,
     string? ProviderId = null,
-    string? ModelId = null);
+    string? ModelId = null,
+    bool UsedCloud = false);
 
 /// <summary>
 /// Chunked post-processing AI Polish runner for Transcribe a File: respects sentence/paragraph boundaries,
@@ -76,22 +77,26 @@ public sealed class FileTranscriptionPolishPostProcessor
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .Trim();
-        var paragraphs = SplitParagraphs(normalized);
+        var paragraphRanges = SplitParagraphRanges(normalized);
         var chunks = new List<FilePolishChunk>();
 
-        for (var pIndex = 0; pIndex < paragraphs.Count; pIndex++)
+        for (var pIndex = 0; pIndex < paragraphRanges.Count; pIndex++)
         {
-            var paragraph = paragraphs[pIndex];
-            var isLastParagraph = pIndex == paragraphs.Count - 1;
+            var (paraStart, paraEnd) = paragraphRanges[pIndex];
+            var isLastParagraph = pIndex == paragraphRanges.Count - 1;
             var paragraphSeparator = isLastParagraph ? string.Empty : "\n\n";
-            var sentences = SplitSentences(paragraph);
-            var packed = PackUnitsIntoChunks(sentences, wordLimit);
+            var sentenceSlices = SplitSentenceSlices(normalized, paraStart, paraEnd);
+            var packed = PackSlicesIntoChunks(normalized, sentenceSlices, wordLimit);
 
             for (var cIndex = 0; cIndex < packed.Count; cIndex++)
             {
+                var (chunkStart, chunkEnd) = packed[cIndex];
+                var chunkText = normalized[chunkStart..chunkEnd];
                 var isLastInParagraph = cIndex == packed.Count - 1;
-                var separator = isLastInParagraph ? paragraphSeparator : " ";
-                chunks.Add(new FilePolishChunk(packed[cIndex], separator));
+                var separator = isLastInParagraph
+                    ? paragraphSeparator
+                    : normalized[chunkEnd..packed[cIndex + 1].Start];
+                chunks.Add(new FilePolishChunk(chunkText, separator));
             }
         }
 
@@ -122,7 +127,8 @@ public sealed class FileTranscriptionPolishPostProcessor
             ? customTimeout
             : DefaultPerChunkTimeout;
         var builder = new StringBuilder(deterministicText.Length + 64);
-        var polishedChunkCount = 0;
+        var succeededChunkCount = 0;
+        var modifiedChunkCount = 0;
         var fallbackCount = 0;
         string? failureReason = null;
         var abortRemainingChunks = false;
@@ -151,7 +157,11 @@ public sealed class FileTranscriptionPolishPostProcessor
             builder.Append(chunk.TrailingSeparator);
             if (chunkResult.Succeeded)
             {
-                polishedChunkCount++;
+                succeededChunkCount++;
+                if (chunkResult.WasModified)
+                {
+                    modifiedChunkCount++;
+                }
             }
             else
             {
@@ -165,7 +175,8 @@ public sealed class FileTranscriptionPolishPostProcessor
         }
 
         var combined = builder.ToString().Trim();
-        if (polishedChunkCount == 0 || string.IsNullOrWhiteSpace(combined))
+        var usedCloud = !setup.UsesLocalRuntime && succeededChunkCount > 0;
+        if (succeededChunkCount == 0 || string.IsNullOrWhiteSpace(combined))
         {
             return new FileTranscriptionPolishOutcome(
                 deterministicText,
@@ -177,13 +188,22 @@ public sealed class FileTranscriptionPolishPostProcessor
         var partialNotice = fallbackCount > 0
             ? "Some sections could not be polished and keep their original wording."
             : null;
-        if (string.Equals(combined, deterministicText.Trim(), StringComparison.Ordinal))
+        var normalizedOriginal = deterministicText.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Trim();
+        if (modifiedChunkCount == 0 || string.Equals(combined, normalizedOriginal, StringComparison.Ordinal))
         {
+            var unchangedFailure = fallbackCount > 0
+                ? (failureReason ?? partialNotice)
+                : null;
             return new FileTranscriptionPolishOutcome(
                 deterministicText,
                 deterministicText,
                 WasPolished: false,
-                FallbackReason: partialNotice);
+                FallbackReason: unchangedFailure,
+                ProviderId: usedCloud ? setup.Provider.ProviderId : null,
+                ModelId: usedCloud ? setup.ModelId : null,
+                UsedCloud: usedCloud);
         }
 
         return new FileTranscriptionPolishOutcome(
@@ -192,7 +212,8 @@ public sealed class FileTranscriptionPolishPostProcessor
             WasPolished: true,
             FallbackReason: partialNotice,
             ProviderId: setup.Provider.ProviderId,
-            ModelId: setup.ModelId);
+            ModelId: setup.ModelId,
+            UsedCloud: usedCloud);
     }
 
     private async Task<ChunkPolishAttempt> PolishSingleChunkAsync(
@@ -224,6 +245,7 @@ public sealed class FileTranscriptionPolishPostProcessor
             return new ChunkPolishAttempt(
                 chunkText,
                 Succeeded: false,
+                WasModified: false,
                 Reason: "AI Polish timed out, so your original transcript was kept.",
                 TerminalFailure: false);
         }
@@ -232,6 +254,7 @@ public sealed class FileTranscriptionPolishPostProcessor
             return new ChunkPolishAttempt(
                 chunkText,
                 Succeeded: false,
+                WasModified: false,
                 Reason: "AI Polish encountered an error, so your original transcript was kept.",
                 TerminalFailure: false);
         }
@@ -241,17 +264,26 @@ public sealed class FileTranscriptionPolishPostProcessor
             return new ChunkPolishAttempt(
                 chunkText,
                 Succeeded: false,
+                WasModified: false,
                 Reason: "AI Polish could not run, so your original transcript was kept.",
                 TerminalFailure: true);
         }
 
-        if (polishResult.UsedFallback ||
-            polishResult.Status != PolishAttemptStatus.Polished ||
-            string.IsNullOrWhiteSpace(polishResult.Output.Text))
+        if (polishResult.UsedFallback || string.IsNullOrWhiteSpace(polishResult.Output.Text))
         {
             var reason = DescribeAttemptFailure(polishResult);
             var isTerminal = IsTerminalPolishFailure(polishResult);
-            return new ChunkPolishAttempt(chunkText, Succeeded: false, reason, isTerminal);
+            return new ChunkPolishAttempt(chunkText, Succeeded: false, WasModified: false, reason, isTerminal);
+        }
+
+        if (polishResult.Status == PolishAttemptStatus.Unchanged)
+        {
+            return new ChunkPolishAttempt(
+                chunkText,
+                Succeeded: true,
+                WasModified: false,
+                Reason: null,
+                TerminalFailure: false);
         }
 
         var review = PolishOutputGuard.Review(
@@ -264,6 +296,7 @@ public sealed class FileTranscriptionPolishPostProcessor
             return new ChunkPolishAttempt(
                 chunkText,
                 Succeeded: false,
+                WasModified: false,
                 Reason: "AI Polish response was skipped by the safety check, keeping your original transcript.",
                 TerminalFailure: false);
         }
@@ -297,7 +330,8 @@ public sealed class FileTranscriptionPolishPostProcessor
             }
         }
 
-        return new ChunkPolishAttempt(finalChunkText, Succeeded: true, Reason: null, TerminalFailure: false);
+        var modified = !string.Equals(finalChunkText, chunkText.Trim(), StringComparison.Ordinal);
+        return new ChunkPolishAttempt(finalChunkText, Succeeded: true, WasModified: modified, Reason: null, TerminalFailure: false);
     }
 
     private static string DescribeAttemptFailure(PolishResult result)
@@ -311,11 +345,18 @@ public sealed class FileTranscriptionPolishPostProcessor
         {
             AppErrorCode.PolishCredentialMissing or AppErrorCode.PolishCredentialUnreadable =>
                 "AI Polish credentials are missing, so your original transcript was kept.",
-            AppErrorCode.PolishApiKeyRejected or AppErrorCode.PolishAccessDenied =>
+            AppErrorCode.PolishApiKeyRejected
+                or AppErrorCode.PolishAccessDenied
+                or AppErrorCode.PolishChatGptPlanAuthDenied
+                or AppErrorCode.PolishChatGptPlanSessionExpired
+                or AppErrorCode.PolishChatGptPlanNotEligible
+                or AppErrorCode.PolishChatGptPlanUseDisabled =>
                 "AI Polish rejected the current credentials, so your original transcript was kept.",
             AppErrorCode.PolishModelUnavailable or AppErrorCode.PolishEndpointInvalid or AppErrorCode.PolishRemoteModelDisallowed =>
                 "The selected AI Polish model is unavailable right now, so your original transcript was kept.",
-            AppErrorCode.PolishQuotaExceeded or AppErrorCode.PolishRateLimited =>
+            AppErrorCode.PolishQuotaExceeded
+                or AppErrorCode.PolishRateLimited
+                or AppErrorCode.PolishChatGptPlanLimitReached =>
                 "AI Polish hit a provider usage limit, so your original transcript was kept.",
             _ => "AI Polish could not run, so your original transcript was kept.",
         };
@@ -329,75 +370,108 @@ public sealed class FileTranscriptionPolishPostProcessor
             or AppErrorCode.PolishModelUnavailable
             or AppErrorCode.PolishEndpointInvalid
             or AppErrorCode.PolishRemoteModelDisallowed
-            or AppErrorCode.PolishProviderUnavailable;
+            or AppErrorCode.PolishProviderUnavailable
+            or AppErrorCode.PolishQuotaExceeded
+            or AppErrorCode.PolishRateLimited
+            or AppErrorCode.PolishChatGptPlanLimitReached
+            or AppErrorCode.PolishChatGptPlanNotEligible
+            or AppErrorCode.PolishChatGptPlanUseDisabled
+            or AppErrorCode.PolishChatGptPlanSessionExpired
+            or AppErrorCode.PolishChatGptPlanAuthDenied;
 
-    private static List<string> SplitParagraphs(string normalized)
+    private static List<(int Start, int End)> SplitParagraphRanges(string normalized)
     {
-        var paragraphs = new List<string>();
-        var current = new StringBuilder();
-        var lines = normalized.Split('\n');
-        foreach (var line in lines)
+        var ranges = new List<(int Start, int End)>();
+        var paraStart = 0;
+        var index = 0;
+        while (index < normalized.Length)
         {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0)
+            if (normalized[index] == '\n')
             {
-                if (current.Length > 0)
+                var probe = index + 1;
+                while (probe < normalized.Length && (normalized[probe] == ' ' || normalized[probe] == '\t'))
                 {
-                    paragraphs.Add(current.ToString());
-                    current.Clear();
+                    probe++;
                 }
 
-                continue;
+                if (probe < normalized.Length && normalized[probe] == '\n')
+                {
+                    var paraEnd = index;
+                    while (paraEnd > paraStart && (normalized[paraEnd - 1] == ' ' || normalized[paraEnd - 1] == '\t'))
+                    {
+                        paraEnd--;
+                    }
+
+                    if (paraEnd > paraStart)
+                    {
+                        ranges.Add((paraStart, paraEnd));
+                    }
+
+                    index = probe + 1;
+                    while (index < normalized.Length && (normalized[index] == ' ' || normalized[index] == '\t' || normalized[index] == '\n'))
+                    {
+                        index++;
+                    }
+
+                    paraStart = index;
+                    continue;
+                }
             }
 
-            if (current.Length > 0)
-            {
-                current.Append(' ');
-            }
-
-            current.Append(trimmed);
+            index++;
         }
 
-        if (current.Length > 0)
+        if (paraStart < normalized.Length)
         {
-            paragraphs.Add(current.ToString());
+            var finalEnd = normalized.Length;
+            while (finalEnd > paraStart && char.IsWhiteSpace(normalized[finalEnd - 1]))
+            {
+                finalEnd--;
+            }
+
+            if (finalEnd > paraStart)
+            {
+                ranges.Add((paraStart, finalEnd));
+            }
         }
 
-        return paragraphs;
+        return ranges;
     }
 
-    private static List<string> SplitSentences(string paragraph)
+    private static List<(int Start, int End)> SplitSentenceSlices(string normalized, int rangeStart, int rangeEnd)
     {
-        var sentences = new List<string>();
-        var start = 0;
-        var length = paragraph.Length;
-
-        for (var i = 0; i < length; i++)
+        var sentences = new List<(int Start, int End)>();
+        var start = rangeStart;
+        while (start < rangeEnd && char.IsWhiteSpace(normalized[start]))
         {
-            var ch = paragraph[i];
+            start++;
+        }
+
+        for (var i = start; i < rangeEnd; i++)
+        {
+            var ch = normalized[i];
             if (ch is not ('.' or '!' or '?' or '。' or '！' or '？'))
             {
                 continue;
             }
 
             var end = i + 1;
-            while (end < length && paragraph[end] is '"' or '\'' or ')' or ']' or '”' or '’')
+            while (end < rangeEnd && normalized[end] is '"' or '\'' or ')' or ']' or '”' or '’')
             {
                 end++;
             }
 
-            if (end < length && !char.IsWhiteSpace(paragraph[end]) && ch is '.' or '!' or '?')
+            if (end < rangeEnd && !char.IsWhiteSpace(normalized[end]) && ch is '.' or '!' or '?')
             {
                 continue;
             }
 
-            var piece = paragraph[start..end].Trim();
-            if (piece.Length > 0)
+            if (end > start)
             {
-                sentences.Add(piece);
+                sentences.Add((start, end));
             }
 
-            while (end < length && char.IsWhiteSpace(paragraph[end]))
+            while (end < rangeEnd && char.IsWhiteSpace(normalized[end]))
             {
                 end++;
             }
@@ -406,92 +480,129 @@ public sealed class FileTranscriptionPolishPostProcessor
             i = Math.Max(i, end - 1);
         }
 
-        if (start < length)
+        if (start < rangeEnd)
         {
-            var tail = paragraph[start..].Trim();
-            if (tail.Length > 0)
+            var tailEnd = rangeEnd;
+            while (tailEnd > start && char.IsWhiteSpace(normalized[tailEnd - 1]))
             {
-                sentences.Add(tail);
+                tailEnd--;
+            }
+
+            if (tailEnd > start)
+            {
+                sentences.Add((start, tailEnd));
             }
         }
 
         return sentences;
     }
 
-    private static List<string> PackUnitsIntoChunks(IReadOnlyList<string> units, int maxWordsPerChunk)
+    private static List<(int Start, int End)> PackSlicesIntoChunks(
+        string normalized,
+        IReadOnlyList<(int Start, int End)> units,
+        int maxWordsPerChunk)
     {
-        var packed = new List<string>();
-        var current = new StringBuilder();
+        var packed = new List<(int Start, int End)>();
+        var currentStart = -1;
+        var currentEnd = -1;
         var currentWords = 0;
 
-        foreach (var unit in units)
+        foreach (var (unitStart, unitEnd) in units)
         {
-            var unitWordCount = CountWords(unit);
+            var unitWordCount = CountWords(normalized, unitStart, unitEnd);
             if (unitWordCount > maxWordsPerChunk)
             {
-                if (current.Length > 0)
+                if (currentStart >= 0)
                 {
-                    packed.Add(current.ToString());
-                    current.Clear();
+                    packed.Add((currentStart, currentEnd));
+                    currentStart = -1;
+                    currentEnd = -1;
                     currentWords = 0;
                 }
 
-                packed.AddRange(SplitOversizedUnit(unit, maxWordsPerChunk));
+                packed.AddRange(SplitOversizedSlice(normalized, unitStart, unitEnd, maxWordsPerChunk));
                 continue;
             }
 
-            if (current.Length > 0 && currentWords + unitWordCount > maxWordsPerChunk)
+            if (currentStart >= 0 && currentWords + unitWordCount > maxWordsPerChunk)
             {
-                packed.Add(current.ToString());
-                current.Clear();
+                packed.Add((currentStart, currentEnd));
+                currentStart = -1;
+                currentEnd = -1;
                 currentWords = 0;
             }
 
-            if (current.Length > 0)
+            if (currentStart < 0)
             {
-                current.Append(' ');
+                currentStart = unitStart;
             }
 
-            current.Append(unit);
+            currentEnd = unitEnd;
             currentWords += unitWordCount;
         }
 
-        if (current.Length > 0)
+        if (currentStart >= 0)
         {
-            packed.Add(current.ToString());
+            packed.Add((currentStart, currentEnd));
         }
 
         return packed;
     }
 
-    private static IEnumerable<string> SplitOversizedUnit(string unit, int maxWordsPerChunk)
+    private static IEnumerable<(int Start, int End)> SplitOversizedSlice(
+        string normalized,
+        int unitStart,
+        int unitEnd,
+        int maxWordsPerChunk)
     {
-        var words = unit.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length <= 1)
+        var wordBounds = new List<(int Start, int End)>();
+        var pos = unitStart;
+        while (pos < unitEnd)
+        {
+            while (pos < unitEnd && char.IsWhiteSpace(normalized[pos]))
+            {
+                pos++;
+            }
+
+            if (pos >= unitEnd)
+            {
+                break;
+            }
+
+            var wStart = pos;
+            while (pos < unitEnd && !char.IsWhiteSpace(normalized[pos]))
+            {
+                pos++;
+            }
+
+            wordBounds.Add((wStart, pos));
+        }
+
+        if (wordBounds.Count <= 1)
         {
             var maxChars = Math.Max(64, maxWordsPerChunk * 4);
-            for (var start = 0; start < unit.Length; start += maxChars)
+            for (var start = unitStart; start < unitEnd; start += maxChars)
             {
-                yield return unit.Substring(start, Math.Min(maxChars, unit.Length - start));
+                yield return (start, Math.Min(unitEnd, start + maxChars));
             }
 
             yield break;
         }
 
-        for (var i = 0; i < words.Length; i += maxWordsPerChunk)
+        for (var i = 0; i < wordBounds.Count; i += maxWordsPerChunk)
         {
-            var take = Math.Min(maxWordsPerChunk, words.Length - i);
-            yield return string.Join(' ', words, i, take);
+            var lastIdx = Math.Min(i + maxWordsPerChunk, wordBounds.Count) - 1;
+            yield return (wordBounds[i].Start, wordBounds[lastIdx].End);
         }
     }
 
-    private static int CountWords(string value)
+    private static int CountWords(string value, int start, int end)
     {
         var count = 0;
         var inWord = false;
-        foreach (var ch in value)
+        for (var i = start; i < end; i++)
         {
-            if (char.IsWhiteSpace(ch))
+            if (char.IsWhiteSpace(value[i]))
             {
                 inWord = false;
             }
@@ -502,12 +613,13 @@ public sealed class FileTranscriptionPolishPostProcessor
             }
         }
 
-        return Math.Max(count, value.Length > 0 ? 1 : 0);
+        return Math.Max(count, end > start ? 1 : 0);
     }
 
     private sealed record ChunkPolishAttempt(
         string Text,
         bool Succeeded,
+        bool WasModified,
         string? Reason,
         bool TerminalFailure);
 }

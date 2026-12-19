@@ -436,6 +436,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileStagedNameText => _settingsPageView?.TranscribeFileStagedNameText;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileStartButton => _settingsPageView?.TranscribeFileStartButton;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileClearStagedButton => _settingsPageView?.TranscribeFileClearStagedButton;
+    private global::Microsoft.UI.Xaml.Controls.Border TranscribeFilePolishCard => _settingsPageView?.TranscribeFilePolishCard;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileCleanWithPolishHelperText => _settingsPageView?.TranscribeFileCleanWithPolishHelperText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch TranscribeFileCleanWithPolishToggle => _settingsPageView?.TranscribeFileCleanWithPolishToggle;
     private global::Microsoft.UI.Xaml.Shapes.Rectangle TranscribeFileDashedBorder => _settingsPageView?.TranscribeFileDashedBorder;
@@ -461,6 +462,10 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileExportSubtitlesButton => _settingsPageView?.TranscribeFileExportSubtitlesButton;
     private global::Microsoft.UI.Xaml.Controls.FontIcon TranscribeFileCopyIcon => _settingsPageView?.TranscribeFileCopyIcon;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileCopyText => _settingsPageView?.TranscribeFileCopyText;
+    private global::Microsoft.UI.Xaml.Controls.Border TranscribeFilePrivacyBanner => _settingsPageView?.TranscribeFilePrivacyBanner;
+    private global::Microsoft.UI.Xaml.Controls.FontIcon TranscribeFilePrivacyIcon => _settingsPageView?.TranscribeFilePrivacyIcon;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFilePrivacyTitleText => _settingsPageView?.TranscribeFilePrivacyTitleText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFilePrivacyBodyText => _settingsPageView?.TranscribeFilePrivacyBodyText;
     private global::Microsoft.UI.Xaml.Controls.Border AiPolishSection => _settingsPageView?.AiPolishSection;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch EnableAiPolishToggle => _settingsPageView?.EnableAiPolishToggle;
     private global::Microsoft.UI.Xaml.Controls.StackPanel AiPolishEnabledContent => _settingsPageView?.AiPolishEnabledContent;

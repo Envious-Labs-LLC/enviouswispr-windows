@@ -713,4 +713,137 @@ public sealed partial class MainWindow
 
     private static string Minutes(TimeSpan span) =>
         span.TotalMinutes >= 1 ? $"{(int)span.TotalMinutes} min {span.Seconds} s" : $"{Math.Max(0, (int)Math.Round(span.TotalSeconds))} s";
+
+    private async Task RefreshTranscribeFileHistoryPresenceAsync()
+    {
+        if (_transcribeFilePresenceRefresh is { IsCompleted: false } existing)
+        {
+            await existing.ConfigureAwait(true);
+            return;
+        }
+
+        var refreshTask = ExecuteTranscribeFilePresenceRefreshAsync();
+        _transcribeFilePresenceRefresh = refreshTask;
+        try
+        {
+            await refreshTask.ConfigureAwait(true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_transcribeFilePresenceRefresh, refreshTask))
+            {
+                _transcribeFilePresenceRefresh = null;
+            }
+        }
+    }
+
+    private async Task ExecuteTranscribeFilePresenceRefreshAsync()
+    {
+        var generation = ++_transcribeFileGuardGeneration;
+        if (!_transcribeFileSaveGuard.HasDocument ||
+            _transcribeFileSaveGuard.HistoryEntryId is not { } entryId ||
+            ReadHistoryEntryText is not { } readHistory)
+        {
+            return;
+        }
+
+        string? persisted;
+        try
+        {
+            persisted = await readHistory(entryId, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+            return;
+        }
+
+        if (_shuttingDownProductWindows || generation != _transcribeFileGuardGeneration)
+        {
+            return;
+        }
+
+        _transcribeFileSaveGuard.UpdateHistoryPresence(persisted);
+    }
+
+    private async Task RefreshAndApplyTranscribeFileHistoryNoticeAsync()
+    {
+        await RefreshTranscribeFileHistoryPresenceAsync().ConfigureAwait(true);
+        if (!_shuttingDownProductWindows)
+        {
+            ApplyTranscribeFileSaveNoticeUi();
+        }
+    }
+
+    private void ApplyTranscribeFileSaveNoticeUi()
+    {
+        if (TranscribeFileResultHeadingText is not null)
+        {
+            TranscribeFileResultHeadingText.Text = _transcribeFileSaveGuard.DoneHeading ?? "Transcript";
+        }
+
+        if (TranscribeFileUnsavedNoticeBar is null || TranscribeFileUnsavedNoticeText is null)
+        {
+            return;
+        }
+
+        var notice = _transcribeFileSaveGuard.HistorySaveNotice;
+        var showNotice = !string.IsNullOrWhiteSpace(notice);
+        TranscribeFileUnsavedNoticeBar.Visibility = showNotice ? Visibility.Visible : Visibility.Collapsed;
+        SetLiveRegion(
+            TranscribeFileUnsavedNoticeText,
+            notice ?? string.Empty,
+            showNotice ? Visibility.Visible : Visibility.Collapsed);
+
+        if (TranscribeFileGoToReviewButton is not null)
+        {
+            TranscribeFileGoToReviewButton.Visibility = _transcribeFileSaveGuard.ShowGoToReviewAction
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    private async Task<bool> ConfirmDiscardUnsavedTranscribeFileAsync()
+    {
+        if (_isConfirmingDiscardTranscribe)
+        {
+            return false;
+        }
+
+        _isConfirmingDiscardTranscribe = true;
+        try
+        {
+            await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
+            if (!_transcribeFileSaveGuard.StartOverDiscardsUnsavedWork)
+            {
+                return true;
+            }
+
+            var xamlRoot = WindowRoot.XamlRoot ?? Content?.XamlRoot;
+            if (xamlRoot is null)
+            {
+                return false;
+            }
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = xamlRoot,
+                RequestedTheme = WindowRoot.ActualTheme,
+                Title = FileTranscriptionSaveGuard.DiscardDialogTitle,
+                Content = new TextBlock
+                {
+                    Text = _transcribeFileSaveGuard.DiscardWarning,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                PrimaryButtonText = FileTranscriptionSaveGuard.DiscardDialogConfirmLabel,
+                PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+                CloseButtonText = FileTranscriptionSaveGuard.DiscardDialogCancelLabel,
+                DefaultButton = ContentDialogButton.Close,
+            };
+            return await dialog.ShowAsync().AsTask().ConfigureAwait(true) == ContentDialogResult.Primary;
+        }
+        finally
+        {
+            _isConfirmingDiscardTranscribe = false;
+        }
+    }
 }
