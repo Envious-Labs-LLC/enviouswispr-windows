@@ -11,7 +11,7 @@ public sealed partial class DictationSessionExecutor
     private PublicationFence? _activeTakeFence;
     private DictationSessionId? _activeTakeSessionId;
     private ISalvageableWorkerEngine? _subscribedWorker;
-    private EventHandler<WorkerExitedEventArgs>? _workerExitedHandler;
+    private EventHandler<WorkerExitedEvent>? _workerExitedHandler;
 
     private void BeginSalvageTakeTracking(DictationSessionId sessionId)
     {
@@ -35,7 +35,7 @@ public sealed partial class DictationSessionExecutor
         }
 
         var baselineGeneration = worker.CurrentWorkerGeneration;
-        void OnWorkerExited(object? sender, WorkerExitedEventArgs args) =>
+        void OnWorkerExited(object? sender, WorkerExitedEvent args) =>
             HandleMidTakeWorkerExited(sessionId, newFence, worker, baselineGeneration, args);
 
         lock (_salvageTrackingLock)
@@ -73,7 +73,7 @@ public sealed partial class DictationSessionExecutor
         PublicationFence takeFence,
         ISalvageableWorkerEngine worker,
         long baselineGeneration,
-        WorkerExitedEventArgs args)
+        WorkerExitedEvent args)
     {
         if (!args.Unexpected ||
             !takeFence.IsOpen ||
@@ -151,7 +151,7 @@ public sealed partial class DictationSessionExecutor
     private void DetachWorkerExitSubscription()
     {
         ISalvageableWorkerEngine? worker;
-        EventHandler<WorkerExitedEventArgs>? handler;
+        EventHandler<WorkerExitedEvent>? handler;
         lock (_salvageTrackingLock)
         {
             worker = _subscribedWorker;

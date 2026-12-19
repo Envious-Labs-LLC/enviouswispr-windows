@@ -81,8 +81,8 @@ public sealed class Wave12AInSessionAsrSalvageTests
             startupTimeout: TimeSpan.FromSeconds(10),
             transcriptionTimeout: TimeSpan.FromSeconds(10));
 
-        var exitedEvents = new ConcurrentQueue<WorkerExitedEventArgs>();
-        var exitedSignal = new TaskCompletionSource<WorkerExitedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exitedEvents = new ConcurrentQueue<WorkerExitedEvent>();
+        var exitedSignal = new TaskCompletionSource<WorkerExitedEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         engine.WorkerExited += (s, args) =>
         {
             exitedEvents.Enqueue(args);
@@ -615,7 +615,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         public string EngineId => "test:gpu:salvage";
         public string FallbackEngineId => "test:cpu:salvage";
         public long CurrentWorkerGeneration => Interlocked.Read(ref _generation);
-        public event EventHandler<WorkerExitedEventArgs>? WorkerExited;
+        public event EventHandler<WorkerExitedEvent>? WorkerExited;
 
         public Exception? FailNextTranscribeWith { get; set; }
         public bool RestartSucceeded { get; set; } = true;
@@ -650,13 +650,13 @@ public sealed class Wave12AInSessionAsrSalvageTests
         {
             var deadGen = Interlocked.Read(ref _generation);
             Interlocked.Increment(ref _generation);
-            WorkerExited?.Invoke(this, new WorkerExitedEventArgs(deadGen, exitCode, Unexpected: true, reason));
+            WorkerExited?.Invoke(this, new WorkerExitedEvent(deadGen, exitCode, Unexpected: true, reason));
         }
 
         public void AdvanceHealthyGeneration(long newGeneration) => Interlocked.Exchange(ref _generation, newGeneration);
 
         public void RaiseStaleWorkerExit(long staleGeneration, string reason) =>
-            WorkerExited?.Invoke(this, new WorkerExitedEventArgs(staleGeneration, -1, Unexpected: true, reason));
+            WorkerExited?.Invoke(this, new WorkerExitedEvent(staleGeneration, -1, Unexpected: true, reason));
 
         public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
             TranscribeSingleAttemptAsync(audio, cancellationToken);
@@ -769,7 +769,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         public long CurrentWorkerGeneration => 1;
         public AppError ErrorToThrow { get; init; } = new(AppErrorCode.RuntimeWorkerFailed, AppErrorStage.RuntimeWorker, CanRetry: true);
 
-        public event EventHandler<WorkerExitedEventArgs>? WorkerExited
+        public event EventHandler<WorkerExitedEvent>? WorkerExited
         {
             add { }
             remove { }

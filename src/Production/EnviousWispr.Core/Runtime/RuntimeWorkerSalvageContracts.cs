@@ -4,7 +4,7 @@ using EnviousWispr.Core.Errors;
 namespace EnviousWispr.Core.Runtime;
 
 /// <summary>Notification raised when an owned ASR worker process exits or breaks its IPC channel.</summary>
-public sealed record WorkerExitedEventArgs(
+public sealed record WorkerExitedEvent(
     long WorkerGeneration,
     int? ExitCode,
     bool Unexpected,
@@ -30,7 +30,7 @@ public interface IRuntimeWorkerLifecycle
 {
     long CurrentWorkerGeneration { get; }
 
-    event EventHandler<WorkerExitedEventArgs>? WorkerExited;
+    event EventHandler<WorkerExitedEvent>? WorkerExited;
 
     Task<WorkerRecoveryResult> TryRecoverWorkerAsync(
         TimeSpan timeout,

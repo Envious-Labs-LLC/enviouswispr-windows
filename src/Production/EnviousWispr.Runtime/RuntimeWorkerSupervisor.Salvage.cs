@@ -14,7 +14,7 @@ public sealed partial class RuntimeWorkerSupervisor
     public long CurrentWorkerGeneration => Volatile.Read(ref _generationSequence);
 
     /// <summary>Raised when an active worker process exits or breaks its IPC channel unexpectedly.</summary>
-    public event EventHandler<WorkerExitedEventArgs>? WorkerExited;
+    public event EventHandler<WorkerExitedEvent>? WorkerExited;
 
     /// <summary>Attempts one bounded worker restart/recovery within <paramref name="timeout"/> without bypassing crash-loop limits.</summary>
     public async Task<WorkerRecoveryResult> TryRecoverWorkerAsync(
@@ -252,7 +252,7 @@ public sealed partial class RuntimeWorkerSupervisor
             return;
         }
 
-        var args = new WorkerExitedEventArgs(
+        var args = new WorkerExitedEvent(
             generation.GenerationNumber,
             exitCode,
             Unexpected: true,

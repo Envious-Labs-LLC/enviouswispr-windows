@@ -16,7 +16,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
     public long CurrentWorkerGeneration => _supervisor.CurrentWorkerGeneration;
 
     /// <summary>Raised when the owned worker process exits or breaks IPC unexpectedly.</summary>
-    public event EventHandler<WorkerExitedEventArgs>? WorkerExited
+    public event EventHandler<WorkerExitedEvent>? WorkerExited
     {
         add => _supervisor.WorkerExited += value;
         remove => _supervisor.WorkerExited -= value;
