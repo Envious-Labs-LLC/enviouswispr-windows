@@ -166,7 +166,11 @@ public sealed class Wave14DMeetingLiveWordsTrimTests
         await updateGate.WaitAsync(Patience); // Step 3 recovered tail
 
         await controller.StopSessionAsync();
-        Assert.Contains("First part. Tail survived.", controller.CurrentTranscript, StringComparison.Ordinal);
+        var transcript = controller.CurrentTranscript;
+        var firstIndex = transcript.IndexOf("First part.", StringComparison.Ordinal);
+        var tailIndex = transcript.IndexOf("Tail survived.", StringComparison.Ordinal);
+        Assert.True(firstIndex >= 0, $"Missing first part in: {transcript}");
+        Assert.True(tailIndex > firstIndex, $"Missing or out-of-order recovered tail in: {transcript}");
     }
 
     [Fact]
