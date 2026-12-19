@@ -187,18 +187,18 @@ public partial class App
     private DictationAudioStorageSnapshot QueryDictationAudioStorage() =>
         _dictationAudioArchive.GetStorageSnapshot();
 
-    private async Task<(bool Succeeded, SessionHoldAttempt? Refusal, string? Error)> DeleteAllDictationAudioAsync()
+    private async Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)> DeleteAllDictationAudioAsync()
     {
         if (Leaving)
         {
-            return (false, new SessionHoldAttempt(null, SessionHoldRefusal.Closed), null);
+            return (false, false, new SessionHoldAttempt(null, SessionHoldRefusal.Closed), null);
         }
 
         var attempt = _sessionCoordinator?.TryHold(SessionHolder.DataDeletion)
             ?? new SessionHoldAttempt(NoScope.Instance);
         if (attempt.Hold is not { } hold)
         {
-            return (false, attempt, null);
+            return (false, false, attempt, null);
         }
 
         using (hold)
@@ -215,10 +215,10 @@ public partial class App
                     : errorCode == AppErrorCode.AccessDenied
                         ? "Windows denied permission to remove one or more recording files."
                         : "One or more saved recording files are in use on this PC. Try again in a moment.";
-                return (false, null, message);
+                return (false, !exportInProgress, null, message);
             }
 
-            return (true, null, null);
+            return (true, true, null, null);
         }
     }
 }

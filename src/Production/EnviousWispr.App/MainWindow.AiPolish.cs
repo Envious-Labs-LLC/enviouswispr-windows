@@ -145,8 +145,8 @@ public sealed partial class MainWindow
     /// <summary>Queries the live EG-1 helper server lifecycle state keyed by normalized model ID.</summary>
     public Func<IReadOnlyDictionary<string, EgOneServerActivity>>? GetEgOneServerActivities { get; set; }
 
-    /// <summary>Probes or wakes the active local EG-1 helper server and reports whether it is ready.</summary>
-    public Func<string, Task<bool>>? EgOneTestLiveRequested { get; set; }
+    /// <summary>Probes or wakes the active local EG-1 helper server and reports its status.</summary>
+    public Func<string, Task<EgOneTestLiveOutcome>>? EgOneTestLiveRequested { get; set; }
 
     /// <summary>Refreshes EG-1 card memory attribution immediately when the local helper starts, reaches ready, or stops.</summary>
     public void NotifyEgOneActivityChanged()
@@ -1358,16 +1358,23 @@ public sealed partial class MainWindow
         var normalizedId = EnginePolishPresentation.NormalizeEgOneModelId(rawModelId);
         var tier = EnginePolishPresentation.DescribeEgOneTier(normalizedId);
         ShowEgOneNotice($"Checking {tier.Title}...");
-        var ready = EgOneTestLiveRequested is not null &&
-            await EgOneTestLiveRequested(normalizedId).ConfigureAwait(true);
+        var outcome = EgOneTestLiveRequested is not null
+            ? await EgOneTestLiveRequested(normalizedId).ConfigureAwait(true)
+            : new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
         if (_session.Closing)
         {
             return;
         }
 
-        ShowEgOneNotice(ready
-            ? $"{tier.Title} is running and ready."
-            : $"Could not reach {tier.Title}. Open Diagnostics for details.");
+        var notice = outcome.Status switch
+        {
+            EgOneTestLiveStatus.Ready => $"{tier.Title} is running and ready.",
+            EgOneTestLiveStatus.Slow => string.Equals(outcome.Reason, "probe_output_unexpected", StringComparison.Ordinal)
+                ? $"{tier.Title} is running, though its self-check output looked unusual."
+                : $"{tier.Title} is running and ready (warm-up responded slowly).",
+            _ => $"Could not reach {tier.Title}. Open Diagnostics for details.",
+        };
+        ShowEgOneNotice(notice);
         UpdateEgOneCards();
     }
 

@@ -34,7 +34,7 @@ public sealed partial class MainWindow
     public Func<DictationAudioStorageSnapshot>? QueryDictationAudioStorage { get; set; }
 
     /// <summary>Deletes all saved local dictation WAV files while preserving text history.</summary>
-    public Func<Task<(bool Succeeded, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio { get; set; }
+    public Func<Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio { get; set; }
 
     /// <summary>What the confirmation lists, exactly: every kind of thing the deletion removes.</summary>
     internal const string DeleteAllDataConfirmation =
@@ -229,7 +229,7 @@ public sealed partial class MainWindow
         }
 
         _audioPlayback.Stop();
-        var (succeeded, refusal, error) = await deleteAudio().ConfigureAwait(true);
+        var (succeeded, deletionRan, refusal, error) = await deleteAudio().ConfigureAwait(true);
         if (_session.Closing)
         {
             return;
@@ -254,7 +254,7 @@ public sealed partial class MainWindow
             RecordingsStorageNoticeText.Visibility = Visibility.Visible;
         }
 
-        if (succeeded)
+        if (deletionRan)
         {
             await ReloadHistoryAsync().ConfigureAwait(true);
         }

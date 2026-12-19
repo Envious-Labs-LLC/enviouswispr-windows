@@ -210,10 +210,17 @@ public sealed class LocalDictationAudioArchive : IDictationAudioArchive
         {
             foreach (var path in Directory.EnumerateFiles(recordingsDirectory, "*.wav"))
             {
-                firstError ??= TryDeletePathOutcome(path);
+                if (TryDeletePathOutcome(path) is { } error && firstError is null)
+                {
+                    firstError = error;
+                }
             }
 
-            firstError ??= CleanupTempFiles(recordingsDirectory, maxAge: null, DateTimeOffset.UtcNow, includeDelTmp: true);
+            if (CleanupTempFiles(recordingsDirectory, maxAge: null, DateTimeOffset.UtcNow, includeDelTmp: true) is { } tempError &&
+                firstError is null)
+            {
+                firstError = tempError;
+            }
         }
         catch (IOException)
         {

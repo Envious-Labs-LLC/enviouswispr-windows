@@ -578,11 +578,11 @@ public partial class App
     private void OnEgOneServerActivityChanged(object? sender, EventArgs args) =>
         NotifyWindowEgOneActivityChanged();
 
-    private async Task<bool> TestLiveEgOneModelAsync(string modelId)
+    private async Task<EgOneTestLiveOutcome> TestLiveEgOneModelAsync(string modelId)
     {
         if (Leaving || IsSpeechEngineBusy)
         {
-            return false;
+            return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
         }
 
         var normalizedId = EgOneModelCatalog.NormalizeOrDefault(modelId);
@@ -595,7 +595,7 @@ public partial class App
         if (Leaving || IsSpeechEngineBusy || _polishProvider is not EgOnePolishProvider provider ||
             !string.Equals(EgOneModelCatalog.NormalizeOrDefault(provider.ModelId), normalizedId, StringComparison.Ordinal))
         {
-            return false;
+            return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
         }
 
         try
@@ -610,28 +610,34 @@ public partial class App
                 linked.Token).ConfigureAwait(true);
             if (!acquired.Succeeded || acquired.Lease is null)
             {
-                return false;
+                return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
             }
 
             await using (acquired.Lease.ConfigureAwait(false))
             {
                 if (Leaving || IsSpeechEngineBusy)
                 {
-                    return false;
+                    return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
                 }
 
                 NotifyWindowEgOneActivityChanged();
                 var health = await provider.ProbeHealthAsync(linked.Token).ConfigureAwait(false);
-                return health.Health == EgOneHealth.Green;
+                var status = health.Health switch
+                {
+                    EgOneHealth.Green => EgOneTestLiveStatus.Ready,
+                    EgOneHealth.Yellow => EgOneTestLiveStatus.Slow,
+                    _ => EgOneTestLiveStatus.Unreachable,
+                };
+                return new EgOneTestLiveOutcome(status, health.Reason);
             }
         }
         catch (OperationCanceledException)
         {
-            return false;
+            return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
         }
         catch (ObjectDisposedException)
         {
-            return false;
+            return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
         }
         finally
         {

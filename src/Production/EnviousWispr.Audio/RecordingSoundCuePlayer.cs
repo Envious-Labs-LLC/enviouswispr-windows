@@ -148,6 +148,7 @@ public sealed class RecordingSoundCuePlayer : IDisposable
     private readonly Channel<QueuedCue> _cueQueue = Channel.CreateUnbounded<QueuedCue>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly Dictionary<WasapiPlayer, EventHandler<StoppedEventArgs>> _active = new();
+    private readonly HashSet<WasapiPlayer> _activePreviews = [];
     private readonly CancellationTokenSource _disposeCts = new();
     private CancellationTokenSource? _pendingStartCts;
     private bool _consumerStarted;
@@ -213,39 +214,46 @@ public sealed class RecordingSoundCuePlayer : IDisposable
         }
     }
 
-    /// <summary>Stops any active preview or cue audio playback immediately without disposing the player.</summary>
-    public void StopActivePlayback()
+    /// <summary>Stops active chime preview playback without interrupting real recording start or stop cues.</summary>
+    public void StopActivePreviewPlayback()
     {
-        KeyValuePair<WasapiPlayer, EventHandler<StoppedEventArgs>>[] active;
+        KeyValuePair<WasapiPlayer, EventHandler<StoppedEventArgs>>[] previewActive;
         lock (_gate)
         {
-            if (_disposed)
+            if (_disposed || _activePreviews.Count == 0)
             {
                 return;
             }
 
-            _pendingStartCts?.Cancel();
-            active = [.. _active];
-            _active.Clear();
+            previewActive = _active
+                .Where(pair => _activePreviews.Contains(pair.Key))
+                .ToArray();
+            foreach (var (player, _) in previewActive)
+            {
+                _active.Remove(player);
+                _activePreviews.Remove(player);
+            }
         }
 
-        StopAndDisposeOutputs(active);
+        StopAndDisposeOutputs(previewActive);
     }
 
     public bool Play(RecordingSoundPairing pairing, RecordingSoundMoment moment) =>
-        Play(pairing, moment, onFailure: null, CancellationToken.None);
+        Play(pairing, moment, onFailure: null, CancellationToken.None, isPreview: false);
 
     public bool Play(
         RecordingSoundPairing pairing,
         RecordingSoundMoment moment,
-        CancellationToken cancellationToken) =>
-        Play(pairing, moment, onFailure: null, cancellationToken);
+        CancellationToken cancellationToken,
+        bool isPreview = false) =>
+        Play(pairing, moment, onFailure: null, cancellationToken, isPreview);
 
     public bool Play(
         RecordingSoundPairing pairing,
         RecordingSoundMoment moment,
         Action? onFailure,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isPreview = false)
     {
         lock (_gate)
         {
@@ -256,7 +264,7 @@ public sealed class RecordingSoundCuePlayer : IDisposable
 
             CancellationToken token;
             CancellationTokenSource? ownedCts = null;
-            if (moment == RecordingSoundMoment.Start)
+            if (!isPreview && moment == RecordingSoundMoment.Start)
             {
                 _pendingStartCts?.Cancel();
                 ownedCts = cancellationToken.CanBeCanceled
@@ -275,7 +283,7 @@ public sealed class RecordingSoundCuePlayer : IDisposable
                 token = _disposeCts.Token;
             }
 
-            if (!_cueQueue.Writer.TryWrite(new QueuedCue(pairing, moment, onFailure, ownedCts, token)))
+            if (!_cueQueue.Writer.TryWrite(new QueuedCue(pairing, moment, onFailure, ownedCts, token, isPreview)))
             {
                 if (ReferenceEquals(_pendingStartCts, ownedCts))
                 {
@@ -289,7 +297,7 @@ public sealed class RecordingSoundCuePlayer : IDisposable
             if (!_consumerStarted)
             {
                 _consumerStarted = true;
-                _ = Task.Run(ProcessCueQueueAsync);
+                _ = Task.Run(ProcessCueQueueAsync, CancellationToken.None);
             }
         }
 
@@ -309,6 +317,7 @@ public sealed class RecordingSoundCuePlayer : IDisposable
             _disposed = true;
             active = [.. _active];
             _active.Clear();
+            _activePreviews.Clear();
             _pendingStartCts?.Cancel();
             _disposeCts.Cancel();
             _cueQueue.Writer.TryComplete();
@@ -492,6 +501,10 @@ public sealed class RecordingSoundCuePlayer : IDisposable
 
                 output.PlaybackStopped += stoppedHandler;
                 _active.Add(output, stoppedHandler);
+                if (cue.IsPreview)
+                {
+                    _activePreviews.Add(output);
+                }
             }
 
             output.Play();
@@ -530,7 +543,8 @@ public sealed class RecordingSoundCuePlayer : IDisposable
         RecordingSoundMoment Moment,
         Action? OnFailure,
         CancellationTokenSource? OwnedStartCts,
-        CancellationToken CancellationToken);
+        CancellationToken CancellationToken,
+        bool IsPreview = false);
 
     private void NotifyFailure(
         RecordingSoundPairing pairing,
@@ -548,6 +562,7 @@ public sealed class RecordingSoundCuePlayer : IDisposable
         lock (_gate)
         {
             _active.Remove(output, out handler);
+            _activePreviews.Remove(output);
         }
 
         if (handler is not null)

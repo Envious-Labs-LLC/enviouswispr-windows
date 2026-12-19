@@ -63,6 +63,17 @@ public sealed record SpeechEngineRemovalConfirmation(
     string ConfirmButtonText,
     string CancelButtonText);
 
+/// <summary>Result of testing the active local EG-1 helper runtime from the card's More menu.</summary>
+public enum EgOneTestLiveStatus
+{
+    Ready,
+    Slow,
+    Unreachable,
+}
+
+/// <summary>Live probe verdict and optional diagnostic reason for an active EG-1 helper.</summary>
+public sealed record EgOneTestLiveOutcome(EgOneTestLiveStatus Status, string? Reason = null);
+
 /// <summary>Static quality, speed, and footprint metadata for one EG-1 tier.</summary>
 public sealed record EgOneTierFacts(
     string ModelId,

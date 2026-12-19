@@ -476,7 +476,7 @@ public sealed partial class MainWindow
         _soundPreviewCancellation?.Cancel();
         _soundPreviewCancellation?.Dispose();
         _soundPreviewCancellation = null;
-        _recordingSoundPlayer.StopActivePlayback();
+        _recordingSoundPlayer.StopActivePreviewPlayback();
         if (_previewingChimePairing is not null)
         {
             _previewingChimePairing = null;
@@ -499,7 +499,7 @@ public sealed partial class MainWindow
 
         _soundPreviewCancellation?.Cancel();
         _soundPreviewCancellation?.Dispose();
-        _recordingSoundPlayer.StopActivePlayback();
+        _recordingSoundPlayer.StopActivePreviewPlayback();
 
         var cancellation = new CancellationTokenSource();
         _soundPreviewCancellation = cancellation;
@@ -508,7 +508,7 @@ public sealed partial class MainWindow
 
         try
         {
-            if (!_recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Start, cancellation.Token))
+            if (!_recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Start, cancellation.Token, isPreview: true))
             {
                 ShowMessage(
                     "Sound preview unavailable",
@@ -520,7 +520,7 @@ public sealed partial class MainWindow
             await Task.Delay(TimeSpan.FromMilliseconds(550), cancellation.Token).ConfigureAwait(true);
             if (_currentOverlayState != DictationOverlayState.Recording && !cancellation.IsCancellationRequested)
             {
-                _recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Stop, cancellation.Token);
+                _recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Stop, cancellation.Token, isPreview: true);
                 await Task.Delay(TimeSpan.FromMilliseconds(450), cancellation.Token).ConfigureAwait(true);
             }
         }

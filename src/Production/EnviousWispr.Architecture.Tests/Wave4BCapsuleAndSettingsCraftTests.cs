@@ -154,6 +154,30 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
             var afterSnapshot = archive.GetStorageSnapshot();
             Assert.Equal(0, afterSnapshot.RecordingCount);
             Assert.Equal(0L, afterSnapshot.TotalBytes);
+
+            var lockedEntry = archive.SaveForEntry(Guid.NewGuid(), new CapturedAudio(DictationSessionId.Create(), new float[1_600], 16_000, 1));
+            var unlockedEntry = archive.SaveForEntry(Guid.NewGuid(), new CapturedAudio(DictationSessionId.Create(), new float[1_600], 16_000, 1));
+            Assert.NotNull(lockedEntry);
+            Assert.NotNull(unlockedEntry);
+            var staleTmpPath = Path.Combine(tempRoot, "stale.deltmp");
+            File.WriteAllText(staleTmpPath, "temp");
+
+            var lockedPath = archive.ResolveExistingPath(lockedEntry!.FileName)!;
+            var unlockedPath = archive.ResolveExistingPath(unlockedEntry!.FileName)!;
+            using (new FileStream(lockedPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var clearedAll = archive.TryClearAllRespectingExports(out var partialExportBusy, out var partialError);
+                Assert.False(partialExportBusy);
+                if (OperatingSystem.IsWindows())
+                {
+                    Assert.False(clearedAll);
+                    Assert.NotNull(partialError);
+                    Assert.True(File.Exists(lockedPath));
+                }
+
+                Assert.False(File.Exists(unlockedPath));
+                Assert.False(File.Exists(staleTmpPath));
+            }
         }
         finally
         {
