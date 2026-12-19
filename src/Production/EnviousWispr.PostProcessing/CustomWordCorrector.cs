@@ -602,6 +602,11 @@ public static partial class CustomWordCorrector
                 continue;
             }
 
+            if (words.Length > 0 && BlocksFuzzyApostropheSuffix(words[^1], candidate))
+            {
+                continue;
+            }
+
             var threshold = PhraseThreshold(candidate.Strictness, everyday);
             var maxLength = Math.Max(phraseRunes.Length, candidate.SurfaceRunes.Length);
             var maxAllowedDistance = MaxDistanceForThreshold(threshold, maxLength);
@@ -1236,6 +1241,11 @@ public static partial class CustomWordCorrector
                     continue;
                 }
 
+                if (BlocksFuzzyApostropheSuffix(token, candidate))
+                {
+                    continue;
+                }
+
                 if (string.Equals(candidate.Replacement, token, StringComparison.Ordinal))
                 {
                     continue;
@@ -1286,6 +1296,40 @@ public static partial class CustomWordCorrector
 
         matched = best;
         return true;
+    }
+
+    private static bool BlocksFuzzyApostropheSuffix(ReadOnlySpan<char> token, CompiledCandidate candidate)
+    {
+        var quoteIndex = token.LastIndexOfAny('\'', '\u2019');
+        if (quoteIndex < 2)
+        {
+            return false;
+        }
+
+        var suffix = token[(quoteIndex + 1)..];
+        if (suffix.Length > 2 || (suffix.Length == 1 && (suffix[0] == 's' || suffix[0] == 'S')))
+        {
+            return false;
+        }
+
+        foreach (var ch in suffix)
+        {
+            if (!char.IsLetter(ch))
+            {
+                return false;
+            }
+        }
+
+        return !EndsWithApostropheSuffix(candidate.SurfaceLower, suffix) &&
+               !EndsWithApostropheSuffix(candidate.Replacement, suffix);
+    }
+
+    private static bool EndsWithApostropheSuffix(string value, ReadOnlySpan<char> suffix)
+    {
+        var quoteOffset = value.Length - suffix.Length - 1;
+        return quoteOffset >= 0 &&
+               (value[quoteOffset] == '\'' || value[quoteOffset] == '\u2019') &&
+               value.AsSpan(quoteOffset + 1).Equals(suffix, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void UpdateTopTwo(

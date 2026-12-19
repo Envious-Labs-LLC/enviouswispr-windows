@@ -114,9 +114,9 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         Assert.Equal("Qwen", punctuatedRun.CoreReplacement);
 
         // Multi-word possessive fix keeps bare multi-word original and replacement.
-        var multiWordAlign = EditAlignment.Align("Try Open AI's model.", "Try OpenAI's model.");
+        var multiWordAlign = EditAlignment.Align("Try Open Eye's model.", "Try OpenAI's model.");
         var multiWordRun = Assert.Single(multiWordAlign.Runs);
-        Assert.Equal("Open AI", multiWordRun.CoreOriginal);
+        Assert.Equal("Open Eye", multiWordRun.CoreOriginal);
         Assert.Equal("OpenAI", multiWordRun.CoreReplacement);
         var multiFiltered = Assert.Single(CorrectionCandidateFilter.Filter([multiWordRun], emptyInputs));
         Assert.IsType<CorrectionCandidateFilter.Disposition.Candidate>(multiFiltered.Disposition);
@@ -255,24 +255,24 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
             logger);
 
         watcher.OnPasteCompleted(new PasteCompletedEvent(
-            "Try Open AI's old baseline model.",
+            "Try Open Eye's old baseline model.",
             new TargetWindowId(1, 2, "notepad"),
             "en",
             DateTimeOffset.UtcNow));
         await observer.Started.Task.WaitAsync(Patience);
 
-        // Weak settle holds multi-word ("Open AI", "OpenAI").
+        // Weak settle holds multi-word ("Open Eye", "OpenAI").
         observer.Emit(new PastedRegionEvent.Settled("Try OpenAI's old baseline model.", SettleEvidence.Weak));
         await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
         Assert.Empty(store.Current.UserData.CustomWords);
 
-        // Neighbour edits produce a 5-word changed run (TooLong), yet contiguous step windows still recover ("Open AI", "OpenAI").
+        // Neighbour edits produce a 5-word changed run (TooLong), yet contiguous step windows still recover ("Open Eye", "OpenAI").
         observer.Emit(new PastedRegionEvent.Settled("Try OpenAI's brand new production engine.", SettleEvidence.Strong));
         var pill = await presenter.ShownQueue.Task.WaitAsync(Patience);
         Assert.Equal("OpenAI", pill.Canonical);
 
         var saved = Assert.Single(store.Current.UserData.CustomWords);
-        Assert.Equal(["Open AI"], saved.LearnedAliases);
+        Assert.Equal(["Open Eye"], saved.LearnedAliases);
     }
 
     [Theory]
@@ -459,6 +459,11 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         Assert.Equal("EnviousWispr'd go and EnviousWispr.io and don't", CustomWordCorrector.Correct(
             "EnviousWispr'd go and EnviousWispr.io and don't",
             [savedWord, new CustomWordEntry("don", "DON")]).Text);
+        Assert.Equal(
+            "Envious Labs'd go and say 'EnviousWispr' and O'Brien'd try O'Brien",
+            CustomWordCorrector.Correct(
+                "Envious Labs'd go and say 'EnviousWispr' and O'Brien'd try O'Brein",
+                [savedWord, savedPhrase, complexTerm]).Text);
 
         // 4. Fuzzy single-word & fuzzy multi-word matching never swallow or drop trailing possessive 's.
         var intlWord = new CustomWordEntry("Internationalization", "Internationalization");
