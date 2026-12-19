@@ -6,7 +6,7 @@ using System.Diagnostics;
 
 namespace EnviousWispr.Services.Runtime;
 
-public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
+public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, IRuntimeWorkerLifecycle
 {
     private const int ProtocolVersion = 1;
 
@@ -102,7 +102,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 return Success(RuntimeWorkerState.Ready);
             }
 
-            return await StartCoreAsync(timeout, cancellationToken).ConfigureAwait(false);
+            return await StartCoreAsync(timeout, retireOnCancel: false, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -150,9 +150,16 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         }
     }
 
+    internal Task<RuntimeWorkerResponse?> TranscribeAsync(
+        RuntimeWorkerTranscriptionRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default) =>
+        TranscribeAsync(request, timeout, allowRestartBeforeRequest: true, cancellationToken);
+
     internal async Task<RuntimeWorkerResponse?> TranscribeAsync(
         RuntimeWorkerTranscriptionRequest request,
         TimeSpan timeout,
+        bool allowRestartBeforeRequest,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -168,6 +175,16 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
 
             if (LiveProcess() is null || State is not RuntimeWorkerState.Ready)
             {
+                var currentGeneration = Volatile.Read(ref _generation);
+                if (!allowRestartBeforeRequest &&
+                    (State == RuntimeWorkerState.Faulted ||
+                     currentGeneration?.HasUnexpectedExit == true ||
+                     (LiveProcess() is null && currentGeneration is { IsExpectedShutdown: false })))
+                {
+                    State = RuntimeWorkerState.Faulted;
+                    return null;
+                }
+
                 var start = await RestartCoreAsync(timeout, cancellationToken).ConfigureAwait(false);
                 if (!start.Succeeded)
                 {
@@ -182,8 +199,10 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 cancellationToken).ConfigureAwait(false);
             if (response is null)
             {
+                var failedGeneration = Volatile.Read(ref _generation);
                 await StopCoreAsync().ConfigureAwait(false);
                 State = RuntimeWorkerState.Faulted;
+                NotifyUnexpectedWorkerExit(failedGeneration, exitCode: null, "ipc-pipe-broken");
             }
             else if (string.Equals(response.Status, "complete", StringComparison.Ordinal))
             {
@@ -197,6 +216,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
             State = await StopCoreAsync().ConfigureAwait(false)
                 ? RuntimeWorkerState.Stopped
                 : RuntimeWorkerState.Faulted;
@@ -226,6 +246,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         {
             _aborted = true;
             generation = _generation;
+            generation?.MarkExpectedShutdown();
             process = generation?.Process;
         }
 
@@ -293,6 +314,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 return WorkerGone ? Success(RuntimeWorkerState.Disposed) : Failure();
             }
 
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
             if (!await StopCoreAsync().ConfigureAwait(false))
             {
                 // THE WORKER DID NOT GO. Said so, rather than reported stopped: the generation stays,
@@ -329,6 +351,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 return;
             }
 
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
             await StopCoreAsync().ConfigureAwait(false);
             _disposed = true;
             State = RuntimeWorkerState.Disposed;
@@ -354,7 +377,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         // here, inside the admission, so it cannot depend on which caller reached it first.
         if (State == RuntimeWorkerState.Stopped)
         {
-            return await StartCoreAsync(timeout, cancellationToken).ConfigureAwait(false);
+            return await StartCoreAsync(timeout, retireOnCancel: true, cancellationToken).ConfigureAwait(false);
         }
 
         if (_restartCount >= _maximumRestarts)
@@ -364,11 +387,26 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         }
 
         _restartCount++;
-        return await StartCoreAsync(timeout, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await StartCoreAsync(timeout, retireOnCancel: true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Explicit recovery cancellation is not a crash-loop failure and should not forfeit the next take's budget.
+            _restartCount = Math.Max(0, _restartCount - 1);
+            throw;
+        }
     }
+
+    private Task<RuntimeWorkerResult> StartCoreAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken) =>
+        StartCoreAsync(timeout, retireOnCancel: false, cancellationToken);
 
     private async Task<RuntimeWorkerResult> StartCoreAsync(
         TimeSpan timeout,
+        bool retireOnCancel,
         CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _aborted))
@@ -376,6 +414,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
             return Failure();
         }
 
+        Volatile.Read(ref _generation)?.MarkExpectedShutdown();
         if (!await StopCoreAsync().ConfigureAwait(false))
         {
             // THE LAST WORKER HAS NOT BEEN SEEN TO GO. Its generation is not replaced - a replaced
@@ -390,7 +429,10 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         // the lifecycle lock with the flag read in the same breath: an abort that closed admission
         // before this saw the last, ended generation and reported no worker, and this start now
         // ends without starting anything; one that closes it after this sees this generation.
-        var generation = new WorkerGeneration();
+        var generation = new WorkerGeneration
+        {
+            GenerationNumber = Interlocked.Increment(ref _generationSequence),
+        };
         lock (_lifecycle)
         {
             _generation = generation;
@@ -421,6 +463,8 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 State = RuntimeWorkerState.Faulted;
                 return Failure();
             }
+
+            AttachProcessExitObserver(generation, process);
 
             // Assign to a kill-on-close Windows Job Object so an abrupt parent crash never orphans
             // the runtime worker process. The handle stays open for the lifetime of the generation
@@ -456,6 +500,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 return Failure();
             }
 
+            generation.MarkReady();
             State = RuntimeWorkerState.Ready;
             return Success(State);
         }
@@ -474,6 +519,13 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
             await StopCoreAsync().ConfigureAwait(false);
             State = RuntimeWorkerState.Faulted;
             return Failure();
+        }
+        catch (OperationCanceledException) when (retireOnCancel)
+        {
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
+            await StopCoreAsync().ConfigureAwait(false);
+            State = RuntimeWorkerState.Stopped;
+            throw;
         }
     }
 
@@ -494,7 +546,19 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
             return Failure();
         }
 
-        var result = await SendRequestAsync("health", timeout, cancellationToken).ConfigureAwait(false);
+        RuntimeWorkerResult result;
+        try
+        {
+            result = await SendRequestAsync("health", timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
+            await StopCoreAsync().ConfigureAwait(false);
+            State = RuntimeWorkerState.Stopped;
+            throw;
+        }
+
         if (!result.Succeeded)
         {
             await StopCoreAsync().ConfigureAwait(false);
@@ -502,6 +566,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
             return Failure();
         }
 
+        Volatile.Read(ref _generation)?.MarkReady();
         State = RuntimeWorkerState.Ready;
         return Success(State);
     }

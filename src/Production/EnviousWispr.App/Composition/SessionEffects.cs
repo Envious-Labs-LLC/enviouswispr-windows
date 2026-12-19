@@ -3,6 +3,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Sessions;
 using EnviousWispr.Pipeline;
 
@@ -250,6 +251,10 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
 
     public void ShowRecordingTimedOut() =>
         _view.ShowStatus(DictationStatus.Warning("Recording timed out and was cancelled safely"));
+
+    public ISalvageableWorkerEngine? SalvageWorker => parts.Shell.Engine() as ISalvageableWorkerEngine;
+
+    public IAudioSnapshotSource? AudioSnapshotSource => parts.Capture as IAudioSnapshotSource;
 
     public void RecordPreviewStillRunning() =>
         _logger.Write(new AppLogEntry(

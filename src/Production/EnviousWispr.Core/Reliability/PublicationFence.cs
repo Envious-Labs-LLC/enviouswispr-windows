@@ -26,6 +26,30 @@ public sealed class PublicationFence
     /// <summary>The instant after the commit ran and the fence let go: a seam for a test to hold the writer's tail with the exit deciding meanwhile. Nothing in production sets it.</summary>
     internal Action? AfterCommit { get; set; }
 
+    /// <summary>Whether the publication has been abandoned by cancellation or rollover.</summary>
+    public bool IsAbandoned
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _abandoned;
+            }
+        }
+    }
+
+    /// <summary>Whether this fence is still open (neither committed nor abandoned).</summary>
+    public bool IsOpen
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return !_committed && !_abandoned;
+            }
+        }
+    }
+
     /// <summary>Whether the publication committed.</summary>
     public bool Committed
     {

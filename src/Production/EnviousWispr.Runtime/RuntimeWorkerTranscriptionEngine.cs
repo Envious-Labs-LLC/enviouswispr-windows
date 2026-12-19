@@ -53,7 +53,7 @@ internal interface IWorkerTranscriptionRuntime : ITranscriptionEngine, IAsyncDis
     Task<RuntimeWorkerAbortResult> AbortAsync(TimeSpan deadline);
 }
 
-public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRuntime, IBackgroundTranscriptionEngine, IRuntimeResourceScoped
+public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRuntime, IBackgroundTranscriptionEngine, IRuntimeResourceScoped, ISalvageableWorkerEngine, ITranscriptionFallback
 {
     private const int RequiredSampleRate = 16_000;
     private static readonly TimeSpan DefaultResourceWaitTimeout = TimeSpan.FromSeconds(2);
@@ -66,6 +66,9 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
     private readonly FinalAsrEngine _engine;
     private readonly RuntimeProviderKind _provider;
     private readonly Func<string?> _language;
+
+    /// <summary>Gets the runtime provider configured for this engine instance.</summary>
+    public RuntimeProviderKind Provider => _provider;
     private readonly IRuntimeResourceAdmission? _resourceAdmission;
     private readonly RuntimeResourceKind _resourceKind;
     private readonly TimeSpan _resourceWaitTimeout;
@@ -132,7 +135,8 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
         Func<bool>? isSessionActive = null,
         TimeProvider? clock = null,
         TimeSpan? idleCheckInterval = null,
-        IAppLogger? logger = null)
+        IAppLogger? logger = null,
+        Func<ITranscriptionEngine?>? cpuFallbackFactory = null)
     {
         ArgumentNullException.ThrowIfNull(supervisor);
         ArgumentException.ThrowIfNullOrWhiteSpace(engineId);
@@ -153,6 +157,7 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
         _isSessionActive = isSessionActive;
         _clock = clock ?? TimeProvider.System;
         _logger = logger;
+        _cpuFallbackFactory = cpuFallbackFactory;
         _lastUsedUtcTicks = _clock.GetUtcNow().UtcTicks;
 
         if (_resourceProbe is not null || idleCheckInterval is not null)
@@ -306,16 +311,17 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
     public Task<Transcript> TranscribeAsync(
         CapturedAudio audio,
         CancellationToken cancellationToken = default) =>
-        TranscribeCoreAsync(audio, acquireForegroundResources: true, cancellationToken);
+        TranscribeCoreAsync(audio, acquireForegroundResources: true, allowInternalRestart: true, cancellationToken);
 
     public Task<Transcript> TranscribePreAdmittedBackgroundAsync(
         CapturedAudio audio,
         CancellationToken cancellationToken = default) =>
-        TranscribeCoreAsync(audio, acquireForegroundResources: false, cancellationToken);
+        TranscribeCoreAsync(audio, acquireForegroundResources: false, allowInternalRestart: true, cancellationToken);
 
     private async Task<Transcript> TranscribeCoreAsync(
         CapturedAudio audio,
         bool acquireForegroundResources,
+        bool allowInternalRestart,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audio);
@@ -405,7 +411,13 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
             response = await _supervisor.TranscribeAsync(
                 request,
                 requestTimeout,
+                allowInternalRestart,
                 effectiveCancellationToken).ConfigureAwait(false);
+            if (response is null && !allowInternalRestart)
+            {
+                throw Failure(AppErrorCode.RuntimeWorkerFailed);
+            }
+
             if (response is null)
             {
                 var recovery = await _supervisor.EnsureHealthyAsync(
@@ -555,6 +567,7 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
         }
 
         await _supervisor.DisposeAsync().ConfigureAwait(false);
+        await DisposeSalvageFallbackAsync().ConfigureAwait(false);
         _unloadGate.Dispose();
         _lifetimeCancellation.Dispose();
         GC.SuppressFinalize(this);

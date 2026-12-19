@@ -43,6 +43,23 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
                 "Audio captured, but local transcription is unavailable", StatusActions.OpenTranscription)
             .AboutTheTranscriptionEngine());
 
+    public ITranscriptionFallback? TranscriptionFallback => parts.Shell.Engine() as ITranscriptionFallback;
+
+    public void ShowRecoveringSpeech() =>
+        _view.ShowStatus(DictationStatus.Recovering("Recovering speech..."));
+
+    public void RecordSalvageEvent(
+        AppEventCode eventCode,
+        AppFailureCategory? failure = null,
+        AppErrorCode? errorCode = null,
+        long? elapsedMilliseconds = null) =>
+        _logger.Write(new AppLogEntry(
+            DateTimeOffset.UtcNow,
+            eventCode,
+            Failure: failure ?? AppFailureCategory.None,
+            ElapsedMilliseconds: elapsedMilliseconds,
+            ErrorCode: errorCode));
+
     public void ShowTranscribing() =>
         _view.ShowStatus(DictationStatus.Processing("Transcribing locally..."));
 

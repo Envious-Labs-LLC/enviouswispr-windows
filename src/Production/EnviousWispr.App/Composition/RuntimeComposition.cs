@@ -179,6 +179,7 @@ public sealed class SessionRuntime
         RecordingWatchdog watchdog,
         AutoStopMonitor autoStop,
         SilentMicMonitor silentMic,
+        InSessionAudioSalvageBuffer salvageAudio,
         TimeProvider clock)
     {
         _queue = queue;
@@ -190,6 +191,7 @@ public sealed class SessionRuntime
         Watchdog = watchdog;
         AutoStop = autoStop;
         SilentMic = silentMic;
+        SalvageAudio = salvageAudio;
         _clock = clock;
     }
 
@@ -208,6 +210,8 @@ public sealed class SessionRuntime
     public AutoStopMonitor AutoStop { get; }
 
     public SilentMicMonitor SilentMic { get; }
+
+    public InSessionAudioSalvageBuffer SalvageAudio { get; }
 
     /// <summary>The order around a recording, for the session the executor is about to own.</summary>
     public SessionBackgroundWork Background() => new(Watchdog, Preview, AutoStop, Streaming, _clock, silentMic: SilentMic);
@@ -269,7 +273,12 @@ public static class RuntimeComposition
                 parts.Shell.ClipboardText,
                 SnippetExpansionStage.Timeout),
             parts.LearnedWordCheck);
-        var streaming = new StreamingTranscriptionController(new StreamingTranscriptionEffects(parts.Shell), parts.Logger, parts.Clock);
+        var salvageAudio = new InSessionAudioSalvageBuffer();
+        var streaming = new StreamingTranscriptionController(
+            new StreamingTranscriptionEffects(parts.Shell),
+            parts.Logger,
+            parts.Clock,
+            salvageBuffer: salvageAudio);
         var preview = new LivePreviewController(
             new LivePreviewEffects(parts.Shell, streaming.SnapshotProgress),
             parts.Logger,
@@ -290,6 +299,7 @@ public static class RuntimeComposition
             new RecordingWatchdog(timers, parts.Clock),
             new AutoStopMonitor(timers, parts.Logger, parts.Clock),
             silentMic,
+            salvageAudio,
             parts.Clock);
     }
 
