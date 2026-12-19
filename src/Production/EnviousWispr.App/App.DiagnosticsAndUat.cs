@@ -9,6 +9,7 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
+using EnviousWispr.Presentation;
 
 namespace EnviousWispr.App;
 
