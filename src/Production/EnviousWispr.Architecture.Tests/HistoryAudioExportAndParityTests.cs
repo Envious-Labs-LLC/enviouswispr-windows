@@ -305,6 +305,57 @@ public sealed class HistoryAudioExportAndParityTests
         Assert.True(File.Exists(preservedResult.PreservedOriginalBackupPath!));
         Assert.Equal(originalBytes, await File.ReadAllBytesAsync(preservedResult.PreservedOriginalBackupPath!));
         Assert.Empty(Directory.EnumerateFiles(exportDir, "*.tmp"));
+
+        // 3. All 99 "(original)" sibling names already exist and destination stays occupied -> backupPath itself
+        //    is preserved on disk (never deleted in finally) and surfaced in PreservedOriginalBackupPath.
+        var exhaustedDir = Path.Combine(temp.Path, "exports-exhausted");
+        Directory.CreateDirectory(exhaustedDir);
+        var exhaustedDest = Path.Combine(exhaustedDir, "replace-me.wav");
+        await File.WriteAllBytesAsync(exhaustedDest, originalBytes);
+        for (var index = 1; index <= 99; index++)
+        {
+            var suffix = index == 1 ? "original" : $"original {index}";
+            await File.WriteAllBytesAsync(Path.Combine(exhaustedDir, $"replace-me ({suffix}).wav"), []);
+        }
+
+        var backupPreservedResult = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
+            entry.Id,
+            exhaustedDest,
+            ExportFileStamp.Capture(exhaustedDest),
+            archive,
+            store.GetAsync,
+            hooks: new HistoryAudioExportHooks(
+                PublishOverrideAsync: async (_, destination, backup) =>
+                {
+                    File.Move(destination, backup!, overwrite: false);
+                    await File.WriteAllBytesAsync(destination, "partial-blocker"u8.ToArray());
+                    throw new IOException("Simulated failure with exhausted fallback names.");
+                })).WaitAsync(TestTimeout);
+
+        Assert.Equal(HistoryAudioExportOutcome.WriteFailed, backupPreservedResult.Outcome);
+        Assert.NotNull(backupPreservedResult.PreservedOriginalBackupPath);
+        Assert.True(File.Exists(backupPreservedResult.PreservedOriginalBackupPath!));
+        Assert.Equal(originalBytes, await File.ReadAllBytesAsync(backupPreservedResult.PreservedOriginalBackupPath!));
+        Assert.NotNull(backupPreservedResult.ErrorMessage);
+        Assert.Contains(Path.GetFileName(backupPreservedResult.PreservedOriginalBackupPath!), backupPreservedResult.ErrorMessage!, StringComparison.Ordinal);
+
+        // 4. Reject saving inside the internal recordings archive directory (even under a different file name or subfolder).
+        var archiveDestSameDir = Path.Combine(recordingsDir, "other-entry.wav");
+        var archiveDestSubDir = Path.Combine(recordingsDir, "sub", "exported.wav");
+        var sameDirResult = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
+            entry.Id,
+            archiveDestSameDir,
+            default,
+            archive,
+            store.GetAsync).WaitAsync(TestTimeout);
+        var subDirResult = await HistoryAudioExportWorkflow.ExportAdmittedAudioAsync(
+            entry.Id,
+            archiveDestSubDir,
+            default,
+            archive,
+            store.GetAsync).WaitAsync(TestTimeout);
+        Assert.Equal(HistoryAudioExportOutcome.DestinationMatchesSource, sameDirResult.Outcome);
+        Assert.Equal(HistoryAudioExportOutcome.DestinationMatchesSource, subDirResult.Outcome);
     }
 
     [Fact]

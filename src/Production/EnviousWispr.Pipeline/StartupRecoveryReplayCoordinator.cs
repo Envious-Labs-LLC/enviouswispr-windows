@@ -182,11 +182,18 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     /// </summary>
     public async Task<bool> DiscardActiveOrNextAsync()
     {
+        var initialActive = Volatile.Read(ref _activeSpoolPath);
         bool deleted;
         await _discardDeleteGate.WaitAsync().ConfigureAwait(false);
         try
         {
             var path = Volatile.Read(ref _activeSpoolPath);
+            if (!string.IsNullOrWhiteSpace(initialActive)
+                && !string.Equals(path, initialActive, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             if (string.IsNullOrWhiteSpace(path))
             {
                 var orphans = _spoolStore.ListOrphanSpools();
@@ -209,12 +216,20 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
             else
             {
                 deleted = await _spoolStore.DeleteFileAsync(path).ConfigureAwait(false);
-                _callerDeletedDiscardedPath = path;
+                if (deleted)
+                {
+                    _callerDeletedDiscardedPath = path;
+                }
             }
         }
         finally
         {
             _discardDeleteGate.Release();
+        }
+
+        if (!deleted)
+        {
+            return false;
         }
 
         _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.RecoveryTextCleared));
@@ -223,7 +238,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
             _statusCallbacks.ShowDiscarded();
         }
 
-        return deleted;
+        return true;
     }
 
     private async Task<RecoverySpoolReplaySummary> ExecuteReplayBatchAsync(CancellationToken cancellationToken)

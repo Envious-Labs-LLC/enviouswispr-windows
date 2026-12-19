@@ -352,12 +352,14 @@ public sealed class HistoryAudioExportWorkflow
         }
 
         var fullSourcePath = Path.GetFullPath(initialSourcePath);
-        if (string.Equals(fullSourcePath, fullDestinationPath, StringComparison.OrdinalIgnoreCase))
+        var sourceDirectory = Path.GetDirectoryName(fullSourcePath);
+        if (string.Equals(fullSourcePath, fullDestinationPath, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(sourceDirectory) && IsSameOrSubDirectory(sourceDirectory, destinationDirectory)))
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.DestinationMatchesSource,
                 ErrorTitle: "Choose another save location",
-                ErrorMessage: "Cannot overwrite EnviousWispr’s internal recording archive file directly.");
+                ErrorMessage: "Cannot save exported audio inside EnviousWispr’s internal recording archive folder.");
         }
 
         var admittedSourceStamp = ExportFileStamp.Capture(fullSourcePath);
@@ -373,6 +375,7 @@ public sealed class HistoryAudioExportWorkflow
 
         var stagedPath = Path.Combine(destinationDirectory, $".enviouswispr-audio-{Guid.NewGuid():N}.tmp");
         var backupPath = Path.Combine(destinationDirectory, $".enviouswispr-audio-backup-{Guid.NewGuid():N}.tmp");
+        string? preservedFallbackPath = null;
 
         try
         {
@@ -443,12 +446,13 @@ public sealed class HistoryAudioExportWorkflow
                 hooks).ConfigureAwait(false);
             if (preservedBackupPath.Failed)
             {
+                preservedFallbackPath = preservedBackupPath.PreservedFallbackPath;
                 CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.WriteFailed,
-                    PreservedOriginalBackupPath: preservedBackupPath.PreservedFallbackPath,
+                    PreservedOriginalBackupPath: preservedFallbackPath,
                     ErrorTitle: "Audio could not be saved",
-                    ErrorMessage: preservedBackupPath.PreservedFallbackPath is { } preserved
+                    ErrorMessage: preservedFallbackPath is { } preserved
                         ? $"Windows could not replace the chosen file. The previous file could not be restored automatically and was kept beside it as “{Path.GetFileName(preserved)}”."
                         : "Windows could not write the audio file to that location. Any existing file there was left intact.");
             }
@@ -474,7 +478,10 @@ public sealed class HistoryAudioExportWorkflow
         finally
         {
             TryDeleteSilent(stagedPath);
-            TryDeleteSilent(backupPath);
+            if (!string.Equals(preservedFallbackPath, backupPath, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDeleteSilent(backupPath);
+            }
         }
     }
 
@@ -567,6 +574,19 @@ public sealed class HistoryAudioExportWorkflow
         }
     }
 
+    private static bool IsSameOrSubDirectory(string parentDirectory, string candidateDirectory)
+    {
+        var normalizedParent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(parentDirectory));
+        var normalizedCandidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidateDirectory));
+        if (string.Equals(normalizedParent, normalizedCandidate, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var prefix = normalizedParent + Path.DirectorySeparatorChar;
+        return normalizedCandidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string? RestoreOrPreserveDisplacedOriginal(string backupPath, string fullDestinationPath)
     {
         if (!File.Exists(fullDestinationPath))
@@ -585,7 +605,7 @@ public sealed class HistoryAudioExportWorkflow
         var directory = Path.GetDirectoryName(fullDestinationPath);
         if (string.IsNullOrWhiteSpace(directory))
         {
-            return null;
+            return File.Exists(backupPath) ? backupPath : null;
         }
 
         var stem = Path.GetFileNameWithoutExtension(fullDestinationPath);
@@ -610,7 +630,7 @@ public sealed class HistoryAudioExportWorkflow
             }
         }
 
-        return null;
+        return File.Exists(backupPath) ? backupPath : null;
     }
 
     private static void CleanupPlaceholderIfApprovedEmpty(
