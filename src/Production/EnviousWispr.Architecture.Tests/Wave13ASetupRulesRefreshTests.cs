@@ -143,9 +143,9 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
         Assert.False(Ed25519Verifier.Verify(identityPoint, message, identitySig));
 
         // Wrong lengths.
-        Assert.False(Ed25519Verifier.Verify(publicKey[..31], message, signature));
+        Assert.False(Ed25519Verifier.Verify(publicKey.AsSpan(0, 31), message, signature));
         Assert.False(Ed25519Verifier.Verify([.. publicKey, 0x00], message, signature));
-        Assert.False(Ed25519Verifier.Verify(publicKey, message, signature[..63]));
+        Assert.False(Ed25519Verifier.Verify(publicKey, message, signature.AsSpan(0, 63)));
         Assert.False(Ed25519Verifier.Verify(publicKey, message, [.. signature, 0x00]));
 
         // Malformed Base64.
