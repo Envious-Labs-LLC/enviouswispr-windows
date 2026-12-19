@@ -130,8 +130,14 @@ public static class RainbowLipsMotion
     public const int HalfBarCount = 9;
     public const int BarCount = 18;
 
-    /// <summary>Duration of the one-shot Happy entry bounce played on screen arrival or tap.</summary>
+    /// <summary>Duration of the one-shot Happy entry bounce / selection ripple.</summary>
     public const double BurstDurationSeconds = 0.8;
+
+    /// <summary>Duration of the one-shot Language greeting animation (#5457).</summary>
+    public const double GreetingBurstDurationSeconds = 1.2;
+
+    /// <summary>Duration of the one-shot Practice "It worked" celebratory grin (#5457).</summary>
+    public const double GrinBurstDurationSeconds = 1.2;
 
     /// <summary>Exponential glide catch-up rate between moods (16/s, ~60 ms).</summary>
     public const double GlideRate = 16.0;
@@ -208,15 +214,17 @@ public static class RainbowLipsMotion
     public static bool IsModelMood(RainbowLipsMood mood) =>
         mood is RainbowLipsMood.ModelFast or RainbowLipsMood.ModelVoice;
 
-    /// <summary>Resolves the active mood and elapsed time, letting a 0.8 s entry burst briefly override to Happy.</summary>
+    /// <summary>Resolves the active mood and elapsed time, letting a one-shot burst briefly override the resting mood.</summary>
     public static RainbowLipsEffectiveMood GetEffectiveMood(
         RainbowLipsMood mood,
         double sinceStateChangeSeconds,
-        double? sinceBurstSeconds = null)
+        double? sinceBurstSeconds = null,
+        RainbowLipsMood burstMood = RainbowLipsMood.Happy,
+        double burstDurationSeconds = BurstDurationSeconds)
     {
-        if (sinceBurstSeconds is { } burst && burst >= 0.0 && burst < BurstDurationSeconds)
+        if (sinceBurstSeconds is { } burst && burst >= 0.0 && burst < burstDurationSeconds)
         {
-            return new RainbowLipsEffectiveMood(RainbowLipsMood.Happy, burst);
+            return new RainbowLipsEffectiveMood(burstMood, burst);
         }
 
         return new RainbowLipsEffectiveMood(mood, Math.Max(0.0, sinceStateChangeSeconds));
@@ -231,7 +239,9 @@ public static class RainbowLipsMotion
         double? voiceLevel = null,
         int speakingBeats = 2,
         bool reduceMotion = false,
-        RainbowLipsGlideMemory? glideMemory = null)
+        RainbowLipsGlideMemory? glideMemory = null,
+        RainbowLipsMood burstMood = RainbowLipsMood.Happy,
+        double burstDurationSeconds = BurstDurationSeconds)
     {
         var globalModifiers = GetGlobalModifiers(mood);
         var scales = new double[BarCount];
@@ -256,7 +266,12 @@ public static class RainbowLipsMotion
                 GlobalModifiers: globalModifiers);
         }
 
-        var effective = GetEffectiveMood(mood, sinceStateChangeSeconds, sinceBurstSeconds);
+        var effective = GetEffectiveMood(
+            mood,
+            sinceStateChangeSeconds,
+            sinceBurstSeconds,
+            burstMood,
+            burstDurationSeconds);
         var targets = new double[BarCount];
         for (var n = 0; n < BarCount; n++)
         {
@@ -638,4 +653,95 @@ public static class RainbowLipsMotion
 
     private static double EaseInOut(double t) =>
         t < 0.5 ? 4.0 * t * t * t : 1.0 - Math.Pow(-2.0 * t + 2.0, 3.0) / 2.0;
+}
+
+/// <summary>
+/// Tracks consumed one-shot burst takes on <c>RainbowLipsControl</c> so toggling Reduce Motion
+/// off -&gt; on -&gt; off resumes the resting idle rail rather than replaying an already-consumed take,
+/// while any fresh take plays normally.
+/// </summary>
+public sealed class RainbowLipsBurstTracker
+{
+    private long _consumedTake;
+    private double? _burstStartSeconds;
+    private RainbowLipsMood _burstMood = RainbowLipsMood.Happy;
+    private double _burstDurationSeconds = RainbowLipsMotion.BurstDurationSeconds;
+
+    public long ConsumedTake => _consumedTake;
+
+    public bool HasActiveBurst => _burstStartSeconds.HasValue;
+
+    public bool TryArmTake(
+        long take,
+        RainbowLipsMood burstMood,
+        double durationSeconds,
+        double nowSeconds,
+        bool reduceMotion,
+        bool externalClock)
+    {
+        if (take <= _consumedTake)
+        {
+            return false;
+        }
+
+        _consumedTake = take;
+        if (reduceMotion || externalClock || durationSeconds <= 0.0)
+        {
+            _burstStartSeconds = null;
+            return false;
+        }
+
+        _burstStartSeconds = nowSeconds;
+        _burstMood = burstMood;
+        _burstDurationSeconds = durationSeconds;
+        return true;
+    }
+
+    public bool ArmManualBurst(
+        RainbowLipsMood burstMood,
+        double durationSeconds,
+        double nowSeconds,
+        bool reduceMotion,
+        bool externalClock)
+    {
+        if (reduceMotion || externalClock || durationSeconds <= 0.0)
+        {
+            _burstStartSeconds = null;
+            return false;
+        }
+
+        _burstStartSeconds = nowSeconds;
+        _burstMood = burstMood;
+        _burstDurationSeconds = durationSeconds;
+        return true;
+    }
+
+    public void ClearActiveBurst() => _burstStartSeconds = null;
+
+    public void Reset()
+    {
+        _consumedTake = 0;
+        _burstStartSeconds = null;
+        _burstMood = RainbowLipsMood.Happy;
+        _burstDurationSeconds = RainbowLipsMotion.BurstDurationSeconds;
+    }
+
+    public (RainbowLipsMood BurstMood, double DurationSeconds, double? SinceBurstSeconds) SampleActiveBurst(
+        double nowSeconds,
+        bool externalClock)
+    {
+        if (externalClock || _burstStartSeconds is not { } start)
+        {
+            return (_burstMood, _burstDurationSeconds, null);
+        }
+
+        var elapsed = nowSeconds - start;
+        if (elapsed < 0.0 || elapsed >= _burstDurationSeconds)
+        {
+            _burstStartSeconds = null;
+            return (_burstMood, _burstDurationSeconds, null);
+        }
+
+        return (_burstMood, _burstDurationSeconds, elapsed);
+    }
 }

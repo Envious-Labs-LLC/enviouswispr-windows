@@ -55,6 +55,12 @@ public sealed partial class RainbowLipsControl : UserControl
         typeof(RainbowLipsControl),
         new PropertyMetadata(true));
 
+    public static readonly DependencyProperty BurstTakeProperty = DependencyProperty.Register(
+        nameof(BurstTake),
+        typeof(long),
+        typeof(RainbowLipsControl),
+        new PropertyMetadata(0L, OnBurstTakeChanged));
+
     private const double TapBouncePeakScale = 1.15;
     private const double TapBounceUpSeconds = 0.14;
     private const double TapBounceDownSeconds = 0.24;
@@ -63,10 +69,12 @@ public sealed partial class RainbowLipsControl : UserControl
     private readonly ScaleTransform[] _scales;
     private readonly Border[] _shimmers;
     private readonly RainbowLipsGlideMemory _glideMemory = new();
+    private readonly RainbowLipsBurstTracker _burstTracker = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private double _moodStartSeconds;
-    private double? _burstStartSeconds;
+    private RainbowLipsMood _pendingBurstMood = RainbowLipsMood.Happy;
+    private double _pendingBurstDurationSeconds = RainbowLipsMotion.BurstDurationSeconds;
     private double? _tapBounceStartSeconds;
     private bool _isLoaded;
     private bool _isRenderingSubscribed;
@@ -144,16 +152,72 @@ public sealed partial class RainbowLipsControl : UserControl
         set => SetValue(TapToBounceEnabledProperty, value);
     }
 
+    public long BurstTake
+    {
+        get => (long)GetValue(BurstTakeProperty);
+        set => SetValue(BurstTakeProperty, value);
+    }
+
     /// <summary>Plays a 0.8 s celebratory Happy bounce before returning smoothly to the current mood.</summary>
     public void TriggerBurst()
     {
-        if (ReduceMotion || ExternalClockSeconds.HasValue)
+        if (_burstTracker.ArmManualBurst(
+                RainbowLipsMood.Happy,
+                RainbowLipsMotion.BurstDurationSeconds,
+                _clock.Elapsed.TotalSeconds,
+                ReduceMotion,
+                ExternalClockSeconds.HasValue))
+        {
+            RenderCurrentFrame();
+        }
+    }
+
+    /// <summary>
+    /// Arms a one-shot animation for <paramref name="take"/> when that take has not yet been consumed.
+    /// Consumed takes (including takes skipped while <see cref="ReduceMotion"/> is true) never replay.
+    /// </summary>
+    public void ApplyTake(
+        long take,
+        RainbowLipsMood burstMood = RainbowLipsMood.Happy,
+        double durationSeconds = RainbowLipsMotion.BurstDurationSeconds)
+    {
+        _pendingBurstMood = burstMood;
+        _pendingBurstDurationSeconds = durationSeconds;
+        if (BurstTake != take)
+        {
+            BurstTake = take;
+            return;
+        }
+
+        if (_burstTracker.TryArmTake(
+                take,
+                burstMood,
+                durationSeconds,
+                _clock.Elapsed.TotalSeconds,
+                ReduceMotion,
+                ExternalClockSeconds.HasValue))
+        {
+            RenderCurrentFrame();
+        }
+    }
+
+    private static void OnBurstTakeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not RainbowLipsControl control || e.NewValue is not long take)
         {
             return;
         }
 
-        _burstStartSeconds = _clock.Elapsed.TotalSeconds;
-        RenderCurrentFrame();
+        if (control._burstTracker.TryArmTake(
+                take,
+                control._pendingBurstMood,
+                control._pendingBurstDurationSeconds,
+                control._clock.Elapsed.TotalSeconds,
+                control.ReduceMotion,
+                control.ExternalClockSeconds.HasValue))
+        {
+            control.RenderCurrentFrame();
+        }
     }
 
     private static void OnMoodPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -196,7 +260,7 @@ public sealed partial class RainbowLipsControl : UserControl
         {
             if (control.ReduceMotion)
             {
-                control._burstStartSeconds = null;
+                control._burstTracker.ClearActiveBurst();
                 control._tapBounceStartSeconds = null;
                 control._glideMemory.Reset();
                 control.TapScaleTransform.ScaleX = 1.0;
@@ -225,6 +289,7 @@ public sealed partial class RainbowLipsControl : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _isLoaded = false;
+        _burstTracker.ClearActiveBurst();
         if (_visibilityCallbackToken != 0)
         {
             UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityCallbackToken);
@@ -253,6 +318,10 @@ public sealed partial class RainbowLipsControl : UserControl
         if (IsEffectivelyVisible())
         {
             RenderCurrentFrame();
+        }
+        else
+        {
+            _burstTracker.ClearActiveBurst();
         }
     }
 
@@ -354,19 +423,9 @@ public sealed partial class RainbowLipsControl : UserControl
             ? ExternalMoodElapsedSeconds
             : Math.Max(0.0, now - _moodStartSeconds);
 
-        double? sinceBurst = null;
-        if (!ExternalClockSeconds.HasValue && _burstStartSeconds is { } burstStart)
-        {
-            var elapsedBurst = now - burstStart;
-            if (elapsedBurst >= RainbowLipsMotion.BurstDurationSeconds)
-            {
-                _burstStartSeconds = null;
-            }
-            else if (elapsedBurst >= 0.0)
-            {
-                sinceBurst = elapsedBurst;
-            }
-        }
+        var (burstMood, burstDurationSeconds, sinceBurst) = _burstTracker.SampleActiveBurst(
+            now,
+            ExternalClockSeconds.HasValue);
 
         var sampledLevel = VoiceLevelSource is not null ? VoiceLevelSource() : VoiceLevel;
         var frame = RainbowLipsMotion.EvaluateFrame(
@@ -377,7 +436,9 @@ public sealed partial class RainbowLipsControl : UserControl
             voiceLevel: sampledLevel,
             speakingBeats: SpeakingBeats,
             reduceMotion: ReduceMotion,
-            glideMemory: _glideMemory);
+            glideMemory: _glideMemory,
+            burstMood: burstMood,
+            burstDurationSeconds: burstDurationSeconds);
 
         var isHighContrast = ThemeResourceLookup.IsHighContrastActive();
         var globalOpacityDim = frame.GlobalModifiers.Saturation < 0.99 ? 0.58 : 1.0;

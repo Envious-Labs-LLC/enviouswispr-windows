@@ -66,8 +66,8 @@ public sealed partial class MainWindow
     private OnboardingStep? _drawnStep;
     private OnboardingPracticeState? _drawnPractice;
     private OnboardingGateDecision? _drawnGate;
-    private bool _drawnMicAllowed;
     private bool _onboardingFocusOrphaned;
+    private readonly SetupLipsStateTracker _onboardingLipsTracker = new();
 
     private PolishProvider _onboardingCloudProvider = PolishProvider.OpenAI;
     private int _onboardingCloudCheckGeneration;
@@ -86,7 +86,6 @@ public sealed partial class MainWindow
     private bool _onboardingSlowPolishCardVisible;
     private bool _onboardingSlowDownloadBannerVisible;
     private bool _onboardingPolishDeferredInPractice;
-    private bool _onboardingLanguageSpeakingActive;
     private double _onboardingAudioRms;
     private bool _dictationActive;
     private string? _lastLanguageQuery;
@@ -265,12 +264,7 @@ public sealed partial class MainWindow
         if (ended)
         {
             DictationEnded?.Invoke();
-            var hadSucceeded = _onboarding.PracticeSucceeded;
             _onboarding.TakeEnded(practiceText);
-            if (!hadSucceeded && _onboarding.PracticeSucceeded)
-            {
-                OnboardingRainbowLips?.TriggerBurst();
-            }
 
             if (_onboarding.PracticeState == OnboardingPracticeState.MissedTheBox
                 && OnboardingView is { Visibility: Visibility.Visible }
@@ -378,21 +372,18 @@ public sealed partial class MainWindow
             return;
         }
 
-        var newlyRehearsed = false;
         if (args.Signal == PushToTalkSignal.Pressed)
         {
             if (args.IsHandsFree)
             {
                 _onboardingRehearsalKeyDown = false;
                 _onboardingKeyHoldTimer.Stop();
-                newlyRehearsed = !_onboardingDoubleTapRehearsed;
                 _onboardingDoubleTapRehearsed = true;
                 _onboarding.MarkKeyRehearsalCompleted();
             }
             else
             {
                 _onboardingRehearsalKeyDown = true;
-                newlyRehearsed = !_onboardingHoldRehearsed;
                 _onboardingHoldRehearsed = true;
                 _onboarding.MarkKeyRehearsalCompleted();
             }
@@ -401,14 +392,8 @@ public sealed partial class MainWindow
         {
             _onboardingRehearsalKeyDown = false;
             _onboardingKeyHoldTimer.Stop();
-            newlyRehearsed = !_onboardingHoldRehearsed;
             _onboardingHoldRehearsed = true;
             _onboarding.MarkKeyRehearsalCompleted();
-        }
-
-        if (newlyRehearsed)
-        {
-            OnboardingRainbowLips?.TriggerBurst();
         }
 
         RenderOnboarding();
@@ -460,6 +445,7 @@ public sealed partial class MainWindow
 
         _onboardingStateLoaded = true;
         SyncLiveInventoryToOnboarding();
+        SyncOnboardingLipsBaselines();
         if (_onboardingUatPinnedStep is null &&
             _onboarding.Step >= OnboardingStep.Downloads &&
             _onboarding.Step < OnboardingStep.Closing)
@@ -502,12 +488,10 @@ public sealed partial class MainWindow
         _onboardingSlowPolishCardVisible = false;
         _onboardingSlowDownloadBannerVisible = false;
         _onboardingPolishDeferredInPractice = false;
-        _onboardingLanguageSpeakingActive = false;
         _onboardingAudioRms = 0d;
         _drawnStep = null;
         _drawnPractice = null;
         _drawnGate = null;
-        _drawnMicAllowed = _onboardingMicConsent == MicrophoneConsent.Allowed;
 
         _onboarding.Begin();
         _onboarding.ReportMicrophone(_onboardingMicConsent);
@@ -519,6 +503,7 @@ public sealed partial class MainWindow
         var rec = ComputeOnboardingRecommendation(LanguageCatalog.AutomaticCode);
         _onboardingRecommendation = rec;
         _onboarding.ApplyRecommendation(rec, applyPrimaryChoices: true);
+        SyncOnboardingLipsBaselines();
 
         if (TryGetUatPinnedOnboardingStep() is { } uatStep)
         {

@@ -65,14 +65,13 @@ public sealed partial class MainWindow
 
     private void SelectOnboardingLanguage(string? languageCode)
     {
-        _onboardingLanguageSpeakingActive = true;
         var rec = ComputeOnboardingRecommendation(languageCode);
         _onboardingRecommendation = rec;
         _onboarding.SelectLanguage(languageCode, rec);
+        _onboardingLipsTracker.ObserveLanguageMatched(_onboarding.Choices.LanguageCode);
         SyncLiveInventoryToOnboarding();
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
-        OnboardingRainbowLips?.TriggerBurst();
     }
 
     internal void OnboardingOpenSpeechCompareButton_Click(object sender, RoutedEventArgs e)
@@ -95,6 +94,7 @@ public sealed partial class MainWindow
             : FinalAsrEngine.Parakeet;
         var modelId = engine == FinalAsrEngine.Whisper ? WhisperModelIds.Final : ParakeetModelIds.Final;
         _onboarding.SelectSpeech(engine, modelId);
+        _onboardingLipsTracker.ObserveSpeechSelected(_onboarding.Choices.SpeechEngine, _onboarding.Choices.SpeechModelId);
         SyncLiveInventoryToOnboarding();
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
@@ -204,6 +204,7 @@ public sealed partial class MainWindow
         }
 
         _onboarding.SelectPolish(OnboardingPolishChoiceKind.EgOne, EgOneModelCatalog.NormalizeOrDefault(modelId));
+        ObserveOnboardingPolishSelectionForLips();
         SyncLiveInventoryToOnboarding();
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
@@ -245,6 +246,7 @@ public sealed partial class MainWindow
         {
             var defaultEgOne = _onboardingRecommendation?.Polish.PrimaryModelId ?? EgOneModelCatalog.MiniId;
             _onboarding.SelectPolish(OnboardingPolishChoiceKind.EgOne, defaultEgOne);
+            ObserveOnboardingPolishSelectionForLips();
             SyncLiveInventoryToOnboarding();
             QueueOnboardingCheckpointSave();
         }
@@ -269,6 +271,7 @@ public sealed partial class MainWindow
         _onboardingCloudCheckGeneration++;
         _onboardingSeeAllCloudTab = false;
         _onboarding.SelectPolish(OnboardingPolishChoiceKind.EgOne, EgOneModelCatalog.NormalizeOrDefault(modelId));
+        ObserveOnboardingPolishSelectionForLips();
         SyncLiveInventoryToOnboarding();
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
@@ -324,6 +327,7 @@ public sealed partial class MainWindow
             ? _onboarding.Choices.CloudModelId
             : defaultModel;
         _onboarding.SelectPolish(kind, cloudModelId: currentModel);
+        ObserveOnboardingPolishSelectionForLips();
         SyncLiveInventoryToOnboarding();
         QueueOnboardingCheckpointSave();
         PopulateOnboardingCloudModels(provider, new[] { defaultModel }, currentModel);
@@ -537,7 +541,9 @@ public sealed partial class MainWindow
         }
 
         _onboarding.SelectPolish(ToOnboardingPolishKind(_onboardingCloudProvider), cloudModelId: modelId);
+        ObserveOnboardingPolishSelectionForLips();
         QueueOnboardingCheckpointSave();
+        RenderOnboarding();
     }
 
     private async Task AdvanceFromPolishChoiceAsync()
@@ -886,7 +892,6 @@ public sealed partial class MainWindow
 
         if (!_onboardingRehearsalKeyDown)
         {
-            var newlyRehearsed = !_onboardingHoldRehearsed;
             _onboardingRehearsalKeyDown = true;
             _onboardingHoldRehearsed = true;
             _onboardingKeyHoldTimer.Tick -= OnOnboardingKeyHoldTimerTick;
@@ -896,16 +901,10 @@ public sealed partial class MainWindow
             if (_onboardingLastTapUpUtc is { } lastTap &&
                 DateTimeOffset.UtcNow - lastTap <= RehearsalDoubleTapWindow)
             {
-                newlyRehearsed = newlyRehearsed || !_onboardingDoubleTapRehearsed;
                 _onboardingDoubleTapRehearsed = true;
             }
 
             _onboarding.MarkKeyRehearsalCompleted();
-            if (newlyRehearsed)
-            {
-                OnboardingRainbowLips?.TriggerBurst();
-            }
-
             RenderOnboarding();
         }
     }
@@ -995,15 +994,9 @@ public sealed partial class MainWindow
 
     internal void OnboardingPracticeBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        var hadSucceeded = _onboarding.PracticeSucceeded;
         _onboarding.PracticeTextChanged(OnboardingPracticeBox.Text);
         if (_onboarding.PracticeSucceeded)
         {
-            if (!hadSucceeded)
-            {
-                OnboardingRainbowLips?.TriggerBurst();
-            }
-
             QueueOnboardingCheckpointSave();
         }
 

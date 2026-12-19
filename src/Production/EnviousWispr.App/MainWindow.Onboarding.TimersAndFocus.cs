@@ -66,6 +66,22 @@ public sealed partial class MainWindow
         }
     }
 
+    private void SyncOnboardingLipsBaselines() =>
+        _onboardingLipsTracker.SyncBaselines(
+            _onboarding.Choices.LanguageCode,
+            _onboarding.Choices.SpeechEngine,
+            _onboarding.Choices.SpeechModelId,
+            _onboarding.Choices.PolishChoice,
+            _onboarding.Choices.EgOneModelId,
+            _onboarding.Choices.CloudModelId,
+            _onboarding.PracticeState);
+
+    private void ObserveOnboardingPolishSelectionForLips() =>
+        _onboardingLipsTracker.ObservePolishSelected(
+            _onboarding.Choices.PolishChoice,
+            _onboarding.Choices.EgOneModelId,
+            _onboarding.Choices.CloudModelId);
+
     private void DrawOnboardingRainbowLips(OnboardingStep step, bool screenChanged)
     {
         if (OnboardingRainbowLipsContainer is null || OnboardingRainbowLips is null)
@@ -85,30 +101,29 @@ public sealed partial class MainWindow
         OnboardingRainbowLips.ReduceMotion = !ShouldAnimateMotion();
         UpdateOnboardingLipsSize(step);
 
-        var mood = step switch
+        if (screenChanged)
         {
-            OnboardingStep.Welcome => RainbowLipsMood.Welcome,
-            OnboardingStep.Language => _onboardingLanguageSpeakingActive ? RainbowLipsMood.Speaking : RainbowLipsMood.Idle,
-            OnboardingStep.SpeechPick or OnboardingStep.SpeechCompare => _onboarding.Choices.SpeechEngine == FinalAsrEngine.Whisper
-                ? RainbowLipsMood.ModelVoice
-                : RainbowLipsMood.ModelFast,
-            OnboardingStep.PolishIntro or OnboardingStep.PolishPick or OnboardingStep.PolishSeeAll => RainbowLipsMood.Shimmer,
-            OnboardingStep.Downloads or OnboardingStep.GettingReady => RainbowLipsMood.Pulse,
-            OnboardingStep.Permissions => _onboarding.MicrophoneAllowed ? RainbowLipsMood.Smile : RainbowLipsMood.Idle,
-            OnboardingStep.Key => _onboardingRehearsalKeyDown
-                ? RainbowLipsMood.Equalizer
-                : (_onboardingHoldRehearsed || _onboardingDoubleTapRehearsed ? RainbowLipsMood.Happy : RainbowLipsMood.Ready),
-            OnboardingStep.Practice => _onboarding.PracticeState switch
-            {
-                OnboardingPracticeState.Listening => RainbowLipsMood.Equalizer,
-                OnboardingPracticeState.Worked => RainbowLipsMood.Triumph,
-                OnboardingPracticeState.CannotHear or OnboardingPracticeState.SomethingBroke => RainbowLipsMood.Idle,
-                _ => _onboarding.PracticeSucceeded ? RainbowLipsMood.Smile : RainbowLipsMood.Welcome,
-            },
-            _ => RainbowLipsMood.Idle,
-        };
+            _onboardingLipsTracker.SyncScreenArrival(
+                step,
+                _onboarding.Choices.LanguageCode,
+                _onboarding.Choices.SpeechEngine,
+                _onboarding.Choices.SpeechModelId,
+                _onboarding.Choices.PolishChoice,
+                _onboarding.Choices.EgOneModelId,
+                _onboarding.Choices.CloudModelId,
+                _onboarding.PracticeState);
+        }
+        else if (step == OnboardingStep.Practice)
+        {
+            _onboardingLipsTracker.ObservePracticeState(_onboarding.PracticeState);
+        }
 
+        var mood = SetupLipsStateTracker.ResolveMood(step, _onboarding.PracticeState);
         OnboardingRainbowLips.Mood = mood;
+        OnboardingRainbowLips.ApplyTake(
+            _onboardingLipsTracker.Take,
+            _onboardingLipsTracker.BurstMood,
+            _onboardingLipsTracker.BurstDurationSeconds);
 
         var showGreetingBubble = step == OnboardingStep.Language ||
             (step == OnboardingStep.SpeechPick && _onboarding.Choices.SpeechEngine == FinalAsrEngine.Whisper);
@@ -121,11 +136,6 @@ public sealed partial class MainWindow
                     _onboarding.Choices.LanguageCode,
                     CultureInfo.CurrentUICulture);
             }
-        }
-
-        if (screenChanged && step is OnboardingStep.SpeechPick or OnboardingStep.PolishIntro or OnboardingStep.Practice)
-        {
-            OnboardingRainbowLips.TriggerBurst();
         }
     }
 
