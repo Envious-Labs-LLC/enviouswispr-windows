@@ -17,7 +17,9 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
     private const int SampleRate = MeetingAudioFormat.SampleRate;
     private const int MinimumChunkSamples = SampleRate * 3 / 2; // 1.5s
     private const int StrideNewSamples = SampleRate; // 1.0s
-    private const int MaxChunkSamples = SampleRate * 6; // 6.0s
+    private const int MaxChunkSamples = SampleRate * 6; // 6.0s chunk commit cadence
+    private const int MaxUnconfirmedWindowSamples = SampleRate * LiveWordsRollingTrim.MaxUnconfirmedWindowSeconds; // 25.0s
+    private const int HardBufferCapSamples = MaxUnconfirmedWindowSamples + (SampleRate * 5); // 30.0s hard cap
     private const long SilenceCommitGapMs = 1_200;
     private const float SpeechEnergyRmsThreshold = 0.0025f;
     private const int MaxRetainedLines = 200;
@@ -152,7 +154,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             }
 
             target.Append(span, Math.Max(0, elapsedMs), hasVoice);
-            if (target.ShouldProcess())
+            if (target.ShouldProcess() || target.ShouldFlushSilence())
             {
                 shouldWake = true;
             }
@@ -296,20 +298,8 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
                 }
 
                 var track = workTrack == MeetingTrackKind.Microphone ? _micTrack : _systemTrack;
-                var normalized = updateText.Trim();
-                if (!string.Equals(track.PartialText, normalized, StringComparison.Ordinal))
-                {
-                    track.PartialText = normalized;
-                    changed = true;
-                }
-
-                if (forceCommit)
-                {
-                    if (CommitPartialLocked(track, submittedCount))
-                    {
-                        changed = true;
-                    }
-                }
+                track.MarkDecoded(submittedCount);
+                changed = ApplyRecognitionUpdateLocked(track, updateText, submittedCount, forceCommit);
             }
 
             if (changed)
@@ -338,13 +328,13 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
 
                 if (track.LatestElapsedMs - track.LastVoiceElapsedMs >= SilenceCommitGapMs)
                 {
-                    if (track.ShouldProcess())
+                    if (track.HasUndecodedVoice && track.ShouldProcess())
                     {
                         // Do not discard recognized-ready audio buffered while the preview worker is warming up.
                         continue;
                     }
 
-                    if (!string.IsNullOrWhiteSpace(track.PartialText) || track.BufferedCount < MinimumChunkSamples)
+                    if (!string.IsNullOrWhiteSpace(track.PartialText) || track.HasSamples)
                     {
                         if (CommitPartialLocked(track))
                         {
@@ -547,30 +537,88 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         }
     }
 
-    private bool CommitPartialLocked(TrackAccumulator track, int consumedSampleCount = int.MaxValue)
+    private bool ApplyRecognitionUpdateLocked(
+        TrackAccumulator track,
+        string rawUpdateText,
+        int submittedCount,
+        bool reachesCommitWindow)
     {
-        var text = track.PartialText.Trim();
-        var timestampMs = track.ChunkStartElapsedMs;
-        if (consumedSampleCount == int.MaxValue)
+        var rawUnits = LiveWordsRollingTrim.TokenizeWords(rawUpdateText.Trim());
+        var anchorUnits = track.GetCommittedAnchorUnits();
+        var fresh = LiveWordsRollingTrim.ExtractFreshAfterCut(anchorUnits, rawUnits, track.LastCommittedText);
+        var freshText = LiveWordsRollingTrim.FormatFreshLine(fresh);
+        var changed = !string.Equals(track.PartialText, freshText, StringComparison.Ordinal);
+
+        var agreedCount = CountAgreedPrefix(track.PreviousFreshUnits, fresh);
+        var hasDisputedWords = agreedCount < fresh.Count || agreedCount < track.PreviousFreshUnits.Count;
+
+        if (!reachesCommitWindow)
         {
-            track.Reset();
+            track.PartialText = freshText;
+            track.PreviousFreshUnits = fresh;
+            return changed;
+        }
+
+        // Empty decode or completely settled hypothesis (or reached 25 s hard cap):
+        // commit any active fresh text and release the window without retaining old overlap.
+        if (fresh.Count == 0 || !hasDisputedWords || submittedCount >= MaxUnconfirmedWindowSamples)
+        {
+            track.PartialText = freshText;
+            var committedAny = CommitTextLocked(track, freshText, track.PartialStartElapsedMs);
+            track.ConsumePrefixWithoutAnchor(submittedCount, SampleRate);
+            return changed || committedAny;
+        }
+
+        // Trailing words are still in dispute inside the 25 s budget: commit only the agreed
+        // settled prefix (if any) and retain a prior committed sentence anchor when available.
+        var committedPrefix = false;
+        if (agreedCount > 0 && agreedCount < fresh.Count)
+        {
+            var (settledUnits, disputedUnits) = LiveWordsRollingTrim.SplitSettledAndDisputed(fresh, agreedCount);
+            var settledText = LiveWordsRollingTrim.FormatFreshLine(settledUnits);
+            committedPrefix = CommitTextLocked(track, settledText, track.PartialStartElapsedMs);
+
+            var newAudioCount = Math.Max(0, submittedCount - track.OverlapSampleCount);
+            var settledEndOffset = track.OverlapSampleCount +
+                (int)Math.Round(newAudioCount * ((double)agreedCount / fresh.Count));
+            track.AddCommittedSegment(settledUnits, Math.Min(submittedCount, Math.Max(track.OverlapSampleCount, settledEndOffset)));
+            track.PartialText = LiveWordsRollingTrim.FormatFreshLine(disputedUnits);
+            track.PreviousFreshUnits = disputedUnits;
+            changed = true;
         }
         else
         {
-            track.ConsumePrefix(consumedSampleCount, SampleRate);
+            track.PartialText = freshText;
+            track.PreviousFreshUnits = fresh;
         }
 
-        if (string.IsNullOrEmpty(text))
+        track.TrimForDisputedWindow(submittedCount, SampleRate, MaxUnconfirmedWindowSamples);
+        return changed || committedPrefix;
+    }
+
+    private bool CommitPartialLocked(TrackAccumulator track)
+    {
+        var text = track.PartialText.Trim();
+        var timestampMs = track.PartialStartElapsedMs;
+        track.Reset();
+        return CommitTextLocked(track, text, timestampMs);
+    }
+
+    private bool CommitTextLocked(TrackAccumulator track, string text, long timestampMs)
+    {
+        var trimmed = text.Trim();
+        if (string.IsNullOrEmpty(trimmed))
         {
             return false;
         }
 
+        track.LastCommittedText = trimmed;
         var line = string.Format(
             CultureInfo.InvariantCulture,
             "[{0}] {1}: {2}",
             FormatTimestamp(timestampMs),
             track.Kind.SpeakerLabel(),
-            text);
+            trimmed);
         _committedLines.Add(line);
         while (_committedLines.Count > MaxRetainedLines)
         {
@@ -578,6 +626,21 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         }
 
         return true;
+    }
+
+    private static int CountAgreedPrefix(
+        IReadOnlyList<LiveWordsUnit> previous,
+        IReadOnlyList<LiveWordsUnit> current)
+    {
+        var shared = Math.Min(previous.Count, current.Count);
+        var agreed = 0;
+        while (agreed < shared &&
+               string.Equals(previous[agreed].Key, current[agreed].Key, StringComparison.Ordinal))
+        {
+            agreed++;
+        }
+
+        return agreed;
     }
 
     private string BuildFormattedTranscriptLocked()
@@ -616,7 +679,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             builder.AppendLine();
         }
 
-        builder.Append(CultureInfo.InvariantCulture, $"[{FormatTimestamp(track.ChunkStartElapsedMs)}] {track.Kind.SpeakerLabel()}: {track.PartialText}");
+        builder.Append(CultureInfo.InvariantCulture, $"[{FormatTimestamp(track.PartialStartElapsedMs)}] {track.Kind.SpeakerLabel()}: {track.PartialText}");
     }
 
     private static string FormatTimestamp(long elapsedMs)
@@ -646,11 +709,23 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
 
     private sealed class TrackAccumulator(MeetingTrackKind kind)
     {
+        private readonly record struct CommittedWindowSpan(
+            IReadOnlyList<LiveWordsUnit> Units,
+            int WindowEndOffsetSamples);
+
         private readonly List<float> _buffer = [];
+        private readonly List<CommittedWindowSpan> _committedInWindow = [];
+        private int _overlapSampleCount;
+        private int _lastVoiceBufferOffset;
+        private int _lastDecodedBufferOffset;
+        private bool _holdingDisputedWindow;
 
         public MeetingTrackKind Kind { get; } = kind;
 
         public long ChunkStartElapsedMs { get; set; }
+
+        public long PartialStartElapsedMs =>
+            ChunkStartElapsedMs + (long)(_overlapSampleCount * 1000.0 / SampleRate);
 
         public long LatestElapsedMs { get; private set; }
 
@@ -658,15 +733,21 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
 
         public int PendingNewSamples { get; private set; }
 
+        public int OverlapSampleCount => _overlapSampleCount;
+
         public string PartialText { get; set; } = string.Empty;
 
-        public int BufferedCount => _buffer.Count;
+        public string LastCommittedText { get; set; } = string.Empty;
+
+        public IReadOnlyList<LiveWordsUnit> PreviousFreshUnits { get; set; } = Array.Empty<LiveWordsUnit>();
 
         public bool HasSamples => _buffer.Count > 0;
 
+        public bool HasUndecodedVoice => _lastVoiceBufferOffset > _lastDecodedBufferOffset;
+
         public void Append(ReadOnlySpan<float> samples, long elapsedMs, bool hasVoice)
         {
-            if (_buffer.Count >= MaxChunkSamples + SampleRate)
+            if (_buffer.Count >= HardBufferCapSamples)
             {
                 return;
             }
@@ -680,34 +761,151 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             if (hasVoice)
             {
                 LastVoiceElapsedMs = elapsedMs;
+                _lastVoiceBufferOffset = _buffer.Count;
             }
 
             PendingNewSamples += samples.Length;
         }
 
-        public bool ShouldProcess() =>
-            _buffer.Count >= MinimumChunkSamples &&
-            (PendingNewSamples >= StrideNewSamples || _buffer.Count >= MaxChunkSamples);
-
-        public float[] TakeRecognitionWindow(out bool reachesMaxWindow)
+        public bool ShouldProcess()
         {
-            var count = Math.Min(_buffer.Count, MaxChunkSamples);
-            reachesMaxWindow = count >= MaxChunkSamples;
-            PendingNewSamples = 0;
+            if (_buffer.Count < MinimumChunkSamples)
+            {
+                return false;
+            }
+
+            if (LatestElapsedMs - LastVoiceElapsedMs >= SilenceCommitGapMs && !HasUndecodedVoice)
+            {
+                return false;
+            }
+
+            return PendingNewSamples >= StrideNewSamples ||
+                   (_buffer.Count - _overlapSampleCount) >= MaxChunkSamples ||
+                   _buffer.Count >= MaxUnconfirmedWindowSamples;
+        }
+
+        public bool ShouldFlushSilence() =>
+            _buffer.Count > 0 &&
+            LastVoiceElapsedMs > 0 &&
+            LatestElapsedMs - LastVoiceElapsedMs >= SilenceCommitGapMs &&
+            !HasUndecodedVoice;
+
+        public float[] TakeRecognitionWindow(out bool reachesCommitWindow)
+        {
+            var maxWindow = _holdingDisputedWindow || _overlapSampleCount > 0
+                ? MaxUnconfirmedWindowSamples
+                : MaxChunkSamples;
+            var count = Math.Min(_buffer.Count, maxWindow);
+            var newSampleCount = count - _overlapSampleCount;
+            reachesCommitWindow = count >= MaxUnconfirmedWindowSamples || newSampleCount >= MaxChunkSamples;
             return _buffer.Take(count).ToArray();
         }
 
-        public void ConsumePrefix(int sampleCount, int sampleRate)
+        public void MarkDecoded(int submittedCount)
         {
-            if (sampleCount <= 0 || _buffer.Count == 0)
+            _lastDecodedBufferOffset = Math.Max(_lastDecodedBufferOffset, Math.Min(submittedCount, _buffer.Count));
+            PendingNewSamples = Math.Max(0, _buffer.Count - _lastDecodedBufferOffset);
+        }
+
+        public LiveWordsUnit[] GetCommittedAnchorUnits()
+        {
+            if (_committedInWindow.Count == 0)
             {
-                PartialText = string.Empty;
+                return Array.Empty<LiveWordsUnit>();
+            }
+
+            var units = new List<LiveWordsUnit>();
+            foreach (var segment in _committedInWindow)
+            {
+                units.AddRange(segment.Units);
+            }
+
+            return units.ToArray();
+        }
+
+        public void AddCommittedSegment(IReadOnlyList<LiveWordsUnit> units, int windowEndOffsetSamples)
+        {
+            if (units.Count == 0)
+            {
                 return;
             }
 
-            var removeCount = Math.Min(sampleCount, _buffer.Count);
-            _buffer.RemoveRange(0, removeCount);
+            _committedInWindow.Add(new CommittedWindowSpan(units, windowEndOffsetSamples));
+            _overlapSampleCount = Math.Max(_overlapSampleCount, windowEndOffsetSamples);
+        }
+
+        public void TrimForDisputedWindow(int retentionLineSample, int sampleRate, int maxUnconfirmedWindowSamples)
+        {
+            _holdingDisputedWindow = true;
+            if (_committedInWindow.Count == 0)
+            {
+                return;
+            }
+
+            var ends = new int[_committedInWindow.Count];
+            for (var i = 0; i < _committedInWindow.Count; i++)
+            {
+                ends[i] = _committedInWindow[i].WindowEndOffsetSamples;
+            }
+
+            var boundary = LiveWordsRollingTrim.SelectTrimBoundary(
+                ends,
+                bufferStartSample: 0,
+                retentionLineSample,
+                latestSample: _buffer.Count,
+                hasDisputedWords: true,
+                maxUnconfirmedWindowSamples);
+
+            if (boundary is not { } trimSample || trimSample <= 0)
+            {
+                return;
+            }
+
+            RemoveBufferPrefix(trimSample, sampleRate);
+        }
+
+        public void ConsumePrefixWithoutAnchor(int sampleCount, int sampleRate)
+        {
+            _holdingDisputedWindow = false;
+            _committedInWindow.Clear();
+            _overlapSampleCount = 0;
+            PreviousFreshUnits = Array.Empty<LiveWordsUnit>();
             PartialText = string.Empty;
+
+            if (sampleCount <= 0 || _buffer.Count == 0)
+            {
+                return;
+            }
+
+            RemoveBufferPrefix(Math.Min(sampleCount, _buffer.Count), sampleRate);
+        }
+
+        private void RemoveBufferPrefix(int removeCount, int sampleRate)
+        {
+            var actual = Math.Min(removeCount, _buffer.Count);
+            if (actual <= 0)
+            {
+                return;
+            }
+
+            _buffer.RemoveRange(0, actual);
+            _lastVoiceBufferOffset = Math.Max(0, _lastVoiceBufferOffset - actual);
+            _lastDecodedBufferOffset = Math.Max(0, _lastDecodedBufferOffset - actual);
+            _overlapSampleCount = Math.Max(0, _overlapSampleCount - actual);
+
+            for (var i = _committedInWindow.Count - 1; i >= 0; i--)
+            {
+                var shifted = _committedInWindow[i].WindowEndOffsetSamples - actual;
+                if (shifted <= 0)
+                {
+                    _committedInWindow.RemoveAt(i);
+                }
+                else
+                {
+                    _committedInWindow[i] = _committedInWindow[i] with { WindowEndOffsetSamples = shifted };
+                }
+            }
+
             if (_buffer.Count == 0)
             {
                 ChunkStartElapsedMs = 0;
@@ -717,19 +915,26 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
                 return;
             }
 
-            var consumedMs = sampleRate > 0 ? (long)(removeCount * 1000.0 / sampleRate) : 0L;
+            var consumedMs = sampleRate > 0 ? (long)(actual * 1000.0 / sampleRate) : 0L;
             ChunkStartElapsedMs += consumedMs;
-            PendingNewSamples = Math.Max(PendingNewSamples, _buffer.Count);
+            PendingNewSamples = Math.Max(PendingNewSamples, _buffer.Count - _overlapSampleCount);
         }
 
         public void Reset()
         {
             _buffer.Clear();
+            _committedInWindow.Clear();
+            _overlapSampleCount = 0;
+            _lastVoiceBufferOffset = 0;
+            _lastDecodedBufferOffset = 0;
+            _holdingDisputedWindow = false;
             ChunkStartElapsedMs = 0;
             LatestElapsedMs = 0;
             LastVoiceElapsedMs = 0;
             PendingNewSamples = 0;
             PartialText = string.Empty;
+            LastCommittedText = string.Empty;
+            PreviousFreshUnits = Array.Empty<LiveWordsUnit>();
         }
     }
 }
