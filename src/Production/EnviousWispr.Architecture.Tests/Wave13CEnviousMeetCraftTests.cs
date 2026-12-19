@@ -183,28 +183,18 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, ollamaUnsupported.State);
         Assert.Equal("Unsupported", ollamaUnsupported.StatusBadgeText);
 
-        var ollamaOffline = MeetingSummaryCardPresentation.DescribeSettings(
+        var ollamaConfigured = MeetingSummaryCardPresentation.DescribeSettings(
             new MeetingSummaryReadinessContext(
                 SummaryProvider: PolishProvider.Ollama,
                 SummaryModelId: "llama3.2",
                 IsOllamaEndpointValid: true,
-                HasCloudCredential: false,
-                IsOllamaReady: false),
+                HasCloudCredential: false),
             isExpanded: false);
-        Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, ollamaOffline.State);
-        Assert.Equal("Offline", ollamaOffline.StatusBadgeText);
-
-        var ollamaReady = MeetingSummaryCardPresentation.DescribeSettings(
-            new MeetingSummaryReadinessContext(
-                SummaryProvider: PolishProvider.Ollama,
-                SummaryModelId: "llama3.2",
-                IsOllamaEndpointValid: true,
-                HasCloudCredential: false,
-                IsOllamaReady: true),
-            isExpanded: false);
-        Assert.Equal(MeetingSummaryCardState.Ready, ollamaReady.State);
-        Assert.Equal("Ready", ollamaReady.StatusBadgeText);
-        Assert.Equal("Model: llama3.2", ollamaReady.DetailText);
+        Assert.Equal(MeetingSummaryCardState.Ready, ollamaConfigured.State);
+        Assert.Equal("Configured", ollamaConfigured.StatusBadgeText);
+        Assert.Equal("BrandNeutralChipStyle", ollamaConfigured.ChipStyleKey);
+        Assert.Equal("BrandNeutralChipTextStyle", ollamaConfigured.ChipTextStyleKey);
+        Assert.Equal("Model: llama3.2", ollamaConfigured.DetailText);
     }
 
     [Fact]
@@ -397,6 +387,8 @@ public sealed class Wave13CEnviousMeetCraftTests
             .Where(e => e.Attribute(XamlNamespace + "Name") is not null)
             .ToDictionary(e => (string)e.Attribute(XamlNamespace + "Name")!, e => e, StringComparer.Ordinal);
 
+        Assert.True(detailNamed.TryGetValue("MeetingGenerateSummaryButton", out var genBtn));
+        Assert.Equal("False", (string?)genBtn.Attribute("IsEnabled"));
         Assert.True(detailNamed.TryGetValue("MeetingSummaryReadinessPanel", out var readinessPanel));
         Assert.Equal("Collapsed", (string?)readinessPanel.Attribute("Visibility"));
         Assert.Equal("{StaticResource BrandButtonRadius}", (string?)readinessPanel.Attribute("CornerRadius"));
@@ -414,13 +406,21 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.Contains("MeetingSummarySettingsLinkButton_Click", detailCs, StringComparison.Ordinal);
         Assert.Contains("RefreshActiveMeetingDetailSummaryCard", detailCs, StringComparison.Ordinal);
 
+        var mainMeetingsCs = File.ReadAllText(mainMeetingsCsPath);
+        Assert.Contains("RefreshActiveMeetingDetailSummaryCard()", mainMeetingsCs, StringComparison.Ordinal);
+        Assert.Contains("ApplySummaryFieldsFromView", mainMeetingsCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("MeetingGenerateSummaryButton.IsEnabled = true", mainMeetingsCs, StringComparison.Ordinal);
+
         var engineCs = File.ReadAllText(mainEngineCsPath);
         Assert.Contains("MeetingSummaryCardPresentation.DescribeSettings", engineCs, StringComparison.Ordinal);
         Assert.Contains("MeetingSummaryCardPresentation.DescribeDetail", engineCs, StringComparison.Ordinal);
         Assert.Contains("OpenPage(\"meetings\")", engineCs, StringComparison.Ordinal);
         Assert.Contains("OpenPage(\"settings-ai-polish\")", engineCs, StringComparison.Ordinal);
+        Assert.Contains("detail.Record.Id != _activeDetailMeetingId", engineCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("_pendingMeetingSummaryScroll", engineCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("COMException", engineCs, StringComparison.Ordinal);
 
-        Assert.True(File.ReadAllLines(mainMeetingsCsPath).Length <= 915);
+        Assert.True(File.ReadAllLines(mainMeetingsCsPath).Length <= 910);
         Assert.True(File.ReadAllLines(mainEngineCsPath).Length < 950);
     }
 

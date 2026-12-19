@@ -503,8 +503,7 @@ public sealed record MeetingSummaryReadinessContext(
     bool IsCloudKeyRejected = false,
     OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ApiKey,
     ChatGptSessionSnapshot? ChatGptSession = null,
-    bool ChatGptStorageUnreadable = false,
-    bool IsOllamaReady = true);
+    bool ChatGptStorageUnreadable = false);
 
 /// <summary>Presentation state for the closed/open AI Summary engine card in EnviousMeet settings.</summary>
 public sealed record MeetingSummarySettingsCardModel(
@@ -848,27 +847,13 @@ public static class MeetingSummaryCardPresentation
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
 
-        if (!context.IsOllamaReady)
-        {
-            return new ProviderReadinessEvaluation(
-                State: MeetingSummaryCardState.SelectedNeedsSetup,
-                EngineTitle: engineTitle,
-                SettingsDetailText: "Start Ollama on this PC to write summaries.",
-                StatusBadgeText: "Offline",
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
-                DetailExplanation: "Start Ollama on this PC to write summaries.",
-                SettingsActionText: "EnviousMeet settings",
-                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
-        }
-
         return new ProviderReadinessEvaluation(
             State: MeetingSummaryCardState.Ready,
             EngineTitle: engineTitle,
             SettingsDetailText: $"Model: {context.SummaryModelId.Trim()}",
-            StatusBadgeText: "Ready",
-            ChipStyleKey: "BrandSuccessChipStyle",
-            ChipTextStyleKey: "BrandSuccessChipTextStyle",
+            StatusBadgeText: "Configured",
+            ChipStyleKey: "BrandNeutralChipStyle",
+            ChipTextStyleKey: "BrandNeutralChipTextStyle",
             DetailExplanation: string.Empty,
             SettingsActionText: string.Empty,
             SettingsTarget: MeetingSummarySettingsTarget.None);

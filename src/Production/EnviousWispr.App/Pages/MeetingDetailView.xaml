@@ -92,7 +92,7 @@
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                 <ProgressRing x:Name="MeetingSummaryProgress" x:FieldModifier="internal" Width="18" Height="18" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
-                                <Button x:Name="MeetingGenerateSummaryButton" x:FieldModifier="internal" Click="MeetingGenerateSummaryButton_Click" Content="Write summary" Style="{StaticResource BrandPrimaryButtonStyle}" />
+                                <Button x:Name="MeetingGenerateSummaryButton" x:FieldModifier="internal" Click="MeetingGenerateSummaryButton_Click" Content="Write summary" IsEnabled="False" Style="{StaticResource BrandPrimaryButtonStyle}" />
                             </StackPanel>
                         </Grid>
 

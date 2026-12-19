@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using EnviousWispr.App.Pages;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Meetings;
@@ -19,7 +18,6 @@ public sealed partial class MainWindow
     private IReadOnlyList<MeetingTranscriptEngineChoiceItem> _meetingTranscriptEngineChoices = [];
     private IReadOnlyList<MeetingTranscriptLanguageChoiceItem> _meetingTranscriptLanguageChoices = [];
     private bool _isMeetingSummaryChoicesOpen;
-    private bool _pendingMeetingSummaryScroll;
     private MeetingSummarySettingsTarget _activeDetailSummarySettingsTarget;
 
     private void RefreshMeetingTranscriptEngineControls(MeetingRuntimeSnapshot snapshot)
@@ -117,20 +115,25 @@ public sealed partial class MainWindow
         }
 
         var basePrefs = _meetingHost?.GetRuntimeSnapshot().Preferences ?? _settings.Preferences.EffectiveMeetings;
-        var livePrefs = basePrefs with
+        ApplyMeetingSummarySettingsCard(ApplySummaryFieldsFromView(basePrefs, view));
+    }
+
+    private static MeetingPreferences ApplySummaryFieldsFromView(
+        MeetingPreferences preferences,
+        MeetingsPageView view) =>
+        preferences with
         {
             SummaryProvider = MeetingSummaryEngineCatalog.ProviderForIndex(
                 view.MeetingSummaryProviderComboBox.SelectedIndex),
             SummaryModelId = NormalizeOptional(view.MeetingSummaryModelBox.Text),
             SummaryOllamaEndpoint = NormalizeOptional(view.MeetingSummaryOllamaEndpointBox.Text),
+            SummaryUserName = NormalizeOptional(view.MeetingSummaryUserNameBox.Text),
+            SummaryUserContext = NormalizeOptional(view.MeetingSummaryUserContextBox.Text),
         };
-        ApplyMeetingSummarySettingsCard(livePrefs);
-    }
 
     internal void ResetMeetingSummaryChoicesDisclosure()
     {
         _isMeetingSummaryChoicesOpen = false;
-        _pendingMeetingSummaryScroll = false;
         if (_meetingsPageView is { } view)
         {
             view.MeetingSummarySection.Loaded -= OnMeetingSummarySectionLoaded;
@@ -342,20 +345,25 @@ public sealed partial class MainWindow
             ? Visibility.Visible
             : Visibility.Collapsed;
         view.MeetingDetailTrackWarningText.Text = warning ?? string.Empty;
-
-        RenderMeetingDetailSummaryReadiness(view, record, _activeDetailSnapshot);
     }
 
     internal void RefreshActiveMeetingDetailSummaryCard()
     {
-        if (_shuttingDownProductWindows ||
-            _meetingDetailView is not { } view ||
-            _activeDetailSnapshot is not { } detail)
+        if (_shuttingDownProductWindows || _meetingDetailView is not { } view)
         {
             return;
         }
 
-        RenderMeetingDetailSummaryReadiness(view, detail.Record, detail);
+        if (_activeDetailSnapshot is not { } detail || detail.Record.Id != _activeDetailMeetingId)
+        {
+            _activeDetailSummarySettingsTarget = MeetingSummarySettingsTarget.None;
+            view.MeetingGenerateSummaryButton.IsEnabled = false;
+            view.MeetingSummaryReadinessPanel.Visibility = Visibility.Collapsed;
+            view.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        RenderMeetingDetailSummaryReadiness(view, detail);
     }
 
     internal void MeetingSummarySettingsLinkButton_Click(object sender, RoutedEventArgs e)
@@ -377,21 +385,21 @@ public sealed partial class MainWindow
 
     private void RenderMeetingDetailSummaryReadiness(
         MeetingDetailView view,
-        MeetingRecord record,
-        MeetingDetailSnapshot? detail)
+        MeetingDetailSnapshot detail)
     {
         var effectiveNotes = _isUpdatingMeetingControls && !_notesDirty
-            ? detail?.Notes
+            ? detail.Notes
             : view.MeetingDetailNotesBox.Text;
-        var hasExistingSummary = !string.IsNullOrWhiteSpace(detail?.Summary);
+        var hasExistingSummary = !string.IsNullOrWhiteSpace(detail.Summary);
         var prefs = _meetingHost?.GetRuntimeSnapshot().Preferences ?? _settings.Preferences.EffectiveMeetings;
         var card = MeetingSummaryCardPresentation.DescribeDetail(
-            record,
+            detail.Record,
             effectiveNotes,
             hasExistingSummary,
             BuildMeetingSummaryReadinessContext(prefs));
 
         _activeDetailSummarySettingsTarget = card.SettingsTarget;
+        view.MeetingGenerateSummaryButton.Content = card.ButtonText;
         view.MeetingGenerateSummaryButton.IsEnabled = !_isGeneratingMeetingSummary && card.CanWriteSummary;
         view.MeetingSummaryReadinessPanel.Visibility = card.ShowReadinessExplanation
             ? Visibility.Visible
@@ -422,13 +430,11 @@ public sealed partial class MainWindow
 
         if (!view.MeetingSummarySection.IsLoaded || view.MeetingSummarySection.XamlRoot is null)
         {
-            _pendingMeetingSummaryScroll = true;
             view.MeetingSummarySection.Loaded -= OnMeetingSummarySectionLoaded;
             view.MeetingSummarySection.Loaded += OnMeetingSummarySectionLoaded;
             return;
         }
 
-        _pendingMeetingSummaryScroll = false;
         EnqueueBringMeetingSummaryIntoView(view);
     }
 
@@ -439,12 +445,11 @@ public sealed partial class MainWindow
             element.Loaded -= OnMeetingSummarySectionLoaded;
         }
 
-        if (!_pendingMeetingSummaryScroll || _shuttingDownProductWindows || _meetingsPageView is not { } view)
+        if (_shuttingDownProductWindows || _meetingsPageView is not { } view)
         {
             return;
         }
 
-        _pendingMeetingSummaryScroll = false;
         EnqueueBringMeetingSummaryIntoView(view);
     }
 
@@ -460,18 +465,12 @@ public sealed partial class MainWindow
                 return;
             }
 
-            try
+            view.MeetingSummarySection.StartBringIntoView(new BringIntoViewOptions
             {
-                view.MeetingSummarySection.StartBringIntoView(new BringIntoViewOptions
-                {
-                    AnimationDesired = _animationsEnabled,
-                    VerticalAlignmentRatio = 0.25,
-                });
-                view.MeetingSummaryChangeButton.Focus(FocusState.Programmatic);
-            }
-            catch (COMException)
-            {
-            }
+                AnimationDesired = _animationsEnabled,
+                VerticalAlignmentRatio = 0.25,
+            });
+            view.MeetingSummaryChangeButton.Focus(FocusState.Programmatic);
         });
     }
 }
