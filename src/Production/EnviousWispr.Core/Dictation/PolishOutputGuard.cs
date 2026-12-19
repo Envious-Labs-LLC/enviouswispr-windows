@@ -47,6 +47,9 @@ public enum PolishOutputVerdict
 
     /// <summary>The model dropped or altered a slash or backslash token that was present in the input (ref: macOS #3038).</summary>
     RefusedSymbolDrop,
+
+    /// <summary>The model translated or drifted the transcript into another language when translation was not requested.</summary>
+    RefusedLanguageDrift,
 }
 
 /// <summary>What the guard decided, and the text to use if it accepted.</summary>
@@ -220,42 +223,11 @@ public static partial class PolishOutputGuard
         @"^\s*for\s+\w+\s+in\s+.*:$",
     ];
 
-    private static readonly HashSet<string> QuestionFillers = new(StringComparer.Ordinal)
-    {
-        "um", "uh", "so", "like", "well", "okay", "ok",
-    };
-
-    private static readonly HashSet<string> QuestionAuxiliaryStarts = new(StringComparer.Ordinal)
-    {
-        "should", "can", "do", "does", "did", "is", "are", "could", "would", "has", "have", "will",
-    };
-
-    private static readonly HashSet<string> QuestionWhWords = new(StringComparer.Ordinal)
-    {
-        "how", "what", "where", "when", "who", "why",
-    };
-
-    private static readonly HashSet<string> QuestionWhQuantifiers = new(StringComparer.Ordinal)
-    {
-        "many", "much", "long", "often",
-    };
-
-    private static readonly string[] IndirectQuestionPreambles =
-    [
-        "i was wondering if",
-        "i'm wondering if",
-        "wondering if",
-        "whether we should",
-        "do you know if",
-        "is there a",
-        "are we",
-    ];
-
     [GeneratedRegex(@"[/\\]+[^\s/\\,.;:!?)\]}""'\u2018\u2019\u201C\u201D\u00AB\u00BB`*]+", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex SymbolTokenRegex();
 
     public static PolishOutputReview Review(string input, string output) =>
-        Review(input, output, inferQuestionFromOpening: true);
+        Review(input, output, PolishGuardContext.Default);
 
     /// <summary>
     /// Whether to use the polished text, and if not, why not.
@@ -275,7 +247,13 @@ public static partial class PolishOutputGuard
         string input,
         string output,
         bool inferQuestionFromOpening) =>
-        Review(input, output, inferQuestionFromOpening, isTranslation: false);
+        Review(
+            input,
+            output,
+            new PolishGuardContext(
+                IsTranslationRequested: false,
+                SourceLanguageHint: null,
+                InferQuestionFromOpening: inferQuestionFromOpening));
 
     /// <summary>
     /// Checks <paramref name="output"/> against <paramref name="input"/> and returns either a
@@ -285,10 +263,29 @@ public static partial class PolishOutputGuard
         string input,
         string output,
         bool inferQuestionFromOpening,
-        bool isTranslation)
+        bool isTranslation) =>
+        Review(
+            input,
+            output,
+            new PolishGuardContext(
+                IsTranslationRequested: isTranslation,
+                SourceLanguageHint: null,
+                InferQuestionFromOpening: inferQuestionFromOpening));
+
+    /// <summary>
+    /// Checks <paramref name="output"/> against <paramref name="input"/> using explicit
+    /// translation and source-language context, returning either a cleaned transcript or
+    /// <paramref name="input"/> unchanged.
+    /// </summary>
+    public static PolishOutputReview Review(
+        string input,
+        string output,
+        PolishGuardContext context)
     {
         ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(context);
 
+        var isTranslation = context.IsTranslationRequested;
         var said = input.Trim();
 
         // STRIPPED BEFORE ANYTHING IS JUDGED, because "Sure, here is the cleaned transcript:" is
@@ -333,17 +330,19 @@ public static partial class PolishOutputGuard
         }
 
         if (!isTranslation &&
+            PolishHallucinationGuards.IsQuestionToAnswerConversion(
+                said,
+                wrote,
+                context.InferQuestionFromOpening))
+        {
+            return Refuse(PolishOutputVerdict.RefusedQuestionFlip, input);
+        }
+
+        if (!isTranslation &&
             said.Length >= MinimumLengthForShorteningCheck &&
             wrote.Length < said.Length * MinimumSurvivingFraction)
         {
             return Refuse(PolishOutputVerdict.RefusedGutted, input);
-        }
-
-        if (!isTranslation &&
-            LooksLikeQuestion(said, inferQuestionFromOpening) &&
-            !LooksLikeQuestion(wrote, inferQuestionFromOpening))
-        {
-            return Refuse(PolishOutputVerdict.RefusedQuestionFlip, input);
         }
 
         if (HasMissingSymbolTokens(said, wrote))
@@ -351,71 +350,17 @@ public static partial class PolishOutputGuard
             return Refuse(PolishOutputVerdict.RefusedSymbolDrop, input);
         }
 
+        if (!isTranslation &&
+            PolishHallucinationGuards.HasLanguageDrift(said, wrote, context.SourceLanguageHint))
+        {
+            return Refuse(PolishOutputVerdict.RefusedLanguageDrift, input);
+        }
+
         return new PolishOutputReview(PolishOutputVerdict.Accepted, wrote);
     }
 
-    internal static bool LooksLikeQuestion(string text, bool inferFromOpening = true)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return false;
-        }
-
-        if (text.Contains('?') || text.Contains('\uFF1F'))
-        {
-            return true;
-        }
-
-        if (!inferFromOpening)
-        {
-            return false;
-        }
-
-        var normalized = text.Trim().Replace('\u2019', '\'').ToLowerInvariant();
-        if (normalized.Length == 0)
-        {
-            return false;
-        }
-
-        var tokens = normalized.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var start = 0;
-        while (start < tokens.Length && QuestionFillers.Contains(TrimOuterPunctuation(tokens[start])))
-        {
-            start++;
-        }
-
-        if (start >= tokens.Length)
-        {
-            return false;
-        }
-
-        var firstWord = tokens[start];
-        if (QuestionAuxiliaryStarts.Contains(firstWord))
-        {
-            return true;
-        }
-
-        if (QuestionWhWords.Contains(firstWord))
-        {
-            var secondWord = start + 1 < tokens.Length ? tokens[start + 1] : string.Empty;
-            if (QuestionAuxiliaryStarts.Contains(secondWord) || QuestionWhQuantifiers.Contains(secondWord))
-            {
-                return true;
-            }
-        }
-
-        var prefixCount = Math.Min(5, tokens.Length - start);
-        var joined = string.Join(' ', tokens, start, prefixCount);
-        foreach (var preamble in IndirectQuestionPreambles)
-        {
-            if (joined.StartsWith(preamble, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    internal static bool LooksLikeQuestion(string text, bool inferFromOpening = true) =>
+        PolishHallucinationGuards.LooksLikeQuestion(text, inferFromOpening);
 
     internal static IReadOnlyDictionary<string, int> CountSymbolTokens(string text)
     {
@@ -452,23 +397,6 @@ public static partial class PolishOutputGuard
         }
 
         return false;
-    }
-
-    private static string TrimOuterPunctuation(string token)
-    {
-        var start = 0;
-        while (start < token.Length && char.IsPunctuation(token[start]))
-        {
-            start++;
-        }
-
-        var end = token.Length;
-        while (end > start && char.IsPunctuation(token[end - 1]))
-        {
-            end--;
-        }
-
-        return token[start..end];
     }
 
     private static PolishOutputReview Refuse(PolishOutputVerdict verdict, string input) =>
