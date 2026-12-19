@@ -422,7 +422,7 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
 
             var loaded = await new JsonSettingsStore(settingsPath).LoadAsync();
             Assert.Equal(SettingsLoadStatus.Migrated, loaded.Status);
-            Assert.Equal(36, AppSettings.CurrentSchemaVersion);
+            Assert.True(AppSettings.CurrentSchemaVersion >= 36);
             Assert.Equal(AppSettings.CurrentSchemaVersion, loaded.Settings.SchemaVersion);
             Assert.Equal(RemoteDesktopPasteMode.Off, loaded.Settings.Preferences.RemoteDesktopPasteMode);
             Assert.True(loaded.Settings.Preferences.ExcludeDictationsFromClipboardHistory);
@@ -446,7 +446,7 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
 
             var imported = await new JsonPortableProfileService().ImportAsync(profilePath);
             Assert.Equal(PortableProfileImportStatus.Imported, imported.Status);
-            Assert.Equal(29, PortableProfile.CurrentSchemaVersion);
+            Assert.True(PortableProfile.CurrentSchemaVersion >= 29);
             Assert.Equal(PortableProfile.CurrentSchemaVersion, imported.Profile?.SchemaVersion);
             Assert.Equal(RemoteDesktopPasteMode.Off, imported.Profile?.Preferences.RemoteDesktopPasteMode);
             Assert.True(imported.Profile?.Preferences.ExcludeDictationsFromClipboardHistory);

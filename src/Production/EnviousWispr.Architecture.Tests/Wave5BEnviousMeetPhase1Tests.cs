@@ -23,10 +23,10 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class Wave5BEnviousMeetPhase1Tests
 {
     [Fact]
-    public async Task SettingsSchemaV35MigratesCleanlyToV36AndValidatorAcceptsMeetingPreferences()
+    public async Task SettingsSchemaV36MigratesCleanlyToV37AndValidatorAcceptsMeetingPreferences()
     {
-        Assert.Equal(36, AppSettings.CurrentSchemaVersion);
-        Assert.Equal(29, PortableProfile.CurrentSchemaVersion);
+        Assert.Equal(37, AppSettings.CurrentSchemaVersion);
+        Assert.Equal(30, PortableProfile.CurrentSchemaVersion);
         Assert.False(MeetingPreferences.Default.PauseDictationDuringMeetings);
         Assert.Equal(PolishProvider.None, MeetingPreferences.Default.SummaryProvider);
         Assert.Equal(MeetingPreferences.Default, UserPreferences.Default.EffectiveMeetings);
@@ -34,15 +34,24 @@ public sealed class Wave5BEnviousMeetPhase1Tests
         await WithTempDirAsync(async dir =>
         {
             var path = Path.Combine(dir, "settings.json");
-            var v35 = JsonSerializer.Serialize(AppSettings.Default with { SchemaVersion = 35 }, JsonSettingsStore.SerializerOptions);
-            await File.WriteAllTextAsync(path, v35);
+            var v36 = JsonSerializer.Serialize(AppSettings.Default with { SchemaVersion = 36 }, JsonSettingsStore.SerializerOptions);
+            await File.WriteAllTextAsync(path, v36);
 
             var store = new JsonSettingsStore(path);
             var migrated = await store.LoadAsync();
             Assert.Equal(SettingsLoadStatus.Migrated, migrated.Status);
-            Assert.Equal(35, migrated.SourceSchemaVersion);
-            Assert.Equal(36, migrated.Settings.SchemaVersion);
+            Assert.Equal(36, migrated.SourceSchemaVersion);
+            Assert.Equal(37, migrated.Settings.SchemaVersion);
             Assert.Equal(MeetingPreferences.Default, migrated.Settings.Preferences.EffectiveMeetings);
+            Assert.Equal(RemoteDesktopPasteMode.Off, migrated.Settings.Preferences.RemoteDesktopPasteMode);
+
+            var profilePath = Path.Combine(dir, "profile-v29.json");
+            var v29Profile = AppSettings.Default.ToPortableProfile() with { SchemaVersion = 29 };
+            await File.WriteAllTextAsync(profilePath, JsonSerializer.Serialize(v29Profile, JsonSettingsStore.SerializerOptions));
+            var importedProfile = await new JsonPortableProfileService().ImportAsync(profilePath);
+            Assert.Equal(PortableProfileImportStatus.Imported, importedProfile.Status);
+            Assert.Equal(30, importedProfile.Profile?.SchemaVersion);
+            Assert.Equal(MeetingPreferences.Default, importedProfile.Profile?.Preferences.EffectiveMeetings);
 
             var withMeetings = migrated.Settings with
             {
