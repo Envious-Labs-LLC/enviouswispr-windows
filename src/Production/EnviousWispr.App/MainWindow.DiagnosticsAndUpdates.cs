@@ -8,7 +8,9 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Distribution;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.Storage.Pickers;
 
 namespace EnviousWispr.App;
@@ -19,6 +21,17 @@ public sealed partial class MainWindow
     // Whether the last Store answer offered an update. A busy refusal leaves it as it was, so the
     // person can install once the dictation or the file has finished without checking again.
     private bool _updateOffered;
+    private string? _latestOfferedUpdateVersion;
+    private string? _dismissedUpdateBannerVersionKey;
+    private UpdateUrgency _currentUpdateBannerUrgency;
+    private bool _updateApplyTriggeredFromBanner;
+    private Border? _updateBannerCard;
+    private Border? _updateBannerAccentStripe;
+    private TextBlock? _updateBannerTitleText;
+    private TextBlock? _updateBannerBodyText;
+    private long _operationInfoBarOpenCallbackToken;
+    private long _operationInfoBarMarginCallbackToken;
+    private bool _operationInfoBarCallbacksHooked;
 
     // True between asking for a speed check and being handed the answer. Without it, any status
     // change arriving mid-run hands the button back and lets a second check start over the first.
@@ -57,6 +70,7 @@ public sealed partial class MainWindow
 
     private async Task LoadStartupRegistrationAsync()
     {
+        ApplyUatUpdateBehindOverrideIfConfigured();
         if (_startupOperationInProgress || LoadStartupRegistration is not { } loadStartup)
         {
             return;
@@ -93,6 +107,7 @@ public sealed partial class MainWindow
     {
         _updateInstallInProgress = true;
         _updateCheckInProgress = false;
+        RefreshUpdateUrgencyBanner(UpdateOperationStatus.Installing);
         if (!IsSettingsPageLoaded || CheckForUpdatesButton is null || ApplyUpdateButton is null || UpdateStatusText is null)
         {
             return;
@@ -105,49 +120,240 @@ public sealed partial class MainWindow
 
     public void SetUpdateStatus(UpdateOperationResult result)
     {
+        ArgumentNullException.ThrowIfNull(result);
+        var effectiveResult = NormalizeUpdateResultWithUatOverride(result);
         _updateCheckInProgress = false;
         _updateInstallInProgress = false;
-        _latestUpdateResult = result;
+        _latestUpdateResult = effectiveResult;
+
+        var isBusyRefusal = effectiveResult.Status is UpdateOperationStatus.BusyDictating
+            or UpdateOperationStatus.BusyTranscribingFile
+            or UpdateOperationStatus.BusyRecordingMeeting;
 
         // A BUSY REFUSAL CHANGES NOTHING ABOUT WHAT THE STORE OFFERED. Every other answer is the Store's
         // latest word, and only an available update can be installed.
-        if (result.Status is not (UpdateOperationStatus.BusyDictating
-            or UpdateOperationStatus.BusyTranscribingFile
-            or UpdateOperationStatus.BusyRecordingMeeting))
+        if (!isBusyRefusal)
         {
-            _updateOffered = result.CanApply;
+            _updateOffered = effectiveResult.CanApply;
+            _latestOfferedUpdateVersion = effectiveResult.Status == UpdateOperationStatus.UpdateAvailable
+                ? effectiveResult.Version
+                : null;
+            if (_latestOfferedUpdateVersion is not null &&
+                !UpdateUrgencyPolicy.IsDismissedForVersion(_latestOfferedUpdateVersion, _dismissedUpdateBannerVersionKey))
+            {
+                _dismissedUpdateBannerVersionKey = null;
+            }
         }
 
+        if (_updateApplyTriggeredFromBanner &&
+            effectiveResult.Status is not (UpdateOperationStatus.UpdateAvailable or UpdateOperationStatus.Installing))
+        {
+            _updateApplyTriggeredFromBanner = false;
+            if (isBusyRefusal)
+            {
+                if (UpdateUrgencyPolicy.ResolveBusyMessage(effectiveResult.Status) is { } busyMessage)
+                {
+                    ShowMessage("Update deferred", busyMessage, InfoBarSeverity.Informational);
+                }
+            }
+            else if (UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(effectiveResult.Status, _storeInstalled) is { } notice)
+            {
+                ShowMessage(notice.Title, notice.Message, notice.IsWarning ? InfoBarSeverity.Warning : InfoBarSeverity.Informational);
+            }
+        }
+
+        RefreshUpdateUrgencyBanner(effectiveResult.Status);
         if (!IsSettingsPageLoaded || CheckForUpdatesButton is null || ApplyUpdateButton is null || UpdateStatusText is null)
         {
             return;
         }
 
         // WINDOWS IS ABOUT TO CLOSE THE APP ONCE THE STORE IS INSTALLING, so nothing is offered after it.
-        var installing = result.Status == UpdateOperationStatus.Installing;
+        var installing = effectiveResult.Status == UpdateOperationStatus.Installing;
         CheckForUpdatesButton.IsEnabled = _storeInstalled && !installing;
         ApplyUpdateButton.IsEnabled = _storeInstalled && _updateOffered && !installing;
         SetLiveText(
             UpdateStatusText,
-            result.Status switch
-            {
-                UpdateOperationStatus.NotPackaged => NotFromStoreSentence,
-                UpdateOperationStatus.BusyDictating =>
-                    "Finish or cancel your dictation, then choose Install update.",
-                UpdateOperationStatus.BusyTranscribingFile =>
-                    "A file is being transcribed. Let it finish or stop it, then choose Install update.",
-                UpdateOperationStatus.BusyRecordingMeeting =>
-                    "A meeting is being recorded. Stop or finish it, then choose Install update.",
-                UpdateOperationStatus.NoUpdate =>
-                    $"You have the latest version, {result.Version}.",
-                UpdateOperationStatus.UpdateAvailable =>
-                    $"Version {result.Version} is available. Choose Install update when you are not dictating.",
-                UpdateOperationStatus.Installing =>
-                    "The Microsoft Store installed the update. EnviousWispr closes now; open it again from the Start menu.",
-                UpdateOperationStatus.Cancelled =>
-                    "The update was not installed. Check for updates again when you are ready.",
-                _ => "The Microsoft Store could not finish that. Your current version is unchanged. Try again later.",
-            });
+            effectiveResult.Status == UpdateOperationStatus.NotPackaged
+                ? NotFromStoreSentence
+                : UpdateUrgencyPolicy.BuildSettingsUpdateStatusText(effectiveResult, CurrentVersionForUpdatePolicy(), ReadUatBehindOverride()));
+    }
+
+    private void ApplyUatUpdateBehindOverrideIfConfigured()
+    {
+        if (_latestUpdateResult is null && UpdateUrgencyPolicy.TryCreateUatUpdateResult(CurrentVersionForUpdatePolicy(), Environment.GetEnvironmentVariable(UpdateUrgencyPolicy.UatBehindEnvironmentVariable), out var uatResult))
+        {
+            SetUpdateStatus(uatResult);
+        }
+    }
+
+    private UpdateOperationResult NormalizeUpdateResultWithUatOverride(UpdateOperationResult result) =>
+        result.Status == UpdateOperationStatus.UpdateAvailable && string.IsNullOrWhiteSpace(result.Version) && ReadUatBehindOverride() is { } uatBehind
+            ? result with { Version = UpdateUrgencyPolicy.SynthesizeUatTargetVersion(CurrentVersionForUpdatePolicy(), uatBehind) }
+            : result;
+
+    private string CurrentVersionForUpdatePolicy() =>
+        !string.IsNullOrWhiteSpace(_installedVersionDisplay) ? _installedVersionDisplay : Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.19.0.0";
+
+    private static int? ReadUatBehindOverride() =>
+        UpdateUrgencyPolicy.TryReadUatBehindCount(Environment.GetEnvironmentVariable(UpdateUrgencyPolicy.UatBehindEnvironmentVariable), out var behindCount) ? behindCount : null;
+
+    private void RefreshUpdateUrgencyBanner(UpdateOperationStatus status)
+    {
+        var assessment = UpdateUrgencyPolicy.Evaluate(_updateOffered, CurrentVersionForUpdatePolicy(), _latestOfferedUpdateVersion, _dismissedUpdateBannerVersionKey, status, _updateInstallInProgress, ReadUatBehindOverride());
+        _currentUpdateBannerUrgency = assessment.Urgency;
+        if ((!assessment.ShouldShowBanner && _updateBannerCard is null) || !EnsureUpdateUrgencyBannerBuilt())
+        {
+            return;
+        }
+
+        if (!assessment.ShouldShowBanner)
+        {
+            SetLiveRegion(_updateBannerBodyText!, string.Empty, Visibility.Collapsed);
+            _updateBannerCard!.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _updateBannerTitleText!.Text = assessment.Title;
+        RefreshUpdateBannerThemeBrushes();
+        SyncUpdateBannerPlacement();
+        _updateBannerCard!.Visibility = Visibility.Visible;
+        SetLiveRegion(_updateBannerBodyText!, assessment.Message, Visibility.Visible);
+    }
+
+    private bool EnsureUpdateUrgencyBannerBuilt()
+    {
+        if (_updateBannerCard is not null)
+        {
+            return _updateBannerTitleText is not null && _updateBannerBodyText is not null;
+        }
+        if (MainContentGrid is null)
+        {
+            return false;
+        }
+
+        _updateBannerAccentStripe = new Border { Width = 3, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 2, 0, 2), IsHitTestVisible = false };
+        _updateBannerTitleText = new TextBlock { Style = (Style)Application.Current.Resources["BrandRowLabelStyle"], TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetAutomationId(_updateBannerTitleText, "UpdateUrgencyTitleText");
+        _updateBannerBodyText = new TextBlock { Style = (Style)Application.Current.Resources["BrandHelperStyle"], TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetLiveSetting(_updateBannerBodyText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        AutomationProperties.SetAutomationId(_updateBannerBodyText, "UpdateUrgencyBodyText");
+
+        var textPanel = new StackPanel { Spacing = LayoutDouble("BrandSpacingXs"), VerticalAlignment = VerticalAlignment.Center };
+        textPanel.Children.Add(_updateBannerTitleText);
+        textPanel.Children.Add(_updateBannerBodyText);
+
+        var actionsPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = LayoutDouble("BrandSpacingS"), VerticalAlignment = VerticalAlignment.Center };
+        actionsPanel.Children.Add(CreateBannerButton(UpdateUrgencyPolicy.UpdateNowActionLabel, "BrandPrimaryButtonStyle", "UpdateUrgencyNowButton", OnUpdateBannerPrimaryClicked));
+        actionsPanel.Children.Add(CreateBannerButton(UpdateUrgencyPolicy.LaterActionLabel, "BrandQuietButtonStyle", "UpdateUrgencyLaterButton", OnUpdateBannerLaterClicked));
+
+        var layoutGrid = new Grid { ColumnSpacing = LayoutDouble("BrandSpacingM") };
+        layoutGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layoutGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layoutGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        layoutGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        layoutGrid.Children.Add(textPanel);
+        Grid.SetColumn(actionsPanel, 1);
+        layoutGrid.Children.Add(actionsPanel);
+        layoutGrid.SizeChanged += (s, args) => ApplyResponsiveTwoClusterRowLayout(layoutGrid, textPanel, actionsPanel, args.NewSize.Width, stackThreshold: 540);
+
+        var outerGrid = new Grid { ColumnSpacing = LayoutDouble("BrandSpacingS") };
+        outerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        outerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        outerGrid.Children.Add(_updateBannerAccentStripe);
+        Grid.SetColumn(layoutGrid, 1);
+        outerGrid.Children.Add(layoutGrid);
+
+        _updateBannerCard = new Border { Style = (Style)Application.Current.Resources["BrandSectionCardStyle"], BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed, Child = outerGrid };
+        AutomationProperties.SetAutomationId(_updateBannerCard, "UpdateUrgencyBanner");
+        AutomationProperties.SetName(_updateBannerCard, "Update availability");
+        _updateBannerCard.ActualThemeChanged += (s, args) => RefreshUpdateBannerThemeBrushes();
+        Grid.SetRow(_updateBannerCard, 0);
+        MainContentGrid.Children.Add(_updateBannerCard);
+        HookOperationInfoBarCallbacksForUpdateBanner();
+        return true;
+    }
+
+    private static Button CreateBannerButton(string label, string styleKey, string automationId, RoutedEventHandler onClick)
+    {
+        var button = new Button { Content = label, Style = (Style)Application.Current.Resources[styleKey], Padding = new Thickness(12, 6, 12, 6) };
+        AutomationProperties.SetAutomationId(button, automationId);
+        AutomationProperties.SetName(button, label);
+        button.Click += onClick;
+        return button;
+    }
+
+    private void HookOperationInfoBarCallbacksForUpdateBanner()
+    {
+        if (_operationInfoBarCallbacksHooked || OperationInfoBar is null)
+        {
+            return;
+        }
+
+        _operationInfoBarCallbacksHooked = true;
+        _operationInfoBarOpenCallbackToken = OperationInfoBar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (s, args) => SyncUpdateBannerPlacement());
+        _operationInfoBarMarginCallbackToken = OperationInfoBar.RegisterPropertyChangedCallback(FrameworkElement.MarginProperty, (s, args) => SyncUpdateBannerPlacement());
+        OperationInfoBar.SizeChanged += OnOperationInfoBarSizeChangedForUpdateBanner;
+        Closed += OnMainWindowClosedForUpdateBanner;
+    }
+
+    private void OnOperationInfoBarSizeChangedForUpdateBanner(object sender, SizeChangedEventArgs e) => SyncUpdateBannerPlacement();
+
+    private void OnMainWindowClosedForUpdateBanner(object sender, WindowEventArgs args)
+    {
+        Closed -= OnMainWindowClosedForUpdateBanner;
+        if (!_operationInfoBarCallbacksHooked || OperationInfoBar is null)
+        {
+            return;
+        }
+
+        OperationInfoBar.UnregisterPropertyChangedCallback(InfoBar.IsOpenProperty, _operationInfoBarOpenCallbackToken);
+        OperationInfoBar.UnregisterPropertyChangedCallback(FrameworkElement.MarginProperty, _operationInfoBarMarginCallbackToken);
+        OperationInfoBar.SizeChanged -= OnOperationInfoBarSizeChangedForUpdateBanner;
+        _operationInfoBarCallbacksHooked = false;
+    }
+
+    private void SyncUpdateBannerPlacement()
+    {
+        if (_updateBannerCard is null || OperationInfoBar is null)
+        {
+            return;
+        }
+
+        var baseMargin = OperationInfoBar.Margin;
+        var extraTop = OperationInfoBar.IsOpen ? Math.Max(0, OperationInfoBar.ActualHeight) + LayoutDouble("BrandSpacingS") : 0;
+        _updateBannerCard.Margin = new Thickness(baseMargin.Left, baseMargin.Top + extraTop, baseMargin.Right, baseMargin.Bottom);
+    }
+
+    private void RefreshUpdateBannerThemeBrushes()
+    {
+        if (_updateBannerCard is null || _updateBannerAccentStripe is null || WindowRoot is null)
+        {
+            return;
+        }
+
+        _updateBannerCard.BorderBrush = ThemeResourceLookup.Resolve<Brush>(WindowRoot, "BrandDividerBrush");
+        _updateBannerAccentStripe.Background = ThemeResourceLookup.Resolve<Brush>(
+            WindowRoot,
+            _currentUpdateBannerUrgency == UpdateUrgency.RecommendedWhenTwoPlusBehind ? "BrandWarningBrush" : "BrandAccentBrush");
+    }
+
+    private void OnUpdateBannerPrimaryClicked(object sender, RoutedEventArgs e)
+    {
+        if (_updateInstallInProgress || !_updateOffered)
+        {
+            return;
+        }
+
+        _updateApplyTriggeredFromBanner = true;
+        UpdateApplyRequested?.Invoke();
+    }
+
+    private void OnUpdateBannerLaterClicked(object sender, RoutedEventArgs e)
+    {
+        _dismissedUpdateBannerVersionKey = UpdateUrgencyPolicy.NormalizeDismissKey(_latestOfferedUpdateVersion);
+        _updateApplyTriggeredFromBanner = false;
+        RefreshUpdateUrgencyBanner(_latestUpdateResult?.Status ?? UpdateOperationStatus.UpdateAvailable);
     }
 
     private async void FeedbackToolbarButton_Click(object sender, RoutedEventArgs e)
