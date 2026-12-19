@@ -519,7 +519,8 @@ public sealed partial class MainWindow
             TranscribeFileCleanWithPolishHelperText.Text = state.HelperText;
         }
 
-        FileImportJourney().NotePolishState(
+        FileImportJourney().NoteScreenVisibility(
+            _wasTranscribeFileScreenVisible,
             IsTranscribeFilePolishSetupActive(),
             FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(readiness));
         UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);

@@ -84,7 +84,7 @@ public sealed class Wave14FFileImportJourneyTests
         Assert.Equal(1, summary.StartRequests);
         Assert.Equal(1, summary.Starts);
         Assert.True(summary.Started);
-        Assert.Equal(8.0, summary.StartSeconds!.Value, precision: 3);
+        Assert.Equal(108.0, summary.StartSeconds!.Value, precision: 3);
         Assert.False(summary.PolishFollowsDictation);
         Assert.Equal(0, summary.Repolishes);
         Assert.Null(summary.LastStartRefusal);
@@ -421,6 +421,7 @@ public sealed class Wave14FFileImportJourneyTests
         Assert.Contains("EmitJourneysForStartOver()", transcribeCs, StringComparison.Ordinal);
         Assert.Contains("NoteRefusal(\"discard_cancelled\")", transcribeCs, StringComparison.Ordinal);
         Assert.Contains("IsTranscribeFilePolishSetupActive()", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("NoteScreenVisibility(", transcribeCs, StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()

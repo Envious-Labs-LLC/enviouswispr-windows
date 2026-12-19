@@ -912,7 +912,7 @@ public sealed partial class MainWindow
     }
 
     private bool IsTranscribeFilePolishSetupActive() =>
-        _transcribeFileRun is null && TranscribeFileResultPanel?.Visibility != Visibility.Visible;
+        _transcribeFileRun is null && (!string.IsNullOrWhiteSpace(_stagedTranscribeFilePath) || TranscribeFileResultPanel?.Visibility != Visibility.Visible);
 
     private void UpdateTranscribeFileJourneyScreenVisibility()
     {
