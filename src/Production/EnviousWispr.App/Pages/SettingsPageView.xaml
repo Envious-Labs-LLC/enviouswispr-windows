@@ -928,6 +928,19 @@
                                     <Button x:Name="TranscribeFileCancelButton" x:FieldModifier="internal" Click="TranscribeFileCancelButton_Click" Content="Stop" Style="{StaticResource BrandQuietButtonStyle}" HorizontalAlignment="Center" Visibility="Collapsed" Margin="0,6,0,0" />
                                 </StackPanel>
                             </Grid>
+                            <Border x:Name="TranscribeFilePolishCard" x:FieldModifier="internal" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="14,10">
+                                <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TranscribeFileCleanWithPolishLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Clean up with AI Polish" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="TranscribeFileCleanWithPolishHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Polishes punctuation and paragraphing after transcription." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" x:Name="TranscribeFileCleanWithPolishToggle" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind TranscribeFileCleanWithPolishLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="TranscribeFileCleanWithPolishToggle_Toggled" />
+                                </Grid>
+                            </Border>
                             <!-- Result panel -->
                             <Border x:Name="TranscribeFileResultPanel" x:FieldModifier="internal" Visibility="Collapsed" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
                                 <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -942,6 +955,30 @@
                                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
                                             <TextBlock Grid.Column="1" x:Name="TranscribeFileUnsavedNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                             <Button Grid.Column="2" x:Name="TranscribeFileGoToReviewButton" x:FieldModifier="internal" Click="TranscribeFileGoToReviewButton_Click" Content="Go to Review" VerticalAlignment="Center" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        </Grid>
+                                    </Border>
+                                    <Grid x:Name="TranscribeFileResultViewControls" x:FieldModifier="internal" Visibility="Collapsed" ColumnSpacing="{StaticResource BrandSpacingM}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                            <Button x:Name="TranscribeFileResultCleanedTab" x:FieldModifier="internal" Click="TranscribeFileResultCleanedTab_Click" Content="Cleaned" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="12,5" AutomationProperties.Name="Show AI cleaned transcript" />
+                                            <Button x:Name="TranscribeFileResultOriginalTab" x:FieldModifier="internal" Click="TranscribeFileResultOriginalTab_Click" Content="Original" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,5" AutomationProperties.Name="Show original unpolished transcript" />
+                                        </StackPanel>
+                                        <Border Grid.Column="2" x:Name="TranscribeFilePolishStatusChip" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipStyle}" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TranscribeFilePolishStatusText" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipTextStyle}" Text="Cleaned with AI Polish" />
+                                        </Border>
+                                    </Grid>
+                                    <Border x:Name="TranscribeFilePolishNoticeBanner" x:FieldModifier="internal" Padding="12,10" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
+                                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE946;" />
+                                            <TextBlock Grid.Column="1" x:Name="TranscribeFilePolishNoticeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>
                                     <ScrollViewer x:Name="TranscribeFileResultScrollViewer" x:FieldModifier="internal" MaxHeight="360" VerticalScrollBarVisibility="Auto">
@@ -970,12 +1007,18 @@
                         </StackPanel>
                     </Border>
                     <!-- Secure. Private. Local. caption -->
-                    <Border CornerRadius="{ThemeResource BrandSectionRadius}" Background="{ThemeResource BrandAccentLightBrush}" Padding="16,12">
-                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                            <FontIcon Glyph="&#xE730;" Foreground="{ThemeResource BrandSuccessBrush}" FontSize="16" VerticalAlignment="Center" />
-                            <TextBlock Text="Secure. Private. Local." Foreground="{ThemeResource BrandSuccessBrush}" FontWeight="SemiBold" Style="{StaticResource BrandRowLabelStyle}" VerticalAlignment="Center" />
-                            <TextBlock Text="Your audio and text both stay on this PC." Foreground="{ThemeResource BrandTextSecondaryBrush}" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
-                        </StackPanel>
+                    <Border x:Name="TranscribeFilePrivacyBanner" x:FieldModifier="internal" CornerRadius="{ThemeResource BrandSectionRadius}" Background="{ThemeResource BrandAccentLightBrush}" Padding="16,12">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon x:Name="TranscribeFilePrivacyIcon" x:FieldModifier="internal" Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandSuccessBrush}" Glyph="&#xE730;" />
+                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <TextBlock x:Name="TranscribeFilePrivacyTitleText" x:FieldModifier="internal" Text="Secure. Private. Local." Foreground="{ThemeResource BrandSuccessBrush}" FontWeight="SemiBold" Style="{StaticResource BrandRowLabelStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TranscribeFilePrivacyBodyText" x:FieldModifier="internal" Text="Your audio and text both stay on this PC." Foreground="{ThemeResource BrandTextSecondaryBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
                 </StackPanel>
             </Border>

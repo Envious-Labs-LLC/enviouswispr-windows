@@ -1,5 +1,6 @@
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
@@ -32,9 +33,30 @@ public sealed partial class MainWindow
     private Task? _transcribeFilePresenceRefresh;
     private bool _isConfirmingDiscardTranscribe;
     private bool _isExportingFileSubtitles;
+    private bool? _transcribeFileLocalPolishPreference;
+    private (PolishProvider Provider, bool IsHostedOllama, string? ModelId)? _transcribeFileCloudOptInTarget;
+    private bool _isUpdatingTranscribeFilePolishToggle;
+    private FileTranscriptionResultViewMode _activeTranscribeFileView = FileTranscriptionResultViewMode.Cleaned;
+    private FileTranscriptionPolishMockData? _transcribeFileUatMock;
 
     /// <summary>Runs one file through the app's transcription; null until the app has an engine to offer.</summary>
-    public Func<string, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
+    public Func<string, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
+
+    internal void ApplyTranscribeFilePolishUatMock(FileTranscriptionPolishMockData mock)
+    {
+        ArgumentNullException.ThrowIfNull(mock);
+        _transcribeFileUatMock = mock;
+        OpenPage("settings-transcribe-file");
+        if (mock.ShowStagedViewOnly)
+        {
+            _stagedTranscribeFilePath = mock.FileName;
+            SyncTranscribeFileStateToView();
+            return;
+        }
+
+        _stagedTranscribeFilePath = null;
+        ShowTranscribeFileResult(CreateMockTranscribeFileResult(mock), mock.FileName);
+    }
 
     public void ReceiveIncomingTranscribeFile(string rawPath, bool hasCompletedOnboarding = true)
     {
@@ -91,6 +113,15 @@ public sealed partial class MainWindow
                 "Not ready yet",
                 "A file transcription is already running. Try again when it finishes.",
                 InfoBarSeverity.Informational);
+            return;
+        }
+
+        if (_transcribeFileUatMock is { } uatMock &&
+            string.Equals(stagedPath, uatMock.FileName, StringComparison.Ordinal))
+        {
+            _stagedTranscribeFilePath = null;
+            SyncTranscribeFileStateToView();
+            ShowTranscribeFileResult(CreateMockTranscribeFileResult(uatMock), stagedPath);
             return;
         }
 
@@ -270,7 +301,8 @@ public sealed partial class MainWindow
         FileTranscriptionResult? result = null;
         try
         {
-            result = await transcribe(filePath, new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress), run.Token)
+            var polishConsent = BuildCurrentFilePolishConsent();
+            result = await transcribe(filePath, polishConsent, new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress), run.Token)
                 .ConfigureAwait(true);
             ShowTranscribeFileResult(result, filePath);
         }
@@ -304,6 +336,13 @@ public sealed partial class MainWindow
         ApplyTranscribeFileSaveNoticeUi();
         TranscribeFileResultPanel.Visibility = Visibility.Collapsed;
         SetTranscribeFileStep(FileTranscriptionStepState.StepForProgress(progress));
+        if (progress.IsPolishing)
+        {
+            TranscribeFileProgress.IsIndeterminate = true;
+            ShowTranscribeFileStatus(FileTranscriptionPolishPresentation.PolishingStatusText);
+            return;
+        }
+
         if (progress.PiecesDone == 0)
         {
             return;
@@ -334,6 +373,7 @@ public sealed partial class MainWindow
 
         _lastTranscribeFileResult = result;
         _lastTranscribedFilePath = filePath;
+        _activeTranscribeFileView = FileTranscriptionResultViewMode.Cleaned;
         var completedCleanly = result.Outcome == FileTranscriptionOutcome.Completed && !string.IsNullOrWhiteSpace(result.Text);
         SetTranscribeFileStep(FileTranscriptionStepState.StepForOutcome(result.Outcome), isDone: completedCleanly);
 
@@ -348,19 +388,269 @@ public sealed partial class MainWindow
             _ => ("That file could not be transcribed.", false),
         };
         ShowTranscribeFileStatus(status);
-        TranscribeFileResultText.Text = showText ? result.Text : string.Empty;
         TranscribeFileResultPanel.Visibility = showText ? Visibility.Visible : Visibility.Collapsed;
+        ApplyCurrentTranscribeFileView(showText);
         _transcribeFileSaveGuard.RecordResult(
             isCompleted: result.Outcome == FileTranscriptionOutcome.Completed,
             isCancelled: result.Outcome == FileTranscriptionOutcome.Cancelled,
             displayedText: showText ? result.Text : null,
             savedHistoryEntryId: result.SavedHistoryEntryId,
-            rawTranscriptText: result.Text,
+            rawTranscriptText: showText ? result.Text : null,
             cleanedVersionSaved: result.SavedHistoryEntryId.HasValue);
         ApplyTranscribeFileSaveNoticeUi();
         ResetTranscribeFileCopyVisual();
         SyncTranscribeFileStateToView();
     }
+
+    internal void TranscribeFileCleanWithPolishToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingTranscribeFilePolishToggle || TranscribeFileCleanWithPolishToggle is not { IsEnabled: true } toggle)
+        {
+            return;
+        }
+
+        var readiness = GetCurrentPolishReadiness();
+        var isOllamaHosted = IsEffectiveOllamaModelHosted();
+        var activeModelId = EffectiveFilePolishModelId(readiness.Provider);
+        if (_transcribeFileUatMock is null &&
+            FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, isOllamaHosted))
+        {
+            _transcribeFileCloudOptInTarget = toggle.IsOn ? (readiness.Provider, isOllamaHosted, activeModelId) : null;
+        }
+        else
+        {
+            _transcribeFileLocalPolishPreference = toggle.IsOn;
+        }
+
+        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted, activeModelId);
+        UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);
+    }
+
+    internal void TranscribeFileResultCleanedTab_Click(object sender, RoutedEventArgs e) =>
+        SwitchTranscribeFileView(FileTranscriptionResultViewMode.Cleaned);
+
+    internal void TranscribeFileResultOriginalTab_Click(object sender, RoutedEventArgs e) =>
+        SwitchTranscribeFileView(FileTranscriptionResultViewMode.Original);
+
+    private void SwitchTranscribeFileView(FileTranscriptionResultViewMode mode)
+    {
+        if (_activeTranscribeFileView == mode || _lastTranscribeFileResult is not { } result)
+        {
+            return;
+        }
+
+        _activeTranscribeFileView = mode;
+        ApplyCurrentTranscribeFileView(!string.IsNullOrWhiteSpace(result.Text));
+        ResetTranscribeFileCopyVisual();
+        SyncTranscribeFileStateToView();
+    }
+
+    internal void UpdateTranscribeFilePolishToggleUi()
+    {
+        if (TranscribeFilePolishCard is not null)
+        {
+            TranscribeFilePolishCard.Visibility = _transcribeFileRun is null
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        var readiness = GetCurrentPolishReadiness();
+        var isOllamaHosted = IsEffectiveOllamaModelHosted();
+        var activeModelId = EffectiveFilePolishModelId(readiness.Provider);
+        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted, activeModelId);
+
+        if (TranscribeFileCleanWithPolishToggle is not null && TranscribeFileCleanWithPolishHelperText is not null)
+        {
+            _isUpdatingTranscribeFilePolishToggle = true;
+            try
+            {
+                TranscribeFileCleanWithPolishToggle.IsEnabled = state.IsEnabled;
+                TranscribeFileCleanWithPolishToggle.IsOn = state.IsChecked;
+            }
+            finally
+            {
+                _isUpdatingTranscribeFilePolishToggle = false;
+            }
+
+            TranscribeFileCleanWithPolishHelperText.Text = state.HelperText;
+        }
+
+        UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);
+    }
+
+    private bool IsEffectiveOllamaModelHosted() =>
+        IsSelectedOllamaModelHosted() ||
+        (!string.IsNullOrWhiteSpace(_cloudPolishNotice) &&
+         _settings?.Preferences.Polish.Provider == PolishProvider.Ollama);
+
+    private string? EffectiveFilePolishModelId(PolishProvider provider)
+    {
+        var model = !string.IsNullOrWhiteSpace(_selectedPolishModelId)
+            ? _selectedPolishModelId.Trim()
+            : _settings?.Preferences.Polish.ModelId?.Trim();
+        return string.IsNullOrWhiteSpace(model) ? null : model;
+    }
+
+    private FileTranscriptionPolishToggleState ResolveTranscribeFileToggleState(
+        HistoryPolishReadiness readiness,
+        bool isOllamaHosted,
+        string? activeModelId)
+    {
+        var isMockMode = _transcribeFileUatMock is not null;
+        bool? preference = !isMockMode &&
+            FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, isOllamaHosted)
+            ? (_transcribeFileCloudOptInTarget is { } optIn &&
+               optIn.Provider == readiness.Provider &&
+               optIn.IsHostedOllama == isOllamaHosted &&
+               string.Equals(optIn.ModelId, activeModelId, StringComparison.OrdinalIgnoreCase))
+            : _transcribeFileLocalPolishPreference;
+        return FileTranscriptionPolishPresentation.DescribeToggleState(
+            readiness,
+            preference,
+            isMockMode,
+            isOllamaHosted);
+    }
+
+    private void UpdateTranscribeFilePrivacyBannerUi(
+        FileTranscriptionPolishToggleState toggleState,
+        bool isOllamaHosted)
+    {
+        if (TranscribeFilePrivacyTitleText is null || TranscribeFilePrivacyBodyText is null)
+        {
+            return;
+        }
+
+        var notice = FileTranscriptionPolishPresentation.DescribePrivacyNotice(
+            toggleState,
+            _lastTranscribeFileResult?.PolishUsedCloud == true,
+            _lastTranscribeFileResult?.PolishProviderId,
+            isOllamaHosted);
+        TranscribeFilePrivacyTitleText.Text = notice.Title;
+        TranscribeFilePrivacyBodyText.Text = notice.Body;
+
+        var backgroundKey = notice.IsLocalOnly ? "BrandAccentLightBrush" : "BrandWarningSoftBrush";
+        var foregroundKey = notice.IsLocalOnly ? "BrandSuccessBrush" : "BrandWarningBrush";
+        if (TranscribeFilePrivacyBanner is not null &&
+            Application.Current.Resources[backgroundKey] is Brush backgroundBrush)
+        {
+            TranscribeFilePrivacyBanner.Background = backgroundBrush;
+        }
+
+        if (Application.Current.Resources[foregroundKey] is Brush foregroundBrush)
+        {
+            TranscribeFilePrivacyTitleText.Foreground = foregroundBrush;
+            if (TranscribeFilePrivacyIcon is not null)
+            {
+                TranscribeFilePrivacyIcon.Foreground = foregroundBrush;
+            }
+        }
+    }
+
+    private FileTranscriptionPolishConsent BuildCurrentFilePolishConsent()
+    {
+        var readiness = GetCurrentPolishReadiness();
+        var isOllamaHosted = IsEffectiveOllamaModelHosted();
+        var activeModelId = EffectiveFilePolishModelId(readiness.Provider);
+        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted, activeModelId);
+        if (!state.IsEnabled || !state.IsChecked)
+        {
+            return FileTranscriptionPolishConsent.Disabled;
+        }
+
+        var allowCloud = _transcribeFileUatMock is null &&
+            FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, isOllamaHosted);
+        return new FileTranscriptionPolishConsent(
+            Enabled: true,
+            AllowCloud: allowCloud,
+            ApprovedProvider: readiness.Provider,
+            ApprovedModelId: activeModelId);
+    }
+
+    private void ApplyCurrentTranscribeFileView(bool showText)
+    {
+        if (!showText || _lastTranscribeFileResult is not { } result)
+        {
+            TranscribeFileResultText.Text = string.Empty;
+            if (TranscribeFileResultViewControls is not null)
+            {
+                TranscribeFileResultViewControls.Visibility = Visibility.Collapsed;
+            }
+
+            if (TranscribeFilePolishNoticeBanner is not null)
+            {
+                TranscribeFilePolishNoticeBanner.Visibility = Visibility.Collapsed;
+            }
+
+            return;
+        }
+
+        var hasOriginal = FileTranscriptionPolishPresentation.HasAlternateOriginalView(
+            result.WasPolished,
+            result.Text,
+            result.UnpolishedText);
+        if (!hasOriginal)
+        {
+            _activeTranscribeFileView = FileTranscriptionResultViewMode.Cleaned;
+        }
+
+        TranscribeFileResultText.Text = _activeTranscribeFileView == FileTranscriptionResultViewMode.Original && hasOriginal
+            ? result.UnpolishedText!
+            : result.Text;
+
+        var banner = FileTranscriptionPolishPresentation.DescribeResultBanner(
+            result.WasPolished,
+            result.Text,
+            result.UnpolishedText,
+            _activeTranscribeFileView,
+            result.PolishFallbackReason);
+        if (TranscribeFileResultViewControls is not null)
+        {
+            TranscribeFileResultViewControls.Visibility = banner.ShowViewTabs ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (TranscribeFileResultCleanedTab is not null && TranscribeFileResultOriginalTab is not null)
+        {
+            var activeStyle = Application.Current.Resources["BrandQuietActiveButtonStyle"] as Style;
+            var quietStyle = Application.Current.Resources["BrandQuietButtonStyle"] as Style;
+            TranscribeFileResultCleanedTab.Style = _activeTranscribeFileView == FileTranscriptionResultViewMode.Cleaned ? activeStyle : quietStyle;
+            TranscribeFileResultOriginalTab.Style = _activeTranscribeFileView == FileTranscriptionResultViewMode.Original ? activeStyle : quietStyle;
+        }
+
+        if (TranscribeFilePolishStatusChip is not null && TranscribeFilePolishStatusText is not null)
+        {
+            TranscribeFilePolishStatusText.Text = banner.StatusChipText;
+            var chipStyleKey = banner.IsSuccessChip ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle";
+            var textStyleKey = banner.IsSuccessChip ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle";
+            if (Application.Current.Resources[chipStyleKey] is Style chipStyle)
+            {
+                TranscribeFilePolishStatusChip.Style = chipStyle;
+            }
+
+            if (Application.Current.Resources[textStyleKey] is Style textStyle)
+            {
+                TranscribeFilePolishStatusText.Style = textStyle;
+            }
+        }
+
+        if (TranscribeFilePolishNoticeBanner is not null && TranscribeFilePolishNoticeText is not null)
+        {
+            TranscribeFilePolishNoticeText.Text = banner.FallbackMessage ?? string.Empty;
+            TranscribeFilePolishNoticeBanner.Visibility = banner.ShowFallbackBanner ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private static FileTranscriptionResult CreateMockTranscribeFileResult(FileTranscriptionPolishMockData mock) => new(
+        FileTranscriptionOutcome.Completed,
+        mock.CleanedText,
+        Pieces: 3,
+        mock.Duration,
+        EngineId: "uat-mock",
+        DetectedLanguage: "en",
+        RawText: mock.OriginalText,
+        TimingSidecar: mock.TimingSidecar,
+        UnpolishedText: mock.OriginalText,
+        WasPolished: mock.WasPolished,
+        PolishFallbackReason: mock.FallbackReason);
 
     private void SyncTranscribeFileStateToView()
     {
@@ -387,6 +677,8 @@ public sealed partial class MainWindow
             }
         }
 
+        UpdateTranscribeFilePolishToggleUi();
+
         if (TranscribeFileExportSubtitlesButton is not null)
         {
             var ready = CanExportCurrentFileSubtitles();
@@ -400,6 +692,26 @@ public sealed partial class MainWindow
         }
     }
 
+    private (string RawText, string? CleanedText, SubtitleTextMode Mode) GetCurrentSubtitleTarget(
+        FileTranscriptionResult result)
+    {
+        var hasAlternate = FileTranscriptionPolishPresentation.HasAlternateOriginalView(
+            result.WasPolished,
+            result.Text,
+            result.UnpolishedText);
+        if (_activeTranscribeFileView == FileTranscriptionResultViewMode.Original && hasAlternate)
+        {
+            return (result.UnpolishedText!, null, SubtitleTextMode.Original);
+        }
+
+        if (hasAlternate)
+        {
+            return (result.UnpolishedText!, result.Text, SubtitleTextMode.Cleaned);
+        }
+
+        return (result.Text, null, SubtitleTextMode.Original);
+    }
+
     private bool CanExportCurrentFileSubtitles()
     {
         if (_lastTranscribeFileResult is not { } result || string.IsNullOrWhiteSpace(result.Text) || result.TimingSidecar is null)
@@ -407,141 +719,13 @@ public sealed partial class MainWindow
             return false;
         }
 
+        var (rawText, cleanedText, mode) = GetCurrentSubtitleTarget(result);
         return SubtitleExporter.GetImportCapabilities(
-            result.Text,
-            cleanedText: null,
+            rawText,
+            cleanedText,
             result.TimingSidecar,
-            SubtitleTextMode.Original).CanExport;
+            mode).CanExport;
     }
-
-    private void SetTranscribeFileStep(int step, bool isDone = false)
-    {
-        if (TranscribeStep1Badge is null)
-        {
-            return;
-        }
-
-        var accentSolidBrush = (Brush)Application.Current.Resources["BrandAccentSolidBrush"];
-        var accentBrush = (Brush)Application.Current.Resources["BrandAccentBrush"];
-        var onAccentBrush = (Brush)Application.Current.Resources["BrandOnAccentBrush"];
-        var dividerBrush = (Brush)Application.Current.Resources["BrandDividerBrush"];
-        var tertiaryBrush = (Brush)Application.Current.Resources["BrandTextTertiaryBrush"];
-        var successBrush = (Brush)Application.Current.Resources["BrandSuccessBrush"];
-        var secondaryBrush = (Brush)Application.Current.Resources["BrandTextSecondaryBrush"];
-        var transparentBrush = (Brush)Application.Current.Resources["BrandHitTestBrush"];
-        var textFont = new FontFamily("Segoe UI Variable Text, Segoe UI");
-        var symbolFont = new FontFamily("Segoe Fluent Icons");
-
-        var activeStep = FileTranscriptionStepState.ClampStep(step);
-        var steps = new (Border? Container, Border? Badge, TextBlock? Num, TextBlock? Label, string NumberText)[]
-        {
-            (TranscribeStep1Container, TranscribeStep1Badge, TranscribeStep1Num, TranscribeStep1Label, "1"),
-            (TranscribeStep2Container, TranscribeStep2Badge, TranscribeStep2Num, TranscribeStep2Label, "2"),
-            (TranscribeStep3Container, TranscribeStep3Badge, TranscribeStep3Num, TranscribeStep3Label, "3"),
-        };
-
-        for (var i = 0; i < steps.Length; i++)
-        {
-            var (container, badge, num, label, numberText) = steps[i];
-            if (badge is null || num is null || label is null)
-            {
-                continue;
-            }
-
-            var stepNum = i + 1;
-            var isStepCompleted = stepNum < activeStep || (isDone && stepNum == 3);
-            var isStepActive = stepNum == activeStep;
-
-            if (container is not null)
-            {
-                container.BorderBrush = isStepActive ? accentSolidBrush : transparentBrush;
-            }
-
-            if (isStepCompleted)
-            {
-                badge.Background = successBrush;
-                num.FontFamily = symbolFont;
-                num.FontSize = 14;
-                num.FontWeight = FontWeights.Bold;
-                num.Text = "\uE73E";
-                num.Foreground = onAccentBrush;
-                label.Foreground = isStepActive ? accentBrush : secondaryBrush;
-                label.FontWeight = isStepActive ? FontWeights.SemiBold : FontWeights.Normal;
-            }
-            else if (isStepActive)
-            {
-                badge.Background = accentSolidBrush;
-                num.FontFamily = textFont;
-                num.FontSize = 14;
-                num.FontWeight = FontWeights.Bold;
-                num.Text = numberText;
-                num.Foreground = onAccentBrush;
-                label.Foreground = accentBrush;
-                label.FontWeight = FontWeights.SemiBold;
-            }
-            else
-            {
-                badge.Background = dividerBrush;
-                num.FontFamily = textFont;
-                num.FontSize = 14;
-                num.FontWeight = FontWeights.Bold;
-                num.Text = numberText;
-                num.Foreground = tertiaryBrush;
-                label.Foreground = tertiaryBrush;
-                label.FontWeight = FontWeights.Normal;
-            }
-        }
-    }
-
-    private void UpdateTranscribeDropZoneVisualState()
-    {
-        if (TranscribeFileDropZone is null || TranscribeFileDashedBorder is null)
-        {
-            return;
-        }
-
-        var highlighted = (_transcribeFileDropZoneHovering || _transcribeFileDropZoneDragActive) && _transcribeFileRun is null;
-        if (highlighted)
-        {
-            TranscribeFileDashedBorder.Stroke = (Brush)Application.Current.Resources["BrandAccentBrush"];
-            TranscribeFileDropZone.Background = (Brush)Application.Current.Resources["BrandAccentLightBrush"];
-        }
-        else
-        {
-            TranscribeFileDashedBorder.ClearValue(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty);
-            TranscribeFileDropZone.ClearValue(Panel.BackgroundProperty);
-        }
-    }
-
-    private static bool IsInsideInteractiveChildButton(DependencyObject source)
-    {
-        DependencyObject? current = source;
-        while (current is not null)
-        {
-            if (current is Button or TextBox)
-            {
-                return true;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return false;
-    }
-
-    /// <summary>Why a file could not start, in macOS's words where macOS has them. Ref: #211.</summary>
-    private static string RefusalSentence(SessionHoldAttempt? refusal) => refusal switch
-    {
-        { Refusal: SessionHoldRefusal.Dictation } => "A dictation is running. Try again when it finishes.",
-        { HeldBy: SessionHolder.UpdateApply } => "EnviousWispr is updating. Try again when it finishes.",
-        { HeldBy: SessionHolder.LastDictationReuse } => "EnviousWispr is pasting your last dictation. Try again in a moment.",
-        { HeldBy: SessionHolder.FileTranscription } => "Another file is being transcribed right now.",
-        { HeldBy: SessionHolder.DataDeletion } => "EnviousWispr is deleting your data and will close.",
-        { HeldBy: SessionHolder.GraphicsRuntimeSwitch } => "EnviousWispr is moving dictation to your graphics card. Try again in a moment.",
-        { HeldBy: SessionHolder.SpeechEngineSwitch } => "EnviousWispr is updating its speech engine. Try again in a moment.",
-        { HeldBy: SessionHolder.SavedDictationPaste } => "EnviousWispr is pasting your dictation. Try again in a moment.",
-        _ => "EnviousWispr is closing.",
-    };
 
     private void ShowTranscribeFileStatus(string text)
     {
@@ -635,15 +819,16 @@ public sealed partial class MainWindow
             var suggestedName = !string.IsNullOrWhiteSpace(_lastTranscribedFilePath)
                 ? Path.GetFileName(_lastTranscribedFilePath)
                 : "Transcript";
+            var (rawText, cleanedText, mode) = GetCurrentSubtitleTarget(snapshot);
             var saveResult = await WindowsHistoryExportService.ExportSubtitlesWithPickerAsync(
                 this,
                 suggestedName,
                 format,
                 _ => Task.FromResult(SubtitleExporter.Export(
-                    snapshot.Text,
-                    cleanedText: null,
+                    rawText,
+                    cleanedText,
                     snapshot.TimingSidecar,
-                    SubtitleTextMode.Original,
+                    mode,
                     format)),
                 CancellationToken.None).ConfigureAwait(true);
 
@@ -698,151 +883,16 @@ public sealed partial class MainWindow
         _stagedTranscribeFilePath = null;
         _lastTranscribeFileResult = null;
         _lastTranscribedFilePath = null;
+        _activeTranscribeFileView = FileTranscriptionResultViewMode.Cleaned;
         _transcribeFileGuardGeneration++;
         _transcribeFileSaveGuard.Clear();
         ApplyTranscribeFileSaveNoticeUi();
+        ApplyCurrentTranscribeFileView(showText: false);
         ResetTranscribeFileCopyVisual();
-        TranscribeFileResultText.Text = string.Empty;
         TranscribeFileResultPanel.Visibility = Visibility.Collapsed;
         SetLiveRegion(TranscribeFileStatusText, string.Empty, Visibility.Collapsed);
         SetTranscribeFileStep(FileTranscriptionStepState.ChooseFileStep);
         SyncTranscribeFileStateToView();
         UpdateTranscribeDropZoneVisualState();
     }
-
-    private async Task RefreshTranscribeFileHistoryPresenceAsync()
-    {
-        if (_transcribeFilePresenceRefresh is { IsCompleted: false } existing)
-        {
-            await existing.ConfigureAwait(true);
-            return;
-        }
-
-        var refreshTask = ExecuteTranscribeFilePresenceRefreshAsync();
-        _transcribeFilePresenceRefresh = refreshTask;
-        try
-        {
-            await refreshTask.ConfigureAwait(true);
-        }
-        finally
-        {
-            if (ReferenceEquals(_transcribeFilePresenceRefresh, refreshTask))
-            {
-                _transcribeFilePresenceRefresh = null;
-            }
-        }
-    }
-
-    private async Task ExecuteTranscribeFilePresenceRefreshAsync()
-    {
-        var generation = ++_transcribeFileGuardGeneration;
-        if (!_transcribeFileSaveGuard.HasDocument ||
-            _transcribeFileSaveGuard.HistoryEntryId is not { } entryId ||
-            ReadHistoryEntryText is not { } readHistory)
-        {
-            return;
-        }
-
-        string? persisted;
-        try
-        {
-            persisted = await readHistory(entryId, CancellationToken.None).ConfigureAwait(true);
-        }
-        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
-        {
-            return;
-        }
-
-        if (_shuttingDownProductWindows || generation != _transcribeFileGuardGeneration)
-        {
-            return;
-        }
-
-        _transcribeFileSaveGuard.UpdateHistoryPresence(persisted);
-    }
-
-    private async Task RefreshAndApplyTranscribeFileHistoryNoticeAsync()
-    {
-        await RefreshTranscribeFileHistoryPresenceAsync().ConfigureAwait(true);
-        if (!_shuttingDownProductWindows)
-        {
-            ApplyTranscribeFileSaveNoticeUi();
-        }
-    }
-
-    private void ApplyTranscribeFileSaveNoticeUi()
-    {
-        if (TranscribeFileResultHeadingText is not null)
-        {
-            TranscribeFileResultHeadingText.Text = _transcribeFileSaveGuard.DoneHeading ?? "Transcript";
-        }
-
-        if (TranscribeFileUnsavedNoticeBar is null || TranscribeFileUnsavedNoticeText is null)
-        {
-            return;
-        }
-
-        var notice = _transcribeFileSaveGuard.HistorySaveNotice;
-        var showNotice = !string.IsNullOrWhiteSpace(notice);
-        TranscribeFileUnsavedNoticeBar.Visibility = showNotice ? Visibility.Visible : Visibility.Collapsed;
-        SetLiveRegion(
-            TranscribeFileUnsavedNoticeText,
-            notice ?? string.Empty,
-            showNotice ? Visibility.Visible : Visibility.Collapsed);
-
-        if (TranscribeFileGoToReviewButton is not null)
-        {
-            TranscribeFileGoToReviewButton.Visibility = _transcribeFileSaveGuard.ShowGoToReviewAction
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        }
-    }
-
-    private async Task<bool> ConfirmDiscardUnsavedTranscribeFileAsync()
-    {
-        if (_isConfirmingDiscardTranscribe)
-        {
-            return false;
-        }
-
-        _isConfirmingDiscardTranscribe = true;
-        try
-        {
-            await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
-            if (!_transcribeFileSaveGuard.StartOverDiscardsUnsavedWork)
-            {
-                return true;
-            }
-
-            var xamlRoot = WindowRoot.XamlRoot ?? Content?.XamlRoot;
-            if (xamlRoot is null)
-            {
-                return false;
-            }
-
-            var dialog = new ContentDialog
-            {
-                XamlRoot = xamlRoot,
-                RequestedTheme = WindowRoot.ActualTheme,
-                Title = FileTranscriptionSaveGuard.DiscardDialogTitle,
-                Content = new TextBlock
-                {
-                    Text = _transcribeFileSaveGuard.DiscardWarning,
-                    TextWrapping = TextWrapping.Wrap,
-                },
-                PrimaryButtonText = FileTranscriptionSaveGuard.DiscardDialogConfirmLabel,
-                PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-                CloseButtonText = FileTranscriptionSaveGuard.DiscardDialogCancelLabel,
-                DefaultButton = ContentDialogButton.Close,
-            };
-            return await dialog.ShowAsync().AsTask().ConfigureAwait(true) == ContentDialogResult.Primary;
-        }
-        finally
-        {
-            _isConfirmingDiscardTranscribe = false;
-        }
-    }
-
-    private static string Minutes(TimeSpan span) =>
-        span.TotalMinutes >= 1 ? $"{(int)span.TotalMinutes} min {span.Seconds} s" : $"{Math.Max(0, (int)Math.Round(span.TotalSeconds))} s";
 }

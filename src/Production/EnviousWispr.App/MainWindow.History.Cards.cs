@@ -658,6 +658,7 @@ public sealed partial class MainWindow
     private void UpdateHistoryPolishState()
     {
         UpdateHistoryStatusCards();
+        UpdateTranscribeFilePolishToggleUi();
         var readiness = GetCurrentPolishReadiness();
         foreach (var item in _renderedHistoryItems)
         {

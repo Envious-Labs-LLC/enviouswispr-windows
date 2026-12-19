@@ -257,6 +257,8 @@ public sealed partial class SettingsPageView : UserControl
 
     private void TranscribeFileClearStagedButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileClearStagedButton_Click(sender, e);
 
+    private void TranscribeFileCleanWithPolishToggle_Toggled(object sender, RoutedEventArgs e) => Host.TranscribeFileCleanWithPolishToggle_Toggled(sender, e);
+
     private void TranscribeFileExportSrtMenuItem_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileExportSrtMenuItem_Click(sender, e);
 
     private void TranscribeFileExportVttMenuItem_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileExportVttMenuItem_Click(sender, e);
@@ -264,6 +266,10 @@ public sealed partial class SettingsPageView : UserControl
     private void TranscribeFileGoToReviewButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileGoToReviewButton_Click(sender, e);
 
     private void TranscribeFileNewButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileNewButton_Click(sender, e);
+
+    private void TranscribeFileResultCleanedTab_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileResultCleanedTab_Click(sender, e);
+
+    private void TranscribeFileResultOriginalTab_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileResultOriginalTab_Click(sender, e);
 
     private void TranscribeFileSaveButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileSaveButton_Click(sender, e);
 

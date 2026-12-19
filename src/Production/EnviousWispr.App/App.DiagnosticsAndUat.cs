@@ -9,6 +9,7 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
+using EnviousWispr.Presentation;
 
 namespace EnviousWispr.App;
 
@@ -228,6 +229,12 @@ public partial class App
             var uatUpdate = new UpdateOperationResult(UpdateOperationStatus.UpdateAvailable);
             ApplyStoreUpdateResult(uatUpdate);
             _window?.SetUpdateStatus(uatUpdate);
+        }
+
+        if (FileTranscriptionPolishPresentation.TryCreateUatMock(
+                Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_FILE_POLISH_MOCK")) is { } filePolishMock)
+        {
+            _window?.ApplyTranscribeFilePolishUatMock(filePolishMock);
         }
     }
 

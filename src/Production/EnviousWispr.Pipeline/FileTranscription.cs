@@ -52,7 +52,11 @@ public enum FileTranscriptionOutcome
 }
 
 /// <summary>How far a job has got, for the page's bar.</summary>
-public sealed record FileTranscriptionProgress(int PiecesDone, TimeSpan AudioDone, TimeSpan? AudioTotal);
+public sealed record FileTranscriptionProgress(
+    int PiecesDone,
+    TimeSpan AudioDone,
+    TimeSpan? AudioTotal,
+    bool IsPolishing = false);
 
 /// <summary>Maps file transcription lifecycle events onto the honest 3-step progress bar.</summary>
 public static class FileTranscriptionStepState
@@ -84,14 +88,22 @@ public sealed record FileTranscriptionResult(
     string? RawText = null,
     TranscriptTimingSidecar? TimingSidecar = null,
     Guid? SavedHistoryEntryId = null,
-    bool HistorySaveAttempted = false);
+    bool HistorySaveAttempted = false,
+    string? UnpolishedText = null,
+    bool WasPolished = false,
+    string? PolishFallbackReason = null,
+    string? PolishProviderId = null,
+    string? PolishModelId = null,
+    bool PolishUsedCloud = false);
 
 /// <summary>Everything a job touches, handed in so a test drives it without an engine or a file.</summary>
 /// <param name="Transcribe">One piece through the final engine.</param>
 /// <param name="Finish">The deterministic text pipeline over the joined words, with the person's settings.</param>
+/// <param name="Polish">Optional chunked AI Polish post-pass over the deterministic transcript.</param>
 public sealed record FileTranscriptionEnvironment(
     Func<CapturedAudio, CancellationToken, Task<Transcript>> Transcribe,
-    Func<Transcript, CancellationToken, Task<string>> Finish);
+    Func<Transcript, CancellationToken, Task<string>> Finish,
+    Func<string, string?, CancellationToken, Task<FileTranscriptionPolishOutcome>>? Polish = null);
 
 /// <summary>Transcribes a decoded file piece by piece. Ref: #211, macOS #2648.</summary>
 /// <remarks>
@@ -215,7 +227,8 @@ public static class FileTranscriptionJob
                 sessionId,
                 rawJoinedText,
                 first.EngineId,
-                DetectedLanguage: first.DetectedLanguage);
+                DetectedLanguage: first.DetectedLanguage,
+                RecognitionLanguage: first.RecognitionLanguage);
             var finished = await environment.Finish(joined, cancellationToken).ConfigureAwait(false);
             var rawSidecar = BuildRawSidecar(rawJoinedText);
             var finalSidecar = rawSidecar is not null
@@ -225,15 +238,56 @@ public static class FileTranscriptionJob
                     finished,
                     joined.DetectedLanguage ?? joined.RecognitionLanguage)
                 : null;
+
+            FileTranscriptionPolishOutcome? polishOutcome = null;
+            if (environment.Polish is { } polish && !string.IsNullOrWhiteSpace(finished))
+            {
+                progress?.Report(new FileTranscriptionProgress(pieces, Seconds(samplesDone), audio.Duration, IsPolishing: true));
+                try
+                {
+                    polishOutcome = await polish(
+                        finished,
+                        joined.DetectedLanguage ?? joined.RecognitionLanguage,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return new FileTranscriptionResult(
+                        FileTranscriptionOutcome.Cancelled,
+                        finished,
+                        pieces,
+                        Seconds(samplesDone),
+                        EngineId: joined.EngineId,
+                        DetectedLanguage: joined.DetectedLanguage,
+                        RawText: rawJoinedText,
+                        TimingSidecar: finalSidecar,
+                        UnpolishedText: finished);
+                }
+                catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+                {
+                    polishOutcome = new FileTranscriptionPolishOutcome(
+                        finished,
+                        finished,
+                        WasPolished: false,
+                        FallbackReason: "AI Polish could not finish, so your original transcript was kept.");
+                }
+            }
+
             return new FileTranscriptionResult(
                 FileTranscriptionOutcome.Completed,
-                finished,
+                polishOutcome?.DisplayText ?? finished,
                 pieces,
                 Seconds(samplesDone),
                 EngineId: joined.EngineId,
                 DetectedLanguage: joined.DetectedLanguage,
                 RawText: rawJoinedText,
-                TimingSidecar: finalSidecar);
+                TimingSidecar: finalSidecar,
+                UnpolishedText: finished,
+                WasPolished: polishOutcome?.WasPolished ?? false,
+                PolishFallbackReason: polishOutcome?.FallbackReason,
+                PolishProviderId: polishOutcome?.ProviderId,
+                PolishModelId: polishOutcome?.ModelId,
+                PolishUsedCloud: polishOutcome?.UsedCloud ?? false);
         }
         // EVERY WAY OUT KEEPS THE WORDS SO FAR. A Stop during the clean-up, or a file that stops
         // reading part way (a damaged recording, a drive unplugged), used to escape this method and

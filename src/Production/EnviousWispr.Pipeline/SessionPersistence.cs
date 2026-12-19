@@ -33,8 +33,8 @@ public sealed record HistoryWriteIntent(
         new(wasPolished, WasDelivered: false, expiresAt, Force: true, ArchiveAudio: false);
 
     /// <summary>A completed file transcription saved without duplicating the source audio file.</summary>
-    public static HistoryWriteIntent FileTranscription() =>
-        new(WasPolished: false, WasDelivered: true, ArchiveAudio: false);
+    public static HistoryWriteIntent FileTranscription(bool wasPolished = false) =>
+        new(WasPolished: wasPolished, WasDelivered: true, ArchiveAudio: false);
 }
 
 /// <summary>The one-shot Undo an Escape Recovery offers on Home, held in memory for this run only.</summary>

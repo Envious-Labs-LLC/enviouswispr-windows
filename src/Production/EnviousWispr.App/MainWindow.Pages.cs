@@ -6,10 +6,13 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.Globalization.NumberFormatting;
 
 namespace EnviousWispr.App;
@@ -433,6 +436,7 @@ public sealed partial class MainWindow
 
         InitializeChimeCards();
         SetTranscribeFileStep(1);
+        UpdateTranscribeFilePolishToggleUi();
         InitializePillPreview();
         WireSettingsPageAutoSave();
 
@@ -575,6 +579,271 @@ public sealed partial class MainWindow
         if (OnboardingReliabilityInfoBar is not null)
         {
             OnboardingReliabilityInfoBar.IsOpen = false;
+        }
+    }
+
+    private void SetTranscribeFileStep(int step, bool isDone = false)
+    {
+        if (TranscribeStep1Badge is null)
+        {
+            return;
+        }
+
+        var accentSolidBrush = (Brush)Application.Current.Resources["BrandAccentSolidBrush"];
+        var accentBrush = (Brush)Application.Current.Resources["BrandAccentBrush"];
+        var onAccentBrush = (Brush)Application.Current.Resources["BrandOnAccentBrush"];
+        var dividerBrush = (Brush)Application.Current.Resources["BrandDividerBrush"];
+        var tertiaryBrush = (Brush)Application.Current.Resources["BrandTextTertiaryBrush"];
+        var successBrush = (Brush)Application.Current.Resources["BrandSuccessBrush"];
+        var secondaryBrush = (Brush)Application.Current.Resources["BrandTextSecondaryBrush"];
+        var transparentBrush = (Brush)Application.Current.Resources["BrandHitTestBrush"];
+        var textFont = new FontFamily("Segoe UI Variable Text, Segoe UI");
+        var symbolFont = new FontFamily("Segoe Fluent Icons");
+
+        var activeStep = FileTranscriptionStepState.ClampStep(step);
+        var steps = new (Border? Container, Border? Badge, TextBlock? Num, TextBlock? Label, string NumberText)[]
+        {
+            (TranscribeStep1Container, TranscribeStep1Badge, TranscribeStep1Num, TranscribeStep1Label, "1"),
+            (TranscribeStep2Container, TranscribeStep2Badge, TranscribeStep2Num, TranscribeStep2Label, "2"),
+            (TranscribeStep3Container, TranscribeStep3Badge, TranscribeStep3Num, TranscribeStep3Label, "3"),
+        };
+
+        for (var i = 0; i < steps.Length; i++)
+        {
+            var (container, badge, num, label, numberText) = steps[i];
+            if (badge is null || num is null || label is null)
+            {
+                continue;
+            }
+
+            var stepNum = i + 1;
+            var isStepCompleted = stepNum < activeStep || (isDone && stepNum == 3);
+            var isStepActive = stepNum == activeStep;
+
+            if (container is not null)
+            {
+                container.BorderBrush = isStepActive ? accentSolidBrush : transparentBrush;
+            }
+
+            if (isStepCompleted)
+            {
+                badge.Background = successBrush;
+                num.FontFamily = symbolFont;
+                num.FontSize = 14;
+                num.FontWeight = FontWeights.Bold;
+                num.Text = "\uE73E";
+                num.Foreground = onAccentBrush;
+                label.Foreground = isStepActive ? accentBrush : secondaryBrush;
+                label.FontWeight = isStepActive ? FontWeights.SemiBold : FontWeights.Normal;
+            }
+            else if (isStepActive)
+            {
+                badge.Background = accentSolidBrush;
+                num.FontFamily = textFont;
+                num.FontSize = 14;
+                num.FontWeight = FontWeights.Bold;
+                num.Text = numberText;
+                num.Foreground = onAccentBrush;
+                label.Foreground = accentBrush;
+                label.FontWeight = FontWeights.SemiBold;
+            }
+            else
+            {
+                badge.Background = dividerBrush;
+                num.FontFamily = textFont;
+                num.FontSize = 14;
+                num.FontWeight = FontWeights.Bold;
+                num.Text = numberText;
+                num.Foreground = tertiaryBrush;
+                label.Foreground = tertiaryBrush;
+                label.FontWeight = FontWeights.Normal;
+            }
+        }
+    }
+
+    private void UpdateTranscribeDropZoneVisualState()
+    {
+        if (TranscribeFileDropZone is null || TranscribeFileDashedBorder is null)
+        {
+            return;
+        }
+
+        var highlighted = (_transcribeFileDropZoneHovering || _transcribeFileDropZoneDragActive) && _transcribeFileRun is null;
+        if (highlighted)
+        {
+            TranscribeFileDashedBorder.Stroke = (Brush)Application.Current.Resources["BrandAccentBrush"];
+            TranscribeFileDropZone.Background = (Brush)Application.Current.Resources["BrandAccentLightBrush"];
+        }
+        else
+        {
+            TranscribeFileDashedBorder.ClearValue(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty);
+            TranscribeFileDropZone.ClearValue(Panel.BackgroundProperty);
+        }
+    }
+
+    private static bool IsInsideInteractiveChildButton(DependencyObject source)
+    {
+        DependencyObject? current = source;
+        while (current is not null)
+        {
+            if (current is Button or TextBox)
+            {
+                return true;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+
+    /// <summary>Why a file could not start, in macOS's words where macOS has them. Ref: #211.</summary>
+    private static string RefusalSentence(SessionHoldAttempt? refusal) => refusal switch
+    {
+        { Refusal: SessionHoldRefusal.Dictation } => "A dictation is running. Try again when it finishes.",
+        { HeldBy: SessionHolder.UpdateApply } => "EnviousWispr is updating. Try again when it finishes.",
+        { HeldBy: SessionHolder.LastDictationReuse } => "EnviousWispr is pasting your last dictation. Try again in a moment.",
+        { HeldBy: SessionHolder.FileTranscription } => "Another file is being transcribed right now.",
+        { HeldBy: SessionHolder.DataDeletion } => "EnviousWispr is deleting your data and will close.",
+        { HeldBy: SessionHolder.GraphicsRuntimeSwitch } => "EnviousWispr is moving dictation to your graphics card. Try again in a moment.",
+        { HeldBy: SessionHolder.SpeechEngineSwitch } => "EnviousWispr is updating its speech engine. Try again in a moment.",
+        { HeldBy: SessionHolder.SavedDictationPaste } => "EnviousWispr is pasting your dictation. Try again in a moment.",
+        _ => "EnviousWispr is closing.",
+    };
+
+    private static string Minutes(TimeSpan span) =>
+        span.TotalMinutes >= 1 ? $"{(int)span.TotalMinutes} min {span.Seconds} s" : $"{Math.Max(0, (int)Math.Round(span.TotalSeconds))} s";
+
+    private async Task RefreshTranscribeFileHistoryPresenceAsync()
+    {
+        if (_transcribeFilePresenceRefresh is { IsCompleted: false } existing)
+        {
+            await existing.ConfigureAwait(true);
+            return;
+        }
+
+        var refreshTask = ExecuteTranscribeFilePresenceRefreshAsync();
+        _transcribeFilePresenceRefresh = refreshTask;
+        try
+        {
+            await refreshTask.ConfigureAwait(true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_transcribeFilePresenceRefresh, refreshTask))
+            {
+                _transcribeFilePresenceRefresh = null;
+            }
+        }
+    }
+
+    private async Task ExecuteTranscribeFilePresenceRefreshAsync()
+    {
+        var generation = ++_transcribeFileGuardGeneration;
+        if (!_transcribeFileSaveGuard.HasDocument ||
+            _transcribeFileSaveGuard.HistoryEntryId is not { } entryId ||
+            ReadHistoryEntryText is not { } readHistory)
+        {
+            return;
+        }
+
+        string? persisted;
+        try
+        {
+            persisted = await readHistory(entryId, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+            return;
+        }
+
+        if (_shuttingDownProductWindows || generation != _transcribeFileGuardGeneration)
+        {
+            return;
+        }
+
+        _transcribeFileSaveGuard.UpdateHistoryPresence(persisted);
+    }
+
+    private async Task RefreshAndApplyTranscribeFileHistoryNoticeAsync()
+    {
+        await RefreshTranscribeFileHistoryPresenceAsync().ConfigureAwait(true);
+        if (!_shuttingDownProductWindows)
+        {
+            ApplyTranscribeFileSaveNoticeUi();
+        }
+    }
+
+    private void ApplyTranscribeFileSaveNoticeUi()
+    {
+        if (TranscribeFileResultHeadingText is not null)
+        {
+            TranscribeFileResultHeadingText.Text = _transcribeFileSaveGuard.DoneHeading ?? "Transcript";
+        }
+
+        if (TranscribeFileUnsavedNoticeBar is null || TranscribeFileUnsavedNoticeText is null)
+        {
+            return;
+        }
+
+        var notice = _transcribeFileSaveGuard.HistorySaveNotice;
+        var showNotice = !string.IsNullOrWhiteSpace(notice);
+        TranscribeFileUnsavedNoticeBar.Visibility = showNotice ? Visibility.Visible : Visibility.Collapsed;
+        SetLiveRegion(
+            TranscribeFileUnsavedNoticeText,
+            notice ?? string.Empty,
+            showNotice ? Visibility.Visible : Visibility.Collapsed);
+
+        if (TranscribeFileGoToReviewButton is not null)
+        {
+            TranscribeFileGoToReviewButton.Visibility = _transcribeFileSaveGuard.ShowGoToReviewAction
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    private async Task<bool> ConfirmDiscardUnsavedTranscribeFileAsync()
+    {
+        if (_isConfirmingDiscardTranscribe)
+        {
+            return false;
+        }
+
+        _isConfirmingDiscardTranscribe = true;
+        try
+        {
+            await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
+            if (!_transcribeFileSaveGuard.StartOverDiscardsUnsavedWork)
+            {
+                return true;
+            }
+
+            var xamlRoot = WindowRoot.XamlRoot ?? Content?.XamlRoot;
+            if (xamlRoot is null)
+            {
+                return false;
+            }
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = xamlRoot,
+                RequestedTheme = WindowRoot.ActualTheme,
+                Title = FileTranscriptionSaveGuard.DiscardDialogTitle,
+                Content = new TextBlock
+                {
+                    Text = _transcribeFileSaveGuard.DiscardWarning,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                PrimaryButtonText = FileTranscriptionSaveGuard.DiscardDialogConfirmLabel,
+                PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+                CloseButtonText = FileTranscriptionSaveGuard.DiscardDialogCancelLabel,
+                DefaultButton = ContentDialogButton.Close,
+            };
+            return await dialog.ShowAsync().AsTask().ConfigureAwait(true) == ContentDialogResult.Primary;
+        }
+        finally
+        {
+            _isConfirmingDiscardTranscribe = false;
         }
     }
 }
