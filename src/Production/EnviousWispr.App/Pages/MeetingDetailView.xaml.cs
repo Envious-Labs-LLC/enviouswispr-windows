@@ -1,0 +1,88 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+
+namespace EnviousWispr.App.Pages;
+
+/// <summary>Standalone load-on-demand page for <see cref="MeetingDetailPage"/>.</summary>
+public sealed partial class MeetingDetailView : UserControl
+{
+    private long _visibilityCallbackToken;
+
+    public MeetingDetailView(MainWindow host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        Host = host;
+        InitializeComponent();
+        Visibility = MeetingDetailPage.Visibility;
+        _visibilityCallbackToken = MeetingDetailPage.RegisterPropertyChangedCallback(
+            VisibilityProperty,
+            (_, _) => Visibility = MeetingDetailPage.Visibility);
+    }
+
+    internal MainWindow Host { get; }
+
+    internal void Detach()
+    {
+        if (_visibilityCallbackToken != 0)
+        {
+            MeetingDetailPage.UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityCallbackToken);
+            _visibilityCallbackToken = 0;
+        }
+    }
+
+    private void MeetingDetailBackButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingDetailBackButton_Click(sender, e);
+
+    private void MeetingDetailTitleBox_LostFocus(object sender, RoutedEventArgs e) =>
+        Host.MeetingDetailTitleBox_LostFocus(sender, e);
+
+    private void MeetingDetailTitleBox_KeyDown(object sender, KeyRoutedEventArgs e) =>
+        Host.MeetingDetailTitleBox_KeyDown(sender, e);
+
+    private void MeetingDetailSaveTitleButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingDetailSaveTitleButton_Click(sender, e);
+
+    private void MeetingDetailPlayPauseButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingDetailPlayPauseButton_Click(sender, e);
+
+    private void MeetingDetailPlaybackSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e) =>
+        Host.MeetingDetailPlaybackSlider_ValueChanged(sender, e);
+
+    private void MeetingExportWavMenuItem_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingExportMenuItem_Click(sender, e, Core.Meetings.MeetingExportFormat.MixedWav);
+
+    private void MeetingExportSrtMenuItem_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingExportMenuItem_Click(sender, e, Core.Meetings.MeetingExportFormat.Srt);
+
+    private void MeetingExportVttMenuItem_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingExportMenuItem_Click(sender, e, Core.Meetings.MeetingExportFormat.Vtt);
+
+    private void MeetingExportMarkdownMenuItem_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingExportMenuItem_Click(sender, e, Core.Meetings.MeetingExportFormat.Markdown);
+
+    private void MeetingDetailTranscribeAgainButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingDetailTranscribeAgainButton_Click(sender, e);
+
+    private void MeetingDetailDeleteAudioButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingDetailDeleteAudioButton_Click(sender, e);
+
+    private void MeetingDetailDeleteMeetingButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingDetailDeleteMeetingButton_Click(sender, e);
+
+    private void MeetingGenerateSummaryButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingGenerateSummaryButton_Click(sender, e);
+
+    private void MeetingCompareKeepNewButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingCompareKeepNewButton_Click(sender, e);
+
+    private void MeetingCompareKeepCurrentButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingCompareKeepCurrentButton_Click(sender, e);
+
+    private void MeetingDetailNotesBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        Host.MeetingDetailNotesBox_TextChanged(sender, e);
+
+    private void MeetingDetailNotesBox_LostFocus(object sender, RoutedEventArgs e) =>
+        Host.MeetingDetailNotesBox_LostFocus(sender, e);
+}

@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.MeetingDetailView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer x:Name="MeetingDetailPage" x:FieldModifier="internal" AutomationProperties.Name="Meeting detail page" HorizontalScrollMode="Disabled" Visibility="Collapsed">
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,16,0" Spacing="{StaticResource BrandSpacingL}">
+                <!-- Top navigation & inline title bar -->
+                <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                    <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="MeetingDetailBackButton" Click="MeetingDetailBackButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" AutomationProperties.Name="Back to meetings">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                <FontIcon FontSize="13" Glyph="&#xE72B;" />
+                                <TextBlock Text="Meetings" />
+                            </StackPanel>
+                        </Button>
+                        <Border x:Name="MeetingDetailStatusChip" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
+                            <TextBlock x:Name="MeetingDetailStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Ready" />
+                        </Border>
+                    </Grid>
+                    <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="MeetingDetailTitleBox" x:FieldModifier="internal" AutomationProperties.Name="Meeting title" PlaceholderText="Untitled meeting" LostFocus="MeetingDetailTitleBox_LostFocus" KeyDown="MeetingDetailTitleBox_KeyDown" />
+                        <Button x:Name="MeetingDetailSaveTitleButton" Grid.Column="1" Click="MeetingDetailSaveTitleButton_Click" Content="Rename" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock x:Name="MeetingDetailMetadataText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="MeetingDetailTrackWarningText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                </StackPanel>
+
+                <!-- Mixed playback & actions -->
+                <Border Padding="16" Style="{StaticResource BrandSectionCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                        <Grid x:Name="MeetingDetailPlaybackRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingS}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="MeetingDetailPlayPauseButton" x:FieldModifier="internal" Click="MeetingDetailPlayPauseButton_Click" Style="{StaticResource BrandPlaybackCircleButtonStyle}" AutomationProperties.Name="Play or pause meeting audio">
+                                <FontIcon x:Name="MeetingDetailPlayPauseGlyph" x:FieldModifier="internal" FontSize="12" Glyph="&#xE768;" />
+                            </Button>
+                            <TextBlock x:Name="MeetingDetailPlaybackCurrentText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Text="00:00" VerticalAlignment="Center" />
+                            <Slider x:Name="MeetingDetailPlaybackSlider" x:FieldModifier="internal" Grid.Column="2" Minimum="0" Maximum="1000" Value="0" VerticalAlignment="Center" AutomationProperties.Name="Meeting playback position" ValueChanged="MeetingDetailPlaybackSlider_ValueChanged" />
+                            <TextBlock x:Name="MeetingDetailPlaybackTotalText" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Text="00:00" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock x:Name="MeetingDetailAudioRemovedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Audio files were deleted to save disk space. Transcript, notes, and summary are kept." TextWrapping="Wrap" Visibility="Collapsed" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                            <Button x:Name="MeetingDetailExportButton" x:FieldModifier="internal" Content="Export" Style="{StaticResource BrandQuietButtonStyle}">
+                                <Button.Flyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem x:Name="MeetingExportWavItem" x:FieldModifier="internal" Text="Mixed Audio (.wav)" Click="MeetingExportWavMenuItem_Click" />
+                                        <MenuFlyoutItem x:Name="MeetingExportSrtItem" x:FieldModifier="internal" Text="Subtitles (.srt)" Click="MeetingExportSrtMenuItem_Click" />
+                                        <MenuFlyoutItem x:Name="MeetingExportVttItem" x:FieldModifier="internal" Text="Subtitles (.vtt)" Click="MeetingExportVttMenuItem_Click" />
+                                        <MenuFlyoutItem x:Name="MeetingExportMarkdownItem" x:FieldModifier="internal" Text="Markdown (.md)" Click="MeetingExportMarkdownMenuItem_Click" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button x:Name="MeetingDetailTranscribeAgainButton" x:FieldModifier="internal" Click="MeetingDetailTranscribeAgainButton_Click" Content="Transcribe again" Style="{StaticResource BrandQuietButtonStyle}" />
+                            <Button x:Name="MeetingDetailDeleteAudioButton" x:FieldModifier="internal" Click="MeetingDetailDeleteAudioButton_Click" Content="Delete audio" Style="{StaticResource BrandQuietButtonStyle}" />
+                            <Button x:Name="MeetingDetailDeleteMeetingButton" x:FieldModifier="internal" Click="MeetingDetailDeleteMeetingButton_Click" Content="Delete meeting" Style="{StaticResource BrandQuietButtonStyle}" Foreground="{ThemeResource BrandErrorBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- AI Summary section -->
+                <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="AI Summary" />
+                                <TextBlock x:Name="MeetingSummaryHintText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Generate a structured overview with key points, decisions, and action items." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <ProgressRing x:Name="MeetingSummaryProgress" x:FieldModifier="internal" Width="18" Height="18" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
+                                <Button x:Name="MeetingGenerateSummaryButton" x:FieldModifier="internal" Click="MeetingGenerateSummaryButton_Click" Content="Write summary" Style="{StaticResource BrandPrimaryButtonStyle}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock x:Name="MeetingSummaryStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+
+                        <!-- Compare preview before overwriting an existing summary -->
+                        <Border x:Name="MeetingSummaryComparePanel" x:FieldModifier="internal" Padding="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandAccentBrush}" BorderThickness="1" CornerRadius="{StaticResource BrandSectionRadius}" Visibility="Collapsed">
+                            <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="A new summary draft is ready. Keep the new summary or keep your current one." TextWrapping="Wrap" />
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Current summary" />
+                                        <TextBlock x:Name="MeetingCompareCurrentText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="New draft" />
+                                        <TextBlock x:Name="MeetingCompareNewText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                    <Button x:Name="MeetingCompareKeepNewButton" Click="MeetingCompareKeepNewButton_Click" Content="Keep new" Style="{StaticResource BrandPrimaryButtonStyle}" />
+                                    <Button x:Name="MeetingCompareKeepCurrentButton" Click="MeetingCompareKeepCurrentButton_Click" Content="Keep current" Style="{StaticResource BrandQuietButtonStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="MeetingSummaryBodyText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Notes section -->
+                <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Notes" />
+                            <TextBlock x:Name="MeetingNotesSavedText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBox x:Name="MeetingDetailNotesBox" x:FieldModifier="internal" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" PlaceholderText="Write Markdown notes during or after the meeting..." AutomationProperties.Name="Meeting notes" TextChanged="MeetingDetailNotesBox_TextChanged" LostFocus="MeetingDetailNotesBox_LostFocus" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Transcript section -->
+                <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Transcript" />
+                        <TextBlock x:Name="MeetingDetailTranscriptText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

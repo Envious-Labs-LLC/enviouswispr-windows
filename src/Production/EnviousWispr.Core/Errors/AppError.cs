@@ -105,6 +105,8 @@ public enum AppErrorStage
     AsrPreprocessor,
     AsrEncoder,
     AsrDecoder,
+    MeetingCapture,
+    MeetingSummary,
 }
 
 public sealed record AppError(AppErrorCode Code, AppErrorStage Stage, bool CanRetry);

@@ -70,6 +70,9 @@ public sealed partial class MainWindow : Window, IDisposable
         new("Record without AI Polish", "settings-keybinds", null, "shortcut hotkey keybind unpolished skip polish raw"),
         new("Record and translate", "settings-keybinds", null, "shortcut hotkey keybind translate output language"),
         new("Transcribe a File", "settings-transcribe-file", null, "audio recording file wav mp3 m4a dropzone"),
+        new("EnviousMeet", "meetings", null, "meeting call record summary notes transcript about you pause dictation"),
+        new("Pause dictation during meetings", "meetings", null, "turn off dictation during meeting recording call"),
+        new("Meeting summary engine", "meetings", null, "ai summary provider model about you notes"),
         new("AI Polish", "settings-ai-polish", null, "rewrite grammar fix format eg-1 ollama openai llm faster polish speed chatgpt plan sign in account api key"),
         new("Dictionary", "dictionary", "your-words", "custom words vocabulary spellings jargon replacements"),
         new("Vocabulary Packs", "dictionary", "packs", "medical legal tech terminology packs"),
@@ -753,6 +756,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _shuttingDownProductWindows = true;
         // Tear down loaded pages and detach any queued timers or CTS instances before shutdown.
         _pageRegistry.ShutdownLoadedPages();
+        ShutdownMeetingsUi();
         ShutdownHistoryUi();
         ShutdownUserDataUi();
         _audioPlayback.StateChanged -= OnAudioPlaybackStateChanged;

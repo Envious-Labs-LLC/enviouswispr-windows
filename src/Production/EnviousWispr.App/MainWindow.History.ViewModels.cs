@@ -165,6 +165,15 @@ public sealed partial class MainWindow
 
         public Visibility FileChipVisibility { get; }
 
+        public Visibility MeetingChipVisibility =>
+            _entry.MeetingId is not null ? Visibility.Visible : Visibility.Collapsed;
+
+        public Visibility MeetingOpenButtonVisibility =>
+            _entry.MeetingId is not null ? Visibility.Visible : Visibility.Collapsed;
+
+        public Visibility NonMeetingCardActionVisibility =>
+            _entry.MeetingId is null ? Visibility.Visible : Visibility.Collapsed;
+
         public Visibility RecoveryChipVisibility { get; }
 
         public string RecoveryChipText { get; }

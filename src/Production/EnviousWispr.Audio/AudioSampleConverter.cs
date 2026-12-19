@@ -153,7 +153,7 @@ public static class AudioSampleConverter
         return output;
     }
 
-    private static float Decode(ReadOnlySpan<byte> bytes, AudioSampleEncoding encoding) => encoding switch
+    internal static float Decode(ReadOnlySpan<byte> bytes, AudioSampleEncoding encoding) => encoding switch
     {
         AudioSampleEncoding.Ieee754Single => Math.Clamp(
             BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(bytes)),
@@ -171,7 +171,7 @@ public static class AudioSampleConverter
         return (value & 0x0080_0000) == 0 ? value : value | unchecked((int)0xFF00_0000);
     }
 
-    private static int BytesPerSample(AudioSampleEncoding encoding) => encoding switch
+    internal static int BytesPerSample(AudioSampleEncoding encoding) => encoding switch
     {
         AudioSampleEncoding.Ieee754Single or AudioSampleEncoding.SignedPcm32 => 4,
         AudioSampleEncoding.SignedPcm24 => 3,

@@ -486,6 +486,7 @@ public sealed class SettingsPresenter : IDisposable
                     OpenAiAuthMode = input.OpenAiAuthMode ?? current.Preferences.Polish.OpenAiAuthMode,
                 },
                 InputChannelByDeviceId = current.Preferences.InputChannelByDeviceId,
+                Meetings = current.Preferences.Meetings,
             },
             Observability = observability,
         }).ConfigureAwait(false);

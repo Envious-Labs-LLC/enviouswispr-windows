@@ -231,6 +231,7 @@ public partial class App : Application, IAsyncDisposable
         _autoStop = _runtime.AutoStop;
         _silentMic = _runtime.SilentMic;
         _resourceProbe = new WindowsSystemResourceProbe(_dataDirectory);
+        InitializeMeetingsInfrastructure();
 
         // THE WINDOW IS READ WHEN THE STORE IS FIRST ASKED, not now: it does not exist yet, and the
         // Store needs it as the owner of its install prompt.
@@ -576,6 +577,7 @@ public partial class App : Application, IAsyncDisposable
         ConfigurePushToTalk(settings.Preferences.Dictation);
         StartPolishWarmup();
         StartStartupRecoveryReplay();
+        StartMeetingStartupInitialization();
 
         ApplyOverlayUatState();
         StartSyntheticLevelRampIfRequested();
@@ -692,7 +694,8 @@ public partial class App : Application, IAsyncDisposable
                 FlushFeedbackOutbox: cancellationToken =>
                     _feedbackCoordinator.FlushOutboxAsync(cancellationToken),
                 CheckUndeliverableFeedback: cancellationToken =>
-                    _feedbackCoordinator.HasUndeliverableReportsAsync(cancellationToken)));
+                    _feedbackCoordinator.HasUndeliverableReportsAsync(cancellationToken)),
+            Meetings: new WindowMeetingsHost(_meetingUiHost));
 
     private async void OnWindowClosed(object sender, WindowEventArgs args)
     {

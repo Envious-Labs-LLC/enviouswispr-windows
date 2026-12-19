@@ -8,7 +8,7 @@ namespace EnviousWispr.Services.History;
 
 public sealed partial class SqliteHistoryStore
 {
-    private HistoryOperationResult AddCore(
+    private (HistoryOperationResult Result, List<Guid> RemovedMeetingIds) AddCore(
         DictationHistoryEntry entry,
         int retentionDays,
         DateTimeOffset now,
@@ -20,7 +20,7 @@ public sealed partial class SqliteHistoryStore
             var connection = EnsureOpenedForMutationCore(out var migrationError, cancellationToken);
             if (connection is null)
             {
-                return new HistoryOperationResult(false, migrationError);
+                return (new HistoryOperationResult(false, migrationError), []);
             }
 
             RecoverStagedDeletesIfNeeded(connection);
@@ -61,14 +61,14 @@ public sealed partial class SqliteHistoryStore
                 _timingStore.SaveSynchronously(entry.Id, timingSidecar);
             }
 
-            var (prunedAudio, prunedEntryIds) = PruneExpiredAndOverflowCore(connection, retentionDays, now);
+            var (prunedAudio, prunedEntryIds, prunedMeetingIds) = PruneExpiredAndOverflowCore(connection, retentionDays, now);
             removedAudio.AddRange(prunedAudio);
-            DrainPrunedCompanions((removedAudio, prunedEntryIds));
-            return new HistoryOperationResult(true);
+            DrainPrunedCompanions((removedAudio, prunedEntryIds, prunedMeetingIds));
+            return (new HistoryOperationResult(true), prunedMeetingIds);
         }
         catch (Exception exception)
         {
-            return MapSaveException(exception);
+            return (MapSaveException(exception), []);
         }
     }
 
@@ -162,7 +162,7 @@ public sealed partial class SqliteHistoryStore
         }
     }
 
-    private HistoryOperationResult DeleteManyCore(
+    private (HistoryOperationResult Result, List<Guid> RemovedMeetingIds) DeleteManyCore(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken)
     {
@@ -171,7 +171,7 @@ public sealed partial class SqliteHistoryStore
             var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
             if (openStatus is not null)
             {
-                return new HistoryOperationResult(false, openStatus.Error);
+                return (new HistoryOperationResult(false, openStatus.Error), []);
             }
 
             if (connection is null)
@@ -180,7 +180,7 @@ public sealed partial class SqliteHistoryStore
                     _recordingsDirectory,
                     new HashSet<string>(StringComparer.OrdinalIgnoreCase));
                 _audioJournal.DrainPendingAudioDeletes([]);
-                return new HistoryOperationResult(true);
+                return (new HistoryOperationResult(true), []);
             }
 
             RecoverStagedDeletesIfNeeded(connection);
@@ -188,6 +188,9 @@ public sealed partial class SqliteHistoryStore
             var targetAudioFiles = CollectAudioFilesForIds(connection, targetIdStrings);
             // Only remove WAVs that will no longer be referenced by any surviving row.
             var remainingAudioFiles = CollectRemainingAudioFilesExcludingIds(connection, targetIdStrings);
+            var targetMeetingIds = CollectMeetingIdsForIds(connection, targetIdStrings);
+            var remainingMeetingIds = CollectRemainingMeetingIdsExcludingIds(connection, targetIdStrings);
+            var removedMeetingIds = ParseUnreferencedMeetingIds(targetMeetingIds, remainingMeetingIds);
             var filesToStage = targetAudioFiles
                 .Where(file => !remainingAudioFiles.Contains(file))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -200,7 +203,7 @@ public sealed partial class SqliteHistoryStore
                 out var stagedDeletes);
             if (deleteError is { } errorCode)
             {
-                return Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable);
+                return (Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable), []);
             }
 
             try
@@ -233,11 +236,11 @@ public sealed partial class SqliteHistoryStore
                 cleanRemainingTempFiles: false);
             _audioJournal.DrainPendingAudioDeletes([]);
             _timingStore.DeleteBatch(ids);
-            return new HistoryOperationResult(true);
+            return (new HistoryOperationResult(true), removedMeetingIds);
         }
         catch (Exception exception)
         {
-            return MapSaveException(exception);
+            return (MapSaveException(exception), []);
         }
     }
 
@@ -281,14 +284,14 @@ public sealed partial class SqliteHistoryStore
         }
     }
 
-    private HistoryOperationResult ClearCore(CancellationToken cancellationToken)
+    private (HistoryOperationResult Result, List<Guid> RemovedMeetingIds) ClearCore(CancellationToken cancellationToken)
     {
         try
         {
             var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
             if (openStatus is not null)
             {
-                return new HistoryOperationResult(false, openStatus.Error);
+                return (new HistoryOperationResult(false, openStatus.Error), []);
             }
 
             if (connection is not null)
@@ -299,6 +302,9 @@ public sealed partial class SqliteHistoryStore
             IEnumerable<string> targetFiles = connection is not null
                 ? CollectAllAudioFiles(connection)
                 : Array.Empty<string>();
+            var removedMeetingIds = connection is not null
+                ? ParseUnreferencedMeetingIds(CollectAllMeetingIds(connection), null)
+                : [];
             var deleteError = LocalDictationAudioArchive.TryStageDeletes(
                 _recordingsDirectory,
                 targetFiles,
@@ -306,14 +312,14 @@ public sealed partial class SqliteHistoryStore
                 out var stagedDeletes);
             if (deleteError is { } errorCode)
             {
-                return Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable);
+                return (Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable), []);
             }
 
             var timingStageError = _timingStore.TryStageDeleteAll(out var stagedTimings);
             if (timingStageError is { } timingErr)
             {
                 LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
-                return Failure(timingErr, canRetry: timingErr == AppErrorCode.StorageUnavailable);
+                return (Failure(timingErr, canRetry: timingErr == AppErrorCode.StorageUnavailable), []);
             }
 
             if (connection is not null)
@@ -368,14 +374,14 @@ public sealed partial class SqliteHistoryStore
 
             if (timingCommitError is { } commitErr)
             {
-                return Failure(commitErr, canRetry: commitErr == AppErrorCode.StorageUnavailable);
+                return (Failure(commitErr, canRetry: commitErr == AppErrorCode.StorageUnavailable), removedMeetingIds);
             }
 
-            return new HistoryOperationResult(true);
+            return (new HistoryOperationResult(true), removedMeetingIds);
         }
         catch (Exception exception)
         {
-            return MapSaveException(exception);
+            return (MapSaveException(exception), []);
         }
     }
 
@@ -403,7 +409,7 @@ public sealed partial class SqliteHistoryStore
         }
     }
 
-    private static (List<string> RemovedAudio, List<Guid> RemovedEntryIds) PruneExpiredAndOverflowCore(
+    private static (List<string> RemovedAudio, List<Guid> RemovedEntryIds, List<Guid> RemovedMeetingIds) PruneExpiredAndOverflowCore(
         SqliteConnection connection,
         int retentionDays,
         DateTimeOffset now)
@@ -441,21 +447,22 @@ public sealed partial class SqliteHistoryStore
 
         if (!needsPrune)
         {
-            return ([], []);
+            return ([], [], []);
         }
 
         var doomedIds = new List<string>();
         var candidateAudio = new List<string>();
+        var candidateMeetings = new List<string>();
         using var tx = connection.BeginTransaction();
 
         var expiredSql = hasCutoff
             ? """
-              SELECT id, audio_file_name FROM history_entries
+              SELECT id, audio_file_name, meeting_id FROM history_entries
               WHERE (expires_at_utc_ticks IS NOT NULL AND expires_at_utc_ticks <= $nowTicks)
                  OR created_at_utc_ticks < $cutoffTicks;
               """
             : """
-              SELECT id, audio_file_name FROM history_entries
+              SELECT id, audio_file_name, meeting_id FROM history_entries
               WHERE expires_at_utc_ticks IS NOT NULL AND expires_at_utc_ticks <= $nowTicks;
               """;
         using (var expiredCmd = connection.CreateCommand())
@@ -475,6 +482,11 @@ public sealed partial class SqliteHistoryStore
                 if (!reader.IsDBNull(1))
                 {
                     candidateAudio.Add(reader.GetString(1));
+                }
+
+                if (!reader.IsDBNull(2))
+                {
+                    candidateMeetings.Add(reader.GetString(2));
                 }
             }
         }
@@ -502,7 +514,7 @@ public sealed partial class SqliteHistoryStore
                 overflowCmd.Transaction = tx;
                 overflowCmd.CommandText =
                     """
-                    SELECT id, audio_file_name FROM history_entries
+                    SELECT id, audio_file_name, meeting_id FROM history_entries
                     ORDER BY created_at_utc_ticks ASC, rowid ASC
                     LIMIT $excess;
                     """;
@@ -514,6 +526,11 @@ public sealed partial class SqliteHistoryStore
                     if (!reader.IsDBNull(1))
                     {
                         candidateAudio.Add(reader.GetString(1));
+                    }
+
+                    if (!reader.IsDBNull(2))
+                    {
+                        candidateMeetings.Add(reader.GetString(2));
                     }
                 }
             }
@@ -545,9 +562,13 @@ public sealed partial class SqliteHistoryStore
             }
         }
 
+        var removedMeetingIds = candidateMeetings.Count > 0
+            ? ParseUnreferencedMeetingIds(candidateMeetings, CollectAllMeetingIds(connection))
+            : [];
+
         if (candidateAudio.Count == 0)
         {
-            return ([], removedEntryIds);
+            return ([], removedEntryIds, removedMeetingIds);
         }
 
         var survivingAudio = CollectAllAudioFiles(connection);
@@ -555,7 +576,7 @@ public sealed partial class SqliteHistoryStore
             .Where(file => !survivingAudio.Contains(file))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return (removedAudioFiles, removedEntryIds);
+        return (removedAudioFiles, removedEntryIds, removedMeetingIds);
     }
 
     private static void InsertEntryCore(
@@ -576,13 +597,13 @@ public sealed partial class SqliteHistoryStore
                     was_polished, was_delivered, expires_at_utc_ticks, expires_at_iso,
                     original_text, language_code, polish_provider_id, polish_model_id,
                     audio_file_name, audio_duration_ms, is_file_transcription, search_labels,
-                    target_app_name, source_file_path
+                    target_app_name, source_file_path, meeting_id
                 ) VALUES (
                     $id, $createdTicks, $createdIso, $text, $engineId,
                     $wasPolished, $wasDelivered, $expiresTicks, $expiresIso,
                     $originalText, $languageCode, $providerId, $modelId,
                     $audioFile, $audioMs, $isFile, $searchLabels,
-                    $targetAppName, $sourceFilePath
+                    $targetAppName, $sourceFilePath, $meetingId
                 );
                 """;
             cmd.Parameters.AddWithValue("$id", entry.Id.ToString("D"));
@@ -604,6 +625,7 @@ public sealed partial class SqliteHistoryStore
             cmd.Parameters.AddWithValue("$searchLabels", searchLabels);
             cmd.Parameters.AddWithValue("$targetAppName", (object?)entry.TargetAppName ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$sourceFilePath", (object?)entry.SourceFilePath ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$meetingId", entry.MeetingId is { } meetingId ? meetingId.ToString("D") : DBNull.Value);
             cmd.ExecuteNonQuery();
         }
 
@@ -695,5 +717,87 @@ public sealed partial class SqliteHistoryStore
         }
 
         return surviving;
+    }
+
+    private static HashSet<string> CollectAllMeetingIds(SqliteConnection connection)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT meeting_id FROM history_entries WHERE meeting_id IS NOT NULL;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var value = reader.GetString(0);
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                ids.Add(value);
+            }
+        }
+
+        return ids;
+    }
+
+    private static List<string> CollectMeetingIdsForIds(SqliteConnection connection, IReadOnlyList<string> ids)
+    {
+        var meetingIds = new List<string>();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT meeting_id FROM history_entries WHERE id = $id AND meeting_id IS NOT NULL;";
+        var idParam = cmd.Parameters.Add("$id", SqliteType.Text);
+        foreach (var id in ids)
+        {
+            idParam.Value = id;
+            if (cmd.ExecuteScalar() is string meetingId && !string.IsNullOrWhiteSpace(meetingId))
+            {
+                meetingIds.Add(meetingId);
+            }
+        }
+
+        return meetingIds;
+    }
+
+    private static HashSet<string> CollectRemainingMeetingIdsExcludingIds(
+        SqliteConnection connection,
+        IReadOnlyList<string> excludedIds)
+    {
+        var excludedSet = new HashSet<string>(excludedIds, StringComparer.Ordinal);
+        var surviving = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT id, meeting_id FROM history_entries WHERE meeting_id IS NOT NULL;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (!excludedSet.Contains(reader.GetString(0)))
+            {
+                var value = reader.GetString(1);
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    surviving.Add(value);
+                }
+            }
+        }
+
+        return surviving;
+    }
+
+    private static List<Guid> ParseUnreferencedMeetingIds(
+        IEnumerable<string> candidateMeetingIds,
+        HashSet<string>? survivingMeetingIds)
+    {
+        var result = new List<Guid>();
+        var seen = new HashSet<Guid>();
+        foreach (var value in candidateMeetingIds)
+        {
+            if (survivingMeetingIds is not null && survivingMeetingIds.Contains(value))
+            {
+                continue;
+            }
+
+            if (Guid.TryParse(value, out var parsed) && parsed != Guid.Empty && seen.Add(parsed))
+            {
+                result.Add(parsed);
+            }
+        }
+
+        return result;
     }
 }

@@ -44,6 +44,8 @@ public sealed class MainWindowModularityAndLifecycleTests
         var deferredPages = new (string ViewFile, string RootElementName, string EnsureMethod)[]
         {
             ("OnboardingPageView", "OnboardingView", "EnsureOnboardingViewLoaded"),
+            ("MeetingsPageView", "MeetingsPage", "EnsureMeetingsPageLoaded"),
+            ("MeetingDetailView", "MeetingDetailPage", "EnsureMeetingDetailPageLoaded"),
             ("WhatsNewPageView", "WhatsNewPage", "EnsureWhatsNewPageLoaded"),
             ("DictionaryPageView", "DictionaryPage", "EnsureDictionaryPageLoaded"),
             ("SnippetsPageView", "SnippetsPage", "EnsureSnippetsPageLoaded"),

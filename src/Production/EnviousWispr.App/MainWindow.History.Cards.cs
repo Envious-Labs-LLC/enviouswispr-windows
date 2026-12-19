@@ -379,6 +379,8 @@ public sealed partial class MainWindow
         {
             nextCard.SetPlaybackSnapshot(snapshot);
         }
+
+        UpdateMeetingPlaybackUi(snapshot);
     }
 
     private void OnAudioPlaybackFailed(Guid entryId, string message) => SetCardInlineNotice(entryId, message);

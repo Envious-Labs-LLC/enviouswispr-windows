@@ -18,6 +18,7 @@ internal static class MainWindowHostBinder
         private readonly WindowVocabularyHost _vocabulary;
         private readonly WindowModelHost _models;
         private readonly WindowSystemHost _system;
+        private readonly WindowMeetingsHost _meetings;
         private int _disposed;
 
         public Binding(MainWindow window, MainWindowHostContracts contracts)
@@ -28,12 +29,14 @@ internal static class MainWindowHostBinder
             _vocabulary = contracts.Vocabulary;
             _models = contracts.Models;
             _system = contracts.System;
+            _meetings = contracts.Meetings ?? new WindowMeetingsHost();
 
             AttachDictation();
             AttachHistory();
             AttachVocabulary();
             AttachModels();
             AttachSystem();
+            AttachMeetings();
         }
 
         private void AttachDictation()
@@ -235,6 +238,11 @@ internal static class MainWindowHostBinder
             _window.ChatGptDismissRevocationNoticeRequested = null;
         }
 
+        private void AttachMeetings()
+        {
+            _window.MeetingHost = _meetings.Host;
+        }
+
         private void DetachSystem()
         {
             Unsubscribe(h => _window.SettingsChanged -= h, _system.SettingsChanged);
@@ -252,6 +260,12 @@ internal static class MainWindowHostBinder
             _window.SubmitFeedback = null;
             _window.FlushFeedbackOutbox = null;
             _window.CheckUndeliverableFeedback = null;
+            DetachMeetings();
+        }
+
+        private void DetachMeetings()
+        {
+            _window.MeetingHost = null;
         }
 
         private static void Subscribe<TDelegate>(Action<TDelegate> add, TDelegate? handler)

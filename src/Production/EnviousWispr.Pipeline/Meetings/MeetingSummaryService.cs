@@ -1,0 +1,457 @@
+using System.Text;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Settings;
+
+namespace EnviousWispr.Pipeline.Meetings;
+
+/// <summary>
+/// Generates EnviousMeet Markdown summaries using the user's configured summary provider,
+/// incorporating optional "About you" identity context, chunked map-reduce for long transcripts,
+/// typed overflow/truncation failures, and non-destructive Compare staging (#4719).
+/// </summary>
+public sealed class MeetingSummaryService
+{
+    public const int MaxTitleLength = 80;
+    public const int DefaultChunkCharacters = 18_000;
+    public const int StrictChunkCharacters = 8_000;
+
+    private static readonly (string Open, string Close)[] TitleWrappers =
+    [
+        ("\"", "\""),
+        ("“", "”"),
+        ("'", "'"),
+        ("**", "**"),
+    ];
+
+    private const string SummaryInstructions =
+        "Write a short, plain summary in the transcript's language. Use only what the transcript and " +
+        "the notes say; never add facts, names, decisions or action items that are not there. An action " +
+        "item belongs to the person who said they would do it; name an owner only when the transcript makes " +
+        "clear who it is. Labels like \"You\" refer to the user when speaking and \"Call audio\" to remote " +
+        "participants. Use any \"About you\" details only to spell names and roles correctly; never report " +
+        "them as something that was said.";
+
+    private const string FinalShapeInstructions =
+        "Start with one line \"Title: \" followed by a short name for this meeting, at most eight words, " +
+        "in the language of the transcript (keep the English word \"Title:\"). Then write the summary in " +
+        "Markdown with these sections, leaving out any section that has nothing:\n" +
+        "## Overview (two or three sentences)\n" +
+        "## Key points (bullets)\n" +
+        "## Decisions (bullets)\n" +
+        "## Action items (bullets; name the owner when someone said they would do it)";
+
+    private readonly IMeetingStore _store;
+    private readonly Func<MeetingPreferences> _getPreferences;
+    private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createProvider;
+    private readonly TimeProvider _timeProvider;
+
+    public MeetingSummaryService(
+        IMeetingStore store,
+        Func<MeetingPreferences> getPreferences,
+        Func<MeetingPreferences, IPromptCompletionProvider?> createProvider,
+        TimeProvider? timeProvider = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _getPreferences = getPreferences ?? throw new ArgumentNullException(nameof(getPreferences));
+        _createProvider = createProvider ?? throw new ArgumentNullException(nameof(createProvider));
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public async Task<MeetingSummaryOutcome> GenerateSummaryAsync(
+        Guid meetingId,
+        CancellationToken cancellationToken = default)
+    {
+        var record = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        if (record is null)
+        {
+            return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
+        }
+
+        var notes = await _store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        var transcript = record.TranscriptText;
+        if (string.IsNullOrWhiteSpace(transcript) && string.IsNullOrWhiteSpace(notes))
+        {
+            return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.EmptyTranscript);
+        }
+
+        var preferences = _getPreferences();
+        if (preferences.SummaryProvider == PolishProvider.None)
+        {
+            return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.ProviderNotConfigured);
+        }
+
+        if (preferences.SummaryProvider is PolishProvider.EgOne)
+        {
+            return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.UnsupportedModel);
+        }
+
+        var provider = _createProvider(preferences);
+        if (provider is null)
+        {
+            return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.ProviderNotConfigured);
+        }
+
+        await using (provider.ConfigureAwait(false))
+        {
+            var completion = await RunSummarizeWithChunkFallbackAsync(
+                provider,
+                preferences,
+                transcript,
+                notes,
+                cancellationToken).ConfigureAwait(false);
+
+            if (!completion.Succeeded || string.IsNullOrWhiteSpace(completion.Content))
+            {
+                return MeetingSummaryOutcome.Failed(MapFailure(completion), completion.Error);
+            }
+
+            var (title, body) = SplitTitle(completion.Content);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
+            }
+
+            var latestRecord = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (latestRecord is null || latestRecord.DeletionRequested)
+            {
+                return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
+            }
+
+            var existingSummary = await _store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(existingSummary))
+            {
+                await _store.SaveSummaryAsync(meetingId, body, cancellationToken).ConfigureAwait(false);
+                await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
+                await ApplyTitleIfUntitledAsync(latestRecord, title, cancellationToken).ConfigureAwait(false);
+                return MeetingSummaryOutcome.SavedDirectly(body, title);
+            }
+
+            var candidate = new MeetingSummaryCandidate(
+                existingSummary,
+                body,
+                title,
+                _timeProvider.GetUtcNow());
+            await _store.SaveSummaryCandidateAsync(meetingId, candidate, cancellationToken).ConfigureAwait(false);
+            return MeetingSummaryOutcome.PendingCompare(body, title);
+        }
+    }
+
+    public async Task<bool> AcceptCandidateAsync(
+        Guid meetingId,
+        CancellationToken cancellationToken = default)
+    {
+        var candidate = await _store.LoadSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        if (candidate is null || string.IsNullOrWhiteSpace(candidate.ProposedSummary))
+        {
+            return false;
+        }
+
+        await _store.SaveSummaryAsync(meetingId, candidate.ProposedSummary, cancellationToken).ConfigureAwait(false);
+        await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
+
+        if (await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false) is { } record)
+        {
+            await ApplyTitleIfUntitledAsync(record, candidate.ProposedTitle, cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    public Task KeepCurrentAsync(
+        Guid meetingId,
+        CancellationToken cancellationToken = default) =>
+        _store.ClearSummaryCandidateAsync(meetingId, cancellationToken);
+
+    private async Task ApplyTitleIfUntitledAsync(
+        MeetingRecord record,
+        string? suggestedTitle,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(record.Title) || string.IsNullOrWhiteSpace(suggestedTitle))
+        {
+            return;
+        }
+
+        var latest = await _store.TryGetAsync(record.Id, cancellationToken).ConfigureAwait(false);
+        if (latest is null || latest.DeletionRequested || !string.IsNullOrWhiteSpace(latest.Title))
+        {
+            return;
+        }
+
+        await _store.SaveRecordAsync(latest with { Title = suggestedTitle }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<PromptCompletionResult> RunSummarizeWithChunkFallbackAsync(
+        IPromptCompletionProvider provider,
+        MeetingPreferences preferences,
+        string transcript,
+        string notes,
+        CancellationToken cancellationToken)
+    {
+        var first = await RunSummarizeWithChunkSizeAsync(
+            provider,
+            preferences,
+            transcript,
+            notes,
+            DefaultChunkCharacters,
+            cancellationToken).ConfigureAwait(false);
+
+        if (first.Status == PromptCompletionStatus.InputTooLarge)
+        {
+            return await RunSummarizeWithChunkSizeAsync(
+                provider,
+                preferences,
+                transcript,
+                notes,
+                StrictChunkCharacters,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return first;
+    }
+
+    private static async Task<PromptCompletionResult> RunSummarizeWithChunkSizeAsync(
+        IPromptCompletionProvider provider,
+        MeetingPreferences preferences,
+        string transcript,
+        string notes,
+        int chunkSize,
+        CancellationToken cancellationToken)
+    {
+        var aboutYouBlock = BuildAboutYouBlock(preferences);
+        var normalizedTranscript = transcript.Trim();
+
+        if (normalizedTranscript.Length <= chunkSize)
+        {
+            var systemPrompt = $"{SummaryInstructions}\n\n{FinalShapeInstructions}";
+            var userMessage = BuildSingleCallMessage(normalizedTranscript, notes, aboutYouBlock);
+            return await provider.CompletePromptAsync(systemPrompt, userMessage, cancellationToken).ConfigureAwait(false);
+        }
+
+        var parts = SplitIntoParts(normalizedTranscript, chunkSize);
+        var partSummaries = new List<string>(parts.Count);
+        var partSystem =
+            $"{SummaryInstructions}\n\nSummarize only this part of the meeting into concise factual bullet points.";
+
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var partMessage = BuildPartMessage(parts[i], i + 1, parts.Count, aboutYouBlock);
+            var partResult = await provider.CompletePromptAsync(partSystem, partMessage, cancellationToken)
+                .ConfigureAwait(false);
+            if (!partResult.Succeeded || string.IsNullOrWhiteSpace(partResult.Content))
+            {
+                return partResult;
+            }
+
+            partSummaries.Add(partResult.Content.Trim());
+        }
+
+        var reduceSystem = $"{SummaryInstructions}\n\n{FinalShapeInstructions}";
+        var reduceUser = BuildReduceMessage(partSummaries, notes, aboutYouBlock);
+        return await provider.CompletePromptAsync(reduceSystem, reduceUser, cancellationToken).ConfigureAwait(false);
+    }
+
+    public static string BuildSingleCallMessage(
+        string transcript,
+        string notes,
+        string? aboutYouBlock)
+    {
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(aboutYouBlock))
+        {
+            sb.AppendLine(aboutYouBlock);
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            sb.AppendLine("## User notes");
+            sb.AppendLine(notes.Trim());
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(transcript))
+        {
+            sb.AppendLine("## Transcript");
+            sb.AppendLine(transcript.Trim());
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private static string BuildPartMessage(
+        string partTranscript,
+        int partNumber,
+        int totalParts,
+        string? aboutYouBlock)
+    {
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(aboutYouBlock))
+        {
+            sb.AppendLine(aboutYouBlock);
+            sb.AppendLine();
+        }
+
+        sb.Append("## Transcript part ").Append(partNumber).Append(" of ").Append(totalParts).AppendLine();
+        sb.AppendLine(partTranscript);
+        return sb.ToString().Trim();
+    }
+
+    private static string BuildReduceMessage(
+        List<string> partSummaries,
+        string notes,
+        string? aboutYouBlock)
+    {
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(aboutYouBlock))
+        {
+            sb.AppendLine(aboutYouBlock);
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            sb.AppendLine("## User notes");
+            sb.AppendLine(notes.Trim());
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("## Meeting part notes");
+        for (var i = 0; i < partSummaries.Count; i++)
+        {
+            sb.Append("### Part ").AppendLine((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            sb.AppendLine(partSummaries[i]);
+            sb.AppendLine();
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    public static string? BuildAboutYouBlock(MeetingPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        var name = preferences.SummaryUserName?.Trim();
+        var context = preferences.SummaryUserContext?.Trim();
+        if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(context))
+        {
+            return null;
+        }
+
+        var sb = new StringBuilder("About you:");
+        if (!string.IsNullOrEmpty(name))
+        {
+            sb.Append("\nName: ").Append(name);
+        }
+
+        if (!string.IsNullOrEmpty(context))
+        {
+            sb.Append("\nRole or company: ").Append(context);
+        }
+
+        return sb.ToString();
+    }
+
+    internal static IReadOnlyList<string> SplitIntoParts(string text, int maxChars)
+    {
+        var parts = new List<string>();
+        var cursor = 0;
+        while (cursor < text.Length)
+        {
+            var remaining = text.Length - cursor;
+            if (remaining <= maxChars)
+            {
+                parts.Add(text[cursor..].Trim());
+                break;
+            }
+
+            var splitAt = text.LastIndexOf('\n', cursor + maxChars - 1, Math.Min(maxChars, remaining));
+            if (splitAt <= cursor)
+            {
+                splitAt = text.LastIndexOf(' ', cursor + maxChars - 1, Math.Min(maxChars, remaining));
+            }
+
+            if (splitAt <= cursor)
+            {
+                splitAt = cursor + maxChars;
+            }
+
+            parts.Add(text[cursor..splitAt].Trim());
+            cursor = splitAt;
+            while (cursor < text.Length && char.IsWhiteSpace(text[cursor]))
+            {
+                cursor++;
+            }
+        }
+
+        return parts;
+    }
+
+    public static (string? Title, string Summary) SplitTitle(string answer)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        var normalized = answer.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
+        var lines = normalized.Split('\n').ToList();
+        var index = lines.FindIndex(line => !string.IsNullOrWhiteSpace(line));
+        if (index < 0)
+        {
+            return (null, normalized.Trim());
+        }
+
+        var first = lines[index].Trim().TrimStart('#').Trim();
+        if (first.Length > 4 &&
+            ((first.StartsWith("**", StringComparison.Ordinal) && first.EndsWith("**", StringComparison.Ordinal)) ||
+             (first.StartsWith("__", StringComparison.Ordinal) && first.EndsWith("__", StringComparison.Ordinal))))
+        {
+            first = first[2..^2].Trim();
+        }
+        else if (first.StartsWith("**", StringComparison.Ordinal) || first.StartsWith("__", StringComparison.Ordinal))
+        {
+            first = first[2..].Trim();
+        }
+
+        if (!first.StartsWith("title:", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, normalized.Trim());
+        }
+
+        lines.RemoveAt(index);
+        var summary = string.Join('\n', lines).Trim();
+        var title = first["title:".Length..].Trim();
+        if (title.StartsWith("**", StringComparison.Ordinal) || title.StartsWith("__", StringComparison.Ordinal))
+        {
+            title = title[2..].Trim();
+        }
+
+        foreach (var (open, close) in TitleWrappers)
+        {
+            if (title.Length > open.Length + close.Length &&
+                title.StartsWith(open, StringComparison.Ordinal) &&
+                title.EndsWith(close, StringComparison.Ordinal))
+            {
+                title = title[open.Length..^close.Length].Trim();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitleLength || title.Contains('\n'))
+        {
+            return (null, summary);
+        }
+
+        return (title, summary);
+    }
+
+    private static MeetingSummaryFailureReason MapFailure(PromptCompletionResult result) => result.Status switch
+    {
+        PromptCompletionStatus.InputTooLarge => MeetingSummaryFailureReason.InputTooLarge,
+        PromptCompletionStatus.OutputTruncated => MeetingSummaryFailureReason.OutputTruncated,
+        PromptCompletionStatus.TimedOut => MeetingSummaryFailureReason.TimedOut,
+        PromptCompletionStatus.Unavailable => MeetingSummaryFailureReason.ProviderUnavailable,
+        PromptCompletionStatus.CredentialMissing => MeetingSummaryFailureReason.CredentialMissing,
+        PromptCompletionStatus.Rejected => MeetingSummaryFailureReason.Rejected,
+        PromptCompletionStatus.Cancelled => MeetingSummaryFailureReason.Cancelled,
+        _ => MeetingSummaryFailureReason.Failed,
+    };
+}

@@ -431,6 +431,7 @@ public partial class App
         // foreground, so "Paste last dictation" pastes into the last window that was really in use.
         _foregroundHistory = new WindowsForegroundHistory();
         _trayIcon.ToggleRecordingRequested += () => _ = ToggleRecordingFromTrayAsync();
+        _trayIcon.ToggleMeetingRecordingRequested += () => _ = ToggleMeetingRecordingFromTrayAsync();
         _trayIcon.PasteLastRequested += () => _ = ReuseLastDictationAsync(LastDictationAction.Paste);
         _trayIcon.CopyLastRequested += () => _ = ReuseLastDictationAsync(LastDictationAction.Copy);
         _trayIcon.TranscribeFileRequested += () => ShowWindowOnPage("settings-transcribe-file");
@@ -520,6 +521,11 @@ public partial class App
             }
 
             var signal = isRecording ? PushToTalkSignal.Released : PushToTalkSignal.Pressed;
+            if (TryRefuseDictationDuringMeeting(signal))
+            {
+                return;
+            }
+
             if (_runtime is not null)
             {
                 await _runtime.SubmitAsync(signal, isHandsFree: !isRecording).ConfigureAwait(false);
@@ -878,6 +884,8 @@ public partial class App
         ],
         DisposeSessionDependencies: (LifetimeStep[])
         [
+            // Drain EnviousMeet while transcription engine, arbiter, and history store are still alive.
+            new LifetimeStep("enviousmeet", DisposeMeetingsAsync),
             // THE SESSION ITSELF IS NOT HERE: the controller, its capture and the delivery route are
             // disposed by the executor's teardown under the session's shutdown, in its order, and a
             // shell that never composed a coordinator never built them either.

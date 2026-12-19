@@ -1,0 +1,226 @@
+using System.Globalization;
+using System.Security;
+using System.Text;
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.PostProcessing;
+
+namespace EnviousWispr.Pipeline.Meetings;
+
+public sealed record MeetingExportResult(
+    bool Succeeded,
+    string? DestinationPath = null,
+    string? ErrorMessage = null);
+
+/// <summary>
+/// Exports EnviousMeet recordings to mixed mono WAV audio, synchronized SRT/WebVTT subtitles,
+/// or structured Markdown (Summary + Notes + Transcript).
+/// </summary>
+public sealed class MeetingExportService
+{
+    private readonly IMeetingStore _store;
+    private readonly IMeetingRecorder _recorder;
+
+    public MeetingExportService(IMeetingStore store, IMeetingRecorder recorder)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _recorder = recorder ?? throw new ArgumentNullException(nameof(recorder));
+    }
+
+    public async Task<MeetingExportResult> ExportAsync(
+        Guid meetingId,
+        MeetingExportFormat format,
+        string destinationPath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        var record = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        if (record is null)
+        {
+            return new MeetingExportResult(false, ErrorMessage: "This meeting could not be found.");
+        }
+
+        try
+        {
+            return format switch
+            {
+                MeetingExportFormat.MixedWav => await ExportMixedWavAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
+                MeetingExportFormat.Srt => ExportSubtitles(record, SubtitleFormat.Srt, destinationPath),
+                MeetingExportFormat.Vtt => ExportSubtitles(record, SubtitleFormat.Vtt, destinationPath),
+                MeetingExportFormat.Markdown => await ExportMarkdownAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
+                _ => new MeetingExportResult(false, ErrorMessage: "Unsupported export format."),
+            };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return new MeetingExportResult(false, ErrorMessage: "Could not write the exported file to that location.");
+        }
+    }
+
+    private async Task<MeetingExportResult> ExportMixedWavAsync(
+        MeetingRecord record,
+        string destinationPath,
+        CancellationToken cancellationToken)
+    {
+        if (!record.HasAudioSegments)
+        {
+            return new MeetingExportResult(false, ErrorMessage: "Audio for this meeting was removed or is empty.");
+        }
+
+        var directory = _store.GetMeetingDirectory(record.Id);
+        var mixed = await _recorder.TryMixAudioToWavAsync(
+            directory,
+            record.MicSegments,
+            record.SystemSegments,
+            destinationPath,
+            cancellationToken).ConfigureAwait(false);
+
+        return mixed
+            ? new MeetingExportResult(true, destinationPath)
+            : new MeetingExportResult(false, ErrorMessage: "Could not mix and save the meeting audio.");
+    }
+
+    private static MeetingExportResult ExportSubtitles(
+        MeetingRecord record,
+        SubtitleFormat format,
+        string destinationPath)
+    {
+        var (bodyText, speakers, sidecar) = MeetingTextUtilities.BuildSubtitleInputs(
+            record.Turns,
+            record.EffectiveDurationMs);
+        if (string.IsNullOrWhiteSpace(bodyText) || sidecar is null)
+        {
+            return new MeetingExportResult(false, ErrorMessage: "No timed transcript is available for subtitles.");
+        }
+
+        var outcome = SubtitleExporter.Export(
+            bodyText,
+            bodyText,
+            sidecar,
+            SubtitleTextMode.Cleaned,
+            format,
+            includeSpeakerNames: true,
+            mediaEndMs: sidecar.MediaEndMs,
+            speakers: speakers);
+
+        if (!outcome.Succeeded || outcome.Value is null)
+        {
+            var reason = outcome.FailureReason ?? SubtitleUnavailableReason.MissingOrInvalidTiming;
+            return new MeetingExportResult(false, ErrorMessage: reason.ToUserMessage());
+        }
+
+        WriteBytesAtomic(destinationPath, outcome.Value.Bytes);
+        return new MeetingExportResult(true, destinationPath);
+    }
+
+    private async Task<MeetingExportResult> ExportMarkdownAsync(
+        MeetingRecord record,
+        string destinationPath,
+        CancellationToken cancellationToken)
+    {
+        var notes = await _store.LoadNotesAsync(record.Id, cancellationToken).ConfigureAwait(false);
+        var summary = await _store.LoadSummaryAsync(record.Id, cancellationToken).ConfigureAwait(false);
+        var markdown = BuildMarkdownDocument(record, notes, summary);
+        var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(markdown);
+        WriteBytesAtomic(destinationPath, bytes);
+        return new MeetingExportResult(true, destinationPath);
+    }
+
+    public static string BuildMarkdownDocument(
+        MeetingRecord record,
+        string notes,
+        string summary)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var title = string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title.Trim();
+        var sb = new StringBuilder();
+        sb.Append("# ").AppendLine(title);
+        sb.AppendLine();
+        sb.Append("Date: ")
+            .AppendLine(record.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+        if (record.EffectiveDurationMs > 0)
+        {
+            sb.Append("Duration: ")
+                .AppendLine(MeetingTextUtilities.FormatClock(record.EffectiveDurationMs));
+        }
+
+        if (!string.IsNullOrWhiteSpace(summary))
+        {
+            sb.AppendLine();
+            sb.AppendLine("## AI Summary");
+            sb.AppendLine();
+            sb.AppendLine(summary.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Notes");
+            sb.AppendLine();
+            sb.AppendLine(notes.Trim());
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("## Transcript");
+        sb.AppendLine();
+        if (record.Turns.Count > 0)
+        {
+            sb.AppendLine(MeetingTextUtilities.ComposePlainTranscript(record.Turns));
+        }
+        else if (!string.IsNullOrWhiteSpace(record.TranscriptText))
+        {
+            sb.AppendLine(record.TranscriptText.Trim());
+        }
+        else
+        {
+            sb.AppendLine("_No speech captured._");
+        }
+
+        return sb.ToString();
+    }
+
+    public static string SuggestFileStem(MeetingRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var baseName = string.IsNullOrWhiteSpace(record.Title)
+            ? $"meeting-{record.CreatedAtUtc.ToLocalTime():yyyy-MM-dd-HHmm}"
+            : record.Title.Trim();
+        var invalid = Path.GetInvalidFileNameChars();
+        var sanitized = new StringBuilder(baseName.Length);
+        foreach (var ch in baseName)
+        {
+            sanitized.Append(invalid.Contains(ch) ? '-' : ch);
+        }
+
+        var result = sanitized.ToString().Trim();
+        return string.IsNullOrWhiteSpace(result) ? "meeting" : result;
+    }
+
+    private static void WriteBytesAtomic(string targetPath, byte[] bytes)
+    {
+        var directory = Path.GetDirectoryName(targetPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(tempPath, bytes);
+            File.Move(tempPath, targetPath, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+}

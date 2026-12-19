@@ -15,6 +15,8 @@ namespace EnviousWispr.Core.History;
 /// - Whitespace is never offered - it would paste nothing visible. Checked, never trimmed: what is reused
 ///   is exactly what was delivered.
 /// - An expired entry is not offered, though the store prunes it at the next write.
+/// - A meeting transcript entry (<see cref="DictationHistoryEntry.MeetingId"/> non-null) is excluded
+///   because EnviousMeet call recordings are reviewed in Meeting Detail, never pasted as a quick dictation.
 /// </remarks>
 public static class LastDictation
 {
@@ -55,6 +57,7 @@ public static class LastDictation
     {
         ArgumentNullException.ThrowIfNull(entry);
         return !IsEscapeRecovery(entry) &&
+            entry.MeetingId is null &&
             (entry.ExpiresAt is null || entry.ExpiresAt > now) &&
             !string.IsNullOrWhiteSpace(entry.Text);
     }

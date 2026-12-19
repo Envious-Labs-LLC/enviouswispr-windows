@@ -8,6 +8,11 @@ public sealed partial class MainWindow
     private Pages.DictionaryPageView _dictionaryPageView;
     private Pages.SnippetsPageView _snippetsPageView;
     private Pages.SettingsPageView _settingsPageView;
+    private Pages.MeetingsPageView _meetingsPageView;
+    private Pages.MeetingDetailView _meetingDetailView;
+
+    private global::Microsoft.UI.Xaml.Controls.ScrollViewer MeetingsPage => _meetingsPageView?.MeetingsPage;
+    private global::Microsoft.UI.Xaml.Controls.ScrollViewer MeetingDetailPage => _meetingDetailView?.MeetingDetailPage;
 
     // OnboardingPageView
     private global::Microsoft.UI.Xaml.Controls.Grid OnboardingView => _onboardingPageView?.OnboardingView;

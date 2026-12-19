@@ -675,6 +675,7 @@ public sealed partial class MainWindow
         _historyKindFilter = tag switch
         {
             "TranscribeFile" => HistoryKindFilter.TranscribeFile,
+            "Meeting" => HistoryKindFilter.Meeting,
             _ => HistoryKindFilter.Dictation,
         };
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
@@ -691,6 +692,10 @@ public sealed partial class MainWindow
         {
             HistoryFilterDictationButton.Style = _historyKindFilter == HistoryKindFilter.Dictation ? activeTab : normalTab;
             HistoryFilterTranscribeButton.Style = _historyKindFilter == HistoryKindFilter.TranscribeFile ? activeTab : normalTab;
+            if (HistoryFilterMeetingButton is not null)
+            {
+                HistoryFilterMeetingButton.Style = _historyKindFilter == HistoryKindFilter.Meeting ? activeTab : normalTab;
+            }
         }
 
         var activeQuiet = Application.Current.Resources["BrandQuietActiveButtonStyle"] as Style;

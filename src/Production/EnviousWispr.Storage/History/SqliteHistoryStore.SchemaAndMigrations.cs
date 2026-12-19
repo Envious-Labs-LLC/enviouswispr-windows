@@ -277,7 +277,8 @@ public sealed partial class SqliteHistoryStore
                         is_file_transcription INTEGER NOT NULL,
                         search_labels TEXT NOT NULL,
                         target_app_name TEXT NULL,
-                        source_file_path TEXT NULL
+                        source_file_path TEXT NULL,
+                        meeting_id TEXT NULL
                     );
                     CREATE INDEX IF NOT EXISTS ix_history_created
                         ON history_entries (created_at_utc_ticks DESC);
@@ -340,6 +341,25 @@ public sealed partial class SqliteHistoryStore
             alter.Transaction = tx;
             alter.CommandText = "ALTER TABLE history_entries ADD COLUMN source_file_path TEXT NULL;";
             alter.ExecuteNonQuery();
+        }
+
+        if (!existingColumns.Contains("meeting_id"))
+        {
+            using var alter = connection.CreateCommand();
+            alter.Transaction = tx;
+            alter.CommandText = "ALTER TABLE history_entries ADD COLUMN meeting_id TEXT NULL;";
+            alter.ExecuteNonQuery();
+        }
+
+        using (var idx = connection.CreateCommand())
+        {
+            idx.Transaction = tx;
+            idx.CommandText =
+                """
+                CREATE INDEX IF NOT EXISTS ix_history_meeting_id
+                    ON history_entries (meeting_id, created_at_utc_ticks DESC);
+                """;
+            idx.ExecuteNonQuery();
         }
 
         using var backfill = connection.CreateCommand();

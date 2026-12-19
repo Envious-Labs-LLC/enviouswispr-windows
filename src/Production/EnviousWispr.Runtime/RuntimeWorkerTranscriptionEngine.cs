@@ -53,7 +53,7 @@ internal interface IWorkerTranscriptionRuntime : ITranscriptionEngine, IAsyncDis
     Task<RuntimeWorkerAbortResult> AbortAsync(TimeSpan deadline);
 }
 
-public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRuntime, IRuntimeResourceScoped
+public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRuntime, IBackgroundTranscriptionEngine, IRuntimeResourceScoped
 {
     private const int RequiredSampleRate = 16_000;
     private static readonly TimeSpan DefaultResourceWaitTimeout = TimeSpan.FromSeconds(2);
@@ -303,9 +303,20 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
         }
     }
 
-    public async Task<Transcript> TranscribeAsync(
+    public Task<Transcript> TranscribeAsync(
         CapturedAudio audio,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        TranscribeCoreAsync(audio, acquireForegroundResources: true, cancellationToken);
+
+    public Task<Transcript> TranscribePreAdmittedBackgroundAsync(
+        CapturedAudio audio,
+        CancellationToken cancellationToken = default) =>
+        TranscribeCoreAsync(audio, acquireForegroundResources: false, cancellationToken);
+
+    private async Task<Transcript> TranscribeCoreAsync(
+        CapturedAudio audio,
+        bool acquireForegroundResources,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audio);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -347,9 +358,9 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
             // READ NOW, AT THE TAKE, not when the worker was built: the setting as it stands.
             _language());
 
-        // Dictation-first front door: acquire the shared processor/accelerator lease (which preempts
-        // background warmups/judges). Heart is sacred — if an unrelated limb fails to yield inside
-        // the deadline, raw transcription still proceeds rather than failing the user's take.
+        // Dictation-first front door: foreground takes acquire FinalAsr (which preempts background
+        // work). Pre-admitted background callers (e.g. EnviousMeet final pass) already hold a
+        // LocalPolishBackground lease and must not claim FinalAsr or self-preempt.
         IAsyncDisposable? resourceLease = null;
         IAsyncDisposable? cpuFallbackLease = null;
         RuntimeWorkerResponse? response;
@@ -363,7 +374,7 @@ public sealed class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRunti
         TouchLastUsed();
         try
         {
-            if (_resourceAdmission is not null)
+            if (acquireForegroundResources && _resourceAdmission is not null)
             {
                 var acquired = await _resourceAdmission.AcquireAsync(
                     _resourceKind,
