@@ -24,6 +24,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
 {
     private const int SampleRate = 16_000;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
+    private static readonly float[] SingleNonZeroSample = [0.2f];
 
     [Fact]
     public void RetainedAudioBufferEnforcesMaximumSpoolSamplesAndPreservesFrozenAudioAcrossEmptyStop()
@@ -70,10 +71,10 @@ public sealed class Wave12AInSessionAsrSalvageTests
         // be replaced by all-zero polling snapshots captured earlier in the same take.
         var zeroPoll = new float[SampleRate];
         boundedBuffer.RetainSliceFrom(nextSessionId, 0, zeroPoll, SampleRate, 1);
-        var healthyOneSampleStop = new CapturedAudio(nextSessionId, new[] { 0.2f }, SampleRate, 1);
+        var healthyOneSampleStop = new CapturedAudio(nextSessionId, SingleNonZeroSample, SampleRate, 1);
         var resolvedHealthy = boundedBuffer.ResolveFinalAudio(nextSessionId, healthyOneSampleStop, out var usedRetainedHealthy);
         Assert.False(usedRetainedHealthy);
-        Assert.Equal([0.2f], resolvedHealthy.Samples.ToArray());
+        Assert.Equal(SingleNonZeroSample, resolvedHealthy.Samples.ToArray());
     }
 
     [Fact]
