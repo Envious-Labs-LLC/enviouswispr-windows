@@ -216,54 +216,54 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
             targetAppName);
         var userMessage = CloudPolishPrompt.BuildUserMessage(segmentInput.Text);
 
-        var useStandardFallback = false;
-        if (allowFastPolish && Options.FasterPolish && SupportsFastPolish)
-        {
-            if (FastModeRefusals.Contains(Options.Provider, Options.ModelId))
-            {
-                useStandardFallback = true;
-            }
-            else
-            {
-                var fastBudget = FastAttemptRunner.ResolveFastBudget(segmentTimeout);
-                var fastResult = await FastAttemptRunner.RunAsync(
-                    fastBudget,
-                    fastToken => SendFastOnceAsync(apiKey, systemPrompt, userMessage, fastToken),
-                    cancellationToken).ConfigureAwait(false);
-
-                if (fastResult.Status == FastSendStatus.Refused)
-                {
-                    FastModeRefusals.Record(Options.Provider, Options.ModelId);
-                    useStandardFallback = true;
-                }
-                else if (fastResult.Status is FastSendStatus.ServedFast or FastSendStatus.AnsweredStandard)
-                {
-                    var fastOutput = CleanOutput(fastResult.Output);
-                    if (fastOutput is not null && EgOnePolishProvider.IsSafeOutput(segmentInput.Text, fastOutput))
-                    {
-                        return new PolishResult(
-                            new ProcessedText(segmentInput.SessionId, fastOutput),
-                            string.Equals(segmentInput.Text, fastOutput, StringComparison.Ordinal)
-                                ? PolishAttemptStatus.Unchanged
-                                : PolishAttemptStatus.Polished,
-                            ElapsedMilliseconds: timer.ElapsedMilliseconds);
-                    }
-
-                    useStandardFallback = true;
-                }
-                else
-                {
-                    useStandardFallback = true;
-                }
-            }
-        }
-
         using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken);
         timeoutCancellation.CancelAfter(segmentTimeout);
 
         try
         {
+            var useStandardFallback = false;
+            if (allowFastPolish && Options.FasterPolish && SupportsFastPolish)
+            {
+                if (FastModeRefusals.Contains(Options.Provider, Options.ModelId))
+                {
+                    useStandardFallback = true;
+                }
+                else
+                {
+                    var fastBudget = FastAttemptRunner.ResolveFastBudget(segmentTimeout);
+                    var fastResult = await FastAttemptRunner.RunAsync(
+                        fastBudget,
+                        fastToken => SendFastOnceAsync(apiKey, systemPrompt, userMessage, fastToken),
+                        timeoutCancellation.Token).ConfigureAwait(false);
+
+                    if (fastResult.Status == FastSendStatus.Refused)
+                    {
+                        FastModeRefusals.Record(Options.Provider, Options.ModelId);
+                        useStandardFallback = true;
+                    }
+                    else if (fastResult.Status is FastSendStatus.ServedFast or FastSendStatus.AnsweredStandard)
+                    {
+                        var fastOutput = CleanOutput(fastResult.Output);
+                        if (fastOutput is not null && EgOnePolishProvider.IsSafeOutput(segmentInput.Text, fastOutput))
+                        {
+                            return new PolishResult(
+                                new ProcessedText(segmentInput.SessionId, fastOutput),
+                                string.Equals(segmentInput.Text, fastOutput, StringComparison.Ordinal)
+                                    ? PolishAttemptStatus.Unchanged
+                                    : PolishAttemptStatus.Polished,
+                                ElapsedMilliseconds: timer.ElapsedMilliseconds);
+                        }
+
+                        useStandardFallback = true;
+                    }
+                    else
+                    {
+                        useStandardFallback = true;
+                    }
+                }
+            }
+
             for (var attempt = 0; ; attempt++)
             {
                 try

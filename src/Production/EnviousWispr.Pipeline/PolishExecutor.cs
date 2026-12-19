@@ -82,7 +82,7 @@ public sealed class PolishExecutor
             detectedLanguage,
             targetAppName,
             recognitionLanguage,
-            allowFastPolish: true,
+            allowFastPolish: false,
             cancellationToken);
 
     /// <summary>Returns null when there is no provider or nothing to polish; otherwise the attempt's result.</summary>

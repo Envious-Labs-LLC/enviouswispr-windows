@@ -197,7 +197,7 @@ public sealed class TranscriptFinalizer
             enabledVocabularyPackIds,
             vocabularyPackOverrides,
             persistRecoveryText,
-            allowFastPolish: true,
+            allowFastPolish: false,
             cancellationToken);
 
     public async Task<FinalizedTranscript> FinalizeAsync(

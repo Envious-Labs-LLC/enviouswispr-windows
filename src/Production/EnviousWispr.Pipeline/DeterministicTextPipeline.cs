@@ -683,6 +683,12 @@ public sealed class DeterministicTextPipeline
                     continue;
                 }
 
+                if (value.Length == 0)
+                {
+                    startWord = string.Empty;
+                    return true;
+                }
+
                 if (string.IsNullOrWhiteSpace(value))
                 {
                     break;

@@ -189,7 +189,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
 
             await using (var provider = new OpenAiPolishProvider(
                 new FakeApiKeyStore(PolishProvider.OpenAI, "test-openai-key"),
-                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromMilliseconds(150), FasterPolish: true),
+                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromMilliseconds(450), FasterPolish: true),
                 hangHandler))
             {
                 var result = await provider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
@@ -319,7 +319,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
     }
 
     [Fact]
-    public async Task PolishExecutorPropagatesAllowFastPolishFlag()
+    public async Task PolishExecutorPropagatesAllowFastPolishFlagAndForwardingOverloadsDefaultToStandard()
     {
         var capturedRequests = new List<PolishRequest>();
         await using var stub = new RecordingPolishProvider(capturedRequests);
@@ -331,10 +331,149 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
 
         _ = await executor.TryPolishAsync(setup, SampleInput, "en", "Notes", "en", allowFastPolish: true, CancellationToken.None);
         _ = await executor.TryPolishAsync(setup, SampleInput, "en", "Notes", "en", allowFastPolish: false, CancellationToken.None);
+        _ = await executor.TryPolishAsync(setup, SampleInput, "en", CancellationToken.None);
 
-        Assert.Equal(2, capturedRequests.Count);
+        Assert.Equal(3, capturedRequests.Count);
         Assert.True(capturedRequests[0].AllowFastPolish);
         Assert.False(capturedRequests[1].AllowFastPolish);
+        Assert.False(capturedRequests[2].AllowFastPolish);
+    }
+
+    [Fact]
+    public async Task OpenAiGpt6ModelUsesReasoningEffortAndOmitsTemperatureInStandardAndFastPaths()
+    {
+        const string modelId = "gpt-6-astra-test-w2b";
+        FastModeRefusals.Reset(PolishProvider.OpenAI, modelId);
+        try
+        {
+            var fastHandler = new ScriptedHandler(_ => JsonResponse(
+                """{"status":"completed","service_tier":"fast","output":[{"type":"message","content":[{"type":"output_text","text":"Clean output."}]}]}"""));
+            await using var fastProvider = new OpenAiPolishProvider(
+                new FakeApiKeyStore(PolishProvider.OpenAI, "test-openai-key"),
+                new CloudPolishOptions(PolishProvider.OpenAI, modelId, FasterPolish: true),
+                fastHandler);
+            var fastResult = await fastProvider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
+            Assert.Equal(PolishAttemptStatus.Polished, fastResult.Status);
+            using (var fastBody = JsonDocument.Parse(Assert.Single(fastHandler.Exchanges).Body))
+            {
+                Assert.Equal("low", fastBody.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+                Assert.False(fastBody.RootElement.TryGetProperty("temperature", out _));
+            }
+
+            var standardHandler = new ScriptedHandler(_ => JsonResponse(
+                """{"choices":[{"finish_reason":"stop","message":{"content":"Clean output."}}]}"""));
+            await using var standardProvider = new OpenAiPolishProvider(
+                new FakeApiKeyStore(PolishProvider.OpenAI, "test-openai-key"),
+                new CloudPolishOptions(PolishProvider.OpenAI, modelId, FasterPolish: false),
+                standardHandler);
+            var standardResult = await standardProvider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
+            Assert.Equal(PolishAttemptStatus.Polished, standardResult.Status);
+            using (var standardBody = JsonDocument.Parse(Assert.Single(standardHandler.Exchanges).Body))
+            {
+                Assert.Equal("low", standardBody.RootElement.GetProperty("reasoning_effort").GetString());
+                Assert.False(standardBody.RootElement.TryGetProperty("temperature", out _));
+            }
+        }
+        finally
+        {
+            FastModeRefusals.Reset(PolishProvider.OpenAI, modelId);
+        }
+    }
+
+    [Fact]
+    public async Task AnthropicPerModelThinkingShapesHandleOpus55Fable52AndSonnet55()
+    {
+        const string opusModel = "claude-opus-5-5";
+        const string fableModel = "claude-fable-5-2-20261201";
+        const string sonnetModel = "claude-sonnet-5-5";
+        FastModeRefusals.Reset(PolishProvider.Anthropic, opusModel);
+        FastModeRefusals.Reset(PolishProvider.Anthropic, fableModel);
+        try
+        {
+            var opusHandler = new ScriptedHandler(_ => JsonResponse(
+                """{"usage":{"speed":"fast"},"stop_reason":"end_turn","content":[{"type":"text","text":"Clean output."}]}"""));
+            await using var opusProvider = new AnthropicPolishProvider(
+                new FakeApiKeyStore(PolishProvider.Anthropic, "test-key"),
+                new CloudPolishOptions(PolishProvider.Anthropic, opusModel, FasterPolish: true),
+                opusHandler);
+            _ = await opusProvider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
+            using (var opusBody = JsonDocument.Parse(Assert.Single(opusHandler.Exchanges).Body))
+            {
+                Assert.Equal("fast", opusBody.RootElement.GetProperty("speed").GetString());
+                Assert.Equal("low", opusBody.RootElement.GetProperty("output_config").GetProperty("effort").GetString());
+                Assert.False(opusBody.RootElement.TryGetProperty("thinking", out _));
+            }
+
+            var fableHandler = new ScriptedHandler(_ => JsonResponse(
+                """{"stop_reason":"end_turn","content":[{"type":"text","text":"Clean output."}]}"""));
+            await using var fableProvider = new AnthropicPolishProvider(
+                new FakeApiKeyStore(PolishProvider.Anthropic, "test-key"),
+                new CloudPolishOptions(PolishProvider.Anthropic, fableModel, FasterPolish: false),
+                fableHandler);
+            _ = await fableProvider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
+            using (var fableBody = JsonDocument.Parse(Assert.Single(fableHandler.Exchanges).Body))
+            {
+                Assert.Equal("low", fableBody.RootElement.GetProperty("output_config").GetProperty("effort").GetString());
+                Assert.False(fableBody.RootElement.TryGetProperty("thinking", out _));
+            }
+
+            var sonnetHandler = new ScriptedHandler(_ => JsonResponse(
+                """{"stop_reason":"end_turn","content":[{"type":"text","text":"Clean output."}]}"""));
+            await using var sonnetProvider = new AnthropicPolishProvider(
+                new FakeApiKeyStore(PolishProvider.Anthropic, "test-key"),
+                new CloudPolishOptions(PolishProvider.Anthropic, sonnetModel, FasterPolish: false),
+                sonnetHandler);
+            _ = await sonnetProvider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
+            using (var sonnetBody = JsonDocument.Parse(Assert.Single(sonnetHandler.Exchanges).Body))
+            {
+                Assert.Equal("between_tools", sonnetBody.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+            }
+        }
+        finally
+        {
+            FastModeRefusals.Reset(PolishProvider.Anthropic, opusModel);
+            FastModeRefusals.Reset(PolishProvider.Anthropic, fableModel);
+        }
+    }
+
+    [Fact]
+    public async Task CloudPolishProviderBaseSharesOneOverallDeadlineAcrossFastAndFallback()
+    {
+        const string modelId = "gpt-4o-test-shared-deadline-w2b";
+        FastModeRefusals.Reset(PolishProvider.OpenAI, modelId);
+        try
+        {
+            var fastSawCancel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var fallbackSawCancel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var handler = new ScriptedHandler(async (request, ct) =>
+            {
+                if (request.RequestUri?.AbsolutePath == OpenAiPolishProvider.ResponsesEndpoint.AbsolutePath)
+                {
+                    using var reg = ct.Register(() => fastSawCancel.TrySetResult());
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                }
+
+                using var fallbackReg = ct.Register(() => fallbackSawCancel.TrySetResult());
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                return JsonResponse("{}");
+            });
+
+            await using var provider = new OpenAiPolishProvider(
+                new FakeApiKeyStore(PolishProvider.OpenAI, "test-openai-key"),
+                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromMilliseconds(240), FasterPolish: true),
+                handler);
+
+            var result = await provider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
+            await fastSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await fallbackSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(PolishAttemptStatus.TimedOut, result.Status);
+            Assert.Equal(AppErrorCode.PolishTimedOut, result.Error?.Code);
+        }
+        finally
+        {
+            FastModeRefusals.Reset(PolishProvider.OpenAI, modelId);
+        }
     }
 
     [Fact]
@@ -481,17 +620,45 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
             Assert.Equal(CloudKeyHealthStatus.KeyRejected, result.Status);
         }
 
-        var readyHandler = new ScriptedHandler(_ => JsonResponse(
-            """{"data":[{"id":"gpt-4o-mini"},{"id":"gpt-5.4"}]}"""));
+        var readyHandler = new ScriptedHandler(request =>
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path.EndsWith("/gpt-4.1-nano", StringComparison.Ordinal))
+            {
+                return JsonResponse("""{"error":{"message":"Model not found"}}""", HttpStatusCode.NotFound);
+            }
+
+            if (path.EndsWith("/claude-haiku-4-5", StringComparison.Ordinal))
+            {
+                return JsonResponse("""{"id":"claude-haiku-4-5"}""");
+            }
+
+            if (path.EndsWith("/gpt-5-transient", StringComparison.Ordinal))
+            {
+                return JsonResponse("{}", HttpStatusCode.ServiceUnavailable);
+            }
+
+            return JsonResponse("""{"data":[{"id":"gpt-4o-mini"},{"id":"gpt-5.4"},{"id":"claude-haiku-4-5-20251001"}]}""");
+        });
         using (var readyCatalog = new CloudPolishModelCatalog(
             new FakeApiKeyStore(PolishProvider.OpenAI, "good-key"),
             readyHandler))
         {
             var valid = await readyCatalog.CheckSavedKeyHealthAsync(PolishProvider.OpenAI, "gpt-4o-mini");
             var withdrawn = await readyCatalog.CheckSavedKeyHealthAsync(PolishProvider.OpenAI, "gpt-4.1-nano");
+            var inconclusiveLookup = await readyCatalog.CheckSavedKeyHealthAsync(PolishProvider.OpenAI, "gpt-5-transient");
             Assert.Equal(CloudKeyHealthStatus.Accepted, valid.Status);
             Assert.Equal(CloudKeyHealthStatus.ModelUnavailable, withdrawn.Status);
             Assert.Equal("gpt-4.1-nano", withdrawn.CheckedModelId);
+            Assert.Equal(CloudKeyHealthStatus.Inconclusive, inconclusiveLookup.Status);
+        }
+
+        using (var aliasCatalog = new CloudPolishModelCatalog(
+            new FakeApiKeyStore(PolishProvider.Anthropic, "good-key"),
+            readyHandler))
+        {
+            var aliasAccepted = await aliasCatalog.CheckSavedKeyHealthAsync(PolishProvider.Anthropic, "claude-haiku-4-5");
+            Assert.Equal(CloudKeyHealthStatus.Accepted, aliasAccepted.Status);
         }
 
         using var missingCatalog = new CloudPolishModelCatalog(
@@ -543,7 +710,10 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
 
         var launchTask = staleChecker.TryStartAsync(hasCompletedOnboarding: true, PolishProvider.OpenAI, "gpt-4o-mini");
         await probeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(staleChecker.IsCurrent(PolishProvider.OpenAI, 0));
         staleChecker.Invalidate(PolishProvider.OpenAI);
+        Assert.False(staleChecker.IsCurrent(PolishProvider.OpenAI, 0));
+        Assert.True(staleChecker.IsCurrent(PolishProvider.OpenAI, 1));
         releaseProbe.SetResult();
         await launchTask;
         Assert.Empty(staleOutcomes);
@@ -656,10 +826,10 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
 
         var pipeline = new DeterministicTextPipeline();
         var bareResult = await pipeline.ProcessAsync(new DeterministicTextRequest(
-            new Transcript(DictationSessionId.Create(), "grace period expires full stop", "whisper", DetectedLanguage: "en"),
+            new Transcript(DictationSessionId.Create(), "the grace period expires full stop", "whisper", DetectedLanguage: "en"),
             CustomWords: [],
             Options: options with { SpokenPunctuationStartWords = null }));
-        Assert.Equal("Grace period expires.", bareResult.Output.Text);
+        Assert.Equal("the grace period expires.", bareResult.Output.Text);
 
         var startWordPeriodIgnored = await pipeline.ProcessAsync(new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "grace command period command full stop", "whisper", DetectedLanguage: "en"),
@@ -667,6 +837,18 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
             Options: options));
         Assert.Contains("command period", startWordPeriodIgnored.Output.Text, StringComparison.OrdinalIgnoreCase);
         Assert.EndsWith(".", startWordPeriodIgnored.Output.Text, StringComparison.Ordinal);
+
+        var clearedGermanOverride = await pipeline.ProcessAsync(new DeterministicTextRequest(
+            new Transcript(DictationSessionId.Create(), "Hallo Punkt", "whisper", DetectedLanguage: "de"),
+            CustomWords: [],
+            Options: options with
+            {
+                SpokenPunctuationStartWords = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["de"] = string.Empty,
+                },
+            }));
+        Assert.Equal("Hallo.", clearedGermanOverride.Output.Text);
     }
 
     [Fact]

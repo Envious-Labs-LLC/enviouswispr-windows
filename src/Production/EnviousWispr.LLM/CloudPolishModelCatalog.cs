@@ -67,7 +67,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
         PolishProvider provider,
         CancellationToken cancellationToken = default)
     {
-        var raw = await DiscoverRawAsync(provider, cancellationToken).ConfigureAwait(false);
+        var (raw, _) = await DiscoverRawWithCredentialAsync(provider, cancellationToken).ConfigureAwait(false);
         return raw.Status == CloudModelCatalogStatus.Ready
             ? new CloudModelCatalogResult(CloudModelCatalogStatus.Ready, Filter(provider, raw.ModelIds))
             : raw;
@@ -88,7 +88,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
             return new CloudKeyHealthResult(CloudKeyHealthStatus.NotApplicable, []);
         }
 
-        var raw = await DiscoverRawAsync(provider, cancellationToken).ConfigureAwait(false);
+        var (raw, apiKey) = await DiscoverRawWithCredentialAsync(provider, cancellationToken).ConfigureAwait(false);
         switch (raw.Status)
         {
             case CloudModelCatalogStatus.MissingCredential:
@@ -113,13 +113,23 @@ public sealed class CloudPolishModelCatalog : IDisposable
                     return new CloudKeyHealthResult(CloudKeyHealthStatus.Accepted, filtered);
                 }
 
-                var modelPresent =
-                    raw.ModelIds.Contains(checkedModel, StringComparer.OrdinalIgnoreCase) ||
-                    filtered.Contains(checkedModel, StringComparer.OrdinalIgnoreCase);
-                return new CloudKeyHealthResult(
-                    modelPresent ? CloudKeyHealthStatus.Accepted : CloudKeyHealthStatus.ModelUnavailable,
-                    filtered,
-                    checkedModel);
+                if (raw.ModelIds.Contains(checkedModel, StringComparer.OrdinalIgnoreCase) ||
+                    filtered.Contains(checkedModel, StringComparer.OrdinalIgnoreCase))
+                {
+                    return new CloudKeyHealthResult(CloudKeyHealthStatus.Accepted, filtered, checkedModel);
+                }
+
+                if (string.IsNullOrWhiteSpace(apiKey))
+                {
+                    return new CloudKeyHealthResult(CloudKeyHealthStatus.Inconclusive, filtered, checkedModel);
+                }
+
+                var lookupStatus = await ProbeSingleModelAsync(
+                    provider,
+                    apiKey,
+                    checkedModel,
+                    cancellationToken).ConfigureAwait(false);
+                return new CloudKeyHealthResult(lookupStatus, filtered, checkedModel);
             }
 
             default:
@@ -127,7 +137,84 @@ public sealed class CloudPolishModelCatalog : IDisposable
         }
     }
 
-    private async Task<CloudModelCatalogResult> DiscoverRawAsync(
+    private async Task<CloudKeyHealthStatus> ProbeSingleModelAsync(
+        PolishProvider provider,
+        string apiKey,
+        string modelId,
+        CancellationToken cancellationToken)
+    {
+        var escaped = Uri.EscapeDataString(modelId);
+        var endpoint = provider switch
+        {
+            PolishProvider.OpenAI => new Uri($"https://api.openai.com/v1/models/{escaped}"),
+            PolishProvider.Anthropic => new Uri($"https://api.anthropic.com/v1/models/{escaped}"),
+            PolishProvider.Gemini => new Uri($"https://generativelanguage.googleapis.com/v1beta/models/{escaped}"),
+            _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Not a cloud provider."),
+        };
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_requestTimeout);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            ApplyAuthHeaders(request, provider, apiKey);
+            using var response = await _httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                timeout.Token).ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return CloudKeyHealthStatus.Accepted;
+            }
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return CloudKeyHealthStatus.ModelUnavailable;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ||
+                (response.StatusCode == HttpStatusCode.BadRequest &&
+                 body.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)))
+            {
+                return CloudKeyHealthStatus.KeyRejected;
+            }
+
+            return CloudKeyHealthStatus.Inconclusive;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is OperationCanceledException or HttpRequestException or IOException or InvalidOperationException)
+        {
+            return CloudKeyHealthStatus.Inconclusive;
+        }
+    }
+
+    private static void ApplyAuthHeaders(
+        HttpRequestMessage request,
+        PolishProvider provider,
+        string apiKey)
+    {
+        switch (provider)
+        {
+            case PolishProvider.OpenAI:
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                break;
+            case PolishProvider.Anthropic:
+                request.Headers.Add("x-api-key", apiKey);
+                request.Headers.Add("anthropic-version", AnthropicPolishProvider.ApiVersion);
+                break;
+            case PolishProvider.Gemini:
+                request.Headers.Add("x-goog-api-key", apiKey);
+                break;
+        }
+    }
+
+    private async Task<(CloudModelCatalogResult Catalog, string? ApiKey)> DiscoverRawWithCredentialAsync(
         PolishProvider provider,
         CancellationToken cancellationToken)
     {
@@ -148,17 +235,17 @@ public sealed class CloudPolishModelCatalog : IDisposable
         catch (Exception exception) when (
             exception is not (OutOfMemoryException or StackOverflowException))
         {
-            return Empty(CloudModelCatalogStatus.CredentialUnavailable);
+            return (Empty(CloudModelCatalogStatus.CredentialUnavailable), null);
         }
 
         if (credential.Status == ApiKeyReadStatus.Missing)
         {
-            return Empty(CloudModelCatalogStatus.MissingCredential);
+            return (Empty(CloudModelCatalogStatus.MissingCredential), null);
         }
 
         if (credential.Status != ApiKeyReadStatus.Found || string.IsNullOrWhiteSpace(credential.Value))
         {
-            return Empty(CloudModelCatalogStatus.CredentialUnavailable);
+            return (Empty(CloudModelCatalogStatus.CredentialUnavailable), null);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -178,15 +265,15 @@ public sealed class CloudPolishModelCatalog : IDisposable
                     timeout.Token).ConfigureAwait(false),
                 _ => throw new UnreachableException(),
             };
-            return new CloudModelCatalogResult(CloudModelCatalogStatus.Ready, modelIds);
+            return (new CloudModelCatalogResult(CloudModelCatalogStatus.Ready, modelIds), credential.Value);
         }
         catch (CatalogHttpException exception)
         {
-            return Empty(exception.Status);
+            return (Empty(exception.Status), credential.Value);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Empty(CloudModelCatalogStatus.ProviderUnavailable);
+            return (Empty(CloudModelCatalogStatus.ProviderUnavailable), credential.Value);
         }
         catch (OperationCanceledException)
         {
@@ -194,11 +281,11 @@ public sealed class CloudPolishModelCatalog : IDisposable
         }
         catch (HttpRequestException)
         {
-            return Empty(CloudModelCatalogStatus.ProviderUnavailable);
+            return (Empty(CloudModelCatalogStatus.ProviderUnavailable), credential.Value);
         }
         catch (Exception exception) when (exception is JsonException or IOException or InvalidOperationException)
         {
-            return Empty(CloudModelCatalogStatus.InvalidResponse);
+            return (Empty(CloudModelCatalogStatus.InvalidResponse), credential.Value);
         }
     }
 

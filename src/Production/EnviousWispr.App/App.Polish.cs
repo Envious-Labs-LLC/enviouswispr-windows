@@ -645,8 +645,22 @@ public partial class App
 
     private void ApplyCloudKeyLaunchOutcomeFromChecker(CloudKeyLaunchOutcome outcome)
     {
-        _latestCloudKeyLaunchOutcome = outcome;
-        PostToLiveWindow(window => window.ApplyCloudKeyLaunchOutcome(outcome));
+        PostToLiveWindow(window =>
+        {
+            if (_cloudKeyLaunchChecker is { } checker &&
+                !checker.IsCurrent(outcome.Provider, outcome.Revision))
+            {
+                return;
+            }
+
+            if (EffectivePolishProvider(_settings.Preferences.Polish) != outcome.Provider)
+            {
+                return;
+            }
+
+            _latestCloudKeyLaunchOutcome = outcome;
+            window.ApplyCloudKeyLaunchOutcome(outcome);
+        });
     }
 
     private void NotifyWindowEgOneActivityChanged() =>

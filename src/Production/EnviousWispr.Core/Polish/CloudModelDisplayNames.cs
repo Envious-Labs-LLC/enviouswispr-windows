@@ -54,11 +54,6 @@ public static class CloudModelDisplayNames
             return egOneName;
         }
 
-        if (SpeechDisplayName(id) is { } speechName)
-        {
-            return speechName;
-        }
-
         var baseId = StripDateSnapshot(id);
         var words = (baseId ?? id).Split('-', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 0)
@@ -131,17 +126,6 @@ public static class CloudModelDisplayNames
         EgOneModelCatalog.MiniId => "EG-1 Mini",
         EgOneModelCatalog.MicroId => "EG-1 Micro",
         _ => "EG-1",
-    };
-
-    private static string? SpeechDisplayName(string id) => id.ToLowerInvariant() switch
-    {
-        "parakeet-tdt-0.6b-v3" => "Parakeet",
-        "whisper-base" => "Whisper Base",
-        "whisper-small" => "Whisper Small",
-        "whisper-medium" => "Whisper Medium",
-        "whisper-large-v3-turbo" => "Whisper Large v3 Turbo",
-        "whisper-live-preview" => "Live Preview",
-        _ => null,
     };
 
     private static string FormatOpenAiName(

@@ -12,7 +12,8 @@ public sealed record CloudKeyLaunchOutcome(
     CloudKeyHealthStatus Status,
     string? CheckedModelId,
     IReadOnlyList<string> AvailableModelIds,
-    bool IsRetry);
+    bool IsRetry,
+    long Revision = 0);
 
 /// <summary>
 /// Port of macOS <c>CloudKeyLaunchCheck</c> (#4721): probes the active cloud provider key and
@@ -49,6 +50,14 @@ public sealed class CloudKeyLaunchChecker
             {
                 return _started && !_running && !_retried && _inconclusive is not null;
             }
+        }
+    }
+
+    public bool IsCurrent(PolishProvider provider, long revision)
+    {
+        lock (_gate)
+        {
+            return revision == _providerRevisions.GetValueOrDefault(provider);
         }
     }
 
@@ -166,7 +175,8 @@ public sealed class CloudKeyLaunchChecker
                 result.Status,
                 result.CheckedModelId ?? target.ConfiguredModelId,
                 result.AvailableModelIds,
-                isRetry));
+                isRetry,
+                capturedRevision));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

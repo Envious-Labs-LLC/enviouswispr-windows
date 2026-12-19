@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.LLM;
@@ -202,8 +203,8 @@ public sealed class AnthropicPolishProvider : CloudPolishProviderBase
             {
                 new { role = "user", content = userMessage },
             },
-            ["thinking"] = new { type = "disabled" },
         };
+        ApplyThinkingShape(Options.ModelId, body);
         if (includeFastSpeed)
         {
             body["speed"] = FastSpeed;
@@ -211,6 +212,25 @@ public sealed class AnthropicPolishProvider : CloudPolishProviderBase
 
         request.Content = JsonContent.Create(body);
         return request;
+    }
+
+    private static void ApplyThinkingShape(string modelId, Dictionary<string, object> body)
+    {
+        var trimmed = modelId.Trim();
+        var canonical = (CloudModelDisplayNames.StripDateSnapshot(trimmed) ?? trimmed).ToLowerInvariant();
+        if (canonical is "claude-opus-5-5" or "claude-fable-5" or "claude-fable-5-1" or "claude-fable-5-2")
+        {
+            body["output_config"] = new { effort = "low" };
+            return;
+        }
+
+        if (canonical == "claude-sonnet-5-5")
+        {
+            body["thinking"] = new { type = "between_tools" };
+            return;
+        }
+
+        body["thinking"] = new { type = "disabled" };
     }
 
     private static AppErrorCode? TryClassifyStopReason(JsonElement root)

@@ -283,10 +283,15 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
     private static bool IsReasoningModel(string loweredModelId)
     {
         var chatVariant = loweredModelId.Contains("-chat", StringComparison.Ordinal);
-        return loweredModelId.StartsWith("o1", StringComparison.Ordinal) ||
+        var isGpt6Family =
+            string.Equals(loweredModelId, "gpt-6", StringComparison.Ordinal) ||
+            loweredModelId.StartsWith("gpt-6-", StringComparison.Ordinal) ||
+            loweredModelId.StartsWith("gpt-6.", StringComparison.Ordinal);
+        return (loweredModelId.StartsWith("o1", StringComparison.Ordinal) ||
             loweredModelId.StartsWith("o3", StringComparison.Ordinal) ||
             loweredModelId.StartsWith("o4", StringComparison.Ordinal) ||
-            (loweredModelId.StartsWith("gpt-5", StringComparison.Ordinal) && !chatVariant);
+            loweredModelId.StartsWith("gpt-5", StringComparison.Ordinal) ||
+            isGpt6Family) && !chatVariant;
     }
 
     private static string ExtractResponsesText(JsonElement root)

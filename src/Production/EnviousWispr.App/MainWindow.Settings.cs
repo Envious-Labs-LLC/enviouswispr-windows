@@ -98,10 +98,18 @@ public sealed partial class MainWindow
             OtherAudioBehaviorIndex: IsSettingsPageLoaded
                 ? _otherAudioBehaviorIndex
                 : SettingsPresenter.OtherAudioBehaviorIndex(prefs.OtherAudioBehavior),
-            OpenAiFasterPolish: _openAiFasterPolish,
-            AnthropicFasterPolish: _anthropicFasterPolish,
-            SpokenPunctuationStartWords: _spokenPunctuationStartWords,
-            EnglishPeriodWordEnabled: _englishPeriodWordEnabled);
+            OpenAiFasterPolish: IsSettingsPageLoaded
+                ? _openAiFasterPolish
+                : prefs.Polish.OpenAiFasterPolish,
+            AnthropicFasterPolish: IsSettingsPageLoaded
+                ? _anthropicFasterPolish
+                : prefs.Polish.AnthropicFasterPolish,
+            SpokenPunctuationStartWords: IsSettingsPageLoaded
+                ? _spokenPunctuationStartWords
+                : prefs.Dictation.SpokenPunctuationStartWords,
+            EnglishPeriodWordEnabled: IsSettingsPageLoaded
+                ? _englishPeriodWordEnabled
+                : prefs.Dictation.EnglishPeriodWordEnabled);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
