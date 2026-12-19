@@ -74,7 +74,7 @@ public sealed partial class SqliteHistoryStore
                     SELECT e.id, e.created_at_iso, e.text, e.engine_id, e.was_polished, e.was_delivered,
                            e.expires_at_iso, e.original_text, e.language_code, e.polish_provider_id,
                            e.polish_model_id, e.audio_file_name, e.audio_duration_ms, e.target_app_name,
-                           e.source_file_path, e.meeting_id
+                           e.source_file_path, e.meeting_id, e.search_keywords
                     FROM history_entries e
                     {whereSql}
                     ORDER BY e.created_at_utc_ticks DESC, e.rowid DESC
@@ -163,7 +163,7 @@ public sealed partial class SqliteHistoryStore
                 SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                        expires_at_iso, original_text, language_code, polish_provider_id,
                        polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                       source_file_path, meeting_id
+                       source_file_path, meeting_id, search_keywords
                 FROM history_entries
                 WHERE id = $id
                 LIMIT 1;
@@ -187,7 +187,7 @@ public sealed partial class SqliteHistoryStore
             SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                    expires_at_iso, original_text, language_code, polish_provider_id,
                    polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                   source_file_path, meeting_id
+                   source_file_path, meeting_id, search_keywords
             FROM history_entries
             ORDER BY created_at_utc_ticks DESC, rowid DESC;
             """;
@@ -301,6 +301,7 @@ public sealed partial class SqliteHistoryStore
             : Guid.TryParse(reader.GetString(15), out var parsedMeetingId) && parsedMeetingId != Guid.Empty
                 ? parsedMeetingId
                 : null;
+        var searchKeywords = reader.IsDBNull(16) ? null : reader.GetString(16);
 
         return new DictationHistoryEntry(
             id,
@@ -318,7 +319,8 @@ public sealed partial class SqliteHistoryStore
             audioDurationMs,
             targetAppName,
             sourceFilePath,
-            meetingId);
+            meetingId,
+            searchKeywords);
     }
 
     private static bool IsFileTranscription(DictationHistoryEntry entry) =>
@@ -392,6 +394,11 @@ public sealed partial class SqliteHistoryStore
         if (!string.IsNullOrWhiteSpace(entry.TargetAppName))
         {
             Append(entry.TargetAppName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(entry.SearchKeywords))
+        {
+            Append(entry.SearchKeywords);
         }
 
         if (!string.IsNullOrWhiteSpace(entry.SourceFilePath))

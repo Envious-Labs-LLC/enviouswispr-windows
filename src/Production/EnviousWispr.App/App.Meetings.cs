@@ -287,8 +287,10 @@ public partial class App
         var meetingId = Guid.NewGuid();
         var historyId = Guid.NewGuid();
 
-        if (string.Equals(fixture, "active", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(fixture, "active", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fixture, "google-voice-active", StringComparison.OrdinalIgnoreCase))
         {
+            var isGoogleVoiceFixture = string.Equals(fixture, "google-voice-active", StringComparison.OrdinalIgnoreCase);
             await SaveMeetingPreferencesFromAppAsync(p => p with { PauseDictationDuringMeetings = true }, cancellationToken)
                 .ConfigureAwait(false);
             var activeRecord = MeetingRecord.CreateNew(
@@ -296,15 +298,26 @@ public partial class App
                 historyId,
                 now - TimeSpan.FromMinutes(2),
                 _settings.Preferences.Dictation.FinalEngine,
-                "Weekly Product Sync (UAT Live)") with
+                isGoogleVoiceFixture ? "Google Voice call" : "Weekly Product Sync (UAT Live)",
+                hasCustomTitle: !isGoogleVoiceFixture) with
             {
                 MicStatus = MeetingTrackStatus.Captured,
                 SystemStatus = MeetingTrackStatus.Captured,
             };
+            if (isGoogleVoiceFixture)
+            {
+                _activeMeetingIsGoogleVoiceCall = true;
+            }
+
             await _meetingCoordinator.AttachSyntheticActiveSessionForUatAsync(
                 activeRecord,
                 new UatSyntheticMeetingRecordingSession(meetingId, activeRecord.CreatedAtUtc),
                 cancellationToken).ConfigureAwait(false);
+            if (_meetingCallerCoordinator is not null && WindowsGoogleVoiceCallerReader.TryReadUatOverride(out _))
+            {
+                await _meetingCallerCoordinator.PollOnceAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             SeedMeetingLiveWordsUatTranscript(meetingId);
             PostToLiveWindow(window => window.OpenPage("meetings"));
             return;
@@ -312,7 +325,8 @@ public partial class App
 
         if (string.Equals(fixture, "detail", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(fixture, "detail-fallback", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(fixture, "compare", StringComparison.OrdinalIgnoreCase))
+            string.Equals(fixture, "compare", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fixture, "google-voice-detail", StringComparison.OrdinalIgnoreCase))
         {
             MeetingTranscriptTurn[] turns =
             [
@@ -336,11 +350,27 @@ public partial class App
                     FinalAsrEngine.Whisper,
                     notInstalled: true)
                 : null;
+            var isGoogleVoiceDetail = string.Equals(fixture, "google-voice-detail", StringComparison.OrdinalIgnoreCase);
+            IReadOnlyList<MeetingCallParty>? uatCallParties = null;
+            var detailTitle = "EnviousMeet UAT Sample Call";
+            if (isGoogleVoiceDetail)
+            {
+                detailTitle = "Google Voice call";
+                if (WindowsGoogleVoiceCallerReader.TryReadUatOverride(out var uatCaller) &&
+                    uatCaller.Status == GoogleVoiceCallerReadStatus.Ok &&
+                    uatCaller.Parties.Count > 0)
+                {
+                    uatCallParties = uatCaller.Parties;
+                    detailTitle = MeetingCallerFormatter.FormatAutoTitle(uatCallParties, uatCaller.IsMergedCall)
+                        ?? detailTitle;
+                }
+            }
+
             var readyRecord = new MeetingRecord(
                 MeetingRecord.CurrentFormatVersion,
                 meetingId,
                 historyId,
-                "EnviousMeet UAT Sample Call",
+                detailTitle,
                 now - TimeSpan.FromMinutes(15),
                 now - TimeSpan.FromMinutes(14),
                 MeetingLifecycleState.Ready,
@@ -348,7 +378,7 @@ public partial class App
                 MeetingTrackStatus.Captured,
                 MeetingTrackStatus.Captured,
                 micSegments,
-                [],
+                Array.Empty<MeetingSegmentInfo>(),
                 turns,
                 transcript,
                 transcript,
@@ -357,7 +387,9 @@ public partial class App
                 TotalDurationMs: 12_000,
                 NotesRevision: 1,
                 TranscriptEngineId: fixtureEngineId,
-                EngineFallbackNote: fallbackNote);
+                EngineFallbackNote: fallbackNote,
+                CallParties: uatCallParties,
+                HasCustomTitle: !isGoogleVoiceDetail);
             await _meetingStore.SaveRecordAsync(readyRecord, cancellationToken).ConfigureAwait(false);
             await _meetingStore.SaveNotesAsync(meetingId, "- Verify Windows installer\n- Check SRT export", cancellationToken)
                 .ConfigureAwait(false);
@@ -386,7 +418,8 @@ public partial class App
                     WasDelivered: false,
                     AudioDurationMs: readyRecord.EffectiveDurationMs,
                     TargetAppName: readyRecord.Title,
-                    MeetingId: meetingId),
+                    MeetingId: meetingId,
+                    SearchKeywords: MeetingCallerFormatter.BuildHistorySearchKeywords(readyRecord.CallParties)),
                 _settings.Preferences.History.RetentionDays,
                 now,
                 cancellationToken).ConfigureAwait(false);

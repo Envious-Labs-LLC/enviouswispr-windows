@@ -95,7 +95,7 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
                 !cancellationToken.IsCancellationRequested &&
                 ShouldInspectBrowserWindowUrl(candidate.Pid, candidate.ProcessName, candidate.Title, browserCapturePids, browserCaptureNames) &&
                 Stopwatch.GetTimestamp() < overallDeadlineTicks &&
-                (candidate.Hwnd == IntPtr.Zero || !NativeMethods.IsHungAppWindow(candidate.Hwnd)))
+                !IsHungAppWindow(candidate.Hwnd))
             {
                 var windowDeadlineTicks = Math.Min(
                     overallDeadlineTicks,
@@ -171,7 +171,7 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
         }
     }
 
-    private static List<EnumeratedWindowInfo> EnumerateNativeVisibleWindows()
+    internal static List<EnumeratedWindowInfo> EnumerateNativeVisibleWindows()
     {
         var candidates = new List<EnumeratedWindowInfo>();
         var currentProcessId = Environment.ProcessId;
@@ -326,26 +326,16 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
 
                 if (controlType == ControlType.Edit && IsAddressBarEditControl(props))
                 {
-                    if (current.TryGetCurrentPattern(ValuePattern.Pattern, out var patternObj) &&
-                        patternObj is ValuePattern valuePattern)
+                    if (TryReadValuePatternUrl(current) is { } normalized)
                     {
-                        var normalized = TryNormalizeAddressBarText(valuePattern.Current.Value);
-                        if (normalized is not null)
-                        {
-                            return normalized;
-                        }
+                        return normalized;
                     }
                 }
                 else if (controlType == ControlType.Document)
                 {
-                    if (current.TryGetCurrentPattern(ValuePattern.Pattern, out var docPatternObj) &&
-                        docPatternObj is ValuePattern docValuePattern)
+                    if (TryReadValuePatternUrl(current) is { } normalized)
                     {
-                        var normalized = TryNormalizeAddressBarText(docValuePattern.Current.Value);
-                        if (normalized is not null)
-                        {
-                            return normalized;
-                        }
+                        return normalized;
                     }
 
                     // Never walk inside web DOM content nodes to prevent page content spoofing and UIA stalls.
@@ -372,7 +362,27 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
         return null;
     }
 
-    private static bool IsAddressBarEditControl(AutomationElement.AutomationElementInformation props)
+    internal static bool IsHungAppWindow(IntPtr hwnd) =>
+        hwnd != IntPtr.Zero && NativeMethods.IsHungAppWindow(hwnd);
+
+    internal static string? TryReadValuePatternUrl(AutomationElement element)
+    {
+        try
+        {
+            if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var patternObj) &&
+                patternObj is ValuePattern valuePattern)
+            {
+                return TryNormalizeAddressBarText(valuePattern.Current.Value);
+            }
+        }
+        catch (Exception exception) when (exception is ElementNotAvailableException or InvalidOperationException or COMException or UnauthorizedAccessException or NotSupportedException)
+        {
+        }
+
+        return null;
+    }
+
+    internal static bool IsAddressBarEditControl(AutomationElement.AutomationElementInformation props)
     {
         var className = props.ClassName ?? string.Empty;
         if (className.EndsWith(WindowsBrowserAddressBarDetector.ChromiumOmniboxClassSuffix, StringComparison.Ordinal))
@@ -487,6 +497,17 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     }
 
     public event Action<CallDetectionDecision>? DecisionRaised;
+
+    public DetectedCallSignal? LatestSignal
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _latestSignal;
+            }
+        }
+    }
 
     public void Start()
     {

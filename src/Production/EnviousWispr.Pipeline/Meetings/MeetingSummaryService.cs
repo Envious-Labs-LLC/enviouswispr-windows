@@ -30,8 +30,8 @@ public sealed class MeetingSummaryService
         "the notes say; never add facts, names, decisions or action items that are not there. An action " +
         "item belongs to the person who said they would do it; name an owner only when the transcript makes " +
         "clear who it is. Labels like \"You\" refer to the user when speaking and \"Call audio\" to remote " +
-        "participants. Use any \"About you\" details only to spell names and roles correctly; never report " +
-        "them as something that was said.";
+        "participants. Use any \"About you\" or \"Call with\" details only to spell names and roles correctly; " +
+        "never report them as something that was said.";
 
     private const string FinalShapeInstructions =
         "Start with one line \"Title: \" followed by a short name for this meeting, at most eight words, " +
@@ -93,6 +93,7 @@ public sealed class MeetingSummaryService
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.ProviderNotConfigured);
         }
 
+        var callWithLine = MeetingCallerFormatter.FormatSummaryCallWithLine(record.CallParties);
         await using (provider.ConfigureAwait(false))
         {
             var completion = await RunSummarizeWithChunkFallbackAsync(
@@ -100,6 +101,7 @@ public sealed class MeetingSummaryService
                 preferences,
                 transcript,
                 notes,
+                callWithLine,
                 cancellationToken).ConfigureAwait(false);
 
             if (!completion.Succeeded || string.IsNullOrWhiteSpace(completion.Content))
@@ -188,6 +190,7 @@ public sealed class MeetingSummaryService
         MeetingPreferences preferences,
         string transcript,
         string notes,
+        string? callWithLine,
         CancellationToken cancellationToken)
     {
         var first = await RunSummarizeWithChunkSizeAsync(
@@ -195,6 +198,7 @@ public sealed class MeetingSummaryService
             preferences,
             transcript,
             notes,
+            callWithLine,
             DefaultChunkCharacters,
             cancellationToken).ConfigureAwait(false);
 
@@ -205,6 +209,7 @@ public sealed class MeetingSummaryService
                 preferences,
                 transcript,
                 notes,
+                callWithLine,
                 StrictChunkCharacters,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -217,6 +222,7 @@ public sealed class MeetingSummaryService
         MeetingPreferences preferences,
         string transcript,
         string notes,
+        string? callWithLine,
         int chunkSize,
         CancellationToken cancellationToken)
     {
@@ -226,7 +232,7 @@ public sealed class MeetingSummaryService
         if (normalizedTranscript.Length <= chunkSize)
         {
             var systemPrompt = $"{SummaryInstructions}\n\n{FinalShapeInstructions}";
-            var userMessage = BuildSingleCallMessage(normalizedTranscript, notes, aboutYouBlock);
+            var userMessage = BuildSingleCallMessage(normalizedTranscript, notes, aboutYouBlock, callWithLine);
             return await provider.CompletePromptAsync(systemPrompt, userMessage, cancellationToken).ConfigureAwait(false);
         }
 
@@ -237,7 +243,7 @@ public sealed class MeetingSummaryService
 
         for (var i = 0; i < parts.Count; i++)
         {
-            var partMessage = BuildPartMessage(parts[i], i + 1, parts.Count, aboutYouBlock);
+            var partMessage = BuildPartMessage(parts[i], i + 1, parts.Count, aboutYouBlock, callWithLine);
             var partResult = await provider.CompletePromptAsync(partSystem, partMessage, cancellationToken)
                 .ConfigureAwait(false);
             if (!partResult.Succeeded || string.IsNullOrWhiteSpace(partResult.Content))
@@ -249,21 +255,24 @@ public sealed class MeetingSummaryService
         }
 
         var reduceSystem = $"{SummaryInstructions}\n\n{FinalShapeInstructions}";
-        var reduceUser = BuildReduceMessage(partSummaries, notes, aboutYouBlock);
+        var reduceUser = BuildReduceMessage(partSummaries, notes, aboutYouBlock, callWithLine);
         return await provider.CompletePromptAsync(reduceSystem, reduceUser, cancellationToken).ConfigureAwait(false);
     }
 
     public static string BuildSingleCallMessage(
         string transcript,
         string notes,
-        string? aboutYouBlock)
+        string? aboutYouBlock) =>
+        BuildSingleCallMessage(transcript, notes, aboutYouBlock, callWithLine: null);
+
+    public static string BuildSingleCallMessage(
+        string transcript,
+        string notes,
+        string? aboutYouBlock,
+        string? callWithLine)
     {
         var sb = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(aboutYouBlock))
-        {
-            sb.AppendLine(aboutYouBlock);
-            sb.AppendLine();
-        }
+        AppendContextHeader(sb, aboutYouBlock, callWithLine);
 
         if (!string.IsNullOrWhiteSpace(notes))
         {
@@ -285,14 +294,11 @@ public sealed class MeetingSummaryService
         string partTranscript,
         int partNumber,
         int totalParts,
-        string? aboutYouBlock)
+        string? aboutYouBlock,
+        string? callWithLine)
     {
         var sb = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(aboutYouBlock))
-        {
-            sb.AppendLine(aboutYouBlock);
-            sb.AppendLine();
-        }
+        AppendContextHeader(sb, aboutYouBlock, callWithLine);
 
         sb.Append("## Transcript part ").Append(partNumber).Append(" of ").Append(totalParts).AppendLine();
         sb.AppendLine(partTranscript);
@@ -302,14 +308,11 @@ public sealed class MeetingSummaryService
     private static string BuildReduceMessage(
         List<string> partSummaries,
         string notes,
-        string? aboutYouBlock)
+        string? aboutYouBlock,
+        string? callWithLine)
     {
         var sb = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(aboutYouBlock))
-        {
-            sb.AppendLine(aboutYouBlock);
-            sb.AppendLine();
-        }
+        AppendContextHeader(sb, aboutYouBlock, callWithLine);
 
         if (!string.IsNullOrWhiteSpace(notes))
         {
@@ -327,6 +330,24 @@ public sealed class MeetingSummaryService
         }
 
         return sb.ToString().Trim();
+    }
+
+    private static void AppendContextHeader(
+        StringBuilder sb,
+        string? aboutYouBlock,
+        string? callWithLine)
+    {
+        if (!string.IsNullOrWhiteSpace(aboutYouBlock))
+        {
+            sb.AppendLine(aboutYouBlock);
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(callWithLine))
+        {
+            sb.AppendLine(callWithLine.Trim());
+            sb.AppendLine();
+        }
     }
 
     public static string? BuildAboutYouBlock(MeetingPreferences preferences)
