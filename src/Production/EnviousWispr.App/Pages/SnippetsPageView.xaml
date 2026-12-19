@@ -33,7 +33,7 @@
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Switching from another dictation app?" />
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Bring your snippets over from Wispr Flow, CSV, exported JSON, or a pasted list." TextWrapping="Wrap" />
                             </StackPanel>
-                            <Button Grid.Column="2" Content="Import" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import snippets from another app or file">
+                            <Button Grid.Column="2" Content="Import..." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import snippets from another app or file">
                                 <Button.Flyout>
                                     <MenuFlyout>
                                         <MenuFlyoutItem Text="From another app" Click="SnippetsFromAnotherAppMenuItem_Click" />
@@ -147,7 +147,7 @@
                                     <FontIcon FontSize="14" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE721;" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                                 </Grid>
                                 <StackPanel x:Name="SnippetsToolbarActionsPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                    <Button Content="Import" AutomationProperties.Name="Import snippets" AutomationProperties.HelpText="Bring your snippets in from anywhere. Nothing is added until you review it." Style="{StaticResource BrandQuietButtonStyle}">
+                                    <Button Content="Import..." AutomationProperties.Name="Import snippets" AutomationProperties.HelpText="Bring your snippets in from anywhere. Nothing is added until you review it." Style="{StaticResource BrandQuietButtonStyle}">
                                         <Button.Flyout>
                                             <MenuFlyout>
                                                 <MenuFlyoutItem Text="Paste snippets" Click="PasteSnippetsMenuItem_Click" AutomationProperties.HelpText="Paste a list from anywhere: plain lines, CSV, or exported JSON." />

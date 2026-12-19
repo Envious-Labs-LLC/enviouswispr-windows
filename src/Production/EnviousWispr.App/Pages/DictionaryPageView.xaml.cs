@@ -28,6 +28,10 @@ public sealed partial class DictionaryPageView : UserControl
     private (IReadOnlyList<CustomWordEntry> Source, DictionaryWordRow[] Rows)? _dictionaryRowCache;
     private string _wordFilterCategory = "all";
     private bool _isDictionaryMassEdit;
+    private bool _showSelectedWordsOnly;
+    private bool _isReconcilingDictionarySelection;
+    private readonly HashSet<string> _selectedWordIds = new(StringComparer.Ordinal);
+    private IReadOnlyList<CustomWordEntry> _latestWords = Array.Empty<CustomWordEntry>();
     private bool _syncingVocabularyPacks;
     private string? _openPackId;
     private string _packWordFilter = "all";
@@ -78,6 +82,8 @@ public sealed partial class DictionaryPageView : UserControl
 
     internal void ApplyWords(IReadOnlyList<CustomWordEntry> allWords, bool isPageVisible)
     {
+        _latestWords = allWords;
+        PruneSelectedWordIds(allWords);
         _dictionaryViewDirty = true;
         if (isPageVisible)
         {
@@ -93,6 +99,8 @@ public sealed partial class DictionaryPageView : UserControl
 
     internal void FlushPendingRefresh(IReadOnlyList<CustomWordEntry> allWords)
     {
+        _latestWords = allWords;
+        PruneSelectedWordIds(allWords);
         if (_dictionaryViewDirty)
         {
             ScheduleRefresh(allWords, debounce: false);
@@ -102,10 +110,43 @@ public sealed partial class DictionaryPageView : UserControl
     internal CustomWordEntry[] GetSelectedWords() =>
         DictionaryList.SelectionMode == ListViewSelectionMode.None
             ? Array.Empty<CustomWordEntry>()
-            : DictionaryList.SelectedItems
-                .Select(item => item is DictionaryWordRow row ? row.Entry : item as CustomWordEntry)
-                .OfType<CustomWordEntry>()
-                .ToArray();
+            : ResolveSelectedWords(
+                DictionaryList.SelectedItems
+                    .Select(item => item is DictionaryWordRow row ? row.Entry : item as CustomWordEntry)
+                    .OfType<CustomWordEntry>()
+                    .ToArray());
+
+    private CustomWordEntry[] ResolveSelectedWords(CustomWordEntry[] visibleSelected)
+    {
+        if (!_isDictionaryMassEdit || _selectedWordIds.Count == 0)
+        {
+            return visibleSelected;
+        }
+
+        var source = _latestWords.Count > 0 ? _latestWords : Host.CurrentCustomWords;
+        var resolved = DictionarySelectionPresentation.FilterSelectedWords(source, _selectedWordIds);
+        return resolved.Length > 0 ? resolved : visibleSelected;
+    }
+
+    private void PruneSelectedWordIds(IReadOnlyList<CustomWordEntry> allWords)
+    {
+        if (_selectedWordIds.Count == 0)
+        {
+            return;
+        }
+
+        var pruned = DictionarySelectionPresentation.PruneSelectedIds(_selectedWordIds, allWords);
+        _selectedWordIds.Clear();
+        foreach (var id in pruned)
+        {
+            _selectedWordIds.Add(id);
+        }
+
+        if (_selectedWordIds.Count == 0)
+        {
+            _showSelectedWordsOnly = false;
+        }
+    }
 
     internal void UpdateSelectionUi(int totalWordCount)
     {
@@ -115,18 +156,89 @@ public sealed partial class DictionaryPageView : UserControl
             && DictionaryList is not null
             && ExportWordsButton is not null)
         {
-            var selectedWords = DictionaryList.SelectionMode == ListViewSelectionMode.None
+            var visibleSelected = DictionaryList.SelectionMode == ListViewSelectionMode.None
                 ? 0
                 : DictionaryList.SelectedItems.Count;
-            RemoveWordButton.IsEnabled = selectedWords > 0;
-            SelectAllWordsButton.IsEnabled = totalWordCount > 0;
+            var query = DictionarySearchBox?.Text?.Trim() ?? string.Empty;
+            var narrowed = DictionarySelectionPresentation.IsNarrowed(_wordFilterCategory, query);
+            var totalSelected = _isDictionaryMassEdit
+                ? Math.Max(_selectedWordIds.Count, visibleSelected)
+                : visibleSelected;
+            var state = DictionarySelectionPresentation.Describe(
+                totalSelected,
+                visibleSelected,
+                _dictionaryRows.Count,
+                totalWordCount,
+                narrowed,
+                _showSelectedWordsOnly);
+
+            if (_showSelectedWordsOnly && !state.IsShowSelectedActive)
+            {
+                _showSelectedWordsOnly = false;
+            }
+
+            RemoveWordButton.IsEnabled = state.CanDeleteSelected;
+            SelectAllWordsButton.IsEnabled = state.CanSelectAll;
+            SelectAllWordsButton.Content = state.SelectAllButtonText;
+
+            if (ShowSelectedWordsButton is not null)
+            {
+                ShowSelectedWordsButton.Visibility = state.ShowSelectedToggleVisible
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                if (Application.Current.Resources[
+                    state.IsShowSelectedActive ? "BrandQuietActiveButtonStyle" : "BrandQuietButtonStyle"] is Style toggleStyle)
+                {
+                    ShowSelectedWordsButton.Style = toggleStyle;
+                }
+            }
+
+            ApplySearchAndFilterAvailability(state.AreSearchAndFiltersEnabled, state.SearchAndFiltersOpacity);
 
             MainWindow.SetLiveRegion(
                 WordSelectionCountText,
-                selectedWords > 1 ? $"{selectedWords} selected" : string.Empty,
-                selectedWords > 1 ? Visibility.Visible : Visibility.Collapsed);
+                state.SelectionSummaryText,
+                state.ShowSelectionSummary ? Visibility.Visible : Visibility.Collapsed);
 
             ExportWordsButton.IsEnabled = Host.CurrentUserWordCount > 0;
+        }
+    }
+
+    private void ApplySearchAndFilterAvailability(bool enabled, double opacity)
+    {
+        if (DictionarySearchBox is not null)
+        {
+            DictionarySearchBox.IsEnabled = enabled;
+            DictionarySearchBox.Opacity = opacity;
+        }
+
+        if (DictionarySearchClearButton is not null)
+        {
+            DictionarySearchClearButton.IsEnabled = enabled;
+            DictionarySearchClearButton.Opacity = opacity;
+        }
+
+        if (WordFilterChipsContainer is not null)
+        {
+            WordFilterChipsContainer.Opacity = opacity;
+        }
+
+        Button?[] chips =
+        [
+            WordFilterAllChip,
+            WordFilterGeneralChip,
+            WordFilterPersonChip,
+            WordFilterBrandChip,
+            WordFilterAcronymChip,
+            WordFilterDomainChip,
+            WordFilterAutoLearnedChip,
+        ];
+        foreach (var chip in chips)
+        {
+            if (chip is not null)
+            {
+                chip.IsEnabled = enabled;
+            }
         }
     }
 
@@ -141,6 +253,11 @@ public sealed partial class DictionaryPageView : UserControl
             DictionarySearchClearButton.Visibility = string.IsNullOrWhiteSpace(DictionarySearchBox?.Text)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
+        }
+
+        if (_showSelectedWordsOnly)
+        {
+            return;
         }
 
         ScheduleRefresh(Host.CurrentCustomWords, debounce: true);
@@ -283,25 +400,80 @@ public sealed partial class DictionaryPageView : UserControl
 
     private void ImportWordsButton_Click(object sender, RoutedEventArgs e) => Host.ImportWordsButton_Click(sender, e);
 
-    private void ListSelectionChanged(object sender, SelectionChangedEventArgs e) => Host.ListSelectionChanged(sender, e);
+    private void ListSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isReconcilingDictionarySelection && _isDictionaryMassEdit && DictionaryList.SelectionMode == ListViewSelectionMode.Multiple)
+        {
+            foreach (var added in e.AddedItems)
+            {
+                if (ExtractWordId(added) is { } id)
+                {
+                    _selectedWordIds.Add(id);
+                }
+            }
+
+            foreach (var removed in e.RemovedItems)
+            {
+                if (ExtractWordId(removed) is { } id)
+                {
+                    _selectedWordIds.Remove(id);
+                }
+            }
+
+            if (_showSelectedWordsOnly && _selectedWordIds.Count == 0)
+            {
+                _showSelectedWordsOnly = false;
+                Host.ListSelectionChanged(sender, e);
+                ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
+                return;
+            }
+        }
+
+        Host.ListSelectionChanged(sender, e);
+    }
+
+    private static string? ExtractWordId(object? item) =>
+        item is DictionaryWordRow row ? row.Entry.Id : (item as CustomWordEntry)?.Id;
 
     private void ManageBlockedWordsButton_Click(object sender, RoutedEventArgs e) => Host.ManageBlockedWordsButton_Click(sender, e);
+
+    private void ShowSelectedWordsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isDictionaryMassEdit)
+        {
+            return;
+        }
+
+        _showSelectedWordsOnly = !_showSelectedWordsOnly && _selectedWordIds.Count > 0;
+        ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
+    }
 
     private void MassEditWordsToggle_Click(object sender, RoutedEventArgs e)
     {
         _isDictionaryMassEdit = !_isDictionaryMassEdit;
-        if (DictionaryList.SelectionMode != ListViewSelectionMode.None)
+        _showSelectedWordsOnly = false;
+        _selectedWordIds.Clear();
+        _isReconcilingDictionarySelection = true;
+        try
         {
-            DictionaryList.SelectedItems.Clear();
+            if (DictionaryList.SelectionMode != ListViewSelectionMode.None)
+            {
+                DictionaryList.SelectedItems.Clear();
+            }
+
+            DictionaryList.SelectionMode = _isDictionaryMassEdit
+                ? ListViewSelectionMode.Multiple
+                : ListViewSelectionMode.None;
+        }
+        finally
+        {
+            _isReconcilingDictionarySelection = false;
         }
 
-        DictionaryList.SelectionMode = _isDictionaryMassEdit
-            ? ListViewSelectionMode.Multiple
-            : ListViewSelectionMode.None;
         DictionaryMassEditBar.Visibility = _isDictionaryMassEdit ? Visibility.Visible : Visibility.Collapsed;
         MassEditWordsToggle.Style = (Style)Application.Current.Resources[
             _isDictionaryMassEdit ? "BrandQuietActiveButtonStyle" : "BrandQuietButtonStyle"];
-        UpdateSelectionUi(Host.CurrentCustomWords.Count);
+        ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
     }
 
     private void OpenAddWordDialogButton_Click(object sender, RoutedEventArgs e) => Host.OpenAddWordDialogButton_Click(sender, e);
@@ -321,31 +493,56 @@ public sealed partial class DictionaryPageView : UserControl
     /// <summary>Selects every word, or clears the selection when they are all already chosen.</summary>
     private void SelectAllWordsButton_Click(object sender, RoutedEventArgs e)
     {
-        var shownCount = DictionaryList.Items.Count;
-        if (DictionaryList.SelectionMode != ListViewSelectionMode.Multiple)
-        {
-            if (!_isDictionaryMassEdit)
-            {
-                MassEditWordsToggle_Click(sender, e);
-            }
-            else
-            {
-                DictionaryList.SelectionMode = ListViewSelectionMode.Multiple;
-            }
-        }
-
         if (DictionaryList.SelectionMode != ListViewSelectionMode.Multiple)
         {
             return;
         }
 
+        var shownCount = DictionaryList.Items.Count;
         if (DictionaryList.SelectedItems.Count == shownCount && shownCount > 0)
         {
-            DictionaryList.SelectedItems.Clear();
+            foreach (var row in _dictionaryRows)
+            {
+                _selectedWordIds.Remove(row.Entry.Id);
+            }
+
+            _isReconcilingDictionarySelection = true;
+            try
+            {
+                DictionaryList.SelectedItems.Clear();
+            }
+            finally
+            {
+                _isReconcilingDictionarySelection = false;
+            }
+
+            if (_showSelectedWordsOnly && _selectedWordIds.Count == 0)
+            {
+                _showSelectedWordsOnly = false;
+                ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
+                return;
+            }
+
+            UpdateSelectionUi(Host.CurrentCustomWords.Count);
             return;
         }
 
-        DictionaryList.SelectAll();
+        foreach (var row in _dictionaryRows)
+        {
+            _selectedWordIds.Add(row.Entry.Id);
+        }
+
+        _isReconcilingDictionarySelection = true;
+        try
+        {
+            DictionaryList.SelectAll();
+        }
+        finally
+        {
+            _isReconcilingDictionarySelection = false;
+        }
+
+        UpdateSelectionUi(Host.CurrentCustomWords.Count);
     }
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);
@@ -376,7 +573,7 @@ public sealed partial class DictionaryPageView : UserControl
         WordFilterAcronymChip.Style = tag == "acronym" ? active : normal;
         WordFilterDomainChip.Style = tag == "domain" ? active : normal;
         WordFilterAutoLearnedChip.Style = tag == "auto-learned" ? active : normal;
-        if (refreshList)
+        if (refreshList && !_showSelectedWordsOnly)
         {
             ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
         }
@@ -478,6 +675,8 @@ public sealed partial class DictionaryPageView : UserControl
 
     private void ScheduleRefresh(IReadOnlyList<CustomWordEntry> allWords, bool debounce)
     {
+        _latestWords = allWords;
+        PruneSelectedWordIds(allWords);
         InvalidatePendingRefresh();
         var cts = new CancellationTokenSource();
         _dictionaryRefreshCts = cts;
@@ -485,22 +684,28 @@ public sealed partial class DictionaryPageView : UserControl
         var cachedSnapshot = _dictionaryRowCache;
         var category = _wordFilterCategory;
         var query = DictionarySearchBox?.Text?.Trim() ?? string.Empty;
+        var showSelectedOnly = _showSelectedWordsOnly && _selectedWordIds.Count > 0;
+        var selectedIds = showSelectedOnly
+            ? new HashSet<string>(_selectedWordIds, StringComparer.Ordinal)
+            : null;
 
         if (!debounce && allWords.Count < 128)
         {
-            var build = BuildFilteredDictionaryRows(allWords, category, query, cachedSnapshot);
+            var build = BuildFilteredDictionaryRows(allWords, category, query, showSelectedOnly, selectedIds, cachedSnapshot);
             _dictionaryRowCache = build.NextCache;
             ApplyFilteredDictionaryRows(build.Rows, allWords.Count);
             return;
         }
 
-        _ = RefreshDictionaryAsync(allWords, category, query, cachedSnapshot, debounce, generation, cts.Token);
+        _ = RefreshDictionaryAsync(allWords, category, query, showSelectedOnly, selectedIds, cachedSnapshot, debounce, generation, cts.Token);
     }
 
     private async Task RefreshDictionaryAsync(
         IReadOnlyList<CustomWordEntry> allWords,
         string category,
         string query,
+        bool showSelectedOnly,
+        HashSet<string>? selectedIds,
         (IReadOnlyList<CustomWordEntry> Source, DictionaryWordRow[] Rows)? cachedSnapshot,
         bool debounce,
         int generation,
@@ -522,7 +727,7 @@ public sealed partial class DictionaryPageView : UserControl
             }
 
             var build = await Task.Run(
-                () => BuildFilteredDictionaryRows(allWords, category, query, cachedSnapshot),
+                () => BuildFilteredDictionaryRows(allWords, category, query, showSelectedOnly, selectedIds, cachedSnapshot),
                 cancellationToken).ConfigureAwait(true);
 
             if (cancellationToken.IsCancellationRequested
@@ -545,6 +750,8 @@ public sealed partial class DictionaryPageView : UserControl
         IReadOnlyList<CustomWordEntry> allWords,
         string category,
         string query,
+        bool showSelectedOnly,
+        HashSet<string>? selectedIds,
         (IReadOnlyList<CustomWordEntry> Source, DictionaryWordRow[] Rows)? cachedSnapshot)
     {
         DictionaryWordRow[] allRows;
@@ -567,6 +774,20 @@ public sealed partial class DictionaryPageView : UserControl
             }
 
             nextCache = (allWords, allRows);
+        }
+
+        if (showSelectedOnly && selectedIds is not null)
+        {
+            var selectedRows = new List<DictionaryWordRow>(selectedIds.Count);
+            for (var i = 0; i < allRows.Length; i++)
+            {
+                if (selectedIds.Contains(allRows[i].Entry.Id))
+                {
+                    selectedRows.Add(allRows[i]);
+                }
+            }
+
+            return (selectedRows.ToArray(), nextCache);
         }
 
         var noCategoryFilter = string.IsNullOrWhiteSpace(category) ||
@@ -605,7 +826,20 @@ public sealed partial class DictionaryPageView : UserControl
         _dictionaryViewDirty = false;
         if (DictionaryList is not null)
         {
-            _dictionaryRows.Reconcile(rows, static (left, right) => ReferenceEquals(left, right) || Equals(left.Entry, right.Entry));
+            _isReconcilingDictionarySelection = true;
+            try
+            {
+                _dictionaryRows.Reconcile(rows, static (left, right) => ReferenceEquals(left, right) || Equals(left.Entry, right.Entry));
+                if (DictionaryList.SelectionMode == ListViewSelectionMode.Multiple)
+                {
+                    SyncListViewSelectionFromSelectedIds();
+                }
+            }
+            finally
+            {
+                _isReconcilingDictionarySelection = false;
+            }
+
             var hasRows = rows.Length > 0;
             var noMatch = !hasRows && totalCount > 0;
             DictionaryList.Visibility = hasRows ? Visibility.Visible : Visibility.Collapsed;
@@ -628,6 +862,47 @@ public sealed partial class DictionaryPageView : UserControl
         }
 
         UpdateSelectionUi(totalCount);
+    }
+
+    private void SyncListViewSelectionFromSelectedIds()
+    {
+        if (DictionaryList.SelectionMode != ListViewSelectionMode.Multiple)
+        {
+            return;
+        }
+
+        var desiredSet = _selectedWordIds;
+        var currentSelected = DictionaryList.SelectedItems;
+        for (var i = currentSelected.Count - 1; i >= 0; i--)
+        {
+            var id = ExtractWordId(currentSelected[i]);
+            if (id is null || !desiredSet.Contains(id))
+            {
+                currentSelected.RemoveAt(i);
+            }
+        }
+
+        if (desiredSet.Count == 0)
+        {
+            return;
+        }
+
+        var currentlySelectedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var selected in currentSelected)
+        {
+            if (ExtractWordId(selected) is { } id)
+            {
+                currentlySelectedIds.Add(id);
+            }
+        }
+
+        foreach (var row in _dictionaryRows)
+        {
+            if (desiredSet.Contains(row.Entry.Id) && !currentlySelectedIds.Contains(row.Entry.Id))
+            {
+                currentSelected.Add(row);
+            }
+        }
     }
 
     internal void ApplyVocabularyPacks(

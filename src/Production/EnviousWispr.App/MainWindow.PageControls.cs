@@ -378,6 +378,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch AutoStopToggle => _settingsPageView?.AutoStopToggle;
     private global::Microsoft.UI.Xaml.Controls.Border AutoStopSecondsDivider => _settingsPageView?.AutoStopSecondsDivider;
     private global::Microsoft.UI.Xaml.Controls.Grid AutoStopSecondsRow => _settingsPageView?.AutoStopSecondsRow;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock AutoStopSecondsValueText => _settingsPageView?.AutoStopSecondsValueText;
     private global::Microsoft.UI.Xaml.Controls.NumberBox AutoStopSecondsBox => _settingsPageView?.AutoStopSecondsBox;
     private global::Microsoft.UI.Xaml.Controls.TextBlock RecordingShortcutSummaryText => _settingsPageView?.RecordingShortcutSummaryText;
     private global::Microsoft.UI.Xaml.Controls.Button HandsFreeGestureButton => _settingsPageView?.HandsFreeGestureButton;
@@ -659,6 +660,8 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ComboBox PolishModelPicker => _settingsPageView?.PolishModelPicker;
     private global::Microsoft.UI.Xaml.Controls.Grid CloudModelsKeyRequiredRow => _settingsPageView?.CloudModelsKeyRequiredRow;
     private global::Microsoft.UI.Xaml.Controls.TextBlock CloudModelsKeyRequiredText => _settingsPageView?.CloudModelsKeyRequiredText;
+    private global::Microsoft.UI.Xaml.Controls.Grid CloudModelsNotLoadedRow => _settingsPageView?.CloudModelsNotLoadedRow;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock CloudModelsNotLoadedText => _settingsPageView?.CloudModelsNotLoadedText;
     private global::Microsoft.UI.Xaml.Controls.Grid RefreshPolishModelsButtonRow => _settingsPageView?.RefreshPolishModelsButtonRow;
     private global::Microsoft.UI.Xaml.Controls.Button RefreshPolishModelsButton => _settingsPageView?.RefreshPolishModelsButton;
     private global::Microsoft.UI.Xaml.Controls.Grid FasterPolishRow => _settingsPageView?.FasterPolishRow;
@@ -726,11 +729,14 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border ClipboardSection => _settingsPageView?.ClipboardSection;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch CopyInsteadOfPasteToggle => _settingsPageView?.CopyInsteadOfPasteToggle;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ReturnToStartWindowToggle => _settingsPageView?.ReturnToStartWindowToggle;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock ReturnToStartWindowDescriptionText => _settingsPageView?.ReturnToStartWindowDescriptionText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ReturnToStartWindowPausedText => _settingsPageView?.ReturnToStartWindowPausedText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch SmartInsertionToggle => _settingsPageView?.SmartInsertionToggle;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock SmartInsertionDescriptionText => _settingsPageView?.SmartInsertionDescriptionText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SmartInsertionPausedText => _settingsPageView?.SmartInsertionPausedText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ExcludeFromClipboardHistoryToggle => _settingsPageView?.ExcludeFromClipboardHistoryToggle;
     private global::Microsoft.UI.Xaml.Controls.ComboBox RemoteDesktopPasteModeComboBox => _settingsPageView?.RemoteDesktopPasteModeComboBox;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock RemoteDesktopDescriptionText => _settingsPageView?.RemoteDesktopDescriptionText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock RemoteDesktopPausedText => _settingsPageView?.RemoteDesktopPausedText;
     private global::Microsoft.UI.Xaml.Controls.Border DiagnosticsSection => _settingsPageView?.DiagnosticsSection;
     private global::Microsoft.UI.Xaml.Controls.Button RunSpeedCheckButton => _settingsPageView?.RunSpeedCheckButton;

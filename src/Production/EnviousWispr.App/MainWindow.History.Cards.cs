@@ -905,4 +905,34 @@ public sealed partial class MainWindow
             _lastPasteRequestedEntryId = null;
         }
     }
+
+    private void UpdateHistorySearchScopeUi()
+    {
+        if (HistorySearchBox is null)
+        {
+            return;
+        }
+
+        var prompt = HistoryDiaryPresentation.SearchPlaceholder(_historyKindFilter);
+        HistorySearchBox.PlaceholderText = prompt;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistorySearchBox, prompt);
+    }
+
+    private void UpdateInlineClearHistorySearchState(bool hasText)
+    {
+        if (InlineClearHistorySearchButton is null)
+        {
+            return;
+        }
+
+        InlineClearHistorySearchButton.Opacity = hasText ? 1.0 : 0.0;
+        InlineClearHistorySearchButton.IsEnabled = hasText;
+        InlineClearHistorySearchButton.IsHitTestVisible = hasText;
+        InlineClearHistorySearchButton.IsTabStop = hasText;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(
+            InlineClearHistorySearchButton,
+            hasText
+                ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Control
+                : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+    }
 }

@@ -199,6 +199,8 @@ public sealed partial class SettingsPageView : UserControl
 
     private void PillStyleCardChecked(object sender, RoutedEventArgs e) => Host.PillStyleCardChecked(sender, e);
 
+    private void PolishModelPicker_DropDownOpened(object? sender, object e) => Host.PolishModelPicker_DropDownOpened(sender, e);
+
     private void PolishModelPicker_SelectionChanged(object sender, SelectionChangedEventArgs e) => Host.PolishModelPicker_SelectionChanged(sender, e);
 
     private void PolishProviderCardChecked(object sender, RoutedEventArgs e) => Host.PolishProviderCardChecked(sender, e);
@@ -248,6 +250,8 @@ public sealed partial class SettingsPageView : UserControl
     private void TranscribeFileDropZone_DragOver(object sender, DragEventArgs e) => Host.TranscribeFileDropZone_DragOver(sender, e);
 
     private void TranscribeFileDropZone_Drop(object sender, DragEventArgs e) => Host.TranscribeFileDropZone_Drop(sender, e);
+
+    private void TranscribeFileDropZone_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => Host.TranscribeFileDropZone_PointerCaptureLost(sender, e);
 
     private void TranscribeFileDropZone_PointerEntered(object sender, PointerRoutedEventArgs e) => Host.TranscribeFileDropZone_PointerEntered(sender, e);
 

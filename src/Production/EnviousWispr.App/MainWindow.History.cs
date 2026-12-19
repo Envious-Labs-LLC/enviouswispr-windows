@@ -63,6 +63,7 @@ public sealed partial class MainWindow
         _historyAnnounceDebounce.Tick += OnHistoryAnnounceDue;
         _historySearchDebounce.Interval = TimeSpan.FromMilliseconds(150);
         _historySearchDebounce.Tick += OnHistorySearchDebounceDue;
+        UpdateHistorySearchScopeUi();
     }
 
     private void ShutdownHistoryUi()
@@ -83,12 +84,7 @@ public sealed partial class MainWindow
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
         _allMatchingSelected = false;
         var hasText = !string.IsNullOrEmpty(HistorySearchBox.Text);
-        if (InlineClearHistorySearchButton is not null)
-        {
-            InlineClearHistorySearchButton.Visibility = hasText
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        }
+        UpdateInlineClearHistorySearchState(hasText);
 
         if (!hasText)
         {
@@ -113,8 +109,11 @@ public sealed partial class MainWindow
         _ = RefreshHistoryAsync(showLoadingState: false);
     }
 
-    private void ClearHistorySearchButton_Click(object sender, RoutedEventArgs e) =>
+    private void ClearHistorySearchButton_Click(object sender, RoutedEventArgs e)
+    {
         HistorySearchBox.Text = string.Empty;
+        HistorySearchBox.Focus(FocusState.Programmatic);
+    }
 
     private void ClearHistoryFiltersButton_Click(object sender, RoutedEventArgs e)
     {
@@ -685,6 +684,7 @@ public sealed partial class MainWindow
 
     private void UpdateHistoryFilterSegmentButtons()
     {
+        UpdateHistorySearchScopeUi();
         var activeTab = Application.Current.Resources["BrandTabStripActiveButtonStyle"] as Style;
         var normalTab = Application.Current.Resources["BrandTabStripButtonStyle"] as Style;
         if (activeTab is not null && normalTab is not null)

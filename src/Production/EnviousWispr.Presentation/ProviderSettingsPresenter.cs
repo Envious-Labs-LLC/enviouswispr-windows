@@ -158,6 +158,10 @@ public sealed class ProviderSettingsPresenter
     public string? RecommendedModel(PolishProvider provider, OpenAiAuthMode openAiAuthMode) =>
         _models.RecommendedModel(provider, openAiAuthMode);
 
+    /// <summary>Returns whether a saved model identifier plausibly belongs to the given provider.</summary>
+    public bool ModelIdBelongsTo(string? modelId, PolishProvider provider) =>
+        _models.ModelIdBelongsTo(modelId, provider);
+
     /// <summary>Stores a key for a cloud provider. The value is trimmed; blank is refused before the store is touched.</summary>
     public ApiKeySaveOutcome SaveKey(PolishProvider provider, string value)
     {

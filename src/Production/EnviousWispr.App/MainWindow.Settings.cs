@@ -350,7 +350,11 @@ public sealed partial class MainWindow
         MicReadinessAlwaysSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(4, triggerSave: true);
         SilentMicWarningsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
 
-        AutoStopSecondsBox.ValueChanged += (_, _) => _ = TriggerAutoSaveAsync();
+        AutoStopSecondsBox.ValueChanged += (_, _) =>
+        {
+            UpdateAutoStopDurationDisplay();
+            _ = TriggerAutoSaveAsync();
+        };
         RetentionDaysComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
         DiagnosticRetentionDaysBox.ValueChanged += (_, _) => _ = TriggerAutoSaveAsync();
 
@@ -1362,15 +1366,31 @@ public sealed partial class MainWindow
             RemoteDesktopPasteModeComboBox.IsEnabled = pasteEnabled;
         }
 
+        var descriptionVisibility = pasteEnabled ? Visibility.Visible : Visibility.Collapsed;
         var pausedVisibility = pasteEnabled ? Visibility.Collapsed : Visibility.Visible;
+        if (ReturnToStartWindowDescriptionText is not null)
+        {
+            ReturnToStartWindowDescriptionText.Visibility = descriptionVisibility;
+        }
+
         if (ReturnToStartWindowPausedText is not null)
         {
             ReturnToStartWindowPausedText.Visibility = pausedVisibility;
         }
 
+        if (SmartInsertionDescriptionText is not null)
+        {
+            SmartInsertionDescriptionText.Visibility = descriptionVisibility;
+        }
+
         if (SmartInsertionPausedText is not null)
         {
             SmartInsertionPausedText.Visibility = pausedVisibility;
+        }
+
+        if (RemoteDesktopDescriptionText is not null)
+        {
+            RemoteDesktopDescriptionText.Visibility = descriptionVisibility;
         }
 
         if (RemoteDesktopPausedText is not null)

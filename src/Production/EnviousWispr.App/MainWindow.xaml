@@ -260,8 +260,8 @@
 
                                 <!-- Search row -->
                                 <Grid>
-                                    <TextBox x:Name="HistorySearchBox" AutomationProperties.Name="Search dictation history" PlaceholderText="Search transcript text, original words, engine, or model" Padding="12,8,44,8" TextChanged="HistorySearchBox_TextChanged" />
-                                    <Button x:Name="InlineClearHistorySearchButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Padding="8,4" Visibility="Collapsed" Click="ClearHistorySearchButton_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="Clear search" ToolTipService.ToolTip="Clear search">
+                                    <TextBox x:Name="HistorySearchBox" AutomationProperties.Name="Search history" PlaceholderText="Search history" Padding="12,8,44,8" TextChanged="HistorySearchBox_TextChanged" />
+                                    <Button x:Name="InlineClearHistorySearchButton" HorizontalAlignment="Right" VerticalAlignment="Center" Width="32" Height="28" Margin="0,0,6,0" Padding="4" Opacity="0" IsEnabled="False" IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" Click="ClearHistorySearchButton_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="Clear search" ToolTipService.ToolTip="Clear search">
                                         <FontIcon FontSize="14" Glyph="&#xE711;" />
                                     </Button>
                                 </Grid>
