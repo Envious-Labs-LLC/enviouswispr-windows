@@ -1,0 +1,277 @@
+using System.Xml.Linq;
+using EnviousWispr.Core.Presentation;
+
+namespace EnviousWispr.Architecture.Tests;
+
+public sealed class Wave8BSettingsSearchTests
+{
+    private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static readonly XNamespace PresentationNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+
+    [Fact]
+    public void CatalogCoversEveryPageAndWave1Through7BSettingWithUniqueIdsAndCanonicalRoutes()
+    {
+        var entries = SettingsSearchCatalog.Entries;
+        Assert.True(entries.Count >= 55, $"Expected rich settings catalog, found {entries.Count} entries.");
+
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var validDictationTabs = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "engine", "microphone", "live-preview", "pill", "sounds", "clipboard",
+        };
+        var validAppTabs = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "appearance", "permissions", "privacy", "backup", "updates-licenses",
+        };
+        var validDictionaryTabs = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "your-words", "packs", "learn-from", "quick-add", "help",
+        };
+        var validPageTags = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "settings-dictation", "settings-keybinds", "settings-transcribe-file", "meetings",
+            "settings-ai-polish", "dictionary", "snippets", "settings-app",
+            "settings-diagnostics", "history", "whats-new",
+        };
+
+        foreach (var entry in entries)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(entry.Id));
+            Assert.True(ids.Add(entry.Id), $"Duplicate catalog entry id '{entry.Id}'.");
+            Assert.False(string.IsNullOrWhiteSpace(entry.DisplayName));
+            Assert.False(string.IsNullOrWhiteSpace(entry.SectionTitle));
+            Assert.False(string.IsNullOrWhiteSpace(entry.TargetElementName));
+            Assert.False(string.IsNullOrWhiteSpace(entry.FallbackElementName));
+            Assert.False(string.IsNullOrWhiteSpace(entry.Keywords));
+            Assert.DoesNotContain('\u2014', entry.DisplayName);
+            Assert.DoesNotContain('\u2013', entry.DisplayName);
+            Assert.DoesNotContain('\u2014', entry.SectionTitle);
+            Assert.DoesNotContain('\u2013', entry.SectionTitle);
+            Assert.Contains(entry.PageTag, validPageTags);
+
+            switch (entry.PageTag)
+            {
+                case "settings-dictation":
+                    Assert.NotNull(entry.TabKey);
+                    Assert.Contains(entry.TabKey!, validDictationTabs);
+                    break;
+                case "settings-app":
+                    Assert.NotNull(entry.TabKey);
+                    Assert.Contains(entry.TabKey!, validAppTabs);
+                    break;
+                case "dictionary":
+                    Assert.NotNull(entry.TabKey);
+                    Assert.Contains(entry.TabKey!, validDictionaryTabs);
+                    break;
+                default:
+                    Assert.Null(entry.TabKey);
+                    break;
+            }
+        }
+
+        // Verify representation across every major Wave 1-7B page and feature area.
+        foreach (var pageTag in validPageTags)
+        {
+            Assert.Contains(entries, entry => entry.PageTag == pageTag);
+        }
+
+        Assert.Contains(entries, e => e.DisplayName.Contains("Other audio", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("input channel", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Faster polish", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("ChatGPT", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Record without AI Polish", StringComparison.Ordinal));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Record and translate", StringComparison.Ordinal));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Blocked words", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Remote desktop", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Install updates automatically", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Follow call mute", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("About you", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Audio storage", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void EverySearchEntryTargetAndFallbackExistsInRealPageXaml()
+    {
+        var root = FindRepositoryRoot();
+        var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
+
+        var namesByRelativePath = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+        {
+            ["MainWindow.xaml"] = LoadNamedElements(Path.Combine(appRoot, "MainWindow.xaml")),
+            ["Pages/SettingsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "SettingsPageView.xaml")),
+            ["Pages/MeetingsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml")),
+            ["Pages/DictionaryPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "DictionaryPageView.xaml")),
+            ["Pages/SnippetsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml")),
+            ["Pages/WhatsNewPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "WhatsNewPageView.xaml")),
+        };
+
+        foreach (var entry in SettingsSearchCatalog.Entries)
+        {
+            var ownerFile = entry.PageTag switch
+            {
+                "history" => "MainWindow.xaml",
+                "meetings" => "Pages/MeetingsPageView.xaml",
+                "dictionary" => "Pages/DictionaryPageView.xaml",
+                "snippets" => "Pages/SnippetsPageView.xaml",
+                "whats-new" => "Pages/WhatsNewPageView.xaml",
+                _ => "Pages/SettingsPageView.xaml",
+            };
+
+            var names = namesByRelativePath[ownerFile];
+            Assert.True(
+                names.Contains(entry.TargetElementName),
+                $"Entry '{entry.Id}' targets '{entry.TargetElementName}', which does not exist in {ownerFile}.");
+            Assert.True(
+                names.Contains(entry.FallbackElementName),
+                $"Entry '{entry.Id}' falls back to '{entry.FallbackElementName}', which does not exist in {ownerFile}.");
+        }
+    }
+
+    [Fact]
+    public void SearchRanksExactPrefixSynonymsAndTieBreaksCleanly()
+    {
+        Assert.Empty(SettingsSearchCatalog.Search(null));
+        Assert.Empty(SettingsSearchCatalog.Search("   "));
+        Assert.Empty(SettingsSearchCatalog.Search("...---!!!"));
+
+        AssertTopHit("Follow call mute", "Follow call mute", "meetings", null, "FollowCallMuteRow");
+        AssertTopHit("duck spotify music", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
+        AssertTopHit("chatgpt", "ChatGPT sign-in", "settings-ai-polish", null, "ChatGptPrimaryTitleText");
+        AssertTopHit("api key", "API key", "settings-ai-polish", null, "ApiKeyPasswordBoxRow");
+        AssertTopHit("polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle");
+        AssertTopHit("faster polish", "Faster polish", "settings-ai-polish", null, "FasterPolishRow");
+        AssertTopHit("without polish", "Record without AI Polish", "settings-keybinds", null, "RecordUnpolishedHotkeyTextBox");
+        AssertTopHit("shortcut", "Keybinds", "settings-keybinds", null, "KeybindsSection");
+        AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
+        AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
+        AssertTopHit("manage storage", "Audio storage", "meetings", null, "ManageMeetingStorageButton");
+        AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "appearance", "InstallUpdatesAutomaticallyToggle");
+        AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
+        AssertTopHit("closing film", "Closing film & Guided setup", "settings-diagnostics", null, "RunSetupAgainButton");
+        AssertTopHit("subtitls", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
+
+        var capped = SettingsSearchCatalog.Search("dictation", maxResults: 5);
+        Assert.Equal(5, capped.Count);
+    }
+
+    [Fact]
+    public void SearchNormalizesInvisibleCharactersVariationSelectorsDiacriticsAndNeverThrows()
+    {
+        Assert.Equal("follow call mute", SettingsSearchCatalog.NormalizeText("f\u200Bollow\uFE0F  \u200Ccall\u200D m\uFEFFute\u00AD"));
+        Assert.Equal("strasse cafe", SettingsSearchCatalog.NormalizeText("Straße Café"));
+        Assert.Equal(string.Empty, SettingsSearchCatalog.NormalizeText("\u200B\uFE0F\u200D"));
+
+        AssertTopHit("f\u200Bollow\uFE0F \u200Ccall\u200D m\uFEFFute", "Follow call mute", "meetings", null, "FollowCallMuteRow");
+        AssertTopHit("p\u00ADolish\uFE0F", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle");
+        AssertTopHit("àbout yôu", "About you", "meetings", null, "MeetingSummaryAboutYouFieldsPanel");
+
+        var stressInputs = new[]
+        {
+            "\U000E0100\uFE0E\u2060",
+            new string('?', 256),
+            "🎤",
+            "x y z qqqqqqqqqqqqq",
+        };
+        foreach (var query in stressInputs)
+        {
+            var results = SettingsSearchCatalog.Search(query);
+            Assert.NotNull(results);
+        }
+    }
+
+    [Fact]
+    public void MainWindowSearchWiringUsesKeyboardAcceleratorSuggestionTemplateAndHighlightCleanup()
+    {
+        var root = FindRepositoryRoot();
+        var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
+        var mainXamlPath = Path.Combine(appRoot, "MainWindow.xaml");
+        var mainCsPath = Path.Combine(appRoot, "MainWindow.xaml.cs");
+        var searchCsPath = Path.Combine(appRoot, "MainWindow.SettingsSearch.cs");
+        var catalogCsPath = Path.Combine(root, "src", "Production", "EnviousWispr.Core", "Presentation", "SettingsSearchCatalog.cs");
+
+        var xamlText = File.ReadAllText(mainXamlPath);
+        var doc = XDocument.Parse(xamlText);
+        var nav = doc.Descendants().Single(e => (string?)e.Attribute(XamlNamespace + "Name") == "ProductNavigation");
+        var paneHeader = nav.Element(PresentationNamespace + "NavigationView.PaneHeader");
+        Assert.NotNull(paneHeader);
+
+        var searchBox = paneHeader!.Descendants().Single(e => (string?)e.Attribute(XamlNamespace + "Name") == "SidebarSearchBox");
+        Assert.Equal("SidebarSearchBox_TextChanged", (string?)searchBox.Attribute("TextChanged"));
+        Assert.Equal("SidebarSearchBox_SuggestionChosen", (string?)searchBox.Attribute("SuggestionChosen"));
+        Assert.Equal("SidebarSearchBox_QuerySubmitted", (string?)searchBox.Attribute("QuerySubmitted"));
+        Assert.Equal("SidebarSearchBox_KeyDown", (string?)searchBox.Attribute("KeyDown"));
+        Assert.Equal("{StaticResource SettingsSearchSuggestionTemplate}", (string?)searchBox.Attribute("ItemTemplate"));
+        Assert.Equal("DisplayName", (string?)searchBox.Attribute("TextMemberPath"));
+
+        var ctrlFAccelerator = nav.Descendants(PresentationNamespace + "KeyboardAccelerator")
+            .FirstOrDefault(a => (string?)a.Attribute("Key") == "F" && (string?)a.Attribute("Modifiers") == "Control");
+        Assert.NotNull(ctrlFAccelerator);
+        Assert.Equal("SettingsSearchAccelerator_Invoked", (string?)ctrlFAccelerator!.Attribute("Invoked"));
+
+        var canvas = doc.Descendants().Single(e => (string?)e.Attribute(XamlNamespace + "Name") == "SettingsSearchHighlightCanvas");
+        Assert.Equal("False", (string?)canvas.Attribute("IsHitTestVisible"));
+        var ring = doc.Descendants().Single(e => (string?)e.Attribute(XamlNamespace + "Name") == "SettingsSearchHighlightRing");
+        Assert.Equal("Collapsed", (string?)ring.Attribute("Visibility"));
+        Assert.Equal("False", (string?)ring.Attribute("IsHitTestVisible"));
+
+        var mainCs = File.ReadAllText(mainCsPath);
+        Assert.DoesNotContain("SearchableSettings", mainCs, StringComparison.Ordinal);
+        Assert.Contains("StopSettingsSearchHighlight();", mainCs, StringComparison.Ordinal);
+
+        var searchCs = File.ReadAllText(searchCsPath);
+        var lineCount = File.ReadAllLines(searchCsPath).Length;
+        Assert.True(lineCount < 950, $"MainWindow.SettingsSearch.cs has {lineCount} lines.");
+        Assert.Contains("SettingsSearchCatalog.Search", searchCs, StringComparison.Ordinal);
+        Assert.Contains("ShouldYieldSearchShortcutToFocusedElement", searchCs, StringComparison.Ordinal);
+        Assert.Contains("StartBringIntoView", searchCs, StringComparison.Ordinal);
+        Assert.Contains("_animationsEnabled", searchCs, StringComparison.Ordinal);
+
+        var catalogCs = File.ReadAllText(catalogCsPath);
+        Assert.DoesNotContain('\u2014', catalogCs);
+        Assert.DoesNotContain('\u2013', catalogCs);
+        Assert.DoesNotContain('\u2014', searchCs);
+        Assert.DoesNotContain('\u2013', searchCs);
+    }
+
+    private static void AssertTopHit(
+        string query,
+        string expectedDisplayName,
+        string expectedPageTag,
+        string? expectedTabKey,
+        string expectedTargetElement)
+    {
+        var results = SettingsSearchCatalog.Search(query);
+        Assert.NotEmpty(results);
+        var top = results[0].Entry;
+        Assert.Equal(expectedDisplayName, top.DisplayName);
+        Assert.Equal(expectedPageTag, top.PageTag);
+        Assert.Equal(expectedTabKey, top.TabKey);
+        Assert.Equal(expectedTargetElement, top.TargetElementName);
+    }
+
+    private static HashSet<string> LoadNamedElements(string xamlPath)
+    {
+        var doc = XDocument.Load(xamlPath);
+        return doc.Descendants()
+            .Select(element => (string?)element.Attribute(XamlNamespace + "Name"))
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToHashSet(StringComparer.Ordinal)!;
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "EnviousWispr.Windows.slnx")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Repository root not found.");
+    }
+}

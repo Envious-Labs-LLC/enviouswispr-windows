@@ -1,0 +1,468 @@
+using System.Runtime.InteropServices;
+using EnviousWispr.App.Pages;
+using EnviousWispr.Core.Presentation;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.System;
+
+namespace EnviousWispr.App;
+
+/// <summary>Sidebar settings search, Ctrl+F focus shortcut, target scrolling, and accent highlight ring.</summary>
+public sealed partial class MainWindow
+{
+    private const double SearchHighlightPaddingPixels = 4;
+    private const int SearchHighlightTickMilliseconds = 50;
+    private const int SearchHighlightFadeStartTick = 24;
+    private const int SearchHighlightTotalTicks = 32;
+
+    private long _settingsSearchToken;
+    private DispatcherTimer? _settingsSearchHighlightTimer;
+    private FrameworkElement? _highlightedSearchTarget;
+    private ScrollViewer? _highlightedSearchScrollViewer;
+    private int _settingsSearchHighlightTick;
+
+    private sealed record SearchSuggestionRow(
+        string DisplayName,
+        string Subtitle,
+        SettingsSearchEntry? Entry)
+    {
+        public Visibility SubtitleVisibility =>
+            string.IsNullOrEmpty(Subtitle) ? Visibility.Collapsed : Visibility.Visible;
+
+        public string AccessibleLabel =>
+            string.IsNullOrEmpty(Subtitle) ? DisplayName : $"{DisplayName}, {Subtitle}";
+
+        public override string ToString() => DisplayName;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML event handler")]
+    private void SidebarSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
+        {
+            return;
+        }
+
+        var query = sender.Text.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            sender.ItemsSource = null;
+            return;
+        }
+
+        var matches = SettingsSearchCatalog.Search(query);
+        sender.ItemsSource = matches.Count > 0
+            ? matches
+                .Select(match => new SearchSuggestionRow(
+                    match.Entry.DisplayName,
+                    match.Entry.SectionTitle,
+                    match.Entry))
+                .ToArray()
+            : [new SearchSuggestionRow("No matching settings found", string.Empty, Entry: null)];
+    }
+
+    private void SidebarSearchBox_SuggestionChosen(
+        AutoSuggestBox sender,
+        AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is SearchSuggestionRow row)
+        {
+            if (row.Entry is { } entry)
+            {
+                CommitSettingsSearchNavigation(sender, entry);
+            }
+            else
+            {
+                sender.Text = string.Empty;
+                sender.ItemsSource = null;
+                sender.IsSuggestionListOpen = false;
+            }
+        }
+        else if (args.SelectedItem is string)
+        {
+            sender.Text = string.Empty;
+            sender.ItemsSource = null;
+            sender.IsSuggestionListOpen = false;
+        }
+    }
+
+    private void SidebarSearchBox_QuerySubmitted(
+        AutoSuggestBox sender,
+        AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is not null)
+        {
+            return;
+        }
+
+        var topMatch = SettingsSearchCatalog.Search(args.QueryText, maxResults: 1);
+        if (topMatch.Count > 0)
+        {
+            CommitSettingsSearchNavigation(sender, topMatch[0].Entry);
+        }
+    }
+
+    private void SidebarSearchBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Escape || sender is not AutoSuggestBox box)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(box.Text) || box.IsSuggestionListOpen)
+        {
+            box.Text = string.Empty;
+            box.ItemsSource = null;
+            box.IsSuggestionListOpen = false;
+            e.Handled = true;
+            return;
+        }
+
+        if (ProductNavigation is not null)
+        {
+            ProductNavigation.Focus(FocusState.Programmatic);
+            e.Handled = true;
+        }
+    }
+
+    private void SettingsSearchAccelerator_Invoked(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (_shuttingDownProductWindows ||
+            OnboardingView?.Visibility == Visibility.Visible ||
+            _capturingSlot is not null ||
+            ShouldYieldSearchShortcutToFocusedElement())
+        {
+            return;
+        }
+
+        if (ProductNavigation is not null && !ProductNavigation.IsPaneOpen)
+        {
+            ProductNavigation.IsPaneOpen = true;
+        }
+
+        SidebarSearchBox.Focus(FocusState.Keyboard);
+        if (FindDescendant<TextBox>(SidebarSearchBox) is { } innerBox)
+        {
+            innerBox.SelectAll();
+        }
+
+        args.Handled = true;
+    }
+
+    private void CommitSettingsSearchNavigation(AutoSuggestBox sender, SettingsSearchEntry entry)
+    {
+        var token = ++_settingsSearchToken;
+        StopSettingsSearchHighlight();
+
+        sender.Text = string.Empty;
+        sender.ItemsSource = null;
+        sender.IsSuggestionListOpen = false;
+
+        OpenPage(entry.PageTag, entry.TabKey);
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (_shuttingDownProductWindows || token != _settingsSearchToken)
+            {
+                return;
+            }
+
+            NavigateToSearchTarget(entry, token);
+        });
+    }
+
+    private void NavigateToSearchTarget(SettingsSearchEntry entry, long token)
+    {
+        var (resolvedTag, _) = ResolvePageAndTab(entry.PageTag);
+        var (pageVisibilityElement, nameScopeRoot) = ResolveSearchPageHost(resolvedTag);
+        if (pageVisibilityElement is null ||
+            pageVisibilityElement.Visibility != Visibility.Visible ||
+            nameScopeRoot is null)
+        {
+            return;
+        }
+
+        var target = FindVisibleSearchElement(nameScopeRoot, entry.TargetElementName)
+            ?? FindVisibleSearchElement(nameScopeRoot, entry.FallbackElementName)
+            ?? FindVisibleSearchElement(MainContentGrid, entry.TargetElementName)
+            ?? FindVisibleSearchElement(MainContentGrid, entry.FallbackElementName)
+            ?? pageVisibilityElement;
+
+        if (target.XamlRoot is null)
+        {
+            return;
+        }
+
+        try
+        {
+            target.StartBringIntoView(new BringIntoViewOptions
+            {
+                AnimationDesired = _animationsEnabled,
+                VerticalAlignmentRatio = 0.25,
+            });
+        }
+        catch (COMException)
+        {
+        }
+
+        if (target is Control focusable && focusable.IsEnabled && focusable.IsTabStop)
+        {
+            focusable.Focus(FocusState.Programmatic);
+        }
+
+        StartSettingsSearchHighlight(target, token);
+    }
+
+    private (FrameworkElement? VisibilityElement, FrameworkElement? NameScopeRoot) ResolveSearchPageHost(string resolvedTag) =>
+        PageKeyForTag(resolvedTag) switch
+        {
+            WindowPageKey.Settings => (SettingsPage, _settingsPageView),
+            WindowPageKey.Meetings => (MeetingsPage, _meetingsPageView),
+            WindowPageKey.Dictionary => (DictionaryPage, _dictionaryPageView),
+            WindowPageKey.Snippets => (SnippetsPage, _snippetsPageView),
+            WindowPageKey.WhatsNew => (WhatsNewPage, _whatsNewPageView),
+            WindowPageKey.History => (HistoryPage, MainContentGrid),
+            _ => (null, null),
+        };
+
+    private static FrameworkElement? FindVisibleSearchElement(FrameworkElement? scopeRoot, string elementName)
+    {
+        if (scopeRoot is null || string.IsNullOrWhiteSpace(elementName))
+        {
+            return null;
+        }
+
+        if (scopeRoot.FindName(elementName) is FrameworkElement found &&
+            IsElementVisibleInTree(found, scopeRoot))
+        {
+            return found;
+        }
+
+        return null;
+    }
+
+    private static bool IsElementVisibleInTree(FrameworkElement element, FrameworkElement boundary)
+    {
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is UIElement { Visibility: Visibility.Collapsed })
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(current, boundary))
+            {
+                return true;
+            }
+        }
+
+        return element.Visibility == Visibility.Visible;
+    }
+
+    private void StartSettingsSearchHighlight(FrameworkElement target, long token)
+    {
+        StopSettingsSearchHighlight();
+        if (_shuttingDownProductWindows || token != _settingsSearchToken)
+        {
+            return;
+        }
+
+        _highlightedSearchTarget = target;
+        _highlightedSearchScrollViewer = FindAncestor<ScrollViewer>(target);
+        if (_highlightedSearchScrollViewer is not null)
+        {
+            _highlightedSearchScrollViewer.ViewChanged += OnSearchHighlightScrollChanged;
+        }
+
+        _settingsSearchHighlightTick = 0;
+        UpdateSettingsSearchHighlightBounds();
+
+        var timer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(SearchHighlightTickMilliseconds),
+        };
+        timer.Tick += (s, args) => OnSettingsSearchHighlightTick(token);
+        _settingsSearchHighlightTimer = timer;
+        timer.Start();
+    }
+
+    private void OnSearchHighlightScrollChanged(object? sender, ScrollViewerViewChangedEventArgs e) =>
+        UpdateSettingsSearchHighlightBounds();
+
+    private void OnSettingsSearchHighlightTick(long token)
+    {
+        if (_shuttingDownProductWindows || token != _settingsSearchToken)
+        {
+            StopSettingsSearchHighlight();
+            return;
+        }
+
+        _settingsSearchHighlightTick++;
+        if (_settingsSearchHighlightTick >= SearchHighlightTotalTicks)
+        {
+            StopSettingsSearchHighlight();
+            return;
+        }
+
+        UpdateSettingsSearchHighlightBounds();
+    }
+
+    private void UpdateSettingsSearchHighlightBounds()
+    {
+        var target = _highlightedSearchTarget;
+        if (target is null ||
+            SettingsSearchHighlightCanvas is null ||
+            SettingsSearchHighlightRing is null ||
+            target.XamlRoot is null ||
+            SettingsSearchHighlightCanvas.XamlRoot is null ||
+            target.Visibility != Visibility.Visible ||
+            target.ActualWidth <= 0 ||
+            target.ActualHeight <= 0)
+        {
+            if (SettingsSearchHighlightRing is not null)
+            {
+                SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
+            }
+
+            return;
+        }
+
+        Point origin;
+        try
+        {
+            origin = target.TransformToVisual(SettingsSearchHighlightCanvas).TransformPoint(new Point(0, 0));
+        }
+        catch (Exception exception) when (exception is COMException or InvalidOperationException or ArgumentException)
+        {
+            SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var centerY = origin.Y + (target.ActualHeight * 0.5);
+        var canvasHeight = SettingsSearchHighlightCanvas.ActualHeight;
+        if (canvasHeight > 0 && (centerY < 0 || centerY > canvasHeight))
+        {
+            SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        Canvas.SetLeft(SettingsSearchHighlightRing, origin.X - SearchHighlightPaddingPixels);
+        Canvas.SetTop(SettingsSearchHighlightRing, origin.Y - SearchHighlightPaddingPixels);
+        SettingsSearchHighlightRing.Width = target.ActualWidth + (SearchHighlightPaddingPixels * 2);
+        SettingsSearchHighlightRing.Height = target.ActualHeight + (SearchHighlightPaddingPixels * 2);
+        SettingsSearchHighlightRing.Visibility = Visibility.Visible;
+
+        if (!_animationsEnabled || _settingsSearchHighlightTick <= SearchHighlightFadeStartTick)
+        {
+            SettingsSearchHighlightRing.Opacity = 1.0;
+        }
+        else
+        {
+            var fadeRange = Math.Max(1, SearchHighlightTotalTicks - SearchHighlightFadeStartTick);
+            var remaining = Math.Max(0, SearchHighlightTotalTicks - _settingsSearchHighlightTick);
+            SettingsSearchHighlightRing.Opacity = (double)remaining / fadeRange;
+        }
+    }
+
+    private void StopSettingsSearchHighlight()
+    {
+        if (_settingsSearchHighlightTimer is { } timer)
+        {
+            _settingsSearchHighlightTimer = null;
+            timer.Stop();
+        }
+
+        if (_highlightedSearchScrollViewer is { } scrollViewer)
+        {
+            _highlightedSearchScrollViewer = null;
+            scrollViewer.ViewChanged -= OnSearchHighlightScrollChanged;
+        }
+
+        _highlightedSearchTarget = null;
+        _settingsSearchHighlightTick = 0;
+        if (SettingsSearchHighlightRing is not null)
+        {
+            SettingsSearchHighlightRing.Opacity = 0;
+            SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private bool ShouldYieldSearchShortcutToFocusedElement()
+    {
+        if (Content?.XamlRoot is not { } xamlRoot)
+        {
+            return false;
+        }
+
+        if (FocusManager.GetFocusedElement(xamlRoot) is not DependencyObject node)
+        {
+            return false;
+        }
+
+        if (IsDescendantOrSelf(node, SidebarSearchBox))
+        {
+            return false;
+        }
+
+        return node is TextBox or PasswordBox or RichEditBox
+            || FindAncestor<TextBox>(node) is not null
+            || FindAncestor<PasswordBox>(node) is not null;
+    }
+
+    private static bool IsDescendantOrSelf(DependencyObject candidate, DependencyObject root)
+    {
+        for (DependencyObject? current = candidate; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, root))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? start) where T : DependencyObject
+    {
+        for (var current = start; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+        }
+
+        return null;
+    }
+
+    private static T? FindDescendant<T>(DependencyObject? root) where T : DependencyObject
+    {
+        if (root is null)
+        {
+            return null;
+        }
+
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            var nested = FindDescendant<T>(child);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+}

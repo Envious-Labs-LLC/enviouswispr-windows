@@ -74,6 +74,9 @@
             -->
 
             <NavigationView x:Name="ProductNavigation" AutomationProperties.Name="EnviousWispr navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="240" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged">
+                <NavigationView.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SettingsSearchAccelerator_Invoked" />
+                </NavigationView.KeyboardAccelerators>
                 <NavigationView.Resources>
                     <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource BrandSidebarBgColor}" Opacity="0.6" />
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource BrandSidebarBgColor}" Opacity="0.6" />
@@ -126,6 +129,12 @@
                     <DataTemplate x:Key="BrandNavigationGroupHeaderTemplate">
                         <TextBlock Style="{StaticResource BrandNavGroupLabelStyle}" Text="{Binding}" />
                     </DataTemplate>
+                    <DataTemplate x:Key="SettingsSearchSuggestionTemplate">
+                        <StackPanel Spacing="{StaticResource BrandSpacingXs}" AutomationProperties.Name="{Binding AccessibleLabel}">
+                            <TextBlock Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                            <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding Subtitle}" Visibility="{Binding SubtitleVisibility}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        </StackPanel>
+                    </DataTemplate>
                     <Thickness x:Key="NavigationViewBorderThickness">0</Thickness>
                     <Thickness x:Key="NavigationViewContentGridBorderThickness">1,1,0,0</Thickness>
                     <CornerRadius x:Key="NavigationViewContentGridCornerRadius">8,0,0,0</CornerRadius>
@@ -133,7 +142,7 @@
                     <Thickness x:Key="NavigationViewPaneContentGridMargin">0</Thickness>
                 </NavigationView.Resources>
                 <NavigationView.PaneHeader>
-                    <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" QueryIcon="Find" TextChanged="SidebarSearchBox_TextChanged" SuggestionChosen="SidebarSearchBox_SuggestionChosen" Margin="0,8,0,8" />
+                    <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" ToolTipService.ToolTip="Search settings (Ctrl+F)" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" SuggestionChosen="SidebarSearchBox_SuggestionChosen" QuerySubmitted="SidebarSearchBox_QuerySubmitted" KeyDown="SidebarSearchBox_KeyDown" Margin="0,8,0,8" />
                 </NavigationView.PaneHeader>
                 <NavigationView.MenuItems>
                     <NavigationViewItem x:Name="HistoryNavItem" x:Uid="HistoryNavItem" AccessKey="Y" Content="History" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="history">
@@ -605,6 +614,10 @@
                     </Grid>
 
 
+
+                    <Canvas Grid.Row="1" x:Name="SettingsSearchHighlightCanvas" IsHitTestVisible="False" Canvas.ZIndex="20">
+                        <Border x:Name="SettingsSearchHighlightRing" AutomationProperties.AutomationId="SettingsSearchHighlightRing" BorderBrush="{ThemeResource BrandAccentBrush}" BorderThickness="2" CornerRadius="{StaticResource BrandSectionRadius}" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed" />
+                    </Canvas>
 
                     <InfoBar Grid.Row="2" x:Name="DeletionLeftoverInfoBar" Margin="0,12,0,0" IsOpen="False" IsClosable="True" Severity="Warning" VerticalAlignment="Bottom" />
                 </Grid>

@@ -1,0 +1,495 @@
+using System.Globalization;
+using System.Text;
+
+namespace EnviousWispr.Core.Presentation;
+
+public sealed record SettingsSearchEntry(
+    string Id,
+    string DisplayName,
+    string SectionTitle,
+    string PageTag,
+    string? TabKey,
+    string TargetElementName,
+    string FallbackElementName,
+    string Keywords,
+    double ScoreAdjustment = 0)
+{
+    public override string ToString() => DisplayName;
+}
+
+public sealed record SettingsSearchMatch(
+    SettingsSearchEntry Entry,
+    double Score);
+
+/// <summary>
+/// Full, ranked settings search catalog covering every page, section, and setting across the app
+/// with invisible-character normalization, synonym matching, and exact XAML target metadata.
+/// </summary>
+public static class SettingsSearchCatalog
+{
+    public const int DefaultMaxResults = 12;
+
+    private static readonly IndexedEntry[] IndexedEntries = BuildEntries()
+        .Select((entry, index) => CreateIndexedEntry(entry, index))
+        .ToArray();
+
+    public static IReadOnlyList<SettingsSearchEntry> Entries { get; } =
+        IndexedEntries.Select(item => item.Entry).ToArray();
+
+    /// <summary>
+    /// Normalizes text by stripping invisible format characters and variation selectors, folding German
+    /// sharp-s and diacritics, lowercasing, and splitting punctuation into single word spaces.
+    /// </summary>
+    public static string NormalizeText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var foldedSharpS = text
+            .Replace("ß", "ss", StringComparison.Ordinal)
+            .Replace("ẞ", "ss", StringComparison.Ordinal);
+
+        var cleaned = new StringBuilder(foldedSharpS.Length);
+        foreach (var rune in foldedSharpS.EnumerateRunes())
+        {
+            if (IsIgnoredInvisibleRune(rune))
+            {
+                continue;
+            }
+
+            cleaned.Append(rune.ToString());
+        }
+
+        if (cleaned.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var decomposed = cleaned.ToString().Normalize(NormalizationForm.FormD);
+        var normalized = new StringBuilder(decomposed.Length);
+        var pendingSpace = false;
+
+        foreach (var rune in decomposed.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category == UnicodeCategory.NonSpacingMark || IsIgnoredInvisibleRune(rune))
+            {
+                continue;
+            }
+
+            if (Rune.IsLetterOrDigit(rune))
+            {
+                if (pendingSpace && normalized.Length > 0)
+                {
+                    normalized.Append(' ');
+                }
+
+                pendingSpace = false;
+                var lower = rune.ToString().ToLowerInvariant();
+                normalized.Append(lower);
+            }
+            else if (normalized.Length > 0)
+            {
+                pendingSpace = true;
+            }
+        }
+
+        return normalized.ToString().Trim();
+    }
+
+    public static IReadOnlyList<SettingsSearchMatch> Search(string? query, int maxResults = DefaultMaxResults)
+    {
+        if (maxResults <= 0)
+        {
+            return [];
+        }
+
+        var normalizedQuery = NormalizeText(query);
+        if (string.IsNullOrEmpty(normalizedQuery))
+        {
+            return [];
+        }
+
+        var queryTokens = normalizedQuery
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.DistinctEntries);
+        if (queryTokens.Length == 0)
+        {
+            return [];
+        }
+
+        var matches = new List<(SettingsSearchMatch Match, int OriginalIndex)>();
+
+        foreach (var item in IndexedEntries)
+        {
+            if (TryScore(item, normalizedQuery, queryTokens, out var score))
+            {
+                matches.Add((new SettingsSearchMatch(item.Entry, score), item.OriginalIndex));
+            }
+        }
+
+        return matches
+            .OrderByDescending(static pair => pair.Match.Score)
+            .ThenBy(static pair => pair.OriginalIndex)
+            .Take(maxResults)
+            .Select(static pair => pair.Match)
+            .ToArray();
+    }
+
+    private static bool TryScore(
+        IndexedEntry item,
+        string normalizedQuery,
+        string[] queryTokens,
+        out double score)
+    {
+        score = 0;
+        var title = item.TitleNormalized;
+        var section = item.SectionNormalized;
+        var keywords = item.KeywordsNormalized;
+
+        if (string.Equals(title, normalizedQuery, StringComparison.Ordinal))
+        {
+            score += 360;
+        }
+        else if (title.StartsWith(normalizedQuery, StringComparison.Ordinal))
+        {
+            score += 220;
+        }
+        else if (title.Contains(normalizedQuery, StringComparison.Ordinal))
+        {
+            score += 125;
+        }
+
+        if (string.Equals(section, normalizedQuery, StringComparison.Ordinal))
+        {
+            score += 130;
+        }
+
+        if (keywords.Contains(normalizedQuery, StringComparison.Ordinal))
+        {
+            score += 65;
+        }
+
+        var matchedTokenCount = 0;
+        foreach (var token in queryTokens)
+        {
+            var tokenScore = ScoreToken(item, token);
+            if (tokenScore > 0)
+            {
+                matchedTokenCount++;
+                score += tokenScore;
+            }
+        }
+
+        if (matchedTokenCount == 0)
+        {
+            score = 0;
+            return false;
+        }
+
+        if (queryTokens.Length > 1 && matchedTokenCount == queryTokens.Length)
+        {
+            score += 160;
+        }
+        else if (queryTokens.Length > 1 && score < 35)
+        {
+            score = 0;
+            return false;
+        }
+
+        score += item.Entry.ScoreAdjustment;
+        return score > 0;
+    }
+
+    private static double ScoreToken(IndexedEntry item, string token)
+    {
+        double best = 0;
+
+        foreach (var word in item.TitleWords)
+        {
+            if (string.Equals(word, token, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 115);
+            }
+            else if (word.StartsWith(token, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 75);
+            }
+            else if (token.Length >= 3 && word.Contains(token, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 42);
+            }
+        }
+
+        if (item.TitleNormalized.Contains(token, StringComparison.Ordinal))
+        {
+            best = Math.Max(best, 38);
+        }
+
+        foreach (var word in item.KeywordWords)
+        {
+            if (string.Equals(word, token, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 52);
+            }
+            else if (word.StartsWith(token, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 30);
+            }
+            else if (token.Length >= 4 && word.Contains(token, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 16);
+            }
+        }
+
+        foreach (var word in item.SectionWords)
+        {
+            if (string.Equals(word, token, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 26);
+            }
+            else if (word.StartsWith(token, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 15);
+            }
+        }
+
+        if (best == 0 && token.Length >= 4)
+        {
+            foreach (var word in item.TitleWords.Concat(item.KeywordWords))
+            {
+                if (IsWithinOneEdit(token, word))
+                {
+                    return 14;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private static bool IsWithinOneEdit(string a, string b)
+    {
+        if (Math.Abs(a.Length - b.Length) > 1 || Math.Min(a.Length, b.Length) < 3)
+        {
+            return false;
+        }
+
+        if (a.Length == b.Length)
+        {
+            var diffs = 0;
+            var first = -1;
+            var second = -1;
+            for (var i = 0; i < a.Length; i++)
+            {
+                if (a[i] != b[i])
+                {
+                    diffs++;
+                    if (diffs == 1)
+                    {
+                        first = i;
+                    }
+                    else if (diffs == 2)
+                    {
+                        second = i;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return diffs == 1 || (diffs == 2 && second == first + 1 && a[first] == b[second] && a[second] == b[first]);
+        }
+
+        var shorter = a.Length < b.Length ? a : b;
+        var longer = a.Length < b.Length ? b : a;
+        var s = 0;
+        var l = 0;
+        var skipped = false;
+        while (s < shorter.Length && l < longer.Length)
+        {
+            if (shorter[s] == longer[l])
+            {
+                s++;
+                l++;
+            }
+            else
+            {
+                if (skipped)
+                {
+                    return false;
+                }
+
+                skipped = true;
+                l++;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsIgnoredInvisibleRune(Rune rune)
+    {
+        if (Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format)
+        {
+            return true;
+        }
+
+        var value = rune.Value;
+        return (value >= 0xFE00 && value <= 0xFE0F)
+            || (value >= 0xE0100 && value <= 0xE01EF);
+    }
+
+    private static IndexedEntry CreateIndexedEntry(SettingsSearchEntry entry, int index)
+    {
+        var titleNormalized = NormalizeText(entry.DisplayName);
+        var sectionNormalized = NormalizeText(entry.SectionTitle);
+        var keywordsNormalized = NormalizeText(entry.Keywords);
+
+        return new IndexedEntry(
+            entry,
+            index,
+            titleNormalized,
+            SplitWords(titleNormalized),
+            sectionNormalized,
+            SplitWords(sectionNormalized),
+            keywordsNormalized,
+            SplitWords(keywordsNormalized));
+    }
+
+    private static string[] SplitWords(string normalized) =>
+        string.IsNullOrEmpty(normalized)
+            ? []
+            : normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.DistinctEntries);
+
+    private static SettingsSearchEntry[] BuildEntries() =>
+    [
+        // Dictation > Engine & Language
+        new("dictation.engine", "Transcription Engine", "Dictation Settings", "settings-dictation", "engine", "EngineChooserPanel", "TranscriptionEngineSection", "speech recognition model parakeet whisper accuracy speed", ScoreAdjustment: 6),
+        new("dictation.engine.parakeet", "Parakeet speech model", "Engine · Dictation Settings", "settings-dictation", "engine", "ParakeetEngineCard", "TranscriptionEngineSection", "fast default english europe automatic offline speech"),
+        new("dictation.engine.whisper", "Whisper speech model", "Engine · Dictation Settings", "settings-dictation", "engine", "WhisperEngineCard", "TranscriptionEngineSection", "multilingual speech languages global 99 languages"),
+        new("dictation.engine.graphics", "Optional graphics acceleration", "Engine · Dictation Settings", "settings-dictation", "engine", "GraphicsRuntimeCard", "TranscriptionEngineSection", "gpu cuda directml hardware acceleration speed runtime"),
+        new("dictation.engine.language", "Whisper dictation language", "Engine · Dictation Settings", "settings-dictation", "engine", "WhisperLanguageRow", "TranscriptionEngineSection", "speech input language auto detect lock locale"),
+        new("dictation.cleanup.word-correction", "Word correction", "Engine · Dictation Settings", "settings-dictation", "engine", "WordCorrectionToggle", "DeterministicCleanupSection", "custom vocabulary dictionary spelling replacements"),
+        new("dictation.cleanup.filler", "Filler word removal", "Engine · Dictation Settings", "settings-dictation", "engine", "FillerRemovalToggle", "DeterministicCleanupSection", "um uh like remove filler words clean transcript"),
+        new("dictation.cleanup.emoji", "Emoji formatting", "Engine · Dictation Settings", "settings-dictation", "engine", "EmojiFormatterToggle", "DeterministicCleanupSection", "smiley thumbs up spoken emoji"),
+        new("dictation.cleanup.spoken-punctuation", "Spoken punctuation", "Engine · Dictation Settings", "settings-dictation", "engine", "SpokenPunctuationToggle", "DeterministicCleanupSection", "comma period question mark exclamation new line"),
+        new("dictation.cleanup.spoken-punctuation.configure", "Configure spoken punctuation", "Engine · Dictation Settings", "settings-dictation", "engine", "ConfigureSpokenPunctuationButton", "DeterministicCleanupSection", "configure voice commands punctuation words"),
+        new("dictation.cleanup.english-spelling", "English spelling", "Engine · Dictation Settings", "settings-dictation", "engine", "EnglishSpellingComboBox", "DeterministicCleanupSection", "us uk american british canadian australian spelling color colour"),
+        new("dictation.cleanup.casual-mode", "Casual mode", "Engine · Dictation Settings", "settings-dictation", "engine", "CasualModeToggle", "DeterministicCleanupSection", "lowercase no trailing period full stop informal"),
+
+        // Dictation > Microphone
+        new("dictation.mic.device", "Microphone", "Microphone · Dictation Settings", "settings-dictation", "microphone", "MicrophoneComboBox", "MicrophoneSection", "audio input device headset usb source mic", ScoreAdjustment: 5),
+        new("dictation.mic.channel", "Microphone input channel", "Microphone · Dictation Settings", "settings-dictation", "microphone", "MicrophoneInputChannelRow", "MicrophoneSection", "mic is on channel input stereo interface mono splitter"),
+        new("dictation.mic.other-audio", "Other audio during dictation", "Microphone · Dictation Settings", "settings-dictation", "microphone", "OtherAudioRow", "MicrophoneSection", "media during dictation duck lower turn down mute pause spotify youtube music video"),
+        new("dictation.mic.readiness", "Microphone readiness", "Microphone · Dictation Settings", "settings-dictation", "microphone", "MicReadinessOffSegmentButton", "MicrophoneSection", "warm engine keep mic ready latency delay always 10s 30s 60s"),
+        new("dictation.mic.silent-warnings", "Silent mic warnings", "Microphone · Dictation Settings", "settings-dictation", "microphone", "SilentMicWarningsToggle", "MicrophoneSection", "muted quiet input zero signal alert"),
+        new("dictation.mic.test", "Test microphone", "Microphone · Dictation Settings", "settings-dictation", "microphone", "MicrophoneTestButton", "MicrophoneSection", "level meter check volume record playback"),
+        new("dictation.mic.bluetooth-guide", "Bluetooth microphone guide", "Microphone · Dictation Settings", "settings-dictation", "microphone", "BluetoothGuideButton", "MicrophoneSection", "airpods hands free hfp quality headset guide"),
+        new("dictation.mic.bluetooth-tips", "Show Bluetooth tips", "Microphone · Dictation Settings", "settings-dictation", "microphone", "ShowBluetoothTipsToggle", "MicrophoneSection", "bluetooth cold start warning notice banner"),
+
+        // Dictation > Live Preview
+        new("dictation.live-preview", "Live Preview", "Live Preview · Dictation Settings", "settings-dictation", "live-preview", "LivePreviewToggle", "LivePreviewSection", "real time streaming words on screen while speaking preview", ScoreAdjustment: 5),
+        new("dictation.live-preview.models", "Live Preview model", "Live Preview · Dictation Settings", "settings-dictation", "live-preview", "LivePreviewEngineCardsPanel", "LivePreviewSection", "parakeet whisper streaming model download"),
+
+        // Dictation > Recording Pill
+        new("dictation.pill.design", "Recording Pill", "Recording Pill · Dictation Settings", "settings-dictation", "pill", "RecordingPillCardsGrid", "RecordingPillSection", "capsule level rail reading well overlay floating bar design", ScoreAdjustment: 5),
+        new("dictation.pill.position", "Recording Pill position", "Recording Pill · Dictation Settings", "settings-dictation", "pill", "TopPositionSegmentButton", "RecordingPillSection", "top bottom screen placement overlay"),
+
+        // Dictation > Sounds
+        new("dictation.sounds.enabled", "Recording sounds", "Sounds · Dictation Settings", "settings-dictation", "sounds", "PlayRecordingSoundsToggle", "SoundSection", "audio cues chimes start stop feedback beep mute"),
+        new("dictation.sounds.theme", "Sound theme", "Sounds · Dictation Settings", "settings-dictation", "sounds", "ChimesGrid", "SoundSection", "chime tone style preview sound effects"),
+
+        // Dictation > Clipboard
+        new("dictation.clipboard.copy-only", "Copy instead of pasting", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "CopyInsteadOfPasteToggle", "ClipboardSection", "clipboard copy only manual paste no auto insert"),
+        new("dictation.clipboard.return-window", "Return to start window", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "ReturnToStartWindowToggle", "ClipboardSection", "focus app window where dictation started"),
+        new("dictation.clipboard.smart-insertion", "Smart insertion", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "SmartInsertionToggle", "ClipboardSection", "spacing capitalization punctuation around cursor context"),
+        new("dictation.clipboard.exclude-history", "Exclude from clipboard history", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "ExcludeFromClipboardHistoryToggle", "ClipboardSection", "windows clipboard history privacy clear"),
+        new("dictation.clipboard.remote-desktop", "Remote desktop & VM apps", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "RemoteDesktopPasteModeComboBox", "ClipboardSection", "rdp vmware virtualbox citrix parsec mstsc paste mode"),
+
+        // Keybinds
+        new("keybinds.recording", "Keybinds", "Keybinds", "settings-keybinds", null, "KeybindsSection", "KeybindsSection", "shortcut shortcuts hotkey hotkeys keyboard mouse button trigger", ScoreAdjustment: 8),
+        new("keybinds.dictation-shortcut", "Dictation shortcut", "Keybinds", "settings-keybinds", null, "HotkeyTextBox", "KeybindsSection", "primary trigger shortcut hotkey record key ctrl win f8"),
+        new("keybinds.mode", "Recording mode", "Keybinds", "settings-keybinds", null, "PushToTalkSegmentButton", "KeybindsSection", "push to talk toggle tap press hold"),
+        new("keybinds.hands-free", "Hold Space for hands-free", "Keybinds", "settings-keybinds", null, "HandsFreeGestureButton", "KeybindsSection", "hands free lock spacebar push to talk"),
+        new("keybinds.auto-stop", "Auto-stop on silence", "Keybinds", "settings-keybinds", null, "AutoStopToggle", "KeybindsSection", "automatic stop timeout quiet seconds"),
+        new("keybinds.unpolished", "Record without AI Polish", "Keybinds", "settings-keybinds", null, "RecordUnpolishedHotkeyTextBox", "KeybindsSection", "unpolished raw transcript shortcut skip polish", ScoreAdjustment: -18),
+        new("keybinds.translate", "Record and translate", "Keybinds", "settings-keybinds", null, "RecordTranslateHotkeyTextBox", "KeybindsSection", "translation shortcut output language translate"),
+        new("keybinds.translate-language", "Translation target language", "Keybinds", "settings-keybinds", null, "RecordTranslateLanguageComboBox", "KeybindsSection", "translate language output french spanish german"),
+        new("keybinds.cancel", "Cancel shortcut", "Keybinds", "settings-keybinds", null, "CancelHotkeyTextBox", "KeybindsSection", "abort discard recording hotkey"),
+        new("keybinds.escape-recovery", "Escape key recovery", "Keybinds", "settings-keybinds", null, "EscapeRecoveryToggle", "KeybindsSection", "esc cancel restore safety backup"),
+        new("keybinds.quick-add", "Quick Add shortcut", "Keybinds", "settings-keybinds", null, "QuickAddHotkeyTextBox", "KeybindsSection", "add highlighted word dictionary hotkey"),
+        new("keybinds.paste-last", "Paste last dictation shortcut", "Keybinds", "settings-keybinds", null, "PasteLastHotkeyTextBox", "KeybindsSection", "re-paste recent transcript hotkey"),
+        new("keybinds.copy-last", "Copy last dictation shortcut", "Keybinds", "settings-keybinds", null, "CopyLastHotkeyTextBox", "KeybindsSection", "copy recent transcript clipboard hotkey"),
+
+        // Transcribe a File
+        new("transcribe-file.main", "Transcribe a File", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileDropZone", "TranscribeFileSection", "audio video file import wav mp3 m4a ogg flac dropzone", ScoreAdjustment: 5),
+        new("transcribe-file.subtitles", "Export subtitles", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileResultPanel", "TranscribeFileSection", "srt vtt captions timestamps subtitles transcript export file"),
+
+        // EnviousMeet
+        new("meetings.main", "EnviousMeet", "EnviousMeet", "meetings", null, "MeetingsRecordToggleButton", "MeetingsPage", "meeting calls dual track record audio speaker microphone", ScoreAdjustment: 6),
+        new("meetings.pause-dictation", "Turn off dictation during meetings", "EnviousMeet", "meetings", null, "PauseDictationDuringMeetingsToggle", "MeetingsPage", "pause dictation shortcut ignore while recording meeting"),
+        new("meetings.live-words", "Show Live Preview while recording", "EnviousMeet", "meetings", null, "LiveWordsDuringMeetingsToggle", "MeetingsPage", "live words meeting transcript rolling speech preview", ScoreAdjustment: -6),
+        new("meetings.call-detection", "Call detection", "EnviousMeet", "meetings", null, "CallDetectionAskButton", "MeetingsPage", "detect calls zoom teams google meet slack webex discord ask auto start off"),
+        new("meetings.follow-call-mute", "Follow call mute", "EnviousMeet", "meetings", null, "FollowCallMuteRow", "MeetingsPage", "mute muted silence mic track call app zoom teams meet"),
+        new("meetings.audio-storage", "Audio storage", "EnviousMeet", "meetings", null, "ManageMeetingStorageButton", "MeetingsPage", "manage storage meeting retention audio cleanup disk space"),
+        new("meetings.summary-provider", "Meeting summary engine", "EnviousMeet", "meetings", null, "MeetingSummaryProviderComboBox", "MeetingsPage", "ai summary provider notes meeting recap", ScoreAdjustment: -10),
+        new("meetings.about-you", "About you", "EnviousMeet", "meetings", null, "MeetingSummaryAboutYouFieldsPanel", "MeetingSummaryProviderComboBox", "your name role company meeting summary identity context"),
+
+        // AI Polish
+        new("ai-polish.main", "AI Polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle", "AiPolishSection", "enable ai polish rewrite cleanup grammar format tone llm", ScoreAdjustment: 10),
+        new("ai-polish.provider", "AI Polish provider", "AI Polish", "settings-ai-polish", null, "PolishProviderComboBox", "AiPolishSection", "provider model engine eg-1 ollama openai anthropic claude gemini"),
+        new("ai-polish.eg1", "Local EG-1 models", "AI Polish", "settings-ai-polish", null, "EgOneSettingsPanel", "AiPolishSection", "eg-1 eg1 on device offline local polish lightest balanced full"),
+        new("ai-polish.chatgpt", "ChatGPT sign-in", "AI Polish", "settings-ai-polish", null, "ChatGptPrimaryTitleText", "AiPolishSection", "chatgpt plan subscription account oauth openai sign in"),
+        new("ai-polish.api-key", "API key", "AI Polish", "settings-ai-polish", null, "ApiKeyPasswordBoxRow", "AiPolishSection", "openai anthropic gemini secret token credential password key", ScoreAdjustment: 6),
+        new("ai-polish.model", "Polish model", "AI Polish", "settings-ai-polish", null, "PolishModelPickerRow", "AiPolishSection", "gpt claude gemini ollama model selector"),
+        new("ai-polish.faster", "Faster polish", "AI Polish", "settings-ai-polish", null, "FasterPolishRow", "AiPolishSection", "fast speed low latency thinking reasoning toggle", ScoreAdjustment: -18),
+        new("ai-polish.output-language", "Dictation output language", "AI Polish", "settings-ai-polish", null, "DictationOutputLanguageCard", "AiPolishSection", "output translation language polish english"),
+
+        // Dictionary / Your Words
+        new("dictionary.your-words", "Your Words", "Dictionary", "dictionary", "your-words", "OpenAddWordDialogButton", "DictPanelYourWords", "dictionary custom words vocabulary spellings jargon add import export", ScoreAdjustment: 5),
+        new("dictionary.packs", "Vocabulary Packs", "Packs · Your Words", "dictionary", "packs", "VocabularyPacksList", "DictPanelPacks", "medical legal engineering domain packs bundled words"),
+        new("dictionary.learn-from", "Learn From", "Learn From · Your Words", "dictionary", "learn-from", "LearnFromEditsToggle", "DictPanelLearnFrom", "self learning automatic edits look-alike misheard words memory", ScoreAdjustment: 4),
+        new("dictionary.blocked-words", "Blocked words", "Learn From · Your Words", "dictionary", "learn-from", "ManageBlockedWordsButton", "DictPanelLearnFrom", "unblock ignored look-alike pairs reset learning memory forget"),
+        new("dictionary.fix-learned", "Fix learned words", "Learn From · Your Words", "dictionary", "learn-from", "FixLearnedWordsToggle", "DictPanelLearnFrom", "automatic correction mishearing memory apply"),
+        new("dictionary.quick-add", "Quick Add Words", "Quick Add · Your Words", "dictionary", "quick-add", "SpokenFormBox", "DictPanelQuickAdd", "hard swap spoken written quick add alias", ScoreAdjustment: -6),
+        new("dictionary.help", "Dictionary Help & FAQ", "Help & FAQ · Your Words", "dictionary", "help", "HelpQuickAddShortcutText", "DictPanelHelp", "guide tour how self learning blocked words works faq"),
+
+        // Snippets
+        new("snippets.main", "Snippets", "Snippets", "snippets", null, "AddSnippetToolbarButton", "SnippetsPage", "text expansion templates boilerplates keyword trigger expand", ScoreAdjustment: 5),
+
+        // App Settings
+        new("app.appearance.theme", "Appearance & Theme", "Appearance · App Settings", "settings-app", "appearance", "SystemThemeSegmentButton", "AppearanceSection", "light dark system theme reduce motion animations colors"),
+        new("app.appearance.startup", "Start at login", "Appearance · App Settings", "settings-app", "appearance", "StartAtLoginToggle", "AppearanceSection", "launch automatically windows startup sign in"),
+        new("app.appearance.auto-updates", "Install updates automatically", "Appearance · App Settings", "settings-app", "appearance", "InstallUpdatesAutomaticallyToggle", "AppearanceSection", "background store auto update idle install"),
+        new("app.appearance.tray-updates", "Show update badge in system tray", "Appearance · App Settings", "settings-app", "appearance", "ShowTrayUpdateAlertToggle", "AppearanceSection", "tray icon update notification alert dot"),
+        new("app.permissions", "Permissions", "Permissions · App Settings", "settings-app", "permissions", "PermissionsMicrophoneText", "PermissionsSection", "microphone privacy windows access consent status"),
+        new("app.privacy.retention", "Privacy & History retention", "Privacy · App Settings", "settings-app", "privacy", "RetentionDaysComboBox", "HistorySettingsSection", "history retention days keep audio delete transcripts", ScoreAdjustment: 4),
+        new("app.privacy.recordings", "Saved recordings storage", "Privacy · App Settings", "settings-app", "privacy", "FreeUpRecordingsSpaceButton", "HistorySettingsSection", "free up disk space delete audio wav recordings"),
+        new("app.backup.profile", "Portable profile backup", "Backup · App Settings", "settings-app", "backup", "PortableProfileSection", "PortableProfileSection", "export import transfer settings words snippets json backup"),
+        new("app.backup.delete-all", "Delete all EnviousWispr data", "Backup · App Settings", "settings-app", "backup", "DeleteAllDataButton", "YourDataSection", "erase wipe reset factory delete user data export zip"),
+        new("app.updates", "Updates & Licenses", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "CheckForUpdatesButton", "UpdatesSection", "check for updates microsoft store version release notes"),
+        new("app.licenses", "Open source licenses", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "LicensesSection", "LicensesSection", "third party attributions legal notices licenses"),
+
+        // Diagnostics, History, What's New
+        new("diagnostics.main", "Diagnostics", "Diagnostics", "settings-diagnostics", null, "LocalDiagnosticsToggle", "DiagnosticsSection", "logs troubleshooting telemetry metrics crash reports retention", ScoreAdjustment: 4),
+        new("diagnostics.speed-check", "Speed Check", "Diagnostics", "settings-diagnostics", null, "RunSpeedCheckButton", "DiagnosticsSection", "benchmark latency performance measure engine speed"),
+        new("diagnostics.setup-again", "Closing film & Guided setup", "Diagnostics", "settings-diagnostics", null, "RunSetupAgainButton", "DiagnosticsSection", "onboarding walkthrough tour closing film run setup again"),
+        new("diagnostics.pill-review", "Pill Review Mode", "Diagnostics", "settings-diagnostics", null, "PillReviewModeToggle", "DiagnosticsSection", "preview overlay states pill gallery test"),
+        new("history.main", "History", "History", "history", null, "HistorySearchBox", "HistoryPage", "diary past dictations transcripts search filter audio export copy paste"),
+        new("whats-new.main", "What's New", "What's New", "whats-new", null, "WhatsNewBuildInfoText", "WhatsNewPage", "release notes changelog version updates"),
+    ];
+
+    private sealed record IndexedEntry(
+        SettingsSearchEntry Entry,
+        int OriginalIndex,
+        string TitleNormalized,
+        string[] TitleWords,
+        string SectionNormalized,
+        string[] SectionWords,
+        string KeywordsNormalized,
+        string[] KeywordWords);
+}

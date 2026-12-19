@@ -44,85 +44,9 @@ public sealed partial class MainWindow : Window, IDisposable
     /// <summary>The notification bar grows over slightly longer, because it also moves the page.</summary>
     private const double NotificationEntranceMilliseconds = 220;
 
-    /// <summary>
-    /// A ceiling far above any real notification. The Auto row stops at the bar's natural height,
-    /// so this is not a guess at how tall a bar is - it only has to be larger than one.
-    /// </summary>
+    /// <summary>A ceiling far above any real notification. The Auto row stops at the bar's natural height,
+    /// so this is not a guess at how tall a bar is - it only has to be larger than one.</summary>
     private const double NotificationEntranceCeilingPixels = 400;
-
-    private sealed record SearchableSettingItem(string DisplayName, string PageTag, string? TabKey = null, string? Keywords = null)
-    {
-        public override string ToString() => DisplayName;
-    }
-
-    private static readonly SearchableSettingItem[] SearchableSettings =
-    [
-        new("Transcription Engine", "settings-dictation", "engine", "model whisper parakeet speed english language spelling"),
-        new("Casual mode", "settings-dictation", "engine", "casual mode period full stop punctuation start word configure"),
-        new("Microphone & Input", "settings-dictation", "microphone", "mic audio device source channel input readiness test media"),
-        new("Media during dictation", "settings-dictation", "microphone", "other audio music video lower mute pause spotify youtube"),
-        new("Microphone input channel", "settings-dictation", "microphone", "mic is on channel input stereo interface"),
-        new("Live Preview", "settings-dictation", "live-preview", "overlay text preview words on screen"),
-        new("Recording Pill", "settings-dictation", "pill", "position design capsule reading rail overlay"),
-        new("Sounds", "settings-dictation", "sounds", "chime audio cue feedback volume"),
-        new("Clipboard & Paste", "settings-dictation", "clipboard", "copy paste direct insert"),
-        new("Keybinds", "settings-keybinds", null, "shortcut hotkey push to talk toggle cancel hold unpolished translate"),
-        new("Record without AI Polish", "settings-keybinds", null, "shortcut hotkey keybind unpolished skip polish raw"),
-        new("Record and translate", "settings-keybinds", null, "shortcut hotkey keybind translate output language"),
-        new("Transcribe a File", "settings-transcribe-file", null, "audio recording file wav mp3 m4a dropzone"),
-        new("EnviousMeet", "meetings", null, "meeting call record summary notes transcript about you pause dictation"),
-        new("Pause dictation during meetings", "meetings", null, "turn off dictation during meeting recording call"),
-        new("Meeting summary engine", "meetings", null, "ai summary provider model about you notes"),
-        new("AI Polish", "settings-ai-polish", null, "rewrite grammar fix format eg-1 ollama openai llm faster polish speed chatgpt plan sign in account api key"),
-        new("Dictionary", "dictionary", "your-words", "custom words vocabulary spellings jargon replacements"),
-        new("Vocabulary Packs", "dictionary", "packs", "medical legal tech terminology packs"),
-        new("Learn From", "dictionary", "learn-from", "self learning automatic edits memory blocked words forget reset import analyze documents"),
-        new("Quick Add Words", "dictionary", "quick-add", "shortcut add word hard swap self learning"),
-        new("Dictionary Help & FAQ", "dictionary", "help", "faq tour self learning quick add blocked words guide"),
-        new("Snippets", "snippets", null, "text expansion templates boilerplates phrases"),
-        new("Appearance & Theme", "settings-app", "appearance", "light dark system theme high contrast"),
-        new("Permissions", "settings-app", "permissions", "microphone privacy"),
-        new("Privacy & History", "settings-app", "privacy", "retention days safe held local dictations delete"),
-        new("Backup & Profile", "settings-app", "backup", "export import portable profile reset data your data"),
-        new("Updates & Licenses", "settings-app", "updates-licenses", "version release notes third party licenses"),
-        new("Diagnostics", "settings-diagnostics", null, "logs telemetry troubleshooting reports"),
-        new("History", "history", null, "diary transcripts search dictations"),
-        new("What's New", "whats-new", null, "release notes updates changelog features"),
-    ];
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML event handler")]
-    private void SidebarSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-        {
-            var query = sender.Text.Trim();
-            if (string.IsNullOrWhiteSpace(query))
-            {
-                sender.ItemsSource = null;
-            }
-            else
-            {
-                var matches = SearchableSettings
-                    .Where(item => item.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
-                                   || (item.Keywords?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
-                    .ToList();
-                sender.ItemsSource = matches.Count > 0 ? matches : new List<string> { "No matching settings found" };
-            }
-        }
-    }
-
-    private void SidebarSearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
-    {
-        if (args.SelectedItem is SearchableSettingItem item)
-        {
-            OpenPage(item.PageTag, item.TabKey);
-            sender.Text = string.Empty;
-        }
-        else if (args.SelectedItem is string)
-        {
-            sender.Text = string.Empty;
-        }
-    }
 
     /// <summary>Every settings write this window makes, and the answer when one is refused.</summary>
     /// <remarks>
@@ -782,6 +706,7 @@ public sealed partial class MainWindow : Window, IDisposable
         StopOllamaLivePollTimer();
         StopEgOneMemoryTimer();
         StopOnboardingTimers();
+        StopSettingsSearchHighlight();
         // THE WRITER IS NOT DISPOSED HERE, AND THAT IS DELIBERATE. Shutdown is synchronous and a
         // save may still be inside it; disposing its gate makes the release throw. The session that
         // owns the writer is closed by the shell's lifetime after the drain, once the save is over.
