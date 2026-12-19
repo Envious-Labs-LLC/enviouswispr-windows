@@ -239,21 +239,23 @@ public sealed class RecordingSoundCuePlayer : IDisposable
     }
 
     public bool Play(RecordingSoundPairing pairing, RecordingSoundMoment moment) =>
-        Play(pairing, moment, onFailure: null, CancellationToken.None, isPreview: false);
+        PlayCore(pairing, moment, onFailure: null, isPreview: false, CancellationToken.None);
 
-    public bool Play(
+    public bool Play(RecordingSoundPairing pairing, RecordingSoundMoment moment, Action? onFailure) =>
+        PlayCore(pairing, moment, onFailure, isPreview: false, CancellationToken.None);
+
+    public bool PlayPreview(
         RecordingSoundPairing pairing,
         RecordingSoundMoment moment,
-        CancellationToken cancellationToken,
-        bool isPreview = false) =>
-        Play(pairing, moment, onFailure: null, cancellationToken, isPreview);
+        CancellationToken cancellationToken = default) =>
+        PlayCore(pairing, moment, onFailure: null, isPreview: true, cancellationToken);
 
-    public bool Play(
+    private bool PlayCore(
         RecordingSoundPairing pairing,
         RecordingSoundMoment moment,
         Action? onFailure,
-        CancellationToken cancellationToken = default,
-        bool isPreview = false)
+        bool isPreview,
+        CancellationToken cancellationToken)
     {
         lock (_gate)
         {
@@ -283,7 +285,7 @@ public sealed class RecordingSoundCuePlayer : IDisposable
                 token = _disposeCts.Token;
             }
 
-            if (!_cueQueue.Writer.TryWrite(new QueuedCue(pairing, moment, onFailure, ownedCts, token, isPreview)))
+            if (!_cueQueue.Writer.TryWrite(new QueuedCue(pairing, moment, onFailure, ownedCts, isPreview, token)))
             {
                 if (ReferenceEquals(_pendingStartCts, ownedCts))
                 {
@@ -543,8 +545,8 @@ public sealed class RecordingSoundCuePlayer : IDisposable
         RecordingSoundMoment Moment,
         Action? OnFailure,
         CancellationTokenSource? OwnedStartCts,
-        CancellationToken CancellationToken,
-        bool IsPreview = false);
+        bool IsPreview,
+        CancellationToken CancellationToken);
 
     private void NotifyFailure(
         RecordingSoundPairing pairing,

@@ -270,9 +270,59 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
         Assert.Contains("ClassicCapsuleHeight = 34;", overlayCode, StringComparison.Ordinal);
         Assert.Contains("ClassicLipsSize = 27;", overlayCode, StringComparison.Ordinal);
         Assert.Contains("StopChimePreview()", audioCode, StringComparison.Ordinal);
+        Assert.Contains("PlayPreview(", audioCode, StringComparison.Ordinal);
         Assert.Contains("playButton.Tapped += (_, args) => args.Handled = true;", audioCode, StringComparison.Ordinal);
         Assert.Contains("PreviewModelDownloadRequested?.Invoke();", speechCode, StringComparison.Ordinal);
         Assert.Contains("UppercaseEyebrowsIn(HistoryPage);", shellCode, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PlayPreviewLeavesLiveStartCueUncanceledAndHonorsPreviewCancellation()
+    {
+        var sourceDir = Path.Combine(
+            AppContext.BaseDirectory,
+            RecordingSoundAssetCatalog.RelativeDirectory);
+        var firstStopEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstStop = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sentinelCompleted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failures = new List<Exception>();
+        var invocationCount = 0;
+
+        using var player = new RecordingSoundCuePlayer(
+            sourceDir,
+            (_, _, ex) => failures.Add(ex),
+            async (_, _) =>
+            {
+                var step = Interlocked.Increment(ref invocationCount);
+                if (step == 1)
+                {
+                    firstStopEntered.TrySetResult(true);
+                    await releaseFirstStop.Task.ConfigureAwait(false);
+                }
+                else if (step == 4)
+                {
+                    sentinelCompleted.TrySetResult(true);
+                }
+            });
+
+        Assert.True(player.Play(RecordingSoundPairing.WhisperTick, RecordingSoundMoment.Stop));
+        await firstStopEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var previewCts = new CancellationTokenSource();
+        using var canceledPreviewCts = new CancellationTokenSource();
+
+        Assert.True(player.Play(RecordingSoundPairing.WhisperTick, RecordingSoundMoment.Start));
+        Assert.True(player.PlayPreview(RecordingSoundPairing.AirGlint, RecordingSoundMoment.Start, previewCts.Token));
+        Assert.True(player.PlayPreview(RecordingSoundPairing.DustMote, RecordingSoundMoment.Start, canceledPreviewCts.Token));
+        canceledPreviewCts.Cancel();
+        Assert.False(player.PlayPreview(RecordingSoundPairing.DustMote, RecordingSoundMoment.Stop, canceledPreviewCts.Token));
+        Assert.True(player.Play(RecordingSoundPairing.MutedConfirm, RecordingSoundMoment.Stop));
+
+        releaseFirstStop.TrySetResult(true);
+        await sentinelCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Empty(failures);
+        Assert.Equal(4, Volatile.Read(ref invocationCount));
     }
 
     private static XElement FindNamedElement(XDocument document, string name)
