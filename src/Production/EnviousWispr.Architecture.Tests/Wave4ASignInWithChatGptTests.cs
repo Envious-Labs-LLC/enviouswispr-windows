@@ -734,6 +734,10 @@ public sealed class Wave4ASignInWithChatGptTests
             OpenAiAuthMode.ChatGptPlan,
             new ChatGptSessionSnapshot(ChatGptSessionStatus.Ready, Email: "me@example.com"));
         Assert.Equal("Ready", activeBadge.BadgeText);
+
+        var planConsent = CloudPolishConsent.For(PolishProvider.OpenAI, OpenAiAuthMode.ChatGptPlan);
+        Assert.Contains("ChatGPT plan", planConsent.Notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("API key", planConsent.Notice, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

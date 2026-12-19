@@ -441,7 +441,7 @@ public partial class App
                 PolishProvider.Gemini => new GeminiPolishProvider(_credentialStore, configuredModel),
                 _ => null,
             };
-            _cloudPolishConsent = CloudPolishConsent.For(provider);
+            _cloudPolishConsent = CloudPolishConsent.For(provider, preferences.OpenAiAuthMode);
             return;
         }
 

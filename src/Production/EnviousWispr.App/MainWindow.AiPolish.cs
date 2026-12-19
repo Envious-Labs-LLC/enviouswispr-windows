@@ -296,6 +296,15 @@ public sealed partial class MainWindow
         var openAiAuthMode = provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey;
         var (chatGptSnapshot, _, chatGptStorageUnreadable) = GetChatGptAuthState();
         var isPlanMode = provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan;
+        var activeCloudNotice = provider switch
+        {
+            PolishProvider.OpenAI when isPlanMode &&
+                ChatGptSignInPresentation.IsPlanReady(chatGptSnapshot, chatGptStorageUnreadable) =>
+                    CloudPolishConsent.For(PolishProvider.OpenAI, OpenAiAuthMode.ChatGptPlan).Notice,
+            PolishProvider.OpenAI when isPlanMode => null,
+            PolishProvider.OpenAI => CloudPolishConsent.For(PolishProvider.OpenAI, OpenAiAuthMode.ApiKey).Notice,
+            _ => _cloudPolishNotice,
+        };
         var summaryBadge = HistoryPlaybackPresentation.ApplyPolishNoticeToBadge(
             EnginePolishPresentation.DescribeActivePolishProvider(
                 provider,
@@ -307,7 +316,7 @@ public sealed partial class MainWindow
                 chatGptStorageUnreadable),
             provider,
             isOllamaHosted,
-            _cloudPolishNotice);
+            activeCloudNotice);
         var unavailableModelId = IsCloudProvider(provider) &&
             _cloudUnavailableModel is { } unavailable &&
             unavailable.Provider == provider

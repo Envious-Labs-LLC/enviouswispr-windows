@@ -1337,24 +1337,20 @@
                             <StackPanel Spacing="{StaticResource BrandSpacingM}">
                             <StackPanel x:Name="OpenAiAuthModeCard" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
                                 <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="SIGN IN WITH OPENAI" />
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <RadioButton x:Name="OpenAiChatGptPlanAuthCard" x:FieldModifier="internal" Grid.Column="0" Tag="chatgpt-plan" GroupName="OpenAiAuthMode" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}" Checked="OpenAiAuthModeCard_Checked" AutomationProperties.Name="ChatGPT plan. Use the account you already pay for.">
+                                <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                    <RadioButton x:Name="OpenAiChatGptPlanAuthCard" x:FieldModifier="internal" Tag="chatgpt-plan" GroupName="OpenAiAuthMode" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}" Checked="OpenAiAuthModeCard_Checked" AutomationProperties.Name="ChatGPT plan. Use the account you already pay for.">
                                         <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="ChatGPT plan" />
                                             <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Use the account you already pay for." TextWrapping="Wrap" />
                                         </StackPanel>
                                     </RadioButton>
-                                    <RadioButton x:Name="OpenAiApiKeyAuthCard" x:FieldModifier="internal" Grid.Column="1" Tag="api-key" GroupName="OpenAiAuthMode" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}" Checked="OpenAiAuthModeCard_Checked" AutomationProperties.Name="API key. Pay OpenAI directly per request.">
+                                    <RadioButton x:Name="OpenAiApiKeyAuthCard" x:FieldModifier="internal" Tag="api-key" GroupName="OpenAiAuthMode" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}" Checked="OpenAiAuthModeCard_Checked" AutomationProperties.Name="API key. Pay OpenAI directly per request.">
                                         <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="API key" />
                                             <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Pay OpenAI directly per request." TextWrapping="Wrap" />
                                         </StackPanel>
                                     </RadioButton>
-                                </Grid>
+                                </StackPanel>
                             </StackPanel>
                             <StackPanel x:Name="ChatGptPlanPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
