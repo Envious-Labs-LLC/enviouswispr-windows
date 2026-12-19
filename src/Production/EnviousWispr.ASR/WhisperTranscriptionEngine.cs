@@ -199,7 +199,7 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
                 detectedLanguage ??= string.IsNullOrWhiteSpace(segment.Language)
                     ? null
                     : segment.Language;
-                AddTimings(timings, segment, audio.Duration());
+                AddTimings(timings, segment, cleaned, audio.Duration());
             }
 
             processorPhase.Returned();
@@ -487,8 +487,10 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
     private static void AddTimings(
         List<TranscriptTokenTiming> timings,
         SegmentData segment,
+        string cleanedSegmentText,
         TimeSpan audioDuration)
     {
+        var added = 0;
         foreach (var token in segment.Tokens)
         {
             if (string.IsNullOrEmpty(token.Text) || token.Start < 0 || token.End < token.Start)
@@ -507,6 +509,20 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
                 token.Text,
                 start,
                 end > audioDuration ? audioDuration : end));
+            added++;
+        }
+
+        if (added == 0 &&
+            !string.IsNullOrEmpty(cleanedSegmentText) &&
+            segment.Start >= TimeSpan.Zero &&
+            segment.End > segment.Start &&
+            segment.Start < audioDuration)
+        {
+            var clampedEnd = segment.End > audioDuration ? audioDuration : segment.End;
+            if (clampedEnd > segment.Start)
+            {
+                timings.Add(new TranscriptTokenTiming(cleanedSegmentText, segment.Start, clampedEnd));
+            }
         }
     }
 

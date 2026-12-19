@@ -12,6 +12,7 @@ public sealed partial class SqliteHistoryStore
         DictationHistoryEntry entry,
         int retentionDays,
         DateTimeOffset now,
+        TranscriptTimingSidecar? timingSidecar,
         CancellationToken cancellationToken)
     {
         try
@@ -55,8 +56,14 @@ public sealed partial class SqliteHistoryStore
             InsertEntryCore(connection, tx, entry);
             tx.Commit();
 
-            removedAudio.AddRange(PruneExpiredAndOverflowCore(connection, retentionDays, now));
-            _audioJournal.DrainPendingAudioDeletes(removedAudio);
+            if (timingSidecar is not null)
+            {
+                _timingStore.SaveSynchronously(entry.Id, timingSidecar);
+            }
+
+            var (prunedAudio, prunedEntryIds) = PruneExpiredAndOverflowCore(connection, retentionDays, now);
+            removedAudio.AddRange(prunedAudio);
+            DrainPrunedCompanions((removedAudio, prunedEntryIds));
             return new HistoryOperationResult(true);
         }
         catch (Exception exception)
@@ -225,6 +232,7 @@ public sealed partial class SqliteHistoryStore
                 stagedDeletes,
                 cleanRemainingTempFiles: false);
             _audioJournal.DrainPendingAudioDeletes([]);
+            _timingStore.DeleteBatch(ids);
             return new HistoryOperationResult(true);
         }
         catch (Exception exception)
@@ -301,6 +309,13 @@ public sealed partial class SqliteHistoryStore
                 return Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable);
             }
 
+            var timingStageError = _timingStore.TryStageDeleteAll(out var stagedTimings);
+            if (timingStageError is { } timingErr)
+            {
+                LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                return Failure(timingErr, canRetry: timingErr == AppErrorCode.StorageUnavailable);
+            }
+
             if (connection is not null)
             {
                 try
@@ -322,6 +337,7 @@ public sealed partial class SqliteHistoryStore
                 catch
                 {
                     LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                    TranscriptTimingStore.RollbackStagedDeletes(stagedTimings);
                     throw;
                 }
             }
@@ -330,6 +346,7 @@ public sealed partial class SqliteHistoryStore
                 _recordingsDirectory,
                 stagedDeletes,
                 cleanRemainingTempFiles: true);
+            var timingCommitError = _timingStore.CommitStagedDeletes(stagedTimings);
             _audioJournal.DeletePendingDeletesManifest();
             if (_legacyJsonPath is not null)
             {
@@ -347,6 +364,11 @@ public sealed partial class SqliteHistoryStore
                 catch (SqliteException)
                 {
                 }
+            }
+
+            if (timingCommitError is { } commitErr)
+            {
+                return Failure(commitErr, canRetry: commitErr == AppErrorCode.StorageUnavailable);
             }
 
             return new HistoryOperationResult(true);
@@ -381,7 +403,7 @@ public sealed partial class SqliteHistoryStore
         }
     }
 
-    private static List<string> PruneExpiredAndOverflowCore(
+    private static (List<string> RemovedAudio, List<Guid> RemovedEntryIds) PruneExpiredAndOverflowCore(
         SqliteConnection connection,
         int retentionDays,
         DateTimeOffset now)
@@ -419,7 +441,7 @@ public sealed partial class SqliteHistoryStore
 
         if (!needsPrune)
         {
-            return [];
+            return ([], []);
         }
 
         var doomedIds = new List<string>();
@@ -508,20 +530,32 @@ public sealed partial class SqliteHistoryStore
                 delCmd.Parameters.AddWithValue("$id", idText);
                 delCmd.ExecuteNonQuery();
             }
+
+            doomedIds.AddRange(overflowIds);
         }
 
         tx.Commit();
 
+        var removedEntryIds = new List<Guid>(doomedIds.Count);
+        foreach (var idText in doomedIds)
+        {
+            if (Guid.TryParse(idText, out var parsedId))
+            {
+                removedEntryIds.Add(parsedId);
+            }
+        }
+
         if (candidateAudio.Count == 0)
         {
-            return [];
+            return ([], removedEntryIds);
         }
 
         var survivingAudio = CollectAllAudioFiles(connection);
-        return candidateAudio
+        var removedAudioFiles = candidateAudio
             .Where(file => !survivingAudio.Contains(file))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        return (removedAudioFiles, removedEntryIds);
     }
 
     private static void InsertEntryCore(

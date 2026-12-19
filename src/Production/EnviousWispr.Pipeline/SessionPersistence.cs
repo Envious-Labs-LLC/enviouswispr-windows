@@ -349,6 +349,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         CapturedAudio? audio = null,
         string? targetAppName = null,
         string? sourceFilePath = null,
+        TranscriptTimingSidecar? timingSidecar = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -392,11 +393,18 @@ public sealed class SessionPersistence : ISessionRecoveryState
         HistoryOperationResult result;
         try
         {
-            result = await _history.AddAsync(
-                entry,
-                preferences.RetentionDays,
-                _clock.GetUtcNow(),
-                cancellationToken).ConfigureAwait(false);
+            result = timingSidecar is not null
+                ? await _history.AddAsync(
+                    entry,
+                    preferences.RetentionDays,
+                    _clock.GetUtcNow(),
+                    timingSidecar,
+                    cancellationToken).ConfigureAwait(false)
+                : await _history.AddAsync(
+                    entry,
+                    preferences.RetentionDays,
+                    _clock.GetUtcNow(),
+                    cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

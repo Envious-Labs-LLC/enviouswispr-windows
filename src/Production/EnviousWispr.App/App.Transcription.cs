@@ -582,6 +582,7 @@ public partial class App
                         HistoryWriteIntent.FileTranscription(),
                         languageCode: result.DetectedLanguage,
                         sourceFilePath: Path.GetFullPath(path),
+                        timingSidecar: result.TimingSidecar,
                         cancellationToken: CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))

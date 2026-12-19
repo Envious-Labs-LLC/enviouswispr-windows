@@ -266,6 +266,14 @@ public interface IHistoryStore
         DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
+    Task<HistoryOperationResult> AddAsync(
+        DictationHistoryEntry entry,
+        int retentionDays,
+        DateTimeOffset now,
+        TranscriptTimingSidecar? timingSidecar,
+        CancellationToken cancellationToken = default) =>
+        AddAsync(entry, retentionDays, now, cancellationToken);
+
     Task<HistoryRepolishUpdateResult> UpdateRepolishedAsync(
         Guid id,
         string expectedCurrentText,

@@ -2,6 +2,8 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.History;
+using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline;
 
@@ -78,7 +80,9 @@ public sealed record FileTranscriptionResult(
     AppError? Error = null,
     SessionHoldAttempt? Refusal = null,
     string? EngineId = null,
-    string? DetectedLanguage = null);
+    string? DetectedLanguage = null,
+    string? RawText = null,
+    TranscriptTimingSidecar? TimingSidecar = null);
 
 /// <summary>Everything a job touches, handed in so a test drives it without an engine or a file.</summary>
 /// <param name="Transcribe">One piece through the final engine.</param>
@@ -109,6 +113,7 @@ public static class FileTranscriptionJob
         // ONE FILE IS ONE SESSION: every line its pieces and its clean-up write is joined to it.
         using var scope = DictationScope.Begin(sessionId.Value);
         var texts = new List<string>();
+        var timedPieces = new List<TimedTranscriptPiece>();
         Transcript? first = null;
         var pieces = 0;
         var samplesDone = 0L;
@@ -116,8 +121,33 @@ public static class FileTranscriptionJob
         var buffer = new float[AudioPieceCutter.SampleRate];
         var atEnd = false;
 
-        FileTranscriptionResult Ended(FileTranscriptionOutcome outcome, AppError? error = null) =>
-            new(outcome, string.Join(' ', texts), pieces, Seconds(samplesDone), error);
+        TranscriptTimingSidecar? BuildRawSidecar(string rawText)
+        {
+            if (string.IsNullOrWhiteSpace(rawText) || timedPieces.Count == 0)
+            {
+                return null;
+            }
+
+            var elapsedMs = (int)Math.Round(Seconds(samplesDone).TotalMilliseconds);
+            var audioDurationMs = audio.Duration is { TotalMilliseconds: > 0 } known
+                ? Math.Max(elapsedMs, (int)Math.Round(known.TotalMilliseconds))
+                : elapsedMs;
+            return TranscriptTimingSidecarBuilder.Build(rawText, timedPieces, audioDurationMs);
+        }
+
+        FileTranscriptionResult Ended(FileTranscriptionOutcome outcome, AppError? error = null)
+        {
+            var rawText = string.Join(' ', texts);
+            var sidecar = texts.Count > 0 ? BuildRawSidecar(rawText) : null;
+            return new FileTranscriptionResult(
+                outcome,
+                rawText,
+                pieces,
+                Seconds(samplesDone),
+                error,
+                RawText: texts.Count > 0 ? rawText : null,
+                TimingSidecar: sidecar);
+        }
 
         try
         {
@@ -142,6 +172,7 @@ public static class FileTranscriptionJob
                     break;
                 }
 
+                var pieceStartSamples = samplesDone;
                 var piece = pending.GetRange(0, length).ToArray();
                 pending.RemoveRange(0, length);
                 pieces++;
@@ -153,7 +184,17 @@ public static class FileTranscriptionJob
                     first ??= transcript;
                     if (!string.IsNullOrWhiteSpace(transcript.Text))
                     {
-                        texts.Add(transcript.Text.Trim());
+                        var trimmedPieceText = transcript.Text.Trim();
+                        texts.Add(trimmedPieceText);
+                        var pieceStart = Seconds(pieceStartSamples);
+                        var pieceEnd = Seconds(pieceStartSamples + length);
+                        var pieceStartMs = (int)Math.Round(pieceStart.TotalMilliseconds);
+                        var pieceEndMs = Math.Max(pieceStartMs + 1, (int)Math.Round(pieceEnd.TotalMilliseconds));
+                        timedPieces.Add(new TimedTranscriptPiece(
+                            trimmedPieceText,
+                            pieceStartMs,
+                            pieceEndMs,
+                            ShiftPieceTokenTimings(transcript.TokenTimings, pieceStart, pieceEnd)));
                     }
                 }
 
@@ -167,19 +208,30 @@ public static class FileTranscriptionJob
                 return Ended(FileTranscriptionOutcome.Empty);
             }
 
+            var rawJoinedText = string.Join(' ', texts);
             var joined = new Transcript(
                 sessionId,
-                string.Join(' ', texts),
+                rawJoinedText,
                 first.EngineId,
                 DetectedLanguage: first.DetectedLanguage);
             var finished = await environment.Finish(joined, cancellationToken).ConfigureAwait(false);
+            var rawSidecar = BuildRawSidecar(rawJoinedText);
+            var finalSidecar = rawSidecar is not null
+                ? SubtitleExporter.ProjectSidecarToCleanedText(
+                    rawSidecar,
+                    rawJoinedText,
+                    finished,
+                    joined.DetectedLanguage ?? joined.RecognitionLanguage)
+                : null;
             return new FileTranscriptionResult(
                 FileTranscriptionOutcome.Completed,
                 finished,
                 pieces,
                 Seconds(samplesDone),
                 EngineId: joined.EngineId,
-                DetectedLanguage: joined.DetectedLanguage);
+                DetectedLanguage: joined.DetectedLanguage,
+                RawText: rawJoinedText,
+                TimingSidecar: finalSidecar);
         }
         // EVERY WAY OUT KEEPS THE WORDS SO FAR. A Stop during the clean-up, or a file that stops
         // reading part way (a damaged recording, a drive unplugged), used to escape this method and
@@ -199,4 +251,52 @@ public static class FileTranscriptionJob
     }
 
     private static TimeSpan Seconds(long samples) => TimeSpan.FromSeconds(samples / (double)AudioPieceCutter.SampleRate);
+
+    private static TranscriptTokenTiming[]? ShiftPieceTokenTimings(
+        IReadOnlyList<TranscriptTokenTiming>? pieceTimings,
+        TimeSpan pieceStart,
+        TimeSpan pieceEnd)
+    {
+        if (pieceTimings is null || pieceTimings.Count == 0)
+        {
+            return null;
+        }
+
+        var maxSupported = TimeSpan.FromMilliseconds(TranscriptTimingSidecar.MaxSupportedTimestampMs);
+        var effectiveEnd = pieceEnd > maxSupported ? maxSupported : pieceEnd;
+        var shifted = new List<TranscriptTokenTiming>(pieceTimings.Count);
+        foreach (var token in pieceTimings)
+        {
+            if (token is null || token.End < token.Start)
+            {
+                continue;
+            }
+
+            var start = pieceStart + token.Start;
+            var end = pieceStart + token.End;
+            if (start < pieceStart)
+            {
+                start = pieceStart;
+            }
+
+            if (start > effectiveEnd)
+            {
+                start = effectiveEnd;
+            }
+
+            if (end > effectiveEnd)
+            {
+                end = effectiveEnd;
+            }
+
+            if (end < start)
+            {
+                end = start;
+            }
+
+            shifted.Add(new TranscriptTokenTiming(token.Text, start, end));
+        }
+
+        return shifted.Count == 0 ? null : [.. shifted];
+    }
 }

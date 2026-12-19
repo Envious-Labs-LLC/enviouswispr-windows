@@ -671,6 +671,22 @@ public sealed class HistoryAudioExportWorkflow
         }
     }
 
+    internal static Task<(bool Failed, string? PreservedFallbackPath)> CommitStagedReplacementAsync(
+        string stagedPath,
+        string fullDestinationPath,
+        string backupPath,
+        ExportFileStamp approvedDestinationStamp,
+        HistoryAudioExportHooks? hooks = null) =>
+        CommitStagedAudioAsync(stagedPath, fullDestinationPath, backupPath, approvedDestinationStamp, hooks);
+
+    internal static void CleanupEmptyPlaceholder(
+        string fullDestinationPath,
+        ExportFileStamp approvedDestinationStamp,
+        bool cleanupEmptyPlaceholderOnFailure) =>
+        CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
+
+    internal static void DeleteTempQuietly(string path) => TryDeleteSilent(path);
+
     public sealed class ExportClaim : IDisposable
     {
         private readonly HistoryAudioExportWorkflow _owner;
@@ -692,6 +708,138 @@ public sealed class HistoryAudioExportWorkflow
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
             {
                 _owner.ReleaseClaim(_entryId, _cts);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Safe staged file export helper shared by subtitle/text exports: stages beside destination, checks
+/// destination stamps before commit, preserves displaced originals, and cleans empty placeholders.
+/// </summary>
+public static class StagedTextExportWorkflow
+{
+    public static async Task<HistoryAudioExportResult> WriteStagedBytesAsync(
+        string destinationPath,
+        ExportFileStamp approvedDestinationStamp,
+        byte[] payloadBytes,
+        bool cleanupEmptyPlaceholderOnFailure = true,
+        HistoryAudioExportHooks? hooks = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(payloadBytes);
+
+        if (string.IsNullOrWhiteSpace(destinationPath))
+        {
+            return new HistoryAudioExportResult(
+                HistoryAudioExportOutcome.WriteFailed,
+                ErrorTitle: "File could not be saved",
+                ErrorMessage: "Choose a valid file path before saving.");
+        }
+
+        string fullDestinationPath;
+        string? destinationDirectory;
+        try
+        {
+            fullDestinationPath = Path.GetFullPath(destinationPath);
+            destinationDirectory = Path.GetDirectoryName(fullDestinationPath);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or NotSupportedException or PathTooLongException or SecurityException)
+        {
+            return new HistoryAudioExportResult(
+                HistoryAudioExportOutcome.WriteFailed,
+                ErrorTitle: "File could not be saved",
+                ErrorMessage: "That destination path is not valid.");
+        }
+
+        if (string.IsNullOrWhiteSpace(destinationDirectory))
+        {
+            return new HistoryAudioExportResult(
+                HistoryAudioExportOutcome.WriteFailed,
+                ErrorTitle: "File could not be saved",
+                ErrorMessage: "Choose a folder inside a valid drive or directory.");
+        }
+
+        var stagedPath = Path.Combine(destinationDirectory, $".enviouswispr-export-{Guid.NewGuid():N}.tmp");
+        var backupPath = Path.Combine(destinationDirectory, $".enviouswispr-export-backup-{Guid.NewGuid():N}.tmp");
+        string? preservedFallbackPath = null;
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Directory.CreateDirectory(destinationDirectory);
+
+            await File.WriteAllBytesAsync(stagedPath, payloadBytes, cancellationToken).ConfigureAwait(false);
+
+            if (hooks?.BeforePublishAsync is { } beforePublish)
+            {
+                await beforePublish().ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var currentDestStamp = ExportFileStamp.Capture(fullDestinationPath);
+            if (currentDestStamp != approvedDestinationStamp)
+            {
+                return new HistoryAudioExportResult(
+                    HistoryAudioExportOutcome.DestinationChangedDuringExport,
+                    ErrorTitle: "Destination file changed",
+                    ErrorMessage: "Another change happened at that location while preparing the file, so EnviousWispr left the existing file untouched.");
+            }
+
+            var (failed, fallback) = await HistoryAudioExportWorkflow.CommitStagedReplacementAsync(
+                stagedPath,
+                fullDestinationPath,
+                backupPath,
+                approvedDestinationStamp,
+                hooks).ConfigureAwait(false);
+            if (failed)
+            {
+                preservedFallbackPath = fallback;
+                HistoryAudioExportWorkflow.CleanupEmptyPlaceholder(
+                    fullDestinationPath,
+                    approvedDestinationStamp,
+                    cleanupEmptyPlaceholderOnFailure);
+                return new HistoryAudioExportResult(
+                    HistoryAudioExportOutcome.WriteFailed,
+                    PreservedOriginalBackupPath: preservedFallbackPath,
+                    ErrorTitle: "File could not be saved",
+                    ErrorMessage: preservedFallbackPath is { } preserved
+                        ? $"Windows could not replace the chosen file. The previous file could not be restored automatically and was kept beside it as “{Path.GetFileName(preserved)}”."
+                        : "Windows could not write the file to that location. Any existing file there was left intact.");
+            }
+
+            return new HistoryAudioExportResult(
+                HistoryAudioExportOutcome.Succeeded,
+                DestinationPath: fullDestinationPath);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            HistoryAudioExportWorkflow.CleanupEmptyPlaceholder(
+                fullDestinationPath,
+                approvedDestinationStamp,
+                cleanupEmptyPlaceholderOnFailure);
+            return new HistoryAudioExportResult(HistoryAudioExportOutcome.Cancelled);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+        {
+            HistoryAudioExportWorkflow.CleanupEmptyPlaceholder(
+                fullDestinationPath,
+                approvedDestinationStamp,
+                cleanupEmptyPlaceholderOnFailure);
+            return new HistoryAudioExportResult(
+                HistoryAudioExportOutcome.WriteFailed,
+                ErrorTitle: "File could not be saved",
+                ErrorMessage: "Windows could not write the file at that location. Choose another folder and try again.");
+        }
+        finally
+        {
+            HistoryAudioExportWorkflow.DeleteTempQuietly(stagedPath);
+            if (!string.Equals(preservedFallbackPath, backupPath, StringComparison.OrdinalIgnoreCase))
+            {
+                HistoryAudioExportWorkflow.DeleteTempQuietly(backupPath);
             }
         }
     }

@@ -303,6 +303,12 @@ public sealed partial class MainWindow
         }
     }
 
+    private void CardExportSrtMenuItem_Click(object sender, RoutedEventArgs e) =>
+        _ = ExportCardSubtitlesAsync(sender, PostProcessing.SubtitleFormat.Srt);
+
+    private void CardExportVttMenuItem_Click(object sender, RoutedEventArgs e) =>
+        _ = ExportCardSubtitlesAsync(sender, PostProcessing.SubtitleFormat.Vtt);
+
     private IDictationAudioArchive? ResolveDictationAudioArchive() =>
         DictationAudioArchive ??
         (!string.IsNullOrWhiteSpace(DictationRecordingsDirectory)
@@ -560,7 +566,8 @@ public sealed partial class MainWindow
                 busy,
                 _repolishingHistoryEntryId == item.Id,
                 item.Id == activePasteId,
-                _audioExportWorkflow.IsExporting(item.Id));
+                _audioExportWorkflow.IsExporting(item.Id),
+                _subtitleExportWorkflow.IsExporting(item.Id));
         }
 
         ClearHistoryButton.IsEnabled = _historyTotalStoredCount > 0 && !busy;

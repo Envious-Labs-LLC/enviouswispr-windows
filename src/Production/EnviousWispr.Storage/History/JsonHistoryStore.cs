@@ -23,10 +23,14 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
 
     private readonly string _historyPath;
     private readonly string _recordingsDirectory;
+    private readonly TranscriptTimingStore _timingStore;
     private readonly HistoryAudioDeleteJournal _audioJournal;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public JsonHistoryStore(string historyPath, string? recordingsDirectory = null)
+    public JsonHistoryStore(
+        string historyPath,
+        string? recordingsDirectory = null,
+        string? timingsDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(historyPath);
         _historyPath = Path.GetFullPath(historyPath);
@@ -40,6 +44,10 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 historyDirectory,
                 "recordings",
                 "dictations");
+        var resolvedTimings = !string.IsNullOrWhiteSpace(timingsDirectory)
+            ? Path.GetFullPath(timingsDirectory)
+            : Path.Combine(historyDirectory, "transcripts", ".timings");
+        _timingStore = new TranscriptTimingStore(resolvedTimings);
         _audioJournal = new HistoryAudioDeleteJournal(_recordingsDirectory, pendingAudioDeletesPath);
     }
 
@@ -63,6 +71,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 }
 
                 DrainPendingAudioDeletes([]);
+                _timingStore.DrainPendingDeletes();
                 return loaded;
             }
 
@@ -75,10 +84,12 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
             {
                 await WriteAsync(retained, cancellationToken).ConfigureAwait(false);
                 DrainPendingAudioDeletes(HistoryAudioDeleteJournal.CollectRemovedAudioFileNames(loaded.Entries, retained));
+                DeleteRemovedTimingSidecars(loaded.Entries, retained);
             }
             else
             {
                 DrainPendingAudioDeletes([]);
+                _timingStore.DrainPendingDeletes();
             }
 
             return loaded with { Entries = retained };
@@ -89,10 +100,18 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
         }
     }
 
+    public Task<HistoryOperationResult> AddAsync(
+        DictationHistoryEntry entry,
+        int retentionDays,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default) =>
+        AddAsync(entry, retentionDays, now, timingSidecar: null, cancellationToken);
+
     public async Task<HistoryOperationResult> AddAsync(
         DictationHistoryEntry entry,
         int retentionDays,
         DateTimeOffset now,
+        TranscriptTimingSidecar? timingSidecar,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -115,14 +134,21 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 _recordingsDirectory,
                 HistoryAudioDeleteJournal.BuildReferencedAudioSet(loaded.Entries));
 
-            var entries = Retain(loaded.Entries, retentionDays, now)
-                .Where(existing => existing.Id != entry.Id)
-                .Prepend(entry)
+            var retainedExisting = Retain(loaded.Entries, retentionDays, now)
+                .Where(existing => existing.Id != entry.Id);
+            var keepIncoming = retentionDays == 0 || entry.CreatedAt >= now - TimeSpan.FromDays(retentionDays);
+            var entries = (keepIncoming ? retainedExisting.Prepend(entry) : retainedExisting)
                 .OrderByDescending(existing => existing.CreatedAt)
                 .Take(MaximumEntries)
                 .ToArray();
             await WriteAsync(entries, cancellationToken).ConfigureAwait(false);
+            if (timingSidecar is not null && entries.Any(existing => existing.Id == entry.Id))
+            {
+                _timingStore.SaveSynchronously(entry.Id, timingSidecar);
+            }
+
             DrainPendingAudioDeletes(HistoryAudioDeleteJournal.CollectRemovedAudioFileNames(loaded.Entries, entries));
+            DeleteRemovedTimingSidecars(loaded.Entries, entries);
             return new HistoryOperationResult(true);
         }
         catch (IOException)
@@ -327,6 +353,17 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                     return Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable);
                 }
 
+                List<TranscriptTimingStore.StagedTimingDelete> stagedTimings = [];
+                if (clearAllAudio)
+                {
+                    var timingStageError = _timingStore.TryStageDeleteAll(out stagedTimings);
+                    if (timingStageError is { } timingErr)
+                    {
+                        LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                        return Failure(timingErr, canRetry: timingErr == AppErrorCode.StorageUnavailable);
+                    }
+                }
+
                 try
                 {
                     await WriteAsync(updated, cancellationToken).ConfigureAwait(false);
@@ -334,6 +371,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 catch
                 {
                     LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                    TranscriptTimingStore.RollbackStagedDeletes(stagedTimings);
                     throw;
                 }
 
@@ -343,10 +381,16 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                     cleanRemainingTempFiles: clearAllAudio);
                 if (clearAllAudio)
                 {
+                    var timingCommitError = _timingStore.CommitStagedDeletes(stagedTimings);
                     DeletePendingDeletesManifest();
+                    if (timingCommitError is { } commitErr)
+                    {
+                        return Failure(commitErr, canRetry: commitErr == AppErrorCode.StorageUnavailable);
+                    }
                 }
                 else
                 {
+                    DeleteRemovedTimingSidecars(loaded.Entries, updated);
                     DrainPendingAudioDeletes([]);
                 }
 
@@ -358,7 +402,16 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
             if (clearAllAudio)
             {
                 _ = ClearAllAudioFiles();
+                var timingError = _timingStore.DeleteAllWithOutcome();
                 DeletePendingDeletesManifest();
+                if (timingError is { } err)
+                {
+                    return Failure(err, canRetry: err == AppErrorCode.StorageUnavailable);
+                }
+            }
+            else
+            {
+                DeleteRemovedTimingSidecars(loaded.Entries, updated);
             }
             return new HistoryOperationResult(true);
         }
@@ -489,6 +542,34 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
 
     private AppErrorCode? ClearAllAudioFiles() =>
         LocalDictationAudioArchive.DeleteAllFilesWithOutcome(_recordingsDirectory);
+
+    private void DeleteRemovedTimingSidecars(
+        IReadOnlyList<DictationHistoryEntry> before,
+        IReadOnlyList<DictationHistoryEntry> after)
+    {
+        if (before.Count == 0)
+        {
+            _timingStore.DrainPendingDeletes();
+            return;
+        }
+
+        var surviving = new HashSet<Guid>(after.Count);
+        foreach (var entry in after)
+        {
+            surviving.Add(entry.Id);
+        }
+
+        var removed = new List<Guid>();
+        foreach (var entry in before)
+        {
+            if (!surviving.Contains(entry.Id))
+            {
+                removed.Add(entry.Id);
+            }
+        }
+
+        _timingStore.DeleteBatch(removed);
+    }
 
     private sealed record HistoryDocument(
         int SchemaVersion,

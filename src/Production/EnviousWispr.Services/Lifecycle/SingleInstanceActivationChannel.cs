@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -6,9 +7,18 @@ using Microsoft.Win32.SafeHandles;
 
 namespace EnviousWispr.Services.Lifecycle;
 
+public sealed class SingleInstanceActivationEventArgs(string? filePath = null) : EventArgs
+{
+    public string? FilePath { get; } = filePath;
+}
+
 public sealed class SingleInstanceActivationChannel : IAsyncDisposable
 {
     private const byte ActivationMessage = 0xA1;
+    private const byte FileActivationMessage = 0xA2;
+    public const int MaxFilePayloadBytes = 128 * 1024;
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly string _pipeName;
     private readonly CancellationTokenSource _lifetime = new();
@@ -22,6 +32,8 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
     }
 
     public event EventHandler? ActivationRequested;
+
+    public event EventHandler<SingleInstanceActivationEventArgs>? ActivationReceived;
 
     public void Start()
     {
@@ -41,12 +53,38 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
         RequestActivationAsync(
             key,
             timeout,
+            filePath: null,
             TryAllowSetForegroundWindow,
+            cancellationToken);
+
+    public static Task<bool> RequestActivationAsync(
+        string key,
+        TimeSpan timeout,
+        string? filePath,
+        CancellationToken cancellationToken = default) =>
+        RequestActivationAsync(
+            key,
+            timeout,
+            filePath,
+            TryAllowSetForegroundWindow,
+            cancellationToken);
+
+    internal static Task<bool> RequestActivationAsync(
+        string key,
+        TimeSpan timeout,
+        Action<uint?>? allowSetForegroundWindow,
+        CancellationToken cancellationToken = default) =>
+        RequestActivationAsync(
+            key,
+            timeout,
+            filePath: null,
+            allowSetForegroundWindow,
             cancellationToken);
 
     internal static async Task<bool> RequestActivationAsync(
         string key,
         TimeSpan timeout,
+        string? filePath,
         Action<uint?>? allowSetForegroundWindow,
         CancellationToken cancellationToken = default)
     {
@@ -67,8 +105,10 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
             // Grant foreground rights to the connected primary process BEFORE waking it on the pipe
             // so Windows lets it surface above the caller's active window when this process exits.
             allowSetForegroundWindow?.Invoke(TryGetNamedPipeServerProcessId(client.SafePipeHandle));
+
+            var payload = BuildWireMessage(filePath);
             await client.WriteAsync(
-                new ReadOnlyMemory<byte>([ActivationMessage]),
+                payload,
                 timeoutCancellation.Token).ConfigureAwait(false);
             await client.FlushAsync(timeoutCancellation.Token).ConfigureAwait(false);
             return true;
@@ -76,10 +116,31 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
         catch (Exception exception) when (exception is
             IOException or
             OperationCanceledException or
-            TimeoutException)
+            TimeoutException or
+            ArgumentException)
         {
             return false;
         }
+    }
+
+    internal static byte[] BuildWireMessage(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return [ActivationMessage];
+        }
+
+        var pathBytes = StrictUtf8.GetBytes(filePath);
+        if (pathBytes.Length > MaxFilePayloadBytes)
+        {
+            throw new ArgumentException($"File handoff path exceeds {MaxFilePayloadBytes} UTF-8 bytes.", nameof(filePath));
+        }
+
+        var frame = new byte[1 + sizeof(int) + pathBytes.Length];
+        frame[0] = FileActivationMessage;
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(1, sizeof(int)), pathBytes.Length);
+        pathBytes.CopyTo(frame.AsSpan(1 + sizeof(int)));
+        return frame;
     }
 
     private static void TryAllowSetForegroundWindow(uint? serverProcessId)
@@ -150,9 +211,49 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
                 await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
                 var message = new byte[1];
                 var read = await server.ReadAsync(message, cancellationToken).ConfigureAwait(false);
-                if (read == 1 && message[0] == ActivationMessage)
+                if (read != 1)
+                {
+                    continue;
+                }
+
+                if (message[0] == ActivationMessage)
                 {
                     ActivationRequested?.Invoke(this, EventArgs.Empty);
+                    ActivationReceived?.Invoke(this, new SingleInstanceActivationEventArgs());
+                    continue;
+                }
+
+                if (message[0] == FileActivationMessage)
+                {
+                    var lenBytes = new byte[sizeof(int)];
+                    if (!await TryReadExactAsync(server, lenBytes, cancellationToken).ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
+                    var payloadLen = BinaryPrimitives.ReadInt32LittleEndian(lenBytes);
+                    if (payloadLen <= 0 || payloadLen > MaxFilePayloadBytes)
+                    {
+                        continue;
+                    }
+
+                    var pathBytes = new byte[payloadLen];
+                    if (!await TryReadExactAsync(server, pathBytes, cancellationToken).ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var filePath = StrictUtf8.GetString(pathBytes);
+                        if (!string.IsNullOrWhiteSpace(filePath))
+                        {
+                            ActivationReceived?.Invoke(this, new SingleInstanceActivationEventArgs(filePath));
+                        }
+                    }
+                    catch (DecoderFallbackException)
+                    {
+                    }
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -172,6 +273,28 @@ public sealed class SingleInstanceActivationChannel : IAsyncDisposable
                 }
             }
         }
+    }
+
+    private static async Task<bool> TryReadExactAsync(
+        Stream stream,
+        byte[] buffer,
+        CancellationToken cancellationToken)
+    {
+        var offset = 0;
+        while (offset < buffer.Length)
+        {
+            var read = await stream.ReadAsync(
+                buffer.AsMemory(offset, buffer.Length - offset),
+                cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return false;
+            }
+
+            offset += read;
+        }
+
+        return true;
     }
 
     private static string PipeName(string key)

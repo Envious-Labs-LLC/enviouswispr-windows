@@ -219,9 +219,17 @@ public sealed partial class SettingsPageView : UserControl
 
     private void TranscribeFileDropZone_PointerPressed(object sender, PointerRoutedEventArgs e) => Host.TranscribeFileDropZone_PointerPressed(sender, e);
 
+    private void TranscribeFileClearStagedButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileClearStagedButton_Click(sender, e);
+
+    private void TranscribeFileExportSrtMenuItem_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileExportSrtMenuItem_Click(sender, e);
+
+    private void TranscribeFileExportVttMenuItem_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileExportVttMenuItem_Click(sender, e);
+
     private void TranscribeFileNewButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileNewButton_Click(sender, e);
 
     private void TranscribeFileSaveButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileSaveButton_Click(sender, e);
+
+    private void TranscribeFileStartButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileStartButton_Click(sender, e);
 
     private void WhisperDownloadButton_Click(object sender, RoutedEventArgs e) => Host.WhisperDownloadButton_Click(sender, e);
 

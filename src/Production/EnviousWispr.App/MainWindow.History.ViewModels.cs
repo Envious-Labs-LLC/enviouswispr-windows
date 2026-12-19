@@ -75,6 +75,8 @@ public sealed partial class MainWindow
         private long _playbackPositionMs;
         private bool _isCopiedPrimary;
         private bool _isExportingAudio;
+        private bool _hasTimingSidecar;
+        private bool _isExportingSubtitles;
         private string? _inlineNotice;
 
         public HistoryItemViewModel(
@@ -95,7 +97,9 @@ public sealed partial class MainWindow
             HistoryPlaybackSnapshot playbackSnapshot,
             bool isCopiedPrimary,
             string? inlineNotice,
-            bool isExportingAudio = false)
+            bool isExportingAudio = false,
+            bool hasTimingSidecar = false,
+            bool isExportingSubtitles = false)
         {
             _entry = entry;
             _diffResult = diffResult ?? HistoryDiffResult.Empty;
@@ -113,6 +117,8 @@ public sealed partial class MainWindow
             _waveformPeaks = HistoryPlaybackPresentation.NormalizeOrFallbackPeaks(waveformPeaks);
             _isCopiedPrimary = isCopiedPrimary;
             _isExportingAudio = isExportingAudio;
+            _hasTimingSidecar = hasTimingSidecar;
+            _isExportingSubtitles = isExportingSubtitles;
             _inlineNotice = inlineNotice;
 
             Id = entry.Id;
@@ -311,6 +317,16 @@ public sealed partial class MainWindow
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
+        public bool HasTimingSidecar => _hasTimingSidecar;
+
+        public Visibility ExportSubtitlesVisibility =>
+            HistoryPresenter.IsFileTranscription(_entry) && _hasTimingSidecar
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        public bool CanExportSubtitles =>
+            _hasTimingSidecar && !_isGlobalBusy && !_isExportingSubtitles;
+
         public string PasteButtonAutomationId => _isPrimaryPasteTarget ? "PasteHistoryButton" : string.Empty;
 
         public void SetSelectionState(bool isSelectionMode, bool isSelected)
@@ -400,6 +416,17 @@ public sealed partial class MainWindow
                 nameof(IsPlaybackActive),
                 nameof(ActiveCardOutlineVisibility),
                 nameof(ProvenanceText));
+        }
+
+        public void MarkTimingUnavailable()
+        {
+            if (!_hasTimingSidecar)
+            {
+                return;
+            }
+
+            _hasTimingSidecar = false;
+            Notify(nameof(ExportSubtitlesVisibility), nameof(CanExportSubtitles));
         }
 
         public void SetPlaybackSnapshot(HistoryPlaybackSnapshot snapshot)
@@ -567,12 +594,14 @@ public sealed partial class MainWindow
             bool isGlobalBusy,
             bool isRepolishingThisCard,
             bool isPrimaryPasteTarget,
-            bool isExportingAudio = false)
+            bool isExportingAudio = false,
+            bool isExportingSubtitles = false)
         {
             if (_isGlobalBusy == isGlobalBusy
                 && _isRepolishingThisCard == isRepolishingThisCard
                 && _isPrimaryPasteTarget == isPrimaryPasteTarget
-                && _isExportingAudio == isExportingAudio)
+                && _isExportingAudio == isExportingAudio
+                && _isExportingSubtitles == isExportingSubtitles)
             {
                 return;
             }
@@ -581,6 +610,7 @@ public sealed partial class MainWindow
             _isRepolishingThisCard = isRepolishingThisCard;
             _isPrimaryPasteTarget = isPrimaryPasteTarget;
             _isExportingAudio = isExportingAudio;
+            _isExportingSubtitles = isExportingSubtitles;
             Notify(
                 nameof(IsRepolishing),
                 nameof(RepolishingVisibility),
@@ -590,6 +620,7 @@ public sealed partial class MainWindow
                 nameof(CanRepolish),
                 nameof(SaveAudioMenuText),
                 nameof(CanSaveAudio),
+                nameof(CanExportSubtitles),
                 nameof(PasteButtonAutomationId));
         }
 
