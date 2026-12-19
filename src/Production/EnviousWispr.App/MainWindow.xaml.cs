@@ -73,8 +73,9 @@ public sealed partial class MainWindow : Window, IDisposable
         new("AI Polish", "settings-ai-polish", null, "rewrite grammar fix format eg-1 ollama openai llm faster polish speed"),
         new("Dictionary", "dictionary", "your-words", "custom words vocabulary spellings jargon replacements"),
         new("Vocabulary Packs", "dictionary", "packs", "medical legal tech terminology packs"),
-        new("Learn From", "dictionary", "learn-from", "self learning automatic edits memory import analyze documents"),
-        new("Quick Add Words", "dictionary", "quick-add", "shortcut add word"),
+        new("Learn From", "dictionary", "learn-from", "self learning automatic edits memory blocked words forget reset import analyze documents"),
+        new("Quick Add Words", "dictionary", "quick-add", "shortcut add word hard swap self learning"),
+        new("Dictionary Help & FAQ", "dictionary", "help", "faq tour self learning quick add blocked words guide"),
         new("Snippets", "snippets", null, "text expansion templates boilerplates phrases"),
         new("Appearance & Theme", "settings-app", "appearance", "light dark system theme high contrast"),
         new("Permissions", "settings-app", "permissions", "microphone privacy"),
@@ -631,6 +632,14 @@ public sealed partial class MainWindow : Window, IDisposable
     public Func<(bool HasStoredMemory, int BlockedCount)>? QueryLearnMemoryState { get; set; }
 
     public Func<bool>? ForgetLearnMemory { get; set; }
+
+    public Func<IReadOnlyList<EnviousWispr.Core.Learning.LearnBlockedPair>>? QueryBlockedLearnPairs { get; set; }
+
+    public Func<string, EnviousWispr.Core.Learning.LearnUnblockToken?>? RemoveBlockedLearnPair { get; set; }
+
+    public Func<EnviousWispr.Core.Learning.LearnUnblockToken, bool>? RestoreBlockedLearnPair { get; set; }
+
+    public Func<EnviousWispr.Core.Learning.LearnUnblockToken, bool>? IsBlockedLearnPairRestorable { get; set; }
 
     public Action<IReadOnlyList<CustomWordEntry>>? WordsRemovedFromDictionary { get; set; }
 

@@ -51,11 +51,32 @@ public static class LearnedWordCandidates
         return result;
     }
 
+    public static bool CheckerWouldAsk(string canonical, string spelling)
+    {
+        if (string.IsNullOrWhiteSpace(canonical) || string.IsNullOrWhiteSpace(spelling))
+        {
+            return false;
+        }
+
+        var cleanCanonical = CustomWordCorrector.CollapseSpaces(canonical);
+        var cleanSpelling = CustomWordCorrector.CollapseSpaces(spelling);
+        if (cleanCanonical.Length == 0 || cleanSpelling.Length == 0)
+        {
+            return false;
+        }
+
+        return Search(
+            cleanSpelling,
+            [new LearnedWord(cleanCanonical, [cleanSpelling])],
+            maxSpots: 1).Count > 0;
+    }
+
     public static IReadOnlyList<LearnedWordCheckQuestion> Search(
         string text,
         IReadOnlyList<LearnedWord> learnedWords,
         int maxSpots = DefaultMaxSpots,
-        TimeSpan? searchBudget = null)
+        TimeSpan? searchBudget = null,
+        IReadOnlyList<TextSpan>? hardSwapSpans = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(learnedWords);
@@ -116,7 +137,8 @@ public static class LearnedWordCandidates
                         remaining))
                     {
                         if (match.Length == 0 ||
-                            string.Equals(match.Value, word.Canonical, StringComparison.Ordinal))
+                            string.Equals(match.Value, word.Canonical, StringComparison.Ordinal) ||
+                            OverlapsHardSwap(match.Index, match.Length, hardSwapSpans))
                         {
                             continue;
                         }
@@ -258,5 +280,26 @@ public static class LearnedWordCandidates
         }
 
         return true;
+    }
+
+    private static bool OverlapsHardSwap(
+        int start,
+        int length,
+        IReadOnlyList<TextSpan>? hardSwapSpans)
+    {
+        if (hardSwapSpans is null || hardSwapSpans.Count == 0 || length <= 0)
+        {
+            return false;
+        }
+
+        foreach (var span in hardSwapSpans)
+        {
+            if (span.Overlaps(start, length))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

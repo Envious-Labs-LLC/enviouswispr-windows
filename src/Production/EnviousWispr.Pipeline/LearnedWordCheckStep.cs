@@ -39,7 +39,8 @@ public sealed class LearnedWordCheckStep
         string text,
         IReadOnlyList<CustomWordEntry> customWords,
         string? language,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<TextSpan>? hardSwapSpans = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(customWords);
@@ -60,7 +61,8 @@ public sealed class LearnedWordCheckStep
         var questions = LearnedWordCandidates.Search(
             text,
             learned,
-            searchBudget: searchBudget > TimeSpan.Zero ? searchBudget : TimeSpan.Zero);
+            searchBudget: searchBudget > TimeSpan.Zero ? searchBudget : TimeSpan.Zero,
+            hardSwapSpans: hardSwapSpans);
         if (questions.Count == 0)
         {
             return new LearnedWordCheckOutcome(text, 0, 0, 0, 0, timer.ElapsedMilliseconds, null, false);

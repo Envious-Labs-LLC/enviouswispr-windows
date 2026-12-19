@@ -59,6 +59,12 @@
                                     <TextBlock Text="Quick Add" />
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="DictTabHelp" x:FieldModifier="internal" Click="DictionaryTab_Click" Tag="help" Style="{StaticResource BrandTopTabButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                    <FontIcon Glyph="&#xE897;" FontSize="14" />
+                                    <TextBlock Text="Help" />
+                                </StackPanel>
+                            </Button>
                         </Grid>
                     </Border>
                 </StackPanel>
@@ -202,34 +208,53 @@
                     </Grid>
                     <Grid x:Name="DictPanelPacks" x:FieldModifier="internal" Visibility="Collapsed">
                         <ScrollViewer x:Name="PackListScrollViewer" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
-                            <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}" VerticalAlignment="Top">
-                                <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                            <FontIcon Glyph="{x:Bind DictTabPacksIcon.Glyph, Mode=OneTime}" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" />
-                                            <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="VOCABULARY PACKS" />
+                            <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                                <Border x:Name="DictPacksPausedBanner" x:FieldModifier="internal" Padding="14,12,14,12" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
+                                    <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="32" Height="32" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center">
+                                            <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7BA;" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictionary is paused" />
+                                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Turn on Enable Dictionary above to use vocabulary packs." TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Ready-made word lists for a field. Turn one on and EnviousWispr starts fixing the words it already knows that field gets wrong." TextWrapping="Wrap" />
+                                        <Button Grid.Column="2" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Turn on" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                                <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}" VerticalAlignment="Top">
+                                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                                        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                                <FontIcon Glyph="{x:Bind DictTabPacksIcon.Glyph, Mode=OneTime}" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" />
+                                                <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="VOCABULARY PACKS" />
+                                            </StackPanel>
+                                            <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Ready-made word lists for a field. Turn one on and EnviousWispr starts fixing the words it already knows that field gets wrong." TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Border x:Name="PackListErrorBanner" Padding="12,10,12,10" Background="{ThemeResource BrandErrorSoftBrush}" BorderBrush="{ThemeResource BrandErrorBrush}" BorderThickness="1" CornerRadius="8" Visibility="Collapsed">
+                                            <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" VerticalAlignment="Center">
+                                                    <FontIcon FontSize="15" Foreground="{ThemeResource BrandErrorBrush}" Glyph="&#xE783;" AutomationProperties.AccessibilityView="Raw" />
+                                                </Border>
+                                                <TextBlock x:Name="PackListErrorText" Grid.Column="1" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <Button Grid.Column="2" Click="DismissPackListErrorButton_Click" AutomationProperties.Name="Dismiss pack save error" Style="{StaticResource BrandHelpButtonStyle}" VerticalAlignment="Center">
+                                                    <FontIcon FontSize="12" Glyph="&#xE711;" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel x:Name="VocabularyPacksList" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingS}" />
                                     </StackPanel>
-                                    <Border x:Name="PackListErrorBanner" Padding="12,10,12,10" Background="{ThemeResource BrandErrorSoftBrush}" BorderBrush="{ThemeResource BrandErrorBrush}" BorderThickness="1" CornerRadius="8" Visibility="Collapsed">
-                                        <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" VerticalAlignment="Center">
-                                                <FontIcon FontSize="15" Foreground="{ThemeResource BrandErrorBrush}" Glyph="&#xE783;" AutomationProperties.AccessibilityView="Raw" />
-                                            </Border>
-                                            <TextBlock x:Name="PackListErrorText" Grid.Column="1" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                            <Button Grid.Column="2" Click="DismissPackListErrorButton_Click" AutomationProperties.Name="Dismiss pack save error" Style="{StaticResource BrandHelpButtonStyle}" VerticalAlignment="Center">
-                                                <FontIcon FontSize="12" Glyph="&#xE711;" />
-                                            </Button>
-                                        </Grid>
-                                    </Border>
-                                    <StackPanel x:Name="VocabularyPacksList" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingS}" />
-                                </StackPanel>
-                            </Border>
+                                </Border>
+                            </StackPanel>
                         </ScrollViewer>
                         <Border x:Name="PackDetailPanel" x:FieldModifier="internal" Padding="20,16,20,16" Style="{StaticResource BrandSectionCardStyle}" Visibility="Collapsed">
                             <Grid RowSpacing="{StaticResource BrandSpacingS}">
@@ -327,6 +352,23 @@
                     </Grid>
                     <ScrollViewer x:Name="DictPanelLearnFrom" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                            <Border x:Name="DictLearnFromPausedBanner" x:FieldModifier="internal" Padding="14,12,14,12" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="32" Height="32" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center">
+                                        <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7BA;" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictionary is paused" />
+                                        <TextBlock x:Name="DictLearnFromPausedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Turn on Enable Dictionary above to use learned words." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Turn on" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
                             <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}">
                                 <StackPanel Spacing="{StaticResource BrandSpacingM}">
                                     <StackPanel Spacing="{StaticResource BrandSpacingXs}">
@@ -353,7 +395,10 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock x:Name="LearnMemorySummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Learning memory: 0 blocked" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                                <Button x:Name="ForgetLearnMemoryButton" x:FieldModifier="internal" Grid.Column="1" Click="ForgetLearnMemoryButton_Click" Content="Forget" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="Forget what EnviousWispr remembers about your fixes so blocked words may be learned again." />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                                    <Button x:Name="ManageBlockedWordsButton" x:FieldModifier="internal" Click="ManageBlockedWordsButton_Click" Content="Blocked words..." Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="View, unblock, or reset blocked self-learning fixes." />
+                                                    <Button x:Name="ForgetLearnMemoryButton" x:FieldModifier="internal" Click="ForgetLearnMemoryButton_Click" Content="Forget" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="Forget what EnviousWispr remembers about your fixes so blocked words may be learned again." />
+                                                </StackPanel>
                                             </Grid>
                                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                                             <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
@@ -367,6 +412,7 @@
                                                 </StackPanel>
                                                 <ToggleSwitch x:Name="FixLearnedWordsToggle" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.LabeledBy="{x:Bind FixLearnedWordsToggleLabel, Mode=OneTime}" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BrandToggleSwitchStyle}" />
                                             </Grid>
+                                            <TextBlock x:Name="FixLearnedWordsStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Active" />
                                         </StackPanel>
                                     </Border>
                                     <Border Padding="14" Style="{StaticResource BrandSettingsCardStyle}">
@@ -456,7 +502,7 @@
                                         <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE8D2;" />
-                                            <TextBox x:Name="SpokenFormBox" x:FieldModifier="internal" Grid.Column="1" Header="When I say" HeaderTemplate="{StaticResource BrandControlHeaderTemplate}" MaxLength="256" PlaceholderText="envy wisper" />
+                                            <TextBox x:Name="SpokenFormBox" x:FieldModifier="internal" Grid.Column="1" Header="When I say" HeaderTemplate="{StaticResource BrandControlHeaderTemplate}" MaxLength="256" PlaceholderText="envy wisper" TextChanged="SpokenFormBox_TextChanged" />
                                         </Grid>
                                         <Grid Grid.Column="1" ColumnSpacing="{StaticResource BrandSpacingS}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -469,6 +515,19 @@
                                             <Button Grid.Column="1" Click="AddWordButton_Click" Content="Add word" Style="{StaticResource BrandPrimaryButtonStyle}" />
                                         </Grid>
                                     </Grid>
+                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="HOW TO APPLY THIS WORD" />
+                                        <Grid MaxWidth="420" HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="QuickAddSaveKindSelfLearningButton" x:FieldModifier="internal" Grid.Column="0" Click="QuickAddSaveKindButton_Click" Tag="self-learning" Content="Self-Learning" HorizontalAlignment="Stretch" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                            <Button x:Name="QuickAddSaveKindHardSwapButton" x:FieldModifier="internal" Grid.Column="1" Click="QuickAddSaveKindButton_Click" Tag="hard-swap" Content="Hard swap" HorizontalAlignment="Stretch" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
+                                        </Grid>
+                                        <TextBlock x:Name="QuickAddSaveKindHintText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Replaces what you said every time without asking first." TextWrapping="Wrap" />
+                                        <TextBlock x:Name="QuickAddSaveKindNoticeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                    </StackPanel>
                                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
                                         <ComboBox x:Name="WordStrictnessComboBox" x:FieldModifier="internal" Header="How closely it must match" HeaderTemplate="{StaticResource BrandControlHeaderTemplate}" HorizontalAlignment="Left" MinWidth="360" SelectedValuePath="Tag">
                                             <ComboBoxItem Content="Balanced (recommended)"><ComboBoxItem.Tag><settings:MatchStrictness>Default</settings:MatchStrictness></ComboBoxItem.Tag></ComboBoxItem>
@@ -481,6 +540,85 @@
                                             <StackPanel x:Name="SuggestedAliasesPanel" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" />
                                         </ScrollViewer>
                                     </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ScrollViewer x:Name="DictPanelHelp" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                        <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                            <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}">
+                                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="How to teach EnviousWispr words" />
+                                        <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Three ways to help EnviousWispr get names, acronyms, and specialty terms right." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Padding="14" Style="{StaticResource BrandSettingsCardStyle}">
+                                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                <Border Width="26" Height="26" HorizontalAlignment="Left" Style="{StaticResource BrandAccentChipStyle}" Padding="0">
+                                                    <TextBlock Text="1" Style="{StaticResource BrandAccentChipTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Fix a mistake once or twice" TextWrapping="Wrap" />
+                                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Correct a pasted dictation and EnviousWispr can learn it automatically from your edit." TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="1" Padding="14" Style="{StaticResource BrandSettingsCardStyle}">
+                                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                <Border Width="26" Height="26" HorizontalAlignment="Left" Style="{StaticResource BrandAccentChipStyle}" Padding="0">
+                                                    <TextBlock Text="2" Style="{StaticResource BrandAccentChipTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Add words or turn on packs" TextWrapping="Wrap" />
+                                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Add words and mishearings in Your Words, or turn on Vocabulary Packs for ready-made industry terms." TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="2" Padding="14" Style="{StaticResource BrandSettingsCardStyle}">
+                                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                <Border Width="26" Height="26" HorizontalAlignment="Left" Style="{StaticResource BrandAccentChipStyle}" Padding="0">
+                                                    <TextBlock Text="3" Style="{StaticResource BrandAccentChipTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Quick Add from any app" TextWrapping="Wrap" />
+                                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Highlight a misheard word in any app and press your Quick Add shortcut to add it right away." TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <Border Padding="14,12" Style="{StaticResource BrandSettingsCardStyle}">
+                                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Quick Add shortcut" VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource BrandAccentChipStyle}">
+                                                    <TextBlock x:Name="HelpQuickAddShortcutText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Ctrl+Alt+W" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                                <Button Click="GoToQuickAddTabButton_Click" Content="Open Quick Add" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                                <Button Click="GoToQuickAddKeybindButton_Click" Content="Change shortcut" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                            <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}">
+                                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Frequently asked questions" />
+                                        <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Filter by topic and select a question to read the details." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                        <Button x:Name="HelpFaqFilterAllChip" x:FieldModifier="internal" Click="HelpFaqFilterChip_Click" Tag="all" Content="All" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
+                                        <Button x:Name="HelpFaqFilterSelfLearningChip" x:FieldModifier="internal" Click="HelpFaqFilterChip_Click" Tag="self-learning" Content="Self-learning" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                        <Button x:Name="HelpFaqFilterAddingWordsChip" x:FieldModifier="internal" Click="HelpFaqFilterChip_Click" Tag="adding-words" Content="Adding words" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                        <Button x:Name="HelpFaqFilterGeneralChip" x:FieldModifier="internal" Click="HelpFaqFilterChip_Click" Tag="general" Content="General" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="HelpFaqItemsHost" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingS}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>

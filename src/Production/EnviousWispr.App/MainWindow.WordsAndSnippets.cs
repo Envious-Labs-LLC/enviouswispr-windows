@@ -899,14 +899,18 @@ public sealed partial class MainWindow
 
     private void UpdateQuickAddShortcutBadge()
     {
-        if (QuickAddCurrentShortcutText is null)
-        {
-            return;
-        }
-
         var gesture = _settings?.Preferences?.Dictation?.QuickAddGesture;
-        QuickAddCurrentShortcutText.Text = string.IsNullOrWhiteSpace(gesture)
+        var label = string.IsNullOrWhiteSpace(gesture)
             ? DictationPreferences.Default.QuickAddGesture
             : gesture;
+        if (QuickAddCurrentShortcutText is not null)
+        {
+            QuickAddCurrentShortcutText.Text = label;
+        }
+
+        if (HelpQuickAddShortcutText is not null)
+        {
+            HelpQuickAddShortcutText.Text = label;
+        }
     }
 }

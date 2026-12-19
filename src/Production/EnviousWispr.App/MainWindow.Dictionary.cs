@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
+using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.PostProcessing.Learning;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.UserData;
 using Microsoft.UI.Xaml;
@@ -15,9 +17,102 @@ public sealed partial class MainWindow
 {
     private CancellationTokenSource? _aliasSuggestionsCts;
     private int _aliasSuggestionsGeneration;
+    private QuickAddSaveKind? _quickAddPreferredKind;
 
-    internal void ReplacementBox_TextChanged(object sender, TextChangedEventArgs e) =>
+    internal void ReplacementBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
         InvalidateAliasSuggestions(clearSurface: true);
+        RefreshQuickAddSaveKindUi();
+    }
+
+    internal void SpokenFormBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        RefreshQuickAddSaveKindUi();
+
+    internal void QuickAddSaveKindButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string tag)
+        {
+            return;
+        }
+
+        _quickAddPreferredKind = tag == "self-learning"
+            ? QuickAddSaveKind.SelfLearning
+            : QuickAddSaveKind.HardSwap;
+        RefreshQuickAddSaveKindUi();
+    }
+
+    private QuickAddSaveDecision EvaluateQuickAddSave(string spokenForm, string replacement)
+    {
+        var dictOn = DictionaryEnabledToggle?.IsOn ?? (_settings?.Preferences?.Dictation?.WordCorrectionEnabled ?? true);
+        var fixOn = FixLearnedWordsToggle?.IsOn ?? (_settings?.Preferences?.Dictation?.FixLearnedWordsEnabled ?? true);
+        var cleanSpoken = spokenForm.Trim();
+        var cleanReplacement = replacement.Trim();
+        var pairKey = cleanSpoken.Length > 0 && cleanReplacement.Length > 0
+            ? CorrectionPairKey.Make(cleanSpoken, cleanReplacement)
+            : string.Empty;
+        var blocked = false;
+        if (!string.IsNullOrEmpty(pairKey) && QueryBlockedLearnPairs?.Invoke() is { } blockedPairs)
+        {
+            foreach (var pair in blockedPairs)
+            {
+                if (string.Equals(pair.Key, pairKey, StringComparison.Ordinal))
+                {
+                    blocked = true;
+                    break;
+                }
+            }
+        }
+        var existingTarget = cleanReplacement.Length > 0
+            ? CurrentCustomWords.FirstOrDefault(w =>
+                string.Equals(w.Replacement, cleanReplacement, StringComparison.OrdinalIgnoreCase))
+            : null;
+        var createdFromEdits = dictOn && fixOn && (existingTarget?.IsPureAutoLearned == true);
+        return QuickAddSavePolicy.Evaluate(
+            cleanSpoken,
+            cleanReplacement,
+            dictOn,
+            fixOn,
+            blocked,
+            createdFromEdits,
+            _quickAddPreferredKind);
+    }
+
+    private void RefreshQuickAddSaveKindUi()
+    {
+        if (QuickAddSaveKindSelfLearningButton is null ||
+            QuickAddSaveKindHardSwapButton is null ||
+            QuickAddSaveKindHintText is null ||
+            QuickAddSaveKindNoticeText is null)
+        {
+            return;
+        }
+
+        var spoken = SpokenFormBox?.Text ?? string.Empty;
+        var replacement = ReplacementBox?.Text ?? string.Empty;
+        var decision = EvaluateQuickAddSave(spoken, replacement);
+
+        var active = (Style)Application.Current.Resources["BrandSegmentedActiveButtonStyle"];
+        var normal = (Style)Application.Current.Resources["BrandSegmentedButtonStyle"];
+
+        QuickAddSaveKindSelfLearningButton.IsEnabled = decision.SelfLearningEnabled;
+        QuickAddSaveKindHardSwapButton.IsEnabled = decision.HardSwapEnabled;
+        QuickAddSaveKindSelfLearningButton.Style =
+            decision.DisplayedKind == QuickAddSaveKind.SelfLearning ? active : normal;
+        QuickAddSaveKindHardSwapButton.Style =
+            decision.DisplayedKind == QuickAddSaveKind.HardSwap ? active : normal;
+        QuickAddSaveKindHintText.Text = decision.Hint;
+
+        if (!string.IsNullOrWhiteSpace(decision.RestrictionNotice))
+        {
+            QuickAddSaveKindNoticeText.Text = decision.RestrictionNotice;
+            QuickAddSaveKindNoticeText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            QuickAddSaveKindNoticeText.Text = string.Empty;
+            QuickAddSaveKindNoticeText.Visibility = Visibility.Collapsed;
+        }
+    }
 
     private void InvalidateAliasSuggestions(bool clearSurface)
     {
@@ -278,22 +373,25 @@ public sealed partial class MainWindow
     /// second path unable to forget - and it is what a gate can check, because it is the only place
     /// in the app allowed to build one of these.
     /// </remarks>
-    private Task<bool> SaveCustomWordFromPickerAsync(string spokenForm, string replacement)
+    private async Task<bool> SaveCustomWordFromPickerAsync(string spokenForm, string replacement)
     {
-        // THE PICKER CARRIES THE ANSWER ITSELF, not a position that has to be looked up. A mapping
-        // from index to meaning is a contract between this file and the ORDER of three strings in
-        // the markup, and reordering those strings changes what people choose while every test
-        // stays green. Each choice now holds its own value, so there is nothing left to keep in step.
-        //
-        // READ HERE, ON THE UI THREAD, BEFORE THE SAVE. The transform below runs inside the writer's
-        // gate, after a wait of unknown length on another save, on whatever thread that wait ends
-        // on; a control read in there is a control read off the UI thread. The word is built now
-        // and the transform only places it.
-        var word = new CustomWordEntry(
-            spokenForm,
-            replacement,
-            WordStrictnessComboBox.SelectedValue as MatchStrictness? ?? MatchStrictness.Default);
-        return CommitVocabularyAsync(_session.Vocabulary.AddWordAsync(word), "Dictionary saved");
+        var strictness = WordStrictnessComboBox.SelectedValue as MatchStrictness? ?? MatchStrictness.Default;
+        var decision = EvaluateQuickAddSave(spokenForm, replacement);
+        var saved = await CommitVocabularyAsync(
+            _session.Vocabulary.SaveQuickAddWordAsync(
+                spokenForm,
+                replacement,
+                strictness,
+                decision.EffectiveKind,
+                DateTimeOffset.UtcNow),
+            "Dictionary saved").ConfigureAwait(true);
+        if (saved)
+        {
+            _quickAddPreferredKind = null;
+            RefreshQuickAddSaveKindUi();
+        }
+
+        return saved;
     }
 
     /// <summary>Puts the picker back to the ordinary rule after a word is saved.</summary>
@@ -761,7 +859,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void SelectDictionaryTab(string tabKey)
+    internal void SelectDictionaryTab(string tabKey)
     {
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
@@ -769,11 +867,20 @@ public sealed partial class MainWindow
         DictTabPacks.Style = tabKey == "packs" ? active : normal;
         DictTabLearnFrom.Style = tabKey == "learn-from" ? active : normal;
         DictTabQuickAdd.Style = tabKey == "quick-add" ? active : normal;
+        if (DictTabHelp is not null)
+        {
+            DictTabHelp.Style = tabKey == "help" ? active : normal;
+        }
 
         DictPanelYourWords.Visibility = tabKey == "your-words" ? Visibility.Visible : Visibility.Collapsed;
         DictPanelPacks.Visibility = tabKey == "packs" ? Visibility.Visible : Visibility.Collapsed;
         DictPanelLearnFrom.Visibility = tabKey == "learn-from" ? Visibility.Visible : Visibility.Collapsed;
         DictPanelQuickAdd.Visibility = tabKey == "quick-add" ? Visibility.Visible : Visibility.Collapsed;
+        if (DictPanelHelp is not null)
+        {
+            DictPanelHelp.Visibility = tabKey == "help" ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         _dictionaryPageView?.ClosePackDetail();
 
         if (DictionaryTabStrip is not null)
@@ -800,6 +907,51 @@ public sealed partial class MainWindow
     internal void DictionaryEnabledToggle_Toggled(object sender, RoutedEventArgs e) =>
         HandleWordCorrectionToggleChanged(DictionaryEnabledToggle);
 
+    internal void TurnOnDictionaryFromPausedBanner_Click(object sender, RoutedEventArgs e)
+    {
+        if (DictionaryEnabledToggle is not null && !DictionaryEnabledToggle.IsOn)
+        {
+            DictionaryEnabledToggle.IsOn = true;
+        }
+    }
+
+    internal void RefreshDictionaryPausedUi()
+    {
+        var dictOn = DictionaryEnabledToggle?.IsOn ?? (_settings?.Preferences?.Dictation?.WordCorrectionEnabled ?? true);
+        var fixOn = FixLearnedWordsToggle?.IsOn ?? (_settings?.Preferences?.Dictation?.FixLearnedWordsEnabled ?? true);
+
+        if (DictPacksPausedBanner is not null)
+        {
+            DictPacksPausedBanner.Visibility = dictOn ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        if (DictLearnFromPausedBanner is not null)
+        {
+            DictLearnFromPausedBanner.Visibility = dictOn ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        if (DictLearnFromPausedText is not null)
+        {
+            DictLearnFromPausedText.Text = fixOn
+                ? "Turn on Enable Dictionary above to use learned words."
+                : "Turn on Enable Dictionary above and Fix words it learned below to apply learned words again.";
+        }
+
+        if (FixLearnedWordsToggle is not null)
+        {
+            FixLearnedWordsToggle.IsEnabled = dictOn;
+        }
+
+        if (FixLearnedWordsStatusText is not null)
+        {
+            FixLearnedWordsStatusText.Text = !fixOn
+                ? "Off"
+                : !dictOn
+                    ? "Paused (Enable Dictionary is off)"
+                    : "Active";
+        }
+    }
+
     public void RefreshLearnMemoryUi()
     {
         if (LearnFromEditsStatusText is not null)
@@ -807,6 +959,9 @@ public sealed partial class MainWindow
             var isOn = LearnFromEditsToggle?.IsOn ?? (_settings?.Preferences?.Dictation?.LearnFromEditsEnabled ?? true);
             LearnFromEditsStatusText.Text = isOn ? "Available" : "Off";
         }
+
+        RefreshDictionaryPausedUi();
+        RefreshQuickAddSaveKindUi();
 
         if (LearnMemoryRow is null || LearnMemorySummaryText is null)
         {
@@ -816,6 +971,305 @@ public sealed partial class MainWindow
         var state = QueryLearnMemoryState?.Invoke() ?? (HasStoredMemory: false, BlockedCount: 0);
         LearnMemoryRow.Visibility = state.HasStoredMemory ? Visibility.Visible : Visibility.Collapsed;
         LearnMemorySummaryText.Text = $"Learning memory: {state.BlockedCount} blocked";
+    }
+
+    internal async void ManageBlockedWordsButton_Click(object sender, RoutedEventArgs e)
+    {
+        await ShowBlockedWordsDialogAsync().ConfigureAwait(true);
+    }
+
+    private async Task ShowBlockedWordsDialogAsync()
+    {
+        var spacingS = LayoutDouble("BrandSpacingS");
+        var spacingM = LayoutDouble("BrandSpacingM");
+        var bodyStyle = (Style)Application.Current.Resources["BrandBodyStyle"];
+        var helperStyle = (Style)Application.Current.Resources["BrandHelperStyle"];
+        var rowLabelStyle = (Style)Application.Current.Resources["BrandRowLabelStyle"];
+        var cardStyle = (Style)Application.Current.Resources["BrandSettingsCardStyle"];
+        var quietButtonStyle = (Style)Application.Current.Resources["BrandQuietButtonStyle"];
+        var destructiveButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"];
+
+        var searchBox = new TextBox
+        {
+            PlaceholderText = "Search blocked words",
+            MaxLength = 128,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(searchBox, "Search blocked words");
+
+        var undoText = new TextBlock
+        {
+            Style = helperStyle,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var undoButton = new Button
+        {
+            Content = "Undo",
+            Style = quietButtonStyle,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var undoGrid = new Grid { ColumnSpacing = spacingS };
+        undoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        undoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        undoGrid.Children.Add(undoText);
+        Grid.SetColumn(undoButton, 1);
+        undoGrid.Children.Add(undoButton);
+        var undoBanner = new Border
+        {
+            Style = cardStyle,
+            Padding = new Thickness(12, 8, 12, 8),
+            Visibility = Visibility.Collapsed,
+            Child = undoGrid,
+        };
+
+        var rowsHost = new StackPanel { Spacing = spacingS };
+        var emptyText = new TextBlock
+        {
+            Style = helperStyle,
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed,
+        };
+        var rowsScroll = new ScrollViewer
+        {
+            MaxHeight = 280,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new StackPanel
+            {
+                Spacing = spacingS,
+                Children = { emptyText, rowsHost },
+            },
+        };
+
+        var statusNoteText = new TextBlock
+        {
+            Style = helperStyle,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var forgetAllButton = new Button
+        {
+            Content = "Forget all",
+            Style = quietButtonStyle,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var confirmForgetText = new TextBlock
+        {
+            Style = helperStyle,
+            Text = "Reset all learning memory? Blocked words may be learned again, and earlier decisions will be forgotten. Your Words will stay untouched.",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var confirmCancelButton = new Button
+        {
+            Content = "Cancel",
+            Style = quietButtonStyle,
+        };
+        var confirmResetButton = new Button
+        {
+            Content = "Reset learning memory",
+            Style = destructiveButtonStyle,
+        };
+        var confirmActions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = spacingS,
+            Children = { confirmCancelButton, confirmResetButton },
+        };
+        var confirmForgetBanner = new Border
+        {
+            Style = cardStyle,
+            Padding = new Thickness(12, 10, 12, 10),
+            Visibility = Visibility.Collapsed,
+            Child = new StackPanel
+            {
+                Spacing = spacingS,
+                Children = { confirmForgetText, confirmActions },
+            },
+        };
+
+        var footerGrid = new Grid { ColumnSpacing = spacingS };
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footerGrid.Children.Add(statusNoteText);
+        Grid.SetColumn(forgetAllButton, 1);
+        footerGrid.Children.Add(forgetAllButton);
+
+        LearnUnblockToken? activeUndoToken = null;
+        string? transientNote = null;
+
+        void RebuildRows()
+        {
+            rowsHost.Children.Clear();
+            var allPairs = QueryBlockedLearnPairs?.Invoke() ?? [];
+            var state = QueryLearnMemoryState?.Invoke() ?? (HasStoredMemory: false, BlockedCount: allPairs.Count);
+            var query = searchBox.Text.Trim();
+            var filtered = string.IsNullOrEmpty(query)
+                ? allPairs
+                : allPairs
+                    .Where(p => p.Heard.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                                p.Fixed.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+
+            if (activeUndoToken is not null && IsBlockedLearnPairRestorable?.Invoke(activeUndoToken) != true)
+            {
+                activeUndoToken = null;
+            }
+
+            if (activeUndoToken is { } token)
+            {
+                var displayText = CorrectionPairKey.TryParse(token.Key, out var h, out var f)
+                    ? $"{h} \u2192 {f}"
+                    : "fix";
+                undoText.Text = $"Unblocked {displayText}.";
+                undoBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                undoBanner.Visibility = Visibility.Collapsed;
+            }
+
+            if (filtered.Count == 0)
+            {
+                emptyText.Text = !string.IsNullOrEmpty(query)
+                    ? $"No blocked words match \"{query}\"."
+                    : state.HasStoredMemory
+                        ? "No blocked words. Earlier correction decisions are still remembered."
+                        : "No blocked words. Fixes you undo or remove twice appear here so EnviousWispr stops suggesting them.";
+                emptyText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                emptyText.Visibility = Visibility.Collapsed;
+                foreach (var pair in filtered)
+                {
+                    var label = new TextBlock
+                    {
+                        Text = $"{pair.Heard} \u2192 {pair.Fixed}",
+                        Style = rowLabelStyle,
+                        TextWrapping = TextWrapping.Wrap,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    var removeBtn = new Button
+                    {
+                        Content = "Remove",
+                        Style = quietButtonStyle,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+                        removeBtn,
+                        $"Remove {pair.Heard} to {pair.Fixed}");
+                    var capturedPair = pair;
+                    removeBtn.Click += (_, _) =>
+                    {
+                        var tokenResult = RemoveBlockedLearnPair?.Invoke(capturedPair.Key);
+                        if (tokenResult is not null)
+                        {
+                            activeUndoToken = tokenResult;
+                            transientNote = null;
+                            confirmForgetBanner.Visibility = Visibility.Collapsed;
+                            RefreshLearnMemoryUi();
+                            RebuildRows();
+                        }
+                    };
+
+                    var rowGrid = new Grid { ColumnSpacing = spacingS };
+                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    rowGrid.Children.Add(label);
+                    Grid.SetColumn(removeBtn, 1);
+                    rowGrid.Children.Add(removeBtn);
+
+                    rowsHost.Children.Add(new Border
+                    {
+                        Style = cardStyle,
+                        Padding = new Thickness(12, 8, 12, 8),
+                        Child = rowGrid,
+                    });
+                }
+            }
+
+            statusNoteText.Text = transientNote
+                ?? $"{allPairs.Count} {(allPairs.Count == 1 ? "pair" : "pairs")} blocked";
+            forgetAllButton.IsEnabled = state.HasStoredMemory || allPairs.Count > 0;
+        }
+
+        undoButton.Click += (_, _) =>
+        {
+            if (activeUndoToken is { } token && RestoreBlockedLearnPair?.Invoke(token) == true)
+            {
+                activeUndoToken = null;
+                transientNote = "Blocked pair restored.";
+                RefreshLearnMemoryUi();
+                RebuildRows();
+            }
+            else
+            {
+                activeUndoToken = null;
+                RebuildRows();
+            }
+        };
+
+        forgetAllButton.Click += (_, _) =>
+        {
+            confirmForgetBanner.Visibility = confirmForgetBanner.Visibility == Visibility.Visible
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        };
+        confirmCancelButton.Click += (_, _) =>
+        {
+            confirmForgetBanner.Visibility = Visibility.Collapsed;
+        };
+        confirmResetButton.Click += (_, _) =>
+        {
+            confirmForgetBanner.Visibility = Visibility.Collapsed;
+            if (ForgetLearnMemory?.Invoke() == true)
+            {
+                activeUndoToken = null;
+                transientNote = "Learning memory cleared.";
+                RefreshLearnMemoryUi();
+                RebuildRows();
+            }
+            else
+            {
+                transientNote = "Could not clear learning memory. Try again.";
+                RebuildRows();
+            }
+        };
+
+        searchBox.TextChanged += (_, _) => RebuildRows();
+
+        RebuildRows();
+
+        var dialogContent = new StackPanel
+        {
+            Spacing = spacingM,
+            MinWidth = 440,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "Fixes you undo or delete twice are listed here so EnviousWispr will not learn them again automatically.",
+                    Style = bodyStyle,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                searchBox,
+                undoBanner,
+                rowsScroll,
+                confirmForgetBanner,
+                footerGrid,
+            },
+        };
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = WindowRoot.XamlRoot ?? Content.XamlRoot,
+            RequestedTheme = WindowRoot.ActualTheme,
+            Title = "Blocked words",
+            CloseButtonText = "Done",
+            DefaultButton = ContentDialogButton.Close,
+            Content = dialogContent,
+        };
+
+        await dialog.ShowAsync().AsTask().ConfigureAwait(true);
     }
 
     internal async void ForgetLearnMemoryButton_Click(object sender, RoutedEventArgs e)

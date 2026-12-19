@@ -19,11 +19,32 @@ public sealed record LearnMemoryEntry(
     int JudgeRefusals,
     int UserNos,
     bool Blocked,
-    DateTimeOffset LastSeen);
+    DateTimeOffset LastSeen,
+    IReadOnlyList<string>? Display = null);
+
+public sealed record LearnBlockedPair(
+    string Key,
+    string Heard,
+    string Fixed);
+
+public sealed record LearnUnblockToken(
+    string Key,
+    LearnMemoryEntry Entry,
+    string? StoreFileId);
+
+public readonly record struct LookAlikeWitnessBaseline(
+    DateTimeOffset BookedCutoff,
+    string? StoreFileId,
+    long ForgetEpoch,
+    bool StoreVerified);
 
 public interface ILearnMemoryStore
 {
     event Action? Changed;
+
+    long ForgetEpoch { get; }
+
+    bool IsVerified { get; }
 
     bool IsRepeat(string pairKey);
 
@@ -31,13 +52,31 @@ public interface ILearnMemoryStore
 
     IReadOnlySet<string> BlockedKeys { get; }
 
+    IReadOnlyList<LearnBlockedPair> BlockedPairs { get; }
+
     int BlockedCount { get; }
 
     bool HasStoredMemory { get; }
 
     LearnMemoryMutation<bool> RecordJudgeRefusal(string pairKey);
 
-    LearnMemoryMutation<LearnUserNoResult> RecordUndo(string pairKey);
+    LearnMemoryMutation<LearnUserNoResult> RecordUndo(
+        string pairKey,
+        string? heardDisplay = null,
+        string? fixedDisplay = null);
+
+    LearnMemoryMutation<LearnUnblockToken?> RemoveBlocked(string pairKey);
+
+    LearnMemoryMutation<bool> RestoreBlocked(LearnUnblockToken token);
+
+    bool IsRestorable(LearnUnblockToken token);
+
+    LookAlikeWitnessBaseline CaptureWitnessBaseline();
+
+    string? FindLookAlikeWitness(
+        string original,
+        string corrected,
+        LookAlikeWitnessBaseline baseline);
 
     bool ForgetAll();
 

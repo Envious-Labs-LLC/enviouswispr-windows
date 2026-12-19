@@ -18,7 +18,8 @@ public sealed class LearnedCorrectionCoordinator : ILearnedCorrectionCoordinator
         LearnedCorrectionPillKind Kind,
         string PairKey,
         LearnVia Via,
-        bool RedeleteBuiltinOnUndo = false)
+        bool RedeleteBuiltinOnUndo = false,
+        string? OriginalDisplay = null)
     {
         public bool Admitted { get; set; }
     }
@@ -154,7 +155,8 @@ public sealed class LearnedCorrectionCoordinator : ILearnedCorrectionCoordinator
                 kind,
                 pairKey,
                 via,
-                outcome.RedeleteBuiltinOnUndo);
+                outcome.RedeleteBuiltinOnUndo,
+                trimmedOriginal);
         }
 
         Log(AppEventCode.LearnAdded);
@@ -236,7 +238,7 @@ public sealed class LearnedCorrectionCoordinator : ILearnedCorrectionCoordinator
         }
 
         _onSettingsCommitted?.Invoke();
-        var mem = _memory.RecordUndo(record.PairKey);
+        var mem = _memory.RecordUndo(record.PairKey, record.OriginalDisplay, record.PostSave.Replacement);
         Log(AppEventCode.LearnUndone);
         if (mem.Committed)
         {
@@ -260,7 +262,7 @@ public sealed class LearnedCorrectionCoordinator : ILearnedCorrectionCoordinator
             foreach (var alias in entry.LearnedAliases)
             {
                 var pairKey = CorrectionPairKey.Make(alias, entry.Replacement);
-                if (_memory.RecordUndo(pairKey).Committed)
+                if (_memory.RecordUndo(pairKey, alias, entry.Replacement).Committed)
                 {
                     Log(AppEventCode.LearnRefusedByUser);
                 }
@@ -278,7 +280,7 @@ public sealed class LearnedCorrectionCoordinator : ILearnedCorrectionCoordinator
         foreach (var alias in removedLearnedAliases)
         {
             var pairKey = CorrectionPairKey.Make(alias, replacement);
-            if (_memory.RecordUndo(pairKey).Committed)
+            if (_memory.RecordUndo(pairKey, alias, replacement).Committed)
             {
                 Log(AppEventCode.LearnRefusedByUser);
             }

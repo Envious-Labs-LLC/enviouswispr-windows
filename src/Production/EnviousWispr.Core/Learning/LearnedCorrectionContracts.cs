@@ -36,6 +36,7 @@ public enum LearnVia
 {
     Judge,
     Repeat,
+    RepeatLookAlike,
 }
 
 public abstract record LearnedCorrectionOutcome

@@ -109,15 +109,18 @@ public sealed partial class MainWindow
     {
         ShowOnboarding(show: false);
         OpenPage("dictionary", "quick-add");
+        _quickAddPreferredKind = null;
         if (!string.IsNullOrWhiteSpace(selection))
         {
             SpokenFormBox.Text = selection;
             ReplacementBox.Text = selection;
+            RefreshQuickAddSaveKindUi();
             ReplacementBox.Focus(FocusState.Programmatic);
             ReplacementBox.SelectAll();
         }
         else
         {
+            RefreshQuickAddSaveKindUi();
             SpokenFormBox.Focus(FocusState.Programmatic);
             ShowMessage("Add a word", message ?? "Enter the spoken and written forms.", InfoBarSeverity.Warning);
         }

@@ -14,22 +14,31 @@ namespace EnviousWispr.PostProcessing.Learning;
 public sealed class ObservedCorrectionWatcher
 {
     public const int MaxJudgeCallsPerPaste = 2;
+    public const int MaxLookAlikeLookupsPerPaste = 2;
     public const double WeakEvidenceThreshold = 0.95;
+
+    private sealed record LookAlikeEvidence(
+        LookAlikeWitnessBaseline Baseline,
+        long SettleForgetEpoch);
 
     private sealed record HeldCorrection(
         string PairKey,
         LearnTargetState ExpectedTarget,
-        LearnVia Via);
+        LearnVia Via,
+        LookAlikeEvidence? LookAlike = null);
 
     private sealed class Watch
     {
         public required ulong Generation { get; init; }
         public required PasteCompletedEvent Paste { get; init; }
+        public required LookAlikeWitnessBaseline WitnessBaseline { get; init; }
+        public required long BookedForgetEpoch { get; init; }
         public CancellationTokenSource JudgeCts { get; } = new();
         public ulong Revision { get; set; }
         public HashSet<string> SettledSnapshots { get; } = new(StringComparer.Ordinal);
         public int SettledBursts { get; set; }
         public int JudgeCalls { get; set; }
+        public int LookAlikeLookups { get; set; }
         public HashSet<string> SentPairKeys { get; } = new(StringComparer.Ordinal);
         public HashSet<string> BlockedSeenKeys { get; } = new(StringComparer.Ordinal);
         public List<HeldCorrection> WeakHeld { get; } = [];
@@ -121,6 +130,8 @@ public sealed class ObservedCorrectionWatcher
             {
                 Generation = gen,
                 Paste = paste,
+                WitnessBaseline = _memory.CaptureWitnessBaseline(),
+                BookedForgetEpoch = _memory.ForgetEpoch,
             };
         }
 
@@ -336,7 +347,7 @@ public sealed class ObservedCorrectionWatcher
         ulong revision = 0;
         bool judgeable = false;
         bool alreadySettledSnapshot = false;
-        List<(string Original, string Replacement, LearnTargetState Target, LearnVia Via)>? weakSaves = null;
+        List<(string Original, string Replacement, LearnTargetState Target, LearnVia Via, LookAlikeEvidence? LookAlike)>? weakSaves = null;
         ulong weakGen = 0;
         ulong weakRevision = 0;
 
@@ -388,7 +399,7 @@ public sealed class ObservedCorrectionWatcher
         {
             foreach (var save in weakSaves)
             {
-                TriggerSave(save.Original, save.Replacement, save.Target, save.Via, weakGen, weakRevision);
+                TriggerSave(save.Original, save.Replacement, save.Target, save.Via, weakGen, weakRevision, save.LookAlike);
             }
         }
 
@@ -410,7 +421,8 @@ public sealed class ObservedCorrectionWatcher
         var filtered = CorrectionCandidateFilter.Filter(alignment.Runs, inputs);
 
         var judgedPool = new List<CorrectionCandidateFilter.Filtered>();
-        var immediateRepeats = new List<(CorrectionCandidateFilter.Filtered Filter, LearnTargetState Target)>();
+        var immediateRepeats = new List<(CorrectionCandidateFilter.Filtered Filter, LearnTargetState Target, LearnVia Via, LookAlikeEvidence? LookAlike)>();
+        var lookAlikeCache = new Dictionary<string, LookAlikeEvidence?>(StringComparer.Ordinal);
 
         lock (_sync)
         {
@@ -418,6 +430,11 @@ public sealed class ObservedCorrectionWatcher
             {
                 return;
             }
+
+            var currentForgetEpoch = _memory.ForgetEpoch;
+            var baseline = _watch.BookedForgetEpoch == currentForgetEpoch && _memory.IsVerified
+                ? _watch.WitnessBaseline
+                : (LookAlikeWitnessBaseline?)null;
 
             foreach (var item in filtered)
             {
@@ -438,30 +455,70 @@ public sealed class ObservedCorrectionWatcher
 
                 if (item.Disposition is CorrectionCandidateFilter.Disposition.Candidate(var target))
                 {
-                    if (_memory.IsRepeat(item.PairKey) &&
+                    var isExactRepeat = _memory.IsRepeat(item.PairKey);
+                    var canCheckLookAlike = !isExactRepeat &&
+                        baseline.HasValue &&
+                        (_watch.LookAlikeLookups < MaxLookAlikeLookupsPerPaste || lookAlikeCache.ContainsKey(item.PairKey));
+
+                    if ((isExactRepeat || canCheckLookAlike) &&
                         RepeatShapeGuard.Passes(item.Run.CoreReplacement, item.Run.OriginalStart, paste.PastedText))
                     {
-                        _watch.SentPairKeys.Add(item.PairKey);
-                        if (evidence == SettleEvidence.Strong)
+                        if (isExactRepeat)
                         {
-                            immediateRepeats.Add((item, target));
+                            _watch.SentPairKeys.Add(item.PairKey);
+                            if (evidence == SettleEvidence.Strong)
+                            {
+                                immediateRepeats.Add((item, target, LearnVia.Repeat, null));
+                            }
+                            else
+                            {
+                                _watch.WeakHeld.Add(new HeldCorrection(item.PairKey, target, LearnVia.Repeat));
+                            }
+
+                            continue;
                         }
-                        else
+
+                        if (!lookAlikeCache.TryGetValue(item.PairKey, out var cachedEvidence))
                         {
-                            _watch.WeakHeld.Add(new HeldCorrection(item.PairKey, target, LearnVia.Repeat));
+                            _watch.LookAlikeLookups++;
+                            var candidateEvidence = new LookAlikeEvidence(baseline!.Value, currentForgetEpoch);
+                            cachedEvidence = _memory.FindLookAlikeWitness(
+                                item.Run.CoreOriginal,
+                                item.Run.CoreReplacement,
+                                candidateEvidence.Baseline) is not null
+                                ? candidateEvidence
+                                : null;
+                            lookAlikeCache[item.PairKey] = cachedEvidence;
+                        }
+
+                        if (cachedEvidence is not null)
+                        {
+                            _watch.SentPairKeys.Add(item.PairKey);
+                            if (evidence == SettleEvidence.Strong)
+                            {
+                                immediateRepeats.Add((item, target, LearnVia.RepeatLookAlike, cachedEvidence));
+                            }
+                            else
+                            {
+                                _watch.WeakHeld.Add(new HeldCorrection(
+                                    item.PairKey,
+                                    target,
+                                    LearnVia.RepeatLookAlike,
+                                    cachedEvidence));
+                            }
+
+                            continue;
                         }
                     }
-                    else
-                    {
-                        judgedPool.Add(item);
-                    }
+
+                    judgedPool.Add(item);
                 }
             }
         }
 
-        foreach (var (item, target) in immediateRepeats)
+        foreach (var (item, target, via, lookAlike) in immediateRepeats)
         {
-            TriggerSave(item.Run.CoreOriginal, item.Run.CoreReplacement, target, LearnVia.Repeat, gen, revision);
+            TriggerSave(item.Run.CoreOriginal, item.Run.CoreReplacement, target, via, gen, revision, lookAlike);
         }
 
         if (!judgeable || judgedPool.Count == 0)
@@ -607,7 +664,7 @@ public sealed class ObservedCorrectionWatcher
         }
     }
 
-    private List<(string Original, string Replacement, LearnTargetState Target, LearnVia Via)> ReleaseWeakHeldLocked(Watch w, string region)
+    private List<(string Original, string Replacement, LearnTargetState Target, LearnVia Via, LookAlikeEvidence? LookAlike)> ReleaseWeakHeldLocked(Watch w, string region)
     {
         var alignment = EditAlignment.Align(w.Paste.PastedText, region);
         var filtered = CorrectionCandidateFilter.Filter(
@@ -625,7 +682,8 @@ public sealed class ObservedCorrectionWatcher
 
         w.WeakRefusedKeys.Clear();
 
-        var toSave = new List<(string Original, string Replacement, LearnTargetState Target, LearnVia Via)>();
+        var currentForgetEpoch = _memory.ForgetEpoch;
+        var toSave = new List<(string Original, string Replacement, LearnTargetState Target, LearnVia Via, LookAlikeEvidence? LookAlike)>();
         foreach (var held in w.WeakHeld)
         {
             if (!current.TryGetValue(held.PairKey, out var item))
@@ -633,10 +691,25 @@ public sealed class ObservedCorrectionWatcher
                 continue;
             }
 
+            if (held.Via == LearnVia.RepeatLookAlike)
+            {
+                if (held.LookAlike is not { } lookAlike ||
+                    w.BookedForgetEpoch != currentForgetEpoch ||
+                    lookAlike.SettleForgetEpoch != currentForgetEpoch ||
+                    !RepeatShapeGuard.Passes(item.Run.CoreReplacement, item.Run.OriginalStart, w.Paste.PastedText) ||
+                    _memory.FindLookAlikeWitness(item.Run.CoreOriginal, item.Run.CoreReplacement, lookAlike.Baseline) is null)
+                {
+                    continue;
+                }
+
+                toSave.Add((item.Run.CoreOriginal, item.Run.CoreReplacement, held.ExpectedTarget, held.Via, lookAlike));
+                continue;
+            }
+
             if (held.Via == LearnVia.Judge ||
                 RepeatShapeGuard.Passes(item.Run.CoreReplacement, item.Run.OriginalStart, w.Paste.PastedText))
             {
-                toSave.Add((item.Run.CoreOriginal, item.Run.CoreReplacement, held.ExpectedTarget, held.Via));
+                toSave.Add((item.Run.CoreOriginal, item.Run.CoreReplacement, held.ExpectedTarget, held.Via, null));
             }
         }
 
@@ -650,7 +723,8 @@ public sealed class ObservedCorrectionWatcher
         LearnTargetState expectedTarget,
         LearnVia via,
         ulong gen,
-        ulong revision)
+        ulong revision,
+        LookAlikeEvidence? lookAlike = null)
     {
         _ = Task.Run(async () =>
         {
@@ -659,7 +733,7 @@ public sealed class ObservedCorrectionWatcher
                 corrected,
                 expectedTarget,
                 via,
-                stillWanted: () => StillWanted(gen, revision)).ConfigureAwait(false);
+                stillWanted: () => StillWantedForSave(gen, revision, lookAlike, original, corrected)).ConfigureAwait(false);
             if (outcome is LearnedCorrectionOutcome.Blocked)
             {
                 var pairKey = CorrectionPairKey.Make(original, corrected);
@@ -678,6 +752,27 @@ public sealed class ObservedCorrectionWatcher
                 }
             }
         });
+    }
+
+    private bool StillWantedForSave(
+        ulong gen,
+        ulong revision,
+        LookAlikeEvidence? lookAlike,
+        string original,
+        string corrected)
+    {
+        if (!StillWanted(gen, revision))
+        {
+            return false;
+        }
+
+        if (lookAlike is null)
+        {
+            return true;
+        }
+
+        return _memory.ForgetEpoch == lookAlike.SettleForgetEpoch &&
+               _memory.FindLookAlikeWitness(original, corrected, lookAlike.Baseline) is not null;
     }
 
     private bool StillWanted(ulong gen, ulong revision)

@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 
@@ -58,6 +59,7 @@ public sealed record DeterministicTextResult(
     public string? LearnLanguage { get; init; }
     public DictationConfidenceBucket ConfidenceBucket { get; init; }
     public ItnRoute? ItnRoute { get; init; }
+    public IReadOnlyList<TextSpan> HardSwapSpans { get; init; } = [];
 }
 
 public sealed record DeterministicTextContext(
@@ -74,7 +76,8 @@ public sealed record DeterministicTextContext(
     string? TextLanguage = null,
     string? LearnLanguage = null,
     DictationConfidenceBucket ConfidenceBucket = DictationConfidenceBucket.None,
-    ItnRoute? ItnRoute = null);
+    ItnRoute? ItnRoute = null,
+    IReadOnlyList<TextSpan>? HardSwapSpans = null);
 
 public interface IDeterministicTextStep
 {
@@ -169,6 +172,8 @@ public sealed class DeterministicTextPipeline
                 continue;
             }
 
+            var previousText = context.Text;
+            var previousSpans = context.HardSwapSpans;
             var execution = await _executor.ExecuteAsync(
                 step,
                 context,
@@ -177,6 +182,16 @@ public sealed class DeterministicTextPipeline
                     !string.Equals(input.PolishedText, output.PolishedText, StringComparison.Ordinal),
                 cancellationToken).ConfigureAwait(false);
             context = execution.Context;
+            if (step.Stage != DeterministicTextStage.CustomWords &&
+                previousSpans is { Count: > 0 } &&
+                !string.Equals(previousText, context.Text, StringComparison.Ordinal))
+            {
+                context = context with
+                {
+                    HardSwapSpans = RebaseSpans(previousText, previousSpans, context.Text),
+                };
+            }
+
             receipts.Add(execution.Receipt);
             degraded |= execution.IsDegraded;
         }
@@ -196,6 +211,7 @@ public sealed class DeterministicTextPipeline
             LearnLanguage = context.LearnLanguage,
             ConfidenceBucket = context.ConfidenceBucket,
             ItnRoute = context.ItnRoute,
+            HardSwapSpans = context.HardSwapSpans ?? [],
         };
     }
 
@@ -292,7 +308,75 @@ public sealed class DeterministicTextPipeline
             LearnLanguage = deterministicResult.LearnLanguage,
             ConfidenceBucket = deterministicResult.ConfidenceBucket,
             ItnRoute = deterministicResult.ItnRoute,
+            HardSwapSpans = deterministicResult.HardSwapSpans,
         };
+    }
+
+    private static IReadOnlyList<TextSpan> RebaseSpans(
+        string beforeText,
+        IReadOnlyList<TextSpan> spans,
+        string afterText)
+    {
+        if (spans.Count == 0 || string.IsNullOrEmpty(afterText))
+        {
+            return [];
+        }
+
+        var prefixLen = 0;
+        var minLen = Math.Min(beforeText.Length, afterText.Length);
+        while (prefixLen < minLen && beforeText[prefixLen] == afterText[prefixLen])
+        {
+            prefixLen++;
+        }
+
+        var suffixLen = 0;
+        while (suffixLen < minLen - prefixLen &&
+               beforeText[beforeText.Length - 1 - suffixLen] == afterText[afterText.Length - 1 - suffixLen])
+        {
+            suffixLen++;
+        }
+
+        var tailDelta = afterText.Length - beforeText.Length;
+        var beforeTailStart = beforeText.Length - suffixLen;
+        var rebased = new List<TextSpan>(spans.Count);
+        var searchCursor = 0;
+
+        foreach (var span in spans)
+        {
+            if (span.Length <= 0 || span.Start < 0 || span.End > beforeText.Length)
+            {
+                continue;
+            }
+
+            if (span.End <= prefixLen)
+            {
+                rebased.Add(span);
+                searchCursor = Math.Max(searchCursor, span.End);
+                continue;
+            }
+
+            if (span.Start >= beforeTailStart)
+            {
+                var shiftedStart = span.Start + tailDelta;
+                if (shiftedStart >= searchCursor && shiftedStart + span.Length <= afterText.Length)
+                {
+                    rebased.Add(new TextSpan(shiftedStart, span.Length));
+                    searchCursor = shiftedStart + span.Length;
+                }
+
+                continue;
+            }
+
+            var slice = beforeText.Substring(span.Start, span.Length);
+            var hit = afterText.IndexOf(slice, searchCursor, StringComparison.Ordinal);
+            if (hit >= 0)
+            {
+                rebased.Add(new TextSpan(hit, span.Length));
+                searchCursor = hit + span.Length;
+            }
+        }
+
+        return rebased;
     }
 
     /// <summary>
@@ -416,14 +500,16 @@ public sealed class DeterministicTextPipeline
         {
             cancellationToken.ThrowIfCancellationRequested();
             var packEntries = VocabularyPacks.ResolveEntries(context.EnabledVocabularyPackIds, context.VocabularyPackOverrides);
+            var corrected = CustomWordCorrector.Correct(
+                context.Text,
+                context.CustomWords,
+                packEntries,
+                excludeLearnedAliases: true,
+                reserveExcludedLearnedAliases: context.Options.FixLearnedWordsEnabled);
             return context with
             {
-                Text = CustomWordCorrector.Correct(
-                    context.Text,
-                    context.CustomWords,
-                    packEntries,
-                    excludeLearnedAliases: true,
-                    reserveExcludedLearnedAliases: context.Options.FixLearnedWordsEnabled).Text,
+                Text = corrected.Text,
+                HardSwapSpans = corrected.HardSwapSpans,
             };
         }
     }

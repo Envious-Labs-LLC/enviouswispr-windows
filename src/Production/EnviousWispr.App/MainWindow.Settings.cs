@@ -168,7 +168,11 @@ public sealed partial class MainWindow
 
         if (FixLearnedWordsToggle is not null)
         {
-            FixLearnedWordsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+            FixLearnedWordsToggle.Toggled += (_, _) =>
+            {
+                RefreshLearnMemoryUi();
+                _ = TriggerAutoSaveAsync();
+            };
         }
     }
 
@@ -1083,6 +1087,7 @@ public sealed partial class MainWindow
             _isSyncingWordCorrectionToggles = false;
         }
 
+        RefreshLearnMemoryUi();
         _ = TriggerAutoSaveAsync();
     }
 
