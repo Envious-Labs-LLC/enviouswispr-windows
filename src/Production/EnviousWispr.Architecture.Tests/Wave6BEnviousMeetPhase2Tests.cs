@@ -512,7 +512,7 @@ public sealed class Wave6BEnviousMeetPhase2Tests
     private sealed class FakeLivePreviewEngine(Func<float[], string> recognizer)
         : ILivePreviewEngine, IAbortableLivePreviewEngine, IAsyncDisposable
     {
-        public FinalAsrEngine EngineId => FinalAsrEngine.Parakeet;
+        public string EngineId => "fake-live-preview";
 
         public int StartCount { get; private set; }
 

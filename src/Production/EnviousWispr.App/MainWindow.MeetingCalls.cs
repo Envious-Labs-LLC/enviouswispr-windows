@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
@@ -73,12 +74,21 @@ public sealed partial class MainWindow
         view.MeetingsLiveWordsText.Text = string.IsNullOrWhiteSpace(liveText)
             ? "Listening for speech from your mic and call audio..."
             : liveText;
-        view.MeetingsLiveWordsScroll.UpdateLayout();
-        view.MeetingsLiveWordsScroll.ChangeView(
-            horizontalOffset: null,
-            verticalOffset: view.MeetingsLiveWordsScroll.ScrollableHeight,
-            zoomFactor: null,
-            disableAnimation: true);
+        if (view.MeetingsLiveWordsScroll.XamlRoot is not null)
+        {
+            try
+            {
+                view.MeetingsLiveWordsScroll.UpdateLayout();
+                view.MeetingsLiveWordsScroll.ChangeView(
+                    horizontalOffset: null,
+                    verticalOffset: view.MeetingsLiveWordsScroll.ScrollableHeight,
+                    zoomFactor: null,
+                    disableAnimation: true);
+            }
+            catch (COMException)
+            {
+            }
+        }
     }
 
     internal async void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e)
