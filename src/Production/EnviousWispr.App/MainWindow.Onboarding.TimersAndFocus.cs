@@ -119,6 +119,11 @@ public sealed partial class MainWindow
         }
 
         var mood = SetupLipsStateTracker.ResolveMood(step, _onboarding.PracticeState);
+        if (screenChanged || mood == RainbowLipsMood.Equalizer)
+        {
+            OnboardingRainbowLips.ClearActiveBurst();
+        }
+
         OnboardingRainbowLips.Mood = mood;
         OnboardingRainbowLips.ApplyTake(
             _onboardingLipsTracker.Take,

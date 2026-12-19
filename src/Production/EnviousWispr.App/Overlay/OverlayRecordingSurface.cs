@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using Microsoft.UI.Xaml;
@@ -50,9 +49,6 @@ internal sealed class OverlayRecordingSurface
     private readonly double[] _lipsLastHeight;
     private readonly RectangleGeometry _previewClipGeometry = new();
     private readonly Windows.UI.Color[] _sweepStops = new Windows.UI.Color[RecordingPillGeometry.SpectrumStops];
-    private readonly RecordingMeterDrain _levelMeterDrain = new();
-    private readonly RecordingMeterDrain _wellMeterDrain = new();
-    private readonly long _surfaceEpochTimestamp = Stopwatch.GetTimestamp();
 
     private double _lipsLastSize = -1;
     private double _lastClipWidth = -1;
@@ -207,8 +203,6 @@ internal sealed class OverlayRecordingSurface
 
     public void FlattenMetersForSilence()
     {
-        _levelMeterDrain.Flatten();
-        _wellMeterDrain.Flatten();
         DrawFlatMeter(_levelBarElements, _lastLevelBarHeights, _levelBars.Height);
         DrawFlatMeter(_wellMeterElements, _lastWellMeterHeights, _wellMeter.Height);
     }
@@ -233,50 +227,41 @@ internal sealed class OverlayRecordingSurface
         }
     }
 
-    public void DrawLevelHistory(RecordingPillDesign activeDesign, RecordingLevelHistory history) =>
-        DrawLevelHistory(activeDesign, history, Stopwatch.GetElapsedTime(_surfaceEpochTimestamp));
+    public void DrawLevelHistory(RecordingPillDesign activeDesign, RecordingLevelHistory history)
+    {
+        switch (activeDesign)
+        {
+            case RecordingPillDesign.LevelRail:
+                DrawMeter(_levelBarElements, _lastLevelBarHeights, _levelBars.Height, history.Levels);
+                break;
+            case RecordingPillDesign.ReadingWell:
+                DrawMeter(_wellMeterElements, _lastWellMeterHeights, _wellMeter.Height, history.Levels);
+                break;
+        }
+    }
 
     public void DrawLevelHistory(
         RecordingPillDesign activeDesign,
         RecordingLevelHistory history,
         TimeSpan monotonicTimestamp)
     {
-        switch (activeDesign)
-        {
-            case RecordingPillDesign.LevelRail:
-                _levelMeterDrain.Advance(history.Levels, monotonicTimestamp);
-                DrawMeter(_levelBarElements, _lastLevelBarHeights, _levelBars.Height, _levelMeterDrain.DisplayedLevels);
-                break;
-            case RecordingPillDesign.ReadingWell:
-                _wellMeterDrain.Advance(history.Levels, monotonicTimestamp);
-                DrawMeter(_wellMeterElements, _lastWellMeterHeights, _wellMeter.Height, _wellMeterDrain.DisplayedLevels);
-                break;
-        }
+        history.AdvanceDrainIfStalled(monotonicTimestamp);
+        DrawLevelHistory(activeDesign, history);
     }
 
-    public void AdvanceMeterDrainIfStalled(RecordingPillDesign activeDesign, TimeSpan monotonicTimestamp)
+    public void AdvanceMeterDrainIfStalled(
+        RecordingPillDesign activeDesign,
+        RecordingLevelHistory history,
+        TimeSpan monotonicTimestamp)
     {
-        switch (activeDesign)
+        if (history.AdvanceDrainIfStalled(monotonicTimestamp))
         {
-            case RecordingPillDesign.LevelRail:
-                if (_levelMeterDrain.AdvanceIfStalled(monotonicTimestamp))
-                {
-                    DrawMeter(_levelBarElements, _lastLevelBarHeights, _levelBars.Height, _levelMeterDrain.DisplayedLevels);
-                }
-                break;
-            case RecordingPillDesign.ReadingWell:
-                if (_wellMeterDrain.AdvanceIfStalled(monotonicTimestamp))
-                {
-                    DrawMeter(_wellMeterElements, _lastWellMeterHeights, _wellMeter.Height, _wellMeterDrain.DisplayedLevels);
-                }
-                break;
+            DrawLevelHistory(activeDesign, history);
         }
     }
 
     public void ResetLevelVisuals(RecordingLevelHistory history)
     {
-        _levelMeterDrain.Reset();
-        _wellMeterDrain.Reset();
         ApplyLipsColoring(distress: false, silentMic: false);
         ApplySpectrumSweep(silentMic: false);
         DrawLips(0f, force: true);

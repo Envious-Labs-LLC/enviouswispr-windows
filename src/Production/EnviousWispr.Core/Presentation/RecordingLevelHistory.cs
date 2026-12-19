@@ -68,8 +68,20 @@ public sealed class RecordingLevelHistory
         return Math.Clamp((decibels - FloorDecibels) / -FloorDecibels, 0f, 1f);
     }
 
+    /// <summary>Grace period (2 live poll intervals = 100 ms) matching macOS before stale bars start draining.</summary>
+    public static readonly TimeSpan DrainGraceInterval = TimeSpan.FromTicks(SampleInterval.Ticks * 2);
+
+    /// <summary>Exponential per-second decay applied smoothly across stalled intervals.</summary>
+    public const double DecayRatePerSecond = 8.0;
+
+    private const float FloorRestEpsilon = 0.001f;
+
     private readonly float[] _levels = new float[Capacity];
     private TimeSpan? _lastSampleAt;
+    private TimeSpan? _lastGridAdvanceAt;
+    private TimeSpan? _lastDrainAt;
+    private long _accumulatedStallTicks;
+    private bool _hasActiveEnergy;
 
     /// <summary>The kept levels, oldest first.</summary>
     public IReadOnlyList<float> Levels => _levels;
@@ -85,19 +97,30 @@ public sealed class RecordingLevelHistory
         var steps = 1;
         if (_lastSampleAt is { } last)
         {
-            var elapsed = now - last;
-            if (elapsed < SampleInterval)
+            if (now - last < SampleInterval)
             {
                 return false;
             }
 
-            steps = (int)Math.Min(Capacity, elapsed.Ticks / SampleInterval.Ticks);
+            var gridBase = _lastGridAdvanceAt ?? last;
+            var gridElapsed = now - gridBase;
+            steps = gridElapsed > TimeSpan.Zero
+                ? Math.Clamp((int)(gridElapsed.Ticks / SampleInterval.Ticks), 1, Capacity)
+                : 1;
         }
 
         _lastSampleAt = now;
+        _lastGridAdvanceAt = now;
+        _lastDrainAt = null;
+        _accumulatedStallTicks = 0;
 
-        // OLDEST FALLS OFF THE LEFT, NEWEST ARRIVES ON THE RIGHT, advancing by elapsed 50 ms slots so
-        // dispatch stalls never leave stale speech peaks frozen in place or jump back when UI resumes.
+        // NOT-A-NUMBER SURVIVES A CLAMP, WHICH IS THE ONE VALUE THAT MUST NOT REACH A BAR HEIGHT.
+        // Math.Clamp hands NaN straight back, and a NaN height is a layout the pill cannot draw.
+        // Silence is the honest reading of a level nobody could measure.
+        var clamped = float.IsFinite(level) ? Math.Clamp(level, 0f, 1f) : 0f;
+
+        // OLDEST FALLS OFF THE LEFT, NEWEST ARRIVES ON THE RIGHT, advancing by remaining 50 ms slots
+        // not already drained during UI gaps so stale peaks never freeze or double-shift on catch-up.
         if (steps < Capacity)
         {
             Array.Copy(_levels, steps, _levels, 0, Capacity - steps);
@@ -111,10 +134,88 @@ public sealed class RecordingLevelHistory
             Array.Clear(_levels, 0, Capacity - 1);
         }
 
-        // NOT-A-NUMBER SURVIVES A CLAMP, WHICH IS THE ONE VALUE THAT MUST NOT REACH A BAR HEIGHT.
-        // Math.Clamp hands NaN straight back, and a NaN height is a layout the pill cannot draw.
-        // Silence is the honest reading of a level nobody could measure.
-        _levels[^1] = float.IsNaN(level) ? 0f : Math.Clamp(level, 0f, 1f);
+        _levels[^1] = clamped;
+
+        var active = clamped > 0f;
+        if (!active)
+        {
+            for (var i = 0; i < Capacity - 1; i++)
+            {
+                if (_levels[i] > 0f)
+                {
+                    active = true;
+                    break;
+                }
+            }
+        }
+
+        _hasActiveEnergy = active;
+        return true;
+    }
+
+    /// <summary>
+    /// Smoothly advances and decays bars toward the silence floor when dispatch intervals stall past
+    /// <see cref="DrainGraceInterval"/> without a fresh <see cref="Sample"/> call (#5383). Active
+    /// steady audio whose <see cref="Sample"/> keeps arriving on cadence never triggers this drain.
+    /// </summary>
+    /// <returns>True when at least one bar decayed or shifted toward floor and needs redraw.</returns>
+    public bool AdvanceDrainIfStalled(TimeSpan now)
+    {
+        if (!_hasActiveEnergy || _lastSampleAt is not { } lastSample)
+        {
+            return false;
+        }
+
+        if (now - lastSample < DrainGraceInterval)
+        {
+            return false;
+        }
+
+        var drainBaseline = _lastDrainAt ?? lastSample;
+        var dt = now - drainBaseline;
+        if (dt <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        _lastDrainAt = now;
+        _lastGridAdvanceAt ??= lastSample;
+        _accumulatedStallTicks += dt.Ticks;
+        var intervalTicks = SampleInterval.Ticks;
+        var shift = (int)Math.Min(Capacity, _accumulatedStallTicks / intervalTicks);
+        if (shift > 0)
+        {
+            _accumulatedStallTicks -= shift * intervalTicks;
+            _lastGridAdvanceAt = _lastGridAdvanceAt.Value + TimeSpan.FromTicks(shift * intervalTicks);
+            if (shift < Capacity)
+            {
+                Array.Copy(_levels, shift, _levels, 0, Capacity - shift);
+                Array.Clear(_levels, Capacity - shift, shift);
+            }
+            else
+            {
+                Array.Clear(_levels);
+            }
+        }
+
+        var decayFactor = MathF.Exp((float)(-DecayRatePerSecond * dt.TotalSeconds));
+        var active = false;
+        for (var i = 0; i < Capacity; i++)
+        {
+            var decayed = _levels[i] * decayFactor;
+            if (decayed < FloorRestEpsilon)
+            {
+                decayed = 0f;
+            }
+            else
+            {
+                active = true;
+            }
+
+            _levels[i] = decayed;
+        }
+
+        _hasActiveEnergy = active;
         return true;
     }
 
@@ -128,200 +229,9 @@ public sealed class RecordingLevelHistory
     {
         Array.Clear(_levels);
         _lastSampleAt = null;
-    }
-}
-
-/// <summary>
-/// Tracks monotonic meter render cadence and smoothly shifts/decays bar levels toward the silence
-/// floor when UI dispatch stalls or skips frames, ensuring zero per-frame heap allocations (#5383).
-/// </summary>
-public sealed class RecordingMeterDrain
-{
-    /// <summary>Grace period (2 live poll intervals = 100 ms) matching macOS before stale bars start draining.</summary>
-    public static readonly TimeSpan DrainGraceInterval = TimeSpan.FromTicks(RecordingLevelHistory.SampleInterval.Ticks * 2);
-
-    /// <summary>Exponential per-second decay applied smoothly across stalled intervals.</summary>
-    public const double DecayRatePerSecond = 8.0;
-
-    private const float FloorRestEpsilon = 0.001f;
-
-    private readonly float[] _displayedLevels = new float[RecordingLevelHistory.Capacity];
-    private readonly float[] _lastSourceLevels = new float[RecordingLevelHistory.Capacity];
-    private TimeSpan? _lastUpdatedAt;
-    private TimeSpan? _lastSourceChangedAt;
-    private long _accumulatedStallTicks;
-    private bool _hasActiveEnergy;
-    private bool _drainedSinceLastSourceChange;
-
-    /// <summary>Current rendered 0..1 levels per bar (oldest left, newest right).</summary>
-    public IReadOnlyList<float> DisplayedLevels => _displayedLevels;
-
-    /// <summary>Clears all cached meter state back to rest for a new recording.</summary>
-    public void Reset()
-    {
-        Array.Clear(_displayedLevels);
-        Array.Clear(_lastSourceLevels);
-        _lastUpdatedAt = null;
-        _lastSourceChangedAt = null;
+        _lastGridAdvanceAt = null;
+        _lastDrainAt = null;
         _accumulatedStallTicks = 0;
         _hasActiveEnergy = false;
-        _drainedSinceLastSourceChange = false;
     }
-
-    /// <summary>Immediately flattens displayed bars to the floor (e.g. silent-mic notice).</summary>
-    public void Flatten()
-    {
-        Array.Clear(_displayedLevels);
-        _accumulatedStallTicks = 0;
-        _hasActiveEnergy = false;
-        _drainedSinceLastSourceChange = false;
-    }
-
-    /// <summary>
-    /// Updates displayed levels for the latest history snapshot at monotonic <paramref name="now"/>,
-    /// draining smoothly toward floor if the snapshot stayed stale past <see cref="DrainGraceInterval"/>
-    /// and never jumping backward to stale peaks after catch-up.
-    /// </summary>
-    /// <returns>True if displayed heights changed and the visual strip should be reconciled.</returns>
-    public bool Advance(IReadOnlyList<float> sourceLevels, TimeSpan now)
-    {
-        ArgumentNullException.ThrowIfNull(sourceLevels);
-        var count = Math.Min(RecordingLevelHistory.Capacity, sourceLevels.Count);
-        if (_lastUpdatedAt is null)
-        {
-            SyncDirect(sourceLevels, count);
-            _lastUpdatedAt = now;
-            _lastSourceChangedAt = now;
-            _accumulatedStallTicks = 0;
-            _drainedSinceLastSourceChange = false;
-            return true;
-        }
-
-        var sourceChanged = false;
-        for (var i = 0; i < count; i++)
-        {
-            var normalized = SanitizeLevel(sourceLevels[i]);
-            if (normalized != _lastSourceLevels[i])
-            {
-                sourceChanged = true;
-                break;
-            }
-        }
-
-        if (sourceChanged)
-        {
-            var active = false;
-            for (var i = 0; i < count; i++)
-            {
-                var incoming = SanitizeLevel(sourceLevels[i]);
-                _lastSourceLevels[i] = incoming;
-
-                // After a stalled UI interval already drained older bars toward floor, keep older
-                // slots clamped at or below their decayed heights so catching up never jumps backward
-                // to stale peaks while the newest slot reflects the fresh reading.
-                var target = _drainedSinceLastSourceChange && i < count - 1
-                    ? Math.Min(_displayedLevels[i], incoming)
-                    : incoming;
-                _displayedLevels[i] = target;
-                if (target > 0f)
-                {
-                    active = true;
-                }
-            }
-
-            _hasActiveEnergy = active;
-            _lastUpdatedAt = now;
-            _lastSourceChangedAt = now;
-            _accumulatedStallTicks = 0;
-            _drainedSinceLastSourceChange = false;
-            return true;
-        }
-
-        return AdvanceIfStalled(now);
-    }
-
-    /// <summary>
-    /// Smoothly advances and decays previously drawn bars toward baseline floor when UI polls arrive
-    /// late without a new history reading.
-    /// </summary>
-    /// <returns>True when at least one bar changed and needs redraw.</returns>
-    public bool AdvanceIfStalled(TimeSpan now)
-    {
-        if (!_hasActiveEnergy || _lastUpdatedAt is not { } lastDraw)
-        {
-            _lastUpdatedAt = now;
-            return false;
-        }
-
-        var stallBaseline = _lastSourceChangedAt ?? lastDraw;
-        if (now - stallBaseline < DrainGraceInterval)
-        {
-            return false;
-        }
-
-        var dt = now - lastDraw;
-        if (dt <= TimeSpan.Zero)
-        {
-            return false;
-        }
-
-        _lastUpdatedAt = now;
-        _accumulatedStallTicks += dt.Ticks;
-        var intervalTicks = RecordingLevelHistory.SampleInterval.Ticks;
-        var shift = (int)Math.Min(RecordingLevelHistory.Capacity, _accumulatedStallTicks / intervalTicks);
-        if (shift > 0)
-        {
-            _accumulatedStallTicks -= shift * intervalTicks;
-            if (shift < RecordingLevelHistory.Capacity)
-            {
-                Array.Copy(_displayedLevels, shift, _displayedLevels, 0, RecordingLevelHistory.Capacity - shift);
-                Array.Clear(_displayedLevels, RecordingLevelHistory.Capacity - shift, shift);
-            }
-            else
-            {
-                Array.Clear(_displayedLevels);
-            }
-        }
-
-        var decayFactor = MathF.Exp((float)(-DecayRatePerSecond * dt.TotalSeconds));
-        var active = false;
-        for (var i = 0; i < RecordingLevelHistory.Capacity; i++)
-        {
-            var decayed = _displayedLevels[i] * decayFactor;
-            if (decayed < FloorRestEpsilon)
-            {
-                decayed = 0f;
-            }
-            else
-            {
-                active = true;
-            }
-
-            _displayedLevels[i] = decayed;
-        }
-
-        _hasActiveEnergy = active;
-        _drainedSinceLastSourceChange = true;
-        return true;
-    }
-
-    private void SyncDirect(IReadOnlyList<float> sourceLevels, int count)
-    {
-        var active = false;
-        for (var i = 0; i < RecordingLevelHistory.Capacity; i++)
-        {
-            var value = i < count ? SanitizeLevel(sourceLevels[i]) : 0f;
-            _lastSourceLevels[i] = value;
-            _displayedLevels[i] = value;
-            if (value > 0f)
-            {
-                active = true;
-            }
-        }
-
-        _hasActiveEnergy = active;
-    }
-
-    private static float SanitizeLevel(float level) =>
-        float.IsFinite(level) ? Math.Clamp(level, 0f, 1f) : 0f;
 }

@@ -227,22 +227,42 @@ public sealed class Wave14ESetupLipsAndMeterDrainTests
         Assert.Null(expired.SinceBurstSeconds);
         Assert.False(burstTracker.HasActiveBurst);
 
-        // 5. Manual tap bursts do not alter ConsumedTake so subsequent tracker takes still arm cleanly.
-        Assert.True(burstTracker.ArmManualBurst(
-            RainbowLipsMood.Happy,
-            RainbowLipsMotion.BurstDurationSeconds,
-            nowSeconds: 6.0,
-            reduceMotion: false,
-            externalClock: false));
-        Assert.Equal(3, burstTracker.ConsumedTake);
+        // 5. Step transitions / entering listening cancel active bursts via ClearActiveBurst without lowering ConsumedTake.
         Assert.True(burstTracker.TryArmTake(
             take: 4,
             RainbowLipsMood.Speaking,
             RainbowLipsMotion.GreetingBurstDurationSeconds,
-            nowSeconds: 6.1,
+            nowSeconds: 6.0,
+            reduceMotion: false,
+            externalClock: false));
+        Assert.True(burstTracker.HasActiveBurst);
+        burstTracker.ClearActiveBurst();
+        Assert.False(burstTracker.HasActiveBurst);
+        Assert.Equal(4, burstTracker.ConsumedTake);
+        Assert.False(burstTracker.TryArmTake(
+            take: 4,
+            RainbowLipsMood.Speaking,
+            RainbowLipsMotion.GreetingBurstDurationSeconds,
+            nowSeconds: 6.05,
+            reduceMotion: false,
+            externalClock: false));
+
+        // 6. Manual tap bursts do not alter ConsumedTake so subsequent tracker takes still arm cleanly.
+        Assert.True(burstTracker.ArmManualBurst(
+            RainbowLipsMood.Happy,
+            RainbowLipsMotion.BurstDurationSeconds,
+            nowSeconds: 7.0,
             reduceMotion: false,
             externalClock: false));
         Assert.Equal(4, burstTracker.ConsumedTake);
+        Assert.True(burstTracker.TryArmTake(
+            take: 5,
+            RainbowLipsMood.Speaking,
+            RainbowLipsMotion.GreetingBurstDurationSeconds,
+            nowSeconds: 7.1,
+            reduceMotion: false,
+            externalClock: false));
+        Assert.Equal(5, burstTracker.ConsumedTake);
     }
 
     [Fact]
@@ -276,50 +296,50 @@ public sealed class Wave14ESetupLipsAndMeterDrainTests
     }
 
     [Fact]
-    public void RecordingMeterDrainDecaysSmoothlyAcrossGapsAndNeverJumpsBackOnCatchup()
+    public void RecordingLevelHistoryPreservesSteadyAudioDecaysAcrossStallsAndCatchesUpWithoutDoubleShift()
     {
-        var drain = new RecordingMeterDrain();
-        var frozenPeaks = new float[RecordingLevelHistory.Capacity];
-        frozenPeaks[^3] = 0.6f;
-        frozenPeaks[^2] = 0.8f;
-        frozenPeaks[^1] = 1.0f;
+        // 1. Steady continuous audio filling all 24 slots must NEVER drain while samples keep arriving.
+        var steady = new RecordingLevelHistory();
+        for (var tick = 0; tick < 35; tick++)
+        {
+            var tSample = TimeSpan.FromMilliseconds(tick * 50);
+            Assert.True(steady.Sample(0.7f, tSample));
+            Assert.False(steady.AdvanceDrainIfStalled(tSample + TimeSpan.FromMilliseconds(25)));
+        }
 
-        // Initial render adopts source peaks directly.
-        Assert.True(drain.Advance(frozenPeaks, TimeSpan.Zero));
-        Assert.Equal(1.0f, drain.DisplayedLevels[^1]);
+        Assert.All(steady.Levels, level => Assert.Equal(0.7f, level));
 
-        // Within the 100 ms grace interval, unchanged history does not prematurely flatten bars.
-        Assert.False(drain.Advance(frozenPeaks, TimeSpan.FromMilliseconds(60)));
-        Assert.Equal(1.0f, drain.DisplayedLevels[^1]);
+        // 2. Grace interval holds steady under < 100 ms; prolonged dispatch stall drains smoothly to floor (0f).
+        Assert.False(steady.AdvanceDrainIfStalled(TimeSpan.FromMilliseconds(1700 + 60)));
+        Assert.All(steady.Levels, level => Assert.Equal(0.7f, level));
 
-        // Once dispatch stalls past DrainGraceInterval, bars advance left and decay monotonically toward floor (0).
-        Assert.True(drain.Advance(frozenPeaks, TimeSpan.FromMilliseconds(150)));
-        var firstDrainPeak = drain.DisplayedLevels.Max();
-        Assert.True(firstDrainPeak is > 0f and < 1.0f, $"Expected smooth partial drain, got {firstDrainPeak}.");
+        Assert.True(steady.AdvanceDrainIfStalled(TimeSpan.FromMilliseconds(1700 + 150)));
+        var firstDrainPeak = steady.Levels.Max();
+        Assert.True(firstDrainPeak is > 0f and < 0.7f, $"Expected smooth partial drain, got {firstDrainPeak}.");
 
-        Assert.True(drain.AdvanceIfStalled(TimeSpan.FromMilliseconds(250)));
-        var secondDrainPeak = drain.DisplayedLevels.Max();
+        Assert.True(steady.AdvanceDrainIfStalled(TimeSpan.FromMilliseconds(1700 + 250)));
+        var secondDrainPeak = steady.Levels.Max();
         Assert.True(secondDrainPeak < firstDrainPeak, "Subsequent stalled interval should continue decaying.");
 
-        // Prolonged stall settles completely to rest floor (0f) and then stops dirtying frames.
-        Assert.True(drain.AdvanceIfStalled(TimeSpan.FromMilliseconds(1600)));
-        Assert.All(drain.DisplayedLevels, level => Assert.Equal(0f, level));
-        Assert.False(drain.AdvanceIfStalled(TimeSpan.FromMilliseconds(1800)));
+        Assert.True(steady.AdvanceDrainIfStalled(TimeSpan.FromMilliseconds(1700 + 1600)));
+        Assert.All(steady.Levels, level => Assert.Equal(0f, level));
+        Assert.False(steady.AdvanceDrainIfStalled(TimeSpan.FromMilliseconds(1700 + 1800)));
 
-        // Catching up with a lagging source array after drain keeps drained slots low instead of snapping back to 1.0f.
-        var laggedCatchUp = new float[RecordingLevelHistory.Capacity];
-        laggedCatchUp[^3] = 0.8f;
-        laggedCatchUp[^2] = 1.0f;
-        laggedCatchUp[^1] = 0.15f;
-        Assert.True(drain.Advance(laggedCatchUp, TimeSpan.FromMilliseconds(1850)));
-        Assert.Equal(0f, drain.DisplayedLevels[^2]);
-        Assert.Equal(0.15f, drain.DisplayedLevels[^1]);
+        // Catch-up sample keeps drained slots at floor and shows fresh reading on the right.
+        Assert.True(steady.Sample(0.15f, TimeSpan.FromMilliseconds(1700 + 1850)));
+        Assert.Equal(0f, steady.Levels[^2]);
+        Assert.Equal(0.15f, steady.Levels[^1]);
 
-        // Flatten immediately zeros all displayed bars and Reset clears state cleanly.
-        drain.Flatten();
-        Assert.All(drain.DisplayedLevels, level => Assert.Equal(0f, level));
-        drain.Reset();
-        Assert.All(drain.DisplayedLevels, level => Assert.Equal(0f, level));
+        // 3. Partial stall drain followed by fresh Sample advances without double-shifting slots.
+        var resumed = new RecordingLevelHistory();
+        Assert.True(resumed.Sample(1.0f, TimeSpan.FromMilliseconds(50)));
+        Assert.True(resumed.AdvanceDrainIfStalled(TimeSpan.FromMilliseconds(200)));
+        Assert.True(resumed.Levels[^4] > 0f);
+        Assert.Equal(0f, resumed.Levels[^1]);
+
+        Assert.True(resumed.Sample(0.2f, TimeSpan.FromMilliseconds(250)));
+        Assert.True(resumed.Levels[^5] > 0f);
+        Assert.Equal(0.2f, resumed.Levels[^1]);
     }
 
     [Fact]
@@ -336,14 +356,17 @@ public sealed class Wave14ESetupLipsAndMeterDrainTests
         var surfaceSource = File.ReadAllText(Path.Combine(appDir, "Overlay", "OverlayRecordingSurface.cs"));
         var overlayWindowSource = File.ReadAllText(Path.Combine(appDir, "DictationOverlayWindow.xaml.cs"));
 
-        // RainbowLipsControl wires consumed-take tracking and clears active bursts on ReduceMotion and visibility drop.
+        // RainbowLipsControl wires consumed-take tracking and clears active bursts on step/ReduceMotion/visibility drop.
         Assert.Contains("RainbowLipsBurstTracker", lipsControlSource, StringComparison.Ordinal);
-        Assert.Contains("BurstTakeProperty", lipsControlSource, StringComparison.Ordinal);
+        Assert.Contains("public void ClearActiveBurst()", lipsControlSource, StringComparison.Ordinal);
         Assert.Contains("ApplyTake(", lipsControlSource, StringComparison.Ordinal);
         Assert.Contains("_burstTracker.ClearActiveBurst()", lipsControlSource, StringComparison.Ordinal);
 
-        // Setup lips rest calmly without page-arrival, mic-permission, or key-rehearsal TriggerBurst distractions.
+        // Setup lips rest calmly without page-arrival, mic-permission, or key-rehearsal TriggerBurst distractions,
+        // and clear active bursts on screen transitions or when entering live Practice listening (Equalizer).
         Assert.Contains("SetupLipsStateTracker.ResolveMood", timersSource, StringComparison.Ordinal);
+        Assert.Contains("OnboardingRainbowLips.ClearActiveBurst()", timersSource, StringComparison.Ordinal);
+        Assert.Contains("RainbowLipsMood.Equalizer", timersSource, StringComparison.Ordinal);
         Assert.Contains("OnboardingRainbowLips.ApplyTake(", timersSource, StringComparison.Ordinal);
         Assert.DoesNotContain("_onboardingLanguageSpeakingActive", onboardingSource, StringComparison.Ordinal);
         Assert.DoesNotContain("_onboardingLanguageSpeakingActive", renderingSource, StringComparison.Ordinal);
@@ -353,15 +376,14 @@ public sealed class Wave14ESetupLipsAndMeterDrainTests
         Assert.DoesNotContain("TriggerBurst()", onboardingSource, StringComparison.Ordinal);
         Assert.DoesNotContain("TriggerBurst()", stepsSource, StringComparison.Ordinal);
 
-        // OverlayRecordingSurface keeps pre-allocated drain trackers and zero heap allocations in hot-path methods.
-        Assert.Contains("RecordingMeterDrain", surfaceSource, StringComparison.Ordinal);
+        // OverlayRecordingSurface keeps single-owner history drain forwarding and zero heap allocations in hot-path methods.
+        Assert.Contains("AdvanceDrainIfStalled", surfaceSource, StringComparison.Ordinal);
         Assert.Contains("AdvanceMeterDrainIfStalled", surfaceSource, StringComparison.Ordinal);
-        Assert.Contains("Stopwatch.GetElapsedTime", surfaceSource, StringComparison.Ordinal);
-        Assert.Contains("AdvanceMeterDrainIfStalled(_activeDesign, now)", overlayWindowSource, StringComparison.Ordinal);
+        Assert.Contains("AdvanceMeterDrainIfStalled(_activeDesign, _levelHistory, now)", overlayWindowSource, StringComparison.Ordinal);
 
         var drawMethod = Regex.Match(
             surfaceSource,
-            @"public void DrawLevelHistory\(\s*RecordingPillDesign activeDesign,\s*RecordingLevelHistory history,\s*TimeSpan monotonicTimestamp\).*?public void ResetLevelVisuals",
+            @"public void DrawLevelHistory\(RecordingPillDesign activeDesign,\s*RecordingLevelHistory history\).*?public void ResetLevelVisuals",
             RegexOptions.Singleline);
         Assert.True(drawMethod.Success);
         Assert.DoesNotContain("new ", drawMethod.Value, StringComparison.Ordinal);

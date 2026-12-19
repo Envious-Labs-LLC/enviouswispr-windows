@@ -55,12 +55,6 @@ public sealed partial class RainbowLipsControl : UserControl
         typeof(RainbowLipsControl),
         new PropertyMetadata(true));
 
-    public static readonly DependencyProperty BurstTakeProperty = DependencyProperty.Register(
-        nameof(BurstTake),
-        typeof(long),
-        typeof(RainbowLipsControl),
-        new PropertyMetadata(0L, OnBurstTakeChanged));
-
     private const double TapBouncePeakScale = 1.15;
     private const double TapBounceUpSeconds = 0.14;
     private const double TapBounceDownSeconds = 0.24;
@@ -73,8 +67,6 @@ public sealed partial class RainbowLipsControl : UserControl
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private double _moodStartSeconds;
-    private RainbowLipsMood _pendingBurstMood = RainbowLipsMood.Happy;
-    private double _pendingBurstDurationSeconds = RainbowLipsMotion.BurstDurationSeconds;
     private double? _tapBounceStartSeconds;
     private bool _isLoaded;
     private bool _isRenderingSubscribed;
@@ -152,12 +144,6 @@ public sealed partial class RainbowLipsControl : UserControl
         set => SetValue(TapToBounceEnabledProperty, value);
     }
 
-    public long BurstTake
-    {
-        get => (long)GetValue(BurstTakeProperty);
-        set => SetValue(BurstTakeProperty, value);
-    }
-
     /// <summary>Plays a 0.8 s celebratory Happy bounce before returning smoothly to the current mood.</summary>
     public void TriggerBurst()
     {
@@ -173,6 +159,19 @@ public sealed partial class RainbowLipsControl : UserControl
     }
 
     /// <summary>
+    /// Clears any currently active one-shot burst without resetting consumed take IDs,
+    /// returning immediately to the base mood across step changes or when entering live listening.
+    /// </summary>
+    public void ClearActiveBurst()
+    {
+        if (_burstTracker.HasActiveBurst)
+        {
+            _burstTracker.ClearActiveBurst();
+            RenderCurrentFrame();
+        }
+    }
+
+    /// <summary>
     /// Arms a one-shot animation for <paramref name="take"/> when that take has not yet been consumed.
     /// Consumed takes (including takes skipped while <see cref="ReduceMotion"/> is true) never replay.
     /// </summary>
@@ -181,14 +180,6 @@ public sealed partial class RainbowLipsControl : UserControl
         RainbowLipsMood burstMood = RainbowLipsMood.Happy,
         double durationSeconds = RainbowLipsMotion.BurstDurationSeconds)
     {
-        _pendingBurstMood = burstMood;
-        _pendingBurstDurationSeconds = durationSeconds;
-        if (BurstTake != take)
-        {
-            BurstTake = take;
-            return;
-        }
-
         if (_burstTracker.TryArmTake(
                 take,
                 burstMood,
@@ -198,25 +189,6 @@ public sealed partial class RainbowLipsControl : UserControl
                 ExternalClockSeconds.HasValue))
         {
             RenderCurrentFrame();
-        }
-    }
-
-    private static void OnBurstTakeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not RainbowLipsControl control || e.NewValue is not long take)
-        {
-            return;
-        }
-
-        if (control._burstTracker.TryArmTake(
-                take,
-                control._pendingBurstMood,
-                control._pendingBurstDurationSeconds,
-                control._clock.Elapsed.TotalSeconds,
-                control.ReduceMotion,
-                control.ExternalClockSeconds.HasValue))
-        {
-            control.RenderCurrentFrame();
         }
     }
 
