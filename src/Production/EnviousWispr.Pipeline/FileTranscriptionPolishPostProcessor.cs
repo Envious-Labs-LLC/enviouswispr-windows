@@ -116,9 +116,9 @@ public sealed class FileTranscriptionPolishPostProcessor
         PolishSetup? setup,
         DeterministicTextRequest? deterministicContext = null,
         TimeSpan? perChunkTimeout = null,
-        CancellationToken cancellationToken = default,
         DeterministicTextResult? deterministicMetadata = null,
-        Action<string, string?>? onRemoteDispatch = null)
+        Action<string, string?>? onRemoteDispatch = null,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(deterministicText) || setup is null)
         {
