@@ -357,17 +357,18 @@ public sealed class Wave2RecoveryAndDeliveryTests
     public async Task StartupRecoveryReplayCoordinatorDiscardSerializesConcurrentDeleteWithReplayCancellation()
     {
         using var temp = new TempFolder();
-        var realStore = new RecoverySpoolStore(temp.Path);
-        _ = await WriteOrphanSpoolAsync(realStore, sampleCount: 12_000, "en", TimeSpan.FromMinutes(-2));
+        var writerStore = new RecoverySpoolStore(temp.Path);
+        _ = await WriteOrphanSpoolAsync(writerStore, sampleCount: 12_000, "en", TimeSpan.FromMinutes(-2));
 
         var heldEngine = new CancellationTrackingHeldEngine();
-        var spyStore = new SerializedDeleteSpySpoolStore(realStore, () => heldEngine.Exited.Task.WaitAsync(TestTimeout));
+        var replayStore = new CrossProcessSimSpoolStore(temp.Path);
+        var spyStore = new SerializedDeleteSpySpoolStore(replayStore, () => heldEngine.Exited.Task.WaitAsync(TestTimeout));
         var logger = new TestLogger();
         var persistence = CreatePersistence(new GatedFakeHistoryStore(), logger, temp.Path, spyStore);
         var statuses = new List<DictationStatus>();
 
         using var coordinator = CreateReplayCoordinator(
-            spyStore,
+            (IRecoverySpoolStore)spyStore,
             () => heldEngine,
             persistence,
             logger,
@@ -394,7 +395,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
         Assert.True(
             spyStore.MaxConcurrentDeletes == 1,
             $"Expected DeleteFileAsync concurrency == 1, observed {spyStore.MaxConcurrentDeletes}.");
-        Assert.Empty(realStore.ListOrphanSpools());
+        Assert.Empty(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
         Assert.Contains(AppEventCode.RecoveryTextCleared, logger.Codes);
     }
 
@@ -991,6 +992,21 @@ public sealed class Wave2RecoveryAndDeliveryTests
         SessionPersistence persistence,
         TestLogger logger,
         Action<DictationStatus> showStatus,
+        int minimumSpokenSamples) =>
+        CreateReplayCoordinator(
+            (IRecoverySpoolStore)new CrossProcessSimSpoolStore(spoolStore.DirectoryPath),
+            engineAccessor,
+            persistence,
+            logger,
+            showStatus,
+            minimumSpokenSamples);
+
+    private static StartupRecoveryReplayCoordinator CreateReplayCoordinator(
+        IRecoverySpoolStore spoolStore,
+        Func<ITranscriptionEngine?> engineAccessor,
+        SessionPersistence persistence,
+        TestLogger logger,
+        Action<DictationStatus> showStatus,
         int minimumSpokenSamples)
     {
         var finalizer = new TranscriptFinalizer(
@@ -1000,7 +1016,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
             new SnippetExpansionStage(new SnippetExpander(), TimeProvider.System, () => System.Globalization.CultureInfo.InvariantCulture, _ => Task.FromResult<string?>(null), TimeSpan.FromSeconds(1)));
 
         return new StartupRecoveryReplayCoordinator(
-            new CrossProcessSimSpoolStore(spoolStore.DirectoryPath),
+            spoolStore,
             engineAccessor,
             finalizer,
             persistence,
