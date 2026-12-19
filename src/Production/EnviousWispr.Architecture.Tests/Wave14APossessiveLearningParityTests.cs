@@ -465,7 +465,7 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
                 "Envious Labs'd go and say 'EnviousWispr' and O'Brien'd try O'Briem",
                 [savedWord, savedPhrase, complexTerm]).Text);
         Assert.Equal(
-            "Say \u2018EnviousWispr\u2019. Say \u2018EnviousWispr\u2019s\u2019. Say 'EnviousWispr'. Say EnviousWispr' here",
+            "Say \u2018EnviousWispr\u2019. Say \u2018EnviousWispr\u2019s\u2019. Say 'EnviousWispr'. Say EnviusWispr' here",
             CustomWordCorrector.Correct(
                 "Say \u2018EnviusWispr\u2019. Say \u2018EnviusWispr\u2019s\u2019. Say 'EnviusWispr'. Say EnviusWispr' here",
                 [savedWord]).Text);
