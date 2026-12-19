@@ -24,6 +24,20 @@ public interface IPolishAttemptEffects
     void RecordPolishFinished(string providerId, PolishResult result, bool usedLocalRuntime, long elapsedMilliseconds);
 }
 
+/// <summary>Result of running a polish attempt paired with its <see cref="PolishOutputGuard"/> review.</summary>
+/// <param name="Attempt">The underlying provider attempt, or null when no provider or input was eligible.</param>
+/// <param name="Review">The guard review; on any refusal or unavailable attempt, <see cref="PolishOutputReview.Text"/> preserves the deterministic input.</param>
+public sealed record PolishGuardedResult(
+    PolishResult? Attempt,
+    PolishOutputReview Review)
+{
+    /// <summary>True when the provider polished the text and the guard accepted it.</summary>
+    public bool WasPolished => Attempt is { Status: PolishAttemptStatus.Polished } && Review.Accepted;
+
+    /// <summary>The safe text to use downstream: accepted polished text or deterministic fallback input.</summary>
+    public string Text => Review.Text;
+}
+
 /// <summary>
 /// One polish attempt: the provider is asked, and a local provider is asked only while it holds its
 /// runtime resource, so it never competes with final transcription for the same processor or card.
@@ -143,6 +157,132 @@ public sealed class PolishExecutor
         DictationTranslationTarget? translationTarget,
         CancellationToken cancellationToken)
     {
+        var execution = await ExecutePolishCoreAsync(
+            setup,
+            input,
+            detectedLanguage,
+            targetAppName,
+            recognitionLanguage,
+            allowFastPolish,
+            translationTarget,
+            cancellationToken).ConfigureAwait(false);
+        return execution?.Attempt;
+    }
+
+    /// <summary>
+    /// Runs AI polish and evaluates <see cref="PolishOutputGuard"/> using the full translation and
+    /// source-language context, always preserving <paramref name="input"/> on refusal or fallback.
+    /// </summary>
+    public Task<PolishGuardedResult> TryPolishGuardedAsync(
+        PolishSetup? setup,
+        ProcessedText input,
+        string? detectedLanguage,
+        CancellationToken cancellationToken) =>
+        TryPolishGuardedAsync(
+            setup,
+            input,
+            detectedLanguage,
+            targetAppName: null,
+            recognitionLanguage: null,
+            allowFastPolish: false,
+            translationTarget: null,
+            cancellationToken);
+
+    /// <summary>
+    /// Runs AI polish and evaluates <see cref="PolishOutputGuard"/> using the full translation and
+    /// source-language context, always preserving <paramref name="input"/> on refusal or fallback.
+    /// </summary>
+    public Task<PolishGuardedResult> TryPolishGuardedAsync(
+        PolishSetup? setup,
+        ProcessedText input,
+        string? detectedLanguage,
+        string? targetAppName,
+        string? recognitionLanguage,
+        CancellationToken cancellationToken) =>
+        TryPolishGuardedAsync(
+            setup,
+            input,
+            detectedLanguage,
+            targetAppName,
+            recognitionLanguage,
+            allowFastPolish: false,
+            translationTarget: null,
+            cancellationToken);
+
+    /// <summary>
+    /// Runs AI polish and evaluates <see cref="PolishOutputGuard"/> using the full translation and
+    /// source-language context, always preserving <paramref name="input"/> on refusal or fallback.
+    /// </summary>
+    public async Task<PolishGuardedResult> TryPolishGuardedAsync(
+        PolishSetup? setup,
+        ProcessedText input,
+        string? detectedLanguage,
+        string? targetAppName,
+        string? recognitionLanguage,
+        bool allowFastPolish,
+        DictationTranslationTarget? translationTarget,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var execution = await ExecutePolishCoreAsync(
+            setup,
+            input,
+            detectedLanguage,
+            targetAppName,
+            recognitionLanguage,
+            allowFastPolish,
+            translationTarget,
+            cancellationToken).ConfigureAwait(false);
+        return execution ?? new PolishGuardedResult(
+            null,
+            new PolishOutputReview(PolishOutputVerdict.Accepted, input.Text));
+    }
+
+    /// <summary>Builds the explicit <see cref="PolishGuardContext"/> for a polish attempt.</summary>
+    public static PolishGuardContext BuildGuardContext(
+        string? detectedLanguage,
+        string? recognitionLanguage,
+        DictationTranslationTarget? translationTarget,
+        IPolishProvider? provider = null,
+        PolishResult? result = null)
+    {
+        var translationRequested =
+            translationTarget is not null &&
+            (result?.WasTranslated ?? provider?.SupportsTranslation ?? true);
+        var sourceLanguageHint =
+            NormalizeLanguageHint(detectedLanguage) ?? NormalizeLanguageHint(recognitionLanguage);
+        return new PolishGuardContext(
+            IsTranslationRequested: translationRequested,
+            SourceLanguageHint: sourceLanguageHint,
+            InferQuestionFromOpening: !translationRequested);
+    }
+
+    /// <summary>Reviews a completed <see cref="PolishResult"/> with <see cref="PolishGuardContext"/>, preserving <paramref name="input"/> on refusal or fallback.</summary>
+    public static PolishOutputReview ReviewResult(
+        ProcessedText input,
+        PolishResult? result,
+        PolishGuardContext context)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(context);
+        if (result is null || result.UsedFallback || result.Status == PolishAttemptStatus.Unchanged)
+        {
+            return new PolishOutputReview(PolishOutputVerdict.Accepted, input.Text);
+        }
+
+        return PolishOutputGuard.Review(input.Text, result.Output.Text, context);
+    }
+
+    private async Task<PolishGuardedResult?> ExecutePolishCoreAsync(
+        PolishSetup? setup,
+        ProcessedText input,
+        string? detectedLanguage,
+        string? targetAppName,
+        string? recognitionLanguage,
+        bool allowFastPolish,
+        DictationTranslationTarget? translationTarget,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(input);
         if (setup is null || string.IsNullOrWhiteSpace(input.Text))
         {
@@ -194,8 +334,62 @@ public sealed class PolishExecutor
         }
 
         timer.Stop();
-        _effects.RecordPolishFinished(provider.ProviderId, result, setup.UsesLocalRuntime, timer.ElapsedMilliseconds);
-        return result;
+
+        var guardContext = BuildGuardContext(
+            detectedLanguage,
+            recognitionLanguage,
+            translationTarget,
+            provider,
+            result);
+        var review = ReviewResult(input, result, guardContext);
+        var guardedAttempt = result;
+
+        if (!result.UsedFallback && result.Status == PolishAttemptStatus.Polished)
+        {
+            if (review.Accepted)
+            {
+                if (!string.Equals(review.Text, result.Output.Text, StringComparison.Ordinal))
+                {
+                    guardedAttempt = result with { Output = input with { Text = review.Text } };
+                }
+            }
+            else
+            {
+                guardedAttempt = new PolishResult(
+                    input,
+                    PolishAttemptStatus.Failed,
+                    new AppError(
+                        AppErrorCode.PolishFailed,
+                        setup.UsesLocalRuntime ? AppErrorStage.LocalPolish : AppErrorStage.CloudPolish,
+                        CanRetry: false),
+                    timer.ElapsedMilliseconds,
+                    WasTranslated: false);
+            }
+        }
+
+        _effects.RecordPolishFinished(
+            provider.ProviderId,
+            review.Accepted ? guardedAttempt : result,
+            setup.UsesLocalRuntime,
+            timer.ElapsedMilliseconds);
+        return new PolishGuardedResult(guardedAttempt, review);
+    }
+
+    private static string? NormalizeLanguageHint(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+        if (string.Equals(trimmed, LanguageCatalog.AutomaticCode, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "automatic", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return trimmed;
     }
 
     private PolishRequest Request(

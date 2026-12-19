@@ -165,11 +165,11 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         var sessionId = DictationSessionId.Create();
         var input = new ProcessedText(sessionId, startingText);
 
-        PolishResult? polishResult;
+        PolishGuardedResult polishExecution;
         try
         {
-            polishResult = await _polishExecutor
-                .TryPolishAsync(setup, input, entry.LanguageCode, effectiveCancellationToken)
+            polishExecution = await _polishExecutor
+                .TryPolishGuardedAsync(setup, input, entry.LanguageCode, effectiveCancellationToken)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!callerCancellationToken.IsCancellationRequested)
@@ -183,16 +183,11 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return HistoryRepolishResult.Refused();
         }
 
+        var polishResult = polishExecution.Attempt;
+        var polishReview = polishExecution.Review;
         if (polishResult is null || polishResult.UsedFallback ||
             polishResult.Status != PolishAttemptStatus.Polished ||
-            string.IsNullOrWhiteSpace(polishResult.Output.Text))
-        {
-            RecordRefusal();
-            return HistoryRepolishResult.Refused();
-        }
-
-        var polishReview = PolishOutputGuard.Review(startingText, polishResult.Output.Text);
-        if (polishReview.Verdict != PolishOutputVerdict.Accepted ||
+            !polishReview.Accepted ||
             string.IsNullOrWhiteSpace(polishReview.Text))
         {
             RecordRefusal();

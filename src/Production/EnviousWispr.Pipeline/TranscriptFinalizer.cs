@@ -381,8 +381,8 @@ public sealed class TranscriptFinalizer
             (records.Count > 0 && !HasWordsOutsideSentinels(processed.Output.Text, records))
             ? null
             : polish;
-        var polishResult = await _polish
-            .TryPolishAsync(
+        var polishExecution = await _polish
+            .TryPolishGuardedAsync(
                 polishSetup,
                 processed.Output,
                 resolvedLanguage,
@@ -392,26 +392,23 @@ public sealed class TranscriptFinalizer
                 effectiveTranslationTarget,
                 cancellationToken)
             .ConfigureAwait(false);
-        var translationTargetApplied =
-            effectiveTranslationTarget is not null &&
-            polishResult is not null &&
-            !polishResult.UsedFallback &&
-            polishResult.Status == PolishAttemptStatus.Polished &&
-            (polishResult.WasTranslated ?? polish?.Provider.SupportsTranslation == true)
-                ? effectiveTranslationTarget
-                : null;
-        var polishReview = polishResult is null || polishResult.UsedFallback
-            ? new PolishOutputReview(PolishOutputVerdict.Accepted, string.Empty)
-            : PolishOutputGuard.Review(
-                processed.Output.Text,
-                polishResult.Output.Text,
-                inferQuestionFromOpening: translationTargetApplied is null,
-                isTranslation: translationTargetApplied is not null);
+        var polishResult = polishExecution.Attempt;
+        var polishReview = polishExecution.Review;
         var polishVerdict = polishReview.Verdict;
         if (polishVerdict != PolishOutputVerdict.Accepted)
         {
             _effects.RecordPolishRefused();
         }
+
+        var translationTargetApplied =
+            effectiveTranslationTarget is not null &&
+            polishResult is not null &&
+            !polishResult.UsedFallback &&
+            polishResult.Status == PolishAttemptStatus.Polished &&
+            polishVerdict == PolishOutputVerdict.Accepted &&
+            (polishResult.WasTranslated ?? polish?.Provider.SupportsTranslation == true)
+                ? effectiveTranslationTarget
+                : null;
 
         var delivered = deterministic;
         var polishedCasualStepExecuted = false;
