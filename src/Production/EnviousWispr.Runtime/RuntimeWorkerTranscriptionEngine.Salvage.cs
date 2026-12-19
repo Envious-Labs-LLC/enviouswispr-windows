@@ -229,7 +229,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
             {
                 if (_disposed)
                 {
-                    _ = DisposeEngineSafeAsync(created);
+                    _ = Task.Run(async () => await DisposeEngineSafeAsync(created).ConfigureAwait(false));
                     return null;
                 }
 

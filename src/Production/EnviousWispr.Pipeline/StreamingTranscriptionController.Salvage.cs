@@ -30,6 +30,7 @@ public sealed partial class StreamingTranscriptionController
         long workerGeneration,
         string reason)
     {
+        using var dictation = DictationScope.Begin(sessionId.Value);
         StreamingWork? activeWork = null;
         lock (_ownership)
         {
@@ -103,7 +104,7 @@ public sealed partial class StreamingTranscriptionController
     }
 
     /// <summary>Decodes frozen whole-session PCM cleanly (chunked if exceeding 60s) for bounded salvage or CPU fallback.</summary>
-    public Task<Transcript> TranscribeWholeAudioForSalvageAsync(
+    public static Task<Transcript> TranscribeWholeAudioForSalvageAsync(
         ITranscriptionEngine engine,
         CapturedAudio frozenAudio,
         Func<CapturedAudio, CancellationToken, Task<Transcript>> decodePieceAsync,

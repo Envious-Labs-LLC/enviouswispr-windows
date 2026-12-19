@@ -493,6 +493,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             salvageAttempted = true;
             _salvageBuffer?.FreezeAudio(
                 sessionId,
+                audioForTranscription,
                 (engine as ISalvageableWorkerEngine)?.CurrentWorkerGeneration ?? 0,
                 "mid-capture-worker-death");
             _streaming.InvalidateHeadStartForSalvage(sessionId);

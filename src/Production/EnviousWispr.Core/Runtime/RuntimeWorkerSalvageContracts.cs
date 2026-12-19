@@ -43,4 +43,9 @@ public interface IRuntimeWorkerLifecycle
 public interface ISalvageableWorkerEngine : ITranscriptionEngine, IRuntimeWorkerLifecycle
 {
     bool IsRetryableWorkerDeath(Exception exception);
+
+    Task<Transcript> TranscribeSingleAttemptAsync(
+        CapturedAudio audio,
+        CancellationToken cancellationToken = default) =>
+        TranscribeAsync(audio, cancellationToken);
 }

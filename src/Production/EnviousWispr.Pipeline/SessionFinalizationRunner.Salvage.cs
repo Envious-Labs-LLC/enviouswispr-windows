@@ -18,6 +18,7 @@ public sealed partial class SessionFinalizationRunner
         Action onSalvageStarted,
         CancellationToken cancellationToken)
     {
+        using var dictation = DictationScope.Begin(sessionId.Value);
         EnsureSessionAndFenceOpen(sessionId, effectiveFence, cancellationToken);
         var fallback = engine as ITranscriptionFallback ?? _effects.TranscriptionFallback;
         if (midCaptureWorkerDied)
@@ -49,13 +50,14 @@ public sealed partial class SessionFinalizationRunner
         }
         catch (Exception exception) when (
             !cancellationToken.IsCancellationRequested &&
-            !_finalization.IsEscapeClaimed &&
+            !IsEscapeClaimed &&
             exception is not OperationCanceledException &&
             CanEnterSalvage(engine, fallback, exception, cancellationToken))
         {
             onSalvageStarted();
             _salvageBuffer?.FreezeAudio(
                 sessionId,
+                audioForTranscription,
                 (engine as ISalvageableWorkerEngine)?.CurrentWorkerGeneration ?? 0,
                 "finalization-worker-death");
             _streaming.InvalidateHeadStartForSalvage(sessionId);
@@ -81,6 +83,7 @@ public sealed partial class SessionFinalizationRunner
         PublicationFence effectiveFence,
         CancellationToken cancellationToken)
     {
+        using var dictation = DictationScope.Begin(sessionId.Value);
         EnsureSessionAndFenceOpen(sessionId, effectiveFence, cancellationToken);
         var frozenSnapshot = _salvageBuffer?.TryGetFrozen(sessionId);
         var frozenAudio = frozenSnapshot is not null && frozenSnapshot.Samples.Length > 0
@@ -123,7 +126,7 @@ public sealed partial class SessionFinalizationRunner
                 var expectedGeneration = salvageEngine.CurrentWorkerGeneration;
                 try
                 {
-                    var recoveredTranscript = await _streaming.TranscribeWholeAudioForSalvageAsync(
+                    var recoveredTranscript = await StreamingTranscriptionController.TranscribeWholeAudioForSalvageAsync(
                             salvageEngine,
                             frozenAudio,
                             (piece, ct) => salvageEngine.TranscribeSingleAttemptAsync(piece, ct),
@@ -171,7 +174,7 @@ public sealed partial class SessionFinalizationRunner
                 : TranscriptionFallbackReason.PrimaryWorkerRestartFailed;
             try
             {
-                var fallbackTranscript = await _streaming.TranscribeWholeAudioForSalvageAsync(
+                var fallbackTranscript = await StreamingTranscriptionController.TranscribeWholeAudioForSalvageAsync(
                         engine,
                         frozenAudio,
                         (piece, ct) => fallback.TranscribeFallbackAsync(piece, reason, ct),
@@ -240,7 +243,7 @@ public sealed partial class SessionFinalizationRunner
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (_finalization.IsEscapeClaimed ||
+        if (IsEscapeClaimed ||
             !fence.IsOpen ||
             (_controller.CurrentSession is { Id: var activeId } && activeId != sessionId))
         {
