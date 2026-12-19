@@ -371,7 +371,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 catch
                 {
                     LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
-                    _timingStore.RollbackStagedDeletes(stagedTimings);
+                    TranscriptTimingStore.RollbackStagedDeletes(stagedTimings);
                     throw;
                 }
 

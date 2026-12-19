@@ -223,7 +223,7 @@ public sealed class TranscriptTimingStore : ITranscriptTimingStore
         return null;
     }
 
-    internal void RollbackStagedDeletes(IReadOnlyList<StagedTimingDelete> staged)
+    internal static void RollbackStagedDeletes(IReadOnlyList<StagedTimingDelete> staged)
     {
         for (var index = staged.Count - 1; index >= 0; index--)
         {

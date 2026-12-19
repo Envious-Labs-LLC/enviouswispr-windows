@@ -337,7 +337,7 @@ public sealed partial class SqliteHistoryStore
                 catch
                 {
                     LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
-                    _timingStore.RollbackStagedDeletes(stagedTimings);
+                    TranscriptTimingStore.RollbackStagedDeletes(stagedTimings);
                     throw;
                 }
             }
