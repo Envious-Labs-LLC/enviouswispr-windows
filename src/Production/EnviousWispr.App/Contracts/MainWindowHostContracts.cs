@@ -69,7 +69,9 @@ internal sealed record WindowModelHost(
     Action? PreviewModelRemoveRequested = null,
     Action? GraphicsRuntimeDownloadRequested = null,
     Action? GraphicsRuntimeDownloadCancelRequested = null,
-    Action? GraphicsRuntimeRemoveRequested = null);
+    Action? GraphicsRuntimeRemoveRequested = null,
+    Action<PolishProvider>? CloudKeyCheckInvalidated = null,
+    Action? CloudKeyActivationRetryRequested = null);
 
 internal sealed record WindowSystemHost(
     Action<AppSettings>? SettingsChanged = null,
