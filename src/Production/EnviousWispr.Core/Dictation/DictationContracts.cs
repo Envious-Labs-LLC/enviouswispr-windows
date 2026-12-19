@@ -73,7 +73,8 @@ public sealed record PolishRequest(
     /// </remarks>
     IReadOnlyList<string>? Vocabulary = null,
     string? TargetAppName = null,
-    string? RecognitionLanguage = null);
+    string? RecognitionLanguage = null,
+    bool AllowFastPolish = true);
 
 public sealed record PolishResult(
     ProcessedText Output,

@@ -429,6 +429,12 @@ public partial class App : Application, IAsyncDisposable
         InitializeSelfLearning();
         _windowHostBinding = MainWindowHostBinder.Attach(_window, BuildMainWindowHostContracts());
         _window.PrepareMicrophoneForTestAsync = TearDownWarmAudioCaptureAsync;
+        _window.CloudKeyCheckInvalidated += InvalidateCloudKeyLaunchCheck;
+        _window.CloudKeyActivationRetryRequested += TriggerCloudKeyLaunchRetryOnActivated;
+        if (_latestCloudKeyLaunchOutcome is { } latestLaunchOutcome)
+        {
+            _window.ApplyCloudKeyLaunchOutcome(latestLaunchOutcome);
+        }
         _window.RefreshLearnMemoryUi();
         ReportDataDeletionLeftover(_window);
         _window.AppWindow.Closing += OnAppWindowClosing;
@@ -558,6 +564,7 @@ public partial class App : Application, IAsyncDisposable
         StartSyntheticLevelRampIfRequested();
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ShellShown));
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);
+        StartCloudKeyLaunchCheck(settings);
         SignalPerformanceUatReady();
         StartPublicFixtureJourneyUat();
         ApplyReliabilityUatExit();
@@ -660,6 +667,8 @@ public partial class App : Application, IAsyncDisposable
         var window = _window;
         if (window is not null)
         {
+            window.CloudKeyCheckInvalidated -= InvalidateCloudKeyLaunchCheck;
+            window.CloudKeyActivationRetryRequested -= TriggerCloudKeyLaunchRetryOnActivated;
             window.AppWindow.Closing -= OnAppWindowClosing;
             window.Closed -= OnWindowClosed;
         }

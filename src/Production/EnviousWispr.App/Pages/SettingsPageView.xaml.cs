@@ -169,6 +169,8 @@ public sealed partial class SettingsPageView : UserControl
 
     private void PushToTalkSegmentButton_Click(object sender, RoutedEventArgs e) => Host.PushToTalkSegmentButton_Click(sender, e);
 
+    private void ConfigureSpokenPunctuationButton_Click(object sender, RoutedEventArgs e) => Host.ConfigureSpokenPunctuationButton_Click(sender, e);
+
     private void RecordingPillCardsGrid_SizeChanged(object sender, SizeChangedEventArgs e) => Host.RecordingPillCardsGrid_SizeChanged(sender, e);
 
     private void RefreshPolishModelsButton_Click(object sender, RoutedEventArgs e) => Host.RefreshPolishModelsButton_Click(sender, e);

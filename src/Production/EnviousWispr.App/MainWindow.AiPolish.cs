@@ -121,9 +121,19 @@ public sealed partial class MainWindow
     private PolishProvider _lastNonNonePolishProvider = PolishProvider.EgOne;
     private PolishProvider? _lastActivePolishProvider;
 
+    private sealed record PolishModelChoice(string Id, string DisplayName)
+    {
+        public override string ToString() => DisplayName;
+    }
+
     private string _selectedPolishModelId = string.Empty;
     private string? _selectedEgOneModelId;
     private PolishProvider? _cloudKeyRejectedProvider;
+    private (PolishProvider Provider, string ModelId)? _cloudUnavailableModel;
+    private readonly Dictionary<PolishProvider, IReadOnlyList<string>> _discoveredCloudModelIds = [];
+    private bool _openAiFasterPolish;
+    private bool _anthropicFasterPolish;
+    private bool _isUpdatingFasterPolishToggle;
     private bool _isUpdatingPolishModelPicker;
     private bool _isUpdatingEgOneCards;
     private HardwareProfile? _hardwareProfile;
@@ -292,7 +302,18 @@ public sealed partial class MainWindow
             provider,
             isOllamaHosted,
             _cloudPolishNotice);
+        var unavailableModelId = IsCloudProvider(provider) &&
+            _cloudUnavailableModel is { } unavailable &&
+            unavailable.Provider == provider
+                ? unavailable.ModelId
+                : null;
+        summaryBadge = HistoryPlaybackPresentation.ApplyCloudKeyHealthToBadge(
+            summaryBadge,
+            provider,
+            isKeyRejected: IsCloudProvider(provider) && _cloudKeyRejectedProvider == provider,
+            unavailableModelId);
         ApplyActivePolishProviderBadge(summaryBadge);
+        UpdateFasterPolishUi();
         if (ActivePolishProviderHeaderGrid is { ActualWidth: > 0 } headerGrid)
         {
             UpdateActivePolishProviderHeaderLayout(headerGrid.ActualWidth);
@@ -1449,6 +1470,8 @@ public sealed partial class MainWindow
 
         ApiKeyPasswordBox.Password = string.Empty;
         _cloudKeyRejectedProvider = null;
+        _cloudUnavailableModel = null;
+        UpdateFasterPolishUi();
         RefreshApiKeyStatus();
         var chooseDefault = allowDefaultModel && provider != PolishProvider.EgOne;
         await RefreshPolishModelChoicesAsync(
@@ -1508,12 +1531,20 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (PolishModelPicker.SelectedItem is string modelId &&
-            !string.Equals(_selectedPolishModelId, modelId, StringComparison.Ordinal))
+        if (PolishModelPicker.SelectedItem is PolishModelChoice choice &&
+            !string.Equals(_selectedPolishModelId, choice.Id, StringComparison.Ordinal))
         {
-            _selectedPolishModelId = _polishModelSetByApp = modelId;
+            var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
+            _selectedPolishModelId = _polishModelSetByApp = choice.Id;
+            if (_cloudUnavailableModel is { } unavailable && unavailable.Provider == provider)
+            {
+                _cloudUnavailableModel = null;
+            }
+
+            CloudKeyCheckInvalidated?.Invoke(provider);
+            UpdateFasterPolishUi();
             UpdateActivePolishProviderDisplay();
-            _ = WarmUpSelectedOllamaModelAsync(modelId);
+            _ = WarmUpSelectedOllamaModelAsync(choice.Id);
             _ = TriggerAutoSaveAsync();
         }
     }
@@ -1559,6 +1590,8 @@ public sealed partial class MainWindow
             case ApiKeySaveOutcome.Saved:
                 ApiKeyPasswordBox.Password = string.Empty;
                 _cloudKeyRejectedProvider = null;
+                _cloudUnavailableModel = null;
+                CloudKeyCheckInvalidated?.Invoke(provider);
                 RefreshApiKeyStatus();
                 UpdateHistoryPolishState();
                 ShowMessage(
@@ -1617,7 +1650,10 @@ public sealed partial class MainWindow
         {
             ApiKeyPasswordBox.Password = string.Empty;
             _cloudKeyRejectedProvider = null;
+            _cloudUnavailableModel = null;
+            CloudKeyCheckInvalidated?.Invoke(provider);
             RefreshApiKeyStatus();
+            UpdateFasterPolishUi();
             UpdateHistoryPolishState();
             await RefreshPolishModelChoicesAsync(provider, chooseDefault: false)
                 .ConfigureAwait(true);
@@ -1707,7 +1743,7 @@ public sealed partial class MainWindow
             _isUpdatingPolishModelPicker = true;
             try
             {
-                PolishModelPicker.ItemsSource = Array.Empty<string>();
+                PolishModelPicker.ItemsSource = Array.Empty<PolishModelChoice>();
                 PolishModelPicker.SelectedIndex = -1;
                 PolishModelPicker.PlaceholderText = "No models listed";
                 PolishModelPicker.IsEnabled = false;
@@ -1755,11 +1791,14 @@ public sealed partial class MainWindow
         _isUpdatingPolishModelPicker = true;
         try
         {
-            PolishModelPicker.ItemsSource = displayedChoices.Models;
-            PolishModelPicker.PlaceholderText = displayedChoices.Models.Count > 0
+            var pickerItems = displayedChoices.Models
+                .Select(id => new PolishModelChoice(id, CloudModelDisplayNames.Format(id, provider)))
+                .ToArray();
+            PolishModelPicker.ItemsSource = pickerItems;
+            PolishModelPicker.PlaceholderText = pickerItems.Length > 0
                 ? "Choose an available model"
                 : "No models listed";
-            PolishModelPicker.IsEnabled = pickerReady && displayedChoices.Models.Count > 0;
+            PolishModelPicker.IsEnabled = pickerReady && pickerItems.Length > 0;
             if (displayedChoices.ModelToApply is { } model)
             {
                 _selectedPolishModelId = _polishModelSetByApp = model;
@@ -1793,12 +1832,162 @@ public sealed partial class MainWindow
 
         if (choices.Discovery is { } discovery)
         {
+            if (isCloudProvider && discovery.Status == PolishModelDiscoveryStatus.Ready)
+            {
+                _discoveredCloudModelIds[provider] = discovery.ModelIds;
+            }
+
             _cloudKeyRejectedProvider = discovery.Status == PolishModelDiscoveryStatus.KeyRejected
                 ? provider
                 : null;
+            if (discovery.Status == PolishModelDiscoveryStatus.KeyRejected)
+            {
+                _cloudUnavailableModel = null;
+            }
+            else if (discovery.Status == PolishModelDiscoveryStatus.Ready &&
+                _cloudUnavailableModel is { } unavailable &&
+                unavailable.Provider == provider &&
+                discovery.ModelIds.Contains(_selectedPolishModelId, StringComparer.OrdinalIgnoreCase))
+            {
+                _cloudUnavailableModel = null;
+            }
+
             SetLiveText(ApiKeyStatusText, PolishProviderCopy.ModelDiscoveryNotice(provider, discovery));
+            UpdateActivePolishProviderDisplay();
             UpdateHistoryPolishState();
         }
+        else
+        {
+            UpdateFasterPolishUi();
+        }
+    }
+
+    internal void HandleFasterPolishToggleChanged()
+    {
+        if (_isApplyingSettings || _isUpdatingFasterPolishToggle || FasterPolishToggle is null)
+        {
+            return;
+        }
+
+        var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
+        if (provider == PolishProvider.OpenAI)
+        {
+            _openAiFasterPolish = FasterPolishToggle.IsOn;
+            _ = TriggerAutoSaveAsync();
+        }
+        else if (provider == PolishProvider.Anthropic)
+        {
+            _anthropicFasterPolish = FasterPolishToggle.IsOn;
+            _ = TriggerAutoSaveAsync();
+        }
+    }
+
+    internal void UpdateFasterPolishUi()
+    {
+        if (!IsSettingsPageLoaded ||
+            FasterPolishRow is null ||
+            FasterPolishToggle is null ||
+            FasterPolishSubtitleText is null ||
+            FasterPolishHelpText is null)
+        {
+            return;
+        }
+
+        var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
+        var listed = _discoveredCloudModelIds.TryGetValue(provider, out var ids) ? ids : null;
+        var state = FasterPolishPresentation.Describe(
+            provider,
+            _selectedPolishModelId,
+            _openAiFasterPolish,
+            _anthropicFasterPolish,
+            listed);
+
+        FasterPolishRow.Visibility = state.RowVisible ? Visibility.Visible : Visibility.Collapsed;
+        FasterPolishSubtitleText.Text = state.SubtitleText;
+        FasterPolishHelpText.Text = state.HelpText;
+        _isUpdatingFasterPolishToggle = true;
+        try
+        {
+            FasterPolishToggle.IsEnabled = state.ToggleEnabled;
+            FasterPolishToggle.IsOn = state.ToggleOn;
+        }
+        finally
+        {
+            _isUpdatingFasterPolishToggle = false;
+        }
+    }
+
+    public void ApplyCloudKeyLaunchOutcome(CloudKeyLaunchOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        if (_session.Closing || _shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        if (outcome.Status is CloudKeyHealthStatus.Inconclusive or CloudKeyHealthStatus.NotApplicable)
+        {
+            return;
+        }
+
+        if (outcome.AvailableModelIds.Count > 0)
+        {
+            _discoveredCloudModelIds[outcome.Provider] = outcome.AvailableModelIds;
+        }
+
+        if (outcome.Status == CloudKeyHealthStatus.KeyRejected)
+        {
+            _cloudKeyRejectedProvider = outcome.Provider;
+            if (_cloudUnavailableModel is { Provider: var unavailableProvider } && unavailableProvider == outcome.Provider)
+            {
+                _cloudUnavailableModel = null;
+            }
+        }
+        else if (outcome.Status == CloudKeyHealthStatus.ModelUnavailable)
+        {
+            if (_cloudKeyRejectedProvider == outcome.Provider)
+            {
+                _cloudKeyRejectedProvider = null;
+            }
+
+            _cloudUnavailableModel = (outcome.Provider, outcome.CheckedModelId ?? string.Empty);
+        }
+        else if (outcome.Status == CloudKeyHealthStatus.Accepted)
+        {
+            if (_cloudKeyRejectedProvider == outcome.Provider)
+            {
+                _cloudKeyRejectedProvider = null;
+            }
+
+            if (_cloudUnavailableModel is { Provider: var acceptedProvider } && acceptedProvider == outcome.Provider)
+            {
+                _cloudUnavailableModel = null;
+            }
+        }
+
+        if (IsSettingsPageLoaded &&
+            ApiKeyStatusText is not null &&
+            PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices)) == outcome.Provider)
+        {
+            if (outcome.Status == CloudKeyHealthStatus.KeyRejected)
+            {
+                SetLiveText(
+                    ApiKeyStatusText,
+                    PolishProviderCopy.ModelDiscoveryNotice(
+                        outcome.Provider,
+                        new PolishModelDiscovery(PolishModelDiscoveryStatus.KeyRejected, [])));
+            }
+            else if (outcome.Status == CloudKeyHealthStatus.ModelUnavailable)
+            {
+                var displayName = CloudModelDisplayNames.Format(outcome.CheckedModelId, outcome.Provider);
+                SetLiveText(
+                    ApiKeyStatusText,
+                    $"{PolishProviderCopy.DisplayName(outcome.Provider)} no longer lists {displayName} on your account. Choose another model.");
+            }
+        }
+
+        UpdateActivePolishProviderDisplay();
+        UpdateHistoryPolishState();
     }
 
     private void RefreshApiKeyStatus()

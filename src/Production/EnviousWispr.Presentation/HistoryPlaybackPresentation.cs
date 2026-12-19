@@ -414,7 +414,8 @@ public static class HistoryPlaybackPresentation
         bool isEgOneReady,
         bool isOllamaEndpointValid,
         bool hasCloudCredential,
-        bool isCloudKeyRejected)
+        bool isCloudKeyRejected,
+        bool isCloudModelUnavailable = false)
     {
         var hasModel = !string.IsNullOrWhiteSpace(modelId);
         return provider switch
@@ -437,11 +438,11 @@ public static class HistoryPlaybackPresentation
                 IsEnabled: true,
                 IsReady: isOllamaEndpointValid && hasModel),
             PolishProvider.OpenAI => DescribeCloudReadiness(
-                provider, "OpenAI", hasCloudCredential, isCloudKeyRejected, hasModel),
+                provider, "OpenAI", hasCloudCredential, isCloudKeyRejected, hasModel, isCloudModelUnavailable),
             PolishProvider.Anthropic => DescribeCloudReadiness(
-                provider, "Anthropic", hasCloudCredential, isCloudKeyRejected, hasModel),
+                provider, "Anthropic", hasCloudCredential, isCloudKeyRejected, hasModel, isCloudModelUnavailable),
             PolishProvider.Gemini => DescribeCloudReadiness(
-                provider, "Gemini", hasCloudCredential, isCloudKeyRejected, hasModel),
+                provider, "Gemini", hasCloudCredential, isCloudKeyRejected, hasModel, isCloudModelUnavailable),
             _ => new(provider, "Off", IsEnabled: false, IsReady: false),
         };
     }
@@ -464,12 +465,48 @@ public static class HistoryPlaybackPresentation
         return isCloudOrHosted ? badge with { StatusText = normalized } : badge;
     }
 
+    public static ActivePolishProviderBadgePresentation ApplyCloudKeyHealthToBadge(
+        ActivePolishProviderBadgePresentation badge,
+        PolishProvider provider,
+        bool isKeyRejected,
+        string? unavailableModelId)
+    {
+        ArgumentNullException.ThrowIfNull(badge);
+        if (provider is not (PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini))
+        {
+            return badge;
+        }
+
+        var providerName = PolishProviderCopy.DisplayName(provider);
+        if (isKeyRejected)
+        {
+            return new ActivePolishProviderBadgePresentation(
+                BadgeText: "Key rejected",
+                StatusText: $"{providerName} did not accept your API key.",
+                ChipStyleKey: "BrandErrorChipStyle",
+                ChipTextStyleKey: "BrandErrorChipTextStyle");
+        }
+
+        if (!string.IsNullOrWhiteSpace(unavailableModelId))
+        {
+            var displayName = EnviousWispr.Core.Polish.CloudModelDisplayNames.Format(unavailableModelId, provider);
+            return new ActivePolishProviderBadgePresentation(
+                BadgeText: "Model unavailable",
+                StatusText: $"{providerName} no longer lists {displayName} on your account. Choose another model.",
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle");
+        }
+
+        return badge;
+    }
+
     private static HistoryPolishReadiness DescribeCloudReadiness(
         PolishProvider provider,
         string displayName,
         bool hasCloudCredential,
         bool isCloudKeyRejected,
-        bool hasModel)
+        bool hasModel,
+        bool isCloudModelUnavailable)
     {
         if (!hasCloudCredential)
         {
@@ -484,6 +521,11 @@ public static class HistoryPlaybackPresentation
         if (!hasModel)
         {
             return new(provider, $"{displayName} · Pick a model", IsEnabled: true, IsReady: false);
+        }
+
+        if (isCloudModelUnavailable)
+        {
+            return new(provider, $"{displayName} · Model unavailable", IsEnabled: true, IsReady: false);
         }
 
         return new(provider, displayName, IsEnabled: true, IsReady: true);

@@ -110,6 +110,14 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                         updatedPreferences = SettingsSchemaMigration.ApplyOtherAudioBehaviorDefault(updatedPreferences);
                     }
 
+                    if (!hasPreferencesObject ||
+                        !preferencesElement.TryGetProperty("dictation", out var dictationElement) ||
+                        dictationElement.ValueKind != JsonValueKind.Object ||
+                        !dictationElement.TryGetProperty("englishPeriodWordEnabled", out _))
+                    {
+                        updatedPreferences = SettingsSchemaMigration.ApplyEnglishPeriodWordDefault(updatedPreferences);
+                    }
+
                     profile = profile with
                     {
                         Preferences = updatedPreferences,

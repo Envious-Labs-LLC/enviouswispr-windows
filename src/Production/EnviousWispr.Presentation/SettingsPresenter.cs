@@ -148,7 +148,11 @@ public sealed record GeneralSettingsInput(
     bool SmartInsertionEnabled = true,
     int WarmMicrophonePolicyIndex = (int)MicrophoneWarmPolicy.Seconds30,
     bool SilentMicWarningsEnabled = true,
-    int OtherAudioBehaviorIndex = (int)OtherAudioBehavior.Off);
+    int OtherAudioBehaviorIndex = (int)OtherAudioBehavior.Off,
+    bool OpenAiFasterPolish = false,
+    bool AnthropicFasterPolish = false,
+    IReadOnlyDictionary<string, string>? SpokenPunctuationStartWords = null,
+    bool EnglishPeriodWordEnabled = true);
 
 /// <summary>Which shortcut field a General save found wanting, for the window to put the focus in.</summary>
 public enum GeneralShortcutField
@@ -388,7 +392,9 @@ public sealed class SettingsPresenter : IDisposable
             input.LearnFromEdits,
             input.FixLearnedWords,
             WarmMicrophonePolicyFromIndex(input.WarmMicrophonePolicyIndex),
-            input.SilentMicWarningsEnabled);
+            input.SilentMicWarningsEnabled,
+            SpokenPunctuationRules.NormalizeStartWordOverrides(input.SpokenPunctuationStartWords),
+            input.EnglishPeriodWordEnabled);
         var polishProvider = PolishProviderFromIndex(Chosen(input.PolishProviderIndex));
         var normalizedEgOneModelId = EnginePolishPresentation.NormalizeOptionalEgOneModelId(input.EgOneModelId);
         if (normalizedEgOneModelId is null &&
@@ -406,7 +412,9 @@ public sealed class SettingsPresenter : IDisposable
             polishModelId,
             NullIfBlank(input.OllamaEndpoint),
             normalizedEgOneModelId,
-            PolishUnloadPolicyFromIndex(Chosen(input.PolishUnloadPolicyIndex)));
+            PolishUnloadPolicyFromIndex(Chosen(input.PolishUnloadPolicyIndex)),
+            OpenAiFasterPolish: input.OpenAiFasterPolish,
+            AnthropicFasterPolish: input.AnthropicFasterPolish);
         var history = new HistoryPreferences(
             input.HistoryEnabled,
             RetentionDays.FromField(input.HistoryRetentionDays, fallback: 30, RetentionDays.HistoryMinimum, RetentionDays.HistoryMaximum));

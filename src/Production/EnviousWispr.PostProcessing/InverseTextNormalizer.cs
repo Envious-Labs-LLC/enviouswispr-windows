@@ -178,8 +178,10 @@ public static partial class InverseTextNormalizer
     private const string SeparatorSpace = @"[ \t\u00A0\u202F]";
     private static readonly SearchValues<char> WordBreakSpaces = SearchValues.Create([' ', '\t', '\r', '\n', '\u00A0', '\u202F']);
     private const string MarkFormsPattern = @"(?:exclamation (?:mark|point)|question mark|full stop|semicolon|period|comma|colon)";
+    private const string MarkFormsWithoutPeriodPattern = @"(?:exclamation (?:mark|point)|question mark|full stop|semicolon|comma|colon)";
     private const string BreakFormsPattern = @"(?:new paragraph|new line)";
     private const string AllFormsPattern = @"(?:exclamation (?:mark|point)|question mark|new paragraph|full stop|new line|semicolon|period|comma|colon)";
+    private const string AllFormsWithoutPeriodPattern = @"(?:exclamation (?:mark|point)|question mark|new paragraph|full stop|new line|semicolon|comma|colon)";
 
     private static readonly HashSet<string> CommonDotAbbreviations = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -226,10 +228,22 @@ public static partial class InverseTextNormalizer
     private static partial Regex PrimaryCommandRegex();
 
     [GeneratedRegex(
+        @"(?<!\S)(" + AllFormsWithoutPeriodPattern + @")\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RecognizerRegexTimeoutMilliseconds)]
+    private static partial Regex PrimaryCommandWithoutPeriodRegex();
+
+    [GeneratedRegex(
         @"\G" + SeparatorSpace + @"*(?:[.,;:!?]|[.]{2}|,{2}|;{2}|:{2}|!{2}|[?]{2})(?![.,;:!?…])" + SeparatorSpace + @"*(" + AllFormsPattern + @")\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex NextRepeatedCommandRegex();
+
+    [GeneratedRegex(
+        @"\G" + SeparatorSpace + @"*(?:[.,;:!?]|[.]{2}|,{2}|;{2}|:{2}|!{2}|[?]{2})(?![.,;:!?…])" + SeparatorSpace + @"*(" + AllFormsWithoutPeriodPattern + @")\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RecognizerRegexTimeoutMilliseconds)]
+    private static partial Regex NextRepeatedCommandWithoutPeriodRegex();
 
     [GeneratedRegex(
         @"(?<=[\p{L}\p{N}]|[\p{N}%][ \t]{1,2}|[\uE001\x00][ \t]?)([.,;:!?])\1?(?![.,;:!?…])(?=" + CloserClass + @"{0,3}\s+(" + MarkFormsPattern + @")\b)",
@@ -238,16 +252,34 @@ public static partial class InverseTextNormalizer
     private static partial Regex R1Regex();
 
     [GeneratedRegex(
+        @"(?<=[\p{L}\p{N}]|[\p{N}%][ \t]{1,2}|[\uE001\x00][ \t]?)([.,;:!?])\1?(?![.,;:!?…])(?=" + CloserClass + @"{0,3}\s+(" + MarkFormsWithoutPeriodPattern + @")\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RecognizerRegexTimeoutMilliseconds)]
+    private static partial Regex R1WithoutPeriodRegex();
+
+    [GeneratedRegex(
         @"(?<!\S)(" + MarkFormsPattern + @")\b([.,;:!?])\2?(?=\s|$)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex R2Regex();
 
     [GeneratedRegex(
+        @"(?<!\S)(" + MarkFormsWithoutPeriodPattern + @")\b([.,;:!?])\2?(?=\s|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RecognizerRegexTimeoutMilliseconds)]
+    private static partial Regex R2WithoutPeriodRegex();
+
+    [GeneratedRegex(
         @"((?<!\S)(?:" + MarkFormsPattern + @")\s+(?:" + BreakFormsPattern + @"))\b([.,])\2?(?=\s|$)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex R3MarksBreakRegex();
+
+    [GeneratedRegex(
+        @"((?<!\S)(?:" + MarkFormsWithoutPeriodPattern + @")\s+(?:" + BreakFormsPattern + @"))\b([.,])\2?(?=\s|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RecognizerRegexTimeoutMilliseconds)]
+    private static partial Regex R3MarksBreakWithoutPeriodRegex();
 
     [GeneratedRegex(
         @"(\S[,;:]" + CloserClass + @"{0,3}\s+(?:" + BreakFormsPattern + @"))\b([.,])\2?(?=\s|$)",
@@ -260,6 +292,9 @@ public static partial class InverseTextNormalizer
 
     private const string SpokenFinalFullStopPatternText =
         @"(?:\s+period|\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line\b[.]?|paragraph\b))*\s*$";
+
+    private const string SpokenFinalFullStopWithoutPeriodWordPatternText =
+        @"(?:\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line\b[.]?|paragraph\b))*\s*$";
 
     public static bool HasSpokenFinalFullStop(string text, bool spokenPunctuation = true)
     {
@@ -286,6 +321,14 @@ public static partial class InverseTextNormalizer
         string text,
         bool spokenPunctuation,
         bool spokenSymbols,
+        out bool spokenFinalFullStop) =>
+        Normalize(text, spokenPunctuation, spokenSymbols, englishPeriodWord: true, out spokenFinalFullStop);
+
+    public static string Normalize(
+        string text,
+        bool spokenPunctuation,
+        bool spokenSymbols,
+        bool englishPeriodWord,
         out bool spokenFinalFullStop)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -298,10 +341,13 @@ public static partial class InverseTextNormalizer
         var working = " " + text.Trim() + " ";
         if (spokenPunctuation)
         {
-            working = ReconcileEnglishRecognizerMarks(working);
+            working = ReconcileEnglishRecognizerMarks(working, englishPeriodWord);
         }
 
-        spokenFinalFullStop = spokenPunctuation && Compiled(SpokenFinalFullStopPatternText, ignoreCase: true).IsMatch(working);
+        var finalStopPattern = englishPeriodWord
+            ? SpokenFinalFullStopPatternText
+            : SpokenFinalFullStopWithoutPeriodWordPatternText;
+        spokenFinalFullStop = spokenPunctuation && Compiled(finalStopPattern, ignoreCase: true).IsMatch(working);
         var alphabetic = new string(text.Where(char.IsLetter).ToArray());
         var shout = alphabetic.Length > 1 && string.Equals(
             alphabetic,
@@ -369,7 +415,7 @@ public static partial class InverseTextNormalizer
             @"\b(\d[\d,]*\.\d+)\s+(?:percent|per\s+cent)\b",
             match => match.Groups[1].Value + "%");
         working = KeepMagnitude(working);
-        working = ApplyPunctuation(working, spokenPunctuation, spokenSymbols);
+        working = ApplyPunctuation(working, spokenPunctuation, spokenSymbols, englishPeriodWord);
 
         for (var index = 0; index < protectedSpans.Count; index++)
         {
@@ -1001,26 +1047,38 @@ public static partial class InverseTextNormalizer
             return value >= 10 || force ? FormatInteger(value.Value) + trailingAnd : match.Value;
         });
 
-    private static string ApplyPunctuation(string input, bool enabled, bool spokenSymbols = false)
+    private static string ApplyPunctuation(
+        string input,
+        bool enabled,
+        bool spokenSymbols = false,
+        bool englishPeriodWord = true)
     {
         var result = input;
         var joinerGap = enabled && spokenSymbols && !input.Contains(JoinerGapCharacter, StringComparison.Ordinal);
         if (enabled)
         {
-            result = ReconcileEnglishRecognizerMarks(result);
+            result = ReconcileEnglishRecognizerMarks(result, englishPeriodWord);
             if (spokenSymbols)
             {
-                result = ApplyEnglishSymbolCommands(result, joinerGap, periodWord: true);
+                result = ApplyEnglishSymbolCommands(result, joinerGap, periodWord: englishPeriodWord);
             }
 
-            var replacements = new (string Pattern, string Value)[]
+            var replacements = new List<(string Pattern, string Value)>(9)
             {
-                (@"\bnew paragraph\b", "\n\n"), (@"\bnew line\b", "\n"),
-                (@"\s+comma\b", ","), (@"\s+period\b", "."),
-                (@"\s+full stop\b", "."), (@"\s+question mark\b", "?"),
-                (@"\s+exclamation (?:mark|point)\b", "!"), (@"\s+colon\b", ":"),
-                (@"\s+semicolon\b", ";"),
+                (@"\bnew paragraph\b", "\n\n"),
+                (@"\bnew line\b", "\n"),
+                (@"\s+comma\b", ","),
             };
+            if (englishPeriodWord)
+            {
+                replacements.Add((@"\s+period\b", "."));
+            }
+
+            replacements.Add((@"\s+full stop\b", "."));
+            replacements.Add((@"\s+question mark\b", "?"));
+            replacements.Add((@"\s+exclamation (?:mark|point)\b", "!"));
+            replacements.Add((@"\s+colon\b", ":"));
+            replacements.Add((@"\s+semicolon\b", ";"));
             foreach (var replacement in replacements)
             {
                 result = Replace(result, replacement.Pattern, _ => replacement.Value);
@@ -1039,25 +1097,27 @@ public static partial class InverseTextNormalizer
             ignoreCase: false);
     }
 
-    internal static string ReconcileEnglishRecognizerMarks(string text)
+    internal static string ReconcileEnglishRecognizerMarks(string text, bool englishPeriodWord = true)
     {
         if (string.IsNullOrEmpty(text))
         {
             return text;
         }
 
-        var merged = MergeRepeatedCommands(text);
-        return AbsorbRecognizerMarks(merged);
+        var merged = MergeRepeatedCommands(text, englishPeriodWord);
+        return AbsorbRecognizerMarks(merged, englishPeriodWord);
     }
 
-    internal static string MergeRepeatedCommands(string text)
+    internal static string MergeRepeatedCommands(string text, bool englishPeriodWord = true)
     {
         if (string.IsNullOrEmpty(text))
         {
             return text;
         }
 
-        var matches = PrimaryCommandRegex().Matches(text);
+        var primaryRegex = englishPeriodWord ? PrimaryCommandRegex() : PrimaryCommandWithoutPeriodRegex();
+        var nextRegex = englishPeriodWord ? NextRepeatedCommandRegex() : NextRepeatedCommandWithoutPeriodRegex();
+        var matches = primaryRegex.Matches(text);
         if (matches.Count == 0)
         {
             return text;
@@ -1079,7 +1139,7 @@ public static partial class InverseTextNormalizer
 
             while (end < text.Length)
             {
-                var nextMatch = NextRepeatedCommandRegex().Match(text, end);
+                var nextMatch = nextRegex.Match(text, end);
                 if (nextMatch.Success && nextMatch.Index == end && CommandKey(nextMatch.Groups[1].Value) == key)
                 {
                     end += nextMatch.Length;
@@ -1106,28 +1166,31 @@ public static partial class InverseTextNormalizer
         return sb.ToString();
     }
 
-    internal static string AbsorbRecognizerMarks(string text)
+    internal static string AbsorbRecognizerMarks(string text, bool englishPeriodWord = true)
     {
         if (string.IsNullOrEmpty(text))
         {
             return text;
         }
 
-        var t = ApplyR1(text);
-        t = R2Regex().Replace(t, match => match.Groups[1].Value);
-        t = R3MarksBreakRegex().Replace(t, match => match.Groups[1].Value);
+        var t = ApplyR1(text, englishPeriodWord);
+        var r2 = englishPeriodWord ? R2Regex() : R2WithoutPeriodRegex();
+        var r3Marks = englishPeriodWord ? R3MarksBreakRegex() : R3MarksBreakWithoutPeriodRegex();
+        t = r2.Replace(t, match => match.Groups[1].Value);
+        t = r3Marks.Replace(t, match => match.Groups[1].Value);
         t = R3PauseBreakRegex().Replace(t, match => match.Groups[1].Value);
         return t;
     }
 
-    private static string ApplyR1(string text)
+    private static string ApplyR1(string text, bool englishPeriodWord = true)
     {
-        return R1Regex().Replace(text, match =>
+        var r1 = englishPeriodWord ? R1Regex() : R1WithoutPeriodRegex();
+        return r1.Replace(text, match =>
         {
             var mark = match.Groups[1].Value;
             var command = match.Groups[2].Value;
 
-            if (mark == "." && !IsPeriodCommand(command))
+            if (mark == "." && !IsPeriodCommand(command, englishPeriodWord))
             {
                 var prefix = text[..match.Index];
                 if (IsProtectedDotToken(PrecedingToken(prefix), digitIsOrdinal: false, language: "en"))
@@ -1140,10 +1203,10 @@ public static partial class InverseTextNormalizer
         });
     }
 
-    private static bool IsPeriodCommand(string phrase)
+    private static bool IsPeriodCommand(string phrase, bool englishPeriodWord = true)
     {
         var key = CommandKey(phrase);
-        return key is "period" or "full stop";
+        return englishPeriodWord ? key is "period" or "full stop" : key == "full stop";
     }
 
     private static string CommandKey(string phrase) =>

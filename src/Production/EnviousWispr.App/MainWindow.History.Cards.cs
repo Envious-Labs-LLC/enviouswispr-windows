@@ -626,6 +626,10 @@ public sealed partial class MainWindow
             && _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
         var isCloudKeyRejected = IsCloudProvider(provider)
             && _cloudKeyRejectedProvider == provider;
+        var isCloudModelUnavailable = IsCloudProvider(provider)
+            && _cloudUnavailableModel is { } unavailable
+            && unavailable.Provider == provider
+            && string.Equals(unavailable.ModelId, modelId, StringComparison.OrdinalIgnoreCase);
 
         return HistoryPlaybackPresentation.DescribePolishReadiness(
             provider,
@@ -633,7 +637,8 @@ public sealed partial class MainWindow
             isEgOneReady,
             isOllamaEndpointValid,
             hasCloudCredential,
-            isCloudKeyRejected);
+            isCloudKeyRejected,
+            isCloudModelUnavailable);
     }
 
     private void UpdateHistoryPolishState()

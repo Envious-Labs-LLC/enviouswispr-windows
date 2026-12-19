@@ -190,6 +190,20 @@ public sealed class JsonSettingsStore : ISettingsStore
                 };
             }
 
+            if (settings.Preferences?.Dictation is not null &&
+                schemaVersion < AppSettings.CurrentSchemaVersion &&
+                (!document.RootElement.TryGetProperty("preferences", out var englishPeriodPreferencesElement) ||
+                 englishPeriodPreferencesElement.ValueKind != JsonValueKind.Object ||
+                 !englishPeriodPreferencesElement.TryGetProperty("dictation", out var englishPeriodDictationElement) ||
+                 englishPeriodDictationElement.ValueKind != JsonValueKind.Object ||
+                 !englishPeriodDictationElement.TryGetProperty("englishPeriodWordEnabled", out _)))
+            {
+                settings = settings with
+                {
+                    Preferences = SettingsSchemaMigration.ApplyEnglishPeriodWordDefault(settings.Preferences),
+                };
+            }
+
             settings = ApplyUserDataPostLoadNormalization(settings);
 
             var validationError = AppSettingsValidator.Validate(settings, AppErrorStage.SettingsLoad);

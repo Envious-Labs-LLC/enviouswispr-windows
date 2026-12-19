@@ -149,7 +149,8 @@ public static class InverseTextNormalizationGate
         ItnRoute route,
         bool spokenPunctuation,
         bool spokenSymbols = true,
-        LanguageRuleRegistry? registry = null)
+        LanguageRuleRegistry? registry = null,
+        bool englishPeriodWord = true)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(route);
@@ -163,6 +164,7 @@ public static class InverseTextNormalizationGate
                     text,
                     spokenPunctuation,
                     spokenSymbols,
+                    englishPeriodWord,
                     out var spokenFinalFullStop);
                 return new ItnExecutionResult(normalized, spokenFinalFullStop);
             }

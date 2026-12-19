@@ -11,6 +11,9 @@ namespace EnviousWispr.LLM;
 public sealed class OpenAiPolishProvider : CloudPolishProviderBase
 {
     internal static readonly Uri Endpoint = new("https://api.openai.com/v1/chat/completions");
+    internal static readonly Uri ResponsesEndpoint = new("https://api.openai.com/v1/responses");
+    private const string FastServiceTier = "fast";
+    private const string StandardServiceTier = "default";
 
     public OpenAiPolishProvider(
         IApiKeyStore apiKeyStore,
@@ -25,6 +28,14 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
                 requestTimeout),
             messageHandler,
             delay: null)
+    {
+    }
+
+    public OpenAiPolishProvider(
+        IApiKeyStore apiKeyStore,
+        CloudPolishOptions options,
+        HttpMessageHandler? messageHandler = null)
+        : this(apiKeyStore, options, messageHandler, delay: null)
     {
     }
 
@@ -43,15 +54,144 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
 
     public override string ProviderId => "openai";
 
-    protected override async Task<string?> SendOnceAsync(
+    protected override bool SupportsFastPolish => true;
+
+    protected override Task<string?> SendOnceAsync(
+        string apiKey,
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken) =>
+        SendChatCompletionsAsync(
+            apiKey,
+            systemPrompt,
+            userMessage,
+            serviceTier: null,
+            cancellationToken);
+
+    protected override Task<string?> SendStandardFallbackOnceAsync(
+        string apiKey,
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken) =>
+        SendChatCompletionsAsync(
+            apiKey,
+            systemPrompt,
+            userMessage,
+            serviceTier: StandardServiceTier,
+            cancellationToken);
+
+    protected override async Task<FastSendResult> SendFastOnceAsync(
         string apiKey,
         string systemPrompt,
         string userMessage,
         CancellationToken cancellationToken)
     {
         var modelId = Options.ModelId.ToLowerInvariant();
-        if (modelId.Contains("codex", StringComparison.Ordinal) ||
-            modelId.Contains("-pro", StringComparison.Ordinal))
+        if (IsDisallowedModel(modelId))
+        {
+            throw new CloudPolishException(AppErrorCode.PolishModelUnavailable, canRetry: false);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, ResponsesEndpoint);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        var body = new Dictionary<string, object>
+        {
+            ["model"] = Options.ModelId,
+            ["input"] = new object[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = userMessage },
+            },
+            ["store"] = false,
+            ["service_tier"] = FastServiceTier,
+        };
+        if (IsReasoningModel(modelId))
+        {
+            body["reasoning"] = new { effort = "low" };
+        }
+        else
+        {
+            body["temperature"] = 0;
+        }
+
+        request.Content = JsonContent.Create(body);
+        using var response = await HttpClient.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            var errorBody = await ReadErrorBodyAsync(response.Content, cancellationToken)
+                .ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.BadRequest && IsFastLaneRefusal(errorBody))
+            {
+                return new FastSendResult(FastSendStatus.Refused);
+            }
+
+            return new FastSendResult(FastSendStatus.Missed, Reason: $"http_{(int)response.StatusCode}");
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken)
+            .ConfigureAwait(false);
+        using var document = await JsonDocument.ParseAsync(
+            stream,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        var root = document.RootElement;
+        if (root.TryGetProperty("status", out var statusElement) &&
+            string.Equals(statusElement.GetString(), "incomplete", StringComparison.Ordinal))
+        {
+            return new FastSendResult(FastSendStatus.Missed, Reason: "incomplete");
+        }
+
+        var text = ExtractResponsesText(root);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new FastSendResult(FastSendStatus.Missed, Reason: "empty");
+        }
+
+        var tier = root.TryGetProperty("service_tier", out var tierElement)
+            ? tierElement.GetString()
+            : null;
+        var served = string.Equals(tier, "fast", StringComparison.Ordinal) ||
+            string.Equals(tier, "priority", StringComparison.Ordinal);
+        return new FastSendResult(
+            served ? FastSendStatus.ServedFast : FastSendStatus.AnsweredStandard,
+            text.Trim());
+    }
+
+    internal static bool IsFastLaneRefusal(string? errorBody)
+    {
+        if (string.IsNullOrWhiteSpace(errorBody))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(errorBody);
+            if (document.RootElement.TryGetProperty("error", out var error) &&
+                error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("param", out var param))
+            {
+                return string.Equals(param.GetString(), "service_tier", StringComparison.Ordinal);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return false;
+    }
+
+    private async Task<string?> SendChatCompletionsAsync(
+        string apiKey,
+        string systemPrompt,
+        string userMessage,
+        string? serviceTier,
+        CancellationToken cancellationToken)
+    {
+        var modelId = Options.ModelId.ToLowerInvariant();
+        if (IsDisallowedModel(modelId))
         {
             throw new CloudPolishException(AppErrorCode.PolishModelUnavailable, canRetry: false);
         }
@@ -68,12 +208,12 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
             },
             ["store"] = false,
         };
-        var chatVariant = modelId.Contains("-chat", StringComparison.Ordinal);
-        var reasoning = modelId.StartsWith("o1", StringComparison.Ordinal) ||
-            modelId.StartsWith("o3", StringComparison.Ordinal) ||
-            modelId.StartsWith("o4", StringComparison.Ordinal) ||
-            modelId.StartsWith("gpt-5", StringComparison.Ordinal) && !chatVariant;
-        if (reasoning)
+        if (!string.IsNullOrEmpty(serviceTier))
+        {
+            body["service_tier"] = serviceTier;
+        }
+
+        if (IsReasoningModel(modelId))
         {
             body["reasoning_effort"] = "low";
         }
@@ -134,5 +274,52 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
         }
 
         return content.GetString();
+    }
+
+    private static bool IsDisallowedModel(string loweredModelId) =>
+        loweredModelId.Contains("codex", StringComparison.Ordinal) ||
+        loweredModelId.Contains("-pro", StringComparison.Ordinal);
+
+    private static bool IsReasoningModel(string loweredModelId)
+    {
+        var chatVariant = loweredModelId.Contains("-chat", StringComparison.Ordinal);
+        return loweredModelId.StartsWith("o1", StringComparison.Ordinal) ||
+            loweredModelId.StartsWith("o3", StringComparison.Ordinal) ||
+            loweredModelId.StartsWith("o4", StringComparison.Ordinal) ||
+            (loweredModelId.StartsWith("gpt-5", StringComparison.Ordinal) && !chatVariant);
+    }
+
+    private static string ExtractResponsesText(JsonElement root)
+    {
+        if (!root.TryGetProperty("output", out var output) || output.ValueKind != JsonValueKind.Array)
+        {
+            return string.Empty;
+        }
+
+        var builder = new System.Text.StringBuilder();
+        foreach (var item in output.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object ||
+                !item.TryGetProperty("type", out var itemType) ||
+                !string.Equals(itemType.GetString(), "message", StringComparison.Ordinal) ||
+                !item.TryGetProperty("content", out var content) ||
+                content.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var part in content.EnumerateArray())
+            {
+                if (part.ValueKind == JsonValueKind.Object &&
+                    part.TryGetProperty("type", out var partType) &&
+                    string.Equals(partType.GetString(), "output_text", StringComparison.Ordinal) &&
+                    part.TryGetProperty("text", out var text))
+                {
+                    builder.Append(text.GetString());
+                }
+            }
+        }
+
+        return builder.ToString();
     }
 }

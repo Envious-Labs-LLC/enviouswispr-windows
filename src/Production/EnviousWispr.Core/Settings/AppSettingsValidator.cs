@@ -89,6 +89,7 @@ public static class AppSettingsValidator
         Enum.IsDefined(preferences.Dictation.EnglishSpelling) &&
         Enum.IsDefined(preferences.Dictation.RecordingMode) &&
         Enum.IsDefined(preferences.Dictation.WarmMicrophonePolicy) &&
+        SpokenPunctuationRules.AreStartWordOverridesValid(preferences.Dictation.SpokenPunctuationStartWords) &&
         HotkeyGestureParser.Parse(preferences.Dictation.PushToTalkGesture).Succeeded &&
         HotkeyGestureParser.Parse(preferences.Dictation.CancelGesture).Succeeded &&
         HotkeyGestureParser.Parse(preferences.Dictation.QuickAddGesture).Succeeded &&

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Networking;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.LLM;
@@ -66,6 +67,70 @@ public sealed class CloudPolishModelCatalog : IDisposable
         PolishProvider provider,
         CancellationToken cancellationToken = default)
     {
+        var raw = await DiscoverRawAsync(provider, cancellationToken).ConfigureAwait(false);
+        return raw.Status == CloudModelCatalogStatus.Ready
+            ? new CloudModelCatalogResult(CloudModelCatalogStatus.Ready, Filter(provider, raw.ModelIds))
+            : raw;
+    }
+
+    /// <summary>
+    /// Validates a saved cloud provider key and optionally confirms the configured model ID is still
+    /// available without sending user transcripts or blocking the UI thread (#4721).
+    /// </summary>
+    public async Task<CloudKeyHealthResult> CheckSavedKeyHealthAsync(
+        PolishProvider provider,
+        string? configuredModelId,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (provider is not (PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini))
+        {
+            return new CloudKeyHealthResult(CloudKeyHealthStatus.NotApplicable, []);
+        }
+
+        var raw = await DiscoverRawAsync(provider, cancellationToken).ConfigureAwait(false);
+        switch (raw.Status)
+        {
+            case CloudModelCatalogStatus.MissingCredential:
+                return new CloudKeyHealthResult(CloudKeyHealthStatus.NotApplicable, []);
+
+            case CloudModelCatalogStatus.KeyRejected:
+                return new CloudKeyHealthResult(CloudKeyHealthStatus.KeyRejected, []);
+
+            case CloudModelCatalogStatus.CredentialUnavailable:
+            case CloudModelCatalogStatus.ProviderUnavailable:
+            case CloudModelCatalogStatus.InvalidResponse:
+                return new CloudKeyHealthResult(CloudKeyHealthStatus.Inconclusive, []);
+
+            case CloudModelCatalogStatus.Ready:
+            {
+                var filtered = Filter(provider, raw.ModelIds);
+                var checkedModel = string.IsNullOrWhiteSpace(configuredModelId)
+                    ? null
+                    : configuredModelId.Trim();
+                if (checkedModel is null)
+                {
+                    return new CloudKeyHealthResult(CloudKeyHealthStatus.Accepted, filtered);
+                }
+
+                var modelPresent =
+                    raw.ModelIds.Contains(checkedModel, StringComparer.OrdinalIgnoreCase) ||
+                    filtered.Contains(checkedModel, StringComparer.OrdinalIgnoreCase);
+                return new CloudKeyHealthResult(
+                    modelPresent ? CloudKeyHealthStatus.Accepted : CloudKeyHealthStatus.ModelUnavailable,
+                    filtered,
+                    checkedModel);
+            }
+
+            default:
+                return new CloudKeyHealthResult(CloudKeyHealthStatus.Inconclusive, []);
+        }
+    }
+
+    private async Task<CloudModelCatalogResult> DiscoverRawAsync(
+        PolishProvider provider,
+        CancellationToken cancellationToken)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (provider is not (PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini))
         {
@@ -113,9 +178,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
                     timeout.Token).ConfigureAwait(false),
                 _ => throw new UnreachableException(),
             };
-            return new CloudModelCatalogResult(
-                CloudModelCatalogStatus.Ready,
-                Filter(provider, modelIds));
+            return new CloudModelCatalogResult(CloudModelCatalogStatus.Ready, modelIds);
         }
         catch (CatalogHttpException exception)
         {

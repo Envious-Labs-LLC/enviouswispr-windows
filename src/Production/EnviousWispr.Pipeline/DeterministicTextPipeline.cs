@@ -31,7 +31,9 @@ public sealed record DeterministicTextOptions(
             preferences.SpokenPunctuationEnabled,
             preferences.EnglishSpelling,
             preferences.CasualModeEnabled,
-            preferences.FixLearnedWordsEnabled);
+            preferences.FixLearnedWordsEnabled,
+            preferences.SpokenPunctuationStartWords,
+            preferences.EnglishPeriodWordEnabled);
     }
 }
 
@@ -496,7 +498,8 @@ public sealed class DeterministicTextPipeline
                 context.Text,
                 route,
                 spokenPunctuation: spokenPunctuation && !hasEnglishStartWord,
-                spokenSymbols: true);
+                spokenSymbols: true,
+                englishPeriodWord: context.Options.EnglishPeriodWordEnabled);
             var text = execution.Text;
             var spokenFinalFullStop = execution.SpokenFinalFullStop;
 

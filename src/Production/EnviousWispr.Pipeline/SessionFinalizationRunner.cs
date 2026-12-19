@@ -419,6 +419,8 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                     targetAppName: targetAppName,
                     enabledVocabularyPackIds: options.EnabledVocabularyPackIds,
                     vocabularyPackOverrides: options.VocabularyPackOverrides,
+                    persistRecoveryText: true,
+                    allowFastPolish: !recoveryOnly,
                     cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             var processed = finalized.Processed;

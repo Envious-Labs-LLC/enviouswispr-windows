@@ -5,7 +5,8 @@ namespace EnviousWispr.LLM;
 public sealed record CloudPolishOptions(
     PolishProvider Provider,
     string ModelId,
-    TimeSpan? RequestTimeout = null)
+    TimeSpan? RequestTimeout = null,
+    bool FasterPolish = false)
 {
     public TimeSpan EffectiveRequestTimeout => RequestTimeout ?? TimeSpan.FromSeconds(20);
 

@@ -196,6 +196,11 @@ public sealed partial class MainWindow
             ? ResolveEgOneDisplayState(ResolveSelectedEgOneModelId())
             : null;
 
+        var isCloudUnavailable = isCloud
+            && _cloudUnavailableModel is { } unavailable
+            && unavailable.Provider == provider
+            && string.Equals(unavailable.ModelId, _selectedPolishModelId, StringComparison.OrdinalIgnoreCase);
+
         return new PolishSetupFacts(
             Provider: provider,
             CloudHasStoredKey: hasStoredKey,
@@ -208,7 +213,8 @@ public sealed partial class MainWindow
             OllamaDownloading: ollamaDownloading,
             OllamaSelectedModelInstalled: ollamaSelectedInstalled,
             SelectedEgOneState: egOneState,
-            EgOneServerExecutableExists: _egOneServerExecutableExists);
+            EgOneServerExecutableExists: _egOneServerExecutableExists,
+            CloudModelUnavailable: isCloudUnavailable);
     }
 
     private bool IsPolishProviderReadyForGoBack(PolishProvider provider)
@@ -221,7 +227,8 @@ public sealed partial class MainWindow
         if (IsCloudProvider(provider))
         {
             return _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found
-                && _cloudKeyRejectedProvider != provider;
+                && _cloudKeyRejectedProvider != provider
+                && !(_cloudUnavailableModel is { } unavailable && unavailable.Provider == provider);
         }
 
         if (provider == PolishProvider.EgOne)
@@ -444,6 +451,7 @@ public sealed partial class MainWindow
                 ApiKeyPasswordBox?.Focus(FocusState.Programmatic);
                 break;
             case PolishSetupProblemKind.CloudNoModel:
+            case PolishSetupProblemKind.CloudModelUnavailable:
             case PolishSetupProblemKind.OllamaNoModel:
                 PolishModelPicker?.Focus(FocusState.Programmatic);
                 break;

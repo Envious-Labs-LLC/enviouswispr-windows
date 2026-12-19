@@ -69,12 +69,30 @@ public sealed class PolishExecutor
         TryPolishAsync(setup, input, detectedLanguage, targetAppName: null, recognitionLanguage: null, cancellationToken);
 
     /// <summary>Returns null when there is no provider or nothing to polish; otherwise the attempt's result.</summary>
+    public Task<PolishResult?> TryPolishAsync(
+        PolishSetup? setup,
+        ProcessedText input,
+        string? detectedLanguage,
+        string? targetAppName,
+        string? recognitionLanguage,
+        CancellationToken cancellationToken) =>
+        TryPolishAsync(
+            setup,
+            input,
+            detectedLanguage,
+            targetAppName,
+            recognitionLanguage,
+            allowFastPolish: true,
+            cancellationToken);
+
+    /// <summary>Returns null when there is no provider or nothing to polish; otherwise the attempt's result.</summary>
     public async Task<PolishResult?> TryPolishAsync(
         PolishSetup? setup,
         ProcessedText input,
         string? detectedLanguage,
         string? targetAppName,
         string? recognitionLanguage,
+        bool allowFastPolish,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -90,7 +108,7 @@ public sealed class PolishExecutor
         if (!setup.UsesLocalRuntime)
         {
             result = await provider.TryPolishAsync(
-                Request(input, detectedLanguage, targetAppName, recognitionLanguage),
+                Request(input, detectedLanguage, targetAppName, recognitionLanguage, allowFastPolish),
                 cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -120,7 +138,7 @@ public sealed class PolishExecutor
                     // BUILT INSIDE THE LEASE, NOT BEFORE THE WAIT. The vocabulary is read at the last
                     // moment, and a refused admission never pays for scanning the dictionary.
                     result = await provider.TryPolishAsync(
-                        Request(input, detectedLanguage, targetAppName, recognitionLanguage),
+                        Request(input, detectedLanguage, targetAppName, recognitionLanguage, allowFastPolish),
                         cancellationToken)
                         .ConfigureAwait(false);
                 }
@@ -136,10 +154,12 @@ public sealed class PolishExecutor
         ProcessedText input,
         string? detectedLanguage,
         string? targetAppName,
-        string? recognitionLanguage) => new(
+        string? recognitionLanguage,
+        bool allowFastPolish) => new(
         input,
         detectedLanguage,
         PolishVocabulary.Eligible(input.Text, _currentCustomWords()),
         targetAppName,
-        recognitionLanguage);
+        recognitionLanguage,
+        allowFastPolish);
 }
