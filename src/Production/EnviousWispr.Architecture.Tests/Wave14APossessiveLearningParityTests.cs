@@ -158,7 +158,7 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
             {
                 return new CorrectionJudgeOutcome.Verdict(
                     req.Candidates
-                        .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.VocabularyCorrection, Probability: 0.80))
+                        .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.CorrectionAndSafe, Probability: 0.80))
                         .ToArray(),
                     "test-judge");
             }
@@ -231,7 +231,7 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
             {
                 return new CorrectionJudgeOutcome.Verdict(
                     req.Candidates
-                        .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.VocabularyCorrection, Probability: 0.80))
+                        .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.CorrectionAndSafe, Probability: 0.80))
                         .ToArray(),
                     "test-judge");
             }
