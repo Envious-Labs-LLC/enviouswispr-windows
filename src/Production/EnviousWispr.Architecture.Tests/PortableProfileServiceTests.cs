@@ -477,6 +477,41 @@ public sealed class PortableProfileServiceTests
         });
     }
 
+    [Fact]
+    public async Task ImportMigratesVersionTwentyFourOtherAudioDefaultWhilePreservingExplicitChoice()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var missingPath = Path.Combine(directory, "profile-v24-missing.json");
+            var legacy = AppSettings.Default.ToPortableProfile() with { SchemaVersion = 24 };
+            var missingRoot = JsonNode.Parse(JsonSerializer.Serialize(legacy, JsonSettingsStore.SerializerOptions))!.AsObject();
+            missingRoot["preferences"]!.AsObject().Remove("otherAudioBehavior");
+            await File.WriteAllTextAsync(missingPath, missingRoot.ToJsonString(JsonSettingsStore.SerializerOptions));
+
+            var importedMissing = await new JsonPortableProfileService().ImportAsync(missingPath);
+            Assert.Equal(PortableProfileImportStatus.Imported, importedMissing.Status);
+            Assert.Equal(PortableProfile.CurrentSchemaVersion, importedMissing.Profile?.SchemaVersion);
+            Assert.Equal(OtherAudioBehavior.Off, importedMissing.Profile?.Preferences.OtherAudioBehavior);
+
+            var explicitMutePath = Path.Combine(directory, "profile-v24-mute.json");
+            var legacyMute = (AppSettings.Default with
+            {
+                Preferences = UserPreferences.Default with { OtherAudioBehavior = OtherAudioBehavior.Mute },
+            }).ToPortableProfile() with
+            {
+                SchemaVersion = 24,
+            };
+            await File.WriteAllTextAsync(
+                explicitMutePath,
+                JsonSerializer.Serialize(legacyMute, JsonSettingsStore.SerializerOptions));
+
+            var importedMute = await new JsonPortableProfileService().ImportAsync(explicitMutePath);
+            Assert.Equal(PortableProfileImportStatus.Imported, importedMute.Status);
+            Assert.Equal(PortableProfile.CurrentSchemaVersion, importedMute.Profile?.SchemaVersion);
+            Assert.Equal(OtherAudioBehavior.Mute, importedMute.Profile?.Preferences.OtherAudioBehavior);
+        });
+    }
+
     private static IEnumerable<string> DescendantPropertyNames(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)

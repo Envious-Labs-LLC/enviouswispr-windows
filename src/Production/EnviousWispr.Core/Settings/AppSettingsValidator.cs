@@ -122,7 +122,8 @@ public static class AppSettingsValidator
         preferences.PillDesignWithWords is RecordingPillDesign.ReadingWell &&
         Enum.IsDefined(preferences.RecordingSoundPairing) &&
         Enum.IsDefined(preferences.LivePreviewEngine) &&
-        Enum.IsDefined(preferences.PasteTargetMode);
+        Enum.IsDefined(preferences.PasteTargetMode) &&
+        Enum.IsDefined(preferences.OtherAudioBehavior);
 
     private static bool IsValidRecentLanguages(IReadOnlyList<string>? recentLanguages)
     {

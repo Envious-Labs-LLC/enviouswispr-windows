@@ -559,6 +559,7 @@ public partial class App
                 {
                     _pushToTalkHook?.SetRecordingActive(active);
                     OnSelfLearningRecordingChanged(active);
+                    OnOtherAudioRecordingChanged(active);
                 },
                 CancelArmed: armed => _pushToTalkHook?.SetCancelArmed(armed),
                 ArchiveAudio: audio => ArchiveDictationAudio(audio),
@@ -1279,6 +1280,18 @@ public partial class App
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
+        }
+    }
+
+    private void OnOtherAudioRecordingChanged(bool active)
+    {
+        if (active)
+        {
+            _ = _otherAudioHoldCoordinator.BeginHoldAsync(_settings.Preferences.OtherAudioBehavior);
+        }
+        else
+        {
+            _ = _otherAudioHoldCoordinator.EndHoldAsync();
         }
     }
 

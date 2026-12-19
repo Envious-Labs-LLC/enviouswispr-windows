@@ -106,6 +106,12 @@ internal static class SettingsSchemaMigration
             SmartInsertionEnabled = true,
         };
 
+    internal static UserPreferences ApplyOtherAudioBehaviorDefault(UserPreferences preferences) =>
+        preferences with
+        {
+            OtherAudioBehavior = UserPreferences.Default.OtherAudioBehavior,
+        };
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;

@@ -59,7 +59,9 @@ public sealed partial class MainWindow : Window, IDisposable
     [
         new("Transcription Engine", "settings-dictation", "engine", "model whisper parakeet speed english language spelling"),
         new("Casual mode", "settings-dictation", "engine", "casual mode period full stop punctuation"),
-        new("Microphone & Input", "settings-dictation", "microphone", "mic audio device source readiness test"),
+        new("Microphone & Input", "settings-dictation", "microphone", "mic audio device source channel input readiness test media"),
+        new("Media during dictation", "settings-dictation", "microphone", "other audio music video lower mute pause spotify youtube"),
+        new("Microphone input channel", "settings-dictation", "microphone", "mic is on channel input stereo interface"),
         new("Live Preview", "settings-dictation", "live-preview", "overlay text preview words on screen"),
         new("Recording Pill", "settings-dictation", "pill", "position design capsule reading rail overlay"),
         new("Sounds", "settings-dictation", "sounds", "chime audio cue feedback volume"),

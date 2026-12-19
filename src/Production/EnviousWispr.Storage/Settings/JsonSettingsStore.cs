@@ -13,6 +13,7 @@ public sealed class JsonSettingsStore : ISettingsStore
 {
     private const int LastDictationShortcutsSchema = 17;
     private const int SmartInsertionDefaultSchema = 31;
+    private const int OtherAudioBehaviorDefaultSchema = 32;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -174,6 +175,18 @@ public sealed class JsonSettingsStore : ISettingsStore
                 settings = settings with
                 {
                     Preferences = SettingsSchemaMigration.ApplySmartInsertionDefault(settings.Preferences),
+                };
+            }
+
+            if (settings.Preferences is not null &&
+                schemaVersion < OtherAudioBehaviorDefaultSchema &&
+                (!document.RootElement.TryGetProperty("preferences", out var otherAudioPreferencesElement) ||
+                 otherAudioPreferencesElement.ValueKind != JsonValueKind.Object ||
+                 !otherAudioPreferencesElement.TryGetProperty("otherAudioBehavior", out _)))
+            {
+                settings = settings with
+                {
+                    Preferences = SettingsSchemaMigration.ApplyOtherAudioBehaviorDefault(settings.Preferences),
                 };
             }
 

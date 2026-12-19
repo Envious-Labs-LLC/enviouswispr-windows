@@ -113,17 +113,21 @@ public partial class App
             SystemLifecycleTransition.SessionEnding => AppEventCode.SystemSessionEnding,
             _ => AppEventCode.UnhandledFailure,
         };
-        if (transition == SystemLifecycleTransition.SessionEnding && _runId is { } endingRunId)
+        if (transition == SystemLifecycleTransition.SessionEnding)
         {
-            // RECORDED HERE, NOT AT TEARDOWN, BECAUSE TEARDOWN MAY NEVER COME. Windows gives the
-            // process a short and unguaranteed window after this notification and can kill it at any
-            // point, so the one chance to write down that the ending was EXPECTED is now. Without it
-            // a deliberate restart is stored as an interruption, which is the same trace a crash
-            // leaves. Fire and forget for the same reason: waiting on a disk write inside a shutdown
-            // notification is how an app becomes the thing that delays somebody's shutdown. Ref: #93.
-            // KEPT, NOT DROPPED: an exit that does run joins this write under Quiesce before the
-            // run-state store is closed, so the store is never disposed under it.
-            _systemEndingNote = _runStateStore.NoteSystemEndingAsync(endingRunId, DateTimeOffset.UtcNow);
+            _ = _otherAudioHoldCoordinator.EndHoldAsync();
+            if (_runId is { } endingRunId)
+            {
+                // RECORDED HERE, NOT AT TEARDOWN, BECAUSE TEARDOWN MAY NEVER COME. Windows gives the
+                // process a short and unguaranteed window after this notification and can kill it at any
+                // point, so the one chance to write down that the ending was EXPECTED is now. Without it
+                // a deliberate restart is stored as an interruption, which is the same trace a crash
+                // leaves. Fire and forget for the same reason: waiting on a disk write inside a shutdown
+                // notification is how an app becomes the thing that delays somebody's shutdown. Ref: #93.
+                // KEPT, NOT DROPPED: an exit that does run joins this write under Quiesce before the
+                // run-state store is closed, so the store is never disposed under it.
+                _systemEndingNote = _runStateStore.NoteSystemEndingAsync(endingRunId, DateTimeOffset.UtcNow);
+            }
         }
 
         // WINDOWS LOCKING MID-DICTATION IS A FACT ABOUT THAT DICTATION. Written before the recovery
@@ -140,6 +144,7 @@ public partial class App
             SystemLifecycleTransition.SessionLocked)
         {
             _pushToTalkHook?.ResetHeldKeys();
+            _ = _otherAudioHoldCoordinator.EndHoldAsync();
             _ = TearDownWarmAudioCaptureAsync();
             // THE INTERRUPTION OWNS ITS CANCEL. The coordinator cancels the finalisation in flight
             // for an interruption it admits, and for none it refuses; once leaving has begun the exit
@@ -766,6 +771,7 @@ public partial class App
             new LifetimeStep("watchdog", () => _watchdog.DisposeAsync().AsTask()),
             new LifetimeStep("auto-stop", () => _autoStop.DisposeAsync().AsTask()),
             new LifetimeStep("silent mic monitor", () => _silentMic.DisposeAsync().AsTask()),
+            new LifetimeStep("other audio hold", () => _otherAudioHoldCoordinator.DisposeAsync().AsTask()),
             new LifetimeStep("warm audio capture", TearDownWarmAudioCaptureAsync),
             LifetimeStep.Of("history store", _historyStore.Dispose),
             LifetimeStep.Of("recovery store", _recoveryTextStore.Dispose),

@@ -432,4 +432,16 @@ public enum AppEventCode
 
     /// <summary>Captured endpoint reported Windows AudioEndpointVolume mute active during silent-microphone handling.</summary>
     AudioDeviceMuted,
+
+    /// <summary>Recorded and applied a temporary hold on other playing audio while dictation is active (count and mode only; never session names or titles).</summary>
+    OtherAudioHoldApplied,
+
+    /// <summary>Cleanly restored temporary volume, mute, or media playback holds after dictation ended.</summary>
+    OtherAudioHoldRestored,
+
+    /// <summary>Replayed and cleared one or more orphaned audio hold journals during startup crash recovery.</summary>
+    OtherAudioHoldReplayRecovered,
+
+    /// <summary>Failed to persist, apply, or restore an audio hold; handled safely without blocking dictation.</summary>
+    OtherAudioHoldFailed,
 }

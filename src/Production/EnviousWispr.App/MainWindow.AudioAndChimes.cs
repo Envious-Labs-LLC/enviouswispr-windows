@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     private MicrophoneChoice[] _microphones = [];
     private IReadOnlyList<AudioDeviceInfo> _activeMicrophones = [];
     private bool _isRefreshingMicrophones;
+    private bool _isRefreshingInputChannel;
     /// <summary>The session's catalogue, once the microphone list has asked for it; the window subscribes and unsubscribes, the session owns and disposes.</summary>
     private IAudioDeviceCatalog? _deviceCatalog;
 
@@ -691,6 +692,7 @@ public sealed partial class MainWindow
                     consent,
                     effectiveResolution.SelectedDevice?.DisplayName),
                 consent);
+            RefreshMicrophoneInputChannelUi();
         }
         catch
         {
@@ -717,6 +719,7 @@ public sealed partial class MainWindow
                     defaultDeviceName: null,
                     enumerationFailed: true),
                 consent);
+            RefreshMicrophoneInputChannelUi();
         }
     }
 
@@ -783,7 +786,183 @@ public sealed partial class MainWindow
         });
     }
 
+    private AudioDeviceInfo? ResolveActiveMicrophoneForChannelSelection()
+    {
+        if (_activeMicrophones.Count == 0)
+        {
+            return null;
+        }
+
+        string? selectedId;
+        if (IsSettingsPageLoaded && MicrophoneComboBox?.SelectedItem is MicrophoneChoice choice)
+        {
+            selectedId = choice.Id;
+        }
+        else if (_selectedMicrophoneChoice is not null)
+        {
+            selectedId = _selectedMicrophoneChoice.Id;
+        }
+        else
+        {
+            selectedId = _settings.PreferredMicrophoneId;
+        }
+
+        if (string.IsNullOrWhiteSpace(selectedId))
+        {
+            return InputDeviceResolver.Resolve(_activeMicrophones, preferredDeviceId: null).SelectedDevice;
+        }
+
+        return _activeMicrophones.FirstOrDefault(device =>
+            string.Equals(device.Id.Value, selectedId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void RefreshMicrophoneInputChannelUi()
+    {
+        if (MicrophoneInputChannelRow is null)
+        {
+            return;
+        }
+
+        var device = ResolveActiveMicrophoneForChannelSelection();
+        if (device is null || !InputChannelSelectionPolicy.ShouldOfferChannelSelection(device.Id.Value, device.Channels))
+        {
+            MicrophoneInputChannelRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var selectedChannel = InputChannelSelectionPolicy.ResolveSelectedChannel(
+            _settings.Preferences.InputChannelByDeviceId,
+            device.Id.Value,
+            device.Channels);
+
+        MicrophoneInputChannelRow.Visibility = Visibility.Visible;
+        if (MicrophoneInputChannelCountText is not null)
+        {
+            MicrophoneInputChannelCountText.Text = InputChannelSelectionPolicy.FormatChannelCountSummary(device.Channels);
+        }
+
+        if (MicrophoneInputChannelHelperText is not null)
+        {
+            MicrophoneInputChannelHelperText.Text = InputChannelSelectionPolicy.FormatRememberedHelper(device.DisplayName);
+        }
+
+        if (InputChannelSelectionPolicy.UsesSegmentedPills(device.Channels))
+        {
+            if (MicrophoneInputChannelSegmentedFrame is not null)
+            {
+                MicrophoneInputChannelSegmentedFrame.Visibility = Visibility.Visible;
+            }
+
+            if (MicrophoneInputChannelComboBox is not null)
+            {
+                MicrophoneInputChannelComboBox.Visibility = Visibility.Collapsed;
+            }
+
+            var buttons = new[]
+            {
+                MicrophoneInputChannel1Button,
+                MicrophoneInputChannel2Button,
+                MicrophoneInputChannel3Button,
+                MicrophoneInputChannel4Button,
+                MicrophoneInputChannel5Button,
+                MicrophoneInputChannel6Button,
+            };
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                var button = buttons[i];
+                if (button is null)
+                {
+                    continue;
+                }
+
+                if (i < device.Channels)
+                {
+                    button.Visibility = Visibility.Visible;
+                    ApplySegmentButtonState(button, i == selectedChannel);
+                }
+                else
+                {
+                    button.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
+        else
+        {
+            if (MicrophoneInputChannelSegmentedFrame is not null)
+            {
+                MicrophoneInputChannelSegmentedFrame.Visibility = Visibility.Collapsed;
+            }
+
+            if (MicrophoneInputChannelComboBox is not null)
+            {
+                var optionCount = Math.Min(device.Channels, InputChannelSelectionPolicy.MaxSupportedChannelIndex + 1);
+                var choices = new InputChannelChoice[optionCount];
+                for (var i = 0; i < optionCount; i++)
+                {
+                    choices[i] = new InputChannelChoice(i, InputChannelSelectionPolicy.FormatChannelLabel(i));
+                }
+
+                _isRefreshingInputChannel = true;
+                try
+                {
+                    MicrophoneInputChannelComboBox.ItemsSource = choices;
+                    MicrophoneInputChannelComboBox.SelectedItem = choices[Math.Clamp(selectedChannel, 0, optionCount - 1)];
+                    MicrophoneInputChannelComboBox.Visibility = Visibility.Visible;
+                }
+                finally
+                {
+                    _isRefreshingInputChannel = false;
+                }
+            }
+        }
+    }
+
+    private async Task SelectMicrophoneInputChannelAsync(int channelIndex)
+    {
+        if (_isApplyingSettings || _isRefreshingMicrophones || _isRefreshingInputChannel || _settings is null)
+        {
+            return;
+        }
+
+        var device = ResolveActiveMicrophoneForChannelSelection();
+        if (device is null || !InputChannelSelectionPolicy.ShouldOfferChannelSelection(device.Id.Value, device.Channels))
+        {
+            return;
+        }
+
+        var clamped = InputChannelSelectionPolicy.ClampChannelIndex(channelIndex, device.Channels);
+        var updatedMap = InputChannelSelectionPolicy.WithUpdatedChannel(
+            _settings.Preferences.InputChannelByDeviceId,
+            device.Id.Value,
+            clamped,
+            device.Channels);
+        AudioInputChannelRegistry.Configure(updatedMap);
+
+        var result = await _session.Settings.SaveInputChannelAsync(
+            device.Id.Value,
+            clamped,
+            device.Channels).ConfigureAwait(true);
+        if (!result.Saved)
+        {
+            if (result.Refusal is { } refusal)
+            {
+                ShowSettingsRefusal(refusal);
+            }
+
+            RefreshMicrophoneInputChannelUi();
+            return;
+        }
+
+        PublishSettings();
+        RefreshMicrophoneInputChannelUi();
+    }
+
     private RecordingSoundPairing SelectedRecordingSoundPairing() => _selectedRecordingSoundPairing;
 
     private sealed record MicrophoneChoice(string? Id, string DisplayName);
+
+    private sealed record InputChannelChoice(int ChannelIndex, string DisplayName)
+    {
+        public override string ToString() => DisplayName;
+    }
 }

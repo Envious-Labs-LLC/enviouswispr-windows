@@ -397,6 +397,14 @@ public sealed record ObservabilityPreferences(
     public bool ShareUsageMetrics => ShareAnonymousTelemetry;
 }
 
+public enum OtherAudioBehavior
+{
+    Off = 0,
+    TurnDown = 1,
+    Mute = 2,
+    Pause = 3,
+}
+
 public sealed record UserPreferences(
     DictationPreferences Dictation,
     PolishPreferences Polish,
@@ -413,7 +421,8 @@ public sealed record UserPreferences(
     LivePreviewEngineChoice LivePreviewEngine = LivePreviewEngineChoice.Parakeet,
     PasteTargetMode PasteTargetMode = PasteTargetMode.WhereDictationStarted,
     bool SmartInsertionEnabled = true,
-    IReadOnlyDictionary<string, int>? InputChannelByDeviceId = null)
+    IReadOnlyDictionary<string, int>? InputChannelByDeviceId = null,
+    OtherAudioBehavior OtherAudioBehavior = OtherAudioBehavior.Off)
 {
     public static UserPreferences Default { get; } = new(
         DictationPreferences.Default,
@@ -430,5 +439,6 @@ public sealed record UserPreferences(
         LivePreviewEngine: LivePreviewEngineChoice.Parakeet,
         PasteTargetMode: PasteTargetMode.WhereDictationStarted,
         SmartInsertionEnabled: true,
-        InputChannelByDeviceId: null);
+        InputChannelByDeviceId: null,
+        OtherAudioBehavior: OtherAudioBehavior.Off);
 }

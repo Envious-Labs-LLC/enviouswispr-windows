@@ -19,6 +19,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.Audio;
 using EnviousWispr.Services.Credentials;
 using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Distribution;
@@ -29,6 +30,7 @@ using EnviousWispr.Services.Lifecycle;
 using EnviousWispr.Services.Reliability;
 using EnviousWispr.Services.Runtime;
 using EnviousWispr.Services.Settings;
+using EnviousWispr.Storage.Audio;
 using EnviousWispr.Storage.Reliability;
 using Microsoft.UI.Xaml;
 
@@ -75,6 +77,7 @@ public partial class App : Application, IAsyncDisposable
     private readonly SilentMicMonitor _silentMic;
     private readonly RecordingWatchdog _watchdog;
     private readonly StreamingTranscriptionController _streaming;
+    private readonly OtherAudioHoldCoordinator _otherAudioHoldCoordinator;
     private MainWindow? _window;
     private IDisposable? _windowHostBinding;
     private IReadOnlyList<CustomWordEntry> _customWords = [];
@@ -139,6 +142,12 @@ public partial class App : Application, IAsyncDisposable
         _runStateStore = new JsonApplicationRunStateStore(Path.Combine(_dataDirectory, "run-state.json"));
         _recoveryTextStore = new WindowsRecoveryTextStore(Path.Combine(_dataDirectory, "recovery.json"));
         _recoverySpoolStore = new RecoverySpoolStore(Path.Combine(_dataDirectory, RecoverySpoolConstants.DirectoryName));
+        _otherAudioHoldCoordinator = new OtherAudioHoldCoordinator(
+            new WindowsCoreAudioSessionController(),
+            new WindowsMediaTransportController(),
+            new JsonOtherAudioHoldJournalStore(
+                Path.Combine(_dataDirectory, JsonOtherAudioHoldJournalStore.DefaultDirectoryName)),
+            _logger);
         // THE LONG-LIVED SESSION OWNERS ARE ONE COMPOSITION'S, SHARED WITH THE TESTS. The shell chooses
         // the stores and the pipeline and supplies leaf reads of its own state; RuntimeComposition
         // builds the persistence owner, the finaliser and the four background owners the same way
@@ -518,6 +527,12 @@ public partial class App : Application, IAsyncDisposable
         }
 
         ConfigureSystemLifecycleMonitor();
+        await _otherAudioHoldCoordinator.ReplayOrphanHoldsAsync(_startupCancellation.Token).ConfigureAwait(true);
+        if (Leaving)
+        {
+            return;
+        }
+
         window.FocusInitialControl();
         window.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
         window.SetOllamaPolishNotice(_localPolishNotice);
@@ -662,6 +677,7 @@ public partial class App : Application, IAsyncDisposable
     {
         var previousSharing = _settings.Observability?.ShareAnonymousTelemetry == true;
         var previousPreferredMicrophoneId = _settings.PreferredMicrophoneId;
+        var previousInputChannels = _settings.Preferences.InputChannelByDeviceId;
         var previousWarmMicrophonePolicy = _settings.Preferences.Dictation.WarmMicrophonePolicy;
         var previousFinalEngine = _settings.Preferences.Dictation.FinalEngine;
         var previousPreviewEnabled = _settings.Preferences.LivePreviewEnabled;
@@ -721,8 +737,10 @@ public partial class App : Application, IAsyncDisposable
             OnSelfLearningSettingChanged(settings.Preferences.Dictation.LearnFromEditsEnabled);
         }
 
-        if (!string.Equals(previousPreferredMicrophoneId, settings.PreferredMicrophoneId, StringComparison.Ordinal))
+        if (!string.Equals(previousPreferredMicrophoneId, settings.PreferredMicrophoneId, StringComparison.Ordinal) ||
+            !AreInputChannelMapsEqual(previousInputChannels, settings.Preferences.InputChannelByDeviceId))
         {
+            AudioInputChannelRegistry.Configure(settings.Preferences.InputChannelByDeviceId);
             _ = TearDownWarmAudioCaptureAsync();
         }
 
@@ -734,6 +752,38 @@ public partial class App : Application, IAsyncDisposable
 
     /// <summary>Whether the exit has begun, as a queued callback should read it: the flags, or the presentation's closure.</summary>
     private bool Leaving => _exitRequested || _disposed || _presentation is { Closing: true };
+
+    private static bool AreInputChannelMapsEqual(
+        IReadOnlyDictionary<string, int>? left,
+        IReadOnlyDictionary<string, int>? right)
+    {
+        if (ReferenceEquals(left, right))
+        {
+            return true;
+        }
+
+        var leftCount = left?.Count ?? 0;
+        var rightCount = right?.Count ?? 0;
+        if (leftCount == 0 && rightCount == 0)
+        {
+            return true;
+        }
+
+        if (left is null || right is null || leftCount != rightCount)
+        {
+            return false;
+        }
+
+        foreach (var (key, value) in left)
+        {
+            if (!right.TryGetValue(key, out var otherValue) || value != otherValue)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>Posts window effects only while this window's presentation is still admitted.</summary>
     private void PostToLiveWindow(Action<MainWindow> update)
