@@ -16,6 +16,8 @@ namespace EnviousWispr.Architecture.Tests;
 
 public sealed class Wave4ASignInWithChatGptTests
 {
+    private static readonly string[] TestAudiences = ["client_1", "other_aud"];
+
     [Fact]
     public void FreshDefaultsStartOnChatGptPlanAndKeepFasterPolishInactive()
     {
@@ -225,7 +227,7 @@ public sealed class Wave4ASignInWithChatGptTests
             new Dictionary<string, object>
             {
                 ["iss"] = ChatGptOAuthClient.ExpectedIssuer,
-                ["aud"] = new[] { "client_1", "other_aud" },
+                ["aud"] = TestAudiences,
                 ["azp"] = "client_1",
                 ["sub"] = "user_sub_1",
                 ["email"] = "alice@example.com",
@@ -701,7 +703,7 @@ public sealed class Wave4ASignInWithChatGptTests
             OpenAiAuthMode.ChatGptPlan,
             ChatGptSessionSnapshot.Empty,
             chatGptStorageUnreadable: false);
-        Assert.Equal("OpenAI · Sign in", readiness.BadgeText);
+        Assert.Equal("OpenAI · Sign in", readiness.StatusText);
         Assert.False(readiness.IsReady);
 
         var activeBadge = EnginePolishPresentation.DescribeActivePolishProvider(
@@ -915,8 +917,6 @@ public sealed class Wave4ASignInWithChatGptTests
 
         public void Delete(PolishProvider provider) =>
             throw new InvalidOperationException("Not expected.");
-
-        public int DeleteAll() => 0;
     }
 
     private sealed class FakeChatGptTokenSource(string initialToken, string refreshedToken)
