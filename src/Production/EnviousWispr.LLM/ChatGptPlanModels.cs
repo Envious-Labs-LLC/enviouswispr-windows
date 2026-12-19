@@ -6,19 +6,6 @@ public static class ChatGptPlanModels
 {
     public const string PreferredModelId = "gpt-6-luna";
 
-    private static readonly string[] DisallowedSubstrings =
-    [
-        "codex",
-        "-pro",
-        "realtime",
-        "audio",
-        "search",
-        "transcribe",
-        "image",
-        "tts",
-        "embedding",
-    ];
-
     public static IReadOnlyList<string> Parse(Stream jsonStream)
     {
         ArgumentNullException.ThrowIfNull(jsonStream);
@@ -83,6 +70,7 @@ public static class ChatGptPlanModels
     internal static bool IsAllowedPlanSlug(string modelId)
     {
         var lowered = modelId.ToLowerInvariant();
-        return !DisallowedSubstrings.Any(pattern => lowered.Contains(pattern, StringComparison.Ordinal));
+        return !CloudPolishModelCatalog.ContainsSharedExclusion(lowered) &&
+            !CloudPolishModelCatalog.IsNonPolishOpenAiModel(lowered);
     }
 }

@@ -39,7 +39,11 @@ public sealed class CloudPolishModelCatalog : IDisposable
     [
         "tts", "image", "robotics", "computer-use", "deep-research",
         "gemma", "exp-", "embedding", "aqa", "vision", "nano-banana",
-        "lyria",
+        "lyria", "omni", "antigravity", "gpt-live",
+    ];
+    private static readonly string[] OpenAiNonChatPatterns =
+    [
+        "realtime", "audio", "search", "transcribe", "codex", "-pro",
     ];
     private static readonly string[] VersionedDuplicateSuffixes = ["-001", "-002", "-003"];
 
@@ -599,6 +603,16 @@ public sealed class CloudPolishModelCatalog : IDisposable
                 : CloudModelCatalogStatus.ProviderUnavailable);
     }
 
+    internal static bool IsExcludedModelId(string? modelId) =>
+        !string.IsNullOrWhiteSpace(modelId) &&
+        ContainsSharedExclusion(modelId.ToLowerInvariant());
+
+    internal static bool ContainsSharedExclusion(string loweredModelId) =>
+        ExcludedPatterns.Any(pattern => loweredModelId.Contains(pattern, StringComparison.Ordinal));
+
+    internal static bool IsNonPolishOpenAiModel(string loweredModelId) =>
+        OpenAiNonChatPatterns.Any(pattern => loweredModelId.Contains(pattern, StringComparison.Ordinal));
+
     private static bool IsCandidate(PolishProvider provider, string modelId)
     {
         if (string.IsNullOrWhiteSpace(modelId))
@@ -607,7 +621,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
         }
 
         var lowered = modelId.ToLowerInvariant();
-        if (ExcludedPatterns.Any(pattern => lowered.Contains(pattern, StringComparison.Ordinal)) ||
+        if (ContainsSharedExclusion(lowered) ||
             VersionedDuplicateSuffixes.Any(suffix => lowered.EndsWith(suffix, StringComparison.Ordinal)) ||
             lowered.Contains("latest", StringComparison.Ordinal))
         {
@@ -617,12 +631,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
         return provider switch
         {
             PolishProvider.OpenAI => CloudPolishOptions.ModelIdLooksLikeProvider(modelId, provider) &&
-                !lowered.Contains("realtime", StringComparison.Ordinal) &&
-                !lowered.Contains("audio", StringComparison.Ordinal) &&
-                !lowered.Contains("search", StringComparison.Ordinal) &&
-                !lowered.Contains("transcribe", StringComparison.Ordinal) &&
-                !lowered.Contains("codex", StringComparison.Ordinal) &&
-                !lowered.Contains("-pro", StringComparison.Ordinal),
+                !IsNonPolishOpenAiModel(lowered),
             PolishProvider.Anthropic or PolishProvider.Gemini =>
                 CloudPolishOptions.ModelIdLooksLikeProvider(modelId, provider),
             _ => false,

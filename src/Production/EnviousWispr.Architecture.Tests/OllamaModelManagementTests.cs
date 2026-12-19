@@ -233,10 +233,11 @@ public sealed class OllamaModelManagementTests
     }
 
     [Fact]
-    public void TheCatalogueIsTheElevenMacModelsWithTheRecommendationAmongThem()
+    public void TheCatalogueCarriesTheCuratedModelsWithTheRecommendationAmongThem()
     {
-        Assert.Equal(11, OllamaModelCatalog.Entries.Count);
-        Assert.Equal(11, OllamaModelCatalog.Entries.Select(entry => OllamaModelCatalog.Canonical(entry.Id)).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(13, OllamaModelCatalog.Entries.Count);
+        Assert.Equal(13, OllamaModelCatalog.Entries.Select(entry => OllamaModelCatalog.Canonical(entry.Id)).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(11, OllamaModelCatalog.Entries.Count(entry => entry.Verdict != OllamaModelVerdict.NotTested));
         Assert.Equal(OllamaModelVerdict.Recommended, OllamaModelCatalog.Offered(OllamaModelCatalog.RecommendedModelId)?.Verdict);
     }
 
