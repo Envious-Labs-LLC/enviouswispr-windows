@@ -18,6 +18,7 @@ public sealed class WindowsTrayIcon : IDisposable
     private readonly ToolStripMenuItem _statusHeaderItem;
     private readonly ToolStripMenuItem _versionItem;
     private readonly ToolStripMenuItem _recordItem;
+    private readonly ToolStripMenuItem _recordMeetingItem;
     private readonly ToolStripMenuItem _pasteLast;
     private readonly ToolStripMenuItem _copyLast;
     private readonly ToolStripMenuItem _lastPreview;
@@ -88,11 +89,15 @@ public sealed class WindowsTrayIcon : IDisposable
         var transcribeFile = CreateActionItem(
             "Transcribe a file...",
             () => TranscribeFileRequested?.Invoke());
+        _recordMeetingItem = CreateActionItem(
+            "Record a meeting",
+            () => ToggleMeetingRecordingRequested?.Invoke());
         var addToDictionary = CreateActionItem(
             "Add to Dictionary...",
             () => AddToDictionaryRequested?.Invoke());
 
         _menu.Items.Add(_recordItem);
+        _menu.Items.Add(_recordMeetingItem);
         _menu.Items.Add(_pasteLast);
         _menu.Items.Add(_copyLast);
         _menu.Items.Add(_lastPreview);
@@ -176,6 +181,9 @@ public sealed class WindowsTrayIcon : IDisposable
     /// <summary>The user clicked Start Recording or Stop Recording in the tray menu.</summary>
     public event Action? ToggleRecordingRequested;
 
+    /// <summary>The user clicked Record a meeting or Stop meeting in the tray menu.</summary>
+    public event Action? ToggleMeetingRecordingRequested;
+
     /// <summary>The user clicked Add to Dictionary... in the tray menu.</summary>
     public event Action? AddToDictionaryRequested;
 
@@ -250,6 +258,27 @@ public sealed class WindowsTrayIcon : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _versionItem.Text = TrayMenuFormatting.EscapeMnemonic(TrayMenuFormatting.FormatVersionLine(version));
+    }
+
+    /// <summary>Updates the EnviousMeet record/stop tray menu item label.</summary>
+    public void SetMeetingRecordingState(bool isRecording, TimeSpan elapsed)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        OnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _recordMeetingItem.Text = isRecording
+                ? $"Stop meeting ({(int)elapsed.TotalMinutes:D2}:{elapsed.Seconds:D2})"
+                : "Record a meeting";
+        });
     }
 
     /// <summary>Shows the active recording shortcut beside Start/Stop Recording.</summary>

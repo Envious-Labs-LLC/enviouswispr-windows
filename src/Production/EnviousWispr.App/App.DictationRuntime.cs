@@ -706,6 +706,11 @@ public partial class App
             return;
         }
 
+        if (PushToTalkSignal.Pressed == args.Signal && TryRefuseDictationDuringMeeting(args.Signal))
+        {
+            return;
+        }
+
         if (args.Signal == PushToTalkSignal.Pressed)
         {
             _recoveryReplayCoordinator?.RequestYieldBetweenItems();
@@ -925,6 +930,11 @@ public partial class App
             var isRecording = _sessionController?.CurrentSession?.State ==
                 EnviousWispr.Core.Sessions.DictationSessionState.Recording;
             var signal = isRecording ? PushToTalkSignal.Released : PushToTalkSignal.Pressed;
+            if (TryRefuseDictationDuringMeeting(signal))
+            {
+                return;
+            }
+
             if (signal == PushToTalkSignal.Pressed)
             {
                 _recoveryReplayCoordinator?.RequestYieldBetweenItems();

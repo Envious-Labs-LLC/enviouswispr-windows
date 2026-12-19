@@ -11,6 +11,7 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
+using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Feedback;
 using EnviousWispr.Services.UserData;
@@ -109,9 +110,13 @@ internal sealed record WindowSystemHost(
     Func<CancellationToken, Task>? FlushFeedbackOutbox = null,
     Func<CancellationToken, Task<bool>>? CheckUndeliverableFeedback = null);
 
+internal sealed record WindowMeetingsHost(
+    IMeetingUiHost? Host = null);
+
 internal sealed record MainWindowHostContracts(
     WindowDictationHost Dictation,
     WindowHistoryHost History,
     WindowVocabularyHost Vocabulary,
     WindowModelHost Models,
-    WindowSystemHost System);
+    WindowSystemHost System,
+    WindowMeetingsHost? Meetings = null);

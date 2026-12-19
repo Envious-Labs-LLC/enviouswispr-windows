@@ -24,6 +24,8 @@ public sealed partial class MainWindow
     private bool _dictionaryLoaded;
     private bool _snippetsLoaded;
     private bool _settingsLoaded;
+    private bool _meetingsLoaded;
+    private bool _meetingDetailLoaded;
 
     private string _buildInfoText = string.Empty;
     private string _installedVersionDisplay = string.Empty;
@@ -52,6 +54,10 @@ public sealed partial class MainWindow
     internal bool IsSnippetsPageLoaded => _snippetsLoaded;
 
     internal bool IsSettingsPageLoaded => _settingsLoaded;
+
+    internal bool IsMeetingsPageLoaded => _meetingsLoaded;
+
+    internal bool IsMeetingDetailPageLoaded => _meetingDetailLoaded;
 
     private void InitializePageRegistry()
     {
@@ -141,6 +147,41 @@ public sealed partial class MainWindow
             }));
 
         _pageRegistry.Register(new WindowPageRegistration(
+            WindowPageKey.Meetings,
+            isContentPage: true,
+            isLoaded: () => _meetingsLoaded,
+            ensureLoaded: EnsureMeetingsPageLoaded,
+            getElement: () => MeetingsPage,
+            onShutdown: () =>
+            {
+                if (_meetingsPageView is { } view)
+                {
+                    view.Detach();
+                    MainContentGrid.Children.Remove(view);
+                    _meetingsPageView = null;
+                }
+                _meetingsLoaded = false;
+            }));
+
+        _pageRegistry.Register(new WindowPageRegistration(
+            WindowPageKey.MeetingDetail,
+            isContentPage: true,
+            isLoaded: () => _meetingDetailLoaded,
+            ensureLoaded: EnsureMeetingDetailPageLoaded,
+            getElement: () => MeetingDetailPage,
+            onShutdown: () =>
+            {
+                ShutdownMeetingsUi();
+                if (_meetingDetailView is { } view)
+                {
+                    view.Detach();
+                    MainContentGrid.Children.Remove(view);
+                    _meetingDetailView = null;
+                }
+                _meetingDetailLoaded = false;
+            }));
+
+        _pageRegistry.Register(new WindowPageRegistration(
             WindowPageKey.Onboarding,
             isContentPage: false,
             isLoaded: () => _onboardingLoaded,
@@ -173,6 +214,8 @@ public sealed partial class MainWindow
 
     private static WindowPageKey PageKeyForTag(string resolvedTag) => resolvedTag switch
     {
+        "meetings" => WindowPageKey.Meetings,
+        "meeting-detail" => WindowPageKey.MeetingDetail,
         "whats-new" => WindowPageKey.WhatsNew,
         "dictionary" => WindowPageKey.Dictionary,
         "snippets" => WindowPageKey.Snippets,
@@ -221,10 +264,40 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (WhatsNewBuildInfoText is not null)
+        if (string.IsNullOrEmpty(_buildInfoText) == false && WhatsNewBuildInfoText is not null)
         {
             WhatsNewBuildInfoText.Text = _buildInfoText;
         }
+    }
+
+    private void EnsureMeetingsPageLoaded()
+    {
+        if (_meetingsLoaded)
+        {
+            return;
+        }
+
+        _meetingsPageView = new MeetingsPageView(this);
+        Grid.SetRow(_meetingsPageView, 1);
+        MainContentGrid.Children.Add(_meetingsPageView);
+        _meetingsLoaded = MeetingsPage is not null;
+        if (_meetingsLoaded)
+        {
+            InitializeMeetingsPageControls();
+        }
+    }
+
+    private void EnsureMeetingDetailPageLoaded()
+    {
+        if (_meetingDetailLoaded)
+        {
+            return;
+        }
+
+        _meetingDetailView = new MeetingDetailView(this);
+        Grid.SetRow(_meetingDetailView, 1);
+        MainContentGrid.Children.Add(_meetingDetailView);
+        _meetingDetailLoaded = MeetingDetailPage is not null;
     }
 
     private void EnsureDictionaryPageLoaded()

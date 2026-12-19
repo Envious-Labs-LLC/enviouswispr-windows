@@ -102,3 +102,35 @@ public interface IModelCatalog
 {
     Task<IReadOnlyList<string>> GetAvailableModelIdsAsync(CancellationToken cancellationToken = default);
 }
+
+public enum PromptCompletionStatus
+{
+    Succeeded,
+    Empty,
+    InputTooLarge,
+    OutputTruncated,
+    TimedOut,
+    Unavailable,
+    CredentialMissing,
+    Rejected,
+    Cancelled,
+    Failed,
+}
+
+public sealed record PromptCompletionResult(
+    PromptCompletionStatus Status,
+    string? Content = null,
+    AppError? Error = null)
+{
+    public bool Succeeded => Status == PromptCompletionStatus.Succeeded && !string.IsNullOrWhiteSpace(Content);
+}
+
+public interface IPromptCompletionProvider : IAsyncDisposable
+{
+    string ProviderId { get; }
+
+    Task<PromptCompletionResult> CompletePromptAsync(
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken = default);
+}

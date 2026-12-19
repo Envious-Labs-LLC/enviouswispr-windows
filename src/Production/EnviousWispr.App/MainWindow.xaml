@@ -149,6 +149,9 @@
                     <NavigationViewItem x:Name="TranscribeFileNavItem" Content="Transcribe a File" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-transcribe-file">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsTranscribeFileNavGlyph" x:FieldModifier="internal" Glyph="&#xE8E5;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
+                    <NavigationViewItem x:Name="MeetingsNavItem" AccessKey="M" Content="EnviousMeet" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="meetings">
+                        <NavigationViewItem.Icon><FontIcon x:Name="MeetingsNavGlyph" x:FieldModifier="internal" Glyph="&#xE716;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
                     <NavigationViewItemHeader Content="Process" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
                     <NavigationViewItem x:Name="AiPolishNavItem" Content="AI Polish" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-ai-polish">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsAiPolishNavGlyph" x:FieldModifier="internal" Glyph="&#xE70F;" /></NavigationViewItem.Icon>
@@ -229,6 +232,7 @@
                                     <StackPanel x:Name="HistoryFilterButtonsPanel" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                         <Button x:Name="HistoryFilterDictationButton" Content="Dictations" ToolTipService.ToolTip="Dictations (D)" Click="HistoryFilterButton_Click" Tag="Dictation" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="12,6" />
                                         <Button x:Name="HistoryFilterTranscribeButton" Content="Transcribed Files" ToolTipService.ToolTip="Transcribed files (T)" Click="HistoryFilterButton_Click" Tag="TranscribeFile" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
+                                        <Button x:Name="HistoryFilterMeetingButton" Content="Meetings" ToolTipService.ToolTip="Meetings (M)" Click="HistoryFilterButton_Click" Tag="Meeting" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
                                     </StackPanel>
                                     <StackPanel x:Name="HistoryStatusChipsPanel" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Border Style="{StaticResource BrandNeutralChipStyle}" ToolTipService.ToolTip="Active speech engine and AI polish provider">
@@ -241,6 +245,7 @@
                                         <Border Style="{StaticResource BrandNeutralChipStyle}">
                                             <TextBlock x:Name="HistoryCountText" Style="{StaticResource BrandNeutralChipTextStyle}" Text="0 items" AutomationProperties.Name="Matching history count" />
                                         </Border>
+                                        <Button x:Name="HistoryRecordMeetingButton" Content="Record a meeting" Click="HistoryRecordMeetingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" AutomationProperties.Name="Record a meeting" />
                                     </StackPanel>
                                 </Grid>
 
@@ -408,6 +413,9 @@
                                                                         <Border Visibility="{Binding FileChipVisibility}" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
                                                                             <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="File" />
                                                                         </Border>
+                                                                        <Border Visibility="{Binding MeetingChipVisibility}" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
+                                                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Meeting" />
+                                                                        </Border>
                                                                         <Border Visibility="{Binding RecoveryChipVisibility}" Style="{StaticResource BrandWarningChipStyle}" VerticalAlignment="Center">
                                                                             <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="{Binding RecoveryChipText}" />
                                                                         </Border>
@@ -492,7 +500,8 @@
                                                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding ProvenanceText}" TextWrapping="Wrap" />
                                                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center" HorizontalAlignment="Right">
                                                                         <ProgressRing Width="16" Height="16" IsActive="{Binding IsRepolishing}" Visibility="{Binding RepolishingVisibility}" VerticalAlignment="Center" />
-                                                                        <Button Content="Paste" Click="CardPasteButton_Click" IsEnabled="{Binding CanRunCardActions}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.AutomationId="{Binding PasteButtonAutomationId}" AutomationProperties.Name="Paste saved dictation" AutomationProperties.HelpText="Pastes the saved dictation into the app you were using before EnviousWispr." />
+                                                                        <Button Content="Open meeting" Click="CardOpenMeetingButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding MeetingOpenButtonVisibility}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.Name="Open meeting details" />
+                                                                        <Button Content="Paste" Click="CardPasteButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding NonMeetingCardActionVisibility}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.AutomationId="{Binding PasteButtonAutomationId}" AutomationProperties.Name="Paste saved dictation" AutomationProperties.HelpText="Pastes the saved dictation into the app you were using before EnviousWispr." />
                                                                         <Button Click="CardCopyButton_Click" IsEnabled="{Binding CanRunCardActions}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" AutomationProperties.Name="Copy saved dictation">
                                                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                                                 <FontIcon FontSize="14" Glyph="{Binding CopyButtonGlyph}" />

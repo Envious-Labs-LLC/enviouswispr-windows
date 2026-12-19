@@ -26,12 +26,13 @@ public enum HistorySummary
     Closing,
 }
 
-/// <summary>Which kind of history entries to display: All, live Dictation, or Transcribe a File.</summary>
+/// <summary>Which kind of history entries to display: All, live Dictation, Transcribe a File, or Meetings.</summary>
 public enum HistoryKindFilter
 {
     All,
     Dictation,
     TranscribeFile,
+    Meeting,
 }
 
 /// <summary>What the history page shows after a load: the rows, and the one line about them.</summary>
@@ -314,6 +315,7 @@ public sealed class HistoryPresenter
     {
         HistoryKindFilter.Dictation => HistoryEntryKindFilter.Dictation,
         HistoryKindFilter.TranscribeFile => HistoryEntryKindFilter.TranscribeFile,
+        HistoryKindFilter.Meeting => HistoryEntryKindFilter.Meeting,
         _ => HistoryEntryKindFilter.All,
     };
 
@@ -341,8 +343,9 @@ public sealed class HistoryPresenter
         ArgumentNullException.ThrowIfNull(query);
         var matchingKind = kind switch
         {
-            HistoryKindFilter.Dictation => entries.Where(e => !IsFileTranscription(e)),
+            HistoryKindFilter.Dictation => entries.Where(e => !IsFileTranscription(e) && !IsMeeting(e)),
             HistoryKindFilter.TranscribeFile => entries.Where(IsFileTranscription),
+            HistoryKindFilter.Meeting => entries.Where(IsMeeting),
             _ => entries,
         };
 
@@ -357,13 +360,21 @@ public sealed class HistoryPresenter
             : matchingDate.Where(entry => HistoryDiaryPresentation.MatchesSearch(entry, trimmed)).ToArray();
     }
 
+    /// <summary>Whether a history entry represents an EnviousMeet recording.</summary>
+    public static bool IsMeeting(DictationHistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.MeetingId is not null;
+    }
+
     /// <summary>Whether a history entry was produced by Transcribe a File.</summary>
     public static bool IsFileTranscription(DictationHistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return !string.IsNullOrWhiteSpace(entry.SourceFilePath) ||
-               entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase) ||
-               entry.EngineId.Contains("transcribe", StringComparison.OrdinalIgnoreCase);
+        return entry.MeetingId is null &&
+               (!string.IsNullOrWhiteSpace(entry.SourceFilePath) ||
+                entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase) ||
+                entry.EngineId.Contains("transcribe", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Reads a single history entry directly from the underlying store without reloading the catalog.</summary>

@@ -9,7 +9,7 @@ using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.LLM;
 
-public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvisor
+public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompletionProvider, IMishearingAdvisor
 {
     internal const int ChunkedPolishThresholdCharacters = 12_000;
     internal const int MaximumChunkCharacters = 10_000;
@@ -395,6 +395,114 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                 canRetry: false);
         }
     }
+
+    public async Task<PromptCompletionResult> CompletePromptAsync(
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentException.ThrowIfNullOrWhiteSpace(systemPrompt);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userMessage);
+
+        var authorization = await AcquireAuthorizationAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(authorization.Secret))
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.CredentialMissing,
+                Error: new AppError(authorization.FallbackError, AppErrorStage.MeetingSummary, authorization.CanRetry));
+        }
+
+        var budget = ResolveTimeout(_requestTimeout, userMessage.Length);
+        using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCancellation.CancelAfter(budget);
+
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    var output = await SendOnceAsync(
+                        authorization.Secret,
+                        systemPrompt,
+                        userMessage,
+                        timeoutCancellation.Token).ConfigureAwait(false);
+                    var trimmed = output?.Trim();
+                    if (string.IsNullOrWhiteSpace(trimmed))
+                    {
+                        return new PromptCompletionResult(
+                            PromptCompletionStatus.Empty,
+                            Error: new AppError(AppErrorCode.PolishEmptyResponse, AppErrorStage.MeetingSummary, CanRetry: false));
+                    }
+
+                    return new PromptCompletionResult(PromptCompletionStatus.Succeeded, trimmed);
+                }
+                catch (CloudPolishException exception) when (
+                    exception.CanRetry && attempt < RetryDelays.Length)
+                {
+                    await _delay(RetryDelays[attempt], timeoutCancellation.Token).ConfigureAwait(false);
+                }
+                catch (HttpRequestException) when (attempt < RetryDelays.Length)
+                {
+                    await _delay(RetryDelays[attempt], timeoutCancellation.Token).ConfigureAwait(false);
+                }
+                catch (CloudPolishException exception)
+                {
+                    return new PromptCompletionResult(
+                        MapCloudCompletionStatus(exception.ErrorCode),
+                        Error: new AppError(exception.ErrorCode, AppErrorStage.MeetingSummary, exception.CanRetry));
+                }
+                catch (HttpRequestException)
+                {
+                    return new PromptCompletionResult(
+                        PromptCompletionStatus.Unavailable,
+                        Error: new AppError(AppErrorCode.PolishProviderUnavailable, AppErrorStage.MeetingSummary, CanRetry: true));
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.Cancelled,
+                Error: new AppError(AppErrorCode.Cancelled, AppErrorStage.MeetingSummary, CanRetry: false));
+        }
+        catch (OperationCanceledException)
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.TimedOut,
+                Error: new AppError(AppErrorCode.PolishTimedOut, AppErrorStage.MeetingSummary, CanRetry: true));
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or InvalidOperationException)
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.Failed,
+                Error: new AppError(AppErrorCode.PolishBadRequest, AppErrorStage.MeetingSummary, CanRetry: false));
+        }
+    }
+
+    private static PromptCompletionStatus MapCloudCompletionStatus(AppErrorCode errorCode) => errorCode switch
+    {
+        AppErrorCode.PolishInputTooLarge => PromptCompletionStatus.InputTooLarge,
+        AppErrorCode.PolishOutputTruncated => PromptCompletionStatus.OutputTruncated,
+        AppErrorCode.PolishEmptyResponse => PromptCompletionStatus.Empty,
+        AppErrorCode.PolishTimedOut => PromptCompletionStatus.TimedOut,
+        AppErrorCode.PolishCredentialMissing or
+            AppErrorCode.PolishCredentialUnreadable or
+            AppErrorCode.PolishChatGptPlanSessionExpired => PromptCompletionStatus.CredentialMissing,
+        AppErrorCode.PolishProviderUnavailable => PromptCompletionStatus.Unavailable,
+        AppErrorCode.PolishApiKeyRejected or
+            AppErrorCode.PolishAccessDenied or
+            AppErrorCode.PolishQuotaExceeded or
+            AppErrorCode.PolishModelUnavailable or
+            AppErrorCode.PolishContentBlocked or
+            AppErrorCode.PolishBadRequest or
+            AppErrorCode.PolishChatGptPlanLimitReached or
+            AppErrorCode.PolishChatGptPlanNotEligible or
+            AppErrorCode.PolishChatGptPlanUseDisabled or
+            AppErrorCode.PolishChatGptPlanAuthDenied => PromptCompletionStatus.Rejected,
+        _ => PromptCompletionStatus.Failed,
+    };
 
     /// <summary>
     /// Refuses to ask a cloud model what a word is likely to be misheard as.

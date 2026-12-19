@@ -67,7 +67,7 @@ public sealed partial class SqliteHistoryStore
                     SELECT e.id, e.created_at_iso, e.text, e.engine_id, e.was_polished, e.was_delivered,
                            e.expires_at_iso, e.original_text, e.language_code, e.polish_provider_id,
                            e.polish_model_id, e.audio_file_name, e.audio_duration_ms, e.target_app_name,
-                           e.source_file_path
+                           e.source_file_path, e.meeting_id
                     FROM history_entries e
                     {whereSql}
                     ORDER BY e.created_at_utc_ticks DESC, e.rowid DESC
@@ -151,7 +151,7 @@ public sealed partial class SqliteHistoryStore
                 SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                        expires_at_iso, original_text, language_code, polish_provider_id,
                        polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                       source_file_path
+                       source_file_path, meeting_id
                 FROM history_entries
                 WHERE id = $id
                 LIMIT 1;
@@ -175,7 +175,7 @@ public sealed partial class SqliteHistoryStore
             SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                    expires_at_iso, original_text, language_code, polish_provider_id,
                    polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                   source_file_path
+                   source_file_path, meeting_id
             FROM history_entries
             ORDER BY created_at_utc_ticks DESC, rowid DESC;
             """;
@@ -197,11 +197,15 @@ public sealed partial class SqliteHistoryStore
 
         if (query.KindFilter == HistoryEntryKindFilter.Dictation)
         {
-            clauses.Add("e.is_file_transcription = 0");
+            clauses.Add("e.is_file_transcription = 0 AND e.meeting_id IS NULL");
         }
         else if (query.KindFilter == HistoryEntryKindFilter.TranscribeFile)
         {
-            clauses.Add("e.is_file_transcription = 1");
+            clauses.Add("e.is_file_transcription = 1 AND e.meeting_id IS NULL");
+        }
+        else if (query.KindFilter == HistoryEntryKindFilter.Meeting)
+        {
+            clauses.Add("e.meeting_id IS NOT NULL");
         }
 
         if (query.CreatedFromUtc is { } fromUtc)
@@ -280,6 +284,11 @@ public sealed partial class SqliteHistoryStore
         long? audioDurationMs = reader.IsDBNull(12) ? null : reader.GetInt64(12);
         var targetAppName = reader.IsDBNull(13) ? null : reader.GetString(13);
         var sourceFilePath = reader.IsDBNull(14) ? null : reader.GetString(14);
+        Guid? meetingId = reader.IsDBNull(15)
+            ? null
+            : Guid.TryParse(reader.GetString(15), out var parsedMeetingId) && parsedMeetingId != Guid.Empty
+                ? parsedMeetingId
+                : null;
 
         return new DictationHistoryEntry(
             id,
@@ -296,13 +305,15 @@ public sealed partial class SqliteHistoryStore
             audioFileName,
             audioDurationMs,
             targetAppName,
-            sourceFilePath);
+            sourceFilePath,
+            meetingId);
     }
 
     private static bool IsFileTranscription(DictationHistoryEntry entry) =>
-        !string.IsNullOrWhiteSpace(entry.SourceFilePath)
-        || entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase)
-        || entry.EngineId.Contains("transcribe", StringComparison.OrdinalIgnoreCase);
+        entry.MeetingId is null
+        && (!string.IsNullOrWhiteSpace(entry.SourceFilePath)
+            || entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase)
+            || entry.EngineId.Contains("transcribe", StringComparison.OrdinalIgnoreCase));
 
     internal static string BuildSearchLabels(DictationHistoryEntry entry)
     {
@@ -374,6 +385,11 @@ public sealed partial class SqliteHistoryStore
         if (!string.IsNullOrWhiteSpace(entry.SourceFilePath))
         {
             Append(Path.GetFileName(entry.SourceFilePath));
+        }
+
+        if (entry.MeetingId is not null)
+        {
+            Append("meeting EnviousMeet");
         }
 
         return sb.ToString();

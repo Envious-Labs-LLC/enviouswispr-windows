@@ -506,6 +506,18 @@ public enum OtherAudioBehavior
     Pause = 3,
 }
 
+public sealed record MeetingPreferences(
+    PolishProvider SummaryProvider = PolishProvider.None,
+    string? SummaryModelId = null,
+    string? SummaryOllamaEndpoint = null,
+    bool PauseDictationDuringMeetings = false,
+    string? SummaryUserName = null,
+    string? SummaryUserContext = null,
+    bool ShowOnboardingIntro = true)
+{
+    public static MeetingPreferences Default { get; } = new();
+}
+
 public sealed record UserPreferences(
     DictationPreferences Dictation,
     PolishPreferences Polish,
@@ -526,8 +538,12 @@ public sealed record UserPreferences(
     OtherAudioBehavior OtherAudioBehavior = OtherAudioBehavior.Off,
     RemoteDesktopPasteMode RemoteDesktopPasteMode = RemoteDesktopPasteMode.Off,
     bool ExcludeDictationsFromClipboardHistory = true,
-    bool ShowTrayUpdateAlert = true)
+    bool ShowTrayUpdateAlert = true,
+    MeetingPreferences? Meetings = null)
 {
+    [JsonIgnore]
+    public MeetingPreferences EffectiveMeetings => Meetings ?? MeetingPreferences.Default;
+
     public static UserPreferences Default { get; } = new(
         DictationPreferences.Default,
         PolishPreferences.Default,
@@ -547,5 +563,6 @@ public sealed record UserPreferences(
         OtherAudioBehavior: OtherAudioBehavior.Off,
         RemoteDesktopPasteMode: RemoteDesktopPasteMode.Off,
         ExcludeDictationsFromClipboardHistory: true,
-        ShowTrayUpdateAlert: true);
+        ShowTrayUpdateAlert: true,
+        Meetings: null);
 }

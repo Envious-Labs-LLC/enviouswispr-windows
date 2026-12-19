@@ -27,6 +27,7 @@ public sealed partial class MainWindow
     private static (string PageTag, string? TabKey) ResolvePageAndTab(string tag) => tag switch
     {
         "home" => ("history", null),
+        "meetings" => ("meetings", null),
         "settings-transcription" => ("settings-dictation", "engine"),
         "settings-microphone" => ("settings-dictation", "microphone"),
         "settings-live-preview" => ("settings-dictation", "live-preview"),
@@ -352,6 +353,11 @@ public sealed partial class MainWindow
         if (pageKey == Pages.WindowPageKey.History)
         {
             AnnounceHistoryOnPageShown();
+            UpdateHistoryMeetingToolbarState();
+        }
+        else if (pageKey == Pages.WindowPageKey.Meetings)
+        {
+            RefreshMeetingsPage();
         }
         else if (pageKey == Pages.WindowPageKey.WhatsNew)
         {

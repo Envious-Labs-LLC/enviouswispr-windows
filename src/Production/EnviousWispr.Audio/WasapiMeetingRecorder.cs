@@ -1,0 +1,1023 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Security;
+using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Meetings;
+using NAudio.Wave;
+
+namespace EnviousWispr.Audio;
+
+internal interface IMeetingTrackCapture : IAsyncDisposable
+{
+    event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
+
+    event EventHandler<Exception?>? Stopped;
+
+    void Start();
+
+    void Stop();
+}
+
+internal interface IMeetingTrackCaptureFactory
+{
+    Task<IMeetingTrackCapture> CreateMicrophoneAsync(
+        AudioDeviceId? preferredDeviceId,
+        CancellationToken cancellationToken);
+
+    Task<IMeetingTrackCapture> CreateLoopbackAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Dual-track WASAPI meeting recorder writing crash-safe 60s 16 kHz mono WAV segments for
+/// microphone and system playback audio with graceful mic-only fallback when loopback fails.
+/// </summary>
+public sealed class WasapiMeetingRecorder : IMeetingRecorder
+{
+    private readonly IMeetingTrackCaptureFactory _captureFactory;
+    private readonly TimeProvider _timeProvider;
+
+    public WasapiMeetingRecorder()
+        : this(new DefaultMeetingTrackCaptureFactory(), TimeProvider.System)
+    {
+    }
+
+    internal WasapiMeetingRecorder(
+        IMeetingTrackCaptureFactory captureFactory,
+        TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(captureFactory);
+        _captureFactory = captureFactory;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public async Task<IMeetingRecordingSession> StartAsync(
+        MeetingStartOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.MeetingDirectory);
+        Directory.CreateDirectory(options.MeetingDirectory);
+
+        var session = new MeetingRecordingSession(
+            options,
+            _captureFactory,
+            _timeProvider);
+        await session.InitializeAndStartAsync(cancellationToken).ConfigureAwait(false);
+        return session;
+    }
+
+    public Task<bool> TryMixAudioToWavAsync(
+        string meetingDirectory,
+        IReadOnlyList<MeetingSegmentInfo> micSegments,
+        IReadOnlyList<MeetingSegmentInfo> systemSegments,
+        string outputWavPath,
+        CancellationToken cancellationToken = default) =>
+        MeetingWaveMixer.TryMixToWavAsync(
+            meetingDirectory,
+            micSegments,
+            systemSegments,
+            outputWavPath,
+            cancellationToken);
+
+    private sealed class MeetingRecordingSession : IMeetingRecordingSession
+    {
+        private const long SilenceGapThresholdMs = 450;
+
+        private readonly MeetingStartOptions _options;
+        private readonly IMeetingTrackCaptureFactory _factory;
+        private readonly TimeProvider _timeProvider;
+        private readonly long _startedTimestamp;
+        private readonly SemaphoreSlim _stopGate = new(1, 1);
+
+        private IMeetingTrackCapture? _micCapture;
+        private IMeetingTrackCapture? _loopbackCapture;
+        private MeetingTrackSegmentWriter? _micWriter;
+        private MeetingTrackSegmentWriter? _systemWriter;
+
+        private MeetingTrackStatus _micStatus = MeetingTrackStatus.Off;
+        private MeetingTrackStatus _systemStatus = MeetingTrackStatus.Off;
+        private AppError? _captureWarning;
+        private bool _usedMicOnlyFallback;
+        private bool _stopped;
+        private MeetingRecordingStopResult? _stopResult;
+
+        public MeetingRecordingSession(
+            MeetingStartOptions options,
+            IMeetingTrackCaptureFactory factory,
+            TimeProvider timeProvider)
+        {
+            _options = options;
+            _factory = factory;
+            _timeProvider = timeProvider;
+            _startedTimestamp = _timeProvider.GetTimestamp();
+            MeetingId = options.MeetingId;
+            StartedAtUtc = _timeProvider.GetUtcNow();
+        }
+
+        public Guid MeetingId { get; }
+
+        public DateTimeOffset StartedAtUtc { get; }
+
+        public MeetingTrackStatus MicStatus => _micStatus;
+
+        public MeetingTrackStatus SystemStatus => _systemStatus;
+
+        public bool UsedMicOnlyFallback => _usedMicOnlyFallback;
+
+        public async Task InitializeAndStartAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                _micCapture = await _factory
+                    .CreateMicrophoneAsync(_options.PreferredMicrophoneId, cancellationToken)
+                    .ConfigureAwait(false);
+                _micWriter = new MeetingTrackSegmentWriter(
+                    _options.MeetingDirectory,
+                    MeetingTrackKind.Microphone,
+                    gapSplitThresholdMs: SilenceGapThresholdMs);
+                _micCapture.SamplesAvailable += OnMicSamplesAvailable;
+                _micCapture.Stopped += OnMicStopped;
+                _micCapture.Start();
+                _micStatus = MeetingTrackStatus.Captured;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                await DisposeMicAsync().ConfigureAwait(false);
+                _micStatus = MeetingTrackStatus.Failed;
+                throw;
+            }
+
+            if (!_options.CaptureSystemAudio)
+            {
+                _systemStatus = MeetingTrackStatus.Off;
+                return;
+            }
+
+            try
+            {
+                _loopbackCapture = await _factory
+                    .CreateLoopbackAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                _systemWriter = new MeetingTrackSegmentWriter(
+                    _options.MeetingDirectory,
+                    MeetingTrackKind.System,
+                    gapSplitThresholdMs: SilenceGapThresholdMs);
+                _loopbackCapture.SamplesAvailable += OnSystemSamplesAvailable;
+                _loopbackCapture.Stopped += OnSystemStopped;
+                _loopbackCapture.Start();
+                _systemStatus = MeetingTrackStatus.Captured;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Graceful mic-only fallback when system loopback capture fails or no render endpoint exists.
+                await DisposeLoopbackAsync().ConfigureAwait(false);
+                _systemStatus = MeetingTrackStatus.Failed;
+                _usedMicOnlyFallback = true;
+                _captureWarning = new AppError(
+                    AppErrorCode.AudioDeviceUnavailable,
+                    AppErrorStage.MeetingCapture,
+                    CanRetry: false);
+            }
+        }
+
+        public async Task<MeetingRecordingStopResult> StopAsync(CancellationToken cancellationToken = default)
+        {
+            await _stopGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_stopped && _stopResult is not null)
+                {
+                    return _stopResult;
+                }
+
+                _stopped = true;
+                await DisposeMicAsync().ConfigureAwait(false);
+                await DisposeLoopbackAsync().ConfigureAwait(false);
+
+                var micSegments = _micWriter?.FinalizeAll() ?? [];
+                var systemSegments = _systemWriter?.FinalizeAll() ?? [];
+                var wallElapsedMs = Math.Max(
+                    0,
+                    (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
+                var segmentMaxEndMs = Math.Max(
+                    micSegments.Count > 0 ? micSegments[^1].EndMs : 0,
+                    systemSegments.Count > 0 ? systemSegments[^1].EndMs : 0);
+                var totalDurationMs = Math.Max(wallElapsedMs, segmentMaxEndMs);
+
+                _stopResult = new MeetingRecordingStopResult(
+                    _micStatus,
+                    _systemStatus,
+                    micSegments,
+                    systemSegments,
+                    totalDurationMs,
+                    _usedMicOnlyFallback,
+                    _captureWarning);
+                return _stopResult;
+            }
+            finally
+            {
+                _stopGate.Release();
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!_stopped)
+            {
+                try
+                {
+                    await StopAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                    await DisposeMicAsync().ConfigureAwait(false);
+                    await DisposeLoopbackAsync().ConfigureAwait(false);
+                }
+            }
+
+            _stopGate.Dispose();
+        }
+
+        private void OnMicSamplesAvailable(object? sender, ReadOnlyMemory<float> samples)
+        {
+            var elapsedMs = Math.Max(0, (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
+            _micWriter?.WriteSamples(samples.Span, elapsedMs);
+        }
+
+        private void OnSystemSamplesAvailable(object? sender, ReadOnlyMemory<float> samples)
+        {
+            var elapsedMs = Math.Max(0, (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
+            _systemWriter?.WriteSamples(samples.Span, elapsedMs);
+        }
+
+        private void OnMicStopped(object? sender, Exception? exception)
+        {
+            if (exception is not null && !_stopped)
+            {
+                _micStatus = MeetingTrackStatus.Failed;
+                _captureWarning ??= new AppError(
+                    AppErrorCode.AudioDeviceLost,
+                    AppErrorStage.MeetingCapture,
+                    CanRetry: false);
+            }
+        }
+
+        private void OnSystemStopped(object? sender, Exception? exception)
+        {
+            if (exception is not null && !_stopped)
+            {
+                _systemStatus = MeetingTrackStatus.Failed;
+                _usedMicOnlyFallback = true;
+                _captureWarning ??= new AppError(
+                    AppErrorCode.AudioDeviceLost,
+                    AppErrorStage.MeetingCapture,
+                    CanRetry: false);
+            }
+        }
+
+        private async Task DisposeMicAsync()
+        {
+            var capture = Interlocked.Exchange(ref _micCapture, null);
+            if (capture is null)
+            {
+                return;
+            }
+
+            capture.SamplesAvailable -= OnMicSamplesAvailable;
+            capture.Stopped -= OnMicStopped;
+            try
+            {
+                capture.Stop();
+            }
+            catch
+            {
+            }
+
+            await capture.DisposeAsync().ConfigureAwait(false);
+        }
+
+        private async Task DisposeLoopbackAsync()
+        {
+            var capture = Interlocked.Exchange(ref _loopbackCapture, null);
+            if (capture is null)
+            {
+                return;
+            }
+
+            capture.SamplesAvailable -= OnSystemSamplesAvailable;
+            capture.Stopped -= OnSystemStopped;
+            try
+            {
+                capture.Stop();
+            }
+            catch
+            {
+            }
+
+            await capture.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+}
+
+/// <summary>
+/// Writes mono 16 kHz 16-bit PCM audio in crash-safe rotating 60s <c>.wav.partial</c> files,
+/// updating RIFF/data headers and atomically renaming each finalized segment to <c>.wav</c>.
+/// </summary>
+internal sealed class MeetingTrackSegmentWriter
+{
+    private readonly string _directory;
+    private readonly MeetingTrackKind _track;
+    private readonly long _gapSplitThresholdMs;
+    private readonly object _gate = new();
+    private readonly List<MeetingSegmentInfo> _completed = [];
+
+    private FileStream? _stream;
+    private string? _partialPath;
+    private string? _finalFileName;
+    private int _nextIndex = 1;
+    private long _segmentStartMs;
+    private long _segmentFrames;
+    private long _lastWriteElapsedMs = -1;
+    private bool _finalized;
+
+    public MeetingTrackSegmentWriter(
+        string directory,
+        MeetingTrackKind track,
+        long gapSplitThresholdMs = 450)
+    {
+        _directory = directory;
+        _track = track;
+        _gapSplitThresholdMs = gapSplitThresholdMs;
+    }
+
+    public void WriteSamples(ReadOnlySpan<float> samples, long elapsedMs)
+    {
+        if (samples.IsEmpty)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_finalized)
+            {
+                return;
+            }
+
+            var incomingMs = Math.Max(0, elapsedMs);
+            if (_stream is not null &&
+                _lastWriteElapsedMs >= 0 &&
+                incomingMs - _lastWriteElapsedMs > _gapSplitThresholdMs &&
+                _segmentFrames > 0)
+            {
+                var actualCoveredMs = _segmentStartMs + SamplesToMs(_segmentFrames);
+                if (incomingMs - actualCoveredMs > _gapSplitThresholdMs)
+                {
+                    CloseAndPromoteCurrentSegment();
+                }
+            }
+
+            var remaining = samples;
+            var offsetMs = incomingMs;
+            while (!remaining.IsEmpty)
+            {
+                if (_stream is null)
+                {
+                    OpenNextSegment(offsetMs);
+                }
+
+                var maxSegmentFrames = MeetingAudioFormat.MaxSegmentPcmBytes / MeetingAudioFormat.BytesPerSample;
+                var availableFrames = (int)Math.Max(0, maxSegmentFrames - _segmentFrames);
+                if (availableFrames == 0)
+                {
+                    var nextStartMs = _segmentStartMs + SamplesToMs(_segmentFrames);
+                    CloseAndPromoteCurrentSegment();
+                    offsetMs = Math.Max(offsetMs, nextStartMs);
+                    continue;
+                }
+
+                var take = Math.Min(remaining.Length, availableFrames);
+                WritePcm16Samples(_stream!, remaining[..take]);
+                _segmentFrames += take;
+                _lastWriteElapsedMs = _segmentStartMs + SamplesToMs(_segmentFrames);
+                remaining = remaining[take..];
+
+                if (_segmentFrames >= maxSegmentFrames)
+                {
+                    var nextStartMs = _segmentStartMs + SamplesToMs(_segmentFrames);
+                    CloseAndPromoteCurrentSegment();
+                    offsetMs = Math.Max(offsetMs, nextStartMs);
+                }
+            }
+        }
+    }
+
+    public IReadOnlyList<MeetingSegmentInfo> FinalizeAll()
+    {
+        lock (_gate)
+        {
+            if (!_finalized)
+            {
+                _finalized = true;
+                CloseAndPromoteCurrentSegment();
+            }
+
+            return [.. _completed];
+        }
+    }
+
+    private void OpenNextSegment(long startMs)
+    {
+        var index = _nextIndex++;
+        var partialName = MeetingAudioFormat.FormatSegmentFileName(_track, index, startMs, partial: true);
+        _finalFileName = MeetingAudioFormat.FormatSegmentFileName(_track, index, startMs, partial: false);
+        _partialPath = Path.Combine(_directory, partialName);
+        _segmentStartMs = startMs;
+        _segmentFrames = 0;
+
+        _stream = new FileStream(_partialPath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+        Span<byte> header = stackalloc byte[MeetingAudioFormat.WavHeaderBytes];
+        MeetingWaveHeader.WriteHeader(header, dataBytes: 0);
+        _stream.Write(header);
+    }
+
+    private void CloseAndPromoteCurrentSegment()
+    {
+        if (_stream is null || _partialPath is null || _finalFileName is null)
+        {
+            return;
+        }
+
+        var stream = _stream;
+        var partialPath = _partialPath;
+        var finalFileName = _finalFileName;
+        var finalPath = Path.Combine(_directory, finalFileName);
+        var frames = _segmentFrames;
+        var startMs = _segmentStartMs;
+
+        _stream = null;
+        _partialPath = null;
+        _finalFileName = null;
+        _segmentFrames = 0;
+
+        try
+        {
+            if (frames <= 0)
+            {
+                stream.Dispose();
+                TryDeleteQuietly(partialPath);
+                return;
+            }
+
+            var dataBytes = (int)Math.Min(int.MaxValue - MeetingAudioFormat.WavHeaderBytes, frames * MeetingAudioFormat.BytesPerSample);
+            Span<byte> header = stackalloc byte[MeetingAudioFormat.WavHeaderBytes];
+            MeetingWaveHeader.WriteHeader(header, dataBytes);
+            stream.Position = 0;
+            stream.Write(header);
+            stream.Flush(flushToDisk: true);
+            stream.Dispose();
+
+            File.Move(partialPath, finalPath, overwrite: true);
+            _completed.Add(new MeetingSegmentInfo(
+                Index: _completed.Count + 1,
+                finalFileName,
+                startMs,
+                frames));
+        }
+        catch
+        {
+            try
+            {
+                stream.Dispose();
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static void WritePcm16Samples(Stream stream, ReadOnlySpan<float> samples)
+    {
+        const int BatchSize = 1024;
+        Span<byte> buffer = stackalloc byte[BatchSize * 2];
+        var offset = 0;
+        while (offset < samples.Length)
+        {
+            var chunk = Math.Min(BatchSize, samples.Length - offset);
+            for (var i = 0; i < chunk; i++)
+            {
+                var clamped = Math.Clamp(samples[offset + i], -1f, 1f);
+                var pcm = (short)Math.Round(clamped * 32767f, MidpointRounding.AwayFromZero);
+                BinaryPrimitives.WriteInt16LittleEndian(buffer.Slice(i * 2, 2), pcm);
+            }
+
+            stream.Write(buffer[..(chunk * 2)]);
+            offset += chunk;
+        }
+    }
+
+    private static long SamplesToMs(long frames) =>
+        (long)Math.Round(frames * 1000.0 / MeetingAudioFormat.SampleRate, MidpointRounding.AwayFromZero);
+
+    private static void TryDeleteQuietly(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+        }
+    }
+}
+
+public static class MeetingWaveMixer
+{
+    public static float[]? ReadMono16KhzWav(string wavPath)
+    {
+        if (string.IsNullOrWhiteSpace(wavPath) || !File.Exists(wavPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = new FileStream(wavPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (stream.Length <= MeetingAudioFormat.WavHeaderBytes)
+            {
+                return [];
+            }
+
+            stream.Position = MeetingAudioFormat.WavHeaderBytes;
+            var payloadBytes = (int)(stream.Length - MeetingAudioFormat.WavHeaderBytes);
+            payloadBytes -= payloadBytes % MeetingAudioFormat.BytesPerSample;
+            if (payloadBytes <= 0)
+            {
+                return [];
+            }
+
+            var raw = new byte[payloadBytes];
+            var totalRead = 0;
+            while (totalRead < payloadBytes)
+            {
+                var read = stream.Read(raw, totalRead, payloadBytes - totalRead);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
+            }
+
+            var frames = totalRead / MeetingAudioFormat.BytesPerSample;
+            var samples = new float[frames];
+            for (var i = 0; i < frames; i++)
+            {
+                var pcm = BinaryPrimitives.ReadInt16LittleEndian(raw.AsSpan(i * 2, 2));
+                samples[i] = pcm / 32768f;
+            }
+
+            return samples;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return null;
+        }
+    }
+
+    public static async Task<bool> TryMixToWavAsync(
+        string meetingDirectory,
+        IReadOnlyList<MeetingSegmentInfo> micSegments,
+        IReadOnlyList<MeetingSegmentInfo> systemSegments,
+        string outputWavPath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(meetingDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputWavPath);
+        ArgumentNullException.ThrowIfNull(micSegments);
+        ArgumentNullException.ThrowIfNull(systemSegments);
+
+        if (micSegments.Count == 0 && systemSegments.Count == 0)
+        {
+            return false;
+        }
+
+        return await Task.Run(() =>
+        {
+            long totalFrames = 0;
+            var placements = new List<(string Path, long StartFrame, long FrameCount)>(
+                micSegments.Count + systemSegments.Count);
+
+            foreach (var seg in micSegments.Concat(systemSegments))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var path = Path.Combine(meetingDirectory, seg.FileName);
+                if (!File.Exists(path) || seg.FrameCount <= 0)
+                {
+                    continue;
+                }
+
+                var startFrame = Math.Max(0, (long)Math.Round(seg.StartMs * (MeetingAudioFormat.SampleRate / 1000.0)));
+                placements.Add((path, startFrame, seg.FrameCount));
+                var endFrame = startFrame + seg.FrameCount;
+                if (endFrame > totalFrames)
+                {
+                    totalFrames = endFrame;
+                }
+            }
+
+            if (placements.Count == 0 || totalFrames <= 0)
+            {
+                return false;
+            }
+
+            var directory = Path.GetDirectoryName(outputWavPath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var tempPath = $"{outputWavPath}.{Guid.NewGuid():N}.tmp";
+            const int ChunkFrames = 160_000; // 10 seconds at 16 kHz per streaming pass.
+            var mixBuffer = new float[ChunkFrames];
+            var pcmBuffer = new byte[ChunkFrames * MeetingAudioFormat.BytesPerSample];
+            long totalDataBytes = 0;
+
+            try
+            {
+                using (var output = new FileStream(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                {
+                    Span<byte> header = stackalloc byte[MeetingAudioFormat.WavHeaderBytes];
+                    MeetingWaveHeader.WriteHeader(header, dataBytes: 0);
+                    output.Write(header);
+
+                    for (long windowStart = 0; windowStart < totalFrames; windowStart += ChunkFrames)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var windowFrames = (int)Math.Min(ChunkFrames, totalFrames - windowStart);
+                        Array.Clear(mixBuffer, 0, windowFrames);
+
+                        foreach (var (path, segStart, segFrames) in placements)
+                        {
+                            var segEnd = segStart + segFrames;
+                            if (segEnd <= windowStart || segStart >= windowStart + windowFrames)
+                            {
+                                continue;
+                            }
+
+                            var overlapStart = Math.Max(windowStart, segStart);
+                            var overlapEnd = Math.Min(windowStart + windowFrames, segEnd);
+                            var count = (int)(overlapEnd - overlapStart);
+                            if (count <= 0)
+                            {
+                                continue;
+                            }
+
+                            var fileFrameOffset = overlapStart - segStart;
+                            var windowOffset = (int)(overlapStart - windowStart);
+                            AccumulateWavSlice(path, fileFrameOffset, count, mixBuffer.AsSpan(windowOffset, count));
+                        }
+
+                        for (var i = 0; i < windowFrames; i++)
+                        {
+                            var clamped = Math.Clamp(mixBuffer[i], -1f, 1f);
+                            var pcm = (short)Math.Round(clamped * 32767f, MidpointRounding.AwayFromZero);
+                            BinaryPrimitives.WriteInt16LittleEndian(pcmBuffer.AsSpan(i * 2, 2), pcm);
+                        }
+
+                        var byteCount = windowFrames * MeetingAudioFormat.BytesPerSample;
+                        output.Write(pcmBuffer, 0, byteCount);
+                        totalDataBytes += byteCount;
+                    }
+
+                    var cappedDataBytes = (int)Math.Min(int.MaxValue - MeetingAudioFormat.WavHeaderBytes, totalDataBytes);
+                    MeetingWaveHeader.WriteHeader(header, cappedDataBytes);
+                    output.Position = 0;
+                    output.Write(header);
+                    output.Flush(flushToDisk: true);
+                }
+
+                File.Move(tempPath, outputWavPath, overwrite: true);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                TryDeleteQuietly(tempPath);
+                throw;
+            }
+            catch
+            {
+                TryDeleteQuietly(tempPath);
+                return false;
+            }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void AccumulateWavSlice(
+        string wavPath,
+        long frameOffset,
+        int frameCount,
+        Span<float> destination)
+    {
+        try
+        {
+            using var stream = new FileStream(wavPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var byteOffset = MeetingAudioFormat.WavHeaderBytes + (frameOffset * MeetingAudioFormat.BytesPerSample);
+            if (byteOffset >= stream.Length)
+            {
+                return;
+            }
+
+            stream.Position = byteOffset;
+            var maxAvailableBytes = (int)Math.Min(
+                frameCount * MeetingAudioFormat.BytesPerSample,
+                stream.Length - byteOffset);
+            maxAvailableBytes -= maxAvailableBytes % MeetingAudioFormat.BytesPerSample;
+            if (maxAvailableBytes <= 0)
+            {
+                return;
+            }
+
+            var bytes = new byte[maxAvailableBytes];
+            var readTotal = 0;
+            while (readTotal < maxAvailableBytes)
+            {
+                var read = stream.Read(bytes, readTotal, maxAvailableBytes - readTotal);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                readTotal += read;
+            }
+
+            var readFrames = readTotal / MeetingAudioFormat.BytesPerSample;
+            for (var i = 0; i < readFrames; i++)
+            {
+                var pcm = BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(i * 2, 2));
+                destination[i] += pcm / 32768f;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+        }
+    }
+
+    private static void TryDeleteQuietly(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+        }
+    }
+}
+
+internal static class MeetingWaveHeader
+{
+    public static void WriteHeader(Span<byte> destination, int dataBytes)
+    {
+        // "RIFF", fileSize, "WAVE", "fmt ", 16, PCM(1), 1ch, 16000Hz, byteRate, blockAlign, 16bit, "data", dataBytes.
+        destination[0] = (byte)'R';
+        destination[1] = (byte)'I';
+        destination[2] = (byte)'F';
+        destination[3] = (byte)'F';
+        BinaryPrimitives.WriteInt32LittleEndian(destination[4..8], 36 + dataBytes);
+        destination[8] = (byte)'W';
+        destination[9] = (byte)'A';
+        destination[10] = (byte)'V';
+        destination[11] = (byte)'E';
+        destination[12] = (byte)'f';
+        destination[13] = (byte)'m';
+        destination[14] = (byte)'t';
+        destination[15] = (byte)' ';
+        BinaryPrimitives.WriteInt32LittleEndian(destination[16..20], 16);
+        BinaryPrimitives.WriteInt16LittleEndian(destination[20..22], 1);
+        BinaryPrimitives.WriteInt16LittleEndian(destination[22..24], MeetingAudioFormat.Channels);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[24..28], MeetingAudioFormat.SampleRate);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            destination[28..32],
+            MeetingAudioFormat.SampleRate * MeetingAudioFormat.Channels * MeetingAudioFormat.BytesPerSample);
+        BinaryPrimitives.WriteInt16LittleEndian(
+            destination[32..34],
+            MeetingAudioFormat.Channels * MeetingAudioFormat.BytesPerSample);
+        BinaryPrimitives.WriteInt16LittleEndian(destination[34..36], MeetingAudioFormat.BitsPerSample);
+        destination[36] = (byte)'d';
+        destination[37] = (byte)'a';
+        destination[38] = (byte)'t';
+        destination[39] = (byte)'a';
+        BinaryPrimitives.WriteInt32LittleEndian(destination[40..44], dataBytes);
+    }
+}
+
+internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFactory
+{
+    private readonly IAudioRecorderFactory _micFactory = new WasapiRecorderFactory();
+
+    public async Task<IMeetingTrackCapture> CreateMicrophoneAsync(
+        AudioDeviceId? preferredDeviceId,
+        CancellationToken cancellationToken)
+    {
+        var session = await _micFactory.CreateAsync(preferredDeviceId, cancellationToken).ConfigureAwait(false);
+        return new MicTrackCaptureAdapter(session);
+    }
+
+    public Task<IMeetingTrackCapture> CreateLoopbackAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var capture = new WasapiLoopbackCapture();
+        return Task.FromResult<IMeetingTrackCapture>(new LoopbackTrackCaptureAdapter(capture));
+    }
+
+    private sealed class MicTrackCaptureAdapter : IMeetingTrackCapture
+    {
+        private readonly IAudioRecorderSession _session;
+
+        public MicTrackCaptureAdapter(IAudioRecorderSession session)
+        {
+            _session = session;
+            _session.DataAvailable += OnDataAvailable;
+            _session.Stopped += OnStopped;
+        }
+
+        public event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
+
+        public event EventHandler<Exception?>? Stopped;
+
+        public void Start() => _session.Start();
+
+        public void Stop() => _session.Stop();
+
+        public async ValueTask DisposeAsync()
+        {
+            _session.DataAvailable -= OnDataAvailable;
+            _session.Stopped -= OnStopped;
+            await _session.DisposeAsync().ConfigureAwait(false);
+        }
+
+        private void OnDataAvailable(object? sender, AudioRecorderData data)
+        {
+            if (data.Bytes.IsEmpty)
+            {
+                return;
+            }
+
+            if (data.IsSilent)
+            {
+                var silentCount = data.Bytes.Length / sizeof(float);
+                if (silentCount > 0)
+                {
+                    SamplesAvailable?.Invoke(this, new float[silentCount]);
+                }
+
+                return;
+            }
+
+            var floatSpan = MemoryMarshal.Cast<byte, float>(data.Bytes.Span);
+            SamplesAvailable?.Invoke(this, floatSpan.ToArray());
+        }
+
+        private void OnStopped(object? sender, AudioRecorderStopped args) =>
+            Stopped?.Invoke(this, args.Exception);
+    }
+
+    private sealed class LoopbackTrackCaptureAdapter : IMeetingTrackCapture
+    {
+        private readonly WasapiLoopbackCapture _capture;
+        private readonly AudioBufferFormat _sourceFormat;
+
+        public LoopbackTrackCaptureAdapter(WasapiLoopbackCapture capture)
+        {
+            _capture = capture;
+            _sourceFormat = ResolveBufferFormat(capture.WaveFormat);
+            _capture.DataAvailable += OnDataAvailable;
+            _capture.RecordingStopped += OnRecordingStopped;
+        }
+
+        public event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
+
+        public event EventHandler<Exception?>? Stopped;
+
+        public void Start() => _capture.StartRecording();
+
+        public void Stop() => _capture.StopRecording();
+
+        public ValueTask DisposeAsync()
+        {
+            _capture.DataAvailable -= OnDataAvailable;
+            _capture.RecordingStopped -= OnRecordingStopped;
+            _capture.Dispose();
+            return ValueTask.CompletedTask;
+        }
+
+        private void OnDataAvailable(object? sender, WaveInEventArgs args)
+        {
+            if (args.BytesRecorded <= 0)
+            {
+                return;
+            }
+
+            var samples = DownmixAndResampleTo16Khz(args.Buffer.AsSpan(0, args.BytesRecorded), _sourceFormat);
+            if (samples.Length > 0)
+            {
+                SamplesAvailable?.Invoke(this, samples);
+            }
+        }
+
+        private void OnRecordingStopped(object? sender, StoppedEventArgs args) =>
+            Stopped?.Invoke(this, args.Exception);
+
+        private static readonly Guid IeeeFloatSubType = new("00000003-0000-0010-8000-00aa00389b71");
+        private static readonly Guid PcmSubType = new("00000001-0000-0010-8000-00aa00389b71");
+
+        private static AudioBufferFormat ResolveBufferFormat(WaveFormat format)
+        {
+            AudioSampleEncoding encoding;
+            if (format.Encoding == WaveFormatEncoding.Extensible && format is WaveFormatExtensible ext)
+            {
+                if (ext.SubFormat == IeeeFloatSubType)
+                {
+                    encoding = AudioSampleEncoding.Ieee754Single;
+                }
+                else if (ext.SubFormat == PcmSubType && format.BitsPerSample is 16 or 24 or 32)
+                {
+                    encoding = format.BitsPerSample switch
+                    {
+                        16 => AudioSampleEncoding.SignedPcm16,
+                        24 => AudioSampleEncoding.SignedPcm24,
+                        _ => AudioSampleEncoding.SignedPcm32,
+                    };
+                }
+                else
+                {
+                    encoding = AudioSampleEncoding.Ieee754Single;
+                }
+            }
+            else
+            {
+                encoding = format.Encoding switch
+                {
+                    WaveFormatEncoding.IeeeFloat => AudioSampleEncoding.Ieee754Single,
+                    WaveFormatEncoding.Pcm when format.BitsPerSample == 16 => AudioSampleEncoding.SignedPcm16,
+                    WaveFormatEncoding.Pcm when format.BitsPerSample == 24 => AudioSampleEncoding.SignedPcm24,
+                    WaveFormatEncoding.Pcm when format.BitsPerSample == 32 => AudioSampleEncoding.SignedPcm32,
+                    _ when format.BitsPerSample == 16 => AudioSampleEncoding.SignedPcm16,
+                    _ when format.BitsPerSample == 24 => AudioSampleEncoding.SignedPcm24,
+                    _ => AudioSampleEncoding.Ieee754Single,
+                };
+            }
+
+            return new AudioBufferFormat(format.SampleRate, Math.Clamp(format.Channels, 1, 32), encoding);
+        }
+
+        private static float[] DownmixAndResampleTo16Khz(ReadOnlySpan<byte> source, AudioBufferFormat format)
+        {
+            if (format.Channels == 1)
+            {
+                return AudioSampleConverter.ConvertToMono16Khz(source, format).Samples;
+            }
+
+            var bytesPerSample = AudioSampleConverter.BytesPerSample(format.Encoding);
+            var bytesPerFrame = bytesPerSample * format.Channels;
+            var frameCount = source.Length / bytesPerFrame;
+            if (frameCount == 0)
+            {
+                return [];
+            }
+
+            var mono = new float[frameCount];
+            var invChannels = 1f / format.Channels;
+            for (var frame = 0; frame < frameCount; frame++)
+            {
+                var sum = 0f;
+                var frameOffset = frame * bytesPerFrame;
+                for (var ch = 0; ch < format.Channels; ch++)
+                {
+                    var slice = source.Slice(frameOffset + (ch * bytesPerSample), bytesPerSample);
+                    sum += AudioSampleConverter.Decode(slice, format.Encoding);
+                }
+
+                mono[frame] = Math.Clamp(sum * invChannels, -1f, 1f);
+            }
+
+            return AudioSampleConverter.ResampleMonoTo16Khz(mono, format.SampleRate);
+        }
+    }
+}

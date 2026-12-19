@@ -5,6 +5,8 @@ namespace EnviousWispr.App.Pages;
 internal enum WindowPageKey
 {
     History,
+    Meetings,
+    MeetingDetail,
     WhatsNew,
     Dictionary,
     Snippets,

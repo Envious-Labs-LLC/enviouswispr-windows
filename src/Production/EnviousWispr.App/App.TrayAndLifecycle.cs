@@ -431,6 +431,7 @@ public partial class App
         // foreground, so "Paste last dictation" pastes into the last window that was really in use.
         _foregroundHistory = new WindowsForegroundHistory();
         _trayIcon.ToggleRecordingRequested += () => _ = ToggleRecordingFromTrayAsync();
+        _trayIcon.ToggleMeetingRecordingRequested += () => _ = ToggleMeetingRecordingFromTrayAsync();
         _trayIcon.PasteLastRequested += () => _ = ReuseLastDictationAsync(LastDictationAction.Paste);
         _trayIcon.CopyLastRequested += () => _ = ReuseLastDictationAsync(LastDictationAction.Copy);
         _trayIcon.TranscribeFileRequested += () => ShowWindowOnPage("settings-transcribe-file");
@@ -520,6 +521,11 @@ public partial class App
             }
 
             var signal = isRecording ? PushToTalkSignal.Released : PushToTalkSignal.Pressed;
+            if (TryRefuseDictationDuringMeeting(signal))
+            {
+                return;
+            }
+
             if (_runtime is not null)
             {
                 await _runtime.SubmitAsync(signal, isHandsFree: !isRecording).ConfigureAwait(false);
@@ -918,6 +924,7 @@ public partial class App
             new LifetimeStep("auto-stop", () => _autoStop.DisposeAsync().AsTask()),
             new LifetimeStep("silent mic monitor", () => _silentMic.DisposeAsync().AsTask()),
             new LifetimeStep("other audio hold", () => _otherAudioHoldCoordinator.DisposeAsync().AsTask()),
+            new LifetimeStep("enviousmeet", DisposeMeetingsAsync),
             new LifetimeStep("warm audio capture", TearDownWarmAudioCaptureAsync),
             LifetimeStep.Of("history store", _historyStore.Dispose),
             LifetimeStep.Of("recovery store", _recoveryTextStore.Dispose),

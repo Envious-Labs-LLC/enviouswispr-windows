@@ -576,13 +576,13 @@ public sealed partial class SqliteHistoryStore
                     was_polished, was_delivered, expires_at_utc_ticks, expires_at_iso,
                     original_text, language_code, polish_provider_id, polish_model_id,
                     audio_file_name, audio_duration_ms, is_file_transcription, search_labels,
-                    target_app_name, source_file_path
+                    target_app_name, source_file_path, meeting_id
                 ) VALUES (
                     $id, $createdTicks, $createdIso, $text, $engineId,
                     $wasPolished, $wasDelivered, $expiresTicks, $expiresIso,
                     $originalText, $languageCode, $providerId, $modelId,
                     $audioFile, $audioMs, $isFile, $searchLabels,
-                    $targetAppName, $sourceFilePath
+                    $targetAppName, $sourceFilePath, $meetingId
                 );
                 """;
             cmd.Parameters.AddWithValue("$id", entry.Id.ToString("D"));
@@ -604,6 +604,7 @@ public sealed partial class SqliteHistoryStore
             cmd.Parameters.AddWithValue("$searchLabels", searchLabels);
             cmd.Parameters.AddWithValue("$targetAppName", (object?)entry.TargetAppName ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$sourceFilePath", (object?)entry.SourceFilePath ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$meetingId", entry.MeetingId is { } meetingId ? meetingId.ToString("D") : DBNull.Value);
             cmd.ExecuteNonQuery();
         }
 

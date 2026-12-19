@@ -1,0 +1,358 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Settings;
+
+namespace EnviousWispr.Core.Meetings;
+
+public static partial class MeetingAudioFormat
+{
+    public const int SampleRate = 16_000;
+    public const int Channels = 1;
+    public const int BitsPerSample = 16;
+    public const int BytesPerSample = BitsPerSample / 8;
+    public const int SegmentSeconds = 60;
+    public const int WavHeaderBytes = 44;
+    public const long MaxSegmentPcmBytes = (long)SampleRate * Channels * BytesPerSample * SegmentSeconds;
+    public const string FileExtension = ".wav";
+    public const string PartialExtension = ".wav.partial";
+    public const string PlaybackMixFileName = "playback-mix.wav";
+
+    public static string FileStem(this MeetingTrackKind track) => track switch
+    {
+        MeetingTrackKind.Microphone => "mic",
+        MeetingTrackKind.System => "system",
+        _ => throw new ArgumentOutOfRangeException(nameof(track), track, null),
+    };
+
+    public static string SpeakerLabel(this MeetingTrackKind track) => track switch
+    {
+        MeetingTrackKind.Microphone => "You",
+        MeetingTrackKind.System => "Call audio",
+        _ => "Speaker",
+    };
+
+    public static string FormatSegmentFileName(MeetingTrackKind track, int index, long startMs, bool partial = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(startMs);
+        var extension = partial ? PartialExtension : FileExtension;
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "{0}-{1:D5}-s{2:D9}{3}",
+            track.FileStem(),
+            index,
+            startMs,
+            extension);
+    }
+
+    public static bool TryParseSegmentFileName(
+        string? fileName,
+        out MeetingTrackKind track,
+        out int index,
+        out long startMs,
+        out bool isPartial)
+    {
+        track = default;
+        index = 0;
+        startMs = 0;
+        isPartial = false;
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return false;
+        }
+
+        var match = SegmentFileNameRegex().Match(fileName);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        track = string.Equals(match.Groups["track"].Value, "mic", StringComparison.OrdinalIgnoreCase)
+            ? MeetingTrackKind.Microphone
+            : MeetingTrackKind.System;
+        if (!int.TryParse(match.Groups["index"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out index) ||
+            index < 1 ||
+            !long.TryParse(match.Groups["start"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out startMs))
+        {
+            return false;
+        }
+
+        isPartial = match.Groups["partial"].Success;
+        return true;
+    }
+
+    [GeneratedRegex(@"^(?<track>mic|system)-(?<index>\d{5})-s(?<start>\d+)\.wav(?<partial>\.partial)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SegmentFileNameRegex();
+}
+
+public enum MeetingTrackKind
+{
+    Microphone = 0,
+    System = 1,
+}
+
+public enum MeetingTrackStatus
+{
+    Captured = 0,
+    Off = 1,
+    Denied = 2,
+    Unsupported = 3,
+    Failed = 4,
+}
+
+public enum MeetingLifecycleState
+{
+    Recording = 0,
+    Stopping = 1,
+    Interrupted = 2,
+    Queued = 3,
+    Processing = 4,
+    Ready = 5,
+    Failed = 6,
+}
+
+public sealed record MeetingSegmentInfo(
+    int Index,
+    string FileName,
+    long StartMs,
+    long FrameCount)
+{
+    public long DurationMs =>
+        FrameCount <= 0
+            ? 0
+            : (long)Math.Round(FrameCount * 1000.0 / MeetingAudioFormat.SampleRate, MidpointRounding.AwayFromZero);
+
+    public long EndMs => StartMs + DurationMs;
+}
+
+public sealed record MeetingTranscriptTurn(
+    Guid Id,
+    MeetingTrackKind Track,
+    long StartMs,
+    long EndMs,
+    string Text,
+    string? RawText = null);
+
+public sealed record MeetingSummaryCandidate(
+    string CurrentSummary,
+    string ProposedSummary,
+    string? ProposedTitle,
+    DateTimeOffset GeneratedAtUtc);
+
+public sealed record MeetingRecord(
+    int FormatVersion,
+    Guid Id,
+    Guid HistoryEntryId,
+    string? Title,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? EndedAtUtc,
+    MeetingLifecycleState State,
+    FinalAsrEngine Engine,
+    MeetingTrackStatus MicStatus,
+    MeetingTrackStatus SystemStatus,
+    IReadOnlyList<MeetingSegmentInfo> MicSegments,
+    IReadOnlyList<MeetingSegmentInfo> SystemSegments,
+    IReadOnlyList<MeetingTranscriptTurn> Turns,
+    string TranscriptText,
+    string? RawTranscriptText = null,
+    bool AudioKept = true,
+    bool DeletionRequested = false,
+    string? FailureCode = null,
+    bool WasInterrupted = false,
+    string? EngineId = null,
+    long? TotalDurationMs = null,
+    int NotesRevision = 0,
+    bool SummaryPending = false)
+{
+    public const int CurrentFormatVersion = 1;
+
+    public bool HasAudioSegments =>
+        AudioKept && (MicSegments.Count > 0 || SystemSegments.Count > 0);
+
+    public long EffectiveDurationMs
+    {
+        get
+        {
+            if (TotalDurationMs is { } explicitMs and >= 0)
+            {
+                return explicitMs;
+            }
+
+            long maxEnd = 0;
+            foreach (var segment in MicSegments)
+            {
+                if (segment.EndMs > maxEnd)
+                {
+                    maxEnd = segment.EndMs;
+                }
+            }
+
+            foreach (var segment in SystemSegments)
+            {
+                if (segment.EndMs > maxEnd)
+                {
+                    maxEnd = segment.EndMs;
+                }
+            }
+
+            if (maxEnd > 0)
+            {
+                return maxEnd;
+            }
+
+            if (EndedAtUtc is { } ended && ended > CreatedAtUtc)
+            {
+                return (long)(ended - CreatedAtUtc).TotalMilliseconds;
+            }
+
+            return 0;
+        }
+    }
+
+    public static MeetingRecord CreateNew(
+        Guid id,
+        Guid historyEntryId,
+        DateTimeOffset createdAtUtc,
+        FinalAsrEngine engine,
+        string? title = null) => new(
+            CurrentFormatVersion,
+            id,
+            historyEntryId,
+            title,
+            createdAtUtc,
+            EndedAtUtc: null,
+            MeetingLifecycleState.Recording,
+            engine,
+            MeetingTrackStatus.Off,
+            MeetingTrackStatus.Off,
+            [],
+            [],
+            [],
+            TranscriptText: string.Empty);
+}
+
+public sealed record MeetingStartOptions(
+    Guid MeetingId,
+    string MeetingDirectory,
+    AudioDeviceId? PreferredMicrophoneId,
+    bool CaptureSystemAudio = true);
+
+public sealed record MeetingRecordingStopResult(
+    MeetingTrackStatus MicStatus,
+    MeetingTrackStatus SystemStatus,
+    IReadOnlyList<MeetingSegmentInfo> MicSegments,
+    IReadOnlyList<MeetingSegmentInfo> SystemSegments,
+    long TotalDurationMs,
+    bool UsedMicOnlyFallback,
+    AppError? CaptureWarning = null);
+
+public interface IMeetingRecordingSession : IAsyncDisposable
+{
+    Guid MeetingId { get; }
+
+    DateTimeOffset StartedAtUtc { get; }
+
+    MeetingTrackStatus MicStatus { get; }
+
+    MeetingTrackStatus SystemStatus { get; }
+
+    bool UsedMicOnlyFallback { get; }
+
+    Task<MeetingRecordingStopResult> StopAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IMeetingRecorder
+{
+    Task<IMeetingRecordingSession> StartAsync(
+        MeetingStartOptions options,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> TryMixAudioToWavAsync(
+        string meetingDirectory,
+        IReadOnlyList<MeetingSegmentInfo> micSegments,
+        IReadOnlyList<MeetingSegmentInfo> systemSegments,
+        string outputWavPath,
+        CancellationToken cancellationToken = default);
+}
+
+public enum MeetingSummaryFailureReason
+{
+    None = 0,
+    EmptyTranscript = 1,
+    ProviderNotConfigured = 2,
+    UnsupportedModel = 3,
+    InputTooLarge = 4,
+    OutputTruncated = 5,
+    TimedOut = 6,
+    ProviderUnavailable = 7,
+    CredentialMissing = 8,
+    Rejected = 9,
+    Cancelled = 10,
+    Failed = 11,
+}
+
+public sealed record MeetingSummaryOutcome(
+    bool Succeeded,
+    string? SummaryText,
+    string? SuggestedTitle,
+    bool RequiresCompareConfirmation,
+    MeetingSummaryFailureReason FailureReason = MeetingSummaryFailureReason.None,
+    AppError? Error = null)
+{
+    public static MeetingSummaryOutcome SavedDirectly(string summaryText, string? suggestedTitle) =>
+        new(true, summaryText, suggestedTitle, RequiresCompareConfirmation: false);
+
+    public static MeetingSummaryOutcome PendingCompare(string summaryText, string? suggestedTitle) =>
+        new(true, summaryText, suggestedTitle, RequiresCompareConfirmation: true);
+
+    public static MeetingSummaryOutcome Failed(
+        MeetingSummaryFailureReason reason,
+        AppError? error = null) =>
+        new(false, SummaryText: null, SuggestedTitle: null, RequiresCompareConfirmation: false, reason, error);
+}
+
+public enum MeetingExportFormat
+{
+    MixedWav = 0,
+    Srt = 1,
+    Vtt = 2,
+    Markdown = 3,
+}
+
+public interface IMeetingStore
+{
+    string MeetingsRootDirectory { get; }
+
+    string GetMeetingDirectory(Guid meetingId);
+
+    Task<IReadOnlyList<MeetingRecord>> LoadAllAsync(CancellationToken cancellationToken = default);
+
+    Task<MeetingRecord?> TryGetAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    Task SaveRecordAsync(MeetingRecord record, CancellationToken cancellationToken = default);
+
+    Task<string> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default);
+
+    Task<string> LoadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    Task SaveSummaryAsync(Guid meetingId, string summary, CancellationToken cancellationToken = default);
+
+    Task<MeetingSummaryCandidate?> LoadSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    Task SaveSummaryCandidateAsync(Guid meetingId, MeetingSummaryCandidate candidate, CancellationToken cancellationToken = default);
+
+    Task ClearSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    Task DeleteMeetingAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<MeetingRecord>> RecoverInterruptedOnLaunchAsync(
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<MeetingRecord>>([]);
+}

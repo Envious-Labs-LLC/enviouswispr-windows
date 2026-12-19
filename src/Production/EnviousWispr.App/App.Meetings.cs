@@ -1,0 +1,557 @@
+using EnviousWispr.Audio;
+using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.LLM;
+using EnviousWispr.Pipeline.Meetings;
+using EnviousWispr.Presentation;
+using EnviousWispr.Services.Meetings;
+
+namespace EnviousWispr.App;
+
+/// <summary>EnviousMeet store, dual-track capture, dictation-first final pass, summary, and tray wiring.</summary>
+public partial class App
+{
+    private MeetingStore? _meetingStore;
+    private WasapiMeetingRecorder? _meetingRecorder;
+    private MeetingCoordinator? _meetingCoordinator;
+    private MeetingSummaryService? _meetingSummaryService;
+    private MeetingExportService? _meetingExportService;
+    private WindowsMeetingUiHost? _meetingUiHost;
+    private System.Threading.Timer? _trayMeetingTimer;
+
+    private void InitializeMeetingsInfrastructure()
+    {
+        var meetingsDir = Path.Combine(_dataDirectory, "Meetings");
+        _meetingStore = new MeetingStore(meetingsDir);
+        _meetingRecorder = new WasapiMeetingRecorder();
+
+        _meetingCoordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+            _meetingRecorder,
+            _meetingStore,
+            _historyStore,
+            _resourceArbiter,
+            () => _transcriptionEngine,
+            () => _settings.Preferences.Dictation.FinalEngine,
+            () => string.IsNullOrWhiteSpace(_settings.PreferredMicrophoneId)
+                ? null
+                : new AudioDeviceId(_settings.PreferredMicrophoneId),
+            () => _settings.UserData.EffectiveCustomWords(),
+            MeetingWaveMixer.ReadMono16KhzWav,
+            IsDictationActive: () =>
+                _sessionController?.CurrentSession is not null ||
+                _sessionCoordinator?.IsProcessing == true,
+            GetBackgroundPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken,
+            GetHistoryRetentionDays: () => _settings.Preferences.History.RetentionDays,
+            TimeProvider.System));
+
+        _meetingSummaryService = new MeetingSummaryService(
+            _meetingStore,
+            () => _settings.Preferences.EffectiveMeetings,
+            prefs => MeetingSummaryProviderFactory.Create(
+                prefs,
+                _settings.Preferences.Polish.OpenAiAuthMode,
+                _credentialStore,
+                _chatGptAuthCoordinator,
+                _settings.Preferences.Polish.OllamaEndpoint),
+            TimeProvider.System);
+
+        _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
+        _meetingUiHost = new WindowsMeetingUiHost(this);
+        _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
+    }
+
+    private void StartMeetingStartupInitialization()
+    {
+        _ = Task.Run(async () =>
+        {
+            if (Leaving || _meetingCoordinator is null)
+            {
+                return;
+            }
+
+            try
+            {
+                await _meetingCoordinator.RecoverInterruptedMeetingsAsync(_startupCancellation.Token)
+                    .ConfigureAwait(false);
+                await ApplyMeetingUatFixtureIfConfiguredAsync(_startupCancellation.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (_startupCancellation.IsCancellationRequested)
+            {
+            }
+            catch
+            {
+            }
+        });
+    }
+
+    private bool TryRefuseDictationDuringMeeting(PushToTalkSignal signal)
+    {
+        if (signal != PushToTalkSignal.Pressed ||
+            !MeetingDictationPolicy.ShouldPauseDictation(
+                _meetingCoordinator?.IsRecording == true,
+                _settings.Preferences.EffectiveMeetings))
+        {
+            return false;
+        }
+
+        PostToLiveWindow(window =>
+            window.SetSessionStatus(DictationStatus.Busy(MeetingDictationPolicy.DictationPausedNoticeText)));
+        return true;
+    }
+
+    private async Task ToggleMeetingRecordingFromTrayAsync()
+    {
+        if (Leaving || _meetingCoordinator is null)
+        {
+            return;
+        }
+
+        if (_meetingCoordinator.IsRecording)
+        {
+            _ = await _meetingCoordinator.StopMeetingAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            _ = await _meetingCoordinator.StartMeetingAsync().ConfigureAwait(false);
+        }
+    }
+
+    private void OnAppMeetingStateChanged()
+    {
+        UpdateTrayMeetingState();
+    }
+
+    private void UpdateTrayMeetingState()
+    {
+        if (_trayIcon is null || _meetingCoordinator is null)
+        {
+            return;
+        }
+
+        var isRecording = _meetingCoordinator.IsRecording;
+        var elapsed = _meetingCoordinator.ActiveElapsed;
+        try
+        {
+            _trayIcon.SetMeetingRecordingState(isRecording, elapsed);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        if (isRecording)
+        {
+            _trayMeetingTimer ??= new System.Threading.Timer(
+                _ =>
+                {
+                    if (Leaving || _meetingCoordinator is null || _trayIcon is null || !_meetingCoordinator.IsRecording)
+                    {
+                        StopTrayMeetingTimer();
+                        return;
+                    }
+
+                    try
+                    {
+                        _trayIcon.SetMeetingRecordingState(true, _meetingCoordinator.ActiveElapsed);
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
+                },
+                null,
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(1));
+        }
+        else
+        {
+            StopTrayMeetingTimer();
+        }
+    }
+
+    private void StopTrayMeetingTimer()
+    {
+        var timer = Interlocked.Exchange(ref _trayMeetingTimer, null);
+        timer?.Dispose();
+    }
+
+    private async Task DisposeMeetingsAsync()
+    {
+        StopTrayMeetingTimer();
+        if (_meetingCoordinator is not null)
+        {
+            _meetingCoordinator.StateChanged -= OnAppMeetingStateChanged;
+            await _meetingCoordinator.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _meetingStore?.Dispose();
+    }
+
+    private async Task ApplyMeetingUatFixtureIfConfiguredAsync(CancellationToken cancellationToken)
+    {
+        var fixture = Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_MEETING_FIXTURE")?.Trim();
+        if (string.IsNullOrEmpty(fixture) || _meetingStore is null || _meetingCoordinator is null)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var meetingId = Guid.NewGuid();
+        var historyId = Guid.NewGuid();
+
+        if (string.Equals(fixture, "active", StringComparison.OrdinalIgnoreCase))
+        {
+            await SaveMeetingPreferencesFromAppAsync(p => p with { PauseDictationDuringMeetings = true }, cancellationToken)
+                .ConfigureAwait(false);
+            var activeRecord = MeetingRecord.CreateNew(
+                meetingId,
+                historyId,
+                now - TimeSpan.FromMinutes(2),
+                _settings.Preferences.Dictation.FinalEngine,
+                "Weekly Product Sync (UAT Live)") with
+            {
+                MicStatus = MeetingTrackStatus.Captured,
+                SystemStatus = MeetingTrackStatus.Captured,
+            };
+            await _meetingCoordinator.AttachSyntheticActiveSessionForUatAsync(
+                activeRecord,
+                new UatSyntheticMeetingRecordingSession(meetingId, activeRecord.CreatedAtUtc),
+                cancellationToken).ConfigureAwait(false);
+            PostToLiveWindow(window => window.OpenPage("meetings"));
+            return;
+        }
+
+        if (string.Equals(fixture, "detail", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fixture, "compare", StringComparison.OrdinalIgnoreCase))
+        {
+            MeetingTranscriptTurn[] turns =
+            [
+                new MeetingTranscriptTurn(Guid.NewGuid(), MeetingTrackKind.Microphone, 0, 4200, "Let's finalize the Windows release notes today."),
+                new MeetingTranscriptTurn(Guid.NewGuid(), MeetingTrackKind.System, 4800, 9600, "Sounds good, I will verify the installer checklist this afternoon."),
+            ];
+            var transcript = MeetingTextUtilities.ComposePlainTranscript(turns);
+            var segFileName = MeetingAudioFormat.FormatSegmentFileName(MeetingTrackKind.Microphone, 1, 0);
+            var segPath = Path.Combine(_meetingStore.GetMeetingDirectory(meetingId), segFileName);
+            WriteUatSampleToneWav(segPath, durationSeconds: 2);
+            MeetingSegmentInfo[] micSegments =
+            [
+                new MeetingSegmentInfo(1, segFileName, 0, MeetingAudioFormat.SampleRate * 2),
+            ];
+
+            var readyRecord = new MeetingRecord(
+                MeetingRecord.CurrentFormatVersion,
+                meetingId,
+                historyId,
+                "EnviousMeet UAT Sample Call",
+                now - TimeSpan.FromMinutes(15),
+                now - TimeSpan.FromMinutes(14),
+                MeetingLifecycleState.Ready,
+                _settings.Preferences.Dictation.FinalEngine,
+                MeetingTrackStatus.Captured,
+                MeetingTrackStatus.Captured,
+                micSegments,
+                [],
+                turns,
+                transcript,
+                transcript,
+                AudioKept: true,
+                TotalDurationMs: 12_000,
+                NotesRevision: 1);
+            await _meetingStore.SaveRecordAsync(readyRecord, cancellationToken).ConfigureAwait(false);
+            await _meetingStore.SaveNotesAsync(meetingId, "- Verify Windows installer\n- Check SRT export", cancellationToken)
+                .ConfigureAwait(false);
+            await _meetingStore.SaveSummaryAsync(
+                meetingId,
+                "## Overview\nSynced on the Windows release checklist.\n\n## Action items\n- Verify the installer checklist.",
+                cancellationToken).ConfigureAwait(false);
+            if (string.Equals(fixture, "compare", StringComparison.OrdinalIgnoreCase))
+            {
+                await _meetingStore.SaveSummaryCandidateAsync(
+                    meetingId,
+                    new MeetingSummaryCandidate(
+                        "## Overview\nSynced on the Windows release checklist.\n\n## Action items\n- Verify the installer checklist.",
+                        "## Overview\nReviewed the release notes and confirmed installer sign-off today.\n\n## Decisions\n- Ship EnviousMeet Phase 1 after checklist verification.",
+                        "Windows Release Sign-off",
+                        now),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            await _historyStore.AddAsync(
+                new DictationHistoryEntry(
+                    historyId,
+                    readyRecord.CreatedAtUtc,
+                    transcript,
+                    FinalAsrEngineChoices.ToPersistedValue(readyRecord.Engine),
+                    WasPolished: false,
+                    WasDelivered: false,
+                    AudioDurationMs: readyRecord.EffectiveDurationMs,
+                    TargetAppName: readyRecord.Title,
+                    MeetingId: meetingId),
+                _settings.Preferences.History.RetentionDays,
+                now,
+                cancellationToken).ConfigureAwait(false);
+
+            PostToLiveWindow(window =>
+            {
+                _ = window.NotifyHistoryChangedAsync();
+                _ = window.OpenMeetingDetailAsync(meetingId);
+            });
+        }
+    }
+
+    private async Task SaveMeetingPreferencesFromAppAsync(
+        Func<MeetingPreferences, MeetingPreferences> update,
+        CancellationToken cancellationToken)
+    {
+        if (Leaving || _presentation is not { } presentation || !presentation.TryEnter(out var lease))
+        {
+            return;
+        }
+
+        using (lease)
+        {
+            var result = await presentation.Settings.SaveAsync(
+                current => current with
+                {
+                    Preferences = current.Preferences with
+                    {
+                        Meetings = update(current.Preferences.EffectiveMeetings),
+                    },
+                },
+                cancellationToken).ConfigureAwait(false);
+            if (result.Saved)
+            {
+                _settings = presentation.Settings.Current;
+            }
+        }
+    }
+
+    private sealed class WindowsMeetingUiHost : IMeetingUiHost
+    {
+        private readonly App _app;
+
+        public WindowsMeetingUiHost(App app)
+        {
+            _app = app;
+            if (_app._meetingCoordinator is { } coordinator)
+            {
+                coordinator.StateChanged += () => StateChanged?.Invoke();
+                coordinator.MeetingUpdated += id => MeetingUpdated?.Invoke(id);
+            }
+        }
+
+        public event Action? StateChanged;
+
+        public event Action<Guid>? MeetingUpdated;
+
+        public MeetingRuntimeSnapshot GetRuntimeSnapshot()
+        {
+            var coordinator = _app._meetingCoordinator;
+            return new MeetingRuntimeSnapshot(
+                coordinator?.IsRecording ?? false,
+                coordinator?.ActiveMeetingId,
+                coordinator?.ActiveElapsed ?? TimeSpan.Zero,
+                coordinator?.ActiveUsedMicOnlyFallback ?? false,
+                _app._settings.Preferences.EffectiveMeetings);
+        }
+
+        public Task<MeetingStartResult> StartMeetingAsync(CancellationToken cancellationToken = default) =>
+            _app._meetingCoordinator is { } c
+                ? c.StartMeetingAsync(cancellationToken: cancellationToken)
+                : Task.FromResult(new MeetingStartResult(false, ErrorMessage: "EnviousMeet is unavailable."));
+
+        public Task<MeetingStopResult> StopMeetingAsync(CancellationToken cancellationToken = default) =>
+            _app._meetingCoordinator is { } c
+                ? c.StopMeetingAsync(cancellationToken)
+                : Task.FromResult(new MeetingStopResult(false, ErrorMessage: "EnviousMeet is unavailable."));
+
+        public async Task<MeetingDetailSnapshot?> LoadDetailAsync(
+            Guid meetingId,
+            CancellationToken cancellationToken = default)
+        {
+            if (_app._meetingStore is not { } store)
+            {
+                return null;
+            }
+
+            var record = await store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (record is null)
+            {
+                return null;
+            }
+
+            var notes = await store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            var summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            var candidate = await store.LoadSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            return new MeetingDetailSnapshot(record, notes, summary, candidate);
+        }
+
+        public Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default) =>
+            _app._meetingStore is { } store
+                ? store.SaveNotesAsync(meetingId, notes, cancellationToken)
+                : Task.FromResult(0);
+
+        public Task<bool> RenameMeetingAsync(
+            Guid meetingId,
+            string? newTitle,
+            CancellationToken cancellationToken = default) =>
+            _app._meetingCoordinator is { } c
+                ? c.RenameMeetingAsync(meetingId, newTitle, cancellationToken)
+                : Task.FromResult(false);
+
+        public Task<bool> TranscribeAgainAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            _app._meetingCoordinator is { } c
+                ? c.TranscribeAgainAsync(meetingId, cancellationToken)
+                : Task.FromResult(false);
+
+        public Task<bool> DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            _app._meetingCoordinator is { } c
+                ? c.DeleteAudioAsync(meetingId, cancellationToken)
+                : Task.FromResult(false);
+
+        public Task<bool> DeleteMeetingAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            _app._meetingCoordinator is { } c
+                ? c.DeleteMeetingAsync(meetingId, cancellationToken)
+                : Task.FromResult(false);
+
+        public Task<MeetingSummaryOutcome> GenerateSummaryAsync(
+            Guid meetingId,
+            CancellationToken cancellationToken = default) =>
+            _app._meetingSummaryService is { } svc
+                ? svc.GenerateSummaryAsync(meetingId, cancellationToken)
+                : Task.FromResult(MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed));
+
+        public Task<bool> AcceptSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            _app._meetingSummaryService is { } svc
+                ? svc.AcceptCandidateAsync(meetingId, cancellationToken)
+                : Task.FromResult(false);
+
+        public Task KeepCurrentSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            _app._meetingSummaryService is { } svc
+                ? svc.KeepCurrentAsync(meetingId, cancellationToken)
+                : Task.CompletedTask;
+
+        public Task<MeetingExportResult> ExportAsync(
+            Guid meetingId,
+            MeetingExportFormat format,
+            string destinationPath,
+            CancellationToken cancellationToken = default) =>
+            _app._meetingExportService is { } svc
+                ? svc.ExportAsync(meetingId, format, destinationPath, cancellationToken)
+                : Task.FromResult(new MeetingExportResult(false, ErrorMessage: "Export unavailable."));
+
+        public async Task<string?> EnsureMixedPlaybackWavAsync(
+            Guid meetingId,
+            CancellationToken cancellationToken = default)
+        {
+            if (_app._meetingStore is not { } store || _app._meetingRecorder is not { } recorder)
+            {
+                return null;
+            }
+
+            var record = await store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (record is null || !record.HasAudioSegments)
+            {
+                return null;
+            }
+
+            var dir = store.GetMeetingDirectory(meetingId);
+            var mixPath = Path.Combine(dir, MeetingAudioFormat.PlaybackMixFileName);
+            if (File.Exists(mixPath))
+            {
+                return mixPath;
+            }
+
+            var mixed = await recorder.TryMixAudioToWavAsync(
+                dir,
+                record.MicSegments,
+                record.SystemSegments,
+                mixPath,
+                cancellationToken).ConfigureAwait(false);
+            return mixed ? mixPath : null;
+        }
+
+        public Task SaveMeetingPreferencesAsync(
+            Func<MeetingPreferences, MeetingPreferences> update,
+            CancellationToken cancellationToken = default) =>
+            _app.SaveMeetingPreferencesFromAppAsync(update, cancellationToken);
+    }
+
+    private static void WriteUatSampleToneWav(string path, int durationSeconds)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var sampleCount = MeetingAudioFormat.SampleRate * durationSeconds;
+        var dataBytes = sampleCount * MeetingAudioFormat.BytesPerSample;
+        var bytes = new byte[MeetingAudioFormat.WavHeaderBytes + dataBytes];
+        bytes[0] = (byte)'R';
+        bytes[1] = (byte)'I';
+        bytes[2] = (byte)'F';
+        bytes[3] = (byte)'F';
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4, 4), 36 + dataBytes);
+        bytes[8] = (byte)'W';
+        bytes[9] = (byte)'A';
+        bytes[10] = (byte)'V';
+        bytes[11] = (byte)'E';
+        bytes[12] = (byte)'f';
+        bytes[13] = (byte)'m';
+        bytes[14] = (byte)'t';
+        bytes[15] = (byte)' ';
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16, 4), 16);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(20, 2), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(22, 2), MeetingAudioFormat.Channels);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(24, 4), MeetingAudioFormat.SampleRate);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(
+            bytes.AsSpan(28, 4),
+            MeetingAudioFormat.SampleRate * MeetingAudioFormat.Channels * MeetingAudioFormat.BytesPerSample);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(
+            bytes.AsSpan(32, 2),
+            MeetingAudioFormat.Channels * MeetingAudioFormat.BytesPerSample);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(34, 2), MeetingAudioFormat.BitsPerSample);
+        bytes[36] = (byte)'d';
+        bytes[37] = (byte)'a';
+        bytes[38] = (byte)'t';
+        bytes[39] = (byte)'a';
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(40, 4), dataBytes);
+
+        for (var i = 0; i < sampleCount; i++)
+        {
+            var pcm = (short)(Math.Sin(2 * Math.PI * 440.0 * i / MeetingAudioFormat.SampleRate) * 6_000);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(
+                bytes.AsSpan(MeetingAudioFormat.WavHeaderBytes + (i * 2), 2),
+                pcm);
+        }
+
+        File.WriteAllBytes(path, bytes);
+    }
+
+    private sealed class UatSyntheticMeetingRecordingSession(Guid meetingId, DateTimeOffset startedAtUtc)
+        : IMeetingRecordingSession
+    {
+        public Guid MeetingId { get; } = meetingId;
+
+        public DateTimeOffset StartedAtUtc { get; } = startedAtUtc;
+
+        public MeetingTrackStatus MicStatus => MeetingTrackStatus.Captured;
+
+        public MeetingTrackStatus SystemStatus => MeetingTrackStatus.Captured;
+
+        public bool UsedMicOnlyFallback => false;
+
+        public Task<MeetingRecordingStopResult> StopAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new MeetingRecordingStopResult(
+                MeetingTrackStatus.Captured,
+                MeetingTrackStatus.Captured,
+                [],
+                [],
+                120_000,
+                UsedMicOnlyFallback: false));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

@@ -137,7 +137,18 @@ public static class AppSettingsValidator
         Enum.IsDefined(preferences.LivePreviewEngine) &&
         Enum.IsDefined(preferences.PasteTargetMode) &&
         Enum.IsDefined(preferences.OtherAudioBehavior) &&
-        Enum.IsDefined(preferences.RemoteDesktopPasteMode);
+        Enum.IsDefined(preferences.RemoteDesktopPasteMode) &&
+        IsValidMeetings(preferences.Meetings);
+
+    private static bool IsValidMeetings(MeetingPreferences? meetings) =>
+        meetings is null ||
+        (Enum.IsDefined(meetings.SummaryProvider) &&
+         (meetings.SummaryModelId is null ||
+             (!string.IsNullOrWhiteSpace(meetings.SummaryModelId) && meetings.SummaryModelId.Length <= 256)) &&
+         (meetings.SummaryOllamaEndpoint is null ||
+             (!string.IsNullOrWhiteSpace(meetings.SummaryOllamaEndpoint) && meetings.SummaryOllamaEndpoint.Length <= 2_048)) &&
+         (meetings.SummaryUserName is null || meetings.SummaryUserName.Length <= 128) &&
+         (meetings.SummaryUserContext is null || meetings.SummaryUserContext.Length <= 256));
 
     private static bool IsValidRecentLanguages(IReadOnlyList<string>? recentLanguages)
     {

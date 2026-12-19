@@ -16,7 +16,7 @@ public sealed record OllamaPolishOptions(
     public TimeSpan EffectiveRequestTimeout => RequestTimeout ?? TimeSpan.FromSeconds(15);
 }
 
-public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
+public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionProvider, IMishearingAdvisor
 {
     private static readonly TimeSpan[] RetryDelays =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)];
@@ -384,6 +384,115 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
                 AppErrorCode.PolishBadRequest,
                 timer,
                 canRetry: false);
+        }
+    }
+
+    public async Task<PromptCompletionResult> CompletePromptAsync(
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentException.ThrowIfNullOrWhiteSpace(systemPrompt);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userMessage);
+
+        CancelActiveWarmup();
+        await _requestGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var readiness = await _apiClient.ProbeModelAsync(_options.ModelId, cancellationToken)
+                .ConfigureAwait(false);
+            if (readiness.Readiness != OllamaModelReadiness.Ready || readiness.Model is null)
+            {
+                return new PromptCompletionResult(
+                    PromptCompletionStatus.Unavailable,
+                    Error: readiness.Error ?? new AppError(
+                        AppErrorCode.PolishProviderUnavailable,
+                        AppErrorStage.MeetingSummary,
+                        CanRetry: true));
+            }
+
+            using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCancellation.CancelAfter(_requestTimeout);
+
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    var reply = await SendOnceAsync(
+                        userMessage,
+                        systemPrompt,
+                        userMessage,
+                        readiness.Model,
+                        timeoutCancellation.Token).ConfigureAwait(false);
+                    var trimmed = reply.Trim();
+                    if (string.IsNullOrWhiteSpace(trimmed))
+                    {
+                        return new PromptCompletionResult(
+                            PromptCompletionStatus.Empty,
+                            Error: new AppError(AppErrorCode.PolishEmptyResponse, AppErrorStage.MeetingSummary, CanRetry: false));
+                    }
+
+                    return new PromptCompletionResult(PromptCompletionStatus.Succeeded, trimmed);
+                }
+                catch (OllamaPolishException exception) when (
+                    exception.CanRetry && attempt < RetryDelays.Length)
+                {
+                    await _delay(RetryDelays[attempt], timeoutCancellation.Token).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (
+                    exception is HttpRequestException or IOException &&
+                    attempt < RetryDelays.Length)
+                {
+                    await _delay(RetryDelays[attempt], timeoutCancellation.Token).ConfigureAwait(false);
+                }
+                catch (OllamaPolishException exception)
+                {
+                    var status = exception.ErrorCode switch
+                    {
+                        AppErrorCode.PolishInputTooLarge => PromptCompletionStatus.InputTooLarge,
+                        AppErrorCode.PolishOutputTruncated => PromptCompletionStatus.OutputTruncated,
+                        AppErrorCode.PolishEmptyResponse => PromptCompletionStatus.Empty,
+                        AppErrorCode.PolishTimedOut => PromptCompletionStatus.TimedOut,
+                        AppErrorCode.PolishEndpointInvalid or
+                            AppErrorCode.PolishProviderUnavailable or
+                            AppErrorCode.PolishModelUnavailable or
+                            AppErrorCode.PolishRemoteModelDisallowed => PromptCompletionStatus.Unavailable,
+                        _ => PromptCompletionStatus.Failed,
+                    };
+                    return new PromptCompletionResult(
+                        status,
+                        Error: new AppError(exception.ErrorCode, AppErrorStage.MeetingSummary, exception.CanRetry));
+                }
+                catch (Exception exception) when (exception is HttpRequestException or IOException)
+                {
+                    return new PromptCompletionResult(
+                        PromptCompletionStatus.Unavailable,
+                        Error: new AppError(AppErrorCode.PolishProviderUnavailable, AppErrorStage.MeetingSummary, CanRetry: true));
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.Cancelled,
+                Error: new AppError(AppErrorCode.Cancelled, AppErrorStage.MeetingSummary, CanRetry: false));
+        }
+        catch (OperationCanceledException)
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.TimedOut,
+                Error: new AppError(AppErrorCode.PolishTimedOut, AppErrorStage.MeetingSummary, CanRetry: true));
+        }
+        catch (JsonException)
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.Failed,
+                Error: new AppError(AppErrorCode.PolishBadRequest, AppErrorStage.MeetingSummary, CanRetry: false));
+        }
+        finally
+        {
+            _requestGate.Release();
         }
     }
 

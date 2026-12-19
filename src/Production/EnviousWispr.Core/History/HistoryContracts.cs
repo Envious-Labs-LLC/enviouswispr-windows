@@ -18,7 +18,8 @@ public sealed record DictationHistoryEntry(
     string? AudioFileName = null,
     long? AudioDurationMs = null,
     string? TargetAppName = null,
-    string? SourceFilePath = null)
+    string? SourceFilePath = null,
+    Guid? MeetingId = null)
 {
     public const int MaximumTextLength = 100_000;
 
@@ -36,7 +37,8 @@ public sealed record DictationHistoryEntry(
         string? audioFileName = null,
         long? audioDurationMs = null,
         string? targetAppName = null,
-        string? sourceFilePath = null) => new(
+        string? sourceFilePath = null,
+        Guid? meetingId = null) => new(
             Guid.NewGuid(),
             createdAt,
             text,
@@ -51,7 +53,8 @@ public sealed record DictationHistoryEntry(
             audioFileName,
             audioDurationMs,
             targetAppName,
-            sourceFilePath);
+            sourceFilePath,
+            meetingId);
 
     public bool IsValid =>
         Id != Guid.Empty &&
@@ -72,7 +75,8 @@ public sealed record DictationHistoryEntry(
             string.Equals(Path.GetFileName(AudioFileName), AudioFileName, StringComparison.Ordinal))) &&
         (AudioDurationMs is null or >= 0) &&
         (TargetAppName is null || TargetAppName.Length <= 256) &&
-        (SourceFilePath is null || SourceFilePath.Length <= 2048);
+        (SourceFilePath is null || SourceFilePath.Length <= 2048) &&
+        (MeetingId is null || MeetingId != Guid.Empty);
 }
 
 /// <summary>Metadata for a locally archived dictation recording paired with a history entry.</summary>
@@ -234,6 +238,7 @@ public enum HistoryEntryKindFilter
     All,
     Dictation,
     TranscribeFile,
+    Meeting,
 }
 
 public sealed record HistoryPageQuery(

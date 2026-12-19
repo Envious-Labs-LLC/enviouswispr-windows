@@ -1,0 +1,50 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace EnviousWispr.App.Pages;
+
+/// <summary>Standalone load-on-demand page for <see cref="MeetingsPage"/>.</summary>
+public sealed partial class MeetingsPageView : UserControl
+{
+    private long _visibilityCallbackToken;
+
+    public MeetingsPageView(MainWindow host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        Host = host;
+        InitializeComponent();
+        Visibility = MeetingsPage.Visibility;
+        _visibilityCallbackToken = MeetingsPage.RegisterPropertyChangedCallback(
+            VisibilityProperty,
+            (_, _) => Visibility = MeetingsPage.Visibility);
+    }
+
+    internal MainWindow Host { get; }
+
+    internal void Detach()
+    {
+        if (_visibilityCallbackToken != 0)
+        {
+            MeetingsPage.UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityCallbackToken);
+            _visibilityCallbackToken = 0;
+        }
+    }
+
+    private void DismissMeetingsIntroButton_Click(object sender, RoutedEventArgs e) =>
+        Host.DismissMeetingsIntroButton_Click(sender, e);
+
+    private void MeetingsRecordToggleButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingsRecordToggleButton_Click(sender, e);
+
+    private void MeetingsViewHistoryButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingsViewHistoryButton_Click(sender, e);
+
+    private void PauseDictationDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
+        Host.PauseDictationDuringMeetingsToggle_Toggled(sender, e);
+
+    private void MeetingSummaryProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        Host.MeetingSummaryProviderComboBox_SelectionChanged(sender, e);
+
+    private void MeetingSummaryField_LostFocus(object sender, RoutedEventArgs e) =>
+        Host.MeetingSummaryField_LostFocus(sender, e);
+}
