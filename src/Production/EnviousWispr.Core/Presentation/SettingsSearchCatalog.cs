@@ -29,9 +29,22 @@ public static class SettingsSearchCatalog
 {
     public const int DefaultMaxResults = 12;
 
+    private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
+    {
+        "a", "an", "and", "as", "at", "by", "during", "for", "from", "in",
+        "into", "is", "of", "on", "or", "the", "to", "when", "while", "with",
+    };
+
+    private static readonly HashSet<string> GenericDomainWords = new(StringComparer.Ordinal)
+    {
+        "app", "dictate", "dictation", "option", "options", "record", "recording", "setting", "settings",
+    };
+
     private static readonly IndexedEntry[] IndexedEntries = BuildEntries()
         .Select((entry, index) => CreateIndexedEntry(entry, index))
         .ToArray();
+
+    private static readonly Dictionary<string, double> TokenWeights = BuildTokenWeights(IndexedEntries);
 
     public static IReadOnlyList<SettingsSearchEntry> Entries { get; } =
         IndexedEntries.Select(item => item.Entry).ToArray();
@@ -173,14 +186,23 @@ public static class SettingsSearchCatalog
             score += 65;
         }
 
+        var specificTokenCount = queryTokens.Count(static t => !StopWords.Contains(t) && !GenericDomainWords.Contains(t));
         var matchedTokenCount = 0;
+        var matchedSpecificCount = 0;
+        double maxRawTokenScore = 0;
+
         foreach (var token in queryTokens)
         {
-            var tokenScore = ScoreToken(item, token);
-            if (tokenScore > 0)
+            var rawTokenScore = ScoreToken(item, token);
+            if (rawTokenScore > 0)
             {
                 matchedTokenCount++;
-                score += tokenScore;
+                maxRawTokenScore = Math.Max(maxRawTokenScore, rawTokenScore);
+                score += rawTokenScore * GetTokenWeight(token);
+                if (!StopWords.Contains(token) && !GenericDomainWords.Contains(token))
+                {
+                    matchedSpecificCount++;
+                }
             }
         }
 
@@ -190,11 +212,19 @@ public static class SettingsSearchCatalog
             return false;
         }
 
-        if (queryTokens.Length > 1 && matchedTokenCount == queryTokens.Length)
+        if (matchedSpecificCount >= 2)
         {
-            score += 160;
+            score += (matchedSpecificCount - 1) * 65.0;
+            if (matchedSpecificCount == specificTokenCount)
+            {
+                score += 140.0;
+            }
         }
-        else if (queryTokens.Length > 1 && score < 35)
+        else if (queryTokens.Length > 1 && matchedTokenCount == queryTokens.Length)
+        {
+            score += 160.0;
+        }
+        else if (queryTokens.Length > 1 && maxRawTokenScore < 35 && matchedTokenCount < 2)
         {
             score = 0;
             return false;
@@ -202,6 +232,66 @@ public static class SettingsSearchCatalog
 
         score += item.Entry.ScoreAdjustment;
         return score > 0;
+    }
+
+    private static Dictionary<string, double> BuildTokenWeights(IndexedEntry[] entries)
+    {
+        var docCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var item in entries)
+        {
+            var uniqueTerms = new HashSet<string>(item.TitleWords, StringComparer.Ordinal);
+            uniqueTerms.UnionWith(item.KeywordWords);
+            uniqueTerms.UnionWith(item.SectionWords);
+            foreach (var term in uniqueTerms)
+            {
+                docCounts[term] = docCounts.TryGetValue(term, out var count) ? count + 1 : 1;
+            }
+        }
+
+        var totalDocs = (double)entries.Length;
+        var logDenominator = Math.Log(totalDocs + 1.5);
+        var weights = new Dictionary<string, double>(docCounts.Count, StringComparer.Ordinal);
+        foreach (var (term, df) in docCounts)
+        {
+            var idf = logDenominator > 0
+                ? Math.Log((totalDocs + 1.0) / (df + 0.5)) / logDenominator
+                : 1.0;
+
+            if (StopWords.Contains(term))
+            {
+                weights[term] = 0.12;
+            }
+            else if (GenericDomainWords.Contains(term))
+            {
+                weights[term] = 0.22 + (0.14 * idf);
+            }
+            else
+            {
+                weights[term] = 0.35 + (0.95 * idf);
+            }
+        }
+
+        return weights;
+    }
+
+    private static double GetTokenWeight(string token)
+    {
+        if (TokenWeights.TryGetValue(token, out var exactWeight))
+        {
+            return exactWeight;
+        }
+
+        if (StopWords.Contains(token))
+        {
+            return 0.12;
+        }
+
+        if (GenericDomainWords.Contains(token))
+        {
+            return 0.26;
+        }
+
+        return 0.85;
     }
 
     private static double ScoreToken(IndexedEntry item, string token)
@@ -416,18 +506,18 @@ public static class SettingsSearchCatalog
 
         // Keybinds
         new("keybinds.recording", "Keybinds", "Keybinds", "settings-keybinds", null, "KeybindsSection", "KeybindsSection", "shortcut shortcuts hotkey hotkeys keyboard mouse button trigger", ScoreAdjustment: 8),
-        new("keybinds.dictation-shortcut", "Dictation shortcut", "Keybinds", "settings-keybinds", null, "HotkeyTextBox", "KeybindsSection", "primary trigger shortcut hotkey record key ctrl win f8"),
+        new("keybinds.dictation-shortcut", "Dictation shortcut", "Keybinds", "settings-keybinds", null, "ChangeHotkeyButton", "KeybindsSection", "primary trigger shortcut hotkey record key ctrl win f8"),
         new("keybinds.mode", "Recording mode", "Keybinds", "settings-keybinds", null, "PushToTalkSegmentButton", "KeybindsSection", "push to talk toggle tap press hold"),
         new("keybinds.hands-free", "Hold Space for hands-free", "Keybinds", "settings-keybinds", null, "HandsFreeGestureButton", "KeybindsSection", "hands free lock spacebar push to talk"),
         new("keybinds.auto-stop", "Auto-stop on silence", "Keybinds", "settings-keybinds", null, "AutoStopToggle", "KeybindsSection", "automatic stop timeout quiet seconds"),
-        new("keybinds.unpolished", "Record without AI Polish", "Keybinds", "settings-keybinds", null, "RecordUnpolishedHotkeyTextBox", "KeybindsSection", "unpolished raw transcript shortcut skip polish", ScoreAdjustment: -18),
-        new("keybinds.translate", "Record and translate", "Keybinds", "settings-keybinds", null, "RecordTranslateHotkeyTextBox", "KeybindsSection", "translation shortcut output language translate"),
+        new("keybinds.unpolished", "Record without AI Polish", "Keybinds", "settings-keybinds", null, "ChangeRecordUnpolishedHotkeyButton", "KeybindsSection", "unpolished raw transcript shortcut skip polish", ScoreAdjustment: -18),
+        new("keybinds.translate", "Record and translate", "Keybinds", "settings-keybinds", null, "ChangeRecordTranslateHotkeyButton", "KeybindsSection", "translation shortcut output language translate"),
         new("keybinds.translate-language", "Translation target language", "Keybinds", "settings-keybinds", null, "RecordTranslateLanguageComboBox", "KeybindsSection", "translate language output french spanish german"),
-        new("keybinds.cancel", "Cancel shortcut", "Keybinds", "settings-keybinds", null, "CancelHotkeyTextBox", "KeybindsSection", "abort discard recording hotkey"),
+        new("keybinds.cancel", "Cancel shortcut", "Keybinds", "settings-keybinds", null, "ChangeCancelHotkeyButton", "KeybindsSection", "abort discard recording hotkey"),
         new("keybinds.escape-recovery", "Escape key recovery", "Keybinds", "settings-keybinds", null, "EscapeRecoveryToggle", "KeybindsSection", "esc cancel restore safety backup"),
-        new("keybinds.quick-add", "Quick Add shortcut", "Keybinds", "settings-keybinds", null, "QuickAddHotkeyTextBox", "KeybindsSection", "add highlighted word dictionary hotkey"),
-        new("keybinds.paste-last", "Paste last dictation shortcut", "Keybinds", "settings-keybinds", null, "PasteLastHotkeyTextBox", "KeybindsSection", "re-paste recent transcript hotkey"),
-        new("keybinds.copy-last", "Copy last dictation shortcut", "Keybinds", "settings-keybinds", null, "CopyLastHotkeyTextBox", "KeybindsSection", "copy recent transcript clipboard hotkey"),
+        new("keybinds.quick-add", "Quick Add shortcut", "Keybinds", "settings-keybinds", null, "ChangeQuickAddHotkeyButton", "KeybindsSection", "add highlighted word dictionary hotkey"),
+        new("keybinds.paste-last", "Paste last dictation shortcut", "Keybinds", "settings-keybinds", null, "ChangePasteLastHotkeyButton", "KeybindsSection", "re-paste recent transcript hotkey"),
+        new("keybinds.copy-last", "Copy last dictation shortcut", "Keybinds", "settings-keybinds", null, "ChangeCopyLastHotkeyButton", "KeybindsSection", "copy recent transcript clipboard hotkey"),
 
         // Transcribe a File
         new("transcribe-file.main", "Transcribe a File", "Transcribe a File", "settings-transcribe-file", null, "TranscribeFileDropZone", "TranscribeFileSection", "audio video file import wav mp3 m4a ogg flac dropzone", ScoreAdjustment: 5),
@@ -445,7 +535,7 @@ public static class SettingsSearchCatalog
 
         // AI Polish
         new("ai-polish.main", "AI Polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle", "AiPolishSection", "enable ai polish rewrite cleanup grammar format tone llm", ScoreAdjustment: 120),
-        new("ai-polish.provider", "AI Polish provider", "AI Polish", "settings-ai-polish", null, "PolishProviderComboBox", "AiPolishSection", "provider model engine eg-1 ollama openai anthropic claude gemini"),
+        new("ai-polish.provider", "AI Polish provider", "AI Polish", "settings-ai-polish", null, "PolishProviderComboBox", "ChangePolishProviderButton", "provider model engine eg-1 ollama openai anthropic claude gemini"),
         new("ai-polish.eg1", "Local EG-1 models", "AI Polish", "settings-ai-polish", null, "EgOneSettingsPanel", "AiPolishSection", "eg-1 eg1 on device offline local polish lightest balanced full"),
         new("ai-polish.chatgpt", "ChatGPT sign-in", "AI Polish", "settings-ai-polish", null, "ChatGptPrimaryTitleText", "AiPolishSection", "chatgpt plan subscription account oauth openai sign in"),
         new("ai-polish.api-key", "API key", "AI Polish", "settings-ai-polish", null, "ApiKeyPasswordBoxRow", "AiPolishSection", "openai anthropic gemini secret token credential password key", ScoreAdjustment: 6),

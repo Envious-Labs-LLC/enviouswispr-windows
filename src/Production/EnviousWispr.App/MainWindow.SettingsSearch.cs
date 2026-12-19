@@ -250,7 +250,11 @@ public sealed partial class MainWindow
         {
         }
 
-        if (target is Control focusable && focusable.IsEnabled && focusable.IsTabStop)
+        if (target is Control focusable &&
+            target is not TextBox &&
+            target is not PasswordBox &&
+            focusable.IsEnabled &&
+            focusable.IsTabStop)
         {
             focusable.Focus(FocusState.Programmatic);
         }

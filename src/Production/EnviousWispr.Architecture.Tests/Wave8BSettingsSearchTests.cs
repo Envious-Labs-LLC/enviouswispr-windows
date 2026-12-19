@@ -137,14 +137,21 @@ public sealed class Wave8BSettingsSearchTests
 
         AssertTopHit("Follow call mute", "Follow call mute", "meetings", null, "FollowCallMuteRow");
         AssertTopHit("duck spotify music", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
+        AssertTopHit("mute spotify while recording", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
+        Assert.Equal("dictation.mic.other-audio", SettingsSearchCatalog.Search("mute spotify while recording")[0].Entry.Id);
         AssertTopHit("chatgpt", "ChatGPT sign-in", "settings-ai-polish", null, "ChatGptPrimaryTitleText");
         AssertTopHit("api key", "API key", "settings-ai-polish", null, "ApiKeyPasswordBoxRow");
         AssertTopHit("polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle");
         AssertTopHit("polish model", "Polish model", "settings-ai-polish", null, "PolishModelPickerRow");
         AssertTopHit("faster polish", "Faster polish", "settings-ai-polish", null, "FasterPolishRow");
-        AssertTopHit("without polish", "Record without AI Polish", "settings-keybinds", null, "RecordUnpolishedHotkeyTextBox");
-        AssertTopHit("shortcut", "Dictation shortcut", "settings-keybinds", null, "HotkeyTextBox");
+        AssertTopHit("without polish", "Record without AI Polish", "settings-keybinds", null, "ChangeRecordUnpolishedHotkeyButton");
+        AssertTopHit("shortcut", "Dictation shortcut", "settings-keybinds", null, "ChangeHotkeyButton");
         AssertTopHit("keybinds", "Keybinds", "settings-keybinds", null, "KeybindsSection");
+        var providerEntry = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "ai-polish.provider");
+        Assert.Equal("ChangePolishProviderButton", providerEntry.FallbackElementName);
+        Assert.DoesNotContain(
+            SettingsSearchCatalog.Entries,
+            e => e.TargetElementName.EndsWith("HotkeyTextBox", StringComparison.Ordinal));
         AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
         AssertTopHit("manage storage", "Audio storage", "meetings", null, "ManageMeetingStorageButton");
@@ -234,6 +241,7 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains("SettingsSearchCatalog.Search", searchCs, StringComparison.Ordinal);
         Assert.Contains("ShouldYieldSearchShortcutToFocusedElement", searchCs, StringComparison.Ordinal);
         Assert.Contains("StartBringIntoView", searchCs, StringComparison.Ordinal);
+        Assert.Contains("target is not TextBox", searchCs, StringComparison.Ordinal);
         Assert.Contains("_animationsEnabled", searchCs, StringComparison.Ordinal);
 
         var leaveGuardsCs = File.ReadAllText(leaveGuardsCsPath);
