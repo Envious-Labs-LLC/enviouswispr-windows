@@ -345,7 +345,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void RenderMeetingDetailMetadataAndWarnings(MeetingDetailView view, MeetingRecord record)
+    private static void RenderMeetingDetailMetadataAndWarnings(MeetingDetailView view, MeetingRecord record)
     {
         view.MeetingDetailMetadataText.Text = MeetingFormatters.FormatDetailMetadata(record);
         var warning = MeetingFormatters.FormatTrackWarning(record);
