@@ -74,6 +74,7 @@ public sealed partial class MainWindow
         private bool _isPlaying;
         private long _playbackPositionMs;
         private bool _isCopiedPrimary;
+        private bool _isExportingAudio;
         private string? _inlineNotice;
 
         public HistoryItemViewModel(
@@ -93,7 +94,8 @@ public sealed partial class MainWindow
             IReadOnlyList<float>? waveformPeaks,
             HistoryPlaybackSnapshot playbackSnapshot,
             bool isCopiedPrimary,
-            string? inlineNotice)
+            string? inlineNotice,
+            bool isExportingAudio = false)
         {
             _entry = entry;
             _diffResult = diffResult ?? HistoryDiffResult.Empty;
@@ -110,6 +112,7 @@ public sealed partial class MainWindow
             _audioDurationMs = Math.Max(0L, audioDurationMs);
             _waveformPeaks = HistoryPlaybackPresentation.NormalizeOrFallbackPeaks(waveformPeaks);
             _isCopiedPrimary = isCopiedPrimary;
+            _isExportingAudio = isExportingAudio;
             _inlineNotice = inlineNotice;
 
             Id = entry.Id;
@@ -294,6 +297,20 @@ public sealed partial class MainWindow
 
         public bool CanRepolish => _polishReadiness.CanRepolishEntry(_isGlobalBusy, IsTemporary);
 
+        public Visibility SaveAudioVisibility =>
+            _hasAudioRecording ? Visibility.Visible : Visibility.Collapsed;
+
+        public string SaveAudioMenuText =>
+            _isExportingAudio ? "Saving audio..." : "Save audio...";
+
+        public bool CanSaveAudio =>
+            _hasAudioRecording && !_isGlobalBusy && !_isExportingAudio;
+
+        public Visibility ShowInExplorerVisibility =>
+            HistoryPresenter.IsFileTranscription(_entry) && !string.IsNullOrWhiteSpace(_entry.SourceFilePath)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
         public string PasteButtonAutomationId => _isPrimaryPasteTarget ? "PasteHistoryButton" : string.Empty;
 
         public void SetSelectionState(bool isSelectionMode, bool isSelected)
@@ -378,6 +395,8 @@ public sealed partial class MainWindow
             Notify(
                 nameof(PlaybackRowVisibility),
                 nameof(CanTogglePlayback),
+                nameof(SaveAudioVisibility),
+                nameof(CanSaveAudio),
                 nameof(IsPlaybackActive),
                 nameof(ActiveCardOutlineVisibility),
                 nameof(ProvenanceText));
@@ -544,11 +563,16 @@ public sealed partial class MainWindow
             Notify(nameof(ShowMoreToggleVisibility));
         }
 
-        public void SetOperationState(bool isGlobalBusy, bool isRepolishingThisCard, bool isPrimaryPasteTarget)
+        public void SetOperationState(
+            bool isGlobalBusy,
+            bool isRepolishingThisCard,
+            bool isPrimaryPasteTarget,
+            bool isExportingAudio = false)
         {
             if (_isGlobalBusy == isGlobalBusy
                 && _isRepolishingThisCard == isRepolishingThisCard
-                && _isPrimaryPasteTarget == isPrimaryPasteTarget)
+                && _isPrimaryPasteTarget == isPrimaryPasteTarget
+                && _isExportingAudio == isExportingAudio)
             {
                 return;
             }
@@ -556,6 +580,7 @@ public sealed partial class MainWindow
             _isGlobalBusy = isGlobalBusy;
             _isRepolishingThisCard = isRepolishingThisCard;
             _isPrimaryPasteTarget = isPrimaryPasteTarget;
+            _isExportingAudio = isExportingAudio;
             Notify(
                 nameof(IsRepolishing),
                 nameof(RepolishingVisibility),
@@ -563,6 +588,8 @@ public sealed partial class MainWindow
                 nameof(CanTogglePlayback),
                 nameof(RepolishButtonVisibility),
                 nameof(CanRepolish),
+                nameof(SaveAudioMenuText),
+                nameof(CanSaveAudio),
                 nameof(PasteButtonAutomationId));
         }
 
@@ -620,7 +647,17 @@ public sealed partial class MainWindow
 
             if (!hasAudioRecording)
             {
-                parts.Add(string.IsNullOrWhiteSpace(entry.AudioFileName) ? "No recording" : "Recording unavailable");
+                if (HistoryPresenter.IsFileTranscription(entry))
+                {
+                    var fileName = !string.IsNullOrWhiteSpace(entry.SourceFilePath)
+                        ? Path.GetFileName(entry.SourceFilePath)
+                        : null;
+                    parts.Add(string.IsNullOrWhiteSpace(fileName) ? "Transcribed file" : fileName);
+                }
+                else
+                {
+                    parts.Add(string.IsNullOrWhiteSpace(entry.AudioFileName) ? "No recording" : "Recording unavailable");
+                }
             }
 
             return string.Join(" · ", parts);

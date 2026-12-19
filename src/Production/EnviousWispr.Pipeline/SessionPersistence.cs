@@ -26,12 +26,15 @@ public sealed record HistoryWriteIntent(
     /// <summary>Nothing was delivered; the text is held for the person to copy.</summary>
     public static HistoryWriteIntent Held(bool wasPolished) => new(wasPolished, WasDelivered: false);
 
-    /// <summary>
-    /// An Escape Recovery: kept for a day whether or not history is on, because the person asked for
+    /// <summary>An Escape Recovery: kept for a day whether or not history is on, because the person asked for
     /// the words to be kept and this is the only place they can be. Audio is released rather than archived.
     /// </summary>
     public static HistoryWriteIntent EscapeRecovery(bool wasPolished, DateTimeOffset expiresAt) =>
         new(wasPolished, WasDelivered: false, expiresAt, Force: true, ArchiveAudio: false);
+
+    /// <summary>A completed file transcription saved without duplicating the source audio file.</summary>
+    public static HistoryWriteIntent FileTranscription() =>
+        new(WasPolished: false, WasDelivered: true, ArchiveAudio: false);
 }
 
 /// <summary>The one-shot Undo an Escape Recovery offers on Home, held in memory for this run only.</summary>
@@ -335,6 +338,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
         string? polishProviderId = null,
         string? polishModelId = null,
         CapturedAudio? audio = null,
+        string? targetAppName = null,
+        string? sourceFilePath = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -372,7 +377,9 @@ public sealed class SessionPersistence : ISessionRecoveryState
             PolishProviderId: polishProviderId,
             PolishModelId: polishModelId,
             AudioFileName: archivedAudio?.FileName,
-            AudioDurationMs: archivedAudio?.DurationMs);
+            AudioDurationMs: archivedAudio?.DurationMs,
+            TargetAppName: NormalizeOptionalMetadata(targetAppName, maxLength: 256),
+            SourceFilePath: NormalizeOptionalMetadata(sourceFilePath, maxLength: 2048));
         HistoryOperationResult result;
         try
         {
@@ -761,6 +768,17 @@ public sealed class SessionPersistence : ISessionRecoveryState
             _spoolBufferingActive = false;
             _stagedAudioPackets = null;
         }
+    }
+
+    private static string? NormalizeOptionalMetadata(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 
     private async Task UpdateRunStateSpoolAsync(

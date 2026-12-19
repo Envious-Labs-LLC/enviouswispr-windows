@@ -3,6 +3,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Feedback;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
@@ -32,7 +33,8 @@ internal sealed record WindowHistoryHost(
     Action? RecoveryUndoRequested = null,
     Action? RecoveryDiscardRequested = null,
     Action<Guid>? HistoryPasteRequested = null,
-    string? DictationRecordingsDirectory = null);
+    string? DictationRecordingsDirectory = null,
+    IDictationAudioArchive? DictationAudioArchive = null);
 
 internal sealed record WindowVocabularyHost(
     Action<DiagnosticSnippetImport>? SnippetImportReported = null,

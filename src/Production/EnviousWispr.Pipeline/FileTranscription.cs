@@ -76,7 +76,9 @@ public sealed record FileTranscriptionResult(
     int Pieces,
     TimeSpan AudioDone,
     AppError? Error = null,
-    SessionHoldAttempt? Refusal = null);
+    SessionHoldAttempt? Refusal = null,
+    string? EngineId = null,
+    string? DetectedLanguage = null);
 
 /// <summary>Everything a job touches, handed in so a test drives it without an engine or a file.</summary>
 /// <param name="Transcribe">One piece through the final engine.</param>
@@ -171,7 +173,13 @@ public static class FileTranscriptionJob
                 first.EngineId,
                 DetectedLanguage: first.DetectedLanguage);
             var finished = await environment.Finish(joined, cancellationToken).ConfigureAwait(false);
-            return new FileTranscriptionResult(FileTranscriptionOutcome.Completed, finished, pieces, Seconds(samplesDone));
+            return new FileTranscriptionResult(
+                FileTranscriptionOutcome.Completed,
+                finished,
+                pieces,
+                Seconds(samplesDone),
+                EngineId: joined.EngineId,
+                DetectedLanguage: joined.DetectedLanguage);
         }
         // EVERY WAY OUT KEEPS THE WORDS SO FAR. A Stop during the clean-up, or a file that stops
         // reading part way (a damaged recording, a drive unplugged), used to escape this method and

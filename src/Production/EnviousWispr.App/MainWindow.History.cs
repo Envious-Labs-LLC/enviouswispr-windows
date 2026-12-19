@@ -24,6 +24,7 @@ namespace EnviousWispr.App;
 public sealed partial class MainWindow
 {
     private readonly WindowsAudioPlaybackService _audioPlayback;
+    private readonly HistoryAudioExportWorkflow _audioExportWorkflow = new();
 
     private HistoryLoadStatus _historyLoadStatus = HistoryLoadStatus.Missing;
     private bool _isHistoryLoading = true;
@@ -31,6 +32,8 @@ public sealed partial class MainWindow
     private bool _isRepolishing;
 
     public string? DictationRecordingsDirectory { get; set; }
+
+    public IDictationAudioArchive? DictationAudioArchive { get; set; }
 
     public event Action? RecoveryCleared;
 
@@ -62,6 +65,7 @@ public sealed partial class MainWindow
         _historySearchDebounce.Tick -= OnHistorySearchDebounceDue;
         CancelActiveHistoryQuery();
         CancelWaveformLoads();
+        _audioExportWorkflow.CancelAll();
     }
 
 
@@ -742,7 +746,11 @@ public sealed partial class MainWindow
                     vm.SetSelectionState(_isHistorySelectionMode, isSelected);
                     vm.SetTranscriptExpanded(isExpanded);
                     vm.SetShowingEdits(isShowingEdits, editsViewMode, diffResult);
-                    vm.SetOperationState(busy, _repolishingHistoryEntryId == entry.Id, isPrimaryPasteTarget: false);
+                    vm.SetOperationState(
+                        busy,
+                        _repolishingHistoryEntryId == entry.Id,
+                        isPrimaryPasteTarget: false,
+                        _audioExportWorkflow.IsExporting(entry.Id));
                     vm.SetPolishReadiness(polishReadiness);
                     if (cachedPeaks is not null && !ReferenceEquals(existing.WaveformPeaks, cachedPeaks))
                     {
@@ -771,7 +779,8 @@ public sealed partial class MainWindow
                         waveformPeaks: cachedPeaks,
                         playbackSnapshot: _lastPlaybackSnapshot,
                         isCopiedPrimary: isCopied,
-                        inlineNotice: inlineNotice);
+                        inlineNotice: inlineNotice,
+                        isExportingAudio: _audioExportWorkflow.IsExporting(entry.Id));
                 }
 
                 renderedCards.Add(vm);

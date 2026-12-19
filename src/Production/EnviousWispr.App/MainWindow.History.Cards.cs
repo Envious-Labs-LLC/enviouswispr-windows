@@ -12,11 +12,11 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.History;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage.Pickers;
 
 namespace EnviousWispr.App;
 
@@ -202,14 +202,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        var picker = new FileSavePicker
-        {
-            SuggestedFileName = "Dictation",
-            DefaultFileExtension = ".txt",
-        };
-        picker.FileTypeChoices.Add("Text", [".txt"]);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        var file = await picker.PickSaveFileAsync();
+        var file = await WindowsHistoryExportService.PickSaveFileAsync(
+            this,
+            HistoryExportNaming.SuggestBaseFileName(card.Entry),
+            ".txt",
+            "Text");
         if (file is null)
         {
             return;
@@ -225,6 +222,92 @@ public sealed partial class MainWindow
             ShowMessage("Not saved", "The transcript could not be written there. Choose another place.", InfoBarSeverity.Error);
         }
     }
+
+    private async void CardSaveAudioMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isRepolishing || _isBulkDeletingHistory
+            || ResolveCardDataContext(sender) is not { } card
+            || !card.HasAudioRecording)
+        {
+            return;
+        }
+
+        var archive = ResolveDictationAudioArchive();
+        if (archive is null || archive.ResolveExistingPath(card.Entry.AudioFileName) is null)
+        {
+            card.MarkRecordingMissing();
+            SetCardInlineNotice(card.Id, "Recording is no longer available on this PC.");
+            ShowMessage("Recording unavailable", "This dictation\u2019s local audio recording is no longer available on this PC.", InfoBarSeverity.Warning);
+            return;
+        }
+
+        if (!_audioExportWorkflow.TryBeginExport(card.Id, out var exportClaim) || exportClaim is null)
+        {
+            return;
+        }
+
+        try
+        {
+            UpdateHistorySelectionDependentButtons();
+            var result = await WindowsHistoryExportService.ExportCardAudioWithPickerAsync(
+                this,
+                card.Entry,
+                archive,
+                (id, ct) => _session.History.GetEntryAsync(id, ct),
+                exportClaim.Token).ConfigureAwait(true);
+
+            if (result.SourceMissingFromArchive)
+            {
+                card.MarkRecordingMissing();
+            }
+
+            if (result.Outcome == HistoryAudioExportOutcome.Succeeded)
+            {
+                SetCardInlineNotice(card.Id, "Saved audio recording.");
+            }
+            else if (result.Outcome != HistoryAudioExportOutcome.Cancelled)
+            {
+                var title = result.ErrorTitle ?? "Audio could not be saved";
+                var message = result.ErrorMessage ?? "Windows could not save that audio recording. Choose another folder and try again.";
+                ShowMessage(title, message, InfoBarSeverity.Error);
+                SetCardInlineNotice(card.Id, message);
+            }
+        }
+        finally
+        {
+            exportClaim.Dispose();
+            UpdateHistorySelectionDependentButtons();
+        }
+    }
+
+    private void CardShowInExplorerMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (ResolveCardDataContext(sender) is not { } card)
+        {
+            return;
+        }
+
+        var check = HistorySourceRevealHelper.VerifyOriginalFile(card.Entry.SourceFilePath);
+        if (!check.Succeeded || check.ResolvedPath is null)
+        {
+            var title = check.ErrorTitle ?? "Original file unavailable";
+            var message = check.ErrorMessage ?? "The original audio file could not be found on disk.";
+            ShowMessage(title, message, InfoBarSeverity.Warning);
+            SetCardInlineNotice(card.Id, message);
+            return;
+        }
+
+        if (!WindowsHistoryExportService.TryRevealInExplorer(check.ResolvedPath))
+        {
+            ShowMessage("Could not open Explorer", "Windows Explorer could not open that file location.", InfoBarSeverity.Warning);
+        }
+    }
+
+    private IDictationAudioArchive? ResolveDictationAudioArchive() =>
+        DictationAudioArchive ??
+        (!string.IsNullOrWhiteSpace(DictationRecordingsDirectory)
+            ? new LocalDictationAudioArchive(DictationRecordingsDirectory)
+            : null);
 
     private void CardPlayPauseButton_Click(object sender, RoutedEventArgs e)
     {
@@ -473,7 +556,11 @@ public sealed partial class MainWindow
             : _renderedHistoryItems.FirstOrDefault()?.Id;
         foreach (var item in _renderedHistoryItems)
         {
-            item.SetOperationState(busy, _repolishingHistoryEntryId == item.Id, item.Id == activePasteId);
+            item.SetOperationState(
+                busy,
+                _repolishingHistoryEntryId == item.Id,
+                item.Id == activePasteId,
+                _audioExportWorkflow.IsExporting(item.Id));
         }
 
         ClearHistoryButton.IsEnabled = _historyTotalStoredCount > 0 && !busy;

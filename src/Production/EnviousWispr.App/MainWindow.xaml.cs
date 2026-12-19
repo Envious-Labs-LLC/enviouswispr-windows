@@ -14,6 +14,7 @@ using EnviousWispr.Presentation;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -445,10 +446,16 @@ public sealed partial class MainWindow : Window, IDisposable
             var isRecording = overlayState == DictationOverlayState.Recording;
             RecordToolbarButton.Style = (Style)Application.Current.Resources[
                 isRecording ? "BrandStopToolbarButtonStyle" : "BrandRecordToolbarButtonStyle"];
+            AutomationProperties.SetName(
+                RecordToolbarButton,
+                RecordToolbarButtonPresentation.AutomationNameFor(overlayState));
+            ToolTipService.SetToolTip(
+                RecordToolbarButton,
+                RecordToolbarButtonPresentation.TooltipFor(overlayState));
         }
         if (RecordToolbarButtonText is not null)
         {
-            RecordToolbarButtonText.Text = overlayState == DictationOverlayState.Recording ? "Stop" : "Record";
+            RecordToolbarButtonText.Text = RecordToolbarButtonPresentation.LabelFor(overlayState);
         }
         if (RecordToolbarButtonIcon is not null)
         {
