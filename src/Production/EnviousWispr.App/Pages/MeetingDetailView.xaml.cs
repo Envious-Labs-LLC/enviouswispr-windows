@@ -18,7 +18,14 @@ public sealed partial class MeetingDetailView : UserControl
         Visibility = MeetingDetailPage.Visibility;
         _visibilityCallbackToken = MeetingDetailPage.RegisterPropertyChangedCallback(
             VisibilityProperty,
-            (_, _) => Visibility = MeetingDetailPage.Visibility);
+            (_, _) =>
+            {
+                Visibility = MeetingDetailPage.Visibility;
+                if (MeetingDetailPage.Visibility == Visibility.Visible)
+                {
+                    Host.RefreshActiveMeetingDetailSummaryCard();
+                }
+            });
     }
 
     internal MainWindow Host { get; }
@@ -74,14 +81,20 @@ public sealed partial class MeetingDetailView : UserControl
     private void MeetingGenerateSummaryButton_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingGenerateSummaryButton_Click(sender, e);
 
+    private void MeetingSummarySettingsLinkButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingSummarySettingsLinkButton_Click(sender, e);
+
     private void MeetingCompareKeepNewButton_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingCompareKeepNewButton_Click(sender, e);
 
     private void MeetingCompareKeepCurrentButton_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingCompareKeepCurrentButton_Click(sender, e);
 
-    private void MeetingDetailNotesBox_TextChanged(object sender, TextChangedEventArgs e) =>
+    private void MeetingDetailNotesBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
         Host.MeetingDetailNotesBox_TextChanged(sender, e);
+        Host.RefreshActiveMeetingDetailSummaryCard();
+    }
 
     private void MeetingDetailNotesBox_LostFocus(object sender, RoutedEventArgs e) =>
         Host.MeetingDetailNotesBox_LostFocus(sender, e);

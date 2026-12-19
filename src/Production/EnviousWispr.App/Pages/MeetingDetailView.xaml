@@ -96,6 +96,17 @@
                             </StackPanel>
                         </Grid>
 
+                        <Border x:Name="MeetingSummaryReadinessPanel" x:FieldModifier="internal" Padding="12,10" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{StaticResource BrandButtonRadius}" Visibility="Collapsed">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MeetingSummaryReadinessText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <HyperlinkButton x:Name="MeetingSummarySettingsLinkButton" x:FieldModifier="internal" Grid.Column="1" Click="MeetingSummarySettingsLinkButton_Click" Content="EnviousMeet settings" Style="{StaticResource BrandHyperlinkButtonStyle}" Padding="6,2" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
                         <TextBlock x:Name="MeetingSummaryStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
 
                         <!-- Compare preview before overwriting an existing summary -->

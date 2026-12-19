@@ -17,13 +17,21 @@ public sealed partial class MeetingsPageView : UserControl
         Visibility = MeetingsPage.Visibility;
         _visibilityCallbackToken = MeetingsPage.RegisterPropertyChangedCallback(
             VisibilityProperty,
-            (_, _) => Visibility = MeetingsPage.Visibility);
+            (_, _) =>
+            {
+                Visibility = MeetingsPage.Visibility;
+                if (MeetingsPage.Visibility == Visibility.Collapsed)
+                {
+                    Host.ResetMeetingSummaryChoicesDisclosure();
+                }
+            });
     }
 
     internal MainWindow Host { get; }
 
     internal void Detach()
     {
+        Host.ResetMeetingSummaryChoicesDisclosure();
         if (_visibilityCallbackToken != 0)
         {
             MeetingsPage.UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityCallbackToken);
@@ -64,14 +72,24 @@ public sealed partial class MeetingsPageView : UserControl
     private void ManageMeetingStorageButton_Click(object sender, RoutedEventArgs e) =>
         Host.ManageMeetingStorageButton_Click(sender, e);
 
+    private void MeetingSummaryChangeButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingSummaryChangeButton_Click(sender, e);
+
+    private void MeetingSummaryCredentialLinkButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingSummaryCredentialLinkButton_Click(sender, e);
+
     private void MeetingSummaryProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         Host.MeetingSummaryProviderComboBox_SelectionChanged(sender, e);
         Host.RefreshMeetingAboutYouVisibility();
+        Host.RefreshMeetingSummaryCardFromControls();
     }
 
-    private void MeetingSummaryField_LostFocus(object sender, RoutedEventArgs e) =>
+    private void MeetingSummaryField_LostFocus(object sender, RoutedEventArgs e)
+    {
         Host.MeetingSummaryField_LostFocus(sender, e);
+        Host.RefreshMeetingSummaryCardFromControls();
+    }
 
     private void MeetingTranscriptEngineComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         Host.MeetingTranscriptEngineComboBox_SelectionChanged(sender, e);
