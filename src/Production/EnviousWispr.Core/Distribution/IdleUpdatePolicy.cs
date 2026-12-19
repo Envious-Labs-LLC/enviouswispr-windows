@@ -21,7 +21,8 @@ public static class IdleUpdatePolicy
         bool isExitRequested,
         bool isDisposed,
         bool hasInFlightInstall,
-        bool isMeetingRecording)
+        bool isMeetingRecording,
+        bool isSilentInstallSupported = true)
     {
         if (!isStoreInstalled ||
             !autoInstallEnabled ||
@@ -29,7 +30,8 @@ public static class IdleUpdatePolicy
             isExitRequested ||
             isDisposed ||
             hasInFlightInstall ||
-            isMeetingRecording)
+            isMeetingRecording ||
+            !isSilentInstallSupported)
         {
             return false;
         }

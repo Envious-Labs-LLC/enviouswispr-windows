@@ -129,6 +129,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, true, false, false));
         Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, false, true, false));
         Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, false, false, true));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, false, false, false, isSilentInstallSupported: false));
 
         var declinedKey = IdleUpdatePolicy.NormalizeVersionKey("2.4.0");
         Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", declinedKey, false, false, false, false));
@@ -153,16 +154,23 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Contains("_meetingCoordinator?.IsRecording == true", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("UpdateOperationStatus.BusyRecordingMeeting", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("StateChanged += OnMeetingCoordinatorStateChangedForIdleUpdate", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("silentOnly: isAutomatic", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("_window?.SetUpdateStatus(updateResult);", lifecycleSource, StringComparison.Ordinal);
         Assert.DoesNotContain("if (!isAutomatic || status == UpdateOperationStatus.Installing)", lifecycleSource, StringComparison.Ordinal);
 
-        var modelDeliverySource = File.ReadAllText(Path.Combine(
-            root, "src", "Production", "EnviousWispr.App", "App.ModelDelivery.cs"));
-        Assert.Contains("TryAutoApplyIdleStoreUpdate", modelDeliverySource, StringComparison.Ordinal);
+        var storeUpdateSource = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.App", "StoreUpdateService.cs"));
+        Assert.Contains("CanSilentlyDownloadStorePackageUpdates", storeUpdateSource, StringComparison.Ordinal);
+        Assert.Contains("TrySilentDownloadAndInstallStorePackageUpdatesAsync", storeUpdateSource, StringComparison.Ordinal);
 
-        var transcribeFileSource = File.ReadAllText(Path.Combine(
-            root, "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
-        Assert.Contains("TryAutoApplyIdleStoreUpdate", transcribeFileSource, StringComparison.Ordinal);
+        var coordinatorSource = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.Pipeline", "DictationSessionCoordinator.cs"));
+        Assert.Contains("public event Action? BecameIdle;", coordinatorSource, StringComparison.Ordinal);
+        Assert.Contains("NotifyIfBecameIdle();", coordinatorSource, StringComparison.Ordinal);
+
+        var runtimeSource = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.App", "App.DictationRuntime.cs"));
+        Assert.Contains("_sessionCoordinator.BecameIdle += OnSessionBecameIdleForIdleUpdate;", runtimeSource, StringComparison.Ordinal);
 
         var updatesDiagnosticsSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.DiagnosticsAndUpdates.cs"));
@@ -214,6 +222,26 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Equal(LivePreviewReadinessKind.DownloadFailed, whisperRetry.ReadinessKind);
         Assert.Equal(LivePreviewActionKind.RetryWhisperDownload, whisperRetry.ActionKind);
         Assert.Equal("Retry download", whisperRetry.ActionButtonText);
+
+        var whisperUnavailable = LivePreviewSettingsPresentation.Present(
+            isEnabled: true,
+            LivePreviewEngineChoice.Whisper,
+            parakeetInstalled: true,
+            whisperPreviewInstalled: false,
+            SpeechModelDelivery.CannotDownload);
+        Assert.Equal(LivePreviewReadinessKind.StandingInWithParakeet, whisperUnavailable.ReadinessKind);
+        Assert.Equal(LivePreviewActionKind.None, whisperUnavailable.ActionKind);
+        Assert.Null(whisperUnavailable.ActionButtonText);
+
+        var whisperUnavailableNoParakeet = LivePreviewSettingsPresentation.Present(
+            isEnabled: true,
+            LivePreviewEngineChoice.Whisper,
+            parakeetInstalled: false,
+            whisperPreviewInstalled: false,
+            SpeechModelDelivery.CannotDownload);
+        Assert.Equal(LivePreviewReadinessKind.NeedsDownload, whisperUnavailableNoParakeet.ReadinessKind);
+        Assert.Equal(LivePreviewActionKind.None, whisperUnavailableNoParakeet.ActionKind);
+        Assert.Null(whisperUnavailableNoParakeet.ActionButtonText);
 
         var ready = LivePreviewSettingsPresentation.Present(
             isEnabled: true,
@@ -271,7 +299,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
 
         var historySource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.History.cs"));
-        Assert.Contains("HistoryEmptyClearSearchButton_Click", historySource, StringComparison.Ordinal);
+        Assert.Contains("ClearHistoryFiltersButton_Click", historySource, StringComparison.Ordinal);
         Assert.DoesNotContain("_historyKindFilter = HistoryKindFilter.Dictation;\n        _historyDateRangeFilter", historySource, StringComparison.Ordinal);
 
         var historyViewModelsSource = File.ReadAllText(Path.Combine(
@@ -283,6 +311,8 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Contains("No meetings yet", historyViewModelsSource, StringComparison.Ordinal);
         Assert.Contains("SetLiveText(HistorySearchEmptyTitle, emptyTitle)", historyViewModelsSource, StringComparison.Ordinal);
         Assert.Contains("SetLiveText(HistoryEmptyTitle, emptyTitle)", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(HistorySearchEmptyState", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(HistoryEmptyState", historyViewModelsSource, StringComparison.Ordinal);
 
         var historyCardsSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.History.Cards.cs"));

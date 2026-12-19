@@ -226,6 +226,27 @@ public static class LivePreviewSettingsPresentation
                 "Retry download");
         }
 
+        if (!whisperCard.CanDownload)
+        {
+            return parakeetInstalled
+                ? new LivePreviewSectionPresentation(
+                    LivePreviewReadinessKind.StandingInWithParakeet,
+                    StatusBadgeText: "Using Parakeet",
+                    LivePreviewStatusTone.Warning,
+                    StatusDetailText: "Parakeet is standing in right now. The Whisper preview download is unavailable in this build.",
+                    PrivacyReassuranceCopy,
+                    parakeetCard,
+                    whisperCard)
+                : new LivePreviewSectionPresentation(
+                    LivePreviewReadinessKind.NeedsDownload,
+                    StatusBadgeText: "Unavailable",
+                    LivePreviewStatusTone.Warning,
+                    StatusDetailText: "The Whisper preview model is not installed and its download is unavailable in this build.",
+                    PrivacyReassuranceCopy,
+                    parakeetCard,
+                    whisperCard);
+        }
+
         return parakeetInstalled
             ? new LivePreviewSectionPresentation(
                 LivePreviewReadinessKind.StandingInWithParakeet,

@@ -67,24 +67,58 @@ internal sealed class StoreUpdateService
         }
     }
 
+    /// <summary>Returns whether silent Store package updates are supported on this device/account right now.</summary>
+    public bool CanSilentlyInstallUpdates()
+    {
+        if (!IsStoreInstalled)
+        {
+            return false;
+        }
+
+        try
+        {
+            return Context().CanSilentlyDownloadStorePackageUpdates;
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            return false;
+        }
+    }
+
     /// <summary>Asks the Store to download and install what the last check found. The caller holds the session.</summary>
     /// <remarks>
     /// TAKEN, NOT READ. The pending set is consumed by the request, so a second press cannot ask twice;
     /// a request that did not complete needs a fresh check, which also means it installs what the Store
-    /// offers then rather than what it offered before.
+    /// offers then rather than what it offered before. When <paramref name="silentOnly"/> is true,
+    /// non-silent environments return <see cref="UpdateOperationStatus.UpdateAvailable"/> without consuming pending.
     /// </remarks>
-    public async Task<UpdateOperationStatus> RequestInstallAsync(CancellationToken cancellationToken = default)
+    public async Task<UpdateOperationStatus> RequestInstallAsync(
+        bool silentOnly = false,
+        CancellationToken cancellationToken = default)
     {
+        if (!IsStoreInstalled)
+        {
+            return UpdateOperationStatus.Failed;
+        }
+
+        if (silentOnly && !CanSilentlyInstallUpdates())
+        {
+            return UpdateOperationStatus.UpdateAvailable;
+        }
+
         var pending = Interlocked.Exchange(ref _pending, null);
-        if (!IsStoreInstalled || pending is null || pending.Count == 0)
+        if (pending is null || pending.Count == 0)
         {
             return UpdateOperationStatus.Failed;
         }
 
         try
         {
-            // UI-THREAD CONTINUATIONS ON PURPOSE. The Store shows its own prompt owned by the main window.
-            var result = await Context().RequestDownloadAndInstallStorePackageUpdatesAsync(pending)
+            // UI-THREAD CONTINUATIONS ON PURPOSE for interactive Store prompts; silent installs stay unattended.
+            var operation = silentOnly
+                ? Context().TrySilentDownloadAndInstallStorePackageUpdatesAsync(pending)
+                : Context().RequestDownloadAndInstallStorePackageUpdatesAsync(pending);
+            var result = await operation
                 .AsTask(cancellationToken)
                 .ConfigureAwait(true);
             return StoreUpdateOutcome.FromInstall(result.OverallState);

@@ -383,8 +383,11 @@ public partial class App
             return;
         }
 
-        PostToLiveWindow(_ => _ = CompleteIdleAfterMeetingAsync());
+        PostToLiveWindow(window => { _ = CompleteIdleAfterMeetingAsync(); });
     }
+
+    private void OnSessionBecameIdleForIdleUpdate() =>
+        PostToLiveWindow(window => TryAutoApplyIdleStoreUpdate());
 
     private async Task CompleteIdleAfterMeetingAsync()
     {
@@ -407,6 +410,10 @@ public partial class App
 
     internal void TryAutoApplyIdleStoreUpdate()
     {
+        var isSilentSupported =
+            _updateService.IsStoreInstalled &&
+            _storeUpdateAvailable &&
+            _updateService.CanSilentlyInstallUpdates();
         if (!IdleUpdatePolicy.ShouldAutoApply(
                 _updateService.IsStoreInstalled,
                 _settings.Preferences.InstallUpdatesAutomatically,
@@ -416,7 +423,8 @@ public partial class App
                 _exitRequested,
                 _disposed,
                 _autoUpdateInstallInFlight,
-                _meetingCoordinator?.IsRecording == true))
+                _meetingCoordinator?.IsRecording == true,
+                isSilentSupported))
         {
             return;
         }
@@ -486,7 +494,7 @@ public partial class App
                 _window?.SetUpdateInstallInProgress();
             }
 
-            status = await _updateService.RequestInstallAsync().ConfigureAwait(true);
+            status = await _updateService.RequestInstallAsync(silentOnly: isAutomatic).ConfigureAwait(true);
         }
         finally
         {
@@ -499,7 +507,7 @@ public partial class App
             }
         }
 
-        if (_exitRequested || _disposed)
+        if (_exitRequested || _disposed || status == UpdateOperationStatus.UpdateAvailable)
         {
             return;
         }

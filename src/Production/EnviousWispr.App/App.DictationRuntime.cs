@@ -600,6 +600,7 @@ public partial class App
             TimeProvider.System));
         _sessionCoordinator.HoldReleased += () =>
             PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
+        _sessionCoordinator.BecameIdle += OnSessionBecameIdleForIdleUpdate;
         if (_pushToTalkHook is not null)
         {
             _pushToTalkHook.Signalled += OnPushToTalkSignalled;

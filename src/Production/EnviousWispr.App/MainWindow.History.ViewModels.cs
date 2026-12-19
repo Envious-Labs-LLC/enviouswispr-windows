@@ -774,6 +774,10 @@ public sealed partial class MainWindow
             _ => ("No matching dictations", "saved dictations"),
         };
         SetLiveText(HistorySearchEmptyTitle, emptyTitle);
+        if (HistorySearchEmptyState is not null)
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistorySearchEmptyState, emptyTitle);
+        }
         if (HistorySearchEmptyDescription is not null)
         {
             HistorySearchEmptyDescription.Text = hasQuery
@@ -802,22 +806,29 @@ public sealed partial class MainWindow
 
     private void UpdateTabEmptyHistoryPresentation()
     {
-        var (emptyTitle, emptyDesc, showHotkey) = _historyKindFilter switch
+        var (emptyTitle, emptyDesc, emptyAutomationName, showHotkey) = _historyKindFilter switch
         {
             HistoryKindFilter.TranscribeFile => (
                 "No transcribed files yet",
                 "Audio and video files you transcribe will appear here once saved.",
+                "No transcribed files yet",
                 false),
             HistoryKindFilter.Meeting => (
                 "No meetings yet",
                 "Recorded meetings will appear here once saved.",
+                "No meetings yet",
                 false),
             _ => (
                 "Ready to Transcribe",
                 "Press the record button or hold your shortcut to start dictating. Saved transcripts will appear here chronologically.",
+                "No dictation history yet",
                 true),
         };
         SetLiveText(HistoryEmptyTitle, emptyTitle);
+        if (HistoryEmptyState is not null)
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryEmptyState, emptyAutomationName);
+        }
         if (HistoryEmptyDescription is not null)
         {
             HistoryEmptyDescription.Text = emptyDesc;
