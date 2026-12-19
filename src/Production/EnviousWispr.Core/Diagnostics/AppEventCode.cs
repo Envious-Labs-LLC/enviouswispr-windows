@@ -444,4 +444,7 @@ public enum AppEventCode
 
     /// <summary>Failed to persist, apply, or restore an audio hold; handled safely without blocking dictation.</summary>
     OtherAudioHoldFailed,
+
+    /// <summary>Google Voice caller inspection completed for an active call recording (boolean read outcome only, never caller names or phone numbers).</summary>
+    MeetingCallerObserved,
 }

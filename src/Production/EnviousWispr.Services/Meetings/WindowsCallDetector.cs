@@ -488,6 +488,17 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
 
     public event Action<CallDetectionDecision>? DecisionRaised;
 
+    public DetectedCallSignal? LatestSignal
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _latestSignal;
+            }
+        }
+    }
+
     public void Start()
     {
         lock (_gate)

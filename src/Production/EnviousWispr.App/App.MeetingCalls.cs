@@ -1,4 +1,5 @@
 using EnviousWispr.Audio;
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
@@ -18,9 +19,12 @@ public partial class App
     private WindowsCallDetector? _callDetector;
     private WindowsCallMuteReader? _callMuteReader;
     private MeetingMuteFollowCoordinator? _meetingMuteFollowerCoordinator;
+    private WindowsGoogleVoiceCallerReader? _googleVoiceCallerReader;
+    private MeetingCallerCoordinator? _meetingCallerCoordinator;
     private string? _pendingCallAppName;
     private bool _wasMeetingRecording;
     private bool _nextMeetingStartOwnedByCallDetector;
+    private bool _activeMeetingIsGoogleVoiceCall;
     private bool _hasUatLiveWordsSeed;
     private bool _isMeetingAskCardVisibleOnOverlay;
     private int _callDecisionHandlingInProgress;
@@ -62,6 +66,55 @@ public partial class App
             setMicMutedGate: muted => _meetingRecorder?.MuteGate.SetMicMutedByCallFollow(muted),
             timeProvider: TimeProvider.System);
         _meetingMuteFollowerCoordinator.StatusChanged += OnMeetingMuteFollowStatusChanged;
+
+        _googleVoiceCallerReader = new WindowsGoogleVoiceCallerReader();
+        _meetingCallerCoordinator = new MeetingCallerCoordinator(
+            reader: _googleVoiceCallerReader,
+            getActiveMeetingId: () => _meetingCoordinator?.ActiveMeetingId,
+            shouldInspectCaller: ShouldInspectGoogleVoiceCallerForActiveMeeting,
+            isDictationActive: () =>
+                _sessionController?.CurrentSession is not null ||
+                _sessionCoordinator?.IsProcessing == true,
+            applyReadingAsync: ApplyGoogleVoiceCallerReadingAsync,
+            onSessionObserved: RecordGoogleVoiceCallerTelemetry);
+    }
+
+    private bool ShouldInspectGoogleVoiceCallerForActiveMeeting() =>
+        _activeMeetingIsGoogleVoiceCall ||
+        string.Equals(_callDetector?.LatestSignal?.AppName, "Google Voice", StringComparison.Ordinal) ||
+        WindowsGoogleVoiceCallerReader.TryReadUatOverride(out _);
+
+    private async Task<bool> ApplyGoogleVoiceCallerReadingAsync(
+        Guid meetingId,
+        GoogleVoiceCallerReading reading,
+        CancellationToken cancellationToken)
+    {
+        if (Leaving || _disposed || _meetingCoordinator is null)
+        {
+            return false;
+        }
+
+        var updated = await _meetingCoordinator
+            .ApplyCallPartiesReadingAsync(meetingId, reading, cancellationToken)
+            .ConfigureAwait(false);
+        if (updated)
+        {
+            PostToLiveWindow(window =>
+            {
+                _ = window.NotifyHistoryChangedAsync();
+            });
+        }
+
+        return updated;
+    }
+
+    private void RecordGoogleVoiceCallerTelemetry(bool callerRead, bool hasSpeakerNames)
+    {
+        _logger.Write(new AppLogEntry(
+            DateTimeOffset.UtcNow,
+            AppEventCode.MeetingCallerObserved,
+            Changed: callerRead));
+        _observabilityService?.RecordMeetingCallerObserved(callerRead, hasSpeakerNames);
     }
 
     private void OnMeetingMuteFollowStatusChanged(MeetingMuteFollowSnapshot snapshot)
@@ -142,9 +195,14 @@ public partial class App
             else
             {
                 _callDetector?.NotifyRecordingStartedManually();
+                if (string.Equals(_callDetector?.LatestSignal?.AppName, "Google Voice", StringComparison.Ordinal))
+                {
+                    _activeMeetingIsGoogleVoiceCall = true;
+                }
             }
 
             _meetingMuteFollowerCoordinator?.StartSession();
+            _meetingCallerCoordinator?.StartSession();
             PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
             return;
         }
@@ -153,7 +211,9 @@ public partial class App
         {
             _wasMeetingRecording = false;
             _nextMeetingStartOwnedByCallDetector = false;
+            _activeMeetingIsGoogleVoiceCall = false;
             _hasUatLiveWordsSeed = false;
+            _ = _meetingCallerCoordinator?.StopSessionAsync();
             _ = _meetingMuteFollowerCoordinator?.StopSessionAsync(resetMuteGate: false);
             _callDetector?.NotifyRecordingStopped();
             _ = _meetingLiveWordsController?.StopSessionAsync();
@@ -189,6 +249,13 @@ public partial class App
             }
 
             PostToLiveWindow(window => window.ApplyUatMeetingMuteFollowStatus(uatSnapshot));
+        }
+
+        if (WindowsGoogleVoiceCallerReader.TryReadUatOverride(out _) &&
+            _meetingCoordinator?.IsRecording == true &&
+            _meetingCallerCoordinator is { } callerCoordinator)
+        {
+            _ = callerCoordinator.PollOnceAsync();
         }
 
         var requested = Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_CALL_EVENT")?.Trim();
@@ -378,6 +445,7 @@ public partial class App
             }
 
             _nextMeetingStartOwnedByCallDetector = true;
+            _activeMeetingIsGoogleVoiceCall = string.Equals(appName, "Google Voice", StringComparison.Ordinal);
             if (!isAutoStart)
             {
                 _callDetector?.NotifyRecordingStartedFromAsk(appName);
@@ -385,11 +453,16 @@ public partial class App
 
             var initialTitle = string.IsNullOrWhiteSpace(appName) ? null : $"{appName} call";
             var startResult = await _meetingCoordinator
-                .StartMeetingAsync(initialTitle: initialTitle, cancellationToken: cancellationToken)
+                .StartMeetingAsync(
+                    captureSystemAudio: true,
+                    initialTitle: initialTitle,
+                    isDefaultCallTitle: true,
+                    cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             if (!startResult.Succeeded)
             {
                 _nextMeetingStartOwnedByCallDetector = false;
+                _activeMeetingIsGoogleVoiceCall = false;
                 _callDetector?.NotifyRecordingStopped();
                 NotifyMeetingActionNotice(
                     "Meeting recording could not start",
@@ -400,11 +473,13 @@ public partial class App
         catch (OperationCanceledException)
         {
             _nextMeetingStartOwnedByCallDetector = false;
+            _activeMeetingIsGoogleVoiceCall = false;
             _callDetector?.NotifyRecordingStopped();
         }
         catch
         {
             _nextMeetingStartOwnedByCallDetector = false;
+            _activeMeetingIsGoogleVoiceCall = false;
             _callDetector?.NotifyRecordingStopped();
         }
         finally
@@ -464,6 +539,12 @@ public partial class App
 
     private async Task DisposeCallDetectionAndLiveWordsAsync()
     {
+        if (_meetingCallerCoordinator is { } callerCoordinator)
+        {
+            _meetingCallerCoordinator = null;
+            await callerCoordinator.DisposeAsync().ConfigureAwait(false);
+        }
+
         if (_meetingMuteFollowerCoordinator is { } muteFollower)
         {
             _meetingMuteFollowerCoordinator = null;
@@ -488,5 +569,6 @@ public partial class App
 
         _captureAudioSessionWatcher = null;
         _callMuteReader = null;
+        _googleVoiceCallerReader = null;
     }
 }

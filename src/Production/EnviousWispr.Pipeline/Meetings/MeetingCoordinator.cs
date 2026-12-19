@@ -155,11 +155,18 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     public Task<MeetingStartResult> StartMeetingAsync(
         string? initialTitle = null,
         CancellationToken cancellationToken = default) =>
-        StartMeetingAsync(captureSystemAudio: true, initialTitle, cancellationToken);
+        StartMeetingAsync(captureSystemAudio: true, initialTitle, isDefaultCallTitle: false, cancellationToken);
+
+    public Task<MeetingStartResult> StartMeetingAsync(
+        bool captureSystemAudio,
+        string? initialTitle = null,
+        CancellationToken cancellationToken = default) =>
+        StartMeetingAsync(captureSystemAudio, initialTitle, isDefaultCallTitle: false, cancellationToken);
 
     public async Task<MeetingStartResult> StartMeetingAsync(
         bool captureSystemAudio,
-        string? initialTitle = null,
+        string? initialTitle,
+        bool isDefaultCallTitle,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -190,7 +197,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 historyId,
                 now,
                 engine,
-                string.IsNullOrWhiteSpace(initialTitle) ? null : initialTitle.Trim());
+                string.IsNullOrWhiteSpace(initialTitle) ? null : initialTitle.Trim(),
+                hasCustomTitle: !isDefaultCallTitle);
             try
             {
                 await _env.Store.SaveRecordAsync(record, cancellationToken).ConfigureAwait(false);
@@ -489,23 +497,127 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var record = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
-        if (record is null)
+        var enteredGate = false;
+        try
+        {
+            await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            enteredGate = true;
+            var record = _activeRecord?.Id == meetingId
+                ? _activeRecord
+                : await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (record is null || record.DeletionRequested || IsMeetingDeleted(meetingId))
+            {
+                return false;
+            }
+
+            var normalized = string.IsNullOrWhiteSpace(newTitle) ? null : newTitle.Trim();
+            var updated = record with
+            {
+                Title = normalized,
+                HasCustomTitle = normalized is not null,
+            };
+            await _env.Store.SaveRecordAsync(updated, cancellationToken).ConfigureAwait(false);
+            if (_activeRecord?.Id == meetingId)
+            {
+                _activeRecord = updated;
+            }
+
+            await UpsertHistoryEntryAsync(updated, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (enteredGate)
+            {
+                _sessionGate.Release();
+            }
+        }
+
+        MeetingUpdated?.Invoke(meetingId);
+        return true;
+    }
+
+    public async Task<bool> ApplyCallPartiesReadingAsync(
+        Guid meetingId,
+        GoogleVoiceCallerReading reading,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (meetingId == Guid.Empty ||
+            reading.Status != GoogleVoiceCallerReadStatus.Ok ||
+            IsMeetingDeleted(meetingId))
         {
             return false;
         }
 
-        var normalized = string.IsNullOrWhiteSpace(newTitle) ? null : newTitle.Trim();
-        var updated = record with { Title = normalized };
-        await _env.Store.SaveRecordAsync(updated, cancellationToken).ConfigureAwait(false);
-        if (_activeRecord?.Id == meetingId)
+        var changed = false;
+        var titleChanged = false;
+        var enteredGate = false;
+        try
         {
-            _activeRecord = updated;
+            await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            enteredGate = true;
+
+            var record = _activeRecord?.Id == meetingId
+                ? _activeRecord
+                : await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (record is null || record.DeletionRequested || IsMeetingDeleted(meetingId))
+            {
+                return false;
+            }
+
+            var mergedParties = MeetingCallerFormatter.MergeParties(record.CallParties, reading.Parties);
+            var nextTitle = record.Title;
+            if (!reading.IsMergedCall &&
+                mergedParties.Count == 1 &&
+                MeetingCallerFormatter.CanApplyAutoCallerTitle(record))
+            {
+                nextTitle = MeetingCallerFormatter.FormatAutoTitle(mergedParties, isMergedCall: false)
+                    ?? record.Title;
+            }
+
+            var persistedParties = mergedParties.Count == 0 ? null : mergedParties;
+            var partiesChanged = !MeetingCallerFormatter.AreEquivalent(record.CallParties, persistedParties);
+            titleChanged = !string.Equals(record.Title, nextTitle, StringComparison.Ordinal);
+            if (!partiesChanged && !titleChanged)
+            {
+                return false;
+            }
+
+            var updated = record with
+            {
+                CallParties = persistedParties,
+                Title = nextTitle,
+            };
+            await _env.Store.SaveRecordAsync(updated, cancellationToken).ConfigureAwait(false);
+            if (_activeRecord?.Id == meetingId)
+            {
+                _activeRecord = updated;
+            }
+
+            await UpsertHistoryEntryAsync(updated, cancellationToken).ConfigureAwait(false);
+            changed = true;
+        }
+        finally
+        {
+            if (enteredGate)
+            {
+                _sessionGate.Release();
+            }
         }
 
-        await UpsertHistoryEntryAsync(updated, cancellationToken).ConfigureAwait(false);
-        MeetingUpdated?.Invoke(meetingId);
-        return true;
+        if (changed)
+        {
+            if (titleChanged)
+            {
+                NotifyStateChanged();
+            }
+
+            MeetingUpdated?.Invoke(meetingId);
+        }
+
+        return changed;
     }
 
     public async Task<bool> DeleteAudioAsync(
@@ -1116,6 +1228,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var targetAppName = TruncateForHistory(
             string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title.Trim(),
             256);
+        var searchKeywords = MeetingCallerFormatter.BuildHistorySearchKeywords(record.CallParties);
 
         var (_, _, sidecar) = record.Turns.Count > 0 && !string.IsNullOrWhiteSpace(record.TranscriptText)
             ? MeetingTextUtilities.BuildSubtitleInputs(record.Turns, record.EffectiveDurationMs)
@@ -1145,7 +1258,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             AudioDurationMs: record.EffectiveDurationMs,
             TargetAppName: targetAppName,
             SourceFilePath: null,
-            MeetingId: record.Id);
+            MeetingId: record.Id,
+            SearchKeywords: searchKeywords);
 
         if (!entry.IsValid)
         {

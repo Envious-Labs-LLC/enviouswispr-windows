@@ -145,6 +145,12 @@ public static class HistoryDiaryPresentation
             return true;
         }
 
+        if (!string.IsNullOrWhiteSpace(entry.SearchKeywords)
+            && entry.SearchKeywords.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+        {
+            return true;
+        }
+
         if (!string.IsNullOrWhiteSpace(entry.SourceFilePath))
         {
             var sourceFileName = Path.GetFileName(entry.SourceFilePath);

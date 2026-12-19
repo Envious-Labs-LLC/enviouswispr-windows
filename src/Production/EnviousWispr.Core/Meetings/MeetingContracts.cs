@@ -141,6 +141,46 @@ public sealed record MeetingSummaryCandidate(
     string? ProposedTitle,
     DateTimeOffset GeneratedAtUtc);
 
+public sealed record MeetingCallParty(
+    string? Name,
+    string? Number,
+    string Source = "google_voice");
+
+public enum GoogleVoiceCallerReadStatus
+{
+    Ok = 0,
+    NoActiveCall = 1,
+    AmbiguousMultiplePages = 2,
+    SkippedDictation = 3,
+    SkippedInFlight = 4,
+    TimedOut = 5,
+    Unreadable = 6,
+}
+
+public sealed record GoogleVoiceCallerReading(
+    GoogleVoiceCallerReadStatus Status,
+    IReadOnlyList<MeetingCallParty> Parties,
+    bool IsMergedCall = false,
+    bool UsedUatOverride = false)
+{
+    public bool HasSingleParty =>
+        Status == GoogleVoiceCallerReadStatus.Ok && !IsMergedCall && Parties.Count == 1;
+
+    public static GoogleVoiceCallerReading Empty(
+        GoogleVoiceCallerReadStatus status,
+        bool usedUatOverride = false) =>
+        new(status, Array.Empty<MeetingCallParty>(), IsMergedCall: false, UsedUatOverride: usedUatOverride);
+}
+
+public interface IGoogleVoiceCallerReader
+{
+    int SkippedDictationTicks { get; }
+
+    Task<GoogleVoiceCallerReading> ReadActiveCallerAsync(
+        bool isDictationActive,
+        CancellationToken cancellationToken = default);
+}
+
 public sealed record MeetingRecord(
     int FormatVersion,
     Guid Id,
@@ -168,7 +208,9 @@ public sealed record MeetingRecord(
     string? TranscriptEngineId = null,
     string? RequestedEngineId = null,
     string? EngineFallbackNote = null,
-    string? TranscriptLanguageCode = null)
+    string? TranscriptLanguageCode = null,
+    IReadOnlyList<MeetingCallParty>? CallParties = null,
+    bool HasCustomTitle = false)
 {
     public const int CurrentFormatVersion = 1;
 
@@ -224,11 +266,16 @@ public sealed record MeetingRecord(
         Guid historyEntryId,
         DateTimeOffset createdAtUtc,
         FinalAsrEngine engine,
-        string? title = null) => new(
+        string? title = null,
+        bool? hasCustomTitle = null)
+    {
+        var normalizedTitle = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
+        var effectiveHasCustomTitle = (hasCustomTitle ?? true) && normalizedTitle is not null;
+        return new(
             CurrentFormatVersion,
             id,
             historyEntryId,
-            title,
+            normalizedTitle,
             createdAtUtc,
             EndedAtUtc: null,
             MeetingLifecycleState.Recording,
@@ -238,7 +285,9 @@ public sealed record MeetingRecord(
             [],
             [],
             [],
-            TranscriptText: string.Empty);
+            TranscriptText: string.Empty,
+            HasCustomTitle: effectiveHasCustomTitle);
+    }
 }
 
 public sealed record MeetingStartOptions(

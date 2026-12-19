@@ -365,6 +365,30 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         return _postHog.Capture("settings.changed", props);
     }
 
+    public bool RecordMeetingCallerObserved(bool callerRead, bool hasSpeakerNames)
+    {
+        var props = BuildMeetingCallerObservedProperties(callerRead, hasSpeakerNames);
+        _sentry.AddBreadcrumb("meetings", "Meeting caller inspected", "info", props);
+        return _postHog.Capture("meeting.caller_observed", props);
+    }
+
+    public static Dictionary<string, object?> BuildMeetingCallerObservedProperties(
+        bool callerRead,
+        bool hasSpeakerNames)
+    {
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["caller_read"] = callerRead,
+        };
+
+        if (callerRead && hasSpeakerNames)
+        {
+            props["speaker_names_surface"] = "google_voice";
+        }
+
+        return props;
+    }
+
     public async Task<Guid?> RecordRuntimeWorkerFailedAsync(
         string asrBackend,
         int? exitCode = null,
