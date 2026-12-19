@@ -140,6 +140,59 @@ public sealed class LocalDictationAudioArchive : IDictationAudioArchive
 
     public void ClearAll() => DeleteAllFiles(RecordingsDirectory);
 
+    public DictationAudioStorageSnapshot GetStorageSnapshot()
+    {
+        if (string.IsNullOrWhiteSpace(RecordingsDirectory) || !Directory.Exists(RecordingsDirectory))
+        {
+            return new DictationAudioStorageSnapshot(0, 0, _maxTotalBytes, _maxRecordings);
+        }
+
+        var count = 0;
+        var totalBytes = 0L;
+        try
+        {
+            foreach (var path in Directory.EnumerateFiles(RecordingsDirectory, "*.wav"))
+            {
+                try
+                {
+                    var info = new FileInfo(path);
+                    if (!info.Exists)
+                    {
+                        continue;
+                    }
+
+                    count++;
+                    totalBytes += Math.Max(0L, info.Length);
+                }
+                catch (Exception exception) when (
+                    exception is IOException or UnauthorizedAccessException or SecurityException)
+                {
+                }
+            }
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+        }
+
+        return new DictationAudioStorageSnapshot(count, totalBytes, _maxTotalBytes, _maxRecordings);
+    }
+
+    public bool TryClearAllRespectingExports(out AppErrorCode? error)
+    {
+        lock (_exportProtectionLock)
+        {
+            if (_exportProtectedCounts.Count > 0)
+            {
+                error = AppErrorCode.StorageUnavailable;
+                return false;
+            }
+
+            error = DeleteAllFilesWithOutcome(RecordingsDirectory);
+            return error is null;
+        }
+    }
+
     public static void DeleteAllFiles(string recordingsDirectory) =>
         _ = DeleteAllFilesWithOutcome(recordingsDirectory);
 

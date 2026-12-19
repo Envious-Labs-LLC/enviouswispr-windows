@@ -262,14 +262,14 @@ public static class PillPreviewCatalog
             PillPreviewGroup.Recording,
             TitleFor(PillPreviewGroup.Recording),
             "Capsule (Hold-to-Talk)",
-            "44px dark capsule with 18-bar audio-reactive Rainbow Lips, elapsed timer, and breathing hairline.",
+            "34px dark capsule with full-logo 18-bar audio-reactive Rainbow Lips, elapsed timer, and crisp edge.",
             PreviewDesign: RecordingPillDesign.Classic),
         new(
             PillPreviewKind.RecordingCapsuleHandsFree,
             PillPreviewGroup.Recording,
             TitleFor(PillPreviewGroup.Recording),
             "Capsule (Hands-Free)",
-            "Dark capsule in hands-free mode with pulsing aura around Rainbow Lips.",
+            "34px dark capsule in hands-free mode with elapsed timer, lock glyph, and crisp edge.",
             PreviewDesign: RecordingPillDesign.Classic),
         new(
             PillPreviewKind.RecordingCapsuleApproachingCap,

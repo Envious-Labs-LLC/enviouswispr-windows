@@ -145,6 +145,9 @@ public sealed partial class MainWindow
     /// <summary>Queries the live EG-1 helper server lifecycle state keyed by normalized model ID.</summary>
     public Func<IReadOnlyDictionary<string, EgOneServerActivity>>? GetEgOneServerActivities { get; set; }
 
+    /// <summary>Probes or wakes the active local EG-1 helper server and reports whether it is ready.</summary>
+    public Func<string, Task<bool>>? EgOneTestLiveRequested { get; set; }
+
     /// <summary>Refreshes EG-1 card memory attribution immediately when the local helper starts, reaches ready, or stops.</summary>
     public void NotifyEgOneActivityChanged()
     {
@@ -630,6 +633,30 @@ public sealed partial class MainWindow
         }
     }
 
+    private sealed record EgOneCardSlot(
+        string ModelId,
+        RadioButton? Card,
+        Border? InUseBadge,
+        Border? RecommendedBadge,
+        Border? StatusBadge,
+        TextBlock? StatusBadgeText,
+        TextBlock? TaglineText,
+        TextBlock? DescriptionText,
+        TextBlock? SpecsText,
+        TextBlock? EnglishValueText,
+        TextBlock? InternationalValueText,
+        TextBlock? PolishTimeValueText,
+        TextBlock? ModelMemoryValueText,
+        TextBlock? DetailText,
+        ProgressBar? ProgressBar,
+        Button? DownloadButton,
+        Button? CancelButton,
+        Button? RemoveButton,
+        Button? ChooseProviderButton,
+        Button? MoreButton,
+        MenuFlyoutItem? RefreshMenuItem,
+        MenuFlyoutItem? RemoveMenuItem);
+
     private void UpdateEgOneCards()
     {
         if (_isUpdatingEgOneCards
@@ -650,16 +677,18 @@ public sealed partial class MainWindow
         var liveReading = sampler.LatestReading;
         if (EgOneMemoryText is not null)
         {
-            EgOneMemoryText.Text = EgOneMemoryBarPresentation.FormatPcMemoryHeading(
+            EgOneMemoryText.Text = EgOneMemoryBarPresentation.FormatCompactPcMemoryHeading(
                 profile.TotalRamGb,
-                profile.GpuKind,
-                profile.DedicatedVramGb,
-                profile.PhysicalCoreCount,
                 liveReading);
             if (EgOneSectionHeaderGrid is { ActualWidth: > 0 } sectionHeaderGrid)
             {
                 UpdateEgOneSectionHeaderLayout(sectionHeaderGrid.ActualWidth);
             }
+        }
+
+        if (EgOneMeasuredOnText is not null)
+        {
+            EgOneMeasuredOnText.Text = EnginePolishPresentation.EgOneMeasuredOnFootnote;
         }
 
         var totalPhysicalBytes = liveReading?.TotalPhysicalBytes ??
@@ -694,67 +723,88 @@ public sealed partial class MainWindow
         var selectedState = ResolveEgOneDisplayState(normalizedModelId);
         var slots = new[]
         {
-            (
+            new EgOneCardSlot(
                 EnginePolishPresentation.EgOneFullModelId,
                 EgOneSizeFullCard,
+                EgOneFullInUseBadge,
                 EgOneFullRecommendedBadge,
                 EgOneFullStatusBadge,
                 EgOneFullStatusBadgeText,
                 EgOneFullTaglineText,
                 EgOneFullDescriptionText,
                 EgOneFullSpecsText,
+                EgOneFullEnglishValueText,
+                EgOneFullInternationalValueText,
+                EgOneFullPolishTimeValueText,
+                EgOneFullModelMemoryValueText,
                 EgOneFullDetailText,
                 EgOneFullProgress,
                 EgOneFullDownloadButton,
                 EgOneFullCancelButton,
                 EgOneFullRemoveButton,
-                EgOneFullChooseProviderButton
-            ),
-            (
+                EgOneFullChooseProviderButton,
+                EgOneFullMoreButton,
+                EgOneFullRefreshMenuItem,
+                EgOneFullRemoveMenuItem),
+            new EgOneCardSlot(
                 EnginePolishPresentation.EgOneMiniModelId,
                 EgOneSizeMiniCard,
+                EgOneMiniInUseBadge,
                 EgOneMiniRecommendedBadge,
                 EgOneMiniStatusBadge,
                 EgOneMiniStatusBadgeText,
                 EgOneMiniTaglineText,
                 EgOneMiniDescriptionText,
                 EgOneMiniSpecsText,
+                EgOneMiniEnglishValueText,
+                EgOneMiniInternationalValueText,
+                EgOneMiniPolishTimeValueText,
+                EgOneMiniModelMemoryValueText,
                 EgOneMiniDetailText,
                 EgOneMiniProgress,
                 EgOneMiniDownloadButton,
                 EgOneMiniCancelButton,
                 EgOneMiniRemoveButton,
-                EgOneMiniChooseProviderButton
-            ),
-            (
+                EgOneMiniChooseProviderButton,
+                EgOneMiniMoreButton,
+                EgOneMiniRefreshMenuItem,
+                EgOneMiniRemoveMenuItem),
+            new EgOneCardSlot(
                 EnginePolishPresentation.EgOneMicroModelId,
                 EgOneSizeMicroCard,
+                EgOneMicroInUseBadge,
                 EgOneMicroRecommendedBadge,
                 EgOneMicroStatusBadge,
                 EgOneMicroStatusBadgeText,
                 EgOneMicroTaglineText,
                 EgOneMicroDescriptionText,
                 EgOneMicroSpecsText,
+                EgOneMicroEnglishValueText,
+                EgOneMicroInternationalValueText,
+                EgOneMicroPolishTimeValueText,
+                EgOneMicroModelMemoryValueText,
                 EgOneMicroDetailText,
                 EgOneMicroProgress,
                 EgOneMicroDownloadButton,
                 EgOneMicroCancelButton,
                 EgOneMicroRemoveButton,
-                EgOneMicroChooseProviderButton
-            ),
+                EgOneMicroChooseProviderButton,
+                EgOneMicroMoreButton,
+                EgOneMicroRefreshMenuItem,
+                EgOneMicroRemoveMenuItem),
         };
 
         foreach (var slot in slots)
         {
-            var state = ResolveEgOneDisplayState(slot.Item1);
+            var state = ResolveEgOneDisplayState(slot.ModelId);
             var otherInFlight = _activeEgOneDownloadModelId is not null &&
-                !string.Equals(_activeEgOneDownloadModelId, slot.Item1, StringComparison.Ordinal);
+                !string.Equals(_activeEgOneDownloadModelId, slot.ModelId, StringComparison.Ordinal);
             var activity = serverActivities is not null &&
-                serverActivities.TryGetValue(slot.Item1, out var resolvedActivity)
+                serverActivities.TryGetValue(slot.ModelId, out var resolvedActivity)
                     ? resolvedActivity
                     : EgOneServerActivity.Inactive;
             var card = EnginePolishPresentation.DescribeEgOneCard(
-                slot.Item1,
+                slot.ModelId,
                 normalizedModelId,
                 recommendedModelId,
                 state,
@@ -765,25 +815,11 @@ public sealed partial class MainWindow
                 activity);
             if (card.Memory is { } memory)
             {
-                _latestEgOneMemoryPresentations[slot.Item1] = memory;
+                _latestEgOneMemoryPresentations[slot.ModelId] = memory;
             }
 
-            ApplyEgOneCardPresentation(
-                card,
-                slot.Item2,
-                slot.Item3,
-                slot.Item4,
-                slot.Item5,
-                slot.Item6,
-                slot.Item7,
-                slot.Item8,
-                slot.Item9,
-                slot.Item10,
-                slot.Item11,
-                slot.Item12,
-                slot.Item13,
-                slot.Item14);
-            ApplyEgOneMemoryPresentation(slot.Item1, card);
+            ApplyEgOneCardPresentation(card, slot);
+            ApplyEgOneMemoryPresentation(slot.ModelId, card);
         }
 
         if (EgOneInstallStatusText is not null)
@@ -846,6 +882,27 @@ public sealed partial class MainWindow
     internal void EgOneSectionHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         UpdateEgOneSectionHeaderLayout(e.NewSize.Width);
 
+    internal void EgOneSharedMemoryFooterGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateEgOneSharedMemoryFooterLayout(e.NewSize.Width);
+
+    private void UpdateEgOneSharedMemoryFooterLayout(double available)
+    {
+        if (EgOneSharedLegendPanel is null || EgOneMeasuredOnText is null || available <= 0)
+        {
+            return;
+        }
+
+        var infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        EgOneSharedLegendPanel.Measure(infinite);
+        EgOneMeasuredOnText.Measure(infinite);
+        var stack = EgOneSharedLegendPanel.DesiredSize.Width + EgOneMeasuredOnText.DesiredSize.Width + 16d > available;
+        Grid.SetRow(EgOneMeasuredOnText, stack ? 1 : 0);
+        Grid.SetColumn(EgOneMeasuredOnText, stack ? 0 : 1);
+        Grid.SetColumnSpan(EgOneMeasuredOnText, stack ? 2 : 1);
+        EgOneMeasuredOnText.HorizontalAlignment = stack ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        EgOneMeasuredOnText.TextAlignment = stack ? TextAlignment.Left : TextAlignment.Right;
+    }
+
     private void UpdateEgOneSectionHeaderLayout(double available)
     {
         if (EgOneSectionTitleText is null || EgOneMemoryText is null || available <= 0)
@@ -892,105 +949,116 @@ public sealed partial class MainWindow
 
     private static void ApplyEgOneCardPresentation(
         EgOneCardPresentation card,
-        RadioButton? cardButton,
-        Border? recommendedBadge,
-        Border? statusBadge,
-        TextBlock? statusBadgeText,
-        TextBlock? taglineText,
-        TextBlock? descriptionText,
-        TextBlock? specsText,
-        TextBlock? detailText,
-        ProgressBar? progressBar,
-        Button? downloadButton,
-        Button? cancelButton,
-        Button? removeButton,
-        Button? chooseProviderButton = null)
+        EgOneCardSlot slot)
     {
-        if (cardButton is not null)
+        if (slot.Card is not null)
         {
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cardButton, card.AutomationName);
-            cardButton.IsEnabled = card.CanSelect;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slot.Card, card.AutomationName);
+            slot.Card.IsEnabled = card.CanSelect;
         }
 
-        if (recommendedBadge is not null)
+        if (slot.InUseBadge is not null)
         {
-            recommendedBadge.Visibility = card.IsRecommended ? Visibility.Visible : Visibility.Collapsed;
+            slot.InUseBadge.Visibility = card.ShowInUsePill ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        if (statusBadge is not null)
+        if (slot.RecommendedBadge is not null)
         {
-            var chipStyleKey = card.IsInstalled
-                ? "BrandSuccessChipStyle"
-                : card.ShowProgress
-                    ? "BrandAccentChipStyle"
-                    : "BrandNeutralChipStyle";
-            if (Application.Current.Resources[chipStyleKey] is Style chipStyle)
-            {
-                statusBadge.Style = chipStyle;
-            }
+            slot.RecommendedBadge.Visibility = card.ShowRecommendedPill ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        if (statusBadgeText is not null)
+        if (slot.StatusBadge is not null)
         {
-            statusBadgeText.Text = card.StatusText;
-            var textStyleKey = card.IsInstalled
-                ? "BrandSuccessChipTextStyle"
-                : card.ShowProgress
-                    ? "BrandAccentChipTextStyle"
-                    : "BrandNeutralChipTextStyle";
-            if (Application.Current.Resources[textStyleKey] is Style textStyle)
-            {
-                statusBadgeText.Style = textStyle;
-            }
+            slot.StatusBadge.Visibility = Visibility.Collapsed;
         }
 
-        if (taglineText is not null)
+        if (slot.StatusBadgeText is not null)
         {
-            taglineText.Text = card.Tagline;
+            slot.StatusBadgeText.Text = card.StatusText;
         }
 
-        if (descriptionText is not null)
+        if (slot.TaglineText is not null)
         {
-            descriptionText.Text = card.Description;
+            slot.TaglineText.Text = card.Tagline;
         }
 
-        if (specsText is not null)
+        if (slot.DescriptionText is not null)
         {
-            specsText.Text = $"{card.QualityText} \u00B7 {card.SpeedText} \u00B7 {card.DiskSizeText}";
+            slot.DescriptionText.Text = card.Description;
         }
 
-        if (detailText is not null)
+        if (slot.SpecsText is not null)
         {
-            detailText.Text = card.StatusDetail;
+            slot.SpecsText.Text = $"{card.QualityText} \u00B7 {card.SpeedText} \u00B7 {card.DiskSizeText}";
         }
 
-        if (progressBar is not null)
+        if (slot.EnglishValueText is not null)
         {
-            progressBar.Visibility = card.ShowProgress ? Visibility.Visible : Visibility.Collapsed;
-            progressBar.Value = card.DownloadPercent;
+            slot.EnglishValueText.Text = card.EnglishScoreText;
         }
 
-        if (downloadButton is not null)
+        if (slot.InternationalValueText is not null)
         {
-            downloadButton.Content = card.DownloadButtonText;
-            downloadButton.IsEnabled = card.DownloadButtonEnabled;
-            downloadButton.Visibility = card.ShowDownloadButton ? Visibility.Visible : Visibility.Collapsed;
+            slot.InternationalValueText.Text = card.InternationalScoreText;
         }
 
-        if (cancelButton is not null)
+        if (slot.PolishTimeValueText is not null)
         {
-            cancelButton.Visibility = card.ShowCancelButton ? Visibility.Visible : Visibility.Collapsed;
+            slot.PolishTimeValueText.Text = card.PolishTimeText;
         }
 
-        if (removeButton is not null)
+        if (slot.ModelMemoryValueText is not null)
         {
-            removeButton.IsEnabled = card.RemoveButtonEnabled;
-            removeButton.Visibility = card.ShowRemoveButton ? Visibility.Visible : Visibility.Collapsed;
+            slot.ModelMemoryValueText.Text = card.CompactMemoryText;
         }
 
-        if (chooseProviderButton is not null)
+        if (slot.DetailText is not null)
         {
-            chooseProviderButton.Visibility = card.ShowChooseProviderButton ? Visibility.Visible : Visibility.Collapsed;
+            slot.DetailText.Text = card.CompactFooterText;
+        }
+
+        if (slot.ProgressBar is not null)
+        {
+            slot.ProgressBar.Visibility = card.ShowProgress ? Visibility.Visible : Visibility.Collapsed;
+            slot.ProgressBar.Value = card.DownloadPercent;
+        }
+
+        if (slot.DownloadButton is not null)
+        {
+            slot.DownloadButton.Content = card.DownloadButtonText;
+            slot.DownloadButton.IsEnabled = card.DownloadButtonEnabled;
+            slot.DownloadButton.Visibility = card.ShowDownloadButton ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (slot.CancelButton is not null)
+        {
+            slot.CancelButton.Visibility = card.ShowCancelButton ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (slot.RemoveButton is not null)
+        {
+            slot.RemoveButton.Visibility = Visibility.Collapsed;
+        }
+
+        if (slot.ChooseProviderButton is not null)
+        {
+            slot.ChooseProviderButton.Visibility = card.ShowChooseProviderButton ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (slot.MoreButton is not null)
+        {
+            slot.MoreButton.Visibility = card.ShowMoreMenu ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (slot.RefreshMenuItem is not null)
+        {
+            slot.RefreshMenuItem.Visibility = card.CanRefreshLive ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (slot.RemoveMenuItem is not null)
+        {
+            slot.RemoveMenuItem.Visibility = card.CanRemoveMenu ? Visibility.Visible : Visibility.Collapsed;
+            slot.RemoveMenuItem.IsEnabled = card.RemoveButtonEnabled;
         }
     }
 
@@ -1020,8 +1088,11 @@ public sealed partial class MainWindow
 
         if (valueText is not null)
         {
-            valueText.Text = memory.ValueText;
-            var valueStyleKey = warned ? "BrandMemoryWarningTextStyle" : "BrandMemoryDefaultTextStyle";
+            valueText.Text = EgOneMemoryBarPresentation.FormatMemoryUsageSentence(
+                memory,
+                card.ShowInUsePill,
+                card.CompactMemoryText);
+            var valueStyleKey = warned ? "BrandMemoryWarningTextStyle" : "BrandHelperStyle";
             if (Application.Current.Resources[valueStyleKey] is Style valueStyle)
             {
                 valueText.Style = valueStyle;
@@ -1030,9 +1101,7 @@ public sealed partial class MainWindow
 
         if (lightestText is not null)
         {
-            lightestText.Visibility = !string.IsNullOrWhiteSpace(memory.LightestMark)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            lightestText.Visibility = Visibility.Collapsed;
         }
 
         var fillStyleKey = warned ? "BrandMemoryWarningFillStyle" : "BrandMemoryAccentFillStyle";
@@ -1051,38 +1120,7 @@ public sealed partial class MainWindow
 
         if (keyGrid is not null)
         {
-            if (memory.Key is { } key)
-            {
-                keyGrid.Visibility = Visibility.Visible;
-                if (inUseText is not null)
-                {
-                    inUseText.Text = key.InUseLabel;
-                }
-
-                if (sizeText is not null)
-                {
-                    sizeText.Text = key.SizeLabel;
-                    var sizeStyleKey = warned ? "BrandMemoryWarningTextStyle" : "BrandMemoryAccentTextStyle";
-                    if (Application.Current.Resources[sizeStyleKey] is Style sizeStyle)
-                    {
-                        sizeText.Style = sizeStyle;
-                    }
-                }
-
-                if (percentText is not null)
-                {
-                    percentText.Text = key.PercentText;
-                    var percentStyleKey = warned ? "BrandMemoryWarningTextStyle" : "BrandMemorySecondaryTextStyle";
-                    if (Application.Current.Resources[percentStyleKey] is Style percentStyle)
-                    {
-                        percentText.Style = percentStyle;
-                    }
-                }
-            }
-            else
-            {
-                keyGrid.Visibility = Visibility.Collapsed;
-            }
+            keyGrid.Visibility = Visibility.Collapsed;
         }
 
         if (warningText is not null)
@@ -1300,6 +1338,37 @@ public sealed partial class MainWindow
 
     internal void CancelEgOneDownloadButton_Click(object sender, RoutedEventArgs e) =>
         EgOneModelDownloadCancelRequested?.Invoke();
+
+    internal async void EgOneRefreshMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session.Closing ||
+            (sender as FrameworkElement)?.Tag is not string rawModelId ||
+            !EnginePolishPresentation.IsKnownEgOneModelId(rawModelId))
+        {
+            return;
+        }
+
+        if (IsSpeechEngineBusy?.Invoke() == true)
+        {
+            ShowEgOneNotice(EnginePolishPresentation.EgOneRemovalBlockedBusyNotice);
+            return;
+        }
+
+        var normalizedId = EnginePolishPresentation.NormalizeEgOneModelId(rawModelId);
+        var tier = EnginePolishPresentation.DescribeEgOneTier(normalizedId);
+        ShowEgOneNotice($"Checking {tier.Title}...");
+        var ready = EgOneTestLiveRequested is not null &&
+            await EgOneTestLiveRequested(normalizedId).ConfigureAwait(true);
+        if (_session.Closing)
+        {
+            return;
+        }
+
+        ShowEgOneNotice(ready
+            ? $"{tier.Title} is running and ready."
+            : $"Could not reach {tier.Title}. Open Diagnostics for details.");
+        UpdateEgOneCards();
+    }
 
     internal async void EgOneRemoveButton_Click(object sender, RoutedEventArgs e)
     {

@@ -55,6 +55,45 @@ public sealed partial class MainWindow
                 eyebrow.Text = eyebrow.Text.ToUpper(CultureInfo.CurrentUICulture);
             }
         }
+
+        UppercaseEyebrowsIn(SettingsPage);
+        UppercaseEyebrowsIn(HistoryPage);
+    }
+
+    internal static void UppercaseEyebrowsIn(DependencyObject? root)
+    {
+        if (root is null)
+        {
+            return;
+        }
+
+        var sectionStyle = Application.Current.Resources["BrandSectionEyebrowStyle"] as Style;
+        var subsectionStyle = Application.Current.Resources["BrandSubsectionEyebrowStyle"] as Style;
+        var queue = new Queue<DependencyObject>();
+        queue.Enqueue(root);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (current is TextBlock textBlock &&
+                (ReferenceEquals(textBlock.Style, sectionStyle) || ReferenceEquals(textBlock.Style, subsectionStyle)) &&
+                !string.IsNullOrEmpty(textBlock.Text) &&
+                textBlock.ReadLocalValue(TextBlock.TextProperty) is string localText &&
+                !string.IsNullOrEmpty(localText))
+            {
+                var upper = localText.ToUpper(CultureInfo.CurrentUICulture);
+                if (!string.Equals(textBlock.Text, upper, StringComparison.Ordinal))
+                {
+                    textBlock.Text = upper;
+                }
+            }
+
+            var childCount = VisualTreeHelper.GetChildrenCount(current);
+            for (var i = 0; i < childCount; i++)
+            {
+                queue.Enqueue(VisualTreeHelper.GetChild(current, i));
+            }
+        }
     }
 
     internal void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e)

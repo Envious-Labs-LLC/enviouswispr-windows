@@ -69,6 +69,8 @@ public static class LivePreviewSettingsPresentation
         "Fast everyday live preview in 25 languages. Reuses the default speech model (no extra download) and runs smoothly even without a graphics card.";
 
     public const string WhisperCardTitle = "Whisper (Full Multilingual)";
+    public const string PreviewEngineHelpCopy =
+        "Choose which local engine drives on-screen preview words while you speak. Picking Whisper starts downloading its 190 MB model if needed.";
     public const string WhisperCardDescription =
         "Covers 99 languages with automatic language detection. Needs one optional 190 MB download; best with an NVIDIA graphics card (slower on processor-only PCs).";
 

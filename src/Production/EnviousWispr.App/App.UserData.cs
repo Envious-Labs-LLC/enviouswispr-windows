@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Services.UserData;
@@ -180,5 +181,39 @@ public partial class App
             AppEventCode.DataDeletionIncomplete,
             AppFailureCategory.StorageUnavailable));
         window.SetDataDeletionLeftoverNotice(leftover);
+    }
+
+    private DictationAudioStorageSnapshot QueryDictationAudioStorage() =>
+        _dictationAudioArchive.GetStorageSnapshot();
+
+    private async Task<(bool Succeeded, SessionHoldAttempt? Refusal, string? Error)> DeleteAllDictationAudioAsync()
+    {
+        if (Leaving)
+        {
+            return (false, new SessionHoldAttempt(null, SessionHoldRefusal.Closed), null);
+        }
+
+        var attempt = _sessionCoordinator?.TryHold(SessionHolder.DataDeletion)
+            ?? new SessionHoldAttempt(NoScope.Instance);
+        if (attempt.Hold is not { } hold)
+        {
+            return (false, attempt, null);
+        }
+
+        using (hold)
+        {
+            AppErrorCode? error = null;
+            var cleared = await Task.Run(() =>
+                _dictationAudioArchive.TryClearAllRespectingExports(out error)).ConfigureAwait(true);
+            if (!cleared)
+            {
+                var message = error == AppErrorCode.AccessDenied
+                    ? "Windows denied permission to remove one or more recording files."
+                    : "Finish active recording exports before deleting saved audio.";
+                return (false, null, message);
+            }
+
+            return (true, null, null);
+        }
     }
 }

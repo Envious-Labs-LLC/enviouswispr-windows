@@ -213,6 +213,25 @@ public sealed class RecordingSoundCuePlayer : IDisposable
         }
     }
 
+    /// <summary>Stops any active preview or cue audio playback immediately without disposing the player.</summary>
+    public void StopActivePlayback()
+    {
+        KeyValuePair<WasapiPlayer, EventHandler<StoppedEventArgs>>[] active;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _pendingStartCts?.Cancel();
+            active = [.. _active];
+            _active.Clear();
+        }
+
+        StopAndDisposeOutputs(active);
+    }
+
     public bool Play(RecordingSoundPairing pairing, RecordingSoundMoment moment) =>
         Play(pairing, moment, onFailure: null);
 
@@ -283,6 +302,11 @@ public sealed class RecordingSoundCuePlayer : IDisposable
             ReleaseStartToken(dropped.OwnedStartCts);
         }
 
+        StopAndDisposeOutputs(active);
+    }
+
+    private static void StopAndDisposeOutputs(KeyValuePair<WasapiPlayer, EventHandler<StoppedEventArgs>>[] active)
+    {
         foreach (var (output, handler) in active)
         {
             output.PlaybackStopped -= handler;

@@ -107,7 +107,7 @@ public sealed class RecordingLevelRailTests
             new Regex(@"case RecordingPillDesign\.LevelRail:.*?Resize\(LevelRailPillWidth\(\), RecordingCapsuleHeight\);", RegexOptions.Singleline),
             overlay);
         Assert.Matches(
-            new Regex(@"case RecordingPillDesign\.Classic:.*?Resize\(CapsulePillWidth\(\), RecordingCapsuleHeight\);", RegexOptions.Singleline),
+            new Regex(@"case RecordingPillDesign\.Classic:.*?Resize\(CapsulePillWidth\(\), ClassicCapsuleHeight\);", RegexOptions.Singleline),
             overlay);
 
         var markup = AppXamlSources.LoadMainWindowAndPagesDocument(RepositoryRoot());

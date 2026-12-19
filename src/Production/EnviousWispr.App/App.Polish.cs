@@ -578,6 +578,67 @@ public partial class App
     private void OnEgOneServerActivityChanged(object? sender, EventArgs args) =>
         NotifyWindowEgOneActivityChanged();
 
+    private async Task<bool> TestLiveEgOneModelAsync(string modelId)
+    {
+        if (Leaving || IsSpeechEngineBusy)
+        {
+            return false;
+        }
+
+        var normalizedId = EgOneModelCatalog.NormalizeOrDefault(modelId);
+        if (_polishProvider is not EgOnePolishProvider existing ||
+            !string.Equals(EgOneModelCatalog.NormalizeOrDefault(existing.ModelId), normalizedId, StringComparison.Ordinal))
+        {
+            await TryReconfigurePolishUnderHoldAsync().ConfigureAwait(true);
+        }
+
+        if (Leaving || IsSpeechEngineBusy || _polishProvider is not EgOnePolishProvider provider ||
+            !string.Equals(EgOneModelCatalog.NormalizeOrDefault(provider.ModelId), normalizedId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+                _polishLifetime.Token,
+                _resourceArbiter.CurrentBackgroundToken);
+            var acquired = await _resourceArbiter.AcquireAsync(
+                EffectivePolishResource(provider),
+                RuntimeWorkloadKind.LocalPolishBackground,
+                TimeSpan.Zero,
+                linked.Token).ConfigureAwait(true);
+            if (!acquired.Succeeded || acquired.Lease is null)
+            {
+                return false;
+            }
+
+            await using (acquired.Lease.ConfigureAwait(false))
+            {
+                if (Leaving || IsSpeechEngineBusy)
+                {
+                    return false;
+                }
+
+                NotifyWindowEgOneActivityChanged();
+                var health = await provider.ProbeHealthAsync(linked.Token).ConfigureAwait(false);
+                return health.Health == EgOneHealth.Green;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+        finally
+        {
+            NotifyWindowEgOneActivityChanged();
+        }
+    }
+
     private CloudKeyLaunchChecker? _cloudKeyLaunchChecker;
     private CloudKeyLaunchOutcome? _latestCloudKeyLaunchOutcome;
 

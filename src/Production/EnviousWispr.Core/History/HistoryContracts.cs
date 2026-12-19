@@ -78,10 +78,26 @@ public sealed record DictationHistoryEntry(
 /// <summary>Metadata for a locally archived dictation recording paired with a history entry.</summary>
 public sealed record ArchivedDictationAudio(string FileName, long DurationMs);
 
+/// <summary>Measured local disk usage and configured budget for saved dictation WAV recordings.</summary>
+public sealed record DictationAudioStorageSnapshot(
+    int RecordingCount,
+    long TotalBytes,
+    long BudgetBytes = DictationRecordingRetention.DefaultMaximumTotalBytes,
+    int MaximumRecordings = DictationRecordingRetention.DefaultMaximumRecordings);
+
 /// <summary>Local-only dictation recording archive paired with History entries.</summary>
 public interface IDictationAudioArchive
 {
     ArchivedDictationAudio? SaveForEntry(Guid entryId, CapturedAudio audio);
+
+    DictationAudioStorageSnapshot GetStorageSnapshot() => new(0, 0);
+
+    bool TryClearAllRespectingExports(out AppErrorCode? error)
+    {
+        ClearAll();
+        error = null;
+        return true;
+    }
 
     void PruneRetention(string? keepFileName = null, long keepBytes = 0)
     {

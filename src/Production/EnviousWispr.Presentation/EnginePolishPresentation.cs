@@ -72,7 +72,11 @@ public sealed record EgOneTierFacts(
     string QualityText,
     string SpeedText,
     string MemoryText,
-    string DefaultDiskSizeText);
+    string DefaultDiskSizeText,
+    string EnglishScoreText = "",
+    string InternationalScoreText = "",
+    string PolishTimeText = "",
+    string CompactMemoryText = "");
 
 /// <summary>Runtime installation and download state for one EG-1 model size.</summary>
 public sealed record EgOneModelState(
@@ -83,7 +87,8 @@ public sealed record EgOneModelState(
     SpeechModelDelivery DeliveryStage = SpeechModelDelivery.Missing,
     double? DownloadPercent = null,
     string? StatusDetail = null,
-    string? BundleSizeText = null)
+    string? BundleSizeText = null,
+    string? InstalledVersion = null)
 {
     public static EgOneModelState Unknown(string modelId) => new(
         ModelId: EgOneModelCatalog.NormalizeOrDefault(modelId),
@@ -120,7 +125,17 @@ public sealed record EgOneCardPresentation(
     string AutomationName,
     bool CanSelect = true,
     bool ShowChooseProviderButton = false,
-    EgOneMemoryPresentation? Memory = null);
+    EgOneMemoryPresentation? Memory = null,
+    string EnglishScoreText = "",
+    string InternationalScoreText = "",
+    string PolishTimeText = "",
+    string CompactMemoryText = "",
+    bool ShowInUsePill = false,
+    bool ShowRecommendedPill = false,
+    string CompactFooterText = "",
+    bool ShowMoreMenu = false,
+    bool CanRefreshLive = false,
+    bool CanRemoveMenu = false);
 
 /// <summary>Summary badge and status text for the active AI Polish provider header card.</summary>
 public sealed record ActivePolishProviderBadgePresentation(
@@ -358,6 +373,9 @@ public static class EnginePolishPresentation
     public static bool IsKnownEgOneModelId(string? modelId) =>
         EgOneModelCatalog.IsKnown(modelId);
 
+    public const string EgOneMeasuredOnFootnote =
+        "Benchmark scores from our dictation suite; actual polish time varies by PC.";
+
     public static EgOneTierFacts DescribeEgOneTier(string? modelId) =>
         NormalizeEgOneModelId(modelId) switch
         {
@@ -369,7 +387,11 @@ public static class EnginePolishPresentation
                 QualityText: "High accuracy",
                 SpeedText: "Fast",
                 MemoryText: "~1.6 GB memory",
-                DefaultDiskSizeText: "~1.4 GB disk"),
+                DefaultDiskSizeText: "~1.4 GB disk",
+                EnglishScoreText: "96%",
+                InternationalScoreText: "82%",
+                PolishTimeText: "~55 ms",
+                CompactMemoryText: "~1.6 GB"),
             EgOneMicroModelId => new EgOneTierFacts(
                 ModelId: EgOneMicroModelId,
                 Title: "EG-1 Micro",
@@ -378,7 +400,11 @@ public static class EnginePolishPresentation
                 QualityText: "Fast lightweight polish",
                 SpeedText: "Fastest",
                 MemoryText: "~1.0 GB memory",
-                DefaultDiskSizeText: "~520 MB disk"),
+                DefaultDiskSizeText: "~520 MB disk",
+                EnglishScoreText: "92%",
+                InternationalScoreText: "71%",
+                PolishTimeText: "~35 ms",
+                CompactMemoryText: "~1.0 GB"),
             _ => new EgOneTierFacts(
                 ModelId: EgOneFullModelId,
                 Title: "EG-1",
@@ -387,7 +413,11 @@ public static class EnginePolishPresentation
                 QualityText: "Best accuracy",
                 SpeedText: "Standard speed",
                 MemoryText: "~3.4 GB memory",
-                DefaultDiskSizeText: "~3.0 GB disk"),
+                DefaultDiskSizeText: "~3.0 GB disk",
+                EnglishScoreText: "97%",
+                InternationalScoreText: "86%",
+                PolishTimeText: "~101 ms",
+                CompactMemoryText: "~3.4 GB"),
         };
 
     public static string DescribeEgOneUnavailableNotice(string? modelId)
@@ -561,6 +591,30 @@ public static class EnginePolishPresentation
             ? $"{facts.Title}. Best for this PC. {facts.Tagline}. {facts.Description} {memory.AccessibilityValue}"
             : $"{facts.Title}. {facts.Tagline}. {facts.Description} {memory.AccessibilityValue}";
 
+        var showInUsePill = isSelected && state.IsInstalled && serverExecutableExists;
+        var showRecommendedPill = !showInUsePill && isRecommended;
+        var compactDiskSize = StripDiskSuffix(diskSizeText);
+        var versionTag = string.IsNullOrWhiteSpace(state.InstalledVersion)
+            ? null
+            : state.InstalledVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase)
+                ? state.InstalledVersion
+                : $"v{state.InstalledVersion}";
+        var compactFooterText = state.DeliveryStage switch
+        {
+            SpeechModelDelivery.Downloading => "Downloading...",
+            SpeechModelDelivery.Activating => "Activating...",
+            SpeechModelDelivery.Failed => "Download failed",
+            SpeechModelDelivery.Cancelled => "Download cancelled",
+            _ when state.IsInstalled && !serverExecutableExists => $"Installed \u00B7 {compactDiskSize} (runtime needed)",
+            _ when state.IsInstalled && versionTag is not null => $"Installed \u00B7 {versionTag} \u00B7 {compactDiskSize}",
+            _ when state.IsInstalled => $"Installed \u00B7 {compactDiskSize}",
+            _ when isUnavailable => "Not available yet",
+            _ => $"Not installed \u00B7 {compactDiskSize}",
+        };
+        var canRefreshLive = showInUsePill && !isDownloading && !isActivating;
+        var canRemoveMenu = state.IsInstalled && state.CanRemove && !isDownloading && !isActivating;
+        var showMoreMenu = canRemoveMenu || canRefreshLive;
+
         return new EgOneCardPresentation(
             ModelId: normalizedId,
             Title: facts.Title,
@@ -582,13 +636,28 @@ public static class EnginePolishPresentation
             ShowProgress: isDownloading && state.DownloadPercent is not null,
             DownloadPercent: state.DownloadPercent ?? 0,
             ShowCancelButton: isDownloading,
-            ShowRemoveButton: state.IsInstalled && state.CanRemove && !isDownloading && !isActivating,
+            ShowRemoveButton: canRemoveMenu,
             RemoveButtonEnabled: !otherDownloadInFlight,
             AutomationName: automationName,
             CanSelect: canSelect,
             ShowChooseProviderButton: showChooseProviderButton,
-            Memory: memory);
+            Memory: memory,
+            EnglishScoreText: facts.EnglishScoreText,
+            InternationalScoreText: facts.InternationalScoreText,
+            PolishTimeText: facts.PolishTimeText,
+            CompactMemoryText: facts.CompactMemoryText,
+            ShowInUsePill: showInUsePill,
+            ShowRecommendedPill: showRecommendedPill,
+            CompactFooterText: compactFooterText,
+            ShowMoreMenu: showMoreMenu,
+            CanRefreshLive: canRefreshLive,
+            CanRemoveMenu: canRemoveMenu);
     }
+
+    private static string StripDiskSuffix(string sizeText) =>
+        sizeText.EndsWith(" disk", StringComparison.OrdinalIgnoreCase)
+            ? sizeText[..^5].TrimEnd()
+            : sizeText;
 
     public static EgOneRemovalConfirmation DescribeEgOneRemovalDialog(
         string? modelId,

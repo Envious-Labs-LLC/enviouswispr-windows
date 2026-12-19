@@ -35,7 +35,9 @@ internal sealed record WindowHistoryHost(
     Action<Guid>? HistoryPasteRequested = null,
     string? DictationRecordingsDirectory = null,
     IDictationAudioArchive? DictationAudioArchive = null,
-    ITranscriptTimingStore? TranscriptTimingStore = null);
+    ITranscriptTimingStore? TranscriptTimingStore = null,
+    Func<DictationAudioStorageSnapshot>? QueryDictationAudioStorage = null,
+    Func<Task<(bool Succeeded, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio = null);
 
 internal sealed record WindowVocabularyHost(
     Action<DiagnosticSnippetImport>? SnippetImportReported = null,
@@ -62,6 +64,7 @@ internal sealed record WindowModelHost(
     Action<string>? EgOneModelDownloadRequested = null,
     Action? EgOneModelDownloadCancelRequested = null,
     Action<string>? EgOneModelRemoveRequested = null,
+    Func<string, Task<bool>>? EgOneTestLiveRequested = null,
     Func<IReadOnlyDictionary<string, EgOneServerActivity>>? GetEgOneServerActivities = null,
     Action<FinalAsrEngine>? SpeechEngineDownloadRequested = null,
     Action<FinalAsrEngine>? SpeechEngineRemoveRequested = null,

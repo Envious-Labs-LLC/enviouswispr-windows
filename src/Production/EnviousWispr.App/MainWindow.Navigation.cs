@@ -615,6 +615,10 @@ public sealed partial class MainWindow
 
         var visible = SettingsSections().Where(candidate => candidate.Visibility == Visibility.Visible).ToArray();
         CollapseEyebrowThatRepeatsTheTitle(SettingsSections(), visible, title);
+        if (string.Equals(tabKey, "privacy", StringComparison.Ordinal))
+        {
+            RefreshRecordingsStorageUi();
+        }
         ScrollPageToTop(SettingsPage);
     }
 

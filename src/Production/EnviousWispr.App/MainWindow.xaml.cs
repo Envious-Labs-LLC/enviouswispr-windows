@@ -189,6 +189,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _audioPlayback.StateChanged += OnAudioPlaybackStateChanged;
         _audioPlayback.PlaybackFailed += OnAudioPlaybackFailed;
         InitializeHistoryUi();
+        UppercaseEyebrowsIn(HistoryPage);
         _overlayWindow.ActionInvoked += OnPillActionInvoked;
         _overlayWindow.LearnedUndoRequested += pillId => LearnedPillUndoRequested?.Invoke(pillId);
         _overlayWindow.LearnedEnded += pillId => LearnedPillEnded?.Invoke(pillId);

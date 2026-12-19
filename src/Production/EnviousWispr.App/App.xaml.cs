@@ -633,7 +633,9 @@ public partial class App : Application, IAsyncDisposable
                 HistoryPasteRequested: OnHistoryPasteRequested,
                 DictationRecordingsDirectory: _dictationAudioArchive.RecordingsDirectory,
                 DictationAudioArchive: _dictationAudioArchive,
-                TranscriptTimingStore: _transcriptTimingStore),
+                TranscriptTimingStore: _transcriptTimingStore,
+                QueryDictationAudioStorage: QueryDictationAudioStorage,
+                DeleteAllDictationAudio: DeleteAllDictationAudioAsync),
             Vocabulary: BuildVocabularyHostContract(),
             Models: new WindowModelHost(
                 ModelDownloadRequested: OnModelDownloadRequested,
@@ -647,6 +649,7 @@ public partial class App : Application, IAsyncDisposable
                 EgOneModelDownloadRequested: OnEgOneModelDownloadRequested,
                 EgOneModelDownloadCancelRequested: OnModelDownloadCancelRequested,
                 EgOneModelRemoveRequested: OnEgOneModelRemoveRequested,
+                EgOneTestLiveRequested: TestLiveEgOneModelAsync,
                 GetEgOneServerActivities: QueryEgOneServerActivities,
                 SpeechEngineDownloadRequested: OnSpeechEngineDownloadRequested,
                 SpeechEngineRemoveRequested: OnSpeechEngineRemoveRequested,

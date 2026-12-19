@@ -223,6 +223,15 @@ public sealed partial class MainWindow
         }
 
         RefreshLivePreviewSectionPresentation();
+        if (ReferenceEquals(sender, LivePreviewWhisperEngineCard)
+            && LivePreviewWhisperEngineCard?.IsChecked == true
+            && !_livePreviewWhisperInstalled
+            && _livePreviewWhisperDeliveryStage is not (SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating)
+            && IsSpeechEngineBusy?.Invoke() != true)
+        {
+            PreviewModelDownloadRequested?.Invoke();
+        }
+
         await TriggerAutoSaveAsync().ConfigureAwait(true);
     }
 
@@ -450,9 +459,10 @@ public sealed partial class MainWindow
         CancelLivePreviewWhisperDownloadButton.Visibility = presentation.WhisperCard.CanCancel
             ? Visibility.Visible
             : Visibility.Collapsed;
-        RemoveLivePreviewWhisperButton.Visibility = presentation.WhisperCard.CanRemove
+        LivePreviewWhisperMoreButton.Visibility = presentation.WhisperCard.CanRemove
             ? Visibility.Visible
             : Visibility.Collapsed;
+        RemoveLivePreviewWhisperMenuItem.IsEnabled = IsSpeechEngineBusy?.Invoke() != true;
     }
 
     private int SelectedFinalEngineRawIndex() =>
