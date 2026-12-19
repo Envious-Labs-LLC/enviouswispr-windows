@@ -484,7 +484,7 @@ public sealed class Wave11BGoogleVoiceCallerTests
             var migratedEntry = DictationHistoryEntry.Create(
                 now.AddMinutes(5),
                 "Call audio discussion about budget.",
-                $"{ParakeetModelIds.Final}:cpu",
+                FinalAsrEngineChoices.ToPersistedValue(FinalAsrEngine.Parakeet),
                 wasPolished: false,
                 wasDelivered: false,
                 targetAppName: "Call with Alex Rivera",
@@ -720,7 +720,7 @@ public sealed class Wave11BGoogleVoiceCallerTests
 
     private sealed class FakeMeetingTranscriptionEngine : ITranscriptionEngine
     {
-        public string EngineId => $"{ParakeetModelIds.Final}:cpu:in-process";
+        public string EngineId => FinalAsrEngineChoices.ToPersistedValue(FinalAsrEngine.Parakeet);
 
         public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
             Task.FromResult(new Transcript(audio.SessionId, "Let's finalize the budget items.", EngineId));
