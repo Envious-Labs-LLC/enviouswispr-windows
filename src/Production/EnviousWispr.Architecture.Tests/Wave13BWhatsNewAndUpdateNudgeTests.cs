@@ -10,6 +10,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
 {
     private static readonly char EmDash = (char)0x2014;
     private static readonly char EnDash = (char)0x2013;
+    private static readonly string[] KnownTwoPatchFeed = ["0.19.0.2", "0.19.0.5"];
     private static readonly string[] ExpectedSectionIds =
     [
         "enviousmeet",
@@ -79,6 +80,11 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         Assert.False(UpdateUrgencyPolicy.TryParseVersion(null, out _));
         Assert.True(UpdateUrgencyPolicy.TryParseVersion("0.19", out var shortTwoPart));
         Assert.Equal("0.19.0", shortTwoPart.ToDisplayString());
+        Assert.True(shortTwoPart == v019);
+        Assert.True(v019 < v019Rev2);
+        Assert.True(v019 <= v019Rev2);
+        Assert.True(v019Rev2 > v019);
+        Assert.True(v019Rev2 >= v019);
         Assert.False(UpdateUrgencyPolicy.TryParseVersion("not-a-version", out _));
         Assert.False(UpdateUrgencyPolicy.TryParseVersion("0.19.0-", out _));
         Assert.Equal("0.21.0", UpdateUrgencyPolicy.FormatDisplayVersion("0.21.0.0"));
@@ -125,7 +131,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
             dismissedVersionKey: null,
             latestStatus: UpdateOperationStatus.UpdateAvailable,
             installInProgress: false,
-            knownVersions: ["0.19.0.2", "0.19.0.5"]);
+            knownVersions: KnownTwoPatchFeed);
 
         Assert.Equal(UpdateUrgency.RecommendedWhenTwoPlusBehind, twoPatchFeed.Urgency);
         Assert.Equal(2, twoPatchFeed.VersionsBehind);

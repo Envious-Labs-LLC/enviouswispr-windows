@@ -63,6 +63,14 @@ public readonly record struct UpdateVersion(
         return ComparePreRelease(PreRelease, other.PreRelease);
     }
 
+    public static bool operator <(UpdateVersion left, UpdateVersion right) => left.CompareTo(right) < 0;
+
+    public static bool operator <=(UpdateVersion left, UpdateVersion right) => left.CompareTo(right) <= 0;
+
+    public static bool operator >(UpdateVersion left, UpdateVersion right) => left.CompareTo(right) > 0;
+
+    public static bool operator >=(UpdateVersion left, UpdateVersion right) => left.CompareTo(right) >= 0;
+
     internal int CompareCoreTo(UpdateVersion other)
     {
         var major = Major.CompareTo(other.Major);
