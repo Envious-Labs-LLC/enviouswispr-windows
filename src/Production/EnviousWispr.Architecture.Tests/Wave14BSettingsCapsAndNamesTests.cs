@@ -8,6 +8,7 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class Wave14BSettingsCapsAndNamesTests
 {
     private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static readonly string[] ExpectedLanguageDialogEyebrows = ["RECENT", "ALL LANGUAGES"];
 
     [Fact]
     public void DictionaryLanguageDialogAndSectionEyebrowsEnforceUppercaseAcrossPages()
@@ -32,7 +33,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
                 && (string?)el.Attribute("Style") == "{StaticResource BrandSubsectionEyebrowStyle}")
             .Select(el => (string?)el.Attribute("Text"))
             .ToArray();
-        Assert.Equal(new[] { "RECENT", "ALL LANGUAGES" }, eyebrowTexts);
+        Assert.Equal(ExpectedLanguageDialogEyebrows, eyebrowTexts);
         Assert.Contains("\"MATCHING LANGUAGES\"", languageDialogCode, StringComparison.Ordinal);
         Assert.Contains("\"EUROPEAN LANGUAGES (25)\"", languageDialogCode, StringComparison.Ordinal);
         Assert.Contains("\"ALL LANGUAGES\"", languageDialogCode, StringComparison.Ordinal);
