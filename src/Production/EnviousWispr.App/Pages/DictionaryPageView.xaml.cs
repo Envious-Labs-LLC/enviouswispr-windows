@@ -118,14 +118,18 @@ public sealed partial class DictionaryPageView : UserControl
 
     private CustomWordEntry[] ResolveSelectedWords(CustomWordEntry[] visibleSelected)
     {
-        if (!_isDictionaryMassEdit || _selectedWordIds.Count == 0)
+        if (!_isDictionaryMassEdit)
         {
             return visibleSelected;
         }
 
+        if (_selectedWordIds.Count == 0)
+        {
+            return Array.Empty<CustomWordEntry>();
+        }
+
         var source = _latestWords.Count > 0 ? _latestWords : Host.CurrentCustomWords;
-        var resolved = DictionarySelectionPresentation.FilterSelectedWords(source, _selectedWordIds);
-        return resolved.Length > 0 ? resolved : visibleSelected;
+        return DictionarySelectionPresentation.FilterSelectedWords(source, _selectedWordIds);
     }
 
     private void PruneSelectedWordIds(IReadOnlyList<CustomWordEntry> allWords)
@@ -161,12 +165,10 @@ public sealed partial class DictionaryPageView : UserControl
                 : DictionaryList.SelectedItems.Count;
             var query = DictionarySearchBox?.Text?.Trim() ?? string.Empty;
             var narrowed = DictionarySelectionPresentation.IsNarrowed(_wordFilterCategory, query);
-            var totalSelected = _isDictionaryMassEdit
-                ? Math.Max(_selectedWordIds.Count, visibleSelected)
-                : visibleSelected;
+            var totalSelected = _isDictionaryMassEdit ? _selectedWordIds.Count : visibleSelected;
             var state = DictionarySelectionPresentation.Describe(
                 totalSelected,
-                visibleSelected,
+                Math.Min(visibleSelected, totalSelected),
                 _dictionaryRows.Count,
                 totalWordCount,
                 narrowed,
@@ -420,11 +422,19 @@ public sealed partial class DictionaryPageView : UserControl
                 }
             }
 
-            if (_showSelectedWordsOnly && _selectedWordIds.Count == 0)
+            if (_showSelectedWordsOnly)
             {
-                _showSelectedWordsOnly = false;
+                if (_selectedWordIds.Count == 0)
+                {
+                    _showSelectedWordsOnly = false;
+                }
+
                 Host.ListSelectionChanged(sender, e);
-                ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
+                if (e.AddedItems.Count > 0 || e.RemovedItems.Count > 0 || !_showSelectedWordsOnly)
+                {
+                    ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
+                }
+
                 return;
             }
         }
@@ -516,9 +526,9 @@ public sealed partial class DictionaryPageView : UserControl
                 _isReconcilingDictionarySelection = false;
             }
 
-            if (_showSelectedWordsOnly && _selectedWordIds.Count == 0)
+            if (_showSelectedWordsOnly)
             {
-                _showSelectedWordsOnly = false;
+                _showSelectedWordsOnly = _selectedWordIds.Count > 0;
                 ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
                 return;
             }

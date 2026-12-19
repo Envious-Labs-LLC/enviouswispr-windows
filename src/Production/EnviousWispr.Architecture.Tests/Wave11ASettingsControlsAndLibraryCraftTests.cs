@@ -392,6 +392,92 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         Assert.Contains("Increment = 0.01", pagesCode, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ShowSelectedRefreshesImmediatelyWhenRowsAreUncheckedAndConsolidatesOnSelectedIds()
+    {
+        var oneRemaining = DictionarySelectionPresentation.Describe(
+            selectedCount: 1,
+            visibleSelectedCount: 1,
+            visibleRowCount: 1,
+            totalWordCount: 5,
+            isNarrowedBySearchOrFilter: true,
+            showSelectedOnly: true);
+        Assert.True(oneRemaining.IsShowSelectedActive);
+        Assert.Equal("1 selected", oneRemaining.SelectionSummaryText);
+        Assert.True(oneRemaining.ShowSelectionSummary);
+
+        var noneRemaining = DictionarySelectionPresentation.Describe(
+            selectedCount: 0,
+            visibleSelectedCount: 0,
+            visibleRowCount: 0,
+            totalWordCount: 5,
+            isNarrowedBySearchOrFilter: true,
+            showSelectedOnly: true);
+        Assert.False(noneRemaining.IsShowSelectedActive);
+        Assert.False(noneRemaining.ShowSelectedToggleVisible);
+
+        var root = FindRepositoryRoot();
+        var dictCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));
+        var tree = CSharpSyntaxTree.ParseText(dictCs).GetRoot();
+
+        var listSelectionChanged = tree.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "ListSelectionChanged");
+        var showSelectedBranches = listSelectionChanged.Body!.DescendantNodes()
+            .OfType<IfStatementSyntax>()
+            .Where(s => s.Condition.ToString() == "_showSelectedWordsOnly")
+            .ToArray();
+        var showSelectedBranch = Assert.Single(showSelectedBranches);
+        Assert.Contains("ScheduleRefresh(Host.CurrentCustomWords, debounce: false);", showSelectedBranch.ToString(), StringComparison.Ordinal);
+
+        var selectAll = tree.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "SelectAllWordsButton_Click");
+        var selectAllClearRefresh = selectAll.Body!.DescendantNodes()
+            .OfType<IfStatementSyntax>()
+            .Single(s => s.Condition.ToString() == "_showSelectedWordsOnly");
+        Assert.Contains("ScheduleRefresh(Host.CurrentCustomWords, debounce: false);", selectAllClearRefresh.ToString(), StringComparison.Ordinal);
+
+        var updateUi = tree.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "UpdateSelectionUi");
+        Assert.Contains("var totalSelected = _isDictionaryMassEdit ? _selectedWordIds.Count : visibleSelected;", updateUi.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DiscoveredCloudModelCacheStaysScopedToApiKeyModeAndAvoidsUnusedRefreshState()
+    {
+        var root = FindRepositoryRoot();
+        var aiPolishCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.AiPolish.cs"));
+
+        Assert.DoesNotContain("_polishModelRefreshGeneration", aiPolishCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("_activePolishModelRefreshToken", aiPolishCs, StringComparison.Ordinal);
+
+        var tree = CSharpSyntaxTree.ParseText(aiPolishCs).GetRoot();
+        var refreshMethod = tree.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "RefreshPolishModelChoicesAsync");
+        var refreshText = refreshMethod.Body!.ToString();
+
+        Assert.Contains("!isPlanMode", refreshText, StringComparison.Ordinal);
+        Assert.Contains("PopulatePolishModelPickerItems(provider, displayedChoices.Models, resolvedIndex);", refreshText, StringComparison.Ordinal);
+        Assert.Contains("isCloudProvider && !isPlanMode && discoveryReady", refreshText, StringComparison.Ordinal);
+        Assert.Contains("isCloudProvider && !isPlanMode && _discoveredCloudModelIds.TryGetValue", NormalizeWhitespace(refreshText), StringComparison.Ordinal);
+
+        var fasterMethod = tree.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "UpdateFasterPolishUi");
+        Assert.Contains("!isPlanMode && _discoveredCloudModelIds.TryGetValue", fasterMethod.Body!.ToString(), StringComparison.Ordinal);
+
+        var launchOutcomeMethod = tree.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "ApplyCloudKeyLaunchOutcome");
+        Assert.Contains("!isPlanOutcome", launchOutcomeMethod.Body!.ToString(), StringComparison.Ordinal);
+    }
+
+    private static string NormalizeWhitespace(string value) =>
+        string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     private static XDocument LoadAppXaml(string root, params string[] relativeParts)
     {
         var path = Path.Combine(new[] { root, "src", "Production", "EnviousWispr.App" }.Concat(relativeParts).ToArray());
