@@ -459,7 +459,8 @@ public partial class App
                 EffectiveEngineId: sharedEngine.EngineId,
                 RequestedEngineId: record.RequestedEngineId,
                 FallbackNote: fallbackNote,
-                DisposeEngineAfterPass: false);
+                DisposeEngineAfterPass: false,
+                EffectiveLanguageCode: targetRecognitionLanguage);
         }
 
         var dedicated = await TryCreateDedicatedMeetingEngineAsync(
@@ -475,7 +476,8 @@ public partial class App
                 EffectiveEngineId: dedicated.Engine.EngineId,
                 RequestedEngineId: record.RequestedEngineId,
                 FallbackNote: fallbackNote,
-                DisposeEngineAfterPass: true);
+                DisposeEngineAfterPass: true,
+                EffectiveLanguageCode: targetRecognitionLanguage);
         }
 
         if (sharedEngine is not null)
@@ -490,14 +492,16 @@ public partial class App
                     sharedEngineType,
                     targetEngine,
                     dedicated.ModelMissing),
-                DisposeEngineAfterPass: false);
+                DisposeEngineAfterPass: false,
+                EffectiveLanguageCode: sharedRecognitionLanguage);
         }
 
         if (targetEngine != dictationEngine)
         {
+            var fallbackRecognitionLanguage = LanguageCatalog.EffectiveRecognitionCode(dictationEngine, dictationLanguage);
             var fallbackDedicated = await TryCreateDedicatedMeetingEngineAsync(
                 dictationEngine,
-                LanguageCatalog.EffectiveRecognitionCode(dictationEngine, dictationLanguage),
+                fallbackRecognitionLanguage,
                 cancellationToken).ConfigureAwait(false);
             if (fallbackDedicated.Succeeded && fallbackDedicated.Engine is not null)
             {
@@ -511,7 +515,8 @@ public partial class App
                         dictationEngine,
                         targetEngine,
                         dedicated.ModelMissing),
-                    DisposeEngineAfterPass: true);
+                    DisposeEngineAfterPass: true,
+                    EffectiveLanguageCode: fallbackRecognitionLanguage);
             }
         }
 
@@ -522,7 +527,8 @@ public partial class App
             EffectiveEngineId: FinalAsrEngineChoices.ToPersistedValue(targetEngine),
             RequestedEngineId: record.RequestedEngineId,
             FallbackNote: fallbackNote,
-            DisposeEngineAfterPass: false);
+            DisposeEngineAfterPass: false,
+            EffectiveLanguageCode: targetRecognitionLanguage);
     }
 
     private async Task<bool> SetTranscriptEnginePreferencesFromAppAsync(

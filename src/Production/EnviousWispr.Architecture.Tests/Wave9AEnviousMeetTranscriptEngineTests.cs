@@ -318,6 +318,7 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
             var captureFactory = new FakeTrackCaptureFactory();
             var recorder = new WasapiMeetingRecorder(captureFactory, TimeProvider.System);
             var dictationActive = false;
+            var resolveCallCount = 0;
             var dedicatedEngine = new FakeDisposableEngine($"{WhisperModelIds.Final}:cpu", "Dedicated Whisper text.");
 
             await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
@@ -334,13 +335,17 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
                 () => arbiter.CurrentBackgroundToken,
                 () => 30,
                 GetMeetingPreferences: () => new MeetingPreferences(TranscriptEngineId: FinalAsrEngineChoices.WhisperPersistedValue),
-                ResolvePassEngineAsync: (record, _) => Task.FromResult(new MeetingEnginePassResolution(
-                    true,
-                    dedicatedEngine,
-                    FinalAsrEngine.Whisper,
-                    dedicatedEngine.EngineId,
-                    record.RequestedEngineId,
-                    DisposeEngineAfterPass: true))));
+                ResolvePassEngineAsync: (record, _) =>
+                {
+                    Interlocked.Increment(ref resolveCallCount);
+                    return Task.FromResult(new MeetingEnginePassResolution(
+                        true,
+                        dedicatedEngine,
+                        FinalAsrEngine.Whisper,
+                        dedicatedEngine.EngineId,
+                        record.RequestedEngineId,
+                        DisposeEngineAfterPass: true));
+                }));
             coordinator.DictationYieldPollDelayMs = 15;
 
             var start = await coordinator.StartMeetingAsync("Yield Test");
@@ -353,13 +358,163 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
             Assert.True(stop.Succeeded);
             Assert.True(coordinator.HasPendingWork);
             await Task.Delay(50);
+            Assert.Equal(0, resolveCallCount);
             Assert.Equal(0, dedicatedEngine.CallCount);
 
             dictationActive = false;
             await coordinator.WaitForIdleAsync();
             Assert.False(coordinator.HasPendingWork);
+            Assert.Equal(1, resolveCallCount);
             Assert.True(dedicatedEngine.CallCount >= 1);
             Assert.True(dedicatedEngine.WasDisposed);
+        });
+    }
+
+    [Fact]
+    public async Task CoordinatorPreAdmitsWorkerStartupPinsSharedEngineAndUpdatesHistoryLanguageOnFallbackAndMatchDictation()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            using var arbiter = new RuntimeResourceArbiter();
+
+            var captureFactory = new FakeTrackCaptureFactory();
+            var recorder = new WasapiMeetingRecorder(captureFactory, TimeProvider.System);
+            var dictationActive = false;
+            var resolveAttempt = 0;
+            var parakeetEngine = new FakeEngine($"{ParakeetModelIds.Final}:cpu:in-process", "Parakeet text.");
+            var whisperEngine = new FakeEngine($"{WhisperModelIds.Final}:cpu", "Swapped whisper text.");
+            ITranscriptionEngine currentDictationEngine = parakeetEngine;
+            var prefs = new MeetingPreferences(
+                TranscriptEngineId: FinalAsrEngineChoices.WhisperPersistedValue,
+                TranscriptLanguageCode: "ja");
+
+            await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                recorder,
+                store,
+                historyStore,
+                arbiter,
+                () => currentDictationEngine,
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => dictationActive,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30,
+                GetMeetingPreferences: () => prefs,
+                ResolvePassEngineAsync: (record, ct) =>
+                {
+                    var attempt = Interlocked.Increment(ref resolveAttempt);
+                    if (attempt == 1 && !ct.IsCancellationRequested)
+                    {
+                        throw new OperationCanceledException(ct);
+                    }
+
+                    // Simulate Whisper+Japanese falling back to Parakeet (Auto): EffectiveLanguageCode must be "auto", not "ja".
+                    var effectiveLang = string.IsNullOrEmpty(record.RequestedEngineId)
+                        ? record.TranscriptLanguageCode ?? "auto"
+                        : LanguageCatalog.EffectiveRecognitionCode(FinalAsrEngine.Parakeet, record.TranscriptLanguageCode);
+                    return Task.FromResult(new MeetingEnginePassResolution(
+                        true,
+                        currentDictationEngine,
+                        FinalAsrEngine.Parakeet,
+                        currentDictationEngine.EngineId,
+                        record.RequestedEngineId,
+                        FallbackNote: MeetingTranscriptEngineCatalog.BuildUnsupportedLanguageFallbackNote(
+                            FinalAsrEngine.Parakeet,
+                            FinalAsrEngine.Whisper,
+                            "ja"),
+                        DisposeEngineAfterPass: false,
+                        EffectiveLanguageCode: effectiveLang));
+                }));
+            coordinator.DictationYieldPollDelayMs = 15;
+
+            var start = await coordinator.StartMeetingAsync("Codex R1 Parity");
+            Assert.True(start.Succeeded);
+            captureFactory.Mic!.EmitTone(16_000, 0.35f);
+
+            // Dictation active holds ResolvePassEngineAsync at 0 attempts before startup even begins.
+            dictationActive = true;
+            var stop = await coordinator.StopMeetingAsync();
+            Assert.True(stop.Succeeded);
+            await Task.Delay(50);
+            Assert.Equal(0, resolveAttempt);
+
+            // Release dictation: attempt 1 preempted+retried, attempt 2 succeeds with Parakeet + post-fallback "auto".
+            dictationActive = false;
+            await coordinator.WaitForIdleAsync();
+            Assert.Equal(2, resolveAttempt);
+
+            var ready = await store.TryGetAsync(stop.Record!.Id);
+            Assert.NotNull(ready);
+            Assert.Equal("auto", ready!.TranscriptLanguageCode);
+
+            var history = await historyStore.GetAsync(ready.HistoryEntryId);
+            Assert.NotNull(history);
+            Assert.Null(history!.LanguageCode);
+
+            // Reset preference to Match dictation ("null" engine and language) and re-transcribe:
+            // TranscribeAgainAsync must clear old pinned language and accept null cleanly.
+            prefs = new MeetingPreferences(TranscriptEngineId: null, TranscriptLanguageCode: null);
+            Assert.True(await coordinator.TranscribeAgainAsync(ready.Id));
+            await coordinator.WaitForIdleAsync();
+
+            var matched = await store.TryGetAsync(ready.Id);
+            Assert.NotNull(matched);
+            Assert.Null(matched!.RequestedEngineId);
+            Assert.Equal("auto", matched.TranscriptLanguageCode);
+
+            // Switching shared dictation engine mid-pass fails instead of mixing Whisper under Parakeet metadata.
+            using var swapStore = new MeetingStore(Path.Combine(dir, "SwapMeetings"));
+            using var swapHistory = new SqliteHistoryStore(Path.Combine(dir, "swap-history.db"));
+            using var swapArbiter = new RuntimeResourceArbiter();
+            var swapFactory = new FakeTrackCaptureFactory();
+            var swapRecorder = new WasapiMeetingRecorder(swapFactory, TimeProvider.System);
+            ITranscriptionEngine? swapActiveEngine = null;
+            var callbackParakeet = new FakeCallbackEngine(
+                $"{ParakeetModelIds.Final}:cpu:in-process",
+                "Parakeet piece.",
+                () => swapActiveEngine = whisperEngine);
+            swapActiveEngine = callbackParakeet;
+            await using var swapCoordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                swapRecorder,
+                swapStore,
+                swapHistory,
+                swapArbiter,
+                () => swapActiveEngine,
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => swapArbiter.CurrentBackgroundToken,
+                () => 30));
+            swapCoordinator.DictationYieldPollDelayMs = 15;
+            var swapStart = await swapCoordinator.StartMeetingAsync("Mid-pass engine swap guard");
+            Assert.True(swapStart.Succeeded);
+            swapFactory.Mic!.EmitTone(16_000, 0.35f);
+            swapFactory.System!.EmitTone(16_000, 0.35f);
+            var swapStop = await swapCoordinator.StopMeetingAsync();
+            Assert.True(swapStop.Succeeded);
+            await swapCoordinator.WaitForIdleAsync();
+            var swapResult = await swapStore.TryGetAsync(swapStop.Record!.Id);
+            Assert.NotNull(swapResult);
+            Assert.Equal(MeetingLifecycleState.Failed, swapResult!.State);
+
+            using var cancelledCts = new CancellationTokenSource();
+            await cancelledCts.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                MeetingTranscriptionWorkerFactory.TryStartCandidateForTestAsync(
+                    new RuntimeWorkerTranscriptionOptions(
+                        Path.Combine(dir, "MissingWorker.exe"),
+                        dir,
+                        RuntimeProviderKind.Cpu,
+                        ParakeetModelPack.Quantized,
+                        2,
+                        CpuFallbackThreads: 2),
+                    cancelledCts.Token));
         });
     }
 
@@ -563,6 +718,17 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
 
         public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
             Task.FromResult(new Transcript(audio.SessionId, transcriptText, EngineId));
+    }
+
+    private sealed class FakeCallbackEngine(string engineId, string transcriptText, Action onTranscribe) : ITranscriptionEngine
+    {
+        public string EngineId => engineId;
+
+        public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            onTranscribe();
+            return Task.FromResult(new Transcript(audio.SessionId, transcriptText, EngineId));
+        }
     }
 
     private sealed class FakeDisposableEngine(string engineId, string transcriptText) : ITranscriptionEngine, IAsyncDisposable
