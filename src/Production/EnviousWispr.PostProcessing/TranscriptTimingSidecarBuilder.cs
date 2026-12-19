@@ -348,7 +348,12 @@ public static class TranscriptTimingSidecarBuilder
             }
 
             var last = merged[^1];
-            if (!HasWhitespaceBetween(pieceText, last.End, match.Start))
+            var touches = !HasWhitespaceBetween(pieceText, last.End, match.Start);
+            var isClosingPunct = IsPureClosingPunctuation(pieceText, match.Start, match.End);
+            var crossesSpaceFreeTokens = !isClosingPunct &&
+                ContainsSpaceFreeScript(pieceText, last.Start, match.End);
+
+            if (touches && !crossesSpaceFreeTokens)
             {
                 merged[^1] = new TokenMatch(
                     last.Start,
@@ -364,6 +369,51 @@ public static class TranscriptTimingSidecarBuilder
         }
 
         return merged;
+    }
+
+    private static bool ContainsSpaceFreeScript(string text, int start, int end)
+    {
+        var slice = text.AsSpan(Math.Max(0, start), Math.Max(0, Math.Min(text.Length, end) - Math.Max(0, start)));
+        foreach (var rune in slice.EnumerateRunes())
+        {
+            var v = rune.Value;
+            if ((v >= 0x4E00 && v <= 0x9FFF)
+                || (v >= 0x3400 && v <= 0x4DBF)
+                || (v >= 0x3040 && v <= 0x309F)
+                || (v >= 0x30A0 && v <= 0x30FF)
+                || (v >= 0xAC00 && v <= 0xD7AF)
+                || (v >= 0xF900 && v <= 0xFAFF)
+                || (v >= 0x20000 && v <= 0x2FA1F)
+                || (v >= 0x0E00 && v <= 0x0EFF)
+                || (v >= 0x1000 && v <= 0x109F)
+                || (v >= 0x1780 && v <= 0x17FF))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsPureClosingPunctuation(string text, int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            var ch = text[i];
+            if (char.IsLetterOrDigit(ch))
+            {
+                return false;
+            }
+
+            if (ch is not ('.' or ',' or '?' or '!' or ';' or ':' or '"' or '\'' or ')' or ']' or '}'
+                or '\u201D' or '\u2019' or '\u3002' or '\uFF01' or '\uFF1F' or '\u3001' or '\uFF0C'
+                or '\uFF1B' or '\uFF1A' or '\uFF09' or '\u300D' or '\u300F' or '\u3011' or '\u300B'))
+            {
+                return false;
+            }
+        }
+
+        return end > start;
     }
 
     private static bool HasWhitespaceBetween(string text, int start, int end)
@@ -398,59 +448,121 @@ public static class TranscriptTimingSidecarBuilder
                 anchorIdx++;
             }
 
-            var matchedStartMs = int.MaxValue;
-            var matchedEndMs = int.MinValue;
-            var matchedLastAnchorStartMs = -1;
+            var overlapping = new List<TokenMatch>();
             var probe = anchorIdx;
             while (probe < anchors.Count && anchors[probe].Start < word.End)
             {
                 var anchor = anchors[probe];
                 if (anchor.End > word.Start)
                 {
-                    matchedStartMs = Math.Min(matchedStartMs, anchor.StartMs);
-                    matchedEndMs = Math.Max(matchedEndMs, anchor.EndMs);
-                    matchedLastAnchorStartMs = anchor.LastSubwordStartMs >= 0 ? anchor.LastSubwordStartMs : anchor.StartMs;
+                    overlapping.Add(anchor);
                 }
 
                 probe++;
             }
 
-            if (matchedEndMs >= matchedStartMs)
+            if (overlapping.Count == 0)
             {
-                var s = Math.Clamp(matchedStartMs, pieceStartMs, pieceEndMs - 1);
-                var e = Math.Clamp(Math.Max(s + 1, matchedEndMs), s + 1, pieceEndMs);
-                spans.Add(new TranscriptTimingSpan(
+                AddEstimatedGapSpan(
+                    spans,
                     baseUtf16Offset + word.Start,
                     baseUtf16Offset + word.End,
-                    s,
-                    e,
-                    TranscriptTimingProvenance.Word,
-                    TrackId: 0,
-                    EndEstimatedFromNextOnset: matchedLastAnchorStartMs >= 0 && matchedLastAnchorStartMs < e ? true : null,
-                    EstimatedEndAnchorStartMs: matchedLastAnchorStartMs >= 0 ? Math.Clamp(matchedLastAnchorStartMs, s, e) : null));
+                    pieceStartMs,
+                    pieceEndMs,
+                    anchorIdx < anchors.Count ? anchors[anchorIdx].StartMs : pieceEndMs);
                 continue;
             }
 
-            // Unmatched word between anchors: interpolate smoothly within neighboring bounds.
-            var leftEnd = spans.Count > 0 ? spans[^1].EndMs : pieceStartMs;
-            var rightStart = anchorIdx < anchors.Count ? anchors[anchorIdx].StartMs : pieceEndMs;
-            if (rightStart <= leftEnd)
+            if (overlapping.Count == 1)
             {
-                rightStart = Math.Min(pieceEndMs, Math.Max(leftEnd + 1, pieceEndMs));
+                AddWordSpan(spans, baseUtf16Offset + word.Start, baseUtf16Offset + word.End, pieceStartMs, pieceEndMs, overlapping[0]);
+                continue;
             }
 
-            var estStart = Math.Clamp(leftEnd, pieceStartMs, pieceEndMs - 1);
-            var estEnd = Math.Clamp(Math.Max(estStart + 1, rightStart), estStart + 1, pieceEndMs);
-            spans.Add(new TranscriptTimingSpan(
-                baseUtf16Offset + word.Start,
-                baseUtf16Offset + word.End,
-                estStart,
-                estEnd,
-                TranscriptTimingProvenance.Estimated,
-                TrackId: 0));
+            // Preserve multiple distinct timed anchors within a space-free CJK/compound phrase.
+            var sliceCursor = word.Start;
+            for (var k = 0; k < overlapping.Count; k++)
+            {
+                var anchor = overlapping[k];
+                var aStart = Math.Max(word.Start, anchor.Start);
+                var aEnd = Math.Min(word.End, anchor.End);
+                if (aStart > sliceCursor)
+                {
+                    AddEstimatedGapSpan(
+                        spans,
+                        baseUtf16Offset + sliceCursor,
+                        baseUtf16Offset + aStart,
+                        pieceStartMs,
+                        pieceEndMs,
+                        anchor.StartMs);
+                }
+
+                if (aEnd > aStart)
+                {
+                    AddWordSpan(spans, baseUtf16Offset + aStart, baseUtf16Offset + aEnd, pieceStartMs, pieceEndMs, anchor);
+                    sliceCursor = aEnd;
+                }
+            }
+
+            if (sliceCursor < word.End)
+            {
+                var nextStart = probe < anchors.Count ? anchors[probe].StartMs : pieceEndMs;
+                AddEstimatedGapSpan(
+                    spans,
+                    baseUtf16Offset + sliceCursor,
+                    baseUtf16Offset + word.End,
+                    pieceStartMs,
+                    pieceEndMs,
+                    nextStart);
+            }
         }
 
         return spans;
+    }
+
+    private static void AddWordSpan(
+        List<TranscriptTimingSpan> spans,
+        int utf16Start,
+        int utf16End,
+        int pieceStartMs,
+        int pieceEndMs,
+        TokenMatch anchor)
+    {
+        var s = Math.Clamp(anchor.StartMs, pieceStartMs, pieceEndMs - 1);
+        var e = Math.Clamp(Math.Max(s + 1, anchor.EndMs), s + 1, pieceEndMs);
+        var lastOnset = anchor.LastSubwordStartMs >= 0 ? anchor.LastSubwordStartMs : anchor.StartMs;
+        spans.Add(new TranscriptTimingSpan(
+            utf16Start,
+            utf16End,
+            s,
+            e,
+            TranscriptTimingProvenance.Word,
+            TrackId: 0,
+            EndEstimatedFromNextOnset: lastOnset < e ? true : null,
+            EstimatedEndAnchorStartMs: Math.Clamp(lastOnset, s, e)));
+    }
+
+    private static void AddEstimatedGapSpan(
+        List<TranscriptTimingSpan> spans,
+        int utf16Start,
+        int utf16End,
+        int pieceStartMs,
+        int pieceEndMs,
+        int nextBoundaryMs)
+    {
+        var leftEnd = spans.Count > 0 ? spans[^1].EndMs : pieceStartMs;
+        var rightStart = nextBoundaryMs <= leftEnd
+            ? Math.Min(pieceEndMs, Math.Max(leftEnd + 1, pieceEndMs))
+            : nextBoundaryMs;
+        var estStart = Math.Clamp(leftEnd, pieceStartMs, pieceEndMs - 1);
+        var estEnd = Math.Clamp(Math.Max(estStart + 1, rightStart), estStart + 1, pieceEndMs);
+        spans.Add(new TranscriptTimingSpan(
+            utf16Start,
+            utf16End,
+            estStart,
+            estEnd,
+            TranscriptTimingProvenance.Estimated,
+            TrackId: 0));
     }
 
     private static List<Utf16Slice> TokenizeNonWhitespaceSlices(string text)

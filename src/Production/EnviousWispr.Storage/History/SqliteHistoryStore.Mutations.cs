@@ -12,6 +12,7 @@ public sealed partial class SqliteHistoryStore
         DictationHistoryEntry entry,
         int retentionDays,
         DateTimeOffset now,
+        TranscriptTimingSidecar? timingSidecar,
         CancellationToken cancellationToken)
     {
         try
@@ -54,6 +55,11 @@ public sealed partial class SqliteHistoryStore
 
             InsertEntryCore(connection, tx, entry);
             tx.Commit();
+
+            if (timingSidecar is not null)
+            {
+                _timingStore.SaveSynchronously(entry.Id, timingSidecar);
+            }
 
             var (prunedAudio, prunedEntryIds) = PruneExpiredAndOverflowCore(connection, retentionDays, now);
             removedAudio.AddRange(prunedAudio);

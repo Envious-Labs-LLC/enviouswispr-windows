@@ -140,10 +140,18 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         }
     }
 
+    public Task<HistoryOperationResult> AddAsync(
+        DictationHistoryEntry entry,
+        int retentionDays,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default) =>
+        AddAsync(entry, retentionDays, now, timingSidecar: null, cancellationToken);
+
     public async Task<HistoryOperationResult> AddAsync(
         DictationHistoryEntry entry,
         int retentionDays,
         DateTimeOffset now,
+        TranscriptTimingSidecar? timingSidecar,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -158,7 +166,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => AddCore(entry, retentionDays, now, cancellationToken), cancellationToken)
+            return await Task.Run(() => AddCore(entry, retentionDays, now, timingSidecar, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally

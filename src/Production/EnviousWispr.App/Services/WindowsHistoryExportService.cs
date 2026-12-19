@@ -98,7 +98,7 @@ internal static class WindowsHistoryExportService
             {
                 if (timingStore is null)
                 {
-                    return SubtitleOutcome<SubtitleExportResult>.Fail(SubtitleUnavailableReason.MissingOrInvalidTiming);
+                    return SubtitleOutcome.Fail<SubtitleExportResult>(SubtitleUnavailableReason.MissingOrInvalidTiming);
                 }
 
                 var latestEntry = await getEntryAsync(fallbackEntry.Id, ct).ConfigureAwait(true) ?? fallbackEntry;
@@ -107,7 +107,7 @@ internal static class WindowsHistoryExportService
                 var sidecar = await timingStore.LoadAsync(fallbackEntry.Id, rawText, ct).ConfigureAwait(true);
                 if (sidecar is null)
                 {
-                    return SubtitleOutcome<SubtitleExportResult>.Fail(SubtitleUnavailableReason.MissingOrInvalidTiming);
+                    return SubtitleOutcome.Fail<SubtitleExportResult>(SubtitleUnavailableReason.MissingOrInvalidTiming);
                 }
 
                 return SubtitleExporter.Export(

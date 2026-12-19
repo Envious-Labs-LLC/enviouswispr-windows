@@ -135,7 +135,7 @@ public static class MediaFileHandoffPolicy
         }
 
         var normalized = NormalizeIncomingCandidate(rawPath, resolveFullPath: null);
-        if (string.IsNullOrWhiteSpace(normalized) || normalized.IndexOf('\0') >= 0)
+        if (string.IsNullOrWhiteSpace(normalized) || normalized.Contains('\0', StringComparison.Ordinal))
         {
             return InvalidPathResult();
         }
@@ -195,7 +195,7 @@ public static class MediaFileHandoffPolicy
     private static string NormalizeIncomingCandidate(string rawCandidate, Func<string, string>? resolveFullPath)
     {
         var unquoted = StripMatchingQuotes(rawCandidate.Trim());
-        if (unquoted.IndexOf('\0') >= 0)
+        if (unquoted.Contains('\0', StringComparison.Ordinal))
         {
             return unquoted;
         }

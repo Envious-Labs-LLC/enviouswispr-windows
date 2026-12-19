@@ -38,7 +38,8 @@ public partial class App
 
     private void OnDuplicateActivationReceived(object? sender, SingleInstanceActivationEventArgs args)
     {
-        if (!string.IsNullOrWhiteSpace(args.FilePath))
+        var hasIncomingMedia = !string.IsNullOrWhiteSpace(args.FilePath);
+        if (hasIncomingMedia)
         {
             lock (_incomingMediaLock)
             {
@@ -54,7 +55,7 @@ public partial class App
             DateTimeOffset.UtcNow,
             AppEventCode.DuplicateInstanceActivated));
         var window = _window;
-        if (window is not null && _shellReadyForMediaHandoff)
+        if (window is not null && (_shellReadyForMediaHandoff || !hasIncomingMedia))
         {
             window.DispatcherQueue.TryEnqueue(() =>
             {
@@ -63,15 +64,20 @@ public partial class App
                     return;
                 }
 
-                var incomingPath = TakePendingIncomingMediaPath();
-                if (!string.IsNullOrWhiteSpace(incomingPath))
+                if (_shellReadyForMediaHandoff)
                 {
-                    DeliverIncomingMediaFileToWindow(incomingPath);
-                    return;
+                    var incomingPath = TakePendingIncomingMediaPath();
+                    if (!string.IsNullOrWhiteSpace(incomingPath))
+                    {
+                        DeliverIncomingMediaFileToWindow(incomingPath);
+                        return;
+                    }
                 }
 
-                Interlocked.Exchange(ref _activationPending, 0);
-                ShowMainWindow(openSettings: false);
+                if (Interlocked.Exchange(ref _activationPending, 0) == 1)
+                {
+                    ShowMainWindow(openSettings: false);
+                }
             });
         }
     }

@@ -340,9 +340,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
         CapturedAudio? audio = null,
         string? targetAppName = null,
         string? sourceFilePath = null,
-        CancellationToken cancellationToken = default,
         TranscriptTimingSidecar? timingSidecar = null,
-        ITranscriptTimingStore? timingStore = null)
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transcript);
         ArgumentNullException.ThrowIfNull(intent);
@@ -385,11 +384,18 @@ public sealed class SessionPersistence : ISessionRecoveryState
         HistoryOperationResult result;
         try
         {
-            result = await _history.AddAsync(
-                entry,
-                preferences.RetentionDays,
-                _clock.GetUtcNow(),
-                cancellationToken).ConfigureAwait(false);
+            result = timingSidecar is not null
+                ? await _history.AddAsync(
+                    entry,
+                    preferences.RetentionDays,
+                    _clock.GetUtcNow(),
+                    timingSidecar,
+                    cancellationToken).ConfigureAwait(false)
+                : await _history.AddAsync(
+                    entry,
+                    preferences.RetentionDays,
+                    _clock.GetUtcNow(),
+                    cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -405,11 +411,6 @@ public sealed class SessionPersistence : ISessionRecoveryState
         if (archivedAudio is not null)
         {
             _audioArchive?.PruneRetention(archivedAudio.FileName);
-        }
-
-        if (timingSidecar is not null && timingStore is not null)
-        {
-            await timingStore.SaveAsync(entry.Id, timingSidecar, cancellationToken).ConfigureAwait(false);
         }
 
         _effects.NotifyHistoryChanged();

@@ -239,7 +239,6 @@ public sealed partial class MainWindow
         using var run = new CancellationTokenSource();
         _transcribeFileRun = run;
         _stagedTranscribeFilePath = null;
-        _lastTranscribedFilePath = filePath;
         SyncTranscribeFileStateToView();
         TranscribeFileChooseButton.IsEnabled = false;
         TranscribeFileCancelButton.Visibility = Visibility.Visible;
@@ -253,7 +252,7 @@ public sealed partial class MainWindow
         {
             result = await transcribe(filePath, new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress), run.Token)
                 .ConfigureAwait(true);
-            ShowTranscribeFileResult(result);
+            ShowTranscribeFileResult(result, filePath);
         }
         finally
         {
@@ -301,7 +300,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ShowTranscribeFileResult(FileTranscriptionResult result)
+    private void ShowTranscribeFileResult(FileTranscriptionResult result, string filePath)
     {
         // A START THAT WAS REFUSED CHANGES NOTHING ELSE ON THE PAGE: the words from the last file stay where they were.
         if (result.Outcome == FileTranscriptionOutcome.Refused)
@@ -312,6 +311,7 @@ public sealed partial class MainWindow
         }
 
         _lastTranscribeFileResult = result;
+        _lastTranscribedFilePath = filePath;
         var completedCleanly = result.Outcome == FileTranscriptionOutcome.Completed && !string.IsNullOrWhiteSpace(result.Text);
         SetTranscribeFileStep(FileTranscriptionStepState.StepForOutcome(result.Outcome), isDone: completedCleanly);
 

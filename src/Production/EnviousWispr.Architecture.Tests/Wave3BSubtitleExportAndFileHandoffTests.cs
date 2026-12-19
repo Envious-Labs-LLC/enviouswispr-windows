@@ -375,8 +375,7 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
             text1,
             HistoryWriteIntent.FileTranscription(),
             sourceFilePath: Path.Combine(_tempDir, "one.wav"),
-            timingSidecar: sidecar1,
-            timingStore: timingStore);
+            timingSidecar: sidecar1);
 
         Assert.NotNull(savedId1);
         Assert.True(timingStore.HasSidecar(savedId1!.Value));
@@ -390,8 +389,7 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
             new Transcript(DictationSessionId.Create(), text1, "parakeet"),
             text1,
             HistoryWriteIntent.FileTranscription(),
-            timingSidecar: sidecar1,
-            timingStore: timingStore);
+            timingSidecar: sidecar1);
         Assert.NotNull(id2);
         Assert.True(timingStore.HasSidecar(id2!.Value));
 
@@ -543,6 +541,158 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
         Assert.Contains("Export subtitles", historyTemplate, StringComparison.Ordinal);
         Assert.Contains("CardExportSrtMenuItem_Click", historyTemplate, StringComparison.Ordinal);
         Assert.Contains("CardExportVttMenuItem_Click", historyTemplate, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildFromTokenTimingsPreservesIndividualSpaceFreeScriptTokenBoundaries()
+    {
+        var raw = "\u4ECA\u65E5\u306F\u826F\u3044\u5929\u6C17\u3067\u3059\u3002";
+        var sidecar = TranscriptTimingSidecarBuilder.BuildFromTokenTimings(
+            raw,
+            [
+                new TranscriptTokenTiming("\u4ECA\u65E5\u306F", TimeSpan.Zero, TimeSpan.FromMilliseconds(800)),
+                new TranscriptTokenTiming("\u826F\u3044", TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(1600)),
+                new TranscriptTokenTiming("\u5929\u6C17", TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2400)),
+                new TranscriptTokenTiming("\u3067\u3059", TimeSpan.FromMilliseconds(2400), TimeSpan.FromMilliseconds(3200)),
+                new TranscriptTokenTiming("\u3002", TimeSpan.FromMilliseconds(3200), TimeSpan.FromMilliseconds(3400)),
+            ],
+            3400);
+
+        Assert.NotNull(sidecar);
+        Assert.NotNull(sidecar!.ValidatedForText(raw));
+        Assert.Equal(4, sidecar.Spans.Count);
+        Assert.Equal("\u4ECA\u65E5\u306F", raw[sidecar.Spans[0].StartOffset..sidecar.Spans[0].EndOffset]);
+        Assert.Equal("\u826F\u3044", raw[sidecar.Spans[1].StartOffset..sidecar.Spans[1].EndOffset]);
+        Assert.Equal("\u5929\u6C17", raw[sidecar.Spans[2].StartOffset..sidecar.Spans[2].EndOffset]);
+        Assert.Equal("\u3067\u3059\u3002", raw[sidecar.Spans[3].StartOffset..sidecar.Spans[3].EndOffset]);
+        Assert.Equal(800, sidecar.Spans[1].StartMs);
+        Assert.Equal(1600, sidecar.Spans[2].StartMs);
+        Assert.Equal(2400, sidecar.Spans[3].StartMs);
+    }
+
+    [Fact]
+    public void LargeTranscriptAlignmentDoesNotMisalignRepeatedCommonWords()
+    {
+        var rawWords = new List<string>(420);
+        for (var i = 0; i < 10; i++)
+        {
+            rawWords.Add($"lead{i:D3}");
+        }
+
+        rawWords.Add("the");
+        for (var i = 11; i < 60; i++)
+        {
+            rawWords.Add($"filler{i:D3}");
+        }
+
+        rawWords.Add("the");
+        rawWords.Add("targetword");
+        for (var i = 62; i < 420; i++)
+        {
+            rawWords.Add($"tail{i:D3}");
+        }
+
+        var rawBuilder = new StringBuilder();
+        var spans = new List<TranscriptTimingSpan>(rawWords.Count);
+        for (var i = 0; i < rawWords.Count; i++)
+        {
+            if (i > 0)
+            {
+                rawBuilder.Append(' ');
+            }
+
+            var startOffset = rawBuilder.Length;
+            rawBuilder.Append(rawWords[i]);
+            spans.Add(new TranscriptTimingSpan(
+                startOffset,
+                rawBuilder.Length,
+                i * 1000,
+                (i * 1000) + 800,
+                TranscriptTimingProvenance.Word));
+        }
+
+        var cleanWords = new List<string>(370);
+        for (var i = 0; i < 10; i++)
+        {
+            cleanWords.Add($"lead{i:D3}");
+        }
+
+        cleanWords.Add("the");
+        cleanWords.Add("targetword");
+        for (var i = 62; i < 420; i++)
+        {
+            cleanWords.Add($"tail{i:D3}");
+        }
+
+        var rawText = rawBuilder.ToString();
+        var cleanedText = string.Join(' ', cleanWords);
+        var sidecar = new TranscriptTimingSidecar(
+            TranscriptTimingSidecar.CurrentVersion,
+            TranscriptTimingSidecar.ComputeRawTextHash(rawText),
+            420_000,
+            spans);
+
+        var exported = SubtitleExporter.Export(
+            rawText,
+            cleanedText,
+            sidecar,
+            SubtitleTextMode.Cleaned,
+            SubtitleFormat.Srt);
+
+        Assert.True(exported.Succeeded);
+        Assert.NotNull(exported.Value);
+        var targetCue = exported.Value!.Cues.Single(cue => cue.Text.Contains("targetword", StringComparison.Ordinal));
+        Assert.True(targetCue.StartMs >= 60_000, $"Expected cue to align to 'the targetword' at >= 60000ms, got {targetCue.StartMs}ms.");
+    }
+
+    [Fact]
+    public async Task AtomicTimingSidecarPersistenceLeavesNoOrphansDuringConcurrentClearAndImmediatePrune()
+    {
+        Directory.CreateDirectory(_tempDir);
+        var sqliteDb = Path.Combine(_tempDir, "concurrent.db");
+        var sqliteTimings = Path.Combine(_tempDir, "sqlite-timings");
+        var sqliteTimingStore = new TranscriptTimingStore(sqliteTimings);
+        using var sqliteStore = new SqliteHistoryStore(
+            sqliteDb,
+            recordingsDirectory: Path.Combine(_tempDir, "sqlite-rec"),
+            timingsDirectory: sqliteTimings);
+
+        var now = DateTimeOffset.UtcNow;
+        var text = "Concurrent timing words.";
+        var sidecar = TranscriptTimingSidecarBuilder.BuildFromTokenTimings(
+            text,
+            [new TranscriptTokenTiming("Concurrent timing words.", TimeSpan.Zero, TimeSpan.FromSeconds(1))],
+            1000)!;
+
+        var expiredEntry = DictationHistoryEntry.Create(now.AddDays(-30), text, "parakeet", wasPolished: false, wasDelivered: true);
+        var expiredAdd = await sqliteStore.AddAsync(expiredEntry, retentionDays: 7, now, sidecar);
+        Assert.True(expiredAdd.Succeeded);
+        Assert.False(sqliteTimingStore.HasSidecar(expiredEntry.Id));
+
+        var addTasks = Enumerable.Range(0, 12).Select(async i =>
+        {
+            var entry = DictationHistoryEntry.Create(now.AddSeconds(i), text, "parakeet", wasPolished: false, wasDelivered: true);
+            await sqliteStore.AddAsync(entry, retentionDays: 90, now, sidecar);
+        });
+        var clearTasks = Enumerable.Range(0, 4).Select(_ => sqliteStore.ClearAsync());
+        await Task.WhenAll(addTasks.Concat(clearTasks));
+        Assert.True((await sqliteStore.ClearAsync()).Succeeded);
+        Assert.Empty(Directory.EnumerateFiles(sqliteTimings, "*.json"));
+
+        var jsonPath = Path.Combine(_tempDir, "concurrent.json");
+        var jsonTimings = Path.Combine(_tempDir, "json-timings");
+        var jsonTimingStore = new TranscriptTimingStore(jsonTimings);
+        using var jsonStore = new JsonHistoryStore(jsonPath, Path.Combine(_tempDir, "json-rec"), jsonTimings);
+
+        var expiredJson = DictationHistoryEntry.Create(now.AddDays(-30), text, "parakeet", wasPolished: false, wasDelivered: true);
+        Assert.True((await jsonStore.AddAsync(expiredJson, retentionDays: 7, now, sidecar)).Succeeded);
+        Assert.False(jsonTimingStore.HasSidecar(expiredJson.Id));
+
+        var liveJson = DictationHistoryEntry.Create(now, text, "parakeet", wasPolished: false, wasDelivered: true);
+        Assert.True((await jsonStore.AddAsync(liveJson, retentionDays: 90, now, sidecar)).Succeeded);
+        Assert.True(jsonTimingStore.HasSidecar(liveJson.Id));
+        Assert.True((await jsonStore.ClearAsync()).Succeeded);
+        Assert.False(jsonTimingStore.HasSidecar(liveJson.Id));
     }
 
     private static string FindRepositoryRoot()

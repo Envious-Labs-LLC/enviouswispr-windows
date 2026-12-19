@@ -98,10 +98,18 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
         }
     }
 
+    public Task<HistoryOperationResult> AddAsync(
+        DictationHistoryEntry entry,
+        int retentionDays,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default) =>
+        AddAsync(entry, retentionDays, now, timingSidecar: null, cancellationToken);
+
     public async Task<HistoryOperationResult> AddAsync(
         DictationHistoryEntry entry,
         int retentionDays,
         DateTimeOffset now,
+        TranscriptTimingSidecar? timingSidecar,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -131,6 +139,11 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 .Take(MaximumEntries)
                 .ToArray();
             await WriteAsync(entries, cancellationToken).ConfigureAwait(false);
+            if (timingSidecar is not null && entries.Any(existing => existing.Id == entry.Id))
+            {
+                _timingStore.SaveSynchronously(entry.Id, timingSidecar);
+            }
+
             DrainPendingAudioDeletes(HistoryAudioDeleteJournal.CollectRemovedAudioFileNames(loaded.Entries, entries));
             DeleteRemovedTimingSidecars(loaded.Entries, entries);
             return new HistoryOperationResult(true);

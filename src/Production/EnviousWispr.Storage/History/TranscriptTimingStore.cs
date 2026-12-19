@@ -100,19 +100,29 @@ public sealed class TranscriptTimingStore : ITranscriptTimingStore
             () =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    var path = PathForEntry(entryId);
-                    var json = JsonSerializer.Serialize(sidecar, SerializerOptions);
-                    AtomicFileWriter.WriteAllText(path, json);
-                }
-                catch (Exception exception) when (
-                    exception is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
-                {
-                    // Optional timing companion persistence is non-fatal once History row commit succeeded.
-                }
+                SaveSynchronously(entryId, sidecar);
             },
             cancellationToken);
+    }
+
+    internal void SaveSynchronously(Guid entryId, TranscriptTimingSidecar sidecar)
+    {
+        if (entryId == Guid.Empty || sidecar.Spans is null || sidecar.Spans.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var path = PathForEntry(entryId);
+            var json = JsonSerializer.Serialize(sidecar, SerializerOptions);
+            _ = AtomicFileWriter.WriteText(path, json);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+        {
+            // Optional timing companion persistence is non-fatal once History row commit succeeded.
+        }
     }
 
     public void Delete(Guid entryId)

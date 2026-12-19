@@ -83,11 +83,13 @@ public sealed record SubtitleExportResult(
 public sealed record SubtitleOutcome<T>(
     bool Succeeded,
     T? Value = default,
-    SubtitleUnavailableReason? FailureReason = null)
-{
-    public static SubtitleOutcome<T> Ok(T value) => new(true, value, null);
+    SubtitleUnavailableReason? FailureReason = null);
 
-    public static SubtitleOutcome<T> Fail(SubtitleUnavailableReason reason) => new(false, default, reason);
+public static class SubtitleOutcome
+{
+    public static SubtitleOutcome<T> Ok<T>(T value) => new(true, value, null);
+
+    public static SubtitleOutcome<T> Fail<T>(SubtitleUnavailableReason reason) => new(false, default, reason);
 }
 
 /// <summary>
@@ -276,7 +278,7 @@ public static class SubtitleExporter
         var preparedOutcome = PrepareUnits(rawText, cleanedText, sidecar, mode, mediaEndMs, speakers);
         if (!preparedOutcome.Succeeded || preparedOutcome.Value is null)
         {
-            return SubtitleOutcome<SubtitleExportResult>.Fail(
+            return SubtitleOutcome.Fail<SubtitleExportResult>(
                 preparedOutcome.FailureReason ?? SubtitleUnavailableReason.MissingOrInvalidTiming);
         }
 
@@ -290,23 +292,23 @@ public static class SubtitleExporter
                 var fallbackCues = BuildCues(prepared.Units, includeSpeakerNames: false, prepared.BoundMs);
                 if (fallbackCues.Succeeded && fallbackCues.Value is { Count: > 0 })
                 {
-                    return SubtitleOutcome<SubtitleExportResult>.Fail(SubtitleUnavailableReason.SpeakerNamesPreventFit);
+                    return SubtitleOutcome.Fail<SubtitleExportResult>(SubtitleUnavailableReason.SpeakerNamesPreventFit);
                 }
             }
 
-            return SubtitleOutcome<SubtitleExportResult>.Fail(
+            return SubtitleOutcome.Fail<SubtitleExportResult>(
                 cueOutcome.FailureReason ?? SubtitleUnavailableReason.MissingOrInvalidTiming);
         }
 
         var cues = cueOutcome.Value!;
         if (cues.Count == 0)
         {
-            return SubtitleOutcome<SubtitleExportResult>.Fail(SubtitleUnavailableReason.EmptyTranscript);
+            return SubtitleOutcome.Fail<SubtitleExportResult>(SubtitleUnavailableReason.EmptyTranscript);
         }
 
         var serialized = Serialize(cues, format);
         var bytes = Encoding.UTF8.GetBytes(serialized);
-        return SubtitleOutcome<SubtitleExportResult>.Ok(new SubtitleExportResult(
+        return SubtitleOutcome.Ok(new SubtitleExportResult(
             format,
             cues,
             serialized,
@@ -325,7 +327,7 @@ public static class SubtitleExporter
     {
         if (string.IsNullOrWhiteSpace(rawText))
         {
-            return SubtitleOutcome<PreparedUnits>.Fail(SubtitleUnavailableReason.EmptyTranscript);
+            return SubtitleOutcome.Fail<PreparedUnits>(SubtitleUnavailableReason.EmptyTranscript);
         }
 
         var targetText = mode == SubtitleTextMode.Cleaned && !string.IsNullOrWhiteSpace(cleanedText)
@@ -334,13 +336,13 @@ public static class SubtitleExporter
         var targetTokens = Tokenize(targetText);
         if (!HasSpeechTokens(targetTokens))
         {
-            return SubtitleOutcome<PreparedUnits>.Fail(SubtitleUnavailableReason.EmptyTranscript);
+            return SubtitleOutcome.Fail<PreparedUnits>(SubtitleUnavailableReason.EmptyTranscript);
         }
 
         var validatedSidecar = sidecar?.ValidatedForText(rawText);
         if (validatedSidecar is null)
         {
-            return SubtitleOutcome<PreparedUnits>.Fail(SubtitleUnavailableReason.MissingOrInvalidTiming);
+            return SubtitleOutcome.Fail<PreparedUnits>(SubtitleUnavailableReason.MissingOrInvalidTiming);
         }
 
         var boundMs = mediaEndMs is > 0
@@ -353,7 +355,7 @@ public static class SubtitleExporter
             : PlaceCleanedTokens(rawText, validatedSidecar.Spans, targetText, targetTokens, boundMs, speakers);
         if (!placement.Succeeded || placement.Value is null || placement.Value.Count == 0)
         {
-            return SubtitleOutcome<PreparedUnits>.Fail(
+            return SubtitleOutcome.Fail<PreparedUnits>(
                 placement.FailureReason ?? SubtitleUnavailableReason.MissingOrInvalidTiming);
         }
 
@@ -367,11 +369,11 @@ public static class SubtitleExporter
 
         if (units.Count == 0)
         {
-            return SubtitleOutcome<PreparedUnits>.Fail(SubtitleUnavailableReason.EmptyTranscript);
+            return SubtitleOutcome.Fail<PreparedUnits>(SubtitleUnavailableReason.EmptyTranscript);
         }
 
         var hasMultiSpeakers = DetectMultipleSpeakers(units);
-        return SubtitleOutcome<PreparedUnits>.Ok(new PreparedUnits(units, boundMs, hasMultiSpeakers));
+        return SubtitleOutcome.Ok(new PreparedUnits(units, boundMs, hasMultiSpeakers));
     }
 
     private static SubtitleOutcome<List<TimedUnit>> PlaceExactRawTokens(
@@ -401,13 +403,13 @@ public static class SubtitleExporter
     {
         if (rawSpans.Count == 0)
         {
-            return SubtitleOutcome<List<TimedUnit>>.Fail(SubtitleUnavailableReason.CleanedTimingUnavailable);
+            return SubtitleOutcome.Fail<List<TimedUnit>>(SubtitleUnavailableReason.CleanedTimingUnavailable);
         }
 
         var rawTokens = Tokenize(rawText);
         if (rawTokens.Count == 0 || cleanedTokens.Count == 0)
         {
-            return SubtitleOutcome<List<TimedUnit>>.Fail(SubtitleUnavailableReason.EmptyTranscript);
+            return SubtitleOutcome.Fail<List<TimedUnit>>(SubtitleUnavailableReason.EmptyTranscript);
         }
 
         var rawAnchorRanges = new List<(int Start, int End)>(rawSpans.Count);
@@ -424,7 +426,7 @@ public static class SubtitleExporter
             SubtitleUnavailableReason.CleanedTimingUnavailable);
         if (!resolvedRaw.Succeeded || resolvedRaw.Value is null || resolvedRaw.Value.Count == 0)
         {
-            return SubtitleOutcome<List<TimedUnit>>.Fail(SubtitleUnavailableReason.CleanedTimingUnavailable);
+            return SubtitleOutcome.Fail<List<TimedUnit>>(SubtitleUnavailableReason.CleanedTimingUnavailable);
         }
 
         var rawUnits = resolvedRaw.Value;
@@ -461,7 +463,7 @@ public static class SubtitleExporter
             // Entire cleaned slice was rewritten (for example number or synonym expansion): keep original duration bounds.
             var startMs = rawUnits[0].StartMs;
             var endMs = Math.Max(startMs + 1, rawUnits[^1].EndMs);
-            return SubtitleOutcome<List<TimedUnit>>.Ok(
+            return SubtitleOutcome.Ok(
                 DistributeTokensAcrossInterval(cleanedTokens, startMs, endMs, TranscriptTimingProvenance.Estimated, speakers));
         }
 
@@ -483,7 +485,7 @@ public static class SubtitleExporter
             }
         }
 
-        return SubtitleOutcome<List<TimedUnit>>.Ok(result);
+        return SubtitleOutcome.Ok(result);
     }
 
     private static void InterpolateUnmatchedTokens(
@@ -543,12 +545,12 @@ public static class SubtitleExporter
     {
         if (tokens.Count == 0)
         {
-            return SubtitleOutcome<List<TimedUnit>>.Ok([]);
+            return SubtitleOutcome.Ok<List<TimedUnit>>([]);
         }
 
         if (spans.Count == 0)
         {
-            return SubtitleOutcome<List<TimedUnit>>.Fail(failureReason);
+            return SubtitleOutcome.Fail<List<TimedUnit>>(failureReason);
         }
 
         var units = new List<TimedUnit>(tokens.Count);
@@ -597,7 +599,7 @@ public static class SubtitleExporter
 
         if (tokensBySpan.Count == 0)
         {
-            return SubtitleOutcome<List<TimedUnit>>.Fail(failureReason);
+            return SubtitleOutcome.Fail<List<TimedUnit>>(failureReason);
         }
 
         var tempPlaced = new TimedUnit?[tokens.Count];
@@ -666,8 +668,8 @@ public static class SubtitleExporter
         }
 
         return units.Count > 0
-            ? SubtitleOutcome<List<TimedUnit>>.Ok(units)
-            : SubtitleOutcome<List<TimedUnit>>.Fail(failureReason);
+            ? SubtitleOutcome.Ok(units)
+            : SubtitleOutcome.Fail<List<TimedUnit>>(failureReason);
     }
 
     private static List<TimedUnit> DistributeTokensAcrossInterval(
@@ -749,20 +751,78 @@ public static class SubtitleExporter
             cleanKeys[i] = NormalizeWordKey(cleanTokens[i].Text);
         }
 
-        // Standard O(M*N) DP when small; linear chunked anchor window when huge (>150k matrix cells).
-        if ((long)rawKeys.Length * cleanKeys.Length > 150_000)
+        return AlignKeyRange(rawKeys, 0, rawKeys.Length, cleanKeys, 0, cleanKeys.Length, depth: 0);
+    }
+
+    private static List<(int RawIdx, int CleanIdx)> AlignKeyRange(
+        string[] rawKeys,
+        int rawStart,
+        int rawEnd,
+        string[] cleanKeys,
+        int cleanStart,
+        int cleanEnd,
+        int depth)
+    {
+        var rawLen = rawEnd - rawStart;
+        var cleanLen = cleanEnd - cleanStart;
+        if (rawLen <= 0 || cleanLen <= 0)
         {
-            return GreedyAnchoredAlign(rawKeys, cleanKeys);
+            return [];
         }
 
-        var rows = rawKeys.Length;
-        var cols = cleanKeys.Length;
+        if ((long)rawLen * cleanLen <= 150_000)
+        {
+            return ExactLcsRange(rawKeys, rawStart, rawEnd, cleanKeys, cleanStart, cleanEnd);
+        }
+
+        if (depth < 16)
+        {
+            var anchors = FindUniqueBigramLisAnchors(rawKeys, rawStart, rawEnd, cleanKeys, cleanStart, cleanEnd);
+            if (anchors.Count > 0)
+            {
+                var anchored = new List<(int, int)>();
+                var rCursor = rawStart;
+                var cCursor = cleanStart;
+                foreach (var (ar, ac) in anchors)
+                {
+                    if (ar > rCursor && ac > cCursor)
+                    {
+                        anchored.AddRange(AlignKeyRange(rawKeys, rCursor, ar, cleanKeys, cCursor, ac, depth + 1));
+                    }
+
+                    anchored.Add((ar, ac));
+                    rCursor = ar + 1;
+                    cCursor = ac + 1;
+                }
+
+                if (rCursor < rawEnd && cCursor < cleanEnd)
+                {
+                    anchored.AddRange(AlignKeyRange(rawKeys, rCursor, rawEnd, cleanKeys, cCursor, cleanEnd, depth + 1));
+                }
+
+                return anchored;
+            }
+        }
+
+        return WindowedLcsAlign(rawKeys, rawStart, rawEnd, cleanKeys, cleanStart, cleanEnd);
+    }
+
+    private static List<(int RawIdx, int CleanIdx)> ExactLcsRange(
+        string[] rawKeys,
+        int rawStart,
+        int rawEnd,
+        string[] cleanKeys,
+        int cleanStart,
+        int cleanEnd)
+    {
+        var rows = rawEnd - rawStart;
+        var cols = cleanEnd - cleanStart;
         var dp = new int[rows + 1, cols + 1];
         for (var i = rows - 1; i >= 0; i--)
         {
             for (var j = cols - 1; j >= 0; j--)
             {
-                dp[i, j] = string.Equals(rawKeys[i], cleanKeys[j], StringComparison.Ordinal)
+                dp[i, j] = string.Equals(rawKeys[rawStart + i], cleanKeys[cleanStart + j], StringComparison.Ordinal)
                     ? dp[i + 1, j + 1] + 1
                     : Math.Max(dp[i + 1, j], dp[i, j + 1]);
             }
@@ -773,9 +833,9 @@ public static class SubtitleExporter
         var c = 0;
         while (r < rows && c < cols)
         {
-            if (string.Equals(rawKeys[r], cleanKeys[c], StringComparison.Ordinal))
+            if (string.Equals(rawKeys[rawStart + r], cleanKeys[cleanStart + c], StringComparison.Ordinal))
             {
-                pairs.Add((r, c));
+                pairs.Add((rawStart + r, cleanStart + c));
                 r++;
                 c++;
             }
@@ -792,21 +852,140 @@ public static class SubtitleExporter
         return pairs;
     }
 
-    private static List<(int RawIdx, int CleanIdx)> GreedyAnchoredAlign(string[] rawKeys, string[] cleanKeys)
+    private static List<(int RawIdx, int CleanIdx)> FindUniqueBigramLisAnchors(
+        string[] rawKeys,
+        int rawStart,
+        int rawEnd,
+        string[] cleanKeys,
+        int cleanStart,
+        int cleanEnd)
     {
-        var pairs = new List<(int, int)>();
-        var rCursor = 0;
-        for (var c = 0; c < cleanKeys.Length && rCursor < rawKeys.Length; c++)
+        if (rawEnd - rawStart < 2 || cleanEnd - cleanStart < 2)
         {
-            var limit = Math.Min(rawKeys.Length, rCursor + 64);
-            for (var r = rCursor; r < limit; r++)
+            return [];
+        }
+
+        var rawUnique = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var r = rawStart; r < rawEnd - 1; r++)
+        {
+            var k0 = rawKeys[r];
+            var k1 = rawKeys[r + 1];
+            if (k0.Length == 0 || k1.Length == 0)
             {
-                if (string.Equals(rawKeys[r], cleanKeys[c], StringComparison.Ordinal))
+                continue;
+            }
+
+            var key = string.Concat(k0, "\0", k1);
+            rawUnique[key] = rawUnique.ContainsKey(key) ? -1 : r;
+        }
+
+        var cleanCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var c = cleanStart; c < cleanEnd - 1; c++)
+        {
+            var k0 = cleanKeys[c];
+            var k1 = cleanKeys[c + 1];
+            if (k0.Length == 0 || k1.Length == 0)
+            {
+                continue;
+            }
+
+            var key = string.Concat(k0, "\0", k1);
+            cleanCounts[key] = cleanCounts.TryGetValue(key, out var count) ? count + 1 : 1;
+        }
+
+        var candidates = new List<(int RawIdx, int CleanIdx)>();
+        for (var c = cleanStart; c < cleanEnd - 1; c++)
+        {
+            var k0 = cleanKeys[c];
+            var k1 = cleanKeys[c + 1];
+            if (k0.Length == 0 || k1.Length == 0)
+            {
+                continue;
+            }
+
+            var key = string.Concat(k0, "\0", k1);
+            if (cleanCounts.TryGetValue(key, out var count) && count == 1
+                && rawUnique.TryGetValue(key, out var r) && r >= 0)
+            {
+                candidates.Add((r, c));
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        var tailIndices = new List<int>(candidates.Count);
+        var prevIndices = new int[candidates.Count];
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var rVal = candidates[i].RawIdx;
+            var lo = 0;
+            var hi = tailIndices.Count;
+            while (lo < hi)
+            {
+                var mid = lo + ((hi - lo) / 2);
+                if (candidates[tailIndices[mid]].RawIdx < rVal)
                 {
-                    pairs.Add((r, c));
-                    rCursor = r + 1;
-                    break;
+                    lo = mid + 1;
                 }
+                else
+                {
+                    hi = mid;
+                }
+            }
+
+            prevIndices[i] = lo > 0 ? tailIndices[lo - 1] : -1;
+            if (lo == tailIndices.Count)
+            {
+                tailIndices.Add(i);
+            }
+            else
+            {
+                tailIndices[lo] = i;
+            }
+        }
+
+        var lis = new List<(int RawIdx, int CleanIdx)>(tailIndices.Count);
+        for (var idx = tailIndices[^1]; idx >= 0; idx = prevIndices[idx])
+        {
+            lis.Add(candidates[idx]);
+        }
+
+        lis.Reverse();
+        return lis;
+    }
+
+    private static List<(int RawIdx, int CleanIdx)> WindowedLcsAlign(
+        string[] rawKeys,
+        int rawStart,
+        int rawEnd,
+        string[] cleanKeys,
+        int cleanStart,
+        int cleanEnd)
+    {
+        const int RawChunkSize = 160;
+        const int CleanWindowSize = 320;
+        var pairs = new List<(int, int)>();
+        var rCursor = rawStart;
+        var cCursor = cleanStart;
+
+        while (rCursor < rawEnd && cCursor < cleanEnd)
+        {
+            var rWindowEnd = Math.Min(rawEnd, rCursor + RawChunkSize);
+            var cWindowEnd = Math.Min(cleanEnd, cCursor + CleanWindowSize);
+            var localMatches = ExactLcsRange(rawKeys, rCursor, rWindowEnd, cleanKeys, cCursor, cWindowEnd);
+
+            if (localMatches.Count >= 2 || (localMatches.Count == 1 && localMatches[0].CleanIdx - cCursor <= 16))
+            {
+                pairs.AddRange(localMatches);
+                rCursor = localMatches[^1].RawIdx + 1;
+                cCursor = localMatches[^1].CleanIdx + 1;
+            }
+            else
+            {
+                rCursor = rWindowEnd;
             }
         }
 
@@ -911,7 +1090,7 @@ public static class SubtitleExporter
     {
         if (units.Count == 0)
         {
-            return SubtitleOutcome<List<SubtitleCue>>.Ok([]);
+            return SubtitleOutcome.Ok<List<SubtitleCue>>([]);
         }
 
         var prefixTable = BuildSpeakerPrefixes(includeSpeakerNames ? units : []);
@@ -1053,12 +1232,12 @@ public static class SubtitleExporter
 
         if (planned.Count == 0)
         {
-            return SubtitleOutcome<List<SubtitleCue>>.Ok([]);
+            return SubtitleOutcome.Ok<List<SubtitleCue>>([]);
         }
 
         var cues = FinalizeCueTimings(planned, mediaEndMs);
         ExtendShortCuesIntoSilence(cues, mediaEndMs);
-        return SubtitleOutcome<List<SubtitleCue>>.Ok(cues);
+        return SubtitleOutcome.Ok(cues);
     }
 
     private static List<SubtitleCue> FinalizeCueTimings(List<PlannedCue> planned, int? mediaEndMs)
@@ -1402,7 +1581,7 @@ public static class SubtitleExporter
         return lines;
     }
 
-    private static (string Line, List<string> Rest) SliceLineGraphemes(List<string> graphemes, int budget)
+    private static (string Line, List<string> Remainder) SliceLineGraphemes(List<string> graphemes, int budget)
     {
         var safeBudget = Math.Max(1, budget);
         if (graphemes.Count <= safeBudget)
