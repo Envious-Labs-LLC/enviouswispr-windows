@@ -361,7 +361,7 @@ public static partial class CustomWordCorrector
             var alreadyExact = MemoryExtensions.Equals(value, hit.Candidate.Replacement.AsSpan(), StringComparison.Ordinal);
             if (alreadyExact)
             {
-                if (hit.Candidate.IsHardSwap)
+                if (hit.Candidate.IsHardSwap && hit.Candidate.IsAlias)
                 {
                     claimed.Add(new Span(hit.Start, hit.Length));
                     accepted.Add(new Proposal(hit.Start, hit.Length, hit.Candidate.Replacement, IsHardSwap: true, MutatesText: false));
@@ -404,7 +404,7 @@ public static partial class CustomWordCorrector
                 }
 
                 var mutates = !here.Phrase.Equals(written.Replacement, StringComparison.Ordinal);
-                if (mutates || written.IsHardSwap)
+                if (mutates || (written.IsHardSwap && written.IsAlias))
                 {
                     proposals.Add(new Proposal(here.Start, here.Length, written.Replacement, written.IsHardSwap, MutatesText: mutates));
                 }
@@ -450,7 +450,7 @@ public static partial class CustomWordCorrector
 
                 if (alreadyRight)
                 {
-                    if (alreadyRightCandidate?.IsHardSwap == true)
+                    if (alreadyRightCandidate is { IsHardSwap: true, IsAlias: true })
                     {
                         proposals.Add(new Proposal(start, length, alreadyRightCandidate.Replacement, IsHardSwap: true, MutatesText: false));
                     }
@@ -635,12 +635,12 @@ public static partial class CustomWordCorrector
                     break;
                 }
 
-                var mutates = !MemoryExtensions.Equals(text.AsSpan(start, length), canonical.AsSpan(), StringComparison.Ordinal);
-                if (mutates || entry.IsHardSwap)
+                if (MemoryExtensions.Equals(text.AsSpan(start, length), canonical.AsSpan(), StringComparison.Ordinal))
                 {
-                    proposals.Add(new Proposal(start, length, canonical, entry.IsHardSwap, MutatesText: mutates));
+                    break;
                 }
 
+                proposals.Add(new Proposal(start, length, canonical, entry.IsHardSwap, MutatesText: true));
                 claimed.Add(new Span(start, length));
                 wordIndex += run - 1;
                 break;
@@ -1217,7 +1217,7 @@ public static partial class CustomWordCorrector
                     }
                 }
 
-                owners[surface] = new Candidate(surface, entry.Replacement, entry.Strictness, isHardSwap, isLearnedAlias);
+                owners[surface] = new Candidate(surface, entry.Replacement, entry.Strictness, isHardSwap, isLearnedAlias, IsAlias: true);
             }
         }
 
@@ -1245,7 +1245,7 @@ public static partial class CustomWordCorrector
                 !ContainsReservedTrigger(surface) &&
                 !owners.ContainsKey(surface))
             {
-                owners[surface] = new Candidate(surface, entry.Replacement, entry.Strictness, isHardSwap, isLearnedSelf);
+                owners[surface] = new Candidate(surface, entry.Replacement, entry.Strictness, isHardSwap, isLearnedSelf, IsAlias: false);
             }
         }
     }
@@ -1960,7 +1960,8 @@ public static partial class CustomWordCorrector
         string Replacement,
         MatchStrictness Strictness,
         bool IsHardSwap = true,
-        bool IsLearned = false);
+        bool IsLearned = false,
+        bool IsAlias = true);
 
     /// <summary>Part of the original sentence that is spoken for, whether or not it is changed.</summary>
     private readonly record struct Span(int Start, int Length);

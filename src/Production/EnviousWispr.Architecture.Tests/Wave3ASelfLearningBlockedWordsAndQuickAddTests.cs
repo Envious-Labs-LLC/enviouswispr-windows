@@ -188,9 +188,17 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
         var blockedBaseline = store.CaptureWitnessBaseline();
         Assert.Equal(blockedKey, store.FindLookAlikeWitness("vesperize", "Wisparize", blockedBaseline));
 
+        // Reloading from disk with Display list present and writing an unrelated refusal must not
+        // spuriously bump revision on unchanged blocked entries (sequence equality on Display).
+        var reloadedStore = new StoreLearnMemory(path, () => now);
+        var baselineAfterReload = reloadedStore.CaptureWitnessBaseline();
+        var otherRefusal = CorrectionPairKey.Make("unrelatedx", "OtherWord");
+        Assert.True(reloadedStore.RecordJudgeRefusal(otherRefusal).Committed);
+        Assert.Equal(blockedKey, reloadedStore.FindLookAlikeWitness("vesperize", "Wisparize", baselineAfterReload));
+
         // ForgetAll advances ForgetEpoch and invalidates an earlier captured baseline.
-        Assert.True(store.ForgetAll());
-        Assert.Null(store.FindLookAlikeWitness("vesperize", "Wisparize", blockedBaseline));
+        Assert.True(reloadedStore.ForgetAll());
+        Assert.Null(reloadedStore.FindLookAlikeWitness("vesperize", "Wisparize", blockedBaseline));
     }
 
     [Fact]
@@ -350,6 +358,27 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
             multiHunkResult.HardSwapSpans).WaitAsync(Patience);
         Assert.Equal("BAZ_OVERRIDE and baz and", multiHunkCheck.Text);
 
+        // Attached punctuation (e.g. spoken "period") still preserves HardSwapSpans on "baz".
+        var punctResult = await pipeline.ProcessAsync(new DeterministicTextRequest(
+            new Transcript(DictationSessionId.Create(), "um foo bar period", "whisper", DetectedLanguage: "en"),
+            [hardProducesCase, learnedTarget],
+            new DeterministicTextOptions(
+                WordCorrectionEnabled: true,
+                FillerRemovalEnabled: true,
+                EmojiFormatterEnabled: false,
+                SpokenPunctuationEnabled: true,
+                FixLearnedWordsEnabled: true))).WaitAsync(Patience);
+        Assert.Equal("baz.", punctResult.Output.Text);
+        Assert.Single(punctResult.HardSwapSpans);
+        Assert.Equal("baz", punctResult.Output.Text.Substring(punctResult.HardSwapSpans[0].Start, punctResult.HardSwapSpans[0].Length));
+        var punctCheck = await checker.ProcessAsync(
+            punctResult.Output.Text,
+            [hardProducesCase, learnedTarget],
+            "en",
+            punctResult.HardSwapSpans).WaitAsync(Patience);
+        Assert.Equal("baz.", punctCheck.Text);
+        Assert.Equal(0, punctCheck.Flagged);
+
         var bothText = CustomWordCorrector.Correct("Say foo bar and baz.", [hardProducesCase, learnedTarget], null, excludeLearnedAliases: true);
         var bothCheck = await checker.ProcessAsync(
             bothText.Text,
@@ -439,6 +468,23 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
         var legacyAfter = Assert.Single(store.Current.UserData.CustomWords, w => w.Replacement == "LegacyWord");
         Assert.Equal(["oldlearnt"], legacyAfter.LearnedAliases);
         Assert.Contains("oldmanual", legacyAfter.Aliases);
+
+        // Builtin alias saved as Hard swap removes only that alias from LearnedAliases; a second row
+        // with a different strictness gets a distinct Id without duplicating built-in aliases.
+        var claudeHardSwap = await presenter.SaveQuickAddWordAsync(
+            "clod", "Claude", MatchStrictness.Default, QuickAddSaveKind.HardSwap, now).WaitAsync(Patience);
+        Assert.True(claudeHardSwap.Saved);
+        var claudeFirst = Assert.Single(store.Current.UserData.CustomWords, w => w.Replacement == "Claude");
+        Assert.DoesNotContain("clod", claudeFirst.LearnedAliases);
+        Assert.Contains("clawed", claudeFirst.LearnedAliases);
+        Assert.Equal("Say Claude now.", CustomWordCorrector.Correct("Say clod now.", store.Current.UserData.EffectiveCustomWords(), null, excludeLearnedAliases: true).Text);
+
+        var claudeStrictExtra = await presenter.SaveQuickAddWordAsync(
+            "clawd", "Claude", MatchStrictness.Strict, QuickAddSaveKind.HardSwap, now).WaitAsync(Patience);
+        Assert.True(claudeStrictExtra.Saved);
+        var allClaudes = store.Current.UserData.CustomWords.Where(w => w.Replacement == "Claude").ToArray();
+        Assert.Equal(2, allClaudes.Length);
+        Assert.NotEqual(allClaudes[0].Id, allClaudes[1].Id);
     }
 
     [Fact]

@@ -273,16 +273,20 @@ public sealed class VocabularyPresenter
                     CustomWordOrigin.User);
             }
             else if (matchedBuiltin is not null &&
-                     string.Equals(matchedBuiltin.Entry.Replacement, cleanReplacement, StringComparison.Ordinal))
+                     string.Equals(matchedBuiltin.Entry.Replacement, cleanReplacement, StringComparison.Ordinal) &&
+                     !stripped.Any(e => string.Equals(e.Id, matchedBuiltin.Entry.Id, StringComparison.Ordinal)))
             {
-                var mergedAliases = CustomWordEntry.NormalizeAliases(matchedBuiltin.Entry.Aliases.Append(cleanSpoken));
+                var remainingBuiltinAliases = matchedBuiltin.Entry.Aliases
+                    .Where(alias => !stripped.Any(e =>
+                        e.Aliases.Contains(alias, StringComparer.OrdinalIgnoreCase)));
+                var mergedAliases = CustomWordEntry.NormalizeAliases(remainingBuiltinAliases.Append(cleanSpoken));
                 var baseLearned = matchedBuiltin.Entry.EffectiveLearnedAliases();
                 var nextLearned = isSelfLearning
                     ? CustomWordEntry.NormalizeLearnedAliases(
                         baseLearned.Append(cleanSpoken),
                         mergedAliases)
                     : CustomWordEntry.NormalizeLearnedAliases(
-                        baseLearned,
+                        baseLearned.Where(alias => !string.Equals(alias, cleanSpoken, StringComparison.OrdinalIgnoreCase)),
                         mergedAliases);
                 saved = new CustomWordEntry(
                     mergedAliases,

@@ -312,7 +312,13 @@ public sealed class DeterministicTextPipeline
         };
     }
 
-    private readonly record struct SpanToken(int Start, int Length, string Value);
+    private readonly record struct SpanToken(
+        int Start,
+        int Length,
+        string Value,
+        int CoreStart,
+        int CoreLength,
+        string CoreValue);
 
     private static List<TextSpan> RebaseSpans(
         string beforeText,
@@ -403,7 +409,28 @@ public sealed class DeterministicTextPipeline
                 i++;
             }
 
-            tokens.Add(new SpanToken(start, i - start, text.Substring(start, i - start)));
+            var length = i - start;
+            var coreStart = start;
+            var coreEnd = i;
+            while (coreStart < coreEnd && char.IsPunctuation(text[coreStart]))
+            {
+                coreStart++;
+            }
+
+            while (coreEnd > coreStart && char.IsPunctuation(text[coreEnd - 1]))
+            {
+                coreEnd--;
+            }
+
+            var coreLength = coreEnd > coreStart ? coreEnd - coreStart : length;
+            var effectiveCoreStart = coreEnd > coreStart ? coreStart : start;
+            tokens.Add(new SpanToken(
+                start,
+                length,
+                text.Substring(start, length),
+                effectiveCoreStart,
+                coreLength,
+                text.Substring(effectiveCoreStart, coreLength)));
         }
 
         return tokens;
@@ -421,19 +448,26 @@ public sealed class DeterministicTextPipeline
             return map;
         }
 
+        static int MatchWeight(SpanToken a, SpanToken b) =>
+            string.Equals(a.Value, b.Value, StringComparison.Ordinal)
+                ? 2
+                : string.Equals(a.CoreValue, b.CoreValue, StringComparison.Ordinal)
+                    ? 1
+                    : 0;
+
         var dp = new int[n + 1, m + 1];
         for (var i = n - 1; i >= 0; i--)
         {
             for (var j = m - 1; j >= 0; j--)
             {
-                if (string.Equals(before[i].Value, after[j].Value, StringComparison.Ordinal))
+                var weight = MatchWeight(before[i], after[j]);
+                var best = Math.Max(dp[i + 1, j], dp[i, j + 1]);
+                if (weight > 0)
                 {
-                    dp[i, j] = dp[i + 1, j + 1] + 1;
+                    best = Math.Max(best, dp[i + 1, j + 1] + weight);
                 }
-                else
-                {
-                    dp[i, j] = Math.Max(dp[i + 1, j], dp[i, j + 1]);
-                }
+
+                dp[i, j] = best;
             }
         }
 
@@ -441,7 +475,8 @@ public sealed class DeterministicTextPipeline
         var ai = 0;
         while (bi < n && ai < m)
         {
-            if (string.Equals(before[bi].Value, after[ai].Value, StringComparison.Ordinal))
+            var weight = MatchWeight(before[bi], after[ai]);
+            if (weight > 0 && dp[bi, ai] == dp[bi + 1, ai + 1] + weight)
             {
                 map[bi] = ai;
                 bi++;
@@ -497,10 +532,23 @@ public sealed class DeterministicTextPipeline
             }
         }
 
-        var startDelta = span.Start - beforeTokens[firstIdx].Start;
-        var endTrim = (beforeTokens[lastIdx].Start + beforeTokens[lastIdx].Length) - span.End;
-        var outStart = afterTokens[afterFirst].Start + Math.Max(0, startDelta);
-        var outEnd = (afterTokens[afterLast].Start + afterTokens[afterLast].Length) - Math.Max(0, endTrim);
+        var beforeFirstTok = beforeTokens[firstIdx];
+        var beforeLastTok = beforeTokens[lastIdx];
+        var afterFirstTok = afterTokens[afterFirst];
+        var afterLastTok = afterTokens[afterLast];
+
+        var firstExact = string.Equals(beforeFirstTok.Value, afterFirstTok.Value, StringComparison.Ordinal);
+        var lastExact = string.Equals(beforeLastTok.Value, afterLastTok.Value, StringComparison.Ordinal);
+
+        var outStart = firstExact
+            ? afterFirstTok.Start + Math.Max(0, span.Start - beforeFirstTok.Start)
+            : afterFirstTok.CoreStart + Math.Max(0, span.Start - beforeFirstTok.CoreStart);
+
+        var beforeLastCoreEnd = beforeLastTok.CoreStart + beforeLastTok.CoreLength;
+        var outEnd = lastExact
+            ? (afterLastTok.Start + afterLastTok.Length) - Math.Max(0, (beforeLastTok.Start + beforeLastTok.Length) - span.End)
+            : (afterLastTok.CoreStart + afterLastTok.CoreLength) - Math.Max(0, beforeLastCoreEnd - span.End);
+
         if (outEnd <= outStart)
         {
             return false;

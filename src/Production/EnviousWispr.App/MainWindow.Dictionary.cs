@@ -39,6 +39,7 @@ public sealed partial class MainWindow
             ? QuickAddSaveKind.SelfLearning
             : QuickAddSaveKind.HardSwap;
         RefreshQuickAddSaveKindUi();
+        RefreshSuggestedAliasChipLabels();
     }
 
     private QuickAddSaveDecision EvaluateQuickAddSave(string spokenForm, string replacement)
@@ -293,19 +294,60 @@ public sealed partial class MainWindow
         foreach (var suggestion in advice.Suggestions)
         {
             var candidate = suggestion;
+            var chipDecision = EvaluateQuickAddSave(candidate, term);
+            var modeLabel = chipDecision.EffectiveKind == QuickAddSaveKind.SelfLearning
+                ? QuickAddSavePolicy.SelfLearningLabel
+                : QuickAddSavePolicy.HardSwapLabel;
             var button = new Button
             {
-                Content = candidate,
+                Content = $"{candidate} ({modeLabel})",
+                Tag = candidate,
                 Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             };
+            ToolTipService.SetToolTip(
+                button,
+                $"Adds \"{candidate}\" as a {modeLabel} mishearing for \"{term}\".");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
-                button, $"Add {candidate} as a mishearing of {term}");
+                button, $"Add {candidate} as a {modeLabel} mishearing of {term}");
             button.Click += async (_, _) => await AddSuggestedAliasAsync(candidate, term)
                 .ConfigureAwait(true);
             SuggestedAliasesPanel.Children.Add(button);
         }
 
         SuggestedAliasesScroller.Visibility = Visibility.Visible;
+    }
+
+    private void RefreshSuggestedAliasChipLabels()
+    {
+        if (SuggestedAliasesPanel is null || ReplacementBox is null)
+        {
+            return;
+        }
+
+        var term = ReplacementBox.Text.Trim();
+        if (term.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var button in SuggestedAliasesPanel.Children.OfType<Button>())
+        {
+            if (button.Tag is not string candidate)
+            {
+                continue;
+            }
+
+            var chipDecision = EvaluateQuickAddSave(candidate, term);
+            var modeLabel = chipDecision.EffectiveKind == QuickAddSaveKind.SelfLearning
+                ? QuickAddSavePolicy.SelfLearningLabel
+                : QuickAddSavePolicy.HardSwapLabel;
+            button.Content = $"{candidate} ({modeLabel})";
+            ToolTipService.SetToolTip(
+                button,
+                $"Adds \"{candidate}\" as a {modeLabel} mishearing for \"{term}\".");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+                button, $"Add {candidate} as a {modeLabel} mishearing of {term}");
+        }
     }
 
     /// <summary>Saves one accepted suggestion, and takes it off the screen.</summary>
@@ -328,7 +370,7 @@ public sealed partial class MainWindow
 
         var accepted = SuggestedAliasesPanel.Children
             .OfType<Button>()
-            .FirstOrDefault(button => Equals(button.Content, spokenForm));
+            .FirstOrDefault(button => Equals(button.Tag, spokenForm) || Equals(button.Content, spokenForm));
         if (accepted is not null)
         {
             SuggestedAliasesPanel.Children.Remove(accepted);

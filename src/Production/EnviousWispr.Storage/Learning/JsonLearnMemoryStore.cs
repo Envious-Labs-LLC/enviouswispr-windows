@@ -796,12 +796,22 @@ public sealed class JsonLearnMemoryStore : ILearnMemoryStore
         var nextRev = ++_revision;
         foreach (var (key, entry) in nextPairs)
         {
-            if (!_pairs.TryGetValue(key, out var prev) || prev != entry)
+            if (!_pairs.TryGetValue(key, out var prev) || !EntriesEqual(prev, entry))
             {
                 _mutationRevisionByKey[key] = nextRev;
             }
         }
     }
+
+    private static bool EntriesEqual(LearnMemoryEntry left, LearnMemoryEntry right) =>
+        left.JudgeRefusals == right.JudgeRefusals &&
+        left.UserNos == right.UserNos &&
+        left.Blocked == right.Blocked &&
+        left.LastSeen == right.LastSeen &&
+        NullableDisplayEquals(left.Display, right.Display);
+
+    private static bool NullableDisplayEquals(IReadOnlyList<string>? left, IReadOnlyList<string>? right) =>
+        (left is null && right is null) || DisplayEquals(left, right);
 
     private void AdoptInMemoryLocked(
         Dictionary<string, LearnMemoryEntry> pairs,

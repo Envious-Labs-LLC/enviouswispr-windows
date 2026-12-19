@@ -517,7 +517,7 @@
                                     </Grid>
                                     <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                         <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="HOW TO APPLY THIS WORD" />
-                                        <Grid MaxWidth="420" HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                        <Grid MaxWidth="{StaticResource BrandInlineContentMaxWidth}" HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
