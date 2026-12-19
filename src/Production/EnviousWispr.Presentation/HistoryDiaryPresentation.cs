@@ -137,6 +137,22 @@ public static class HistoryDiaryPresentation
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(entry.TargetAppName)
+            && entry.TargetAppName.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(entry.SourceFilePath))
+        {
+            var sourceFileName = Path.GetFileName(entry.SourceFilePath);
+            if (!string.IsNullOrWhiteSpace(sourceFileName)
+                && sourceFileName.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 

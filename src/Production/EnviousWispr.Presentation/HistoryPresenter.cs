@@ -361,8 +361,33 @@ public sealed class HistoryPresenter
     public static bool IsFileTranscription(DictationHistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase) ||
+        return !string.IsNullOrWhiteSpace(entry.SourceFilePath) ||
+               entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase) ||
                entry.EngineId.Contains("transcribe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Reads a single history entry directly from the underlying store without reloading the catalog.</summary>
+    public async Task<DictationHistoryEntry?> GetEntryAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        if (id == Guid.Empty || !_admission.TryEnter(out var lease))
+        {
+            return null;
+        }
+
+        using (lease)
+        {
+            try
+            {
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
+                return await _history.GetAsync(id, stop.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested || cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>Removes one dictation without reloading the full catalog.</summary>

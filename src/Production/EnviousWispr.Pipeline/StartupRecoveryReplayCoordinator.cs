@@ -49,10 +49,14 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     private readonly int _minimumSpokenSamples;
     private readonly Action<DictationPreferences?>? _applyLanguageSnapshot;
     private readonly SemaphoreSlim _runGate = new(1, 1);
+    private readonly SemaphoreSlim _discardDeleteGate = new(1, 1);
 
     private string? _activeSpoolPath;
     private CancellationTokenSource? _activeItemCts;
     private string? _discardedPath;
+    private string? _callerDeletedDiscardedPath;
+    private string? _replayDeletedDiscardedPath;
+    private bool _replayDeleteResult;
     private int _yieldRequested;
     private volatile bool _isRunning;
     private Task? _activeReplayTask;
@@ -104,7 +108,11 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
 
     public bool IsYielded => Volatile.Read(ref _yieldRequested) != 0;
 
-    public void Dispose() => _runGate.Dispose();
+    public void Dispose()
+    {
+        _runGate.Dispose();
+        _discardDeleteGate.Dispose();
+    }
 
     /// <summary>
     /// Checks for orphaned spools and replays qualifying ones sequentially.
@@ -174,21 +182,41 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     /// </summary>
     public async Task<bool> DiscardActiveOrNextAsync()
     {
-        var path = Volatile.Read(ref _activeSpoolPath);
-        if (string.IsNullOrWhiteSpace(path))
+        bool deleted;
+        await _discardDeleteGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var orphans = _spoolStore.ListOrphanSpools();
-            path = orphans.Count > 0 ? orphans[0].FilePath : null;
+            var path = Volatile.Read(ref _activeSpoolPath);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                var orphans = _spoolStore.ListOrphanSpools();
+                path = orphans.Count > 0 ? orphans[0].FilePath : null;
+            }
+
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            Volatile.Write(ref _discardedPath, path);
+            CancelActiveItem();
+
+            if (string.Equals(_replayDeletedDiscardedPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                _replayDeletedDiscardedPath = null;
+                deleted = _replayDeleteResult;
+            }
+            else
+            {
+                deleted = await _spoolStore.DeleteFileAsync(path).ConfigureAwait(false);
+                _callerDeletedDiscardedPath = path;
+            }
+        }
+        finally
+        {
+            _discardDeleteGate.Release();
         }
 
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        Volatile.Write(ref _discardedPath, path);
-        CancelActiveItem();
-        var deleted = await _spoolStore.DeleteFileAsync(path).ConfigureAwait(false);
         _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.RecoveryTextCleared));
         if (!_isLeaving())
         {
@@ -234,8 +262,19 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     continue;
                 }
 
-                Volatile.Write(ref _activeSpoolPath, orphan.FilePath);
-                Volatile.Write(ref _discardedPath, null);
+                await _discardDeleteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    Volatile.Write(ref _activeSpoolPath, orphan.FilePath);
+                    Volatile.Write(ref _discardedPath, null);
+                    _callerDeletedDiscardedPath = null;
+                    _replayDeletedDiscardedPath = null;
+                    _replayDeleteResult = false;
+                }
+                finally
+                {
+                    _discardDeleteGate.Release();
+                }
 
                 using var itemCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 Volatile.Write(ref _activeItemCts, itemCts);
@@ -245,7 +284,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     var read = await _spoolStore.ReadAsync(orphan.FilePath, itemCts.Token).ConfigureAwait(false);
                     if (WasDiscarded(orphan.FilePath))
                     {
-                        await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                        await DeleteDiscardedSpoolFromReplayAsync(orphan.FilePath).ConfigureAwait(false);
                         discarded++;
                         continue;
                     }
@@ -298,7 +337,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     }
                     if (WasDiscarded(orphan.FilePath))
                     {
-                        await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                        await DeleteDiscardedSpoolFromReplayAsync(orphan.FilePath).ConfigureAwait(false);
                         discarded++;
                         continue;
                     }
@@ -317,7 +356,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                         itemCts.Token).ConfigureAwait(false);
                     if (WasDiscarded(orphan.FilePath))
                     {
-                        await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                        await DeleteDiscardedSpoolFromReplayAsync(orphan.FilePath).ConfigureAwait(false);
                         discarded++;
                         continue;
                     }
@@ -331,7 +370,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
 
                     if (WasDiscarded(orphan.FilePath))
                     {
-                        await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                        await DeleteDiscardedSpoolFromReplayAsync(orphan.FilePath).ConfigureAwait(false);
                         discarded++;
                         continue;
                     }
@@ -363,7 +402,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                             await _persistence.DeleteHistoryEntryAsync(committedId).ConfigureAwait(false);
                         }
 
-                        await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                        await DeleteDiscardedSpoolFromReplayAsync(orphan.FilePath).ConfigureAwait(false);
                         discarded++;
                         continue;
                     }
@@ -380,7 +419,36 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
 
                     if (persisted)
                     {
-                        await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                        var discardedDuringCommit = false;
+                        await _discardDeleteGate.WaitAsync().ConfigureAwait(false);
+                        try
+                        {
+                            if (WasDiscarded(orphan.FilePath))
+                            {
+                                discardedDuringCommit = true;
+                            }
+                            else
+                            {
+                                await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                            }
+                        }
+                        finally
+                        {
+                            _discardDeleteGate.Release();
+                        }
+
+                        if (discardedDuringCommit)
+                        {
+                            if (savedEntryId is { } committedId)
+                            {
+                                await _persistence.DeleteHistoryEntryAsync(committedId).ConfigureAwait(false);
+                            }
+
+                            await DeleteDiscardedSpoolFromReplayAsync(orphan.FilePath).ConfigureAwait(false);
+                            discarded++;
+                            continue;
+                        }
+
                         _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.DictationSessionRecovered));
                         saved++;
                     }
@@ -391,7 +459,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                 }
                 catch (OperationCanceledException) when (WasDiscarded(orphan.FilePath))
                 {
-                    await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                    await DeleteDiscardedSpoolFromReplayAsync(orphan.FilePath).ConfigureAwait(false);
                     discarded++;
                 }
                 catch (OperationCanceledException) when (IsYielded)
@@ -451,6 +519,26 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
 
     private bool WasDiscarded(string filePath) =>
         string.Equals(Volatile.Read(ref _discardedPath), filePath, StringComparison.OrdinalIgnoreCase);
+
+    private async Task DeleteDiscardedSpoolFromReplayAsync(string filePath)
+    {
+        await _discardDeleteGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (string.Equals(_callerDeletedDiscardedPath, filePath, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(_replayDeletedDiscardedPath, filePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            _replayDeleteResult = await _spoolStore.DeleteFileAsync(filePath).ConfigureAwait(false);
+            _replayDeletedDiscardedPath = filePath;
+        }
+        finally
+        {
+            _discardDeleteGate.Release();
+        }
+    }
 
     private void CancelActiveItem()
     {

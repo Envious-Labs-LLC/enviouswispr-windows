@@ -499,7 +499,8 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                             languageCode: language,
                             polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
                             polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
-                            audio: audio),
+                            audio: audio,
+                            targetAppName: targetAppName),
                         deleteSpoolWhenHistoryDisabled: true);
 
                     return new FinalizationReport(
@@ -527,6 +528,7 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                     polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
                     polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
                     audio: recoveryOnly ? null : audio,
+                    targetAppName: targetAppName ?? TargetAppNameResolver.Resolve(frozenTarget),
                     cancellationToken: CancellationToken.None)
                 .ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(processed.Output.Text))

@@ -592,7 +592,8 @@ public partial class App : Application, IAsyncDisposable
                 RecoveryUndoRequested: OnRecoveryUndoRequested,
                 RecoveryDiscardRequested: OnRecoveryDiscardRequested,
                 HistoryPasteRequested: OnHistoryPasteRequested,
-                DictationRecordingsDirectory: _dictationAudioArchive.RecordingsDirectory),
+                DictationRecordingsDirectory: _dictationAudioArchive.RecordingsDirectory,
+                DictationAudioArchive: _dictationAudioArchive),
             Vocabulary: BuildVocabularyHostContract(),
             Models: new WindowModelHost(
                 ModelDownloadRequested: OnModelDownloadRequested,

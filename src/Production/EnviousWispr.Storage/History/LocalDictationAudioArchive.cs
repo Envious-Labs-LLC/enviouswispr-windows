@@ -18,6 +18,8 @@ public sealed class LocalDictationAudioArchive : IDictationAudioArchive
 
     private readonly int _maxRecordings;
     private readonly long _maxTotalBytes;
+    private readonly object _exportProtectionLock = new();
+    private readonly Dictionary<string, int> _exportProtectedCounts = new(StringComparer.OrdinalIgnoreCase);
 
     public LocalDictationAudioArchive(
         string recordingsDirectory,
@@ -118,7 +120,16 @@ public sealed class LocalDictationAudioArchive : IDictationAudioArchive
                 : _maxTotalBytes;
             foreach (var stale in DictationRecordingRetention.ToDelete(existing, remainingCount, remainingBytes))
             {
-                TryDeletePath(stale);
+                var staleName = Path.GetFileName(stale);
+                lock (_exportProtectionLock)
+                {
+                    if (_exportProtectedCounts.ContainsKey(staleName))
+                    {
+                        continue;
+                    }
+
+                    TryDeletePath(stale);
+                }
             }
         }
         catch (Exception exception) when (
@@ -174,6 +185,64 @@ public sealed class LocalDictationAudioArchive : IDictationAudioArchive
     {
         var path = ResolveSafePath(fileName);
         return path is not null && File.Exists(path) ? path : null;
+    }
+
+    public IDisposable BeginExportProtection(string? fileName)
+    {
+        var path = ResolveSafePath(fileName);
+        if (path is null)
+        {
+            return EmptyDisposable.Instance;
+        }
+
+        var safeName = Path.GetFileName(path);
+        lock (_exportProtectionLock)
+        {
+            _exportProtectedCounts[safeName] = _exportProtectedCounts.TryGetValue(safeName, out var count)
+                ? count + 1
+                : 1;
+        }
+
+        return new ExportProtectionLease(this, safeName);
+    }
+
+    private void ReleaseExportProtection(string safeName)
+    {
+        lock (_exportProtectionLock)
+        {
+            if (!_exportProtectedCounts.TryGetValue(safeName, out var count))
+            {
+                return;
+            }
+
+            if (count <= 1)
+            {
+                _exportProtectedCounts.Remove(safeName);
+            }
+            else
+            {
+                _exportProtectedCounts[safeName] = count - 1;
+            }
+        }
+    }
+
+    private sealed class EmptyDisposable : IDisposable
+    {
+        public static readonly EmptyDisposable Instance = new();
+        public void Dispose() { }
+    }
+
+    private sealed class ExportProtectionLease(LocalDictationAudioArchive archive, string fileName) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                archive.ReleaseExportProtection(fileName);
+            }
+        }
     }
 
     public static string BuildFileName(Guid entryId) => $"{entryId:D}.wav";

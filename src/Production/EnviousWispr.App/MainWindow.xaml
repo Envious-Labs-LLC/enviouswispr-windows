@@ -49,10 +49,10 @@
                     <Button x:Name="FeedbackToolbarButton" AutomationProperties.Name="Feedback" ToolTipService.ToolTip="Send Feedback" Click="FeedbackToolbarButton_Click" Style="{StaticResource BrandToolbarIconButtonStyle}">
                         <FontIcon Glyph="&#xED15;" FontSize="15" />
                     </Button>
-                    <Button x:Name="RecordToolbarButton" AutomationProperties.Name="Record dictation" ToolTipService.ToolTip="Toggle dictation recording" Click="RecordToolbarButton_Click" Style="{StaticResource BrandRecordToolbarButtonStyle}">
+                    <Button x:Name="RecordToolbarButton" AutomationProperties.Name="Dictate" ToolTipService.ToolTip="Start dictation recording" Click="RecordToolbarButton_Click" Style="{StaticResource BrandRecordToolbarButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                             <FontIcon x:Name="RecordToolbarButtonIcon" Glyph="&#xE720;" FontSize="14" />
-                            <TextBlock x:Name="RecordToolbarButtonText" Text="Record" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandOnAccentBrush}" />
+                            <TextBlock x:Name="RecordToolbarButtonText" Text="Dictate" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandOnAccentBrush}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -517,6 +517,16 @@
                                                                                     <MenuFlyoutItem Text="Save as text..." Tag="{Binding}" Click="CardSaveAsTextMenuItem_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE74E;" />
+                                                                                        </MenuFlyoutItem.Icon>
+                                                                                    </MenuFlyoutItem>
+                                                                                    <MenuFlyoutItem Text="{Binding SaveAudioMenuText}" Tag="{Binding}" Visibility="{Binding SaveAudioVisibility}" IsEnabled="{Binding CanSaveAudio}" Click="CardSaveAudioMenuItem_Click">
+                                                                                        <MenuFlyoutItem.Icon>
+                                                                                            <FontIcon Glyph="&#xE8D6;" />
+                                                                                        </MenuFlyoutItem.Icon>
+                                                                                    </MenuFlyoutItem>
+                                                                                    <MenuFlyoutItem Text="Show in Explorer" Tag="{Binding}" Visibility="{Binding ShowInExplorerVisibility}" Click="CardShowInExplorerMenuItem_Click">
+                                                                                        <MenuFlyoutItem.Icon>
+                                                                                            <FontIcon Glyph="&#xE8E5;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
                                                                                     <MenuFlyoutSeparator />

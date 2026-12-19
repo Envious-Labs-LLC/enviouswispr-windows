@@ -67,7 +67,8 @@ public sealed partial class SqliteHistoryStore
                     $"""
                     SELECT e.id, e.created_at_iso, e.text, e.engine_id, e.was_polished, e.was_delivered,
                            e.expires_at_iso, e.original_text, e.language_code, e.polish_provider_id,
-                           e.polish_model_id, e.audio_file_name, e.audio_duration_ms
+                           e.polish_model_id, e.audio_file_name, e.audio_duration_ms, e.target_app_name,
+                           e.source_file_path
                     FROM history_entries e
                     {whereSql}
                     ORDER BY e.created_at_utc_ticks DESC, e.rowid DESC
@@ -151,7 +152,8 @@ public sealed partial class SqliteHistoryStore
                 """
                 SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                        expires_at_iso, original_text, language_code, polish_provider_id,
-                       polish_model_id, audio_file_name, audio_duration_ms
+                       polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
+                       source_file_path
                 FROM history_entries
                 WHERE id = $id
                 LIMIT 1;
@@ -174,7 +176,8 @@ public sealed partial class SqliteHistoryStore
             """
             SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                    expires_at_iso, original_text, language_code, polish_provider_id,
-                   polish_model_id, audio_file_name, audio_duration_ms
+                   polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
+                   source_file_path
             FROM history_entries
             ORDER BY created_at_utc_ticks DESC, rowid DESC;
             """;
@@ -277,6 +280,8 @@ public sealed partial class SqliteHistoryStore
         var modelId = reader.IsDBNull(10) ? null : reader.GetString(10);
         var audioFileName = reader.IsDBNull(11) ? null : reader.GetString(11);
         long? audioDurationMs = reader.IsDBNull(12) ? null : reader.GetInt64(12);
+        var targetAppName = reader.IsDBNull(13) ? null : reader.GetString(13);
+        var sourceFilePath = reader.IsDBNull(14) ? null : reader.GetString(14);
 
         return new DictationHistoryEntry(
             id,
@@ -291,11 +296,14 @@ public sealed partial class SqliteHistoryStore
             providerId,
             modelId,
             audioFileName,
-            audioDurationMs);
+            audioDurationMs,
+            targetAppName,
+            sourceFilePath);
     }
 
     private static bool IsFileTranscription(DictationHistoryEntry entry) =>
-        entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase)
+        !string.IsNullOrWhiteSpace(entry.SourceFilePath)
+        || entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase)
         || entry.EngineId.Contains("transcribe", StringComparison.OrdinalIgnoreCase);
 
     internal static string BuildSearchLabels(DictationHistoryEntry entry)
@@ -358,6 +366,16 @@ public sealed partial class SqliteHistoryStore
         if (!string.IsNullOrWhiteSpace(entry.LanguageCode))
         {
             Append(LanguageCatalog.DisplayNameFor(entry.LanguageCode));
+        }
+
+        if (!string.IsNullOrWhiteSpace(entry.TargetAppName))
+        {
+            Append(entry.TargetAppName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(entry.SourceFilePath))
+        {
+            Append(Path.GetFileName(entry.SourceFilePath));
         }
 
         return sb.ToString();
