@@ -764,6 +764,70 @@ public sealed partial class MainWindow
 
         ClearCardInlineNotice(entryId);
     }
+
+    private void UpdateFilteredEmptyHistoryPresentation(string query, bool hasQuery)
+    {
+        var (emptyTitle, emptyScope) = _historyKindFilter switch
+        {
+            HistoryKindFilter.TranscribeFile => ("No matching transcribed files", "transcribed files"),
+            HistoryKindFilter.Meeting => ("No matching meetings", "meetings"),
+            _ => ("No matching dictations", "saved dictations"),
+        };
+        SetLiveText(HistorySearchEmptyTitle, emptyTitle);
+        if (HistorySearchEmptyDescription is not null)
+        {
+            HistorySearchEmptyDescription.Text = hasQuery
+                ? $"No {emptyScope} match “{query}” under the active filters."
+                : $"No {emptyScope} match the active date filter.";
+        }
+
+        var hasDateFilter = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
+        if (HistoryEmptyClearSearchButton is not null)
+        {
+            HistoryEmptyClearSearchButton.Visibility = Visibility.Collapsed;
+        }
+
+        if (HistoryEmptyClearFiltersButton is not null)
+        {
+            HistoryEmptyClearFiltersButton.Content = hasQuery && hasDateFilter
+                ? "Clear search and filters"
+                : hasQuery
+                    ? "Clear search"
+                    : "Clear filters";
+            HistoryEmptyClearFiltersButton.Visibility = hasQuery || hasDateFilter
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    private void UpdateTabEmptyHistoryPresentation()
+    {
+        var (emptyTitle, emptyDesc, showHotkey) = _historyKindFilter switch
+        {
+            HistoryKindFilter.TranscribeFile => (
+                "No transcribed files yet",
+                "Audio and video files you transcribe will appear here once saved.",
+                false),
+            HistoryKindFilter.Meeting => (
+                "No meetings yet",
+                "Recorded meetings will appear here once saved.",
+                false),
+            _ => (
+                "Ready to Transcribe",
+                "Press the record button or hold your shortcut to start dictating. Saved transcripts will appear here chronologically.",
+                true),
+        };
+        SetLiveText(HistoryEmptyTitle, emptyTitle);
+        if (HistoryEmptyDescription is not null)
+        {
+            HistoryEmptyDescription.Text = emptyDesc;
+        }
+
+        if (HistoryDetailReadyHotkeyText is not null)
+        {
+            HistoryDetailReadyHotkeyText.Visibility = showHotkey ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
 }
 
 public sealed class HistoryDiaryRowTemplateSelector : DataTemplateSelector

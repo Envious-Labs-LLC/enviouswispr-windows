@@ -687,9 +687,8 @@ public sealed partial class MainWindow
     {
         var hasItems = itemCount > 0;
         var hasQuery = !string.IsNullOrWhiteSpace(query);
-        var hasFilters = hasQuery
-            || _historyKindFilter != HistoryKindFilter.Dictation
-            || _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
+        var hasDateFilter = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
+        var hasFilters = hasQuery || hasDateFilter;
         var showFilteredEmpty = !hasItems && (_historyTotalStoredCount > 0 && hasFilters || hasQuery);
         var historyUnavailable = _historyLoadStatus is HistoryLoadStatus.Invalid or HistoryLoadStatus.Unavailable;
         ShowCard(HistoryLoadingState, _isHistoryLoading);
@@ -699,38 +698,15 @@ public sealed partial class MainWindow
 
         ShowCard(HistoryUnavailableState, !_isHistoryLoading && !hasItems && historyUnavailable);
 
-        if (!_isHistoryLoading && showFilteredEmpty && !historyUnavailable)
+        if (!_isHistoryLoading && !hasItems && !historyUnavailable)
         {
-            var (emptyTitle, emptyScope) = _historyKindFilter switch
+            if (showFilteredEmpty)
             {
-                HistoryKindFilter.TranscribeFile => ("No matching transcribed files", "transcribed files"),
-                HistoryKindFilter.Meeting => ("No matching meetings", "meetings"),
-                _ => ("No matching dictations", "saved dictations"),
-            };
-            SetLiveText(HistorySearchEmptyTitle, emptyTitle);
-            if (HistorySearchEmptyDescription is not null)
-            {
-                HistorySearchEmptyDescription.Text = hasQuery
-                    ? $"No {emptyScope} match “{query}” under the active filters."
-                    : $"No {emptyScope} match the active date filter.";
+                UpdateFilteredEmptyHistoryPresentation(query, hasQuery);
             }
-
-            var hasDateFilter = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
-            if (HistoryEmptyClearSearchButton is not null)
+            else
             {
-                HistoryEmptyClearSearchButton.Visibility = Visibility.Collapsed;
-            }
-
-            if (HistoryEmptyClearFiltersButton is not null)
-            {
-                HistoryEmptyClearFiltersButton.Content = hasQuery && hasDateFilter
-                    ? "Clear search and filters"
-                    : hasQuery
-                        ? "Clear search"
-                        : "Clear filters";
-                HistoryEmptyClearFiltersButton.Visibility = hasQuery || hasDateFilter
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
+                UpdateTabEmptyHistoryPresentation();
             }
         }
 

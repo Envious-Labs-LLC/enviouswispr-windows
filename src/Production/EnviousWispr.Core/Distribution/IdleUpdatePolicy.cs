@@ -20,14 +20,16 @@ public static class IdleUpdatePolicy
         string? suppressedVersionKey,
         bool isExitRequested,
         bool isDisposed,
-        bool hasInFlightInstall)
+        bool hasInFlightInstall,
+        bool isMeetingRecording)
     {
         if (!isStoreInstalled ||
             !autoInstallEnabled ||
             !updateAvailable ||
             isExitRequested ||
             isDisposed ||
-            hasInFlightInstall)
+            hasInFlightInstall ||
+            isMeetingRecording)
         {
             return false;
         }

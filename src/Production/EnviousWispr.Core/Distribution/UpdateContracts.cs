@@ -17,6 +17,9 @@ public enum UpdateOperationStatus
     /// <summary>A file is being transcribed; it holds the session until it finishes or is stopped. Ref: #211.</summary>
     BusyTranscribingFile,
 
+    /// <summary>A meeting is being recorded; the install was not requested.</summary>
+    BusyRecordingMeeting,
+
     /// <summary>The Store has nothing newer for this copy.</summary>
     NoUpdate,
 

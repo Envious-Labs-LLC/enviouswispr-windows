@@ -119,24 +119,26 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
             suppressedVersionKey: null,
             isExitRequested: false,
             isDisposed: false,
-            hasInFlightInstall: false));
+            hasInFlightInstall: false,
+            isMeetingRecording: false));
 
-        Assert.False(IdleUpdatePolicy.ShouldAutoApply(false, true, true, "2.4.0", null, false, false, false));
-        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, false, true, "2.4.0", null, false, false, false));
-        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, false, "2.4.0", null, false, false, false));
-        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, true, false, false));
-        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, true, false));
-        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, false, true));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(false, true, true, "2.4.0", null, false, false, false, false));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, false, true, "2.4.0", null, false, false, false, false));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, false, "2.4.0", null, false, false, false, false));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, true, false, false, false));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, true, false, false));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, false, true, false));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", null, false, false, false, true));
 
         var declinedKey = IdleUpdatePolicy.NormalizeVersionKey("2.4.0");
-        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", declinedKey, false, false, false));
-        Assert.True(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.1", declinedKey, false, false, false));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.0", declinedKey, false, false, false, false));
+        Assert.True(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.4.1", declinedKey, false, false, false, false));
 
         var pendingKey = IdleUpdatePolicy.NormalizeVersionKey("  ");
         Assert.Equal("(pending)", pendingKey);
         Assert.True(IdleUpdatePolicy.IsVersionSuppressed(null, pendingKey));
-        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, null, pendingKey, false, false, false));
-        Assert.True(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.5.0", pendingKey, false, false, false));
+        Assert.False(IdleUpdatePolicy.ShouldAutoApply(true, true, true, null, pendingKey, false, false, false, false));
+        Assert.True(IdleUpdatePolicy.ShouldAutoApply(true, true, true, "2.5.0", pendingKey, false, false, false, false));
     }
 
     [Fact]
@@ -148,10 +150,23 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Contains("SessionHolder.UpdateApply", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("IdleUpdatePolicy.ShouldAutoApply", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("IdleUpdatePolicy.NormalizeVersionKey", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("_meetingCoordinator?.IsRecording == true", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("UpdateOperationStatus.BusyRecordingMeeting", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("StateChanged += OnMeetingCoordinatorStateChangedForIdleUpdate", lifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("_window?.SetUpdateStatus(updateResult);", lifecycleSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("if (!isAutomatic || status == UpdateOperationStatus.Installing)", lifecycleSource, StringComparison.Ordinal);
 
         var modelDeliverySource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "App.ModelDelivery.cs"));
         Assert.Contains("TryAutoApplyIdleStoreUpdate", modelDeliverySource, StringComparison.Ordinal);
+
+        var transcribeFileSource = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
+        Assert.Contains("TryAutoApplyIdleStoreUpdate", transcribeFileSource, StringComparison.Ordinal);
+
+        var updatesDiagnosticsSource = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.App", "MainWindow.DiagnosticsAndUpdates.cs"));
+        Assert.Contains("UpdateOperationStatus.BusyRecordingMeeting", updatesDiagnosticsSource, StringComparison.Ordinal);
 
         var settingsDoc = XDocument.Parse(File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml")));
@@ -245,10 +260,10 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         var dictionaryCodeBehind = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));
         Assert.Contains("Content = \"View words\"", dictionaryCodeBehind, StringComparison.Ordinal);
-        Assert.Contains("Paused (Enable Dictionary is off)", dictionaryCodeBehind, StringComparison.Ordinal);
 
         var mainDictionarySource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.Dictionary.cs"));
+        Assert.Contains("Paused (Enable Dictionary is off)", mainDictionarySource, StringComparison.Ordinal);
         Assert.Contains("Content = \"Unblock\"", mainDictionarySource, StringComparison.Ordinal);
         Assert.Contains("Content = \"Reset learning memory...\"", mainDictionarySource, StringComparison.Ordinal);
         Assert.Contains("\"Reset all learning memory?\"", mainDictionarySource, StringComparison.Ordinal);
@@ -259,12 +274,19 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Contains("HistoryEmptyClearSearchButton_Click", historySource, StringComparison.Ordinal);
         Assert.DoesNotContain("_historyKindFilter = HistoryKindFilter.Dictation;\n        _historyDateRangeFilter", historySource, StringComparison.Ordinal);
 
+        var historyViewModelsSource = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.App", "MainWindow.History.ViewModels.cs"));
+        Assert.Contains("No matching dictations", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("No matching transcribed files", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("No matching meetings", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("No transcribed files yet", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("No meetings yet", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("SetLiveText(HistorySearchEmptyTitle, emptyTitle)", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("SetLiveText(HistoryEmptyTitle, emptyTitle)", historyViewModelsSource, StringComparison.Ordinal);
+
         var historyCardsSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.History.Cards.cs"));
-        Assert.Contains("No matching dictations", historyCardsSource, StringComparison.Ordinal);
-        Assert.Contains("No matching transcribed files", historyCardsSource, StringComparison.Ordinal);
-        Assert.Contains("No matching meetings", historyCardsSource, StringComparison.Ordinal);
-        Assert.Contains("SetLiveText(HistorySearchEmptyTitle, emptyTitle)", historyCardsSource, StringComparison.Ordinal);
+        Assert.Contains("var hasFilters = hasQuery || hasDateFilter;", historyCardsSource, StringComparison.Ordinal);
     }
 
     [Fact]

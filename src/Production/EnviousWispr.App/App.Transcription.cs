@@ -626,6 +626,7 @@ public partial class App
             finally
             {
                 TrySchedulePendingModelRefresh();
+                PostToLiveWindow(_ => TryAutoApplyIdleStoreUpdate());
             }
         }
     }

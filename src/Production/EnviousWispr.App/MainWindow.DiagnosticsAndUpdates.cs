@@ -111,7 +111,9 @@ public sealed partial class MainWindow
 
         // A BUSY REFUSAL CHANGES NOTHING ABOUT WHAT THE STORE OFFERED. Every other answer is the Store's
         // latest word, and only an available update can be installed.
-        if (result.Status is not (UpdateOperationStatus.BusyDictating or UpdateOperationStatus.BusyTranscribingFile))
+        if (result.Status is not (UpdateOperationStatus.BusyDictating
+            or UpdateOperationStatus.BusyTranscribingFile
+            or UpdateOperationStatus.BusyRecordingMeeting))
         {
             _updateOffered = result.CanApply;
         }
@@ -134,6 +136,8 @@ public sealed partial class MainWindow
                     "Finish or cancel your dictation, then choose Install update.",
                 UpdateOperationStatus.BusyTranscribingFile =>
                     "A file is being transcribed. Let it finish or stop it, then choose Install update.",
+                UpdateOperationStatus.BusyRecordingMeeting =>
+                    "A meeting is being recorded. Stop or finish it, then choose Install update.",
                 UpdateOperationStatus.NoUpdate =>
                     $"You have the latest version, {result.Version}.",
                 UpdateOperationStatus.UpdateAvailable =>

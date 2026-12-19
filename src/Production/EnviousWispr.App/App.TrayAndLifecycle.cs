@@ -39,6 +39,8 @@ public partial class App
     private string? _storeUpdateVersion;
     private string? _suppressedAutoUpdateVersionKey;
     private bool _autoUpdateInstallInFlight;
+    private bool _pendingUpdateInstallExit;
+    private EnviousWispr.Pipeline.Meetings.MeetingCoordinator? _idleUpdateMeetingHookedCoordinator;
     private Task<UpdateOperationResult>? _inFlightUpdateCheck;
 
     private void OnDuplicateActivationReceived(object? sender, SingleInstanceActivationEventArgs args)
@@ -353,6 +355,56 @@ public partial class App
     private async void OnUpdateApplyRequested() =>
         await ExecuteStoreUpdateInstallAsync(isAutomatic: false).ConfigureAwait(true);
 
+    private void InitializeIdleUpdateMeetingHook()
+    {
+        if (_meetingCoordinator is null || ReferenceEquals(_idleUpdateMeetingHookedCoordinator, _meetingCoordinator))
+        {
+            return;
+        }
+
+        DisposeIdleUpdateMeetingHook();
+        _idleUpdateMeetingHookedCoordinator = _meetingCoordinator;
+        _meetingCoordinator.StateChanged += OnMeetingCoordinatorStateChangedForIdleUpdate;
+    }
+
+    private void DisposeIdleUpdateMeetingHook()
+    {
+        if (_idleUpdateMeetingHookedCoordinator is { } coordinator)
+        {
+            _idleUpdateMeetingHookedCoordinator = null;
+            coordinator.StateChanged -= OnMeetingCoordinatorStateChangedForIdleUpdate;
+        }
+    }
+
+    private void OnMeetingCoordinatorStateChangedForIdleUpdate()
+    {
+        if (Leaving || _meetingCoordinator?.IsRecording == true)
+        {
+            return;
+        }
+
+        PostToLiveWindow(_ => _ = CompleteIdleAfterMeetingAsync());
+    }
+
+    private async Task CompleteIdleAfterMeetingAsync()
+    {
+        if (Leaving || _meetingCoordinator?.IsRecording == true)
+        {
+            return;
+        }
+
+        if (_pendingUpdateInstallExit)
+        {
+            _pendingUpdateInstallExit = false;
+            _exitRequested = true;
+            await PrepareForExitAsync().ConfigureAwait(true);
+            Exit();
+            return;
+        }
+
+        TryAutoApplyIdleStoreUpdate();
+    }
+
     internal void TryAutoApplyIdleStoreUpdate()
     {
         if (!IdleUpdatePolicy.ShouldAutoApply(
@@ -363,7 +415,8 @@ public partial class App
                 _suppressedAutoUpdateVersionKey,
                 _exitRequested,
                 _disposed,
-                _autoUpdateInstallInFlight))
+                _autoUpdateInstallInFlight,
+                _meetingCoordinator?.IsRecording == true))
         {
             return;
         }
@@ -375,6 +428,16 @@ public partial class App
     {
         if (_exitRequested || _disposed || _autoUpdateInstallInFlight)
         {
+            return;
+        }
+
+        if (_meetingCoordinator?.IsRecording == true)
+        {
+            if (!isAutomatic)
+            {
+                _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
+            }
+
             return;
         }
 
@@ -392,6 +455,17 @@ public partial class App
             if (!isAutomatic)
             {
                 _window?.SetUpdateStatus(new UpdateOperationResult(UpdateBusyStatus(attempt)));
+            }
+
+            return;
+        }
+
+        if (_meetingCoordinator?.IsRecording == true)
+        {
+            hold.Dispose();
+            if (!isAutomatic)
+            {
+                _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
             }
 
             return;
@@ -437,13 +511,16 @@ public partial class App
 
         var updateResult = new UpdateOperationResult(status);
         ApplyStoreUpdateResult(updateResult);
-        if (!isAutomatic || status == UpdateOperationStatus.Installing)
-        {
-            _window?.SetUpdateStatus(updateResult);
-        }
+        _window?.SetUpdateStatus(updateResult);
 
         if (status != UpdateOperationStatus.Installing)
         {
+            return;
+        }
+
+        if (_meetingCoordinator?.IsRecording == true)
+        {
+            _pendingUpdateInstallExit = true;
             return;
         }
 
@@ -936,7 +1013,11 @@ public partial class App
         DisposeSessionDependencies: (LifetimeStep[])
         [
             // Drain EnviousMeet while transcription engine, arbiter, and history store are still alive.
-            new LifetimeStep("enviousmeet", DisposeMeetingsAsync),
+            new LifetimeStep("enviousmeet", async () =>
+            {
+                DisposeIdleUpdateMeetingHook();
+                await DisposeMeetingsAsync().ConfigureAwait(true);
+            }),
             // THE SESSION ITSELF IS NOT HERE: the controller, its capture and the delivery route are
             // disposed by the executor's teardown under the session's shutdown, in its order, and a
             // shell that never composed a coordinator never built them either.

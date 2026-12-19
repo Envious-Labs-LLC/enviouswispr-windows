@@ -374,7 +374,7 @@
                                         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictionary is paused" />
                                         <TextBlock x:Name="DictLearnFromPausedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Turn on Enable Dictionary above to use learned words." TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <Button Grid.Column="2" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Enable Dictionary" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" x:Name="SelfLearningPausedTurnOnButton" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Enable Dictionary" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
                                 </Grid>
                             </Border>
                             <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}">
