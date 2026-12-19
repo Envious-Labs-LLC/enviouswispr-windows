@@ -21,7 +21,7 @@ public sealed class Wave14FFileImportJourneyTests
         "Zebra",
         "Secret",
         "Interview",
-        "alice",
+        "<user>",
         "C:\\Users",
     ];
 
@@ -65,7 +65,7 @@ public sealed class Wave14FFileImportJourneyTests
         tracker.NoteResultAvailable();
 
         tracker.NoteCopyPressed();
-        tracker.NoteSaved(@"C:\Users\alice\Zebra-Secret-Interview.srt");
+        tracker.NoteSaved(@"C:\Users\<user>\Zebra-Secret-Interview.srt");
         tracker.NoteSaved(".vtt");
         tracker.NoteSaved("Zebra-Secret-Interview.txt");
 
@@ -291,7 +291,7 @@ public sealed class Wave14FFileImportJourneyTests
             tracker.NoteAdmitted(polishFollowsDictation: true);
             tracker.NoteStepReached(FileImportJourneyStep.Done);
             tracker.NoteResultAvailable();
-            tracker.NoteSaved(@"C:\Users\alice\Confidential-Acquisition-Audio.vtt");
+            tracker.NoteSaved(@"C:\Users\<user>\Confidential-Acquisition-Audio.vtt");
 
             var summary = tracker.CompleteForExit();
             Assert.NotNull(summary);
@@ -300,7 +300,7 @@ public sealed class Wave14FFileImportJourneyTests
             Assert.Empty(sentryHandler.Requests);
 
             var request = Assert.Single(postHogHandler.Requests);
-            Assert.DoesNotContain("alice", request.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("<user>", request.Body, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Confidential", request.Body, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("$value", request.Body, StringComparison.Ordinal);
 
