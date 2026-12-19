@@ -268,9 +268,6 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
         // Case C: Terminal failure when BOTH active recovery AND CPU fallback fail preserves calm failure and existing recovery safety.
         var terminalWorld = SalvageWorld.Create();
-        terminalWorld.RecoveryStore.SeedPending("earlier saved words");
-        terminalWorld.Runtime.Persistence.AdoptStartupRecovery(
-            new RecoveryTextLoadResult(RecoveryTextLoadStatus.Found, terminalWorld.RecoveryStore.Current));
         terminalWorld.Capture.StopAudioFactory = id => new CapturedAudio(id, spokenAudio, SampleRate, 1);
         terminalWorld.Engine.FailNextTranscribeWith = new TranscriptionEngineException(
             new AppError(AppErrorCode.RuntimeWorkerFailed, AppErrorStage.RuntimeWorker, CanRetry: true));
@@ -279,6 +276,10 @@ public sealed class Wave12AInSessionAsrSalvageTests
             new AppError(AppErrorCode.RuntimeProviderUnavailable, AppErrorStage.RuntimeWorker, CanRetry: false));
 
         await terminalWorld.Coordinator.SubmitAsync(PushToTalkSignal.Pressed).WaitAsync(Patience);
+        // Existing recovery record before finalization failure must never be cleared when salvage exhausts all engines.
+        terminalWorld.RecoveryStore.SeedPending("earlier saved words");
+        terminalWorld.Runtime.Persistence.AdoptStartupRecovery(
+            new RecoveryTextLoadResult(RecoveryTextLoadStatus.Found, terminalWorld.RecoveryStore.Current));
         await terminalWorld.Coordinator.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
         await terminalWorld.Coordinator.ShutdownAsync(Patience);
 
@@ -493,8 +494,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
             var controller = new PushToTalkSessionController(
                 capture,
                 new FakeTargetProvider(),
-                clock,
-                textDelivery: delivery);
+                clock);
 
             var runtimeShell = new RuntimeShell(
                 view,
@@ -833,21 +833,33 @@ public sealed class Wave12AInSessionAsrSalvageTests
         private DictationSessionId _sessionId;
         public float[] Samples { get; set; } = BuildAudio((true, 800));
         public Func<DictationSessionId, CapturedAudio>? StopAudioFactory { get; set; }
+        public bool IsCapturing { get; private set; }
 
 #pragma warning disable CS0067
+        public event EventHandler<AudioLevel>? LevelChanged;
         public event EventHandler<AudioCaptureStopped>? UnexpectedStop;
 #pragma warning restore CS0067
 
-        public Task StartAsync(DictationSessionId sessionId, CancellationToken cancellationToken = default)
+        public Task<AudioOperationResult> StartAsync(AudioCaptureRequest request, CancellationToken cancellationToken = default)
         {
-            _sessionId = sessionId;
-            return Task.CompletedTask;
+            _sessionId = request.SessionId;
+            IsCapturing = true;
+            return Task.FromResult(new AudioOperationResult(true));
         }
 
-        public Task<CapturedAudio> StopAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(StopAudioFactory?.Invoke(_sessionId) ?? new CapturedAudio(_sessionId, Samples, SampleRate, 1));
+        public Task<CapturedAudio> StopAsync(CancellationToken cancellationToken = default)
+        {
+            IsCapturing = false;
+            return Task.FromResult(StopAudioFactory?.Invoke(_sessionId) ?? new CapturedAudio(_sessionId, Samples, SampleRate, 1));
+        }
 
-        public Task AbortAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<AudioOperationResult> CancelAsync(CancellationToken cancellationToken = default)
+        {
+            IsCapturing = false;
+            return Task.FromResult(new AudioOperationResult(true));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
         public AudioSnapshot? GetSnapshot(TimeSpan maximumDuration) =>
             new(_sessionId, Samples, SampleRate, 1);
@@ -858,8 +870,8 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
     private sealed class FakeTargetProvider : IForegroundTargetProvider
     {
-        public Task<ForegroundTarget?> CaptureCurrentAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<ForegroundTarget?>(new ForegroundTarget(new TargetWindowId(1), "notepad.exe", "Notepad"));
+        public TargetWindowId? CaptureForegroundTarget() =>
+            new TargetWindowId(1, 100, "Edit", "notepad.exe");
     }
 
     private sealed class FakeDelivery : ITextDelivery
@@ -870,11 +882,11 @@ public sealed class Wave12AInSessionAsrSalvageTests
         {
             Requests.Add(request);
             return Task.FromResult(new DeliveryResult(
+                SessionId: request.Text.SessionId,
                 Delivered: true,
                 ClipboardFallback: false,
                 Route: TextDeliveryRoute.ClipboardPaste,
-                FailureReason: DeliveryFailureReason.None,
-                ArrivalStatus: PasteArrivalStatus.Unmodified,
+                ArrivalStatus: PasteArrivalStatus.Confirmed,
                 DeliveredText: request.Text.Text));
         }
     }
@@ -883,91 +895,108 @@ public sealed class Wave12AInSessionAsrSalvageTests
     {
         public List<DictationStatus>? ForwardTo { get; set; }
         public void ShowStatus(DictationStatus status) => (ForwardTo ?? initial).Add(status);
-        public void ReportDelivery(DeliveryReport report, string? language) { }
-        public void ShowError(AppError error) { }
-        public void ShowWarning(string message) { }
-        public void ShowPendingRecovery(RecoveryTextRecord record, bool undoOffered) { }
-        public void ClearPendingRecovery() { }
-        public void ShowHistoryChanged() { }
+        public void ShowNotice(string title, string message, bool isError = false) { }
+        public void ReportDelivery(DeliveryReport delivered, string? detectedLanguage) { }
+        public void ShowMainWindow() { }
+        public void ShowPreview(LivePreviewFrame? frame) { }
+        public void ShowRecoveredText(RecoveryTextLoadResult result, bool undoOffered) { }
+        public void ClearRecoveredText() { }
+        public void NotifyHistoryChanged() { }
+        public void ShowSessionBusy(SessionHolder holder) { }
         public void SetRecordingElapsed(TimeSpan elapsed) { }
         public void SetRecordingSpeechDetected(bool speechDetected) { }
         public void SetRecordingAudioLevel(float level) { }
         public void SetRecordingNotice(RecordingNoticeKind notice) { }
         public void SetRecordingSilentMicNotice(MicSilenceLevel level) { }
         public void SetRecordingSilentMicNotice(MicSilenceLevel level, bool isEndpointMuted) { }
-        public void ShowLivePreview(string text) { }
-        public void ClearLivePreview() { }
     }
 
     private sealed class InMemoryRecoveryStore : IRecoveryTextStore
     {
         public RecoveryTextRecord? Current { get; private set; }
         public void SeedPending(string text) =>
-            Current = new RecoveryTextRecord(DictationSessionId.Create(), text, DateTimeOffset.UtcNow);
-        public Task<RecoveryTextRecord?> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
-        public Task SaveAsync(RecoveryTextRecord record, CancellationToken cancellationToken = default)
+            Current = new RecoveryTextRecord(DictationSessionId.Create(), DateTimeOffset.UtcNow, text);
+        public Task<RecoveryTextLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Current is null
+                ? new RecoveryTextLoadResult(RecoveryTextLoadStatus.Missing)
+                : new RecoveryTextLoadResult(RecoveryTextLoadStatus.Found, Current));
+        public Task<bool> SaveAsync(RecoveryTextRecord record, CancellationToken cancellationToken = default)
         {
             Current = record;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
-        public Task ClearAsync(CancellationToken cancellationToken = default)
+        public Task<bool> ClearAsync(CancellationToken cancellationToken = default)
         {
             Current = null;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 
     private sealed class InMemoryHistoryStore : IHistoryStore
     {
         private readonly List<DictationHistoryEntry> _entries = [];
-        public Task<IReadOnlyList<DictationHistoryEntry>> LoadAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<DictationHistoryEntry>>(_entries);
-        public Task SaveAsync(IReadOnlyList<DictationHistoryEntry> entries, CancellationToken cancellationToken = default)
-        {
-            _entries.Clear();
-            _entries.AddRange(entries);
-            return Task.CompletedTask;
-        }
-        public Task AppendAsync(DictationHistoryEntry entry, CancellationToken cancellationToken = default)
+        public Task<HistoryLoadResult> LoadAsync(int retentionDays, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HistoryLoadResult([.. _entries], HistoryLoadStatus.Loaded));
+        public Task<HistoryOperationResult> AddAsync(DictationHistoryEntry entry, int retentionDays, DateTimeOffset now, CancellationToken cancellationToken = default)
         {
             _entries.Add(entry);
-            return Task.CompletedTask;
+            return Task.FromResult(new HistoryOperationResult(true));
         }
-        public Task DeleteAsync(Guid entryId, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task ClearAsync(CancellationToken cancellationToken = default)
+        public Task<HistoryOperationResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HistoryOperationResult(true));
+        public Task<HistoryOperationResult> KeepAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HistoryOperationResult(true));
+        public Task<HistoryOperationResult> ClearAsync(CancellationToken cancellationToken = default)
         {
             _entries.Clear();
-            return Task.CompletedTask;
+            return Task.FromResult(new HistoryOperationResult(true));
         }
     }
 
     private sealed class FakeSpoolStore : IRecoverySpoolStore
     {
         public List<DictationSessionId> DeletedSessions { get; } = [];
-        public IRecoverySpoolWriter? OpenWriter(RecoverySpoolMetadata metadata) => new FakeSpoolWriter();
-        public Task<IReadOnlyList<RecoverySpoolEntry>> ListRecoverableAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<RecoverySpoolEntry>>([]);
-        public Task<CapturedAudio?> TryLoadAudioAsync(RecoverySpoolEntry entry, CancellationToken cancellationToken = default) =>
-            Task.FromResult<CapturedAudio?>(null);
-        public Task DeleteAsync(DictationSessionId sessionId, CancellationToken cancellationToken = default)
+        public string DirectoryPath => Path.GetTempPath();
+        public Task<IRecoverySpoolWriter?> OpenSessionAsync(
+            RecoverySpoolHeader header,
+            bool canPersistRecovery,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IRecoverySpoolWriter?>(new FakeSpoolWriter(header.SessionId));
+        public IReadOnlyList<RecoverySpoolMetadata> ListOrphanSpools() => [];
+        public Task<RecoverySpoolReadResult> ReadAsync(string filePath, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new RecoverySpoolReadResult(false, null, [], RecoverySpoolStatus.Recording, false));
+        public Task<bool> DeleteSessionAsync(DictationSessionId sessionId)
         {
             DeletedSessions.Add(sessionId);
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
-        public Task PruneAsync(TimeSpan maxAge, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> DeleteFileAsync(string filePath) => Task.FromResult(true);
 
-        private sealed class FakeSpoolWriter : IRecoverySpoolWriter
+        private sealed class FakeSpoolWriter(DictationSessionId sessionId) : IRecoverySpoolWriter
         {
-            public void AppendSamples(ReadOnlySpan<float> samples) { }
-            public Task FlushAndFinalizeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public DictationSessionId SessionId { get; } = sessionId;
+            public string FilePath => Path.Combine(Path.GetTempPath(), $"{SessionId.Value:N}.spool");
+            public long SamplesWritten { get; private set; }
+            public void EnqueueSamples(ReadOnlyMemory<float> samples) => SamplesWritten += samples.Length;
+            public Task FlushAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public Task MarkFinalizingAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public Task DiscardAndDeleteAsync() => Task.CompletedTask;
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
 
     private sealed class FakeRunState : IApplicationRunStateStore
     {
-        public Task<ApplicationRunStateSnapshot> BeginRunAsync(Guid runId, DateTimeOffset timestamp, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ApplicationRunStateSnapshot(new ApplicationRunRecord(runId, timestamp, null, true), []));
+        public Task<ApplicationRunStartResult> BeginRunAsync(DateTimeOffset timestamp, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ApplicationRunStartResult(Guid.NewGuid(), RunStateLoadStatus.Started, PreviousRunWasDictating: false));
+        public Task<bool> HeartbeatAsync(Guid runId, DateTimeOffset timestamp, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+        public Task<bool> SetDictationActiveAsync(Guid runId, bool active, DateTimeOffset timestamp, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+        public Task<bool> NoteSystemEndingAsync(Guid runId, DateTimeOffset timestamp, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+        public Task<bool> CompleteRunAsync(Guid runId, DateTimeOffset timestamp, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
         public Task<bool> CompleteRunAsync(Guid runId, DateTimeOffset timestamp, PublicationFence fence, CancellationToken cancellationToken = default) =>
             Task.FromResult(true);
     }
@@ -1007,10 +1036,12 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
     private sealed class UnlimitedAdmission : IRuntimeResourceAdmission
     {
-        public Task<IAsyncDisposable?> TryAcquireAsync(
-            RuntimeResourceRequest request,
+        public Task<RuntimeResourceAcquireResult> AcquireAsync(
+            RuntimeResourceKind resource,
+            RuntimeWorkloadKind workload,
+            TimeSpan timeout,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IAsyncDisposable?>(new Lease());
+            Task.FromResult(new RuntimeResourceAcquireResult(true, new Lease()));
 
         private sealed class Lease : IAsyncDisposable
         {
@@ -1020,7 +1051,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
     private sealed class HealthyProbe : ISystemResourceProbe
     {
-        public SystemResourceSnapshot Capture() =>
-            new(8UL * 1024 * 1024 * 1024, 16UL * 1024 * 1024 * 1024, 20UL * 1024 * 1024 * 1024, false, false);
+        public SystemResourceSnapshot Probe() =>
+            new(8L * 1024 * 1024 * 1024, 16UL * 1024 * 1024 * 1024, 20u, true);
     }
 }
