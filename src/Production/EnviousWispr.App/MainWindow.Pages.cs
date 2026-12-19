@@ -315,7 +315,7 @@ public sealed partial class MainWindow
         }
 
         // A keybind field waiting for a keystroke must notify the global hook on focus changes.
-        foreach (var box in new[] { HotkeyTextBox, CancelHotkeyTextBox, QuickAddHotkeyTextBox, PasteLastHotkeyTextBox, CopyLastHotkeyTextBox })
+        foreach (var box in new[] { HotkeyTextBox, RecordUnpolishedHotkeyTextBox, RecordTranslateHotkeyTextBox, CancelHotkeyTextBox, QuickAddHotkeyTextBox, PasteLastHotkeyTextBox, CopyLastHotkeyTextBox })
         {
             box.GotFocus += (_, _) => { ForgetKeybindChord(); KeybindCaptureActiveChanged?.Invoke(true); };
             box.LostFocus += (_, _) =>

@@ -397,4 +397,8 @@ public sealed partial class MainWindow
     /// <summary>The pill page's "Configure Live Preview" link opens the Live Preview tab beside it.</summary>
     internal void ConfigureLivePreviewLink_Click(object sender, RoutedEventArgs e) =>
         NavigateToDictationTab("live-preview");
+
+    /// <summary>Opens AI Polish settings when clicking the link below the greyed Record and translate row.</summary>
+    internal void OpenAiPolishFromKeybindsLink_Click(object sender, RoutedEventArgs e) =>
+        OpenPage("settings-ai-polish");
 }

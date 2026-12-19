@@ -36,7 +36,9 @@ public sealed record RecoverySpoolHeader(
     string? LanguageCode,
     bool AutoLanguageDetection,
     DateTimeOffset CreatedAt,
-    int Version = RecoverySpoolConstants.FormatVersion);
+    int Version = RecoverySpoolConstants.FormatVersion,
+    DictationPolishIntent PolishIntent = DictationPolishIntent.Configured,
+    string? TranslationTargetLanguage = null);
 
 /// <summary>Metadata discovered by inspecting an orphaned recovery spool without transcribing it.</summary>
 public sealed record RecoverySpoolMetadata(

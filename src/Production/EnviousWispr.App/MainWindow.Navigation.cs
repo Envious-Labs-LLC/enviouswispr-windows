@@ -483,6 +483,11 @@ public sealed partial class MainWindow
             : Visibility.Collapsed;
         FrozenPerRecordingText.Text = FrozenPerRecordingCopy;
 
+        if (tag == "settings-keybinds")
+        {
+            UpdateRecordTranslateAvailabilityUi();
+        }
+
         SettingsPageTitle.Text = title;
         SettingsPageDescription.Text = description;
 

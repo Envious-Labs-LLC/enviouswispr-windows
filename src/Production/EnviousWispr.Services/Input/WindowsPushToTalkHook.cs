@@ -38,6 +38,7 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     private bool _timerRunning;
     private bool _disposed;
     private TargetWindowId? _pasteLastPressedWindow;
+    private volatile bool _recordTranslateEligible;
 
     /// <summary>How often a pending gesture or held-key reconciliation check runs.</summary>
     /// <remarks>
@@ -46,11 +47,6 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     /// physical key whose WM_KEYUP was swallowed by UAC/UIPI/lock within 40 ms.
     /// </remarks>
     private static readonly TimeSpan GestureTickInterval = TimeSpan.FromMilliseconds(40);
-
-    /// <summary>Whether the recording binding needs the gesture clock running at construction.</summary>
-    private static bool IsModifierBinding(HotkeyGesture gesture, uint virtualKey) =>
-        (virtualKey == 0 && gesture.Modifiers != HotkeyModifiers.None) ||
-        HotkeyEdgeTracker.IsModifierKey(virtualKey);
 
     private void PumpGesture()
     {
@@ -100,7 +96,8 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
                 _pasteLastPressedWindow = null;
             }
 
-            _signals.Writer.TryWrite(new PushToTalkSignalEvent(signal, decision.IsHandsFree, targetWindow));
+            _signals.Writer.TryWrite(
+                new PushToTalkSignalEvent(signal, decision.IsHandsFree, targetWindow, decision.RecordRole));
         }
 
         if (decision.MaskMenuKey)
@@ -144,13 +141,21 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         uint cancelVirtualKey,
         uint quickAddVirtualKey,
         OptionalShortcut pasteLast,
-        OptionalShortcut copyLast)
+        OptionalShortcut copyLast,
+        OptionalShortcut recordUnpolished,
+        OptionalShortcut recordTranslate,
+        bool recordTranslateEligible)
     {
         Gesture = gesture;
         PasteLastGesture = pasteLast.Gesture;
         PasteLastState = pasteLast.State;
         CopyLastGesture = copyLast.Gesture;
         CopyLastState = copyLast.State;
+        RecordUnpolishedGesture = recordUnpolished.Gesture;
+        RecordUnpolishedState = recordUnpolished.State;
+        RecordTranslateGesture = recordTranslate.Gesture;
+        RecordTranslateState = recordTranslate.State;
+        _recordTranslateEligible = recordTranslateEligible;
         CancelGesture = cancelGesture;
         QuickAddGesture = quickAddGesture;
         RecordingMode = recordingMode;
@@ -161,7 +166,10 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             recordingMode,
             KeyboardLayoutTyping.TypesInForegroundLayout,
             pasteLast.Binding,
-            copyLast.Binding);
+            copyLast.Binding,
+            recordUnpolished.Binding,
+            recordTranslate.Binding,
+            recordTranslateEligible);
         _procedure = HookCallback;
         _dispatchTask = Task.Run(DispatchAsync);
 
@@ -171,7 +179,7 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         //
         // Armed only when a modifier binding is in use, so an ordinary key runs no timer and the
         // common path keeps exactly the cost it has today.
-        var startTimer = _edgeTracker.NextDeadline is not null || IsModifierBinding(gesture, virtualKey);
+        var startTimer = _edgeTracker.NextDeadline is not null || _edgeTracker.UsesAnyGestureTimer;
         _timerRunning = startTimer;
         _gestureTimer = new System.Threading.Timer(
             _ => PumpGesture(),
@@ -208,6 +216,24 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     public HotkeyGesture? CopyLastGesture { get; }
 
     public LastDictationShortcutState CopyLastState { get; }
+
+    /// <summary>Record without AI Polish shortcut, when configured and listening.</summary>
+    public HotkeyGesture? RecordUnpolishedGesture { get; }
+
+    public LastDictationShortcutState RecordUnpolishedState { get; }
+
+    /// <summary>Record and translate shortcut, when configured and listening when eligible.</summary>
+    public HotkeyGesture? RecordTranslateGesture { get; }
+
+    public LastDictationShortcutState RecordTranslateState { get; }
+
+    public bool IsRecordTranslateEligible => _recordTranslateEligible;
+
+    public void SetRecordTranslateEligible(bool eligible)
+    {
+        _recordTranslateEligible = eligible;
+        _edgeTracker.SetRecordTranslateEligible(eligible);
+    }
 
     public DictationRecordingMode RecordingMode { get; }
 
@@ -254,6 +280,31 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         string configuredQuickAddGesture,
         string configuredPasteLastGesture,
         string configuredCopyLastGesture,
+        out WindowsPushToTalkHook? hook,
+        out AppError? error) =>
+        TryCreate(
+            configuredGesture,
+            recordingMode,
+            configuredCancelGesture,
+            configuredQuickAddGesture,
+            configuredPasteLastGesture,
+            configuredCopyLastGesture,
+            configuredRecordUnpolishedGesture: string.Empty,
+            configuredRecordTranslateGesture: string.Empty,
+            recordTranslateEligible: false,
+            out hook,
+            out error);
+
+    public static bool TryCreate(
+        string configuredGesture,
+        DictationRecordingMode recordingMode,
+        string configuredCancelGesture,
+        string configuredQuickAddGesture,
+        string configuredPasteLastGesture,
+        string configuredCopyLastGesture,
+        string configuredRecordUnpolishedGesture,
+        string configuredRecordTranslateGesture,
+        bool recordTranslateEligible,
         out WindowsPushToTalkHook? hook,
         out AppError? error)
     {
@@ -305,6 +356,18 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         }
 
         var copyLast = ResolveOptional(configuredCopyLastGesture, taken);
+        if (copyLast.Gesture is { } copyGesture)
+        {
+            taken.Add(copyGesture);
+        }
+
+        var recordUnpolished = ResolveOptionalRecord(configuredRecordUnpolishedGesture, taken);
+        if (recordUnpolished.Gesture is { } unpolishedGesture)
+        {
+            taken.Add(unpolishedGesture);
+        }
+
+        var recordTranslate = ResolveOptionalRecord(configuredRecordTranslateGesture, taken);
 
         try
         {
@@ -317,7 +380,10 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
                 cancelVirtualKey,
                 quickAddVirtualKey,
                 pasteLast,
-                copyLast);
+                copyLast,
+                recordUnpolished,
+                recordTranslate,
+                recordTranslateEligible);
             error = null;
             return true;
         }
@@ -459,6 +525,39 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         }
 
         if (ProbeConflict(gesture, virtualKey) is not null)
+        {
+            return new OptionalShortcut(LastDictationShortcutState.Unavailable);
+        }
+
+        return new OptionalShortcut(
+            LastDictationShortcutState.Bound,
+            gesture,
+            new HotkeyBinding(virtualKey, gesture.Modifiers));
+    }
+
+    internal static OptionalShortcut ResolveOptionalRecord(
+        string? configured,
+        IReadOnlyCollection<HotkeyGesture> taken)
+    {
+        var parsed = HotkeyGestureParser.ParseOptional(configured);
+        if (parsed.Succeeded && parsed.Gesture is null)
+        {
+            return new OptionalShortcut(LastDictationShortcutState.Unset);
+        }
+
+        if (!parsed.Succeeded ||
+            parsed.Gesture is not { } gesture ||
+            !TryMapRecordKey(gesture, out var virtualKey))
+        {
+            return new OptionalShortcut(LastDictationShortcutState.Invalid);
+        }
+
+        if (taken.Contains(gesture))
+        {
+            return new OptionalShortcut(LastDictationShortcutState.Clashes);
+        }
+
+        if (virtualKey != 0 && ProbeConflict(gesture, virtualKey) is not null)
         {
             return new OptionalShortcut(LastDictationShortcutState.Unavailable);
         }

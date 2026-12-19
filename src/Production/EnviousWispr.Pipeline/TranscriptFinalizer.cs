@@ -48,6 +48,9 @@ public sealed record FinalizedTranscript(
 
     /// <summary>How many snippets the delivered text carries. Delivery leaves the words of a take with any as they are.</summary>
     public int SnippetsExpanded { get; init; }
+
+    /// <summary>Target language code when AI translation produced the delivered text; otherwise null.</summary>
+    public string? TranslatedLanguageCode { get; init; }
 }
 
 /// <summary>
@@ -198,6 +201,63 @@ public sealed class TranscriptFinalizer
             vocabularyPackOverrides,
             persistRecoveryText,
             allowFastPolish: false,
+            DictationPolishIntent.Configured,
+            translationTarget: null,
+            cancellationToken);
+
+    public Task<FinalizedTranscript> FinalizeAsync(
+        Transcript transcript,
+        IReadOnlyList<CustomWordEntry> customWords,
+        DeterministicTextOptions options,
+        SnippetVocabulary snippets,
+        PolishSetup? polish,
+        string? targetAppName,
+        IReadOnlyList<string>? enabledVocabularyPackIds,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>? vocabularyPackOverrides,
+        bool persistRecoveryText,
+        bool allowFastPolish,
+        CancellationToken cancellationToken) =>
+        FinalizeAsync(
+            transcript,
+            customWords,
+            options,
+            snippets,
+            polish,
+            targetAppName,
+            enabledVocabularyPackIds,
+            vocabularyPackOverrides,
+            persistRecoveryText,
+            allowFastPolish,
+            DictationPolishIntent.Configured,
+            translationTarget: null,
+            cancellationToken);
+
+    public Task<FinalizedTranscript> FinalizeAsync(
+        Transcript transcript,
+        IReadOnlyList<CustomWordEntry> customWords,
+        DeterministicTextOptions options,
+        SnippetVocabulary snippets,
+        PolishSetup? polish,
+        string? targetAppName,
+        IReadOnlyList<string>? enabledVocabularyPackIds,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>? vocabularyPackOverrides,
+        bool persistRecoveryText,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
+        CancellationToken cancellationToken) =>
+        FinalizeAsync(
+            transcript,
+            customWords,
+            options,
+            snippets,
+            polish,
+            targetAppName,
+            enabledVocabularyPackIds,
+            vocabularyPackOverrides,
+            persistRecoveryText,
+            allowFastPolish: false,
+            polishIntent,
+            translationTarget,
             cancellationToken);
 
     public async Task<FinalizedTranscript> FinalizeAsync(
@@ -211,6 +271,8 @@ public sealed class TranscriptFinalizer
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>? vocabularyPackOverrides,
         bool persistRecoveryText,
         bool allowFastPolish,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -302,7 +364,18 @@ public sealed class TranscriptFinalizer
         // polish would send those words to the model and could rewrite them. The cleaned spoken text
         // is delivered instead, the stage's own floor.
         var resolvedLanguage = processed.CleanupLanguage ?? processed.TextLanguage ?? transcript.DetectedLanguage;
-        var polishSetup = expansion.IsDegraded || rolledBack ||
+        var isSkipPolish = polishIntent == DictationPolishIntent.SkipPolish;
+        var effectiveSpokenLanguage = resolvedLanguage ?? transcript.RecognitionLanguage;
+        var effectiveTranslationTarget =
+            polishIntent == DictationPolishIntent.Translate &&
+            polish is { Provider.SupportsTranslation: true } &&
+            translationTarget is not null &&
+            !translationTarget.MatchesSpokenLanguage(effectiveSpokenLanguage)
+                ? translationTarget
+                : null;
+        var polishSetup = isSkipPolish ||
+            expansion.IsDegraded ||
+            rolledBack ||
             !HasMinimumPolishLength(processed.Output.Text, resolvedLanguage) ||
             (records.Count > 0 && !HasWordsOutsideSentinels(processed.Output.Text, records))
             ? null
@@ -315,11 +388,24 @@ public sealed class TranscriptFinalizer
                 targetAppName,
                 transcript.RecognitionLanguage,
                 allowFastPolish,
+                effectiveTranslationTarget,
                 cancellationToken)
             .ConfigureAwait(false);
+        var translationTargetApplied =
+            effectiveTranslationTarget is not null &&
+            polishResult is not null &&
+            !polishResult.UsedFallback &&
+            polishResult.Status == PolishAttemptStatus.Polished &&
+            (polishResult.WasTranslated ?? polish?.Provider.SupportsTranslation == true)
+                ? effectiveTranslationTarget
+                : null;
         var polishReview = polishResult is null || polishResult.UsedFallback
             ? new PolishOutputReview(PolishOutputVerdict.Accepted, string.Empty)
-            : PolishOutputGuard.Review(processed.Output.Text, polishResult.Output.Text, inferQuestionFromOpening: true);
+            : PolishOutputGuard.Review(
+                processed.Output.Text,
+                polishResult.Output.Text,
+                inferQuestionFromOpening: translationTargetApplied is null,
+                isTranslation: translationTargetApplied is not null);
         var polishVerdict = polishReview.Verdict;
         if (polishVerdict != PolishOutputVerdict.Accepted)
         {
@@ -328,14 +414,37 @@ public sealed class TranscriptFinalizer
 
         var delivered = deterministic;
         var polishedCasualStepExecuted = false;
+        string? translatedLanguageCode = null;
         if (polishResult is not null && !polishResult.UsedFallback &&
             polishVerdict == PolishOutputVerdict.Accepted)
         {
+            var sourceProcessed = processed;
+            var postPolishRequest = masked;
+            var postPolishProcessed = processed;
+            if (translationTargetApplied is not null)
+            {
+                var translatedLang = translationTargetApplied.Code;
+                postPolishRequest = masked with
+                {
+                    Transcript = masked.Transcript with
+                    {
+                        RecognitionLanguage = translatedLang,
+                        DetectedLanguage = translatedLang,
+                    },
+                };
+                postPolishProcessed = processed with
+                {
+                    CleanupLanguage = translatedLang,
+                    TextLanguage = translatedLang,
+                    EnglishVeto = false,
+                };
+            }
+
             // THE REVIEWED TEXT, NOT WHAT THE PROVIDER SENT. The guard strips what the model wrote
             // ABOUT the text - "Sure, here is the cleaned transcript:" - and using the raw string here
             // would put that chatter in somebody's document with their words.
             processed = await _pipeline
-                .ApplyPolishedTextAsync(masked, processed, polishReview.Text, cancellationToken)
+                .ApplyPolishedTextAsync(postPolishRequest, postPolishProcessed, polishReview.Text, cancellationToken)
                 .ConfigureAwait(false);
             polishedCasualStepExecuted = request.Options.CasualModeEnabled;
 
@@ -346,10 +455,20 @@ public sealed class TranscriptFinalizer
             {
                 polishVerdict = PolishOutputVerdict.RefusedSnippetLost;
                 _effects.RecordPolishRefused();
+                if (translationTargetApplied is not null)
+                {
+                    processed = processed with
+                    {
+                        CleanupLanguage = sourceProcessed.CleanupLanguage,
+                        TextLanguage = sourceProcessed.TextLanguage,
+                        EnglishVeto = sourceProcessed.EnglishVeto,
+                    };
+                }
             }
             else
             {
                 delivered = resolution.PolishedText!;
+                translatedLanguageCode = translationTargetApplied?.Code;
                 if (persistRecoveryText)
                 {
                     await _effects.SaveRecoveryTextAsync(processed.Output with { Text = delivered }, cancellationToken)
@@ -384,6 +503,7 @@ public sealed class TranscriptFinalizer
         return new FinalizedTranscript(request, processed, polishResult, polishVerdict)
         {
             SnippetsExpanded = records.Count,
+            TranslatedLanguageCode = translatedLanguageCode,
         };
     }
 

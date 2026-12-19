@@ -355,6 +355,7 @@ public partial class App
                 }
 
                 await ConfigurePolishAsync(preferences, modelFileOverride: storeFile, cancellationToken).ConfigureAwait(true);
+                RefreshRecordTranslateEligibility();
                 StartPolishWarmup();
             }
             finally
@@ -686,6 +687,7 @@ public partial class App
             _cloudPolishConsent = probedModel.IsRemote
                 ? CloudPolishConsent.ForOllamaHosted(probedModel.Id)
                 : null;
+            PostToLiveWindow(_ => RefreshRecordTranslateEligibility());
         }
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,

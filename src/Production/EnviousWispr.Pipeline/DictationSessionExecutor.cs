@@ -153,6 +153,8 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
     private CancellationTokenSource? _escapeCancel;
     private bool _escapeRecoveryForSession;
     private bool _activeTakeAllowsShortHold;
+    private DictationPolishIntent _activeTakePolishIntent;
+    private DictationTranslationTarget? _activeTakeTranslationTarget;
     private bool _closed;
     private readonly object _cleanupOwnership = new();
     private CleanupPhase? _cleanupPhase;
@@ -776,6 +778,8 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
         {
             _escapeRecoveryForSession = false;
             _activeTakeAllowsShortHold = false;
+            _activeTakePolishIntent = DictationPolishIntent.Configured;
+            _activeTakeTranslationTarget = null;
         }
 
         _effects.RecordTransition(result);
@@ -827,6 +831,8 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
 
     private async Task CompleteRecoveryAsync(AppError failure, SessionFailureKind kind)
     {
+        _activeTakePolishIntent = DictationPolishIntent.Configured;
+        _activeTakeTranslationTarget = null;
         if (_controller.CurrentSession is not null)
         {
             await _controller.AbortAsync(failure, CancellationToken.None).ConfigureAwait(false);
@@ -1098,11 +1104,15 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
                     var recordingSettings = _effects.RecordingSettings();
                     _activeTakeAllowsShortHold = command.IsHandsFree ||
                         recordingSettings.Dictation().RecordingMode == DictationRecordingMode.Toggle;
+                    _activeTakePolishIntent = command.StartContext?.PolishIntent ?? command.PolishIntent;
+                    _activeTakeTranslationTarget = command.StartContext?.TranslationTarget ?? command.TranslationTarget;
                     _escapeRecoveryForSession = _effects.EscapeRecoveryEnabled;
                     await _persistence.CommitOrOpenAudioSpoolAsync(
                             result.Session.Id,
                             recordingSettings.Dictation(),
                             _persistence.CanPersistRecovery,
+                            _activeTakePolishIntent,
+                            _activeTakeTranslationTarget?.Code,
                             none)
                         .ConfigureAwait(false);
                     // THE SETTINGS ARE READ ONCE, HERE, and the background work is told them: a recording
@@ -1342,6 +1352,10 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
         bool maxDurationReached = false)
     {
         using var dictation = DictationScope.Begin(sessionId.Value);
+        var polishIntent = _activeTakePolishIntent;
+        var translationTarget = _activeTakeTranslationTarget;
+        _activeTakePolishIntent = DictationPolishIntent.Configured;
+        _activeTakeTranslationTarget = null;
         _ownedAudio = audio;
         await _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
         if (recoveryOnly || preserving is not null)
@@ -1414,6 +1428,8 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
                     audio,
                     recoveryOnly || _finalization.IsPromotedToEscapeRecovery || Volatile.Read(ref _closed),
                     maxDurationReached,
+                    polishIntent,
+                    translationTarget,
                     processing.Token)
                 .ConfigureAwait(false);
         }

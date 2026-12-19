@@ -686,6 +686,7 @@ public partial class App : Application, IAsyncDisposable
         var previousPreferredMicrophoneId = _settings.PreferredMicrophoneId;
         var previousInputChannels = _settings.Preferences.InputChannelByDeviceId;
         var previousWarmMicrophonePolicy = _settings.Preferences.Dictation.WarmMicrophonePolicy;
+        var previousDictation = _settings.Preferences.Dictation;
         var previousFinalEngine = _settings.Preferences.Dictation.FinalEngine;
         var previousPreviewEnabled = _settings.Preferences.LivePreviewEnabled;
         var previousPreviewEngine = _settings.Preferences.LivePreviewEngine;
@@ -755,6 +756,8 @@ public partial class App : Application, IAsyncDisposable
         {
             _ = ApplyWarmMicrophonePolicyAsync(settings.Preferences.Dictation.WarmMicrophonePolicy);
         }
+
+        SyncPushToTalkHookWithSettings(previousDictation, settings);
     }
 
     /// <summary>Whether the exit has begun, as a queued callback should read it: the flags, or the presentation's closure.</summary>

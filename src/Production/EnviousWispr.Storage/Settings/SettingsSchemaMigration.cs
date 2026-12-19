@@ -121,6 +121,27 @@ internal static class SettingsSchemaMigration
             },
         };
 
+    internal static UserPreferences ApplyPowerShortcutDefaults(
+        UserPreferences preferences,
+        bool setRecordUnpolished = true,
+        bool setRecordTranslate = true,
+        bool setTranslationTargetLanguage = true) =>
+        preferences with
+        {
+            Dictation = preferences.Dictation with
+            {
+                RecordUnpolishedGesture = setRecordUnpolished
+                    ? DictationPreferences.Default.RecordUnpolishedGesture
+                    : preferences.Dictation.RecordUnpolishedGesture,
+                RecordTranslateGesture = setRecordTranslate
+                    ? DictationPreferences.Default.RecordTranslateGesture
+                    : preferences.Dictation.RecordTranslateGesture,
+                TranslationTargetLanguage = setTranslationTargetLanguage
+                    ? DictationPreferences.Default.TranslationTargetLanguage
+                    : preferences.Dictation.TranslationTargetLanguage,
+            },
+        };
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;

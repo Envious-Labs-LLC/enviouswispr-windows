@@ -24,6 +24,7 @@ public partial class App
     private SingleInstanceLock? _globalHotkeyLock;
     private WindowsPushToTalkHook? _pushToTalkHook;
     private bool _keybindCaptureActive;
+    private volatile bool _pendingPushToTalkHookReconfiguration;
     private volatile bool _onboardingKeyRehearsalActive;
     private IAudioCapture? _audioCapture;
     private WindowsTextTargetAdapter? _textTargetAdapter;
@@ -241,7 +242,9 @@ public partial class App
 
         using (hold)
         {
-            var currentDictation = (_presentation?.Settings.Current ?? _settings).Preferences.Dictation;
+            var latestSettings = _presentation?.Settings.Current ?? _settings;
+            var currentDictation = latestSettings.Preferences.Dictation;
+            var recordTranslateEligible = CurrentTranslationAvailability(latestSettings.Preferences.Polish).IsAvailable;
             if (!WindowsPushToTalkHook.TryCreate(
                     canonicalGesture,
                     recordingMode,
@@ -249,6 +252,9 @@ public partial class App
                     currentDictation.QuickAddGesture,
                     currentDictation.PasteLastGesture,
                     currentDictation.CopyLastGesture,
+                    currentDictation.RecordUnpolishedGesture,
+                    currentDictation.RecordTranslateGesture,
+                    recordTranslateEligible,
                     out var nextHook,
                     out var error) ||
                 nextHook is null)
@@ -410,6 +416,9 @@ public partial class App
                 preferences.QuickAddGesture,
                 preferences.PasteLastGesture,
                 preferences.CopyLastGesture,
+                preferences.RecordUnpolishedGesture,
+                preferences.RecordTranslateGesture,
+                CurrentTranslationAvailability(_settings.Preferences.Polish).IsAvailable,
                 out _pushToTalkHook,
                 out var error) ||
             _pushToTalkHook is null)
@@ -569,14 +578,24 @@ public partial class App
                 DictationActivityChanged: active =>
                 {
                     SetPolishSessionActive(active);
-                    PostToLiveWindow(window => window.SetDictationActive(active));
+                    PostToLiveWindow(window =>
+                    {
+                        window.SetDictationActive(active);
+                        if (!active && _pendingPushToTalkHookReconfiguration)
+                        {
+                            _ = ReconfigurePushToTalkHookFromSettingsAsync();
+                        }
+                    });
                 },
                 OnPasteCompleted: OnSelfLearningPasteCompleted,
                 AutoStopUnavailable: isHandsFree =>
                     _settings.Preferences.Dictation.AutoStopEnabled &&
                     (isHandsFree || _settings.Preferences.Dictation.RecordingMode == DictationRecordingMode.Toggle) &&
-                    _audioCapture is not IAudioSnapshotSource),
+                    _audioCapture is not IAudioSnapshotSource,
+                CaptureTranslationTarget: CaptureSessionTranslationTarget),
             TimeProvider.System));
+        _sessionCoordinator.HoldReleased += () =>
+            PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
         if (_pushToTalkHook is not null)
         {
             _pushToTalkHook.Signalled += OnPushToTalkSignalled;
@@ -589,23 +608,7 @@ public partial class App
                 _pushToTalkHook.RecordingMode);
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.HotkeyReady));
 
-            // A LAST-DICTATION SHORTCUT THAT COULD NOT LISTEN SAYS SO, by its own state, and costs nothing else: the
-            // recording key is already listening above. The tray shows the shortcuts that are. Ref: #206.
-            foreach (var state in new[] { _pushToTalkHook.PasteLastState, _pushToTalkHook.CopyLastState })
-            {
-                if (state is not (LastDictationShortcutState.Unset or LastDictationShortcutState.Bound))
-                {
-                    _logger.Write(new AppLogEntry(
-                        DateTimeOffset.UtcNow,
-                        AppEventCode.LastDictationShortcutUnavailable,
-                        state == LastDictationShortcutState.Unavailable
-                            ? AppFailureCategory.HotkeyConflict
-                            : AppFailureCategory.HotkeyUnavailable,
-                        ErrorCode: state == LastDictationShortcutState.Unavailable
-                            ? AppErrorCode.HotkeyConflict
-                            : AppErrorCode.HotkeyInvalid));
-                }
-            }
+            LogUnavailableOptionalShortcuts(_pushToTalkHook);
 
             var recordingShortcut = _pushToTalkHook.Gesture.ToString();
             var pasteShortcut = _pushToTalkHook.PasteLastGesture?.ToString();
@@ -705,7 +708,211 @@ public partial class App
             _recoveryReplayCoordinator?.RequestYieldBetweenItems();
         }
 
-        _ = _runtime.SubmitAsync(args.Signal, args.IsHandsFree);
+        var polishIntent = args.Signal == PushToTalkSignal.Pressed
+            ? args.RecordRole switch
+            {
+                DictationRecordRole.RecordUnpolished => EnviousWispr.Core.Dictation.DictationPolishIntent.SkipPolish,
+                DictationRecordRole.RecordTranslate => EnviousWispr.Core.Dictation.DictationPolishIntent.Translate,
+                _ => EnviousWispr.Core.Dictation.DictationPolishIntent.Configured,
+            }
+            : EnviousWispr.Core.Dictation.DictationPolishIntent.Configured;
+
+        _ = polishIntent == EnviousWispr.Core.Dictation.DictationPolishIntent.Configured
+            ? _runtime.SubmitAsync(args.Signal, args.IsHandsFree)
+            : _runtime.SubmitAsync(args.Signal, args.IsHandsFree, polishIntent);
+    }
+
+    private bool? ResolveOllamaRemoteStatusForEligibility()
+    {
+        var polish = _settings.Preferences.Polish;
+        if (polish.Provider != PolishProvider.Ollama)
+        {
+            return null;
+        }
+
+        if (_polishProvider is EnviousWispr.LLM.OllamaPolishProvider &&
+            !string.IsNullOrWhiteSpace(polish.ModelId) &&
+            !string.IsNullOrWhiteSpace(_ollamaActiveModel) &&
+            EnviousWispr.Core.Polish.OllamaModelCatalog.SameModel(_ollamaActiveModel, polish.ModelId))
+        {
+            return !_polishUsesLocalRuntime;
+        }
+
+        return null;
+    }
+
+    private EnviousWispr.Core.Dictation.TranslationAvailability CurrentTranslationAvailability(
+        PolishPreferences? polish = null)
+    {
+        var effective = polish ?? _settings.Preferences.Polish;
+        return EnviousWispr.Core.Dictation.TranslationAvailability.Evaluate(
+            effective,
+            effective.Provider == PolishProvider.Ollama ? ResolveOllamaRemoteStatusForEligibility() : null);
+    }
+
+    private EnviousWispr.Core.Dictation.DictationTranslationTarget? CaptureSessionTranslationTarget(
+        EnviousWispr.Core.Dictation.DictationPolishIntent intent)
+    {
+        if (intent != EnviousWispr.Core.Dictation.DictationPolishIntent.Translate ||
+            !CurrentTranslationAvailability().IsAvailable)
+        {
+            return null;
+        }
+
+        return EnviousWispr.Core.Dictation.TranslationTargetCatalog.ResolveOrDefault(
+            _settings.Preferences.Dictation.TranslationTargetLanguage);
+    }
+
+    internal void RefreshRecordTranslateEligibility(PolishPreferences? polish = null) =>
+        _pushToTalkHook?.SetRecordTranslateEligible(CurrentTranslationAvailability(polish).IsAvailable);
+
+    private void FlushPendingPushToTalkHookReconfiguration()
+    {
+        if (_pendingPushToTalkHookReconfiguration)
+        {
+            _ = ReconfigurePushToTalkHookFromSettingsAsync();
+        }
+    }
+
+    private void SyncPushToTalkHookWithSettings(
+        DictationPreferences previousDictation,
+        AppSettings updatedSettings)
+    {
+        RefreshRecordTranslateEligibility(updatedSettings.Preferences.Polish);
+
+        var nextDictation = updatedSettings.Preferences.Dictation;
+        var shortcutsChanged =
+            !string.Equals(previousDictation.PushToTalkGesture, nextDictation.PushToTalkGesture, StringComparison.Ordinal) ||
+            previousDictation.RecordingMode != nextDictation.RecordingMode ||
+            !string.Equals(previousDictation.CancelGesture, nextDictation.CancelGesture, StringComparison.Ordinal) ||
+            !string.Equals(previousDictation.QuickAddGesture, nextDictation.QuickAddGesture, StringComparison.Ordinal) ||
+            !string.Equals(previousDictation.PasteLastGesture, nextDictation.PasteLastGesture, StringComparison.Ordinal) ||
+            !string.Equals(previousDictation.CopyLastGesture, nextDictation.CopyLastGesture, StringComparison.Ordinal) ||
+            !string.Equals(previousDictation.RecordUnpolishedGesture, nextDictation.RecordUnpolishedGesture, StringComparison.Ordinal) ||
+            !string.Equals(previousDictation.RecordTranslateGesture, nextDictation.RecordTranslateGesture, StringComparison.Ordinal);
+
+        if (shortcutsChanged || _pendingPushToTalkHookReconfiguration)
+        {
+            _ = ReconfigurePushToTalkHookFromSettingsAsync();
+        }
+    }
+
+    private async Task ReconfigurePushToTalkHookFromSettingsAsync()
+    {
+        if (Leaving || _globalHotkeyLock is null)
+        {
+            return;
+        }
+
+        _pendingPushToTalkHookReconfiguration = false;
+        var attempt = await AcquireSpeechEngineSwitchHoldForHookReconfigAsync().ConfigureAwait(true);
+        if (attempt.Hold is not { } hold)
+        {
+            if (attempt.Refusal != SessionHoldRefusal.Closed)
+            {
+                _pendingPushToTalkHookReconfiguration = true;
+            }
+
+            return;
+        }
+
+        using (hold)
+        {
+            if (Leaving)
+            {
+                return;
+            }
+
+            var currentSettings = _presentation?.Settings.Current ?? _settings;
+            var currentDictation = currentSettings.Preferences.Dictation;
+            var eligible = CurrentTranslationAvailability(currentSettings.Preferences.Polish).IsAvailable;
+            if (!WindowsPushToTalkHook.TryCreate(
+                    currentDictation.PushToTalkGesture,
+                    currentDictation.RecordingMode,
+                    currentDictation.CancelGesture,
+                    currentDictation.QuickAddGesture,
+                    currentDictation.PasteLastGesture,
+                    currentDictation.CopyLastGesture,
+                    currentDictation.RecordUnpolishedGesture,
+                    currentDictation.RecordTranslateGesture,
+                    eligible,
+                    out var nextHook,
+                    out _) ||
+                nextHook is null)
+            {
+                return;
+            }
+
+            if (_pushToTalkHook is { } existingHook)
+            {
+                existingHook.Signalled -= OnPushToTalkSignalled;
+                _pushToTalkHook = null;
+                await existingHook.DisposeAsync().ConfigureAwait(true);
+            }
+
+            _pushToTalkHook = nextHook;
+            _pushToTalkHook.Signalled += OnPushToTalkSignalled;
+            _pushToTalkHook.SetCapturingKeybind(_keybindCaptureActive);
+            LogUnavailableOptionalShortcuts(_pushToTalkHook);
+            var pasteShortcut = _pushToTalkHook.PasteLastGesture?.ToString();
+            var copyShortcut = _pushToTalkHook.CopyLastGesture?.ToString();
+            _window?.SetHotkeyReady(
+                _pushToTalkHook.Gesture.ToString(),
+                _pushToTalkHook.RecordingMode);
+            _trayIcon?.SetRecordingShortcut(_pushToTalkHook.Gesture.ToString());
+            _trayIcon?.SetLastDictationShortcuts(pasteShortcut, copyShortcut);
+        }
+    }
+
+    private async Task<SessionHoldAttempt> AcquireSpeechEngineSwitchHoldForHookReconfigAsync()
+    {
+        if (_sessionCoordinator is null)
+        {
+            return new SessionHoldAttempt(NoScope.Instance);
+        }
+
+        for (var attemptIndex = 0; attemptIndex < 4; attemptIndex++)
+        {
+            if (Leaving)
+            {
+                return new SessionHoldAttempt(null, SessionHoldRefusal.Closed);
+            }
+
+            var attempt = _sessionCoordinator.TryHold(SessionHolder.SpeechEngineSwitch);
+            if (attempt.Hold is not null || _sessionController?.CurrentSession is not null)
+            {
+                return attempt;
+            }
+
+            await Task.Delay(25).ConfigureAwait(true);
+        }
+
+        return _sessionCoordinator.TryHold(SessionHolder.SpeechEngineSwitch);
+    }
+
+    private void LogUnavailableOptionalShortcuts(WindowsPushToTalkHook hook)
+    {
+        foreach (var state in new[]
+                 {
+                     hook.PasteLastState,
+                     hook.CopyLastState,
+                     hook.RecordUnpolishedState,
+                     hook.RecordTranslateState,
+                 })
+        {
+            if (state is not (LastDictationShortcutState.Unset or LastDictationShortcutState.Bound))
+            {
+                _logger?.Write(new AppLogEntry(
+                    DateTimeOffset.UtcNow,
+                    AppEventCode.LastDictationShortcutUnavailable,
+                    state == LastDictationShortcutState.Unavailable
+                        ? AppFailureCategory.HotkeyConflict
+                        : AppFailureCategory.HotkeyUnavailable,
+                    ErrorCode: state == LastDictationShortcutState.Unavailable
+                        ? AppErrorCode.HotkeyConflict
+                        : AppErrorCode.HotkeyInvalid));
+            }
+        }
     }
 
     private async void OnManualDictationToggleRequested()

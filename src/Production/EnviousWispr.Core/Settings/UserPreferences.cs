@@ -302,7 +302,10 @@ public sealed record DictationPreferences(
     MicrophoneWarmPolicy WarmMicrophonePolicy = MicrophoneWarmPolicy.Seconds30,
     bool SilentMicWarningsEnabled = true,
     IReadOnlyDictionary<string, string>? SpokenPunctuationStartWords = null,
-    bool EnglishPeriodWordEnabled = true)
+    bool EnglishPeriodWordEnabled = true,
+    string RecordUnpolishedGesture = "",
+    string RecordTranslateGesture = "",
+    string TranslationTargetLanguage = Dictation.TranslationTargetCatalog.DefaultCode)
 {
     public bool Equals(DictationPreferences? other) =>
         other is not null &&
@@ -328,7 +331,10 @@ public sealed record DictationPreferences(
         WarmMicrophonePolicy == other.WarmMicrophonePolicy &&
         SilentMicWarningsEnabled == other.SilentMicWarningsEnabled &&
         SpokenPunctuationRules.StartWordOverridesEqual(SpokenPunctuationStartWords, other.SpokenPunctuationStartWords) &&
-        EnglishPeriodWordEnabled == other.EnglishPeriodWordEnabled;
+        EnglishPeriodWordEnabled == other.EnglishPeriodWordEnabled &&
+        string.Equals(RecordUnpolishedGesture, other.RecordUnpolishedGesture, StringComparison.Ordinal) &&
+        string.Equals(RecordTranslateGesture, other.RecordTranslateGesture, StringComparison.Ordinal) &&
+        string.Equals(TranslationTargetLanguage, other.TranslationTargetLanguage, StringComparison.OrdinalIgnoreCase);
 
     public override int GetHashCode()
     {
@@ -356,6 +362,9 @@ public sealed record DictationPreferences(
         hash.Add(SilentMicWarningsEnabled);
         SpokenPunctuationRules.AddStartWordOverridesToHash(ref hash, SpokenPunctuationStartWords);
         hash.Add(EnglishPeriodWordEnabled);
+        hash.Add(RecordUnpolishedGesture, StringComparer.Ordinal);
+        hash.Add(RecordTranslateGesture, StringComparer.Ordinal);
+        hash.Add(TranslationTargetLanguage, StringComparer.OrdinalIgnoreCase);
         return hash.ToHashCode();
     }
     /// <summary>Paste Last Dictation's default: Wispr Flow's Windows binding for the same action. Ref: #206.</summary>

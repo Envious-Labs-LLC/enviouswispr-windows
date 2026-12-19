@@ -102,6 +102,15 @@ public interface ISessionRecoveryState
         bool canPersistRecovery,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    Task CommitOrOpenAudioSpoolAsync(
+        DictationSessionId sessionId,
+        DictationPreferences? dictationPreferences,
+        bool canPersistRecovery,
+        DictationPolishIntent polishIntent,
+        string? translationTargetLanguage,
+        CancellationToken cancellationToken = default) =>
+        CommitOrOpenAudioSpoolAsync(sessionId, dictationPreferences, canPersistRecovery, cancellationToken);
+
     Task FlushAndFinalizeAudioSpoolAsync(
         DictationSessionId sessionId,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -458,10 +467,28 @@ public sealed class SessionPersistence : ISessionRecoveryState
     /// <summary>
     /// Opens the per-session encrypted spool once capture starts and flushes any staged pre-roll/early packets into it.
     /// </summary>
+    public Task CommitOrOpenAudioSpoolAsync(
+        DictationSessionId sessionId,
+        DictationPreferences? dictationPreferences,
+        bool canPersistRecovery,
+        CancellationToken cancellationToken = default) =>
+        CommitOrOpenAudioSpoolAsync(
+            sessionId,
+            dictationPreferences,
+            canPersistRecovery,
+            DictationPolishIntent.Configured,
+            translationTargetLanguage: null,
+            cancellationToken);
+
+    /// <summary>
+    /// Opens the per-session encrypted spool once capture starts and flushes any staged pre-roll/early packets into it.
+    /// </summary>
     public async Task CommitOrOpenAudioSpoolAsync(
         DictationSessionId sessionId,
         DictationPreferences? dictationPreferences,
         bool canPersistRecovery,
+        DictationPolishIntent polishIntent,
+        string? translationTargetLanguage,
         CancellationToken cancellationToken = default)
     {
         using var dictation = DictationScope.Begin(sessionId.Value);
@@ -478,7 +505,9 @@ public sealed class SessionPersistence : ISessionRecoveryState
             RecoverySpoolConstants.DefaultChannels,
             prefs.WhisperLanguage,
             string.Equals(prefs.WhisperLanguage, LanguageCatalog.AutomaticCode, StringComparison.OrdinalIgnoreCase),
-            _clock.GetUtcNow());
+            _clock.GetUtcNow(),
+            PolishIntent: polishIntent,
+            TranslationTargetLanguage: polishIntent == DictationPolishIntent.Translate ? translationTargetLanguage : null);
 
         var writer = await _recoverySpoolStore.OpenSessionAsync(
             header,

@@ -169,6 +169,10 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
             using var attemptTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             attemptTimeout.CancelAfter(_requestTimeout);
 
+            var effectiveExpectedLanguage = readiness.Model.IsRemote && request.TranslationTarget is not null
+                ? request.TranslationTarget.Code
+                : expectedLanguage;
+
             if (pieces.Count <= 1)
             {
                 var singleResult = await PolishSegmentAsync(
@@ -176,7 +180,8 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
                     request.Vocabulary,
                     request.RecognitionLanguage,
                     request.TargetAppName,
-                    expectedLanguage,
+                    effectiveExpectedLanguage,
+                    request.TranslationTarget,
                     readiness.Model,
                     timer,
                     applyLeadingMarkerRepair: true,
@@ -201,7 +206,8 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
                     request.Vocabulary,
                     request.RecognitionLanguage,
                     request.TargetAppName,
-                    expectedLanguage,
+                    effectiveExpectedLanguage,
+                    request.TranslationTarget,
                     readiness.Model,
                     timer,
                     applyLeadingMarkerRepair: false,
@@ -223,8 +229,11 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
             var finalText = LeadingMarkerRepair.Repair(
                 request.Input.Text,
                 assembled.ToString(),
-                expectedLanguage);
-            if (!EgOnePolishProvider.IsSafeOutput(request.Input.Text, finalText))
+                effectiveExpectedLanguage);
+            if (!EgOnePolishProvider.IsSafeOutput(
+                    request.Input.Text,
+                    finalText,
+                    allowCrossScriptCompact: readiness.Model.IsRemote && request.TranslationTarget is not null))
             {
                 return Fallback(
                     request.Input,
@@ -235,12 +244,14 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
             }
 
             timer.Stop();
+            var unchanged = string.Equals(request.Input.Text, finalText, StringComparison.Ordinal);
             return new PolishResult(
                 new ProcessedText(request.Input.SessionId, finalText),
-                string.Equals(request.Input.Text, finalText, StringComparison.Ordinal)
+                unchanged
                     ? PolishAttemptStatus.Unchanged
                     : PolishAttemptStatus.Polished,
-                ElapsedMilliseconds: timer.ElapsedMilliseconds);
+                ElapsedMilliseconds: timer.ElapsedMilliseconds,
+                WasTranslated: readiness.Model.IsRemote && request.TranslationTarget is not null && !unchanged);
         }
         finally
         {
@@ -254,6 +265,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
         string? recognitionLanguage,
         string? targetAppName,
         string? expectedLanguage,
+        DictationTranslationTarget? translationTarget,
         OllamaModelInfo model,
         Stopwatch timer,
         bool applyLeadingMarkerRepair,
@@ -271,6 +283,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
                         vocabulary,
                         recognitionLanguage,
                         targetAppName,
+                        translationTarget,
                         model,
                         timeoutToken).ConfigureAwait(false);
                     if (LooksLikeCodeOutput(output))
@@ -299,7 +312,10 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
                         output = LeadingMarkerRepair.Repair(segmentInput.Text, output, expectedLanguage);
                     }
 
-                    if (!EgOnePolishProvider.IsSafeOutput(segmentInput.Text, output))
+                    if (!EgOnePolishProvider.IsSafeOutput(
+                            segmentInput.Text,
+                            output,
+                            allowCrossScriptCompact: model.IsRemote && translationTarget is not null))
                     {
                         return Fallback(
                             segmentInput,
@@ -309,12 +325,14 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
                             canRetry: false);
                     }
 
+                    var unchanged = string.Equals(segmentInput.Text, output, StringComparison.Ordinal);
                     return new PolishResult(
                         new ProcessedText(segmentInput.SessionId, output),
-                        string.Equals(segmentInput.Text, output, StringComparison.Ordinal)
+                        unchanged
                             ? PolishAttemptStatus.Unchanged
                             : PolishAttemptStatus.Polished,
-                        ElapsedMilliseconds: timer.ElapsedMilliseconds);
+                        ElapsedMilliseconds: timer.ElapsedMilliseconds,
+                        WasTranslated: model.IsRemote && translationTarget is not null && !unchanged);
                 }
                 catch (OllamaPolishException exception) when (
                     exception.CanRetry && attempt < RetryDelays.Length)
@@ -443,6 +461,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
         IReadOnlyList<string>? vocabulary,
         string? recognitionLanguage,
         string? targetAppName,
+        DictationTranslationTarget? translationTarget,
         OllamaModelInfo model,
         CancellationToken cancellationToken)
     {
@@ -453,8 +472,12 @@ public sealed class OllamaPolishProvider : IPolishProvider, IMishearingAdvisor
                 StringSplitOptions.RemoveEmptyEntries).Length;
             return await SendOnceAsync(
                 transcript,
-                CloudPolishPrompt.BuildSystemPrompt(recognitionLanguage, wordCount, targetAppName),
-                CloudPolishPrompt.BuildUserMessage(transcript),
+                CloudPolishPrompt.BuildSystemPrompt(
+                    recognitionLanguage,
+                    wordCount,
+                    targetAppName,
+                    translationTarget),
+                CloudPolishPrompt.BuildUserMessage(transcript, translationTarget),
                 model,
                 cancellationToken).ConfigureAwait(false);
         }

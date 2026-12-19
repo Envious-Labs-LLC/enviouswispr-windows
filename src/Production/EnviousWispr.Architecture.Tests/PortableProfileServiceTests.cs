@@ -512,6 +512,64 @@ public sealed class PortableProfileServiceTests
         });
     }
 
+    [Fact]
+    public async Task ImportMigratesVersionTwentySixPowerShortcutsDefaultsAndPreservesExplicitValues()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var missingPath = Path.Combine(directory, "profile-v26-missing.json");
+            var legacy = AppSettings.Default.ToPortableProfile() with { SchemaVersion = 26 };
+            var missingRoot = JsonNode.Parse(JsonSerializer.Serialize(legacy, JsonSettingsStore.SerializerOptions))!.AsObject();
+            var dictationObject = missingRoot["preferences"]!["dictation"]!.AsObject();
+            dictationObject.Remove("recordUnpolishedGesture");
+            dictationObject.Remove("recordTranslateGesture");
+            dictationObject.Remove("translationTargetLanguage");
+            await File.WriteAllTextAsync(missingPath, missingRoot.ToJsonString(JsonSettingsStore.SerializerOptions));
+
+            var importedMissing = await new JsonPortableProfileService().ImportAsync(missingPath);
+            Assert.Equal(PortableProfileImportStatus.Imported, importedMissing.Status);
+            Assert.Equal(PortableProfile.CurrentSchemaVersion, importedMissing.Profile?.SchemaVersion);
+            Assert.Equal(string.Empty, importedMissing.Profile?.Preferences.Dictation.RecordUnpolishedGesture);
+            Assert.Equal(string.Empty, importedMissing.Profile?.Preferences.Dictation.RecordTranslateGesture);
+            Assert.Equal("en", importedMissing.Profile?.Preferences.Dictation.TranslationTargetLanguage);
+
+            var explicitPath = Path.Combine(directory, "profile-v26-explicit.json");
+            var explicitProfile = (AppSettings.Default with
+            {
+                Preferences = UserPreferences.Default with
+                {
+                    Dictation = DictationPreferences.Default with
+                    {
+                        RecordUnpolishedGesture = "Alt+Win",
+                        RecordTranslateGesture = "RightShift",
+                        TranslationTargetLanguage = "ja",
+                    },
+                },
+            }).ToPortableProfile() with { SchemaVersion = 26 };
+            await File.WriteAllTextAsync(explicitPath, JsonSerializer.Serialize(explicitProfile, JsonSettingsStore.SerializerOptions));
+
+            var importedExplicit = await new JsonPortableProfileService().ImportAsync(explicitPath);
+            Assert.Equal(PortableProfileImportStatus.Imported, importedExplicit.Status);
+            Assert.Equal(PortableProfile.CurrentSchemaVersion, importedExplicit.Profile?.SchemaVersion);
+            Assert.Equal("Alt+Win", importedExplicit.Profile?.Preferences.Dictation.RecordUnpolishedGesture);
+            Assert.Equal("RightShift", importedExplicit.Profile?.Preferences.Dictation.RecordTranslateGesture);
+            Assert.Equal("ja", importedExplicit.Profile?.Preferences.Dictation.TranslationTargetLanguage);
+
+            var invalidTargetPath = Path.Combine(directory, "profile-invalid-translate.json");
+            var invalidTargetProfile = (AppSettings.Default with
+            {
+                Preferences = UserPreferences.Default with
+                {
+                    Dictation = DictationPreferences.Default with { TranslationTargetLanguage = "auto" },
+                },
+            }).ToPortableProfile();
+            await File.WriteAllTextAsync(invalidTargetPath, JsonSerializer.Serialize(invalidTargetProfile, JsonSettingsStore.SerializerOptions));
+
+            var rejected = await new JsonPortableProfileService().ImportAsync(invalidTargetPath);
+            Assert.Equal(PortableProfileImportStatus.Invalid, rejected.Status);
+        });
+    }
+
     private static IEnumerable<string> DescendantPropertyNames(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)

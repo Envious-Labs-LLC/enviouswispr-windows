@@ -110,12 +110,28 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                         updatedPreferences = SettingsSchemaMigration.ApplyOtherAudioBehaviorDefault(updatedPreferences);
                     }
 
-                    if (!hasPreferencesObject ||
-                        !preferencesElement.TryGetProperty("dictation", out var dictationElement) ||
-                        dictationElement.ValueKind != JsonValueKind.Object ||
-                        !dictationElement.TryGetProperty("englishPeriodWordEnabled", out _))
+                    if (updatedPreferences.Dictation is not null)
                     {
-                        updatedPreferences = SettingsSchemaMigration.ApplyEnglishPeriodWordDefault(updatedPreferences);
+                        JsonElement dictationElement = default;
+                        var hasDictation = hasPreferencesObject &&
+                            preferencesElement.TryGetProperty("dictation", out dictationElement) &&
+                            dictationElement.ValueKind == JsonValueKind.Object;
+                        if (!hasDictation || !dictationElement.TryGetProperty("englishPeriodWordEnabled", out _))
+                        {
+                            updatedPreferences = SettingsSchemaMigration.ApplyEnglishPeriodWordDefault(updatedPreferences);
+                        }
+
+                        var setRecordUnpolished = !hasDictation || !dictationElement.TryGetProperty("recordUnpolishedGesture", out _);
+                        var setRecordTranslate = !hasDictation || !dictationElement.TryGetProperty("recordTranslateGesture", out _);
+                        var setTranslationTarget = !hasDictation || !dictationElement.TryGetProperty("translationTargetLanguage", out _);
+                        if (setRecordUnpolished || setRecordTranslate || setTranslationTarget)
+                        {
+                            updatedPreferences = SettingsSchemaMigration.ApplyPowerShortcutDefaults(
+                                updatedPreferences,
+                                setRecordUnpolished,
+                                setRecordTranslate,
+                                setTranslationTarget);
+                        }
                     }
 
                     profile = profile with

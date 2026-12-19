@@ -74,13 +74,15 @@ public sealed record PolishRequest(
     IReadOnlyList<string>? Vocabulary = null,
     string? TargetAppName = null,
     string? RecognitionLanguage = null,
-    bool AllowFastPolish = true);
+    bool AllowFastPolish = true,
+    DictationTranslationTarget? TranslationTarget = null);
 
 public sealed record PolishResult(
     ProcessedText Output,
     PolishAttemptStatus Status,
     AppError? Error = null,
-    long ElapsedMilliseconds = 0)
+    long ElapsedMilliseconds = 0,
+    bool? WasTranslated = null)
 {
     public bool UsedFallback => Status is not (PolishAttemptStatus.Polished or PolishAttemptStatus.Unchanged);
 }
@@ -88,6 +90,8 @@ public sealed record PolishResult(
 public interface IPolishProvider : IAsyncDisposable
 {
     string ProviderId { get; }
+
+    bool SupportsTranslation => true;
 
     Task<PolishResult> TryPolishAsync(
         PolishRequest request,

@@ -95,8 +95,13 @@ public static class AppSettingsValidator
         HotkeyGestureParser.Parse(preferences.Dictation.QuickAddGesture).Succeeded &&
         preferences.Dictation.PasteLastGesture is not null &&
         preferences.Dictation.CopyLastGesture is not null &&
+        preferences.Dictation.RecordUnpolishedGesture is not null &&
+        preferences.Dictation.RecordTranslateGesture is not null &&
         HotkeyGestureParser.ParseOneShot(preferences.Dictation.PasteLastGesture).Succeeded &&
         HotkeyGestureParser.ParseOneShot(preferences.Dictation.CopyLastGesture).Succeeded &&
+        HotkeyGestureParser.ParseOptional(preferences.Dictation.RecordUnpolishedGesture).Succeeded &&
+        HotkeyGestureParser.ParseOptional(preferences.Dictation.RecordTranslateGesture).Succeeded &&
+        Dictation.TranslationTargetCatalog.IsSupported(preferences.Dictation.TranslationTargetLanguage) &&
         HasDistinctDictationGestures(preferences.Dictation) &&
         Enum.IsDefined(preferences.Polish.Provider) &&
         Enum.IsDefined(preferences.Polish.UnloadPolicy) &&
@@ -162,7 +167,13 @@ public static class AppSettingsValidator
 
         // Every BOUND gesture differs from every other; an unset last-dictation shortcut clashes with nothing.
         var bound = new List<HotkeyGesture> { record.Value, cancel.Value, quickAdd.Value };
-        foreach (var optional in new[] { preferences.PasteLastGesture, preferences.CopyLastGesture })
+        foreach (var optional in new[]
+                 {
+                     preferences.PasteLastGesture,
+                     preferences.CopyLastGesture,
+                     preferences.RecordUnpolishedGesture,
+                     preferences.RecordTranslateGesture,
+                 })
         {
             if (HotkeyGestureParser.ParseOptional(optional).Gesture is { } gesture)
             {

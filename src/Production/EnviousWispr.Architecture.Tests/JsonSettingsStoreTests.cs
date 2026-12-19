@@ -633,6 +633,72 @@ public sealed class JsonSettingsStoreTests
         });
     }
 
+    [Fact]
+    public async Task LoadMigratesVersionThirtyThreePowerShortcutsDefaultsAndPreservesExplicitChoices()
+    {
+        await WithTestDirectoryAsync(async directory =>
+        {
+            var missingPath = Path.Combine(directory, "settings-v33-missing.json");
+            var baseV33 = CreatePopulatedSettings() with { SchemaVersion = 33 };
+            var missingRoot = System.Text.Json.Nodes.JsonNode.Parse(
+                System.Text.Json.JsonSerializer.Serialize(baseV33, JsonSettingsStore.SerializerOptions))!.AsObject();
+            var dictationObject = missingRoot["preferences"]!["dictation"]!.AsObject();
+            dictationObject.Remove("recordUnpolishedGesture");
+            dictationObject.Remove("recordTranslateGesture");
+            dictationObject.Remove("translationTargetLanguage");
+            await File.WriteAllTextAsync(missingPath, missingRoot.ToJsonString(JsonSettingsStore.SerializerOptions));
+
+            var migratedMissing = await new JsonSettingsStore(missingPath).LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Migrated, migratedMissing.Status);
+            Assert.Equal(33, migratedMissing.SourceSchemaVersion);
+            Assert.Equal(AppSettings.CurrentSchemaVersion, migratedMissing.Settings.SchemaVersion);
+            Assert.Equal(string.Empty, migratedMissing.Settings.Preferences.Dictation.RecordUnpolishedGesture);
+            Assert.Equal(string.Empty, migratedMissing.Settings.Preferences.Dictation.RecordTranslateGesture);
+            Assert.Equal("en", migratedMissing.Settings.Preferences.Dictation.TranslationTargetLanguage);
+
+            var explicitPath = Path.Combine(directory, "settings-v33-explicit.json");
+            var explicitV33 = CreatePopulatedSettings() with
+            {
+                SchemaVersion = 33,
+                Preferences = CreatePopulatedSettings().Preferences with
+                {
+                    Dictation = CreatePopulatedSettings().Preferences.Dictation with
+                    {
+                        RecordUnpolishedGesture = "F9",
+                        RecordTranslateGesture = "Ctrl+Shift+T",
+                        TranslationTargetLanguage = "es",
+                    },
+                },
+            };
+            await File.WriteAllTextAsync(
+                explicitPath,
+                System.Text.Json.JsonSerializer.Serialize(explicitV33, JsonSettingsStore.SerializerOptions));
+
+            var migratedExplicit = await new JsonSettingsStore(explicitPath).LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Migrated, migratedExplicit.Status);
+            Assert.Equal(AppSettings.CurrentSchemaVersion, migratedExplicit.Settings.SchemaVersion);
+            Assert.Equal("F9", migratedExplicit.Settings.Preferences.Dictation.RecordUnpolishedGesture);
+            Assert.Equal("Ctrl+Shift+T", migratedExplicit.Settings.Preferences.Dictation.RecordTranslateGesture);
+            Assert.Equal("es", migratedExplicit.Settings.Preferences.Dictation.TranslationTargetLanguage);
+
+            var invalidTargetPath = Path.Combine(directory, "settings-invalid-translate-target.json");
+            var invalidTargetRoot = System.Text.Json.Nodes.JsonNode.Parse(
+                System.Text.Json.JsonSerializer.Serialize(CreatePopulatedSettings(), JsonSettingsStore.SerializerOptions))!.AsObject();
+            invalidTargetRoot["preferences"]!["dictation"]!.AsObject()["translationTargetLanguage"] = "auto";
+            await File.WriteAllTextAsync(invalidTargetPath, invalidTargetRoot.ToJsonString(JsonSettingsStore.SerializerOptions));
+
+            Assert.Equal(SettingsLoadStatus.Invalid, (await new JsonSettingsStore(invalidTargetPath).LoadAsync()).Status);
+
+            var clashPath = Path.Combine(directory, "settings-clash-unpolished.json");
+            var clashRoot = System.Text.Json.Nodes.JsonNode.Parse(
+                System.Text.Json.JsonSerializer.Serialize(CreatePopulatedSettings(), JsonSettingsStore.SerializerOptions))!.AsObject();
+            clashRoot["preferences"]!["dictation"]!.AsObject()["recordUnpolishedGesture"] = "Ctrl+F8";
+            await File.WriteAllTextAsync(clashPath, clashRoot.ToJsonString(JsonSettingsStore.SerializerOptions));
+
+            Assert.Equal(SettingsLoadStatus.Invalid, (await new JsonSettingsStore(clashPath).LoadAsync()).Status);
+        });
+    }
+
     internal static AppSettings CreatePopulatedSettings() => AppSettings.Default with
     {
         LaunchCount = 7,

@@ -689,6 +689,61 @@ public sealed class SettingsPresenterTests
         Assert.Equal(OtherAudioBehavior.Off, presenter.Current.Preferences.OtherAudioBehavior);
         Assert.Equal(2, presenter.Current.Preferences.InputChannelByDeviceId!["scarlett-4i4"]);
     }
+
+    [Fact]
+    public async Task SaveGeneralRoundTripsPowerShortcutsAndTranslationLanguageAndRejectsInvalidOrClashing()
+    {
+        var store = new BlockingStore();
+        store.LetSavesFinish();
+        using var presenter = new SettingsPresenter(store, AppSettings.Default);
+
+        var invalidUnpolished = await presenter.SaveGeneralAsync(General() with
+        {
+            RecordUnpolishedShortcut = "NotAKey",
+        });
+        Assert.Equal(GeneralSaveStatus.InvalidShortcut, invalidUnpolished.Status);
+        Assert.Equal(GeneralShortcutField.RecordUnpolished, invalidUnpolished.InvalidField);
+
+        var invalidTranslate = await presenter.SaveGeneralAsync(General() with
+        {
+            RecordTranslateShortcut = "Ctrl+",
+        });
+        Assert.Equal(GeneralSaveStatus.InvalidShortcut, invalidTranslate.Status);
+        Assert.Equal(GeneralShortcutField.RecordTranslate, invalidTranslate.InvalidField);
+
+        var overlapping = await presenter.SaveGeneralAsync(General() with
+        {
+            RecordingShortcut = "Ctrl+Win",
+            RecordUnpolishedShortcut = "Win+Ctrl",
+        });
+        Assert.Equal(GeneralSaveStatus.OverlappingShortcuts, overlapping.Status);
+        Assert.Contains("Recording", overlapping.Overlap, StringComparison.Ordinal);
+        Assert.Contains("Record without AI Polish", overlapping.Overlap, StringComparison.Ordinal);
+
+        var saved = await presenter.SaveGeneralAsync(General() with
+        {
+            RecordUnpolishedShortcut = "Alt+Win",
+            RecordTranslateShortcut = "ctrl+shift+f10",
+            TranslationTargetLanguage = "fr",
+        });
+        Assert.Equal(GeneralSaveStatus.Saved, saved.Status);
+        Assert.Equal("Alt+Win", presenter.Current.Preferences.Dictation.RecordUnpolishedGesture);
+        Assert.Equal("Ctrl+Shift+F10", presenter.Current.Preferences.Dictation.RecordTranslateGesture);
+        Assert.Equal("fr", presenter.Current.Preferences.Dictation.TranslationTargetLanguage);
+        Assert.Equal("Alt+Win", store.LastSaved!.Preferences.Dictation.RecordUnpolishedGesture);
+        Assert.Equal("Ctrl+Shift+F10", presenter.Current.ToPortableProfile().Preferences.Dictation.RecordTranslateGesture);
+
+        var cleared = await presenter.SaveGeneralAsync(General() with
+        {
+            RecordUnpolishedShortcut = "   ",
+            RecordTranslateShortcut = string.Empty,
+            TranslationTargetLanguage = "auto",
+        });
+        Assert.Equal(GeneralSaveStatus.Saved, cleared.Status);
+        Assert.Equal(string.Empty, presenter.Current.Preferences.Dictation.RecordUnpolishedGesture);
+        Assert.Equal(string.Empty, presenter.Current.Preferences.Dictation.RecordTranslateGesture);
+        Assert.Equal("en", presenter.Current.Preferences.Dictation.TranslationTargetLanguage);
+    }
     // ---- The sentence a refused save is answered with ----------------------------------------------------------------
 
     /// <summary>

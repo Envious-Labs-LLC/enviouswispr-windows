@@ -35,6 +35,8 @@ public sealed partial class MainWindow
     private enum KeybindCaptureSlot
     {
         Recording,
+        RecordUnpolished,
+        RecordTranslate,
         Cancel,
         QuickAdd,
         PasteLast,
@@ -135,6 +137,19 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (slot == KeybindCaptureSlot.RecordTranslate && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable)
+        {
+            if (!string.IsNullOrWhiteSpace(RecordTranslateHotkeyTextBox.Text))
+            {
+                CancelKeybindCapture();
+                RecordTranslateHotkeyTextBox.Text = string.Empty;
+                _ = TriggerAutoSaveAsync();
+            }
+
+            UpdateRecordTranslateAvailabilityUi();
+            return;
+        }
+
         if (_capturingSlot == slot)
         {
             CancelKeybindCapture();
@@ -168,6 +183,16 @@ public sealed partial class MainWindow
                 slot = KeybindCaptureSlot.Recording;
                 box = HotkeyTextBox;
                 button = ChangeHotkeyButton;
+                return true;
+            case "RecordUnpolished":
+                slot = KeybindCaptureSlot.RecordUnpolished;
+                box = RecordUnpolishedHotkeyTextBox;
+                button = ChangeRecordUnpolishedHotkeyButton;
+                return true;
+            case "RecordTranslate":
+                slot = KeybindCaptureSlot.RecordTranslate;
+                box = RecordTranslateHotkeyTextBox;
+                button = ChangeRecordTranslateHotkeyButton;
                 return true;
             case "CancelHotkey":
                 slot = KeybindCaptureSlot.Cancel;
@@ -206,6 +231,20 @@ public sealed partial class MainWindow
             return true;
         }
 
+        if (ReferenceEquals(box, RecordUnpolishedHotkeyTextBox))
+        {
+            slot = KeybindCaptureSlot.RecordUnpolished;
+            button = ChangeRecordUnpolishedHotkeyButton;
+            return true;
+        }
+
+        if (ReferenceEquals(box, RecordTranslateHotkeyTextBox))
+        {
+            slot = KeybindCaptureSlot.RecordTranslate;
+            button = ChangeRecordTranslateHotkeyButton;
+            return true;
+        }
+
         if (ReferenceEquals(box, CancelHotkeyTextBox))
         {
             slot = KeybindCaptureSlot.Cancel;
@@ -241,6 +280,17 @@ public sealed partial class MainWindow
 
     private void StartKeybindCapture(KeybindCaptureSlot slot, TextBox box, Button button)
     {
+        if (!box.IsEnabled)
+        {
+            return;
+        }
+
+        if (slot == KeybindCaptureSlot.RecordTranslate && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable)
+        {
+            ShowKeybindCaptureHint("Choose a cloud model in AI Polish first, or press Backspace to clear.");
+            return;
+        }
+
         if (_currentOverlayState is DictationOverlayState.Recording or DictationOverlayState.Processing)
         {
             ShowKeybindCaptureHint("Stop the current recording before changing shortcuts.");
@@ -275,9 +325,14 @@ public sealed partial class MainWindow
         try
         {
             _keybindCaptureSession = new WindowsKeybindCaptureSession(
-                allowModifierOnly: slot == KeybindCaptureSlot.Recording,
+                allowModifierOnly: slot is KeybindCaptureSlot.Recording
+                    or KeybindCaptureSlot.RecordUnpolished
+                    or KeybindCaptureSlot.RecordTranslate,
                 allowEscapeAsBinding: slot == KeybindCaptureSlot.Cancel,
-                allowClear: slot is KeybindCaptureSlot.PasteLast or KeybindCaptureSlot.CopyLast,
+                allowClear: slot is KeybindCaptureSlot.PasteLast
+                    or KeybindCaptureSlot.CopyLast
+                    or KeybindCaptureSlot.RecordUnpolished
+                    or KeybindCaptureSlot.RecordTranslate,
                 onCommitted: gestureText => CompleteKeybindCapture(slot, gestureText),
                 onCancelled: CancelKeybindCapture,
                 onInvalidAttempt: ShowKeybindCaptureHint,
@@ -413,14 +468,18 @@ public sealed partial class MainWindow
             CancelHotkeyTextBox.Text,
             QuickAddHotkeyTextBox.Text,
             PasteLastHotkeyTextBox.Text,
-            CopyLastHotkeyTextBox.Text);
+            CopyLastHotkeyTextBox.Text,
+            RecordUnpolishedHotkeyTextBox.Text,
+            RecordTranslateHotkeyTextBox.Text);
         return
         [
             (HotkeyTextBox, roles[0].Role),
-            (CancelHotkeyTextBox, roles[1].Role),
-            (QuickAddHotkeyTextBox, roles[2].Role),
-            (PasteLastHotkeyTextBox, roles[3].Role),
-            (CopyLastHotkeyTextBox, roles[4].Role),
+            (RecordUnpolishedHotkeyTextBox, roles[1].Role),
+            (RecordTranslateHotkeyTextBox, roles[2].Role),
+            (CancelHotkeyTextBox, roles[3].Role),
+            (QuickAddHotkeyTextBox, roles[4].Role),
+            (PasteLastHotkeyTextBox, roles[5].Role),
+            (CopyLastHotkeyTextBox, roles[6].Role),
         ];
     }
 
@@ -439,6 +498,8 @@ public sealed partial class MainWindow
         if (_isUpdatingCaptureDisplay
             || !IsSettingsPageLoaded
             || HotkeyTextBox is null
+            || RecordUnpolishedHotkeyTextBox is null
+            || RecordTranslateHotkeyTextBox is null
             || CancelHotkeyTextBox is null
             || QuickAddHotkeyTextBox is null
             || PasteLastHotkeyTextBox is null
@@ -530,7 +591,7 @@ public sealed partial class MainWindow
         // those two fields (Delete stays a key that can be bound), which Save stores as "no shortcut". Every other field captures the key as before.
         // Ref: #206.
         if (e.Key == VirtualKey.Back &&
-            (ReferenceEquals(box, PasteLastHotkeyTextBox) || ReferenceEquals(box, CopyLastHotkeyTextBox)) &&
+            AllowsClearKeybindBox(box) &&
             !IsHeld(VirtualKey.Control) && !IsHeld(VirtualKey.Menu) && !IsHeld(VirtualKey.Shift) &&
             !IsHeld(VirtualKey.LeftWindows) && !IsHeld(VirtualKey.RightWindows))
         {
@@ -538,6 +599,20 @@ public sealed partial class MainWindow
             _keybindModifierSet = HotkeyModifiers.None;
             e.Handled = true;
             box.Text = string.Empty;
+            _ = TriggerAutoSaveAsync();
+            if (ReferenceEquals(box, RecordTranslateHotkeyTextBox))
+            {
+                UpdateRecordTranslateAvailabilityUi();
+            }
+
+            return;
+        }
+
+        if (ReferenceEquals(box, RecordTranslateHotkeyTextBox) && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable)
+        {
+            ForgetKeybindChord();
+            e.Handled = true;
+            ShowKeybindCaptureHint("Choose a cloud model in AI Polish first, or press Backspace to clear.");
             return;
         }
 
@@ -580,6 +655,7 @@ public sealed partial class MainWindow
 
         box.Text = new HotkeyGesture(modifiers, key).ToString();
         box.SelectionStart = box.Text.Length;
+        _ = TriggerAutoSaveAsync();
     }
 
     /// <summary>Offers a lone modifier as a binding, once it comes back up untouched.</summary>
@@ -634,7 +710,8 @@ public sealed partial class MainWindow
         // leaves the whole hook refused (HotkeyGestureParser.ParseKeyed). Ref: #66 review.
         if (ReferenceEquals(box, PasteLastHotkeyTextBox) ||
             ReferenceEquals(box, CopyLastHotkeyTextBox) ||
-            (isSet && !ReferenceEquals(box, HotkeyTextBox)))
+            (ReferenceEquals(box, RecordTranslateHotkeyTextBox) && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable) ||
+            (isSet && !AllowsModifierBindingBox(box)))
         {
             e.Handled = true;
             return;
@@ -645,7 +722,19 @@ public sealed partial class MainWindow
             ? new HotkeyGesture(set, string.Empty).ToString()
             : new HotkeyGesture(HotkeyModifiers.None, candidate).ToString();
         box.SelectionStart = box.Text.Length;
+        _ = TriggerAutoSaveAsync();
     }
+
+    private bool AllowsClearKeybindBox(TextBox box) =>
+        ReferenceEquals(box, PasteLastHotkeyTextBox) ||
+        ReferenceEquals(box, CopyLastHotkeyTextBox) ||
+        ReferenceEquals(box, RecordUnpolishedHotkeyTextBox) ||
+        ReferenceEquals(box, RecordTranslateHotkeyTextBox);
+
+    private bool AllowsModifierBindingBox(TextBox box) =>
+        ReferenceEquals(box, HotkeyTextBox) ||
+        ReferenceEquals(box, RecordUnpolishedHotkeyTextBox) ||
+        ReferenceEquals(box, RecordTranslateHotkeyTextBox);
 
     private void ForgetKeybindChord()
     {

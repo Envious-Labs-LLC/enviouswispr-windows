@@ -152,7 +152,10 @@ public sealed record GeneralSettingsInput(
     bool OpenAiFasterPolish = false,
     bool AnthropicFasterPolish = false,
     IReadOnlyDictionary<string, string>? SpokenPunctuationStartWords = null,
-    bool EnglishPeriodWordEnabled = true);
+    bool EnglishPeriodWordEnabled = true,
+    string RecordUnpolishedShortcut = "",
+    string RecordTranslateShortcut = "",
+    string TranslationTargetLanguage = EnviousWispr.Core.Dictation.TranslationTargetCatalog.DefaultCode);
 
 /// <summary>Which shortcut field a General save found wanting, for the window to put the focus in.</summary>
 public enum GeneralShortcutField
@@ -163,6 +166,8 @@ public enum GeneralShortcutField
     QuickAdd,
     PasteLast,
     CopyLast,
+    RecordUnpolished,
+    RecordTranslate,
 }
 
 /// <summary>How a General save went.</summary>
@@ -354,6 +359,17 @@ public sealed class SettingsPresenter : IDisposable
                 InvalidField: !pasteLast.Succeeded ? GeneralShortcutField.PasteLast : GeneralShortcutField.CopyLast);
         }
 
+        var recordUnpolished = HotkeyGestureParser.ParseOptional(input.RecordUnpolishedShortcut);
+        var recordTranslate = HotkeyGestureParser.ParseOptional(input.RecordTranslateShortcut);
+        if (!recordUnpolished.Succeeded || !recordTranslate.Succeeded)
+        {
+            return new GeneralSaveOutcome(
+                GeneralSaveStatus.InvalidShortcut,
+                InvalidField: !recordUnpolished.Succeeded
+                    ? GeneralShortcutField.RecordUnpolished
+                    : GeneralShortcutField.RecordTranslate);
+        }
+
         var clashes = HotkeyConflictDetector.Find(ShortcutRoles(input));
         if (clashes.Count > 0)
         {
@@ -394,7 +410,10 @@ public sealed class SettingsPresenter : IDisposable
             WarmMicrophonePolicyFromIndex(input.WarmMicrophonePolicyIndex),
             input.SilentMicWarningsEnabled,
             SpokenPunctuationRules.NormalizeStartWordOverrides(input.SpokenPunctuationStartWords),
-            input.EnglishPeriodWordEnabled);
+            input.EnglishPeriodWordEnabled,
+            recordUnpolished.Gesture?.ToString() ?? string.Empty,
+            recordTranslate.Gesture?.ToString() ?? string.Empty,
+            EnviousWispr.Core.Dictation.TranslationTargetCatalog.NormalizeOrDefault(input.TranslationTargetLanguage));
         var polishProvider = PolishProviderFromIndex(Chosen(input.PolishProviderIndex));
         var normalizedEgOneModelId = EnginePolishPresentation.NormalizeOptionalEgOneModelId(input.EgOneModelId);
         if (normalizedEgOneModelId is null &&
@@ -498,7 +517,9 @@ public sealed class SettingsPresenter : IDisposable
             input.CancelShortcut,
             input.QuickAddShortcut,
             input.PasteLastShortcut,
-            input.CopyLastShortcut);
+            input.CopyLastShortcut,
+            input.RecordUnpolishedShortcut,
+            input.RecordTranslateShortcut);
     }
 
     public static (string Role, string Text)[] ShortcutRoles(
@@ -507,8 +528,20 @@ public sealed class SettingsPresenter : IDisposable
         string quickAdd,
         string pasteLast,
         string copyLast) =>
+        ShortcutRoles(recording, cancel, quickAdd, pasteLast, copyLast, string.Empty, string.Empty);
+
+    public static (string Role, string Text)[] ShortcutRoles(
+        string recording,
+        string cancel,
+        string quickAdd,
+        string pasteLast,
+        string copyLast,
+        string recordUnpolished,
+        string recordTranslate) =>
     [
         ("Recording", recording),
+        ("Record without AI Polish", recordUnpolished),
+        ("Record and translate", recordTranslate),
         ("Cancel", cancel),
         ("Add-a-word", quickAdd),
         ("Paste last dictation", pasteLast),

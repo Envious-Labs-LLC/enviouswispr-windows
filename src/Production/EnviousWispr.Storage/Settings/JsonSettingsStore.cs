@@ -14,6 +14,8 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int LastDictationShortcutsSchema = 17;
     private const int SmartInsertionDefaultSchema = 31;
     private const int OtherAudioBehaviorDefaultSchema = 32;
+    private const int EnglishPeriodWordDefaultSchema = 33;
+    private const int PowerShortcutsDefaultSchema = 34;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -191,7 +193,7 @@ public sealed class JsonSettingsStore : ISettingsStore
             }
 
             if (settings.Preferences?.Dictation is not null &&
-                schemaVersion < AppSettings.CurrentSchemaVersion &&
+                schemaVersion < EnglishPeriodWordDefaultSchema &&
                 (!document.RootElement.TryGetProperty("preferences", out var englishPeriodPreferencesElement) ||
                  englishPeriodPreferencesElement.ValueKind != JsonValueKind.Object ||
                  !englishPeriodPreferencesElement.TryGetProperty("dictation", out var englishPeriodDictationElement) ||
@@ -202,6 +204,30 @@ public sealed class JsonSettingsStore : ISettingsStore
                 {
                     Preferences = SettingsSchemaMigration.ApplyEnglishPeriodWordDefault(settings.Preferences),
                 };
+            }
+
+            if (settings.Preferences?.Dictation is not null && schemaVersion < PowerShortcutsDefaultSchema)
+            {
+                JsonElement dictationElement = default;
+                var hasDictation =
+                    document.RootElement.TryGetProperty("preferences", out var powerPrefsElement) &&
+                    powerPrefsElement.ValueKind == JsonValueKind.Object &&
+                    powerPrefsElement.TryGetProperty("dictation", out dictationElement) &&
+                    dictationElement.ValueKind == JsonValueKind.Object;
+                var setRecordUnpolished = !hasDictation || !dictationElement.TryGetProperty("recordUnpolishedGesture", out _);
+                var setRecordTranslate = !hasDictation || !dictationElement.TryGetProperty("recordTranslateGesture", out _);
+                var setTranslationTarget = !hasDictation || !dictationElement.TryGetProperty("translationTargetLanguage", out _);
+                if (setRecordUnpolished || setRecordTranslate || setTranslationTarget)
+                {
+                    settings = settings with
+                    {
+                        Preferences = SettingsSchemaMigration.ApplyPowerShortcutDefaults(
+                            settings.Preferences,
+                            setRecordUnpolished,
+                            setRecordTranslate,
+                            setTranslationTarget),
+                    };
+                }
             }
 
             settings = ApplyUserDataPostLoadNormalization(settings);

@@ -103,6 +103,9 @@ public sealed class HotkeyGesturePolicy
     /// </remarks>
     public static readonly TimeSpan MultiTapWindow = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>Minimum delay after Space-locking a hold before pressing the record key stops the recording.</summary>
+    public static readonly TimeSpan SpaceLockCooldown = TimeSpan.FromMilliseconds(500);
+
     /// <summary>
     /// Window after another key press during which an unconfirmed bare-modifier press must satisfy
     /// <see cref="ModifierHoldThreshold"/> before activating capture (<c>startWhileTyping</c>).
@@ -125,6 +128,8 @@ public sealed class HotkeyGesturePolicy
     private TimeSpan? _lastTapAt;
     private bool _toggleRecording;
     private bool _startedToggleOnPress;
+    private bool _lockedWhileHeld;
+    private TimeSpan? _lockedAt;
 
     /// <param name="boundKey">The virtual key the user bound.</param>
     /// <param name="needsHoldThreshold">
@@ -151,6 +156,32 @@ public sealed class HotkeyGesturePolicy
     /// <summary>True while a modifier recording started immediately on press and has not yet settled as a confirmed hold or hands-free lock.</summary>
     public bool HasTentativeRecording => _tentativeRecording;
 
+    /// <summary>True when the current hands-free take was locked by pressing Space while holding the record key.</summary>
+    public bool IsLockedWhileHeld => _lockedWhileHeld;
+
+    /// <summary>
+    /// Promotes an active push-to-talk hold into a hands-free lock when Space is pressed alongside the
+    /// held record modifier, suppressing release-to-stop for that hold and skipping triple-press cancel.
+    /// </summary>
+    public bool TryLockWhileHeld(TimeSpan now)
+    {
+        if (_toggleMode || !_holding || _toggleRecording || _pressDisqualified || _pressedAt is null)
+        {
+            return false;
+        }
+
+        _holding = false;
+        _holdConfirmed = true;
+        _tentativeRecording = false;
+        _toggleRecording = true;
+        _startedToggleOnPress = true;
+        _lockedWhileHeld = true;
+        _lockedAt = now;
+        _tapCount = 0;
+        _lastTapAt = null;
+        return true;
+    }
+
     /// <summary>Throws away everything, including a hands-free recording that is running.</summary>
     /// <remarks>
     /// FOR A CANCEL, WHICH IS THE ONE CASE Reset IS WRONG FOR. Reset deliberately leaves hands-free
@@ -160,12 +191,30 @@ public sealed class HotkeyGesturePolicy
     /// </remarks>
     public void Abandon()
     {
-        Reset();
         _toggleRecording = false;
+        _lockedWhileHeld = false;
+        _lockedAt = null;
+        Reset();
     }
 
     /// <summary>Clears an active hands-free recording without disturbing any physical key press in progress.</summary>
-    public void EndHandsFree() => _toggleRecording = false;
+    public void EndHandsFree()
+    {
+        _toggleRecording = false;
+        _lockedWhileHeld = false;
+        _lockedAt = null;
+    }
+
+    /// <summary>Arms an idle policy temporarily to evaluate a cross-key stop gesture during a hands-free take.</summary>
+    public void BeginExternalHandsFree()
+    {
+        if (_pressedAt is null && !_toggleRecording)
+        {
+            _toggleRecording = true;
+            _lockedWhileHeld = false;
+            _lockedAt = null;
+        }
+    }
 
     /// <summary>When the caller should next call <see cref="Elapsed"/>, or null if never.</summary>
     /// <remarks>
@@ -321,6 +370,11 @@ public sealed class HotkeyGesturePolicy
         _holdConfirmed = false;
         _tentativeRecording = false;
         _startedToggleOnPress = false;
+        if (!_toggleRecording)
+        {
+            _lockedWhileHeld = false;
+            _lockedAt = null;
+        }
         _tapCount = 0;
         _lastTapAt = null;
         _heldOtherKeys.Clear();
@@ -337,6 +391,13 @@ public sealed class HotkeyGesturePolicy
         }
 
         _pressedAt = now;
+        if (_toggleRecording && _lockedAt is { } lockedAt && now - lockedAt < SpaceLockCooldown)
+        {
+            _pressDisqualified = true;
+            _deferredStartWhileTyping = false;
+            return HotkeyGestureOutcome.Nothing;
+        }
+
         _pressDisqualified = false;
         _deferredStartWhileTyping = false;
 
@@ -428,6 +489,8 @@ public sealed class HotkeyGesturePolicy
             if (_toggleRecording)
             {
                 _toggleRecording = false;
+                _lockedWhileHeld = false;
+                _lockedAt = null;
                 return HotkeyGestureOutcome.ToggleStopped;
             }
 
@@ -451,9 +514,14 @@ public sealed class HotkeyGesturePolicy
         {
             if (_toggleRecording)
             {
+                var wasLockedWhileHeld = _lockedWhileHeld;
                 _toggleRecording = false;
                 _tentativeRecording = false;
-                return HotkeyGestureOutcome.Cancelled;
+                _lockedWhileHeld = false;
+                _lockedAt = null;
+                return wasLockedWhileHeld
+                    ? HotkeyGestureOutcome.ToggleStopped
+                    : HotkeyGestureOutcome.Cancelled;
             }
 
             if (_tentativeRecording)
@@ -482,6 +550,8 @@ public sealed class HotkeyGesturePolicy
         if (taps == 1 && _toggleRecording)
         {
             _toggleRecording = false;
+            _lockedWhileHeld = false;
+            _lockedAt = null;
             return HotkeyGestureOutcome.ToggleStopped;
         }
 
