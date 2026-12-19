@@ -411,17 +411,19 @@ public sealed record WindowsSetupRules(
                 LowSpecPolishAdvisory: false),
         ]);
 
-    private static WindowsSetupRules LoadDefaultOrFallback()
+    public static (WindowsSetupRules Rules, bool IsBuiltInFallback) LoadBundledOrFallback()
     {
         try
         {
-            return LoadEmbeddedStrict();
+            return (LoadEmbeddedStrict(), IsBuiltInFallback: false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException)
         {
-            return CreateBuiltInFallback();
+            return (CreateBuiltInFallback(), IsBuiltInFallback: true);
         }
     }
+
+    private static WindowsSetupRules LoadDefaultOrFallback() => LoadBundledOrFallback().Rules;
 
     private static void Validate(WindowsSetupRules rules)
     {
@@ -522,13 +524,17 @@ public sealed record WindowsSetupRules(
                 throw new InvalidOperationException("Speech rule must declare non-empty id and primary label.");
             }
 
-            if (!AllowedSpeechModelIds.Contains(rule.PrimaryModelId) ||
-                !rules.SpeechCatalog.ContainsKey(rule.PrimaryModelId) ||
-                (rule.SecondaryModelId is not null &&
-                 (!AllowedSpeechModelIds.Contains(rule.SecondaryModelId) ||
-                  !rules.SpeechCatalog.ContainsKey(rule.SecondaryModelId))))
+            if (!rules.SpeechCatalog.ContainsKey(rule.PrimaryModelId) ||
+                (rule.SecondaryModelId is not null && !rules.SpeechCatalog.ContainsKey(rule.SecondaryModelId)))
             {
                 throw new InvalidOperationException($"Speech rule '{rule.Id}' references unknown model ID.");
+            }
+
+            if (!rule.EffectiveLanguageInParakeet &&
+                (string.Equals(rule.PrimaryModelId, ParakeetModelIds.Final, StringComparison.Ordinal) ||
+                 string.Equals(rule.SecondaryModelId, ParakeetModelIds.Final, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException($"Whisper-only speech rule '{rule.Id}' cannot recommend Parakeet.");
             }
 
             if (rule.EffectiveLanguageInParakeet)
@@ -576,14 +582,9 @@ public sealed record WindowsSetupRules(
                 throw new InvalidOperationException($"Polish rule '{rule.Id}' has invalid upgrade condition.");
             }
 
-            if (!AllowedPolishModelIds.Contains(rule.PrimaryModelId) ||
-                !rules.PolishCatalog.ContainsKey(rule.PrimaryModelId) ||
-                (rule.SecondaryModelId is not null &&
-                 (!AllowedPolishModelIds.Contains(rule.SecondaryModelId) ||
-                  !rules.PolishCatalog.ContainsKey(rule.SecondaryModelId))) ||
-                (rule.UpgradedSecondaryModelId is not null &&
-                 (!AllowedPolishModelIds.Contains(rule.UpgradedSecondaryModelId) ||
-                  !rules.PolishCatalog.ContainsKey(rule.UpgradedSecondaryModelId))))
+            if (!rules.PolishCatalog.ContainsKey(rule.PrimaryModelId) ||
+                (rule.SecondaryModelId is not null && !rules.PolishCatalog.ContainsKey(rule.SecondaryModelId)) ||
+                (rule.UpgradedSecondaryModelId is not null && !rules.PolishCatalog.ContainsKey(rule.UpgradedSecondaryModelId)))
             {
                 throw new InvalidOperationException($"Polish rule '{rule.Id}' references unknown model ID.");
             }

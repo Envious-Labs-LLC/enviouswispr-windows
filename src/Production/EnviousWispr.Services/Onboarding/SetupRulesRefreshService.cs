@@ -248,114 +248,119 @@ public sealed class SetupRulesRefreshService
 
         await RecordAttemptAsync(nowUtc, cancellationToken).ConfigureAwait(false);
 
-        byte[]? payloadOrEnvelopeBytes;
-        try
+        using var client = SharedHttpClients.CreateClient(
+            customHandler: _messageHandler,
+            profile: HttpClientProfile.NoRedirectNoCookies,
+            timeout: Timeout.InfiniteTimeSpan);
+
+        var (rulesStatus, payloadOrEnvelopeBytes) = await FetchBoundedBytesAsync(
+                client,
+                _rulesEndpoint,
+                SetupRulesSigningPolicy.MaximumCacheBytes,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (rulesStatus != FetchStatus.Ok || payloadOrEnvelopeBytes is null)
         {
-            using var client = SharedHttpClients.CreateClient(
-                customHandler: _messageHandler,
-                profile: HttpClientProfile.NoRedirectNoCookies,
-                timeout: _httpTimeout);
+            var failureOutcome = rulesStatus == FetchStatus.TransportFailed
+                ? SetupRulesRefreshOutcome.TransportFailed
+                : SetupRulesRefreshOutcome.BadReply;
+            return new SetupRulesRefreshResult(failureOutcome, baseline);
+        }
 
-            using var rulesResponse = await client
-                .GetAsync(_rulesEndpoint, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (rulesResponse.StatusCode != HttpStatusCode.OK ||
-                !IsExpectedEndpoint(rulesResponse.RequestMessage?.RequestUri, _rulesEndpoint))
+        SetupRulesVerificationResult verification;
+        if (SetupRulesVerifier.LooksLikeSignedEnvelope(payloadOrEnvelopeBytes))
+        {
+            verification = SetupRulesVerifier.VerifyEnvelope(payloadOrEnvelopeBytes, _trustedPublicKeys);
+        }
+        else
+        {
+            if (payloadOrEnvelopeBytes.Length > SetupRulesSigningPolicy.MaximumPayloadBytes)
             {
                 return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.BadReply, baseline);
             }
 
-            payloadOrEnvelopeBytes = await ReadBoundedBytesAsync(
-                    rulesResponse.Content,
-                    SetupRulesSigningPolicy.MaximumCacheBytes,
+            var (sigStatus, signatureBytes) = await FetchBoundedBytesAsync(
+                    client,
+                    _signatureEndpoint,
+                    SetupRulesSigningPolicy.MaximumSignatureBytes,
                     cancellationToken)
                 .ConfigureAwait(false);
-            if (payloadOrEnvelopeBytes is null || payloadOrEnvelopeBytes.Length == 0)
+            if (sigStatus != FetchStatus.Ok || signatureBytes is null)
             {
-                return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.BadReply, baseline);
+                return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.SignatureUnavailable, baseline);
             }
 
-            SetupRulesVerificationResult verification;
-            if (SetupRulesVerifier.LooksLikeSignedEnvelope(payloadOrEnvelopeBytes))
+            verification = SetupRulesVerifier.VerifyDetached(
+                payloadOrEnvelopeBytes,
+                signatureBytes,
+                _trustedPublicKeys);
+        }
+
+        if (!verification.Succeeded || verification.Rules is null || string.IsNullOrWhiteSpace(verification.MatchedKeyId))
+        {
+            var outcome = verification.Status == SetupRulesVerificationStatus.InvalidRules
+                ? SetupRulesRefreshOutcome.InvalidRules
+                : SetupRulesRefreshOutcome.InvalidSignature;
+            return new SetupRulesRefreshResult(outcome, baseline);
+        }
+
+        if (verification.Rules.Revision <= baseline.Rules.Revision)
+        {
+            return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.NotNewer, baseline);
+        }
+
+        var serializedCacheEnvelope = SetupRulesVerifier.SerializeSignedEnvelope(
+            verification.PayloadBytes.Span,
+            verification.SignatureBytes.Span,
+            verification.MatchedKeyId);
+        await TryPersistCacheTextAsync(serializedCacheEnvelope, cancellationToken).ConfigureAwait(false);
+
+        if (_adoptIntoGlobalCurrent)
+        {
+            WindowsSetupRules.TryAdoptSnapshot(verification.Rules);
+        }
+
+        var downloaded = new SetupRulesSnapshot(verification.Rules, SetupRulesOrigin.Downloaded);
+        lock (_sync)
+        {
+            _inMemorySnapshot = downloaded;
+        }
+
+        return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.Accepted, downloaded);
+    }
+
+    private enum FetchStatus
+    {
+        Ok,
+        TransportFailed,
+        BadReply,
+    }
+
+    private async Task<(FetchStatus Status, byte[]? Bytes)> FetchBoundedBytesAsync(
+        HttpClient client,
+        Uri endpoint,
+        int maxBytes,
+        CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_httpTimeout);
+
+        try
+        {
+            using var response = await client
+                .GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                .ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK ||
+                !IsExpectedEndpoint(response.RequestMessage?.RequestUri, endpoint))
             {
-                verification = SetupRulesVerifier.VerifyEnvelope(payloadOrEnvelopeBytes, _trustedPublicKeys);
-            }
-            else
-            {
-                if (payloadOrEnvelopeBytes.Length > SetupRulesSigningPolicy.MaximumPayloadBytes)
-                {
-                    return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.BadReply, baseline);
-                }
-
-                byte[]? signatureBytes;
-                try
-                {
-                    using var sigResponse = await client
-                        .GetAsync(_signatureEndpoint, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-                        .ConfigureAwait(false);
-                    if (sigResponse.StatusCode != HttpStatusCode.OK ||
-                        !IsExpectedEndpoint(sigResponse.RequestMessage?.RequestUri, _signatureEndpoint))
-                    {
-                        return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.SignatureUnavailable, baseline);
-                    }
-
-                    signatureBytes = await ReadBoundedBytesAsync(
-                            sigResponse.Content,
-                            SetupRulesSigningPolicy.MaximumSignatureBytes,
-                            cancellationToken)
-                        .ConfigureAwait(false);
-                    if (signatureBytes is null || signatureBytes.Length == 0)
-                    {
-                        return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.SignatureUnavailable, baseline);
-                    }
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or TimeoutException)
-                {
-                    return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.SignatureUnavailable, baseline);
-                }
-
-                verification = SetupRulesVerifier.VerifyDetached(
-                    payloadOrEnvelopeBytes,
-                    signatureBytes,
-                    _trustedPublicKeys);
-            }
-
-            if (!verification.Succeeded || verification.Rules is null || string.IsNullOrWhiteSpace(verification.MatchedKeyId))
-            {
-                var outcome = verification.Status == SetupRulesVerificationStatus.InvalidRules
-                    ? SetupRulesRefreshOutcome.InvalidRules
-                    : SetupRulesRefreshOutcome.InvalidSignature;
-                return new SetupRulesRefreshResult(outcome, baseline);
-            }
-
-            if (verification.Rules.Revision <= baseline.Rules.Revision)
-            {
-                return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.NotNewer, baseline);
-            }
-
-            var serializedCacheEnvelope = SetupRulesVerifier.SerializeSignedEnvelope(
-                verification.PayloadBytes.Span,
-                verification.SignatureBytes.Span,
-                verification.MatchedKeyId);
-            await TryPersistCacheTextAsync(serializedCacheEnvelope, cancellationToken).ConfigureAwait(false);
-
-            if (_adoptIntoGlobalCurrent)
-            {
-                WindowsSetupRules.TryAdoptSnapshot(verification.Rules);
+                return (FetchStatus.BadReply, null);
             }
 
-            var downloaded = new SetupRulesSnapshot(verification.Rules, SetupRulesOrigin.Downloaded);
-            lock (_sync)
-            {
-                _inMemorySnapshot = downloaded;
-            }
-
-            return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.Accepted, downloaded);
+            var bytes = await ReadBoundedBytesAsync(response.Content, maxBytes, deadline.Token)
+                .ConfigureAwait(false);
+            return bytes is null || bytes.Length == 0
+                ? (FetchStatus.BadReply, null)
+                : (FetchStatus.Ok, bytes);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -363,7 +368,7 @@ public sealed class SetupRulesRefreshService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or TimeoutException)
         {
-            return new SetupRulesRefreshResult(SetupRulesRefreshOutcome.TransportFailed, baseline);
+            return (FetchStatus.TransportFailed, null);
         }
     }
 
@@ -468,14 +473,10 @@ public sealed class SetupRulesRefreshService
 
     private static SetupRulesSnapshot LoadBundledOrFallback()
     {
-        try
-        {
-            return new SetupRulesSnapshot(WindowsSetupRules.LoadEmbeddedStrict(), SetupRulesOrigin.Bundled);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException or IOException)
-        {
-            return new SetupRulesSnapshot(WindowsSetupRules.CreateBuiltInFallback(), SetupRulesOrigin.BuiltInFallback);
-        }
+        var (rules, isBuiltInFallback) = WindowsSetupRules.LoadBundledOrFallback();
+        return new SetupRulesSnapshot(
+            rules,
+            isBuiltInFallback ? SetupRulesOrigin.BuiltInFallback : SetupRulesOrigin.Bundled);
     }
 
     private static byte[]? ReadBoundedFileBytes(string path, int maxBytes)

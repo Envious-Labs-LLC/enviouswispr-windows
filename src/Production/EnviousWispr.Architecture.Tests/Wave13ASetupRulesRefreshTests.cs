@@ -369,7 +369,27 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
         };
         var mismatchedEngine = embedded with { Revision = 5, SpeechCatalog = mismatchedEngineCatalog };
 
-        // 4. Schema bump (schemaVersion 2) and unknown JSON key.
+        // 4. Whisper-only rule (!EffectiveLanguageInParakeet) recommending Parakeet in primary or secondary.
+        var whisperOnlyPrimaryParakeet = embedded with
+        {
+            Revision = 5,
+            SpeechRules = embedded.SpeechRules
+                .Select(rule => !rule.EffectiveLanguageInParakeet
+                    ? rule with { PrimaryModelId = ParakeetModelIds.Final }
+                    : rule)
+                .ToArray(),
+        };
+        var whisperOnlySecondaryParakeet = embedded with
+        {
+            Revision = 5,
+            SpeechRules = embedded.SpeechRules
+                .Select(rule => !rule.EffectiveLanguageInParakeet
+                    ? rule with { SecondaryModelId = ParakeetModelIds.Final }
+                    : rule)
+                .ToArray(),
+        };
+
+        // 5. Schema bump (schemaVersion 2) and unknown JSON key.
         var wrongSchema = embedded with { Revision = 5, SchemaVersion = 2 };
         var serializedRev5 = JsonSerializer.Serialize(embedded with { Revision = 5 }, RulesJsonOptions);
         var modifiedRev5 = serializedRev5.Replace(
@@ -384,6 +404,8 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             JsonSerializer.SerializeToUtf8Bytes(unshippedSpeech, RulesJsonOptions),
             JsonSerializer.SerializeToUtf8Bytes(unshippedPolish, RulesJsonOptions),
             JsonSerializer.SerializeToUtf8Bytes(mismatchedEngine, RulesJsonOptions),
+            JsonSerializer.SerializeToUtf8Bytes(whisperOnlyPrimaryParakeet, RulesJsonOptions),
+            JsonSerializer.SerializeToUtf8Bytes(whisperOnlySecondaryParakeet, RulesJsonOptions),
             JsonSerializer.SerializeToUtf8Bytes(wrongSchema, RulesJsonOptions),
             unknownKeyJson,
         };
@@ -665,6 +687,67 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             slowHandler,
             httpTimeout: TimeSpan.FromSeconds(5));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelService.RefreshIfDueAsync(cancellationToken: cts.Token));
+
+        // Immediate 200 OK headers with stalled rules body must bound total transfer and not wedge future refreshes.
+        var stalledRulesClock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 19, 9, 0, 0, TimeSpan.Zero));
+        var rev2 = CreateSignedRulesPayloadBytes(revision: 2, version: "2026.12.20");
+        var rev2Sig = Encoding.UTF8.GetBytes(keyPair.SignBase64(rev2));
+        var stallRulesBody = true;
+        var stalledRulesHandler = new FakeRulesHttpHandler((req, _) =>
+        {
+            if (stallRulesBody)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    RequestMessage = req,
+                    Content = new StalledBodyHttpContent(),
+                });
+            }
+
+            return Task.FromResult(FakeRulesHttpHandler.BytesResponse(req, rev2, rev2Sig));
+        });
+        var stalledRulesService = CreateService(
+            Path.Combine(_tempRoot, "stalled-rules-body"),
+            trustedKeys,
+            stalledRulesHandler,
+            timeProvider: stalledRulesClock,
+            httpTimeout: TimeSpan.FromMilliseconds(50));
+
+        var stalledRulesResult = await stalledRulesService.RefreshIfDueAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(SetupRulesRefreshOutcome.TransportFailed, stalledRulesResult.Outcome);
+
+        stallRulesBody = false;
+        stalledRulesClock.Advance(TimeSpan.FromHours(25));
+        var recoveredResult = await stalledRulesService.RefreshIfDueAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(SetupRulesRefreshOutcome.Accepted, recoveredResult.Outcome);
+        Assert.Equal(2, recoveredResult.Snapshot.Rules.Revision);
+
+        // Stalled signature body after valid rules headers returns SignatureUnavailable within timeout.
+        var stalledSigHandler = new FakeRulesHttpHandler((req, _) =>
+        {
+            if (req.RequestUri == SetupRulesSigningPolicy.DefaultSignatureEndpoint)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    RequestMessage = req,
+                    Content = new StalledBodyHttpContent(),
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = req,
+                Content = new ByteArrayContent(rev2),
+            });
+        });
+        var stalledSigService = CreateService(
+            Path.Combine(_tempRoot, "stalled-sig-body"),
+            trustedKeys,
+            stalledSigHandler,
+            httpTimeout: TimeSpan.FromMilliseconds(50));
+
+        var stalledSigResult = await stalledSigService.RefreshIfDueAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(SetupRulesRefreshOutcome.SignatureUnavailable, stalledSigResult.Outcome);
     }
 
     [Fact]
@@ -762,6 +845,65 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             SelectedLanguageCode: "en",
             SystemLanguageCode: "en-US",
             CudaRuntimeInstalled: false);
+
+    private sealed class StalledBodyHttpContent : HttpContent
+    {
+        protected override Task<Stream> CreateContentReadStreamAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<Stream>(new StalledReadStream());
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(
+            Stream stream,
+            TransportContext? context,
+            CancellationToken cancellationToken) =>
+            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    private sealed class StalledReadStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+
+        public override Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 
     private sealed class MutableTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
