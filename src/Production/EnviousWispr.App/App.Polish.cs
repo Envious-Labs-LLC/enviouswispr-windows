@@ -999,6 +999,8 @@ public partial class App
         catch (ObjectDisposedException)
         {
         }
+
+        NotifyOverlayStatusChangedForCallPrompt(status);
     }
 
     private async void OnDismissRemoteDesktopDiscoveryPermanently()

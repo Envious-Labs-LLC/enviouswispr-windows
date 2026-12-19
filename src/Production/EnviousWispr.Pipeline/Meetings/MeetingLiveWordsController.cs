@@ -309,10 +309,6 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
                     {
                         changed = true;
                     }
-                    else
-                    {
-                        track.ConsumePrefix(submittedCount, SampleRate);
-                    }
                 }
             }
 
@@ -342,13 +338,18 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
 
                 if (track.LatestElapsedMs - track.LastVoiceElapsedMs >= SilenceCommitGapMs)
                 {
-                    if (CommitPartialLocked(track))
+                    if (track.ShouldProcess())
                     {
-                        changed = true;
+                        // Do not discard recognized-ready audio buffered while the preview worker is warming up.
+                        continue;
                     }
-                    else
+
+                    if (!string.IsNullOrWhiteSpace(track.PartialText) || track.BufferedCount < MinimumChunkSamples)
                     {
-                        track.Reset();
+                        if (CommitPartialLocked(track))
+                        {
+                            changed = true;
+                        }
                     }
                 }
             }
@@ -658,6 +659,8 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         public int PendingNewSamples { get; private set; }
 
         public string PartialText { get; set; } = string.Empty;
+
+        public int BufferedCount => _buffer.Count;
 
         public bool HasSamples => _buffer.Count > 0;
 

@@ -185,16 +185,17 @@ public static class CallAppCatalog
         // First pass: prefer exact-PID match between capture session and call window.
         foreach (var (capture, normalized) in browserCaptures)
         {
-            foreach (var window in openWindows)
+            var sameBrowserWindows = openWindows.Where(w =>
+                string.Equals(NormalizeProcessName(w.ProcessName), normalized, StringComparison.OrdinalIgnoreCase)).ToList();
+            var samePidWindows = openWindows.Where(w => w.ProcessId == capture.ProcessId).ToList();
+            foreach (var window in samePidWindows)
             {
-                if (window.ProcessId != capture.ProcessId)
-                {
-                    continue;
-                }
-
                 var webCallApp = ClassifyBrowserWindowTitle(window.Title);
                 if (webCallApp is not null)
                 {
+                    var ambiguous = samePidWindows.Count > 1 ||
+                                    sameBrowserWindows.Count > 1 ||
+                                    !IsDefiniteInCallWindowTitle(window.Title);
                     return new DetectedCallSignal(
                         webCallApp,
                         normalized,
@@ -202,7 +203,7 @@ public static class CallAppCatalog
                         capture.ProcessId,
                         capture.HasAudioSignal,
                         IsExactProcessMatch: true,
-                        HasCrossWindowAmbiguity: false);
+                        HasCrossWindowAmbiguity: ambiguous);
                 }
             }
         }
@@ -248,10 +249,12 @@ public static class CallAppCatalog
                 continue;
             }
 
-            // Ambiguous if multiple browser capture PIDs exist or multiple browser windows compete for different calls.
+            // Ambiguous if multiple browser capture PIDs exist, multiple browser windows are open,
+            // different call apps match simultaneously, or the title isn't an explicit live call view.
             var ambiguous = sameBrowserCaptures > 1 ||
                             sameBrowserWindows.Count > 1 ||
-                            matchingApps.Distinct(StringComparer.Ordinal).Count() > 1;
+                            matchingApps.Distinct(StringComparer.Ordinal).Count() > 1 ||
+                            !sameBrowserWindows.Any(w => ClassifyBrowserWindowTitle(w.Title) is not null && IsDefiniteInCallWindowTitle(w.Title));
             return new DetectedCallSignal(
                 matchingApps[0],
                 normalized,
@@ -305,16 +308,58 @@ public static class CallAppCatalog
 
     private static bool IsActiveTeamsTitle(string trimmed)
     {
+        if (trimmed.StartsWith("Chat |", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Activity |", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Calendar |", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Assignments |", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Files |", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Teams |", StringComparison.OrdinalIgnoreCase) ||
+            ContainsIgnoreCase(trimmed, "| Chat ") ||
+            trimmed.StartsWith("Microsoft Teams - ", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (ContainsIgnoreCase(trimmed, "teams.microsoft.com/l/meetup") ||
+            ContainsIgnoreCase(trimmed, "teams.live.com/l/meetup") ||
+            trimmed.StartsWith("Call | Microsoft Teams", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Call - Microsoft Teams", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         if (ContainsIgnoreCase(trimmed, "teams.microsoft.com") ||
-            ContainsIgnoreCase(trimmed, "teams.live.com") ||
-            ContainsIgnoreCase(trimmed, "| Microsoft Teams") ||
-            ContainsIgnoreCase(trimmed, " - Microsoft Teams"))
+            ContainsIgnoreCase(trimmed, "teams.live.com"))
         {
             return true;
         }
 
         return ContainsIgnoreCase(trimmed, "microsoft teams") &&
                (ContainsIgnoreCase(trimmed, "call") || ContainsIgnoreCase(trimmed, "meeting"));
+    }
+
+    private static bool IsDefiniteInCallWindowTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return false;
+        }
+
+        var trimmed = title.Trim();
+        return IsActiveGoogleMeetTitle(trimmed) ||
+               trimmed.StartsWith("Call | Microsoft Teams", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("Call - Microsoft Teams", StringComparison.OrdinalIgnoreCase) ||
+               ContainsIgnoreCase(trimmed, "teams.microsoft.com/l/meetup") ||
+               ContainsIgnoreCase(trimmed, "teams.live.com/l/meetup") ||
+               (ContainsIgnoreCase(trimmed, "microsoft teams") &&
+                (ContainsIgnoreCase(trimmed, "call") || ContainsIgnoreCase(trimmed, "meeting"))) ||
+               ContainsIgnoreCase(trimmed, "zoom.us/wc") ||
+               ContainsIgnoreCase(trimmed, "zoom.us/j") ||
+               ContainsIgnoreCase(trimmed, "zoom meeting") ||
+               ContainsIgnoreCase(trimmed, "zoom workplace") ||
+               ContainsIgnoreCase(trimmed, "cisco webex meeting") ||
+               ContainsIgnoreCase(trimmed, "webex meeting") ||
+               (ContainsIgnoreCase(trimmed, "slack") && ContainsIgnoreCase(trimmed, "huddle"));
     }
 
     private static bool ContainsIgnoreCase(string haystack, string needle) =>

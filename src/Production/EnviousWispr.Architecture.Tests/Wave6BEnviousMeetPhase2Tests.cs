@@ -137,7 +137,7 @@ public sealed class Wave6BEnviousMeetPhase2Tests
         Assert.Equal("Webex", prioritized?.AppName);
         Assert.False(prioritized?.IsBrowser ?? true);
 
-        // Bare Google Meet landing page and non-call recorders stay ignored.
+        // Bare landing pages, Teams chat tabs, non-call recorders, and ordinary browser tabs stay ignored.
         Assert.Null(CallAppCatalog.MatchActiveCall(
             [
                 new ActiveCaptureProcess(401, "obs64"),
@@ -147,7 +147,18 @@ public sealed class Wave6BEnviousMeetPhase2Tests
             [
                 new OpenWindowInfo(201, "chrome", "YouTube - Music Mix"),
                 new OpenWindowInfo(201, "chrome", "Google Meet - Google Chrome"),
+                new OpenWindowInfo(201, "chrome", "Chat | John Doe | Microsoft Teams - Google Chrome"),
             ]));
+
+        // Multi-tab Teams chat/web browser capture marks cross-window ambiguity so AutoStart downgrades to Ask.
+        var teamsChatMixed = CallAppCatalog.MatchActiveCall(
+            [new ActiveCaptureProcess(205, "msedge")],
+            [
+                new OpenWindowInfo(205, "msedge", "Meeting chat | Microsoft Teams"),
+                new OpenWindowInfo(205, "msedge", "Quarterly Doc"),
+            ]);
+        Assert.NotNull(teamsChatMixed);
+        Assert.True(teamsChatMixed!.HasCrossWindowAmbiguity);
     }
 
     [Fact]
@@ -216,12 +227,22 @@ public sealed class Wave6BEnviousMeetPhase2Tests
 
         policy.NotifyEndCountdownShown(recStart.AddSeconds(17.6));
 
-        var tick = policy.Evaluate(recStart.AddSeconds(20.6), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false);
+        // If mic reconnects during a mic-release countdown, cancel countdown immediately even while silent.
+        var reconnectCancel = policy.Evaluate(recStart.AddSeconds(19.0), MeetingCallDetectionMode.Ask, nextZoom, isMeetingRecording: true, isDictationActive: false, hasRecentCaptureAudio: false);
+        Assert.Equal(CallDetectionActionKind.DismissEndCountdown, reconnectCancel.Action);
+
+        // Release mic again >= 1.5s -> restarts countdown cleanly.
+        policy.Evaluate(recStart.AddSeconds(20.0), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false);
+        var showEndAgain = policy.Evaluate(recStart.AddSeconds(21.6), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false);
+        Assert.Equal(CallDetectionActionKind.ShowEndCountdown, showEndAgain.Action);
+        policy.NotifyEndCountdownShown(recStart.AddSeconds(21.6));
+
+        var tick = policy.Evaluate(recStart.AddSeconds(24.6), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false);
         Assert.Equal(CallDetectionActionKind.UpdateEndCountdown, tick.Action);
         Assert.Equal(7, tick.RemainingSeconds);
 
         // At 10s countdown expiry, triggers AutoStopRecording.
-        var autoStop = policy.Evaluate(recStart.AddSeconds(27.6), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false);
+        var autoStop = policy.Evaluate(recStart.AddSeconds(31.6), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false);
         Assert.Equal(CallDetectionActionKind.AutoStopRecording, autoStop.Action);
     }
 
@@ -280,10 +301,28 @@ public sealed class Wave6BEnviousMeetPhase2Tests
         var retried = ambiguousPolicy.Evaluate(t0.AddSeconds(1), MeetingCallDetectionMode.AutoStart, ambiguousSignal, isMeetingRecording: false, isDictationActive: false);
         Assert.Equal(CallDetectionActionKind.ShowAskPrompt, retried.Action);
 
-        // Off mode with idle or manual recording never requires WASAPI polling.
-        var offPolicy = new CallDetectionPolicy();
-        Assert.False(offPolicy.RequiresActivePolling(MeetingCallDetectionMode.Off, isMeetingRecording: true));
-        Assert.False(offPolicy.RequiresActivePolling(MeetingCallDetectionMode.Off, isMeetingRecording: false));
+        // Switching to Off during a followed call immediately clears following and stops active polling.
+        var switchOffPolicy = new CallDetectionPolicy();
+        Assert.Equal(
+            CallDetectionActionKind.ShowAskPrompt,
+            switchOffPolicy.Evaluate(t0, MeetingCallDetectionMode.Ask, meetTab, isMeetingRecording: false, isDictationActive: false).Action);
+        Assert.Equal(
+            CallDetectionActionKind.DismissAskPrompt,
+            switchOffPolicy.Evaluate(t0.AddSeconds(1), MeetingCallDetectionMode.Off, meetTab, isMeetingRecording: true, isDictationActive: false).Action);
+        Assert.False(switchOffPolicy.IsDetectorFollowingCall);
+        Assert.False(switchOffPolicy.RequiresActivePolling(MeetingCallDetectionMode.Off, isMeetingRecording: true));
+
+        // Dictation starting while Ask card is visible allows Ask to re-surface once dictation ends.
+        var askPolicy = new CallDetectionPolicy();
+        Assert.Equal(
+            CallDetectionActionKind.ShowAskPrompt,
+            askPolicy.Evaluate(t0, MeetingCallDetectionMode.Ask, meetTab, isMeetingRecording: false, isDictationActive: false).Action);
+        Assert.Equal(
+            CallDetectionActionKind.None,
+            askPolicy.Evaluate(t0.AddSeconds(1), MeetingCallDetectionMode.Ask, meetTab, isMeetingRecording: false, isDictationActive: true).Action);
+        Assert.Equal(
+            CallDetectionActionKind.ShowAskPrompt,
+            askPolicy.Evaluate(t0.AddSeconds(2), MeetingCallDetectionMode.Ask, meetTab, isMeetingRecording: false, isDictationActive: false).Action);
     }
 
     [Fact]
@@ -435,6 +474,22 @@ public sealed class Wave6BEnviousMeetPhase2Tests
 
         await controller.StopSessionAsync();
         Assert.All(createdEngines, e => Assert.True(e.Disposed));
+
+        // Regression: blank 6s window must consume only its 6s prefix, never double-consuming buffered tail.
+        var callCount = 0;
+        await using var tailController = new MeetingLiveWordsController(
+            createEngine: () => new FakeLivePreviewEngine(_ =>
+                Interlocked.Increment(ref callCount) == 1 ? string.Empty : "Tail survived"),
+            isEnabled: () => true,
+            isDictationActive: () => false,
+            getBackgroundPreemptionToken: () => CancellationToken.None,
+            timeProvider: clock);
+        tailController.BeginSession(Guid.NewGuid());
+        var eightSecondsSpeech = CreateSineSamples((MeetingAudioFormat.SampleRate * 7) + (MeetingAudioFormat.SampleRate * 4 / 5), amplitude: 0.1f);
+        tailController.PushSamples(MeetingTrackKind.Microphone, eightSecondsSpeech, elapsedMs: 7_800);
+        await WaitUntilAsync(() => tailController.CurrentTranscript.Contains("Tail survived", StringComparison.Ordinal));
+        Assert.Contains("Tail survived", tailController.CurrentTranscript, StringComparison.Ordinal);
+        await tailController.StopSessionAsync();
     }
 
     [Fact]

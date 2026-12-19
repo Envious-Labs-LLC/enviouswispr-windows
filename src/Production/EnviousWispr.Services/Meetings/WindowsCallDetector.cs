@@ -282,6 +282,34 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         {
             var mode = _getMode();
             var isRecording = _isMeetingRecording();
+            if (mode == MeetingCallDetectionMode.Off)
+            {
+                CallDetectionDecision offDecision;
+                lock (_gate)
+                {
+                    _latestSignal = null;
+                    if (!_policy.RequiresActivePolling(mode, isRecording))
+                    {
+                        return;
+                    }
+
+                    offDecision = _policy.Evaluate(
+                        _timeProvider.GetUtcNow(),
+                        MeetingCallDetectionMode.Off,
+                        activeCall: null,
+                        isRecording,
+                        _isDictationActive(),
+                        hasRecentCaptureAudio: true);
+                }
+
+                if (offDecision.Action != CallDetectionActionKind.None)
+                {
+                    DecisionRaised?.Invoke(offDecision);
+                }
+
+                return;
+            }
+
             lock (_gate)
             {
                 if (!_policy.RequiresActivePolling(mode, isRecording))

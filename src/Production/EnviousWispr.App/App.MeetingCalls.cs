@@ -18,6 +18,7 @@ public partial class App
     private bool _wasMeetingRecording;
     private bool _nextMeetingStartOwnedByCallDetector;
     private bool _hasUatLiveWordsSeed;
+    private bool _isMeetingAskCardVisibleOnOverlay;
     private int _callDecisionHandlingInProgress;
     private long _lastMeetingAudioActivityUtcTicks;
 
@@ -222,6 +223,7 @@ public partial class App
 
     internal async Task StartMeetingFromCallAskAsync(CancellationToken cancellationToken = default)
     {
+        _isMeetingAskCardVisibleOnOverlay = false;
         if (Leaving || _disposed)
         {
             return;
@@ -237,7 +239,29 @@ public partial class App
 
     internal void DismissCallAskFromUi()
     {
+        _isMeetingAskCardVisibleOnOverlay = false;
         _callDetector?.NotifyAskDismissed();
+    }
+
+    private void NotifyOverlayStatusChangedForCallPrompt(Core.Presentation.DictationStatus? status)
+    {
+        if (status is { State: Core.Presentation.DictationOverlayState.MeetingCallAsk })
+        {
+            _isMeetingAskCardVisibleOnOverlay = true;
+            return;
+        }
+
+        if (!_isMeetingAskCardVisibleOnOverlay)
+        {
+            return;
+        }
+
+        _isMeetingAskCardVisibleOnOverlay = false;
+        if (status.HasValue)
+        {
+            // Non-hidden status (e.g. Recording/Processing) displaced the Ask card -> re-offer once clear.
+            _callDetector?.NotifyAskPromptDeferred();
+        }
     }
 
     internal async Task StopMeetingFromCallEndAsync(CancellationToken cancellationToken = default)
