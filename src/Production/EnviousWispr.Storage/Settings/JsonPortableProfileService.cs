@@ -110,6 +110,15 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                         updatedPreferences = SettingsSchemaMigration.ApplyOtherAudioBehaviorDefault(updatedPreferences);
                     }
 
+                    if (updatedPreferences.Polish is not null &&
+                        (!hasPreferencesObject ||
+                         !preferencesElement.TryGetProperty("polish", out var openAiPolishElement) ||
+                         openAiPolishElement.ValueKind != JsonValueKind.Object ||
+                         !openAiPolishElement.TryGetProperty("openAiAuthMode", out _)))
+                    {
+                        updatedPreferences = SettingsSchemaMigration.ApplyOpenAiAuthModeLegacyDefault(updatedPreferences);
+                    }
+
                     if (updatedPreferences.Dictation is not null)
                     {
                         JsonElement dictationElement = default;

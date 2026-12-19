@@ -420,7 +420,7 @@ public partial class App
         if (provider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini)
         {
             var configuredModel = ProviderConfiguredCloudModelId(preferences, provider);
-            var fasterPolish = preferences.FasterPolishFor(provider) &&
+            var fasterPolish = preferences.EffectiveFasterPolishFor(provider) &&
                 FastPolishCatalog.IsFastModel(provider, configuredModel);
             _polishProvider = provider switch
             {
@@ -429,7 +429,9 @@ public partial class App
                     new CloudPolishOptions(
                         PolishProvider.OpenAI,
                         configuredModel,
-                        FasterPolish: fasterPolish)),
+                        FasterPolish: fasterPolish,
+                        OpenAiAuthMode: preferences.OpenAiAuthMode),
+                    EnsureChatGptSessionStore()),
                 PolishProvider.Anthropic => new AnthropicPolishProvider(
                     _credentialStore,
                     new CloudPolishOptions(
@@ -439,7 +441,7 @@ public partial class App
                 PolishProvider.Gemini => new GeminiPolishProvider(_credentialStore, configuredModel),
                 _ => null,
             };
-            _cloudPolishConsent = CloudPolishConsent.For(provider);
+            _cloudPolishConsent = CloudPolishConsent.For(provider, preferences.OpenAiAuthMode);
             return;
         }
 
@@ -654,7 +656,7 @@ public partial class App
         provider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini
             ? CloudPolishOptions.ModelIdLooksLikeProvider(preferences.ModelId, provider)
                 ? preferences.ModelId!
-                : CloudPolishOptions.DefaultModel(provider)
+                : CloudPolishOptions.DefaultModel(provider, preferences.OpenAiAuthMode)
             : string.Empty;
 
     private CloudKeyLaunchChecker EnsureCloudKeyLaunchChecker() =>
@@ -667,8 +669,12 @@ public partial class App
         string? configuredModelId,
         CancellationToken cancellationToken)
     {
-        using var catalog = new CloudPolishModelCatalog(_credentialStore);
-        return await catalog.CheckSavedKeyHealthAsync(provider, configuredModelId, cancellationToken)
+        using var catalog = new CloudPolishModelCatalog(_credentialStore, _chatGptSessionStore);
+        return await catalog.CheckSavedKeyHealthAsync(
+                provider,
+                configuredModelId,
+                _settings.Preferences.Polish.OpenAiAuthMode,
+                cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -685,6 +691,7 @@ public partial class App
         _ = EnsureCloudKeyLaunchChecker().TryStartAsync(
             settings.HasCompletedOnboarding,
             provider,
+            polish.OpenAiAuthMode,
             modelId,
             _startupCancellation.Token);
     }
@@ -698,6 +705,11 @@ public partial class App
 
         var polish = _settings.Preferences.Polish;
         var provider = EffectivePolishProvider(polish);
+        if (provider == PolishProvider.OpenAI && polish.OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan)
+        {
+            return;
+        }
+
         var modelId = ProviderConfiguredCloudModelId(polish, provider);
         _ = checker.TryRetryOnActivationAsync(provider, modelId, _startupCancellation.Token);
     }
@@ -946,6 +958,8 @@ public partial class App
         {
             PolishProvider.Ollama => ("Choose a model for Ollama.", "Open AI polish settings"),
             PolishProvider.EgOne => ("Local AI polish needs setup.", "Set up AI polish"),
+            PolishProvider.OpenAI when _settings.Preferences.Polish.OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan =>
+                ("Sign in with ChatGPT to use AI polish.", "Set up AI polish"),
             _ => ("Finish AI polish setup.", "Set up AI polish"),
         };
         if (window.TryShowPolishSetupCard(title, button))

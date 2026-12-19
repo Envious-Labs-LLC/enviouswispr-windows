@@ -59,10 +59,38 @@ public static class PolishProviderCopy
     /// guess at.
     /// </para>
     /// </remarks>
-    public static string ModelDiscoveryNotice(PolishProvider provider, PolishModelDiscovery discovery)
+    public static string ModelDiscoveryNotice(PolishProvider provider, PolishModelDiscovery discovery) =>
+        ModelDiscoveryNotice(provider, OpenAiAuthMode.ApiKey, discovery);
+
+    public static string ModelDiscoveryNotice(
+        PolishProvider provider,
+        OpenAiAuthMode openAiAuthMode,
+        PolishModelDiscovery discovery)
     {
         var count = discovery.ModelIds.Count;
         var plural = count == 1 ? string.Empty : "s";
+        if (provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
+        {
+            return discovery.Status switch
+            {
+                PolishModelDiscoveryStatus.Ready when count > 0 =>
+                    $"{count.ToString(CultureInfo.CurrentCulture)} compatible OpenAI model{plural} available on your ChatGPT plan.",
+                PolishModelDiscoveryStatus.Ready =>
+                    "OpenAI returned no compatible transcript-polish models for your ChatGPT plan.",
+                PolishModelDiscoveryStatus.MissingCredential =>
+                    "Sign in with ChatGPT to load available models.",
+                PolishModelDiscoveryStatus.CredentialUnavailable =>
+                    "Your ChatGPT session needs attention before loading models.",
+                PolishModelDiscoveryStatus.KeyRejected =>
+                    "ChatGPT rejected the active session while listing models. Sign in again and try refreshing.",
+                PolishModelDiscoveryStatus.ProviderUnavailable =>
+                    "OpenAI model discovery is temporarily unavailable. Check your connection and try again.",
+                PolishModelDiscoveryStatus.InvalidResponse =>
+                    "OpenAI returned an unrecognized model catalog. Try refreshing again.",
+                _ => throw new ArgumentOutOfRangeException(nameof(discovery), discovery.Status, null),
+            };
+        }
+
         return discovery.Status switch
         {
             PolishModelDiscoveryStatus.Ready when provider == PolishProvider.Ollama =>

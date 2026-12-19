@@ -8,7 +8,12 @@ public sealed record CloudPolishConsent(
     string ApiHost,
     string Notice)
 {
-    public static CloudPolishConsent For(PolishProvider provider)
+    public static CloudPolishConsent For(PolishProvider provider) =>
+        For(provider, OpenAiAuthMode.ApiKey);
+
+    public static CloudPolishConsent For(
+        PolishProvider provider,
+        OpenAiAuthMode openAiAuthMode)
     {
         var (name, host) = provider switch
         {
@@ -17,11 +22,14 @@ public sealed record CloudPolishConsent(
             PolishProvider.Gemini => ("Google Gemini", "generativelanguage.googleapis.com"),
             _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Not a cloud provider."),
         };
+        var credentialPhrase = provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan
+            ? "your ChatGPT plan"
+            : "your API key";
         return new CloudPolishConsent(
             provider,
             name,
             host,
-            $"{name} polish sends your transcribed text directly to {name} using your API key. " +
+            $"{name} polish sends your transcribed text directly to {name} using {credentialPhrase}. " +
             "Audio never leaves this PC, and Envious Labs never receives the request.");
     }
 

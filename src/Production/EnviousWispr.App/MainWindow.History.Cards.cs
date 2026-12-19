@@ -632,11 +632,13 @@ public sealed partial class MainWindow
         var hasCloudCredential = IsCloudProvider(provider)
             && _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
         var isCloudKeyRejected = IsCloudProvider(provider)
+            && !(provider == PolishProvider.OpenAI && _openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
             && _cloudKeyRejectedProvider == provider;
         var isCloudModelUnavailable = IsCloudProvider(provider)
             && _cloudUnavailableModel is { } unavailable
             && unavailable.Provider == provider
             && string.Equals(unavailable.ModelId, modelId, StringComparison.OrdinalIgnoreCase);
+        var (chatGptSession, _, chatGptStorageUnreadable) = GetChatGptAuthState();
 
         return HistoryPlaybackPresentation.DescribePolishReadiness(
             provider,
@@ -645,7 +647,10 @@ public sealed partial class MainWindow
             isOllamaEndpointValid,
             hasCloudCredential,
             isCloudKeyRejected,
-            isCloudModelUnavailable);
+            isCloudModelUnavailable,
+            provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey,
+            chatGptSession,
+            chatGptStorageUnreadable);
     }
 
     private void UpdateHistoryPolishState()

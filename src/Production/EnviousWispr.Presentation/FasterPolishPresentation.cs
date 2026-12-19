@@ -27,9 +27,25 @@ public static class FasterPolishPresentation
         string? selectedModelId,
         bool openAiFasterPolish,
         bool anthropicFasterPolish,
+        IReadOnlyList<string>? listedModelIds = null) =>
+        Describe(
+            provider,
+            selectedModelId,
+            openAiFasterPolish,
+            anthropicFasterPolish,
+            OpenAiAuthMode.ApiKey,
+            listedModelIds);
+
+    public static FasterPolishRowPresentation Describe(
+        PolishProvider provider,
+        string? selectedModelId,
+        bool openAiFasterPolish,
+        bool anthropicFasterPolish,
+        OpenAiAuthMode openAiAuthMode,
         IReadOnlyList<string>? listedModelIds = null)
     {
-        if (!FastPolishCatalog.IsProviderSupported(provider))
+        if (!FastPolishCatalog.IsProviderSupported(provider) ||
+            (provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan))
         {
             return new FasterPolishRowPresentation(
                 RowVisible: false,

@@ -155,7 +155,8 @@ public sealed record GeneralSettingsInput(
     bool EnglishPeriodWordEnabled = true,
     string RecordUnpolishedShortcut = "",
     string RecordTranslateShortcut = "",
-    string TranslationTargetLanguage = EnviousWispr.Core.Dictation.TranslationTargetCatalog.DefaultCode);
+    string TranslationTargetLanguage = EnviousWispr.Core.Dictation.TranslationTargetCatalog.DefaultCode,
+    OpenAiAuthMode? OpenAiAuthMode = null);
 
 /// <summary>Which shortcut field a General save found wanting, for the window to put the focus in.</summary>
 public enum GeneralShortcutField
@@ -474,6 +475,10 @@ public sealed class SettingsPresenter : IDisposable
             PreferredMicrophoneId = input.MicrophoneId,
             Preferences = preferences with
             {
+                Polish = preferences.Polish with
+                {
+                    OpenAiAuthMode = input.OpenAiAuthMode ?? current.Preferences.Polish.OpenAiAuthMode,
+                },
                 InputChannelByDeviceId = current.Preferences.InputChannelByDeviceId,
             },
             Observability = observability,

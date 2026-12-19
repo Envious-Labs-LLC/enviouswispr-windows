@@ -415,7 +415,30 @@ public static class HistoryPlaybackPresentation
         bool isOllamaEndpointValid,
         bool hasCloudCredential,
         bool isCloudKeyRejected,
-        bool isCloudModelUnavailable = false)
+        bool isCloudModelUnavailable = false) =>
+        DescribePolishReadiness(
+            provider,
+            modelId,
+            isEgOneReady,
+            isOllamaEndpointValid,
+            hasCloudCredential,
+            isCloudKeyRejected,
+            isCloudModelUnavailable,
+            OpenAiAuthMode.ApiKey,
+            chatGptSession: null,
+            chatGptStorageUnreadable: false);
+
+    public static HistoryPolishReadiness DescribePolishReadiness(
+        PolishProvider provider,
+        string? modelId,
+        bool isEgOneReady,
+        bool isOllamaEndpointValid,
+        bool hasCloudCredential,
+        bool isCloudKeyRejected,
+        bool isCloudModelUnavailable,
+        OpenAiAuthMode openAiAuthMode,
+        ChatGptSessionSnapshot? chatGptSession = null,
+        bool chatGptStorageUnreadable = false)
     {
         var hasModel = !string.IsNullOrWhiteSpace(modelId);
         return provider switch
@@ -437,6 +460,8 @@ public static class HistoryPlaybackPresentation
                     : "Ollama",
                 IsEnabled: true,
                 IsReady: isOllamaEndpointValid && hasModel),
+            PolishProvider.OpenAI when openAiAuthMode == OpenAiAuthMode.ChatGptPlan => DescribeChatGptPlanReadiness(
+                chatGptSession, chatGptStorageUnreadable, hasModel, isCloudModelUnavailable),
             PolishProvider.OpenAI => DescribeCloudReadiness(
                 provider, "OpenAI", hasCloudCredential, isCloudKeyRejected, hasModel, isCloudModelUnavailable),
             PolishProvider.Anthropic => DescribeCloudReadiness(
@@ -498,6 +523,52 @@ public static class HistoryPlaybackPresentation
         }
 
         return badge;
+    }
+
+    private static HistoryPolishReadiness DescribeChatGptPlanReadiness(
+        ChatGptSessionSnapshot? session,
+        bool storageUnreadable,
+        bool hasModel,
+        bool isModelUnavailable)
+    {
+        if (storageUnreadable)
+        {
+            return new(PolishProvider.OpenAI, "OpenAI · Sign in", IsEnabled: true, IsReady: false);
+        }
+
+        var current = session ?? ChatGptSessionSnapshot.Empty;
+        if (current.Status == ChatGptSessionStatus.SignedOutByServer)
+        {
+            return new(PolishProvider.OpenAI, "OpenAI · Signed out", IsEnabled: true, IsReady: false);
+        }
+
+        if (current.Status != ChatGptSessionStatus.Ready)
+        {
+            return new(PolishProvider.OpenAI, "OpenAI · Sign in", IsEnabled: true, IsReady: false);
+        }
+
+        if (current.Block is not null)
+        {
+            var suffix = current.Block switch
+            {
+                ChatGptPlanBlock.LimitReached => "Limit reached",
+                ChatGptPlanBlock.NotEligible => "Plan unavailable",
+                _ => "Plan use off",
+            };
+            return new(PolishProvider.OpenAI, $"OpenAI · {suffix}", IsEnabled: true, IsReady: false);
+        }
+
+        if (!hasModel)
+        {
+            return new(PolishProvider.OpenAI, "OpenAI · Pick a model", IsEnabled: true, IsReady: false);
+        }
+
+        if (isModelUnavailable)
+        {
+            return new(PolishProvider.OpenAI, "OpenAI · Model unavailable", IsEnabled: true, IsReady: false);
+        }
+
+        return new(PolishProvider.OpenAI, "OpenAI", IsEnabled: true, IsReady: true);
     }
 
     private static HistoryPolishReadiness DescribeCloudReadiness(

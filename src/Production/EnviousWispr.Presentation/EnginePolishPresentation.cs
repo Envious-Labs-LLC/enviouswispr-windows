@@ -441,7 +441,24 @@ public static class EnginePolishPresentation
         PolishProvider provider,
         EgOneModelState? selectedEgOneState,
         bool egOneServerExists,
-        bool isOllamaHosted)
+        bool isOllamaHosted) =>
+        DescribeActivePolishProvider(
+            provider,
+            selectedEgOneState,
+            egOneServerExists,
+            isOllamaHosted,
+            OpenAiAuthMode.ApiKey,
+            chatGptSession: null,
+            chatGptStorageUnreadable: false);
+
+    public static ActivePolishProviderBadgePresentation DescribeActivePolishProvider(
+        PolishProvider provider,
+        EgOneModelState? selectedEgOneState,
+        bool egOneServerExists,
+        bool isOllamaHosted,
+        OpenAiAuthMode openAiAuthMode,
+        ChatGptSessionSnapshot? chatGptSession = null,
+        bool chatGptStorageUnreadable = false)
     {
         switch (provider)
         {
@@ -498,6 +515,14 @@ public static class EnginePolishPresentation
                     ChipTextStyleKey: "BrandAccentChipTextStyle");
 
             case PolishProvider.OpenAI:
+                if (openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
+                {
+                    return ChatGptSignInPresentation.DescribeProviderBadge(
+                        openAiAuthMode,
+                        chatGptSession,
+                        chatGptStorageUnreadable)!;
+                }
+
                 return new ActivePolishProviderBadgePresentation(
                     BadgeText: "Cloud",
                     StatusText: "OpenAI GPT models (requires your API key).",

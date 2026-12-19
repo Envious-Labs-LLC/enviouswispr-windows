@@ -94,32 +94,15 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
         }
 
         var timer = Stopwatch.StartNew();
-        ApiKeyReadResult keyResult;
-        try
-        {
-            keyResult = _apiKeyStore.Read(Options.Provider);
-        }
-        catch (Exception exception) when (exception is not (StackOverflowException or OutOfMemoryException))
+        var authorization = await AcquireAuthorizationAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(authorization.Secret))
         {
             return Fallback(
                 request.Input,
-                PolishAttemptStatus.Unavailable,
-                AppErrorCode.PolishCredentialUnreadable,
+                authorization.FallbackStatus,
+                authorization.FallbackError,
                 timer,
-                canRetry: false);
-        }
-
-        if (keyResult.Status != ApiKeyReadStatus.Found || string.IsNullOrWhiteSpace(keyResult.Value))
-        {
-            var code = keyResult.Status == ApiKeyReadStatus.Missing
-                ? AppErrorCode.PolishCredentialMissing
-                : AppErrorCode.PolishCredentialUnreadable;
-            return Fallback(
-                request.Input,
-                PolishAttemptStatus.Unavailable,
-                code,
-                timer,
-                canRetry: false);
+                authorization.CanRetry);
         }
 
         if (request.Input.Text.Length <= ChunkedPolishThresholdCharacters &&
@@ -127,7 +110,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
             System.Text.Encoding.UTF8.GetByteCount(request.Input.Text) <= PolishChunker.MaximumUtf8BytesPerChunk)
         {
             var singleResult = await PolishSegmentAsync(
-                keyResult.Value,
+                authorization.Secret,
                 request.Input,
                 request.RecognitionLanguage,
                 request.TargetAppName,
@@ -151,7 +134,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
 
             var chunkInput = new ProcessedText(request.Input.SessionId, chunkText);
             var chunkResult = await PolishSegmentAsync(
-                keyResult.Value,
+                authorization.Secret,
                 chunkInput,
                 request.RecognitionLanguage,
                 request.TargetAppName,
@@ -183,6 +166,51 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                 : PolishAttemptStatus.Polished,
             ElapsedMilliseconds: timer.ElapsedMilliseconds,
             WasTranslated: request.TranslationTarget is not null && !unchanged);
+    }
+
+    private protected virtual Task<PolishAuthorization> AcquireAuthorizationAsync(CancellationToken cancellationToken)
+    {
+        ApiKeyReadResult keyResult;
+        try
+        {
+            keyResult = _apiKeyStore.Read(Options.Provider);
+        }
+        catch (Exception exception) when (exception is not (StackOverflowException or OutOfMemoryException))
+        {
+            return Task.FromResult(PolishAuthorization.Fail(
+                PolishAttemptStatus.Unavailable,
+                AppErrorCode.PolishCredentialUnreadable,
+                canRetry: false));
+        }
+
+        if (keyResult.Status != ApiKeyReadStatus.Found || string.IsNullOrWhiteSpace(keyResult.Value))
+        {
+            var code = keyResult.Status == ApiKeyReadStatus.Missing
+                ? AppErrorCode.PolishCredentialMissing
+                : AppErrorCode.PolishCredentialUnreadable;
+            return Task.FromResult(PolishAuthorization.Fail(
+                PolishAttemptStatus.Unavailable,
+                code,
+                canRetry: false));
+        }
+
+        return Task.FromResult(PolishAuthorization.Ready(keyResult.Value));
+    }
+
+    private protected readonly record struct PolishAuthorization(
+        string? Secret,
+        PolishAttemptStatus FallbackStatus,
+        AppErrorCode FallbackError,
+        bool CanRetry)
+    {
+        public static PolishAuthorization Ready(string secret) =>
+            new(secret, PolishAttemptStatus.Polished, AppErrorCode.PolishFailed, CanRetry: false);
+
+        public static PolishAuthorization Fail(
+            PolishAttemptStatus fallbackStatus,
+            AppErrorCode fallbackError,
+            bool canRetry = false) =>
+            new(null, fallbackStatus, fallbackError, canRetry);
     }
 
     protected virtual bool SupportsFastPolish => false;

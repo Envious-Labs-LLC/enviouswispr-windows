@@ -77,14 +77,29 @@ public sealed class CloudKeyLaunchChecker
         }
     }
 
-    /// <summary>Starts the single launch check when onboarding is complete and a cloud provider is active.</summary>
+    /// <summary>Starts the single launch check when onboarding is complete and a cloud provider uses an API key.</summary>
     public Task TryStartAsync(
         bool hasCompletedOnboarding,
         PolishProvider activeProvider,
         string? configuredModelId,
+        CancellationToken cancellationToken = default) =>
+        TryStartAsync(
+            hasCompletedOnboarding,
+            activeProvider,
+            OpenAiAuthMode.ApiKey,
+            configuredModelId,
+            cancellationToken);
+
+    public Task TryStartAsync(
+        bool hasCompletedOnboarding,
+        PolishProvider activeProvider,
+        OpenAiAuthMode openAiAuthMode,
+        string? configuredModelId,
         CancellationToken cancellationToken = default)
     {
-        if (!hasCompletedOnboarding || !ProviderSettingsPresenter.IsCloudProvider(activeProvider))
+        if (!hasCompletedOnboarding ||
+            !ProviderSettingsPresenter.IsCloudProvider(activeProvider) ||
+            (activeProvider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan))
         {
             lock (_gate)
             {

@@ -343,10 +343,11 @@ public partial class App : Application, IAsyncDisposable
             EventFor(loadResult.Status),
             FailureFor(loadResult.Status)));
 
-        var settings = loadResult.Settings with
+        var settings = ResolveInitialOpenAiAuthMode(loadResult.Settings, loadResult.Status) with
         {
             LaunchCount = checked(loadResult.Settings.LaunchCount + 1),
         };
+        await InitializeChatGptAuthAsync().ConfigureAwait(true);
         _settings = settings;
         _customWords = settings.UserData.EffectiveCustomWords();
         _enabledVocabularyPackIds = settings.UserData.EnabledVocabularyPackIds;
@@ -396,7 +397,7 @@ public partial class App : Application, IAsyncDisposable
         // settings writer, the presenters over it, the microphone test and the device catalogue with
         // their production factories. The window takes the session and the facts of this launch; the
         // shell's lifetime closes the session - drain, then disposal - among its shell services.
-        _polishModelSource = new PolishModelSource(_credentialStore);
+        _polishModelSource = new PolishModelSource(_credentialStore, EnsureChatGptSessionStore());
         var historyRepolishService = new HistoryRepolishService(
             _historyStore,
             _runtime.PolishExecutor,
@@ -660,7 +661,14 @@ public partial class App : Application, IAsyncDisposable
                 GraphicsRuntimeDownloadCancelRequested: OnGraphicsRuntimeDownloadCancelRequested,
                 GraphicsRuntimeRemoveRequested: OnGraphicsRuntimeRemoveRequested,
                 CloudKeyCheckInvalidated: InvalidateCloudKeyLaunchCheck,
-                CloudKeyActivationRetryRequested: TriggerCloudKeyLaunchRetryOnActivated),
+                CloudKeyActivationRetryRequested: TriggerCloudKeyLaunchRetryOnActivated,
+                QueryChatGptAuthState: QueryCurrentChatGptAuthState,
+                ChatGptSignInRequested: SignInWithChatGptAsync,
+                ChatGptOpenBrowserAgainRequested: OpenLastChatGptSignInInBrowser,
+                ChatGptCancelSignInRequested: CancelChatGptSignIn,
+                ChatGptSignOutRequested: SignOutChatGptAsync,
+                ChatGptRetryPlanRequested: RetryChatGptPlanAsync,
+                ChatGptDismissRevocationNoticeRequested: DismissChatGptRevocationNoticeAsync),
             System: new WindowSystemHost(
                 SettingsChanged: OnSettingsChanged,
                 DiagnosticsExportCompleted: OnDiagnosticsExportCompleted,

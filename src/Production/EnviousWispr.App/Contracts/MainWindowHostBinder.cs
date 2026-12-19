@@ -107,6 +107,13 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.GraphicsRuntimeRemoveRequested += h, _models.GraphicsRuntimeRemoveRequested);
             Subscribe(h => _window.CloudKeyCheckInvalidated += h, _models.CloudKeyCheckInvalidated);
             Subscribe(h => _window.CloudKeyActivationRetryRequested += h, _models.CloudKeyActivationRetryRequested);
+            _window.QueryChatGptAuthState = _models.QueryChatGptAuthState;
+            _window.ChatGptSignInRequested = _models.ChatGptSignInRequested;
+            _window.ChatGptOpenBrowserAgainRequested = _models.ChatGptOpenBrowserAgainRequested;
+            _window.ChatGptCancelSignInRequested = _models.ChatGptCancelSignInRequested;
+            _window.ChatGptSignOutRequested = _models.ChatGptSignOutRequested;
+            _window.ChatGptRetryPlanRequested = _models.ChatGptRetryPlanRequested;
+            _window.ChatGptDismissRevocationNoticeRequested = _models.ChatGptDismissRevocationNoticeRequested;
         }
 
         private void AttachSystem()
@@ -213,6 +220,13 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.GraphicsRuntimeRemoveRequested -= h, _models.GraphicsRuntimeRemoveRequested);
             Unsubscribe(h => _window.CloudKeyCheckInvalidated -= h, _models.CloudKeyCheckInvalidated);
             Unsubscribe(h => _window.CloudKeyActivationRetryRequested -= h, _models.CloudKeyActivationRetryRequested);
+            _window.QueryChatGptAuthState = null;
+            _window.ChatGptSignInRequested = null;
+            _window.ChatGptOpenBrowserAgainRequested = null;
+            _window.ChatGptCancelSignInRequested = null;
+            _window.ChatGptSignOutRequested = null;
+            _window.ChatGptRetryPlanRequested = null;
+            _window.ChatGptDismissRevocationNoticeRequested = null;
         }
 
         private void DetachSystem()

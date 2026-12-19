@@ -80,7 +80,14 @@ internal sealed record WindowModelHost(
     Action? GraphicsRuntimeDownloadCancelRequested = null,
     Action? GraphicsRuntimeRemoveRequested = null,
     Action<PolishProvider>? CloudKeyCheckInvalidated = null,
-    Action? CloudKeyActivationRetryRequested = null);
+    Action? CloudKeyActivationRetryRequested = null,
+    Func<(ChatGptSessionSnapshot Snapshot, ChatGptSignInUiPhase Phase, bool StorageUnreadable)>? QueryChatGptAuthState = null,
+    Func<bool, Task>? ChatGptSignInRequested = null,
+    Action? ChatGptOpenBrowserAgainRequested = null,
+    Action? ChatGptCancelSignInRequested = null,
+    Func<Task>? ChatGptSignOutRequested = null,
+    Func<Task>? ChatGptRetryPlanRequested = null,
+    Func<Task>? ChatGptDismissRevocationNoticeRequested = null);
 
 internal sealed record WindowSystemHost(
     Action<AppSettings>? SettingsChanged = null,

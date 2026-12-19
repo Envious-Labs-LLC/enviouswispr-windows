@@ -1,5 +1,6 @@
 using System.Globalization;
 using EnviousWispr.ASR;
+using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
@@ -433,11 +434,17 @@ public partial class App
         var normalizedEgOne = polishProvider == PolishProvider.EgOne && !string.IsNullOrWhiteSpace(egOneModelId)
             ? EgOneModelCatalog.NormalizeOrDefault(egOneModelId)
             : null;
+        var resolvedOpenAiAuthMode = polishProvider == PolishProvider.OpenAI &&
+            _credentialStore.GetStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found
+                ? OpenAiAuthMode.ApiKey
+                : (OpenAiAuthMode?)null;
         var resolvedModelId = polishProvider switch
         {
             PolishProvider.EgOne => normalizedEgOne ?? EgOneModelCatalog.MiniId,
             PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini => string.IsNullOrWhiteSpace(cloudModelId)
-                ? _polishModelSource?.RecommendedModel(polishProvider)
+                ? _polishModelSource?.RecommendedModel(
+                    polishProvider,
+                    resolvedOpenAiAuthMode ?? _settings.Preferences.Polish.OpenAiAuthMode)
                 : cloudModelId.Trim(),
             _ => null,
         };
@@ -452,6 +459,7 @@ public partial class App
                     Provider = polishProvider,
                     EgOneModelId = normalizedEgOne ?? latest.Preferences.Polish.EgOneModelId,
                     ModelId = resolvedModelId,
+                    OpenAiAuthMode = resolvedOpenAiAuthMode ?? latest.Preferences.Polish.OpenAiAuthMode,
                 },
             },
         }).ConfigureAwait(true);

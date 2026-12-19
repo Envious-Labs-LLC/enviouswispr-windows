@@ -6,13 +6,19 @@ public sealed record CloudPolishOptions(
     PolishProvider Provider,
     string ModelId,
     TimeSpan? RequestTimeout = null,
-    bool FasterPolish = false)
+    bool FasterPolish = false,
+    OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ApiKey)
 {
     public TimeSpan EffectiveRequestTimeout => RequestTimeout ?? TimeSpan.FromSeconds(20);
 
-    public static string DefaultModel(PolishProvider provider) => provider switch
+    public static string DefaultModel(PolishProvider provider) =>
+        DefaultModel(provider, OpenAiAuthMode.ApiKey);
+
+    public static string DefaultModel(PolishProvider provider, OpenAiAuthMode openAiAuthMode) => provider switch
     {
-        PolishProvider.OpenAI => "gpt-4o-mini",
+        PolishProvider.OpenAI => openAiAuthMode == OpenAiAuthMode.ChatGptPlan
+            ? ChatGptPlanModels.PreferredModelId
+            : "gpt-4o-mini",
         PolishProvider.Anthropic => "claude-haiku-4-5",
         PolishProvider.Gemini => "gemini-3.7-flash",
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Not a cloud provider."),

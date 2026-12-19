@@ -16,6 +16,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int OtherAudioBehaviorDefaultSchema = 32;
     private const int EnglishPeriodWordDefaultSchema = 33;
     private const int PowerShortcutsDefaultSchema = 34;
+    private const int OpenAiAuthModeDefaultSchema = 35;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -228,6 +229,20 @@ public sealed class JsonSettingsStore : ISettingsStore
                             setTranslationTarget),
                     };
                 }
+            }
+
+            if (settings.Preferences?.Polish is not null &&
+                schemaVersion < OpenAiAuthModeDefaultSchema &&
+                (!document.RootElement.TryGetProperty("preferences", out var openAiPrefsElement) ||
+                 openAiPrefsElement.ValueKind != JsonValueKind.Object ||
+                 !openAiPrefsElement.TryGetProperty("polish", out var openAiPolishElement) ||
+                 openAiPolishElement.ValueKind != JsonValueKind.Object ||
+                 !openAiPolishElement.TryGetProperty("openAiAuthMode", out _)))
+            {
+                settings = settings with
+                {
+                    Preferences = SettingsSchemaMigration.ApplyOpenAiAuthModeLegacyDefault(settings.Preferences),
+                };
             }
 
             settings = ApplyUserDataPostLoadNormalization(settings);

@@ -129,14 +129,18 @@ public partial class App
     /// <summary>Removes every credential this app's namespace owns; false when any could not be removed or listed.</summary>
     private bool DeleteStoredCredentials()
     {
+        var apiKeysDeleted = true;
         try
         {
-            return _credentialStore.DeleteAll() == 0;
+            apiKeysDeleted = _credentialStore.DeleteAll() == 0;
         }
         catch (Win32Exception)
         {
-            return false;
+            apiKeysDeleted = false;
         }
+
+        var chatGptDeleted = DeleteChatGptStoredSessionFiles();
+        return apiKeysDeleted && chatGptDeleted;
     }
 
     /// <summary>Empties the data folder once, when a deletion is pending; leaves the next launch a count of anything it could not remove.</summary>

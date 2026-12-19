@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window, IDisposable
         new("Record without AI Polish", "settings-keybinds", null, "shortcut hotkey keybind unpolished skip polish raw"),
         new("Record and translate", "settings-keybinds", null, "shortcut hotkey keybind translate output language"),
         new("Transcribe a File", "settings-transcribe-file", null, "audio recording file wav mp3 m4a dropzone"),
-        new("AI Polish", "settings-ai-polish", null, "rewrite grammar fix format eg-1 ollama openai llm faster polish speed"),
+        new("AI Polish", "settings-ai-polish", null, "rewrite grammar fix format eg-1 ollama openai llm faster polish speed chatgpt plan sign in account api key"),
         new("Dictionary", "dictionary", "your-words", "custom words vocabulary spellings jargon replacements"),
         new("Vocabulary Packs", "dictionary", "packs", "medical legal tech terminology packs"),
         new("Learn From", "dictionary", "learn-from", "self learning automatic edits memory blocked words forget reset import analyze documents"),

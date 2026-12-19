@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.Presentation;
@@ -16,20 +17,34 @@ internal sealed class PolishModelSource : IPolishModelSource, IDisposable
 {
     private readonly CloudPolishModelCatalog _catalog;
 
-    public PolishModelSource(IApiKeyStore apiKeyStore)
+    public PolishModelSource(
+        IApiKeyStore apiKeyStore,
+        IChatGptSessionTokenSource? chatGptSessionSource = null)
     {
-        _catalog = new CloudPolishModelCatalog(apiKeyStore);
+        _catalog = new CloudPolishModelCatalog(apiKeyStore, chatGptSessionSource);
     }
 
     public string? RecommendedModel(PolishProvider provider) =>
-        ProviderSettingsPresenter.IsCloudProvider(provider) ? CloudPolishOptions.DefaultModel(provider) : null;
+        RecommendedModel(provider, OpenAiAuthMode.ApiKey);
+
+    public string? RecommendedModel(PolishProvider provider, OpenAiAuthMode openAiAuthMode) =>
+        ProviderSettingsPresenter.IsCloudProvider(provider)
+            ? CloudPolishOptions.DefaultModel(provider, openAiAuthMode)
+            : null;
 
     public bool ModelIdBelongsTo(string? modelId, PolishProvider provider) =>
         ProviderSettingsPresenter.IsCloudProvider(provider) && CloudPolishOptions.ModelIdLooksLikeProvider(modelId, provider);
 
+    public Task<PolishModelDiscovery> DiscoverAsync(
+        PolishProvider provider,
+        string? ollamaEndpoint,
+        CancellationToken cancellationToken) =>
+        DiscoverAsync(provider, ollamaEndpoint, OpenAiAuthMode.ApiKey, cancellationToken);
+
     public async Task<PolishModelDiscovery> DiscoverAsync(
         PolishProvider provider,
         string? ollamaEndpoint,
+        OpenAiAuthMode openAiAuthMode,
         CancellationToken cancellationToken)
     {
         if (provider == PolishProvider.Ollama)
@@ -46,7 +61,7 @@ internal sealed class PolishModelSource : IPolishModelSource, IDisposable
                 discovery.RemoteModelIds);
         }
 
-        var cloud = await _catalog.DiscoverAsync(provider, cancellationToken).ConfigureAwait(false);
+        var cloud = await _catalog.DiscoverAsync(provider, openAiAuthMode, cancellationToken).ConfigureAwait(false);
         return new PolishModelDiscovery(
             cloud.Status switch
             {
