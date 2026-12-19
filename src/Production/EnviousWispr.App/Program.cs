@@ -1,3 +1,4 @@
+using EnviousWispr.Core.History;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
@@ -8,8 +9,9 @@ public static class Program
     private static App? _application;
 
     [STAThread]
-    public static void Main()
+    public static void Main(string[] args)
     {
+        var initialMediaPath = MediaFileHandoffPolicy.ExtractLaunchTarget(args);
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(unused =>
         {
@@ -17,7 +19,7 @@ public static class Program
             var context = new DispatcherQueueSynchronizationContext(
                 DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
-            _application = new App();
+            _application = new App(initialMediaPath);
         });
     }
 }

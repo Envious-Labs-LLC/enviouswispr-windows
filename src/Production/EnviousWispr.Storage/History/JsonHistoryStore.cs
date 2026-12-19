@@ -23,10 +23,14 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
 
     private readonly string _historyPath;
     private readonly string _recordingsDirectory;
+    private readonly TranscriptTimingStore _timingStore;
     private readonly HistoryAudioDeleteJournal _audioJournal;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public JsonHistoryStore(string historyPath, string? recordingsDirectory = null)
+    public JsonHistoryStore(
+        string historyPath,
+        string? recordingsDirectory = null,
+        string? timingsDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(historyPath);
         _historyPath = Path.GetFullPath(historyPath);
@@ -40,6 +44,10 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 historyDirectory,
                 "recordings",
                 "dictations");
+        var resolvedTimings = !string.IsNullOrWhiteSpace(timingsDirectory)
+            ? Path.GetFullPath(timingsDirectory)
+            : Path.Combine(historyDirectory, "transcripts", ".timings");
+        _timingStore = new TranscriptTimingStore(resolvedTimings);
         _audioJournal = new HistoryAudioDeleteJournal(_recordingsDirectory, pendingAudioDeletesPath);
     }
 
@@ -75,6 +83,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
             {
                 await WriteAsync(retained, cancellationToken).ConfigureAwait(false);
                 DrainPendingAudioDeletes(HistoryAudioDeleteJournal.CollectRemovedAudioFileNames(loaded.Entries, retained));
+                DeleteRemovedTimingSidecars(loaded.Entries, retained);
             }
             else
             {
@@ -123,6 +132,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 .ToArray();
             await WriteAsync(entries, cancellationToken).ConfigureAwait(false);
             DrainPendingAudioDeletes(HistoryAudioDeleteJournal.CollectRemovedAudioFileNames(loaded.Entries, entries));
+            DeleteRemovedTimingSidecars(loaded.Entries, entries);
             return new HistoryOperationResult(true);
         }
         catch (IOException)
@@ -343,10 +353,12 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                     cleanRemainingTempFiles: clearAllAudio);
                 if (clearAllAudio)
                 {
+                    _timingStore.DeleteAll();
                     DeletePendingDeletesManifest();
                 }
                 else
                 {
+                    DeleteRemovedTimingSidecars(loaded.Entries, updated);
                     DrainPendingAudioDeletes([]);
                 }
 
@@ -358,7 +370,12 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
             if (clearAllAudio)
             {
                 _ = ClearAllAudioFiles();
+                _timingStore.DeleteAll();
                 DeletePendingDeletesManifest();
+            }
+            else
+            {
+                DeleteRemovedTimingSidecars(loaded.Entries, updated);
             }
             return new HistoryOperationResult(true);
         }
@@ -489,6 +506,36 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
 
     private AppErrorCode? ClearAllAudioFiles() =>
         LocalDictationAudioArchive.DeleteAllFilesWithOutcome(_recordingsDirectory);
+
+    private void DeleteRemovedTimingSidecars(
+        IReadOnlyList<DictationHistoryEntry> before,
+        IReadOnlyList<DictationHistoryEntry> after)
+    {
+        if (before.Count == 0)
+        {
+            return;
+        }
+
+        var surviving = new HashSet<Guid>(after.Count);
+        foreach (var entry in after)
+        {
+            surviving.Add(entry.Id);
+        }
+
+        var removed = new List<Guid>();
+        foreach (var entry in before)
+        {
+            if (!surviving.Contains(entry.Id))
+            {
+                removed.Add(entry.Id);
+            }
+        }
+
+        if (removed.Count > 0)
+        {
+            _timingStore.DeleteBatch(removed);
+        }
+    }
 
     private sealed record HistoryDocument(
         int SchemaVersion,

@@ -27,6 +27,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private readonly string _databasePath;
     private readonly string? _legacyJsonPath;
     private readonly string _recordingsDirectory;
+    private readonly TranscriptTimingStore _timingStore;
     private readonly HistoryAudioDeleteJournal _audioJournal;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SqliteConnection? _connection;
@@ -36,7 +37,8 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     public SqliteHistoryStore(
         string databasePath,
         string? legacyJsonPath = null,
-        string? recordingsDirectory = null)
+        string? recordingsDirectory = null,
+        string? timingsDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         _databasePath = Path.GetFullPath(databasePath);
@@ -47,6 +49,10 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         _recordingsDirectory = !string.IsNullOrWhiteSpace(recordingsDirectory)
             ? Path.GetFullPath(recordingsDirectory)
             : Path.Combine(dbDirectory, "recordings", "dictations");
+        var resolvedTimingsDirectory = !string.IsNullOrWhiteSpace(timingsDirectory)
+            ? Path.GetFullPath(timingsDirectory)
+            : Path.Combine(dbDirectory, "transcripts", ".timings");
+        _timingStore = new TranscriptTimingStore(resolvedTimingsDirectory);
         var pendingPath = Path.Combine(
             dbDirectory,
             $".{Path.GetFileName(_databasePath)}.pending-audio-deletes.json");
@@ -305,14 +311,23 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         try
         {
             RecoverStagedDeletesIfNeeded(connection);
-            var removedAudio = PruneExpiredAndOverflowCore(connection, retentionDays, now);
+            var pruned = PruneExpiredAndOverflowCore(connection, retentionDays, now);
             var entries = ReadAllEntriesCore(connection);
-            _audioJournal.DrainPendingAudioDeletes(removedAudio);
+            DrainPrunedCompanions(pruned);
             return new HistoryLoadResult(entries, HistoryLoadStatus.Loaded);
         }
         catch (Exception exception)
         {
             return MapLoadException(exception);
+        }
+    }
+
+    private void DrainPrunedCompanions((List<string> RemovedAudio, List<Guid> RemovedEntryIds) pruned)
+    {
+        _audioJournal.DrainPendingAudioDeletes(pruned.RemovedAudio);
+        if (pruned.RemovedEntryIds.Count > 0)
+        {
+            _timingStore.DeleteBatch(pruned.RemovedEntryIds);
         }
     }
 

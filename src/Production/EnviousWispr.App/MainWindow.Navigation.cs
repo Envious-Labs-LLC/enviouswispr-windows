@@ -503,6 +503,11 @@ public sealed partial class MainWindow
             .ToArray();
         CollapseEyebrowThatRepeatsTheTitle(SettingsSections(), visible, title);
 
+        if (tag == "settings-transcribe-file")
+        {
+            SyncTranscribeFileStateToView();
+        }
+
         ScrollPageToTop(SettingsPage);
     }
 

@@ -37,8 +37,7 @@ public sealed partial class SqliteHistoryStore
         try
         {
             RecoverStagedDeletesIfNeeded(connection);
-            var removedAudio = PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now);
-            _audioJournal.DrainPendingAudioDeletes(removedAudio);
+            DrainPrunedCompanions(PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now));
 
             var totalStoredCount = ScalarInt(connection, "SELECT COUNT(*) FROM history_entries");
 
@@ -107,8 +106,7 @@ public sealed partial class SqliteHistoryStore
 
         try
         {
-            var removedAudio = PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now);
-            _audioJournal.DrainPendingAudioDeletes(removedAudio);
+            DrainPrunedCompanions(PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now));
             var whereSql = BuildFilterWhereClause(query, out var parameters);
             var ids = new List<Guid>();
             using var cmd = connection.CreateCommand();

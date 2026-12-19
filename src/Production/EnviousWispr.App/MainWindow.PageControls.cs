@@ -401,6 +401,11 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeStep3Num => _settingsPageView?.TranscribeStep3Num;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeStep3Label => _settingsPageView?.TranscribeStep3Label;
     private global::Microsoft.UI.Xaml.Controls.Grid TranscribeFileDropZone => _settingsPageView?.TranscribeFileDropZone;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel TranscribeFilePromptPanel => _settingsPageView?.TranscribeFilePromptPanel;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel TranscribeFileStagedPanel => _settingsPageView?.TranscribeFileStagedPanel;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileStagedNameText => _settingsPageView?.TranscribeFileStagedNameText;
+    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileStartButton => _settingsPageView?.TranscribeFileStartButton;
+    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileClearStagedButton => _settingsPageView?.TranscribeFileClearStagedButton;
     private global::Microsoft.UI.Xaml.Shapes.Rectangle TranscribeFileDashedBorder => _settingsPageView?.TranscribeFileDashedBorder;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileChooseButton => _settingsPageView?.TranscribeFileChooseButton;
     private global::Microsoft.UI.Xaml.Controls.ProgressBar TranscribeFileProgress => _settingsPageView?.TranscribeFileProgress;
@@ -408,6 +413,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileCancelButton => _settingsPageView?.TranscribeFileCancelButton;
     private global::Microsoft.UI.Xaml.Controls.Border TranscribeFileResultPanel => _settingsPageView?.TranscribeFileResultPanel;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileResultText => _settingsPageView?.TranscribeFileResultText;
+    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileExportSubtitlesButton => _settingsPageView?.TranscribeFileExportSubtitlesButton;
     private global::Microsoft.UI.Xaml.Controls.FontIcon TranscribeFileCopyIcon => _settingsPageView?.TranscribeFileCopyIcon;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileCopyText => _settingsPageView?.TranscribeFileCopyText;
     private global::Microsoft.UI.Xaml.Controls.Border AiPolishSection => _settingsPageView?.AiPolishSection;

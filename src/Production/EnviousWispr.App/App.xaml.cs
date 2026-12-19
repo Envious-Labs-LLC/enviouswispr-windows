@@ -50,6 +50,7 @@ public partial class App : Application, IAsyncDisposable
     private readonly JsonSettingsStore _settingsStore;
     private readonly JsonPortableProfileService _profileService = new();
     private readonly SqliteHistoryStore _historyStore;
+    private readonly TranscriptTimingStore _transcriptTimingStore;
     private readonly LocalDictationAudioArchive _dictationAudioArchive;
     private readonly JsonApplicationRunStateStore _runStateStore;
     private readonly WindowsRecoveryTextStore _recoveryTextStore;
@@ -96,9 +97,22 @@ public partial class App : Application, IAsyncDisposable
     private OllamaModelHost? _ollamaModelHost;
     private WindowPresentationSession? _presentation;
     private Guid? _runId;
+    private readonly object _incomingMediaLock = new();
+    private string? _pendingIncomingMediaPath;
+    private volatile bool _shellReadyForMediaHandoff;
 
     public App()
+        : this(initialIncomingMediaPath: null)
     {
+    }
+
+    public App(string? initialIncomingMediaPath)
+    {
+        if (!string.IsNullOrWhiteSpace(initialIncomingMediaPath))
+        {
+            _pendingIncomingMediaPath = initialIncomingMediaPath;
+        }
+
         InitializeComponent();
 
         _releaseIdentity = ResolveReleaseIdentity();
@@ -134,11 +148,14 @@ public partial class App : Application, IAsyncDisposable
             Path.Combine(_dataDirectory, "settings.json"),
             Path.Combine(_dataDirectory, "user-data.json"));
         var dictationRecordingsDirectory = Path.Combine(_dataDirectory, "recordings", "dictations");
+        var transcriptTimingsDirectory = Path.Combine(_dataDirectory, "transcripts", ".timings");
         _dictationAudioArchive = new LocalDictationAudioArchive(dictationRecordingsDirectory);
+        _transcriptTimingStore = new TranscriptTimingStore(transcriptTimingsDirectory);
         _historyStore = new SqliteHistoryStore(
             Path.Combine(_dataDirectory, "history.db"),
             Path.Combine(_dataDirectory, "history.json"),
-            dictationRecordingsDirectory);
+            dictationRecordingsDirectory,
+            transcriptTimingsDirectory);
         _runStateStore = new JsonApplicationRunStateStore(Path.Combine(_dataDirectory, "run-state.json"));
         _recoveryTextStore = new WindowsRecoveryTextStore(Path.Combine(_dataDirectory, "recovery.json"));
         _recoverySpoolStore = new RecoverySpoolStore(Path.Combine(_dataDirectory, RecoverySpoolConstants.DirectoryName));
@@ -248,7 +265,8 @@ public partial class App : Application, IAsyncDisposable
         {
             var activated = await SingleInstanceActivationChannel.RequestActivationAsync(
                 instanceKey,
-                TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+                TimeSpan.FromSeconds(2),
+                TakePendingIncomingMediaPath()).ConfigureAwait(true);
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
                 activated
@@ -259,7 +277,7 @@ public partial class App : Application, IAsyncDisposable
         }
 
         _activationChannel = new SingleInstanceActivationChannel(instanceKey);
-        _activationChannel.ActivationRequested += OnDuplicateActivationRequested;
+        _activationChannel.ActivationReceived += OnDuplicateActivationReceived;
         _activationChannel.Start();
 
         var runStart = await _runStateStore.BeginRunAsync(DateTimeOffset.UtcNow).ConfigureAwait(true);
@@ -566,6 +584,7 @@ public partial class App : Application, IAsyncDisposable
         SignalPerformanceUatReady();
         StartPublicFixtureJourneyUat();
         ApplyReliabilityUatExit();
+        CompleteStartupIncomingMediaHandoff();
     }
 
     private async Task<RecoveryTextLoadResult> LoadStartupRecoveryAsync(CancellationToken cancellationToken)
@@ -613,7 +632,8 @@ public partial class App : Application, IAsyncDisposable
                 RecoveryDiscardRequested: OnRecoveryDiscardRequested,
                 HistoryPasteRequested: OnHistoryPasteRequested,
                 DictationRecordingsDirectory: _dictationAudioArchive.RecordingsDirectory,
-                DictationAudioArchive: _dictationAudioArchive),
+                DictationAudioArchive: _dictationAudioArchive,
+                TranscriptTimingStore: _transcriptTimingStore),
             Vocabulary: BuildVocabularyHostContract(),
             Models: new WindowModelHost(
                 ModelDownloadRequested: OnModelDownloadRequested,

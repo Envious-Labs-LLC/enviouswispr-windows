@@ -36,21 +36,75 @@ public partial class App
     private Task? _heartbeatLoop;
     private int _activationPending;
 
-    private void OnDuplicateActivationRequested(object? sender, EventArgs args)
+    private void OnDuplicateActivationReceived(object? sender, SingleInstanceActivationEventArgs args)
     {
-        Interlocked.Exchange(ref _activationPending, 1);
+        if (!string.IsNullOrWhiteSpace(args.FilePath))
+        {
+            lock (_incomingMediaLock)
+            {
+                _pendingIncomingMediaPath = args.FilePath;
+            }
+        }
+        else
+        {
+            Interlocked.Exchange(ref _activationPending, 1);
+        }
+
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
             AppEventCode.DuplicateInstanceActivated));
         var window = _window;
-        if (window is not null)
+        if (window is not null && _shellReadyForMediaHandoff)
         {
             window.DispatcherQueue.TryEnqueue(() =>
             {
+                if (Leaving || _window is null)
+                {
+                    return;
+                }
+
+                var incomingPath = TakePendingIncomingMediaPath();
+                if (!string.IsNullOrWhiteSpace(incomingPath))
+                {
+                    DeliverIncomingMediaFileToWindow(incomingPath);
+                    return;
+                }
+
                 Interlocked.Exchange(ref _activationPending, 0);
                 ShowMainWindow(openSettings: false);
             });
         }
+    }
+
+    private string? TakePendingIncomingMediaPath()
+    {
+        lock (_incomingMediaLock)
+        {
+            var path = _pendingIncomingMediaPath;
+            _pendingIncomingMediaPath = null;
+            return path;
+        }
+    }
+
+    private void CompleteStartupIncomingMediaHandoff()
+    {
+        _shellReadyForMediaHandoff = true;
+        var incomingPath = TakePendingIncomingMediaPath();
+        if (!string.IsNullOrWhiteSpace(incomingPath) && !Leaving && _window is not null)
+        {
+            DeliverIncomingMediaFileToWindow(incomingPath);
+        }
+    }
+
+    private void DeliverIncomingMediaFileToWindow(string filePath)
+    {
+        if (Leaving || _window is not { } window)
+        {
+            return;
+        }
+
+        window.BringToFront();
+        window.ReceiveIncomingTranscribeFile(filePath, _settings.HasCompletedOnboarding);
     }
 
     private void StartHeartbeat(Guid runId)
@@ -800,7 +854,7 @@ public partial class App
             {
                 if (_activationChannel is { } channel)
                 {
-                    channel.ActivationRequested -= OnDuplicateActivationRequested;
+                    channel.ActivationReceived -= OnDuplicateActivationReceived;
                     _activationChannel = null;
                     await channel.DisposeAsync().ConfigureAwait(true);
                 }

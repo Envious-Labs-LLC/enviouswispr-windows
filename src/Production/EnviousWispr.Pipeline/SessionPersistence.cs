@@ -340,7 +340,9 @@ public sealed class SessionPersistence : ISessionRecoveryState
         CapturedAudio? audio = null,
         string? targetAppName = null,
         string? sourceFilePath = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TranscriptTimingSidecar? timingSidecar = null,
+        ITranscriptTimingStore? timingStore = null)
     {
         ArgumentNullException.ThrowIfNull(transcript);
         ArgumentNullException.ThrowIfNull(intent);
@@ -403,6 +405,11 @@ public sealed class SessionPersistence : ISessionRecoveryState
         if (archivedAudio is not null)
         {
             _audioArchive?.PruneRetention(archivedAudio.FileName);
+        }
+
+        if (timingSidecar is not null && timingStore is not null)
+        {
+            await timingStore.SaveAsync(entry.Id, timingSidecar, cancellationToken).ConfigureAwait(false);
         }
 
         _effects.NotifyHistoryChanged();

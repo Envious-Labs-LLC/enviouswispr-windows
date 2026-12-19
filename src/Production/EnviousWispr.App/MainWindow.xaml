@@ -529,6 +529,13 @@
                                                                                             <FontIcon Glyph="&#xE8E5;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
+                                                                                    <MenuFlyoutSubItem Text="Export subtitles" Visibility="{Binding ExportSubtitlesVisibility}" IsEnabled="{Binding CanExportSubtitles}">
+                                                                                        <MenuFlyoutSubItem.Icon>
+                                                                                            <FontIcon Glyph="&#xE7F0;" />
+                                                                                        </MenuFlyoutSubItem.Icon>
+                                                                                        <MenuFlyoutItem Text="SRT (.srt) · Video editors" Tag="{Binding}" Click="CardExportSrtMenuItem_Click" />
+                                                                                        <MenuFlyoutItem Text="WebVTT (.vtt) · Web players" Tag="{Binding}" Click="CardExportVttMenuItem_Click" />
+                                                                                    </MenuFlyoutSubItem>
                                                                                     <MenuFlyoutSeparator />
                                                                                     <MenuFlyoutItem Text="Delete dictation" Tag="{Binding}" Foreground="{ThemeResource BrandErrorBrush}" Click="CardDeleteButton_Click">
                                                                                         <MenuFlyoutItem.Icon>

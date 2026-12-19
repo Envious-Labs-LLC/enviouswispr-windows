@@ -58,6 +58,7 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.HistoryPasteRequested += h, _history.HistoryPasteRequested);
             _window.DictationRecordingsDirectory = _history.DictationRecordingsDirectory;
             _window.DictationAudioArchive = _history.DictationAudioArchive;
+            _window.TranscriptTimingStore = _history.TranscriptTimingStore;
         }
 
         private void AttachVocabulary()
@@ -156,6 +157,7 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.HistoryPasteRequested -= h, _history.HistoryPasteRequested);
             _window.DictationRecordingsDirectory = null;
             _window.DictationAudioArchive = null;
+            _window.TranscriptTimingStore = null;
         }
 
         private void DetachVocabulary()

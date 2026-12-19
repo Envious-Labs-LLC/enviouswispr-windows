@@ -13,6 +13,7 @@ using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
+using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -25,6 +26,7 @@ public sealed partial class MainWindow
 {
     private readonly WindowsAudioPlaybackService _audioPlayback;
     private readonly HistoryAudioExportWorkflow _audioExportWorkflow = new();
+    private readonly HistoryAudioExportWorkflow _subtitleExportWorkflow = new();
 
     private HistoryLoadStatus _historyLoadStatus = HistoryLoadStatus.Missing;
     private bool _isHistoryLoading = true;
@@ -34,6 +36,8 @@ public sealed partial class MainWindow
     public string? DictationRecordingsDirectory { get; set; }
 
     public IDictationAudioArchive? DictationAudioArchive { get; set; }
+
+    public ITranscriptTimingStore? TranscriptTimingStore { get; set; }
 
     public event Action? RecoveryCleared;
 
@@ -66,6 +70,7 @@ public sealed partial class MainWindow
         CancelActiveHistoryQuery();
         CancelWaveformLoads();
         _audioExportWorkflow.CancelAll();
+        _subtitleExportWorkflow.CancelAll();
     }
 
 
@@ -432,6 +437,7 @@ public sealed partial class MainWindow
 
         HistoryPageView pageView;
         Dictionary<Guid, string?> resolvedPaths;
+        Dictionary<Guid, bool> resolvedTimingPresence;
         IReadOnlyList<Guid>? existingIdsForSelection = null;
         try
         {
@@ -476,7 +482,9 @@ public sealed partial class MainWindow
             }
 
             var pageEntries = pageView.Entries;
-            resolvedPaths = await Task.Run(() => ResolveRecordingPathsForPage(pageEntries), cts.Token).ConfigureAwait(true);
+            (resolvedPaths, resolvedTimingPresence) = await Task.Run(
+                () => (ResolveRecordingPathsForPage(pageEntries), ResolveTimingAvailabilityForPage(pageEntries)),
+                cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested || _session.Closing || _shuttingDownProductWindows)
         {
@@ -499,7 +507,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        ApplyHistoryPageView(pageView, query, localNow, resolvedPaths, existingIdsForSelection);
+        ApplyHistoryPageView(pageView, query, localNow, resolvedPaths, resolvedTimingPresence, existingIdsForSelection);
     }
 
     private void CancelActiveHistoryQuery()
@@ -562,11 +570,26 @@ public sealed partial class MainWindow
         UpdateHistoryListVisibility(HistorySearchBox?.Text.Trim() ?? string.Empty, itemCount: 0);
     }
 
+    private Dictionary<Guid, bool> ResolveTimingAvailabilityForPage(IReadOnlyList<DictationHistoryEntry> entries)
+    {
+        var timingStore = TranscriptTimingStore;
+        var map = new Dictionary<Guid, bool>(entries.Count);
+        foreach (var entry in entries)
+        {
+            map[entry.Id] = timingStore is not null
+                && HistoryPresenter.IsFileTranscription(entry)
+                && timingStore.HasSidecar(entry.Id);
+        }
+
+        return map;
+    }
+
     private void ApplyHistoryPageView(
         HistoryPageView view,
         string query,
         DateTimeOffset localNow,
         IReadOnlyDictionary<Guid, string?> resolvedRecordingPaths,
+        IReadOnlyDictionary<Guid, bool> resolvedTimingAvailability,
         IReadOnlyList<Guid>? existingIdsForSelection = null)
     {
         if (view.Summary == HistorySummary.Closing || _session.Closing)
@@ -596,7 +619,7 @@ public sealed partial class MainWindow
         }
 
         _isHistoryLoading = false;
-        RenderHistoryPage(view.Entries, view.DayCounts, query, localNow, resolvedRecordingPaths);
+        RenderHistoryPage(view.Entries, view.DayCounts, query, localNow, resolvedRecordingPaths, resolvedTimingAvailability);
     }
 
     private HistoryKindFilter _historyKindFilter = HistoryKindFilter.Dictation;
@@ -686,7 +709,8 @@ public sealed partial class MainWindow
         IReadOnlyDictionary<DateOnly, int> fullDayCounts,
         string query,
         DateTimeOffset now,
-        IReadOnlyDictionary<Guid, string?> resolvedRecordingPaths)
+        IReadOnlyDictionary<Guid, string?> resolvedRecordingPaths,
+        IReadOnlyDictionary<Guid, bool> resolvedTimingAvailability)
     {
         var dayGroups = HistoryDiaryPresentation.GroupByDay(pageEntries, now);
         var renderedCards = new List<HistoryItemViewModel>(pageEntries.Count);
@@ -707,6 +731,7 @@ public sealed partial class MainWindow
             {
                 var recordingPath = resolvedRecordingPaths.GetValueOrDefault(entry.Id);
                 var hasRecording = recordingPath is not null;
+                var hasTimingSidecar = resolvedTimingAvailability.GetValueOrDefault(entry.Id);
                 IReadOnlyList<float>? cachedPeaks = null;
                 var durationMs = entry.AudioDurationMs ?? 0;
 
@@ -740,7 +765,8 @@ public sealed partial class MainWindow
                 HistoryItemViewModel vm;
                 if (_renderedItemsById.TryGetValue(entry.Id, out var existing)
                     && Equals(existing.Entry, entry)
-                    && existing.HasAudioRecording == hasRecording)
+                    && existing.HasAudioRecording == hasRecording
+                    && existing.HasTimingSidecar == hasTimingSidecar)
                 {
                     vm = existing;
                     vm.SetSelectionState(_isHistorySelectionMode, isSelected);
@@ -750,7 +776,8 @@ public sealed partial class MainWindow
                         busy,
                         _repolishingHistoryEntryId == entry.Id,
                         isPrimaryPasteTarget: false,
-                        _audioExportWorkflow.IsExporting(entry.Id));
+                        _audioExportWorkflow.IsExporting(entry.Id),
+                        _subtitleExportWorkflow.IsExporting(entry.Id));
                     vm.SetPolishReadiness(polishReadiness);
                     if (cachedPeaks is not null && !ReferenceEquals(existing.WaveformPeaks, cachedPeaks))
                     {
@@ -780,7 +807,9 @@ public sealed partial class MainWindow
                         playbackSnapshot: _lastPlaybackSnapshot,
                         isCopiedPrimary: isCopied,
                         inlineNotice: inlineNotice,
-                        isExportingAudio: _audioExportWorkflow.IsExporting(entry.Id));
+                        isExportingAudio: _audioExportWorkflow.IsExporting(entry.Id),
+                        hasTimingSidecar: hasTimingSidecar,
+                        isExportingSubtitles: _subtitleExportWorkflow.IsExporting(entry.Id));
                 }
 
                 renderedCards.Add(vm);
@@ -821,6 +850,46 @@ public sealed partial class MainWindow
         UpdateHistorySelectionDependentButtons();
         UpdateHistoryStatusCards();
         ScheduleMissingWaveformLoads(missingWaveforms);
+    }
+
+    private async Task ExportCardSubtitlesAsync(object sender, SubtitleFormat format)
+    {
+        if (_isRepolishing || _isBulkDeletingHistory
+            || ResolveCardDataContext(sender) is not { } card
+            || !card.HasTimingSidecar
+            || !_subtitleExportWorkflow.TryBeginExport(card.Id, out var exportClaim) || exportClaim is null)
+        {
+            return;
+        }
+
+        try
+        {
+            UpdateHistorySelectionDependentButtons();
+            var result = await WindowsHistoryExportService.ExportCardSubtitlesWithPickerAsync(
+                this, card.Entry, TranscriptTimingStore, format, (id, ct) => _session.History.GetEntryAsync(id, ct), exportClaim.Token)
+                .ConfigureAwait(true);
+
+            if (result.Outcome == SubtitleSaveOutcome.Unavailable && result.UnavailableReason == SubtitleUnavailableReason.MissingOrInvalidTiming)
+            {
+                card.MarkTimingUnavailable();
+            }
+
+            if (result.Outcome == SubtitleSaveOutcome.Succeeded)
+            {
+                SetCardInlineNotice(card.Id, "Saved subtitles.");
+            }
+            else if (result.Outcome != SubtitleSaveOutcome.Cancelled)
+            {
+                var message = result.ErrorMessage ?? "Windows could not save the subtitle file. Choose another folder and try again.";
+                ShowMessage(result.ErrorTitle ?? "Subtitles could not be saved", message, result.Outcome == SubtitleSaveOutcome.Unavailable ? InfoBarSeverity.Warning : InfoBarSeverity.Error);
+                SetCardInlineNotice(card.Id, message);
+            }
+        }
+        finally
+        {
+            exportClaim.Dispose();
+            UpdateHistorySelectionDependentButtons();
+        }
     }
 
     private void ReconcileHistoryRows(List<object> nextRows)

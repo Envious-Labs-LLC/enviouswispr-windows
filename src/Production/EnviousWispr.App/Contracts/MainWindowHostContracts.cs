@@ -34,7 +34,8 @@ internal sealed record WindowHistoryHost(
     Action? RecoveryDiscardRequested = null,
     Action<Guid>? HistoryPasteRequested = null,
     string? DictationRecordingsDirectory = null,
-    IDictationAudioArchive? DictationAudioArchive = null);
+    IDictationAudioArchive? DictationAudioArchive = null,
+    ITranscriptTimingStore? TranscriptTimingStore = null);
 
 internal sealed record WindowVocabularyHost(
     Action<DiagnosticSnippetImport>? SnippetImportReported = null,
