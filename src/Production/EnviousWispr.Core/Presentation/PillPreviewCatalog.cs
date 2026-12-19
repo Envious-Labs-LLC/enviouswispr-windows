@@ -56,6 +56,8 @@ public enum PillPreviewKind
     BluetoothAwarenessCard,
     PolishSetupCard,
     RemoteDesktopDiscoveryCard,
+    MeetingCallAskCard,
+    MeetingCallEndCountdownCard,
 }
 
 /// <summary>Presentation descriptor for a single entry in the Diagnostics Pill Preview gallery.</summary>
@@ -115,10 +117,7 @@ public static class PillPreviewCatalog
             "macOS-only Accessibility API permission nudge. Windows delivers text via UI Automation, SendInput, and clipboard without an Accessibility prompt."),
         new(
             "Meeting Summary Limit",
-            "Belongs to macOS Meetings and Notes, which is not part of the Windows app."),
-        new(
-            "Call Pop-ups",
-            "Floating call-detection banners are macOS-only."),
+            "Belongs to macOS Cloud Subscription throttling; Windows lets users run unlimited local Ollama or bring-your-own API key summaries."),
         new(
             "Crash Recovery (in-window card)",
             "Windows surfaces interrupted-session recovery via the main window Home banner rather than a floating card."),
@@ -220,6 +219,8 @@ public static class PillPreviewCatalog
         PillPreviewKind.BluetoothAwarenessCard => DictationStatus.BluetoothCard(),
         PillPreviewKind.PolishSetupCard => DictationStatus.PolishSetupCard("Choose a model for Claude.", "Select a new cloud model"),
         PillPreviewKind.RemoteDesktopDiscoveryCard => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),
+        PillPreviewKind.MeetingCallAskCard => DictationStatus.MeetingCallAsk("Zoom"),
+        PillPreviewKind.MeetingCallEndCountdownCard => DictationStatus.MeetingCallEndCountdown("Zoom", 10),
         _ => DictationStatus.Quiet("Unknown pill"),
     };
 
@@ -543,6 +544,20 @@ public static class PillPreviewCatalog
             TitleFor(PillPreviewGroup.CardsAndChips),
             "Remote Desktop Discovery Card",
             "320px theme-aware card shown once per launch when dictating into remote desktop apps in copy-only mode.",
+            PersistsUntilDismissed: true),
+        new(
+            PillPreviewKind.MeetingCallAskCard,
+            PillPreviewGroup.CardsAndChips,
+            TitleFor(PillPreviewGroup.CardsAndChips),
+            "Meeting Call Ask Card",
+            "320px theme-aware card prompting to record a detected call with Record and Not now choices.",
+            PersistsUntilDismissed: true),
+        new(
+            PillPreviewKind.MeetingCallEndCountdownCard,
+            PillPreviewGroup.CardsAndChips,
+            TitleFor(PillPreviewGroup.CardsAndChips),
+            "Meeting Call End Countdown Card",
+            "320px theme-aware card counting down to auto-stop after a detected call releases the microphone.",
             PersistsUntilDismissed: true),
     ];
 }

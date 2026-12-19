@@ -56,6 +56,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private BluetoothAwarenessCardView? _bluetoothCardView;
     private PolishSetupCardView? _polishSetupCardView;
     private RemoteDesktopDiscoveryCardView? _remoteDesktopCardView;
+    private MeetingCallPromptCardView? _meetingCallCardView;
 
     private LearnedCorrectionPillModel? _learnedModel;
     private DictationOverlayState _state = DictationOverlayState.Hidden;
@@ -138,6 +139,10 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     public bool IsShowingRemoteDesktopDiscovery =>
         _state == DictationOverlayState.RemoteDesktopDiscovery && !_isPreviewSession;
+
+    public bool IsShowingMeetingCallCard =>
+        _state is DictationOverlayState.MeetingCallAsk or DictationOverlayState.MeetingCallEndCountdown
+        && !_isPreviewSession;
 
     public event Action<DictationStatus?>? ActiveStatusChanged;
 
@@ -269,7 +274,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         if (_isPreviewSession || _state is not (
                 DictationOverlayState.BluetoothCard
                 or DictationOverlayState.PolishSetupCard
-                or DictationOverlayState.RemoteDesktopDiscovery))
+                or DictationOverlayState.RemoteDesktopDiscovery
+                or DictationOverlayState.MeetingCallAsk
+                or DictationOverlayState.MeetingCallEndCountdown))
         {
             return false;
         }
@@ -420,6 +427,19 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
 
         var state = status.State;
+        if (!isPreview &&
+            _state == DictationOverlayState.MeetingCallEndCountdown &&
+            state == DictationOverlayState.MeetingCallEndCountdown &&
+            _meetingCallCardView is { Visibility: Visibility.Visible } activeCallCard)
+        {
+            _currentStatus = status;
+            _action = status.Action;
+            _secondaryAction = status.SecondaryAction;
+            ConfigureMeetingCallCard(activeCallCard, status);
+            NotifyActiveStatusChanged(status);
+            return;
+        }
+
         _currentStatus = status;
         _expiryDriver.Cancel();
         FinishLearnedPresentation(notifyEnded: _learnedModel is not null && state != DictationOverlayState.CorrectionLearned);
@@ -502,7 +522,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
         else if (definition.Surface is OverlayPillSurfaceKind.BluetoothCard
                  or OverlayPillSurfaceKind.PolishSetupCard
-                 or OverlayPillSurfaceKind.RemoteDesktopDiscovery)
+                 or OverlayPillSurfaceKind.RemoteDesktopDiscovery
+                 or OverlayPillSurfaceKind.MeetingCallAsk
+                 or OverlayPillSurfaceKind.MeetingCallEndCountdown)
         {
             _elapsedTimer.Stop();
             _levelTimer.Stop();
@@ -547,7 +569,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
         else if (definition.Surface is OverlayPillSurfaceKind.BluetoothCard
                  or OverlayPillSurfaceKind.PolishSetupCard
-                 or OverlayPillSurfaceKind.RemoteDesktopDiscovery)
+                 or OverlayPillSurfaceKind.RemoteDesktopDiscovery
+                 or OverlayPillSurfaceKind.MeetingCallAsk
+                 or OverlayPillSurfaceKind.MeetingCallEndCountdown)
         {
             LiveAnnouncementText.Text = spokenName;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(LiveAnnouncementText, spokenName);
@@ -693,6 +717,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         if (_remoteDesktopCardView is not null)
         {
             _remoteDesktopCardView.Visibility = Visibility.Collapsed;
+        }
+
+        if (_meetingCallCardView is not null)
+        {
+            _meetingCallCardView.Visibility = Visibility.Collapsed;
         }
 
         CapsuleHandsFreeLock.Visibility = Visibility.Collapsed;
@@ -864,6 +893,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         var isBluetooth = status.State == DictationOverlayState.BluetoothCard;
         var isRemoteDesktop = status.State == DictationOverlayState.RemoteDesktopDiscovery;
+        var isMeetingCall = status.State is DictationOverlayState.MeetingCallAsk
+            or DictationOverlayState.MeetingCallEndCountdown;
         _action = status.Action;
         _secondaryAction = status.SecondaryAction;
 
@@ -883,6 +914,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 _remoteDesktopCardView.Visibility = Visibility.Collapsed;
             }
 
+            if (_meetingCallCardView is not null)
+            {
+                _meetingCallCardView.Visibility = Visibility.Collapsed;
+            }
+
             measuredH = card.MeasureDesiredHeight(FloatingCardWidth);
         }
         else if (isRemoteDesktop)
@@ -899,6 +935,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 _polishSetupCardView.Visibility = Visibility.Collapsed;
             }
 
+            if (_meetingCallCardView is not null)
+            {
+                _meetingCallCardView.Visibility = Visibility.Collapsed;
+            }
+
             card.Configure(
                 string.IsNullOrWhiteSpace(status.Text) ? RemoteDesktopDiscoveryCopy.Title(null) : status.Text,
                 string.IsNullOrWhiteSpace(status.Subtitle) ? RemoteDesktopDiscoveryCopy.Body : status.Subtitle,
@@ -906,6 +947,28 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 status.Action?.SpokenLabel ?? "Open Clipboard settings",
                 status.SecondaryAction?.Label ?? RemoteDesktopDiscoveryCopy.DontShowAgainLabel,
                 status.SecondaryAction?.SpokenLabel ?? "Don't show remote desktop discovery card again");
+            measuredH = card.MeasureDesiredHeight(FloatingCardWidth);
+        }
+        else if (isMeetingCall)
+        {
+            var card = EnsureMeetingCallCardView();
+            card.Visibility = Visibility.Visible;
+            if (_bluetoothCardView is not null)
+            {
+                _bluetoothCardView.Visibility = Visibility.Collapsed;
+            }
+
+            if (_polishSetupCardView is not null)
+            {
+                _polishSetupCardView.Visibility = Visibility.Collapsed;
+            }
+
+            if (_remoteDesktopCardView is not null)
+            {
+                _remoteDesktopCardView.Visibility = Visibility.Collapsed;
+            }
+
+            ConfigureMeetingCallCard(card, status);
             measuredH = card.MeasureDesiredHeight(FloatingCardWidth);
         }
         else
@@ -920,6 +983,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             if (_remoteDesktopCardView is not null)
             {
                 _remoteDesktopCardView.Visibility = Visibility.Collapsed;
+            }
+
+            if (_meetingCallCardView is not null)
+            {
+                _meetingCallCardView.Visibility = Visibility.Collapsed;
             }
 
             card.Configure(
@@ -1531,6 +1599,46 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         return view;
     }
 
+    private MeetingCallPromptCardView EnsureMeetingCallCardView()
+    {
+        if (_meetingCallCardView is not null)
+        {
+            return _meetingCallCardView;
+        }
+
+        var view = new MeetingCallPromptCardView();
+        view.PrimaryClicked += OnCardActionClicked;
+        view.SecondaryClicked += OnCardSecondaryActionClicked;
+        DeferredSurfaceHost.Children.Add(view);
+        _meetingCallCardView = view;
+        return view;
+    }
+
+    private static void ConfigureMeetingCallCard(MeetingCallPromptCardView card, DictationStatus status)
+    {
+        var isAsk = status.State == DictationOverlayState.MeetingCallAsk;
+        var defaultTitle = isAsk
+            ? MeetingCallCardCopy.AskTitle(null)
+            : MeetingCallCardCopy.EndCountdownTitle(10);
+        var defaultSubtitle = isAsk
+            ? MeetingCallCardCopy.AskBody
+            : MeetingCallCardCopy.EndCountdownBody(null);
+        var defaultPrimary = isAsk
+            ? MeetingCallCardCopy.AskRecordLabel
+            : MeetingCallCardCopy.EndStopNowLabel;
+        var defaultSecondary = isAsk
+            ? MeetingCallCardCopy.AskNotNowLabel
+            : MeetingCallCardCopy.EndKeepRecordingLabel;
+
+        card.Configure(
+            string.IsNullOrWhiteSpace(status.Text) ? defaultTitle : status.Text,
+            string.IsNullOrWhiteSpace(status.Subtitle) ? defaultSubtitle : status.Subtitle,
+            status.Action?.Label ?? defaultPrimary,
+            status.Action?.SpokenLabel ?? defaultPrimary,
+            status.SecondaryAction?.Label ?? defaultSecondary,
+            status.SecondaryAction?.SpokenLabel ?? defaultSecondary);
+    }
+
     private void NotifyActiveStatusChanged(DictationStatus? status)
     {
         if (!_cleanedUp)
@@ -1959,6 +2067,13 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             _remoteDesktopCardView.OpenSettingsClicked -= OnCardActionClicked;
             _remoteDesktopCardView.DontShowAgainClicked -= OnCardSecondaryActionClicked;
             _remoteDesktopCardView.Detach();
+        }
+
+        if (_meetingCallCardView is not null)
+        {
+            _meetingCallCardView.PrimaryClicked -= OnCardActionClicked;
+            _meetingCallCardView.SecondaryClicked -= OnCardSecondaryActionClicked;
+            _meetingCallCardView.Detach();
         }
 
         ActiveStatusChanged = null;

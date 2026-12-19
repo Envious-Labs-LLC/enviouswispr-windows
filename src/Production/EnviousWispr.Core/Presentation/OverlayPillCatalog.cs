@@ -15,6 +15,8 @@ public enum OverlayPillSurfaceKind
     BluetoothCard,
     PolishSetupCard,
     RemoteDesktopDiscovery,
+    MeetingCallAsk,
+    MeetingCallEndCountdown,
 }
 
 /// <summary>Theme resource keys describing icon, border edge, and background wash styles.</summary>
@@ -59,6 +61,8 @@ public static class OverlayPillCatalog
         DictationOverlayState.BluetoothCard => OverlayPillSurfaceKind.BluetoothCard,
         DictationOverlayState.PolishSetupCard => OverlayPillSurfaceKind.PolishSetupCard,
         DictationOverlayState.RemoteDesktopDiscovery => OverlayPillSurfaceKind.RemoteDesktopDiscovery,
+        DictationOverlayState.MeetingCallAsk => OverlayPillSurfaceKind.MeetingCallAsk,
+        DictationOverlayState.MeetingCallEndCountdown => OverlayPillSurfaceKind.MeetingCallEndCountdown,
         _ => OverlayPillSurfaceKind.Notice,
     };
 
@@ -91,7 +95,9 @@ public static class OverlayPillCatalog
                 or DictationOverlayState.EscapeRecovery
                 or DictationOverlayState.BluetoothCard
                 or DictationOverlayState.PolishSetupCard
-                or DictationOverlayState.RemoteDesktopDiscovery =>
+                or DictationOverlayState.RemoteDesktopDiscovery
+                or DictationOverlayState.MeetingCallAsk
+                or DictationOverlayState.MeetingCallEndCountdown =>
                 ("PillNeutralIconStyle", "PillNeutralEdgeStyle", "PillNeutralWashStyle"),
             DictationOverlayState.CorrectionLearned =>
                 ("PillLearnedIconStyle", "PillLearnedEdgeStyle", "PillLearnedWashStyle"),
@@ -110,7 +116,9 @@ public static class OverlayPillCatalog
             DictationOverlayState.EscapeRecovery => "PillEscapeEdgeStyle",
             DictationOverlayState.BluetoothCard
                 or DictationOverlayState.PolishSetupCard
-                or DictationOverlayState.RemoteDesktopDiscovery => "PillCardEdgeStyle",
+                or DictationOverlayState.RemoteDesktopDiscovery
+                or DictationOverlayState.MeetingCallAsk
+                or DictationOverlayState.MeetingCallEndCountdown => "PillCardEdgeStyle",
             DictationOverlayState.CorrectionLearned => "PillLearnedEdgeStyle",
             _ => "PillCapsuleEdgeStyle",
         };
@@ -143,6 +151,12 @@ public static class OverlayPillCatalog
             DictationOverlayState.RemoteDesktopDiscovery => (
                 string.IsNullOrWhiteSpace(detail) ? RemoteDesktopDiscoveryCopy.Title(null) : detail,
                 "\uE7F4"),
+            DictationOverlayState.MeetingCallAsk => (
+                string.IsNullOrWhiteSpace(detail) ? MeetingCallCardCopy.AskTitle(null) : detail,
+                "\uE717"),
+            DictationOverlayState.MeetingCallEndCountdown => (
+                string.IsNullOrWhiteSpace(detail) ? MeetingCallCardCopy.EndCountdownTitle(10) : detail,
+                "\uE717"),
             _ => (fallback, "\uE720"),
         };
     }
@@ -228,6 +242,10 @@ public static class OverlayPillCatalog
             $"{title}. {status.Subtitle ?? OverlayCardCopy.PolishSetupDefaultSubtitle} {OverlayCardMenu.MenuHint}",
         DictationOverlayState.RemoteDesktopDiscovery =>
             $"{RemoteDesktopDiscoveryCopy.Announcement(title)} {OverlayCardMenu.MenuHint}",
+        DictationOverlayState.MeetingCallAsk =>
+            $"{title}. {status.Subtitle ?? MeetingCallCardCopy.AskBody} {OverlayCardMenu.MenuHint}",
+        DictationOverlayState.MeetingCallEndCountdown =>
+            $"{title}. {status.Subtitle ?? MeetingCallCardCopy.EndCountdownBody(null)} {OverlayCardMenu.MenuHint}",
         _ => string.IsNullOrWhiteSpace(status.Subtitle)
             ? title
             : $"{title}. {status.Subtitle}",

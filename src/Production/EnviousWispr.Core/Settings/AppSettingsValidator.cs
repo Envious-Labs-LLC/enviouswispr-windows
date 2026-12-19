@@ -143,6 +143,7 @@ public static class AppSettingsValidator
     private static bool IsValidMeetings(MeetingPreferences? meetings) =>
         meetings is null ||
         (Enum.IsDefined(meetings.SummaryProvider) &&
+         Enum.IsDefined(meetings.CallDetectionMode) &&
          (meetings.SummaryModelId is null ||
              (!string.IsNullOrWhiteSpace(meetings.SummaryModelId) && meetings.SummaryModelId.Length <= 256)) &&
          (meetings.SummaryOllamaEndpoint is null ||

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Overlay.MeetingCallPromptCardView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel
+        x:Name="MeetingCallCardPanel"
+        Width="{StaticResource PillCardWidth}"
+        Padding="20,18,20,16"
+        Spacing="{StaticResource PillCardSpacing}">
+        <TextBlock
+            x:Name="MeetingCallCardTitle"
+            FontSize="16"
+            FontWeight="SemiBold"
+            HorizontalAlignment="Center"
+            Style="{StaticResource PillCardTitleTextStyle}"
+            Text="Record this call?"
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+        <TextBlock
+            x:Name="MeetingCallCardSubtitle"
+            FontSize="14"
+            HorizontalAlignment="Center"
+            Style="{StaticResource PillCardBodyTextStyle}"
+            Text="Save a local recording, transcript, notes, and summary for this call."
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+        <Button
+            x:Name="MeetingCallPrimaryButton"
+            Click="PrimaryButton_Click"
+            Content="Record"
+            FontSize="14"
+            FontWeight="SemiBold"
+            HorizontalAlignment="Stretch"
+            Style="{StaticResource PillCardPrimaryButtonStyle}" />
+        <Button
+            x:Name="MeetingCallSecondaryButton"
+            Click="SecondaryButton_Click"
+            Content="Not now"
+            FontSize="14"
+            HorizontalAlignment="Center"
+            Style="{StaticResource PillCardLinkButtonStyle}" />
+    </StackPanel>
+</UserControl>

@@ -237,7 +237,8 @@ public sealed record MeetingStartOptions(
     Guid MeetingId,
     string MeetingDirectory,
     AudioDeviceId? PreferredMicrophoneId,
-    bool CaptureSystemAudio = true);
+    bool CaptureSystemAudio = true,
+    Action<MeetingTrackKind, ReadOnlyMemory<float>, long>? OnLiveSamples = null);
 
 public sealed record MeetingRecordingStopResult(
     MeetingTrackStatus MicStatus,

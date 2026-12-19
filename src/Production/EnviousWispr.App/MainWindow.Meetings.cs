@@ -40,6 +40,7 @@ public sealed partial class MainWindow
             {
                 previous.StateChanged -= OnMeetingHostStateChanged;
                 previous.MeetingUpdated -= OnMeetingHostItemUpdated;
+                previous.LiveWordsUpdated -= OnMeetingHostLiveWordsUpdated;
             }
 
             _meetingHost = value;
@@ -47,6 +48,7 @@ public sealed partial class MainWindow
             {
                 value.StateChanged += OnMeetingHostStateChanged;
                 value.MeetingUpdated += OnMeetingHostItemUpdated;
+                value.LiveWordsUpdated += OnMeetingHostLiveWordsUpdated;
             }
 
             UpdateHistoryMeetingToolbarState();
@@ -329,6 +331,7 @@ public sealed partial class MainWindow
                 ? Visibility.Visible
                 : Visibility.Collapsed;
             view.PauseDictationDuringMeetingsToggle.IsOn = prefs.PauseDictationDuringMeetings;
+            view.LiveWordsDuringMeetingsToggle.IsOn = prefs.LiveWordsEnabled;
             view.MeetingSummaryProviderComboBox.SelectedIndex =
                 MeetingSummaryEngineCatalog.IndexFor(prefs.SummaryProvider);
             view.MeetingSummaryModelBox.Text = prefs.SummaryModelId ?? string.Empty;
@@ -343,6 +346,7 @@ public sealed partial class MainWindow
         }
 
         RefreshMeetingsRecordingBanner(snapshot);
+        RefreshMeetingCallsAndLiveWords(snapshot);
         if (snapshot.IsRecording)
         {
             EnsureMeetingElapsedTimer();

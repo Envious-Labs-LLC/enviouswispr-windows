@@ -24,7 +24,8 @@ public sealed record MeetingCoordinatorEnvironment(
     Func<bool> IsDictationActive,
     Func<CancellationToken> GetBackgroundPreemptionToken,
     Func<int> GetHistoryRetentionDays,
-    TimeProvider? TimeProvider = null);
+    TimeProvider? TimeProvider = null,
+    Action<MeetingTrackKind, ReadOnlyMemory<float>, long>? OnLiveSamples = null);
 
 public sealed record MeetingStartResult(
     bool Succeeded,
@@ -164,7 +165,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         meetingId,
                         directory,
                         _env.GetPreferredMicrophoneId(),
-                        captureSystemAudio),
+                        captureSystemAudio,
+                        _env.OnLiveSamples),
                     cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)

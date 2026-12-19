@@ -36,3 +36,33 @@ public static class RemoteDesktopDiscoveryCopy
 
     public static string Announcement(string title) => $"{title}. {Body}";
 }
+
+/// <summary>Shared copy constants for EnviousMeet call detection floating cards and tray menu choices.</summary>
+public static class MeetingCallCardCopy
+{
+    public const string AskBody = "Save a local recording, transcript, notes, and summary for this call.";
+    public const string AskRecordLabel = "Record";
+    public const string AskNotNowLabel = "Not now";
+
+    public const string EndStopNowLabel = "Stop and save";
+    public const string EndKeepRecordingLabel = "Keep recording";
+
+    public static string AskTitle(string? appName)
+    {
+        var trimmed = appName?.Trim();
+        return string.IsNullOrEmpty(trimmed)
+            ? "Record this call?"
+            : $"Record this {trimmed} call?";
+    }
+
+    public static string EndCountdownTitle(int remainingSeconds) =>
+        $"Call ended. Stopping in {Math.Max(0, remainingSeconds)}s";
+
+    public static string EndCountdownBody(string? appName)
+    {
+        var trimmed = appName?.Trim();
+        return string.IsNullOrEmpty(trimmed)
+            ? "Save your recording or keep capturing manually."
+            : $"{trimmed} stopped using your microphone.";
+    }
+}

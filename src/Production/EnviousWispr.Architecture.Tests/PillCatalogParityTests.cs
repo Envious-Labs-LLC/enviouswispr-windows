@@ -74,7 +74,7 @@ public sealed class PillCatalogParityTests
 
         Assert.Contains(titles, t => t.Contains("Accessibility", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(titles, t => t.Contains("Meeting Summary Limit", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(titles, t => t.Contains("Call Pop-ups", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(titles, t => t.Contains("Call Pop-ups", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(titles, t => t.Contains("Crash Recovery", StringComparison.OrdinalIgnoreCase));
         Assert.All(PillPreviewCatalog.ExcludedFromWindows, exclusion =>
             Assert.True(exclusion.Reason.Length >= 25, $"{exclusion.Title} exclusion needs rationale."));

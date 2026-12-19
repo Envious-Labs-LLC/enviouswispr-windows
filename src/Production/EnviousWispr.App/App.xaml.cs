@@ -580,6 +580,7 @@ public partial class App : Application, IAsyncDisposable
         StartMeetingStartupInitialization();
 
         ApplyOverlayUatState();
+        ApplyMeetingCallUatEventIfConfigured();
         StartSyntheticLevelRampIfRequested();
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ShellShown));
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);

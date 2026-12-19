@@ -48,6 +48,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.History.ViewModels.cs",
         "MainWindow.History.cs",
         "MainWindow.Keybinds.cs",
+        "MainWindow.MeetingCalls.cs",
         "MainWindow.Meetings.cs",
         "MainWindow.Navigation.cs",
         "MainWindow.OllamaModels.cs",

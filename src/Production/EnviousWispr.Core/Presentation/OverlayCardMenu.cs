@@ -69,6 +69,34 @@ public sealed record OverlayCardMenu(
                     ]);
             }
 
+            case DictationOverlayState.MeetingCallAsk:
+            {
+                var title = string.IsNullOrWhiteSpace(current.Text)
+                    ? MeetingCallCardCopy.AskTitle(null)
+                    : current.Text;
+                return new OverlayCardMenu(
+                    DictationOverlayState.MeetingCallAsk,
+                    title,
+                    [
+                        new(MeetingCallCardCopy.AskRecordLabel, PillActionKind.StartDetectedMeeting),
+                        new(MeetingCallCardCopy.AskNotNowLabel, PillActionKind.DismissMeetingCallPrompt),
+                    ]);
+            }
+
+            case DictationOverlayState.MeetingCallEndCountdown:
+            {
+                var title = string.IsNullOrWhiteSpace(current.Text)
+                    ? MeetingCallCardCopy.EndCountdownTitle(10)
+                    : current.Text;
+                return new OverlayCardMenu(
+                    DictationOverlayState.MeetingCallEndCountdown,
+                    title,
+                    [
+                        new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow),
+                        new(MeetingCallCardCopy.EndKeepRecordingLabel, PillActionKind.KeepDetectedMeetingRecording),
+                    ]);
+            }
+
             default:
                 return null;
         }
