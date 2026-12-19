@@ -698,7 +698,9 @@ public partial class App : Application, IAsyncDisposable
                     _feedbackCoordinator.FlushOutboxAsync(cancellationToken),
                 CheckUndeliverableFeedback: cancellationToken =>
                     _feedbackCoordinator.HasUndeliverableReportsAsync(cancellationToken)),
-            Meetings: new WindowMeetingsHost(_meetingUiHost));
+            Meetings: new WindowMeetingsHost(
+                Host: _meetingUiHost,
+                NotifyMuteFollowPreferencesChanged: NotifyMeetingMuteFollowPreferencesChanged));
 
     private async void OnWindowClosed(object sender, WindowEventArgs args)
     {

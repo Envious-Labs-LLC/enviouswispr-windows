@@ -13,7 +13,10 @@ public partial class App
     private static readonly TimeSpan RecentMeetingAudioWindow = TimeSpan.FromSeconds(10);
 
     private MeetingLiveWordsController? _meetingLiveWordsController;
+    private WindowsCaptureAudioSessionWatcher? _captureAudioSessionWatcher;
     private WindowsCallDetector? _callDetector;
+    private WindowsCallMuteReader? _callMuteReader;
+    private MeetingMuteFollowCoordinator? _meetingMuteFollowerCoordinator;
     private string? _pendingCallAppName;
     private bool _wasMeetingRecording;
     private bool _nextMeetingStartOwnedByCallDetector;
@@ -33,8 +36,11 @@ public partial class App
             getBackgroundPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken,
             timeProvider: TimeProvider.System);
 
+        var captureWatcher = new WindowsCaptureAudioSessionWatcher();
+        _captureAudioSessionWatcher = captureWatcher;
+
         _callDetector = new WindowsCallDetector(
-            captureSource: new WindowsCaptureAudioSessionWatcher(),
+            captureSource: captureWatcher,
             windowSource: new WindowsVisibleWindowSource(),
             getMode: () => _settings.Preferences.EffectiveMeetings.CallDetectionMode,
             isMeetingRecording: () => _meetingCoordinator?.IsRecording == true,
@@ -45,7 +51,30 @@ public partial class App
             timeProvider: TimeProvider.System);
         _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
         _callDetector.Start();
+
+        _callMuteReader = new WindowsCallMuteReader(captureWatcher);
+        _meetingMuteFollowerCoordinator = new MeetingMuteFollowCoordinator(
+            muteReader: _callMuteReader,
+            callSignalSource: _callDetector,
+            isEnabled: () => _settings.Preferences.EffectiveMeetings.FollowCallMuteInMeetings,
+            isMeetingRecording: () => _meetingCoordinator?.IsRecording == true,
+            setMicMutedGate: muted => _meetingRecorder?.MuteGate.SetMicMutedByCallFollow(muted),
+            timeProvider: TimeProvider.System);
+        _meetingMuteFollowerCoordinator.StatusChanged += OnMeetingMuteFollowStatusChanged;
     }
+
+    private void OnMeetingMuteFollowStatusChanged(MeetingMuteFollowSnapshot snapshot)
+    {
+        if (Leaving || _disposed)
+        {
+            return;
+        }
+
+        PostToLiveWindow(window => window.SetMeetingMuteFollowStatus(snapshot));
+    }
+
+    private void NotifyMeetingMuteFollowPreferencesChanged() =>
+        _meetingMuteFollowerCoordinator?.NotifyPreferencesChanged();
 
     private RuntimeWorkerLivePreviewEngine? CreateMeetingLiveWordsEngine()
     {
@@ -57,6 +86,11 @@ public partial class App
 
     private void OnMeetingLiveSamples(MeetingTrackKind track, ReadOnlyMemory<float> samples, long elapsedMs)
     {
+        if (track == MeetingTrackKind.Microphone && _meetingRecorder?.MuteGate.IsMicMuted == true)
+        {
+            return;
+        }
+
         RecordMeetingAudioActivity(samples.Span);
         _meetingLiveWordsController?.PushSamples(track, samples, elapsedMs);
     }
@@ -109,6 +143,7 @@ public partial class App
                 _callDetector?.NotifyRecordingStartedManually();
             }
 
+            _meetingMuteFollowerCoordinator?.StartSession();
             PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
             return;
         }
@@ -118,6 +153,7 @@ public partial class App
             _wasMeetingRecording = false;
             _nextMeetingStartOwnedByCallDetector = false;
             _hasUatLiveWordsSeed = false;
+            _ = _meetingMuteFollowerCoordinator?.StopSessionAsync(resetMuteGate: false);
             _callDetector?.NotifyRecordingStopped();
             _ = _meetingLiveWordsController?.StopSessionAsync();
             PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
@@ -136,6 +172,24 @@ public partial class App
 
     private void ApplyMeetingCallUatEventIfConfigured()
     {
+        var requestedMute = Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_MEETING_MUTE")?.Trim();
+        if (!string.IsNullOrEmpty(requestedMute) &&
+            WindowsCallMuteReader.TryReadUatOverride("Zoom", DateTimeOffset.UtcNow, out var uatMuteReading))
+        {
+            var uatSnapshot = uatMuteReading.State switch
+            {
+                CallSelfMuteState.Muted => new MeetingMuteFollowSnapshot(MeetingMuteFollowState.Muted, ShouldMuteMicrophone: true, uatMuteReading.AppName),
+                CallSelfMuteState.Unmuted => new MeetingMuteFollowSnapshot(MeetingMuteFollowState.Unmuted, ShouldMuteMicrophone: false, uatMuteReading.AppName),
+                _ => new MeetingMuteFollowSnapshot(MeetingMuteFollowState.CannotSee, ShouldMuteMicrophone: false, uatMuteReading.AppName),
+            };
+            if (_meetingCoordinator?.IsRecording == true && _settings.Preferences.EffectiveMeetings.FollowCallMuteInMeetings)
+            {
+                _meetingRecorder?.MuteGate.SetMicMutedByCallFollow(uatSnapshot.ShouldMuteMicrophone);
+            }
+
+            PostToLiveWindow(window => window.ApplyUatMeetingMuteFollowStatus(uatSnapshot));
+        }
+
         var requested = Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_CALL_EVENT")?.Trim();
         if (string.IsNullOrEmpty(requested))
         {
@@ -381,6 +435,15 @@ public partial class App
 
     private async Task DisposeCallDetectionAndLiveWordsAsync()
     {
+        if (_meetingMuteFollowerCoordinator is { } muteFollower)
+        {
+            _meetingMuteFollowerCoordinator = null;
+            muteFollower.StatusChanged -= OnMeetingMuteFollowStatusChanged;
+            await muteFollower.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _meetingRecorder?.MuteGate.Reset();
+
         if (_callDetector is { } detector)
         {
             _callDetector = null;
@@ -393,5 +456,8 @@ public partial class App
             _meetingLiveWordsController = null;
             await liveWords.DisposeAsync().ConfigureAwait(false);
         }
+
+        _captureAudioSessionWatcher = null;
+        _callMuteReader = null;
     }
 }

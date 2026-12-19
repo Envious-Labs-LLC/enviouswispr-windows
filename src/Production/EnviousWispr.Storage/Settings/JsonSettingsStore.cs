@@ -21,6 +21,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int Wave6ABluetoothTipsSchema = 38;
     private const int Wave6BMeetingsDefaultsSchema = 39;
     private const int Wave7AAutoUpdatesSchema = 40;
+    private const int Wave7BFollowCallMuteSchema = 41;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -311,6 +312,23 @@ public sealed class JsonSettingsStore : ISettingsStore
                     settings = settings with
                     {
                         Preferences = SettingsSchemaMigration.ApplyWave7AAutoUpdatesDefault(settings.Preferences),
+                    };
+                }
+            }
+
+            if (settings.Preferences?.Meetings is not null && schemaVersion < Wave7BFollowCallMuteSchema)
+            {
+                JsonElement meetingsEl = default;
+                var hasMeetings =
+                    document.RootElement.TryGetProperty("preferences", out var prefsEl) &&
+                    prefsEl.ValueKind == JsonValueKind.Object &&
+                    prefsEl.TryGetProperty("meetings", out meetingsEl) &&
+                    meetingsEl.ValueKind == JsonValueKind.Object;
+                if (hasMeetings && !meetingsEl.TryGetProperty("followCallMuteInMeetings", out _))
+                {
+                    settings = settings with
+                    {
+                        Preferences = SettingsSchemaMigration.ApplyWave7BMuteFollowDefault(settings.Preferences),
                     };
                 }
             }

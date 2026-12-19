@@ -112,7 +112,8 @@ internal sealed record WindowSystemHost(
     Func<CancellationToken, Task<bool>>? CheckUndeliverableFeedback = null);
 
 internal sealed record WindowMeetingsHost(
-    IMeetingUiHost? Host = null);
+    IMeetingUiHost? Host = null,
+    Action? NotifyMuteFollowPreferencesChanged = null);
 
 internal sealed record MainWindowHostContracts(
     WindowDictationHost Dictation,

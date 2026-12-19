@@ -1,14 +1,25 @@
 using System.Runtime.InteropServices;
+using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
+using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace EnviousWispr.App;
 
-/// <summary>EnviousMeet call-detection preferences, live words pane, and overlay call prompt actions.</summary>
+/// <summary>EnviousMeet call-detection preferences, mute following status, storage clarity, live words pane, and overlay call prompt actions.</summary>
 public sealed partial class MainWindow
 {
+    private TextBlock? MeetingMuteStatusText => _meetingsPageView?.MeetingMuteStatusText;
+
+    private MeetingMuteFollowSnapshot? _meetingMuteFollowSnapshot;
+    private bool _hasUatMeetingMuteOverride;
+
+    /// <summary>Notifies the background mute-follow coordinator immediately when the user toggles Follow call mute.</summary>
+    public Action? NotifyMeetingMuteFollowPreferencesChanged { get; set; }
+
     private void OnMeetingHostLiveWordsUpdated() =>
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -29,7 +40,144 @@ public sealed partial class MainWindow
         }
 
         UpdateCallDetectionControls(snapshot.Preferences.CallDetectionMode);
+        SyncFollowCallMuteSwitch(view, snapshot.Preferences.FollowCallMuteInMeetings);
+        RefreshMeetingMuteStatusBadge(view, snapshot);
+        RefreshMeetingStorageSummary(view);
+        RefreshMeetingAboutYouVisibility(snapshot.Preferences.SummaryProvider);
         RefreshMeetingLiveWordsPanel(snapshot);
+    }
+
+    private void SyncFollowCallMuteSwitch(Pages.MeetingsPageView view, bool followCallMuteInMeetings)
+    {
+        var previousUpdating = _isUpdatingMeetingControls;
+        _isUpdatingMeetingControls = true;
+        try
+        {
+            view.FollowCallMuteSwitch.IsOn = followCallMuteInMeetings;
+        }
+        finally
+        {
+            _isUpdatingMeetingControls = previousUpdating;
+        }
+    }
+
+    private void RefreshMeetingMuteStatusBadge(Pages.MeetingsPageView view, MeetingRuntimeSnapshot snapshot)
+    {
+        if (!snapshot.Preferences.FollowCallMuteInMeetings)
+        {
+            RenderMeetingMuteStatusBadge(view, null);
+            return;
+        }
+
+        if (_hasUatMeetingMuteOverride || snapshot.IsRecording)
+        {
+            RenderMeetingMuteStatusBadge(view, _meetingMuteFollowSnapshot);
+            return;
+        }
+
+        RenderMeetingMuteStatusBadge(view, null);
+    }
+
+    private void RefreshMeetingStorageSummary(Pages.MeetingsPageView view)
+    {
+        var historyPrefs = _settings.Preferences.History;
+        view.MeetingStorageSummaryText.Text = MeetingStorageCopy.FormatRetentionAndStorageSummary(
+            historyPrefs.IsEnabled,
+            historyPrefs.RetentionDays);
+    }
+
+    internal void RefreshMeetingAboutYouVisibility(PolishProvider? overrideProvider = null)
+    {
+        var view = _meetingsPageView;
+        if (view is null)
+        {
+            return;
+        }
+
+        var provider = overrideProvider ?? MeetingSummaryEngineCatalog.ProviderForIndex(
+            view.MeetingSummaryProviderComboBox.SelectedIndex);
+        var showAboutYou = provider != PolishProvider.None;
+        view.MeetingSummaryAboutYouFieldsPanel.Visibility = showAboutYou
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        view.MeetingSummaryAboutYouDisabledNote.Visibility = showAboutYou
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    public void ApplyUatMeetingMuteFollowStatus(MeetingMuteFollowSnapshot snapshot)
+    {
+        _hasUatMeetingMuteOverride = true;
+        SetMeetingMuteFollowStatus(snapshot);
+    }
+
+    public void SetMeetingMuteFollowStatus(MeetingMuteFollowSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (_hasUatMeetingMuteOverride &&
+            _meetingMuteFollowSnapshot is { State: MeetingMuteFollowState.Muted or MeetingMuteFollowState.Unmuted or MeetingMuteFollowState.CannotSee } &&
+            snapshot.State is MeetingMuteFollowState.Checking or MeetingMuteFollowState.Unbound)
+        {
+            return;
+        }
+
+        _meetingMuteFollowSnapshot = snapshot;
+        var view = _meetingsPageView;
+        if (view is null || _shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        var allowBadge = _meetingHost?.GetRuntimeSnapshot().Preferences.FollowCallMuteInMeetings ?? true;
+        RenderMeetingMuteStatusBadge(view, allowBadge ? snapshot : null);
+    }
+
+    private void RenderMeetingMuteStatusBadge(
+        Pages.MeetingsPageView view,
+        MeetingMuteFollowSnapshot? snapshot)
+    {
+        if (MeetingMuteStatusText is null)
+        {
+            return;
+        }
+
+        var badgeText = snapshot is null ? null : MeetingMuteCopy.FormatStatusBadge(snapshot.State);
+        if (string.IsNullOrEmpty(badgeText))
+        {
+            view.MeetingMuteStatusBadge.Visibility = Visibility.Collapsed;
+            SetLiveVisibility(MeetingMuteStatusText, Visibility.Collapsed);
+            return;
+        }
+
+        var (chipStyleKey, textStyleKey) = snapshot!.State switch
+        {
+            MeetingMuteFollowState.Muted => ("BrandWarningChipStyle", "BrandWarningChipTextStyle"),
+            MeetingMuteFollowState.Unmuted or MeetingMuteFollowState.Checking => ("BrandSuccessChipStyle", "BrandSuccessChipTextStyle"),
+            _ => ("BrandNeutralChipStyle", "BrandNeutralChipTextStyle"),
+        };
+
+        ApplyMeetingChipStyle(view.MeetingMuteStatusBadge, chipStyleKey);
+        ApplyMeetingChipStyle(MeetingMuteStatusText, textStyleKey);
+        view.MeetingMuteStatusBadge.Visibility = Visibility.Visible;
+        if (MeetingMuteStatusText.Visibility != Visibility.Visible)
+        {
+            SetLiveText(MeetingMuteStatusText, badgeText);
+            SetLiveVisibility(MeetingMuteStatusText, Visibility.Visible);
+        }
+        else
+        {
+            SetLiveText(MeetingMuteStatusText, badgeText);
+        }
+    }
+
+    private static void ApplyMeetingChipStyle(FrameworkElement element, string resourceKey)
+    {
+        if (Application.Current?.Resources is { } resources &&
+            resources.TryGetValue(resourceKey, out var value) &&
+            value is Style style)
+        {
+            element.Style = style;
+        }
     }
 
     private void UpdateCallDetectionControls(MeetingCallDetectionMode mode)
@@ -91,6 +239,38 @@ public sealed partial class MainWindow
             {
             }
         }
+    }
+
+    internal async void FollowCallMuteSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingMeetingControls || _meetingHost is null || _shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        var isOn = _meetingsPageView?.FollowCallMuteSwitch.IsOn ?? true;
+        if (_meetingsPageView is { } view)
+        {
+            RenderMeetingMuteStatusBadge(
+                view,
+                isOn && (_hasUatMeetingMuteOverride || _meetingHost.GetRuntimeSnapshot().IsRecording)
+                    ? _meetingMuteFollowSnapshot
+                    : null);
+        }
+
+        await _meetingHost.SaveMeetingPreferencesAsync(p => p with { FollowCallMuteInMeetings = isOn })
+            .ConfigureAwait(true);
+        NotifyMeetingMuteFollowPreferencesChanged?.Invoke();
+    }
+
+    internal void ManageMeetingStorageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        OpenPage("settings-app", "privacy");
     }
 
     internal async void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e)

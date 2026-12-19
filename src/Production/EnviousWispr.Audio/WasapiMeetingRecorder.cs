@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -30,6 +31,23 @@ internal interface IMeetingTrackCaptureFactory
 }
 
 /// <summary>
+/// Lock-free microphone mute gate controlled by call mute following (#4248).
+/// Zeroes only the recorded local mic track while leaving system loopback capture
+/// and Windows hardware/endpoint mute untouched.
+/// </summary>
+public sealed class MeetingMuteGate
+{
+    private int _micMutedByCallFollow;
+
+    public bool IsMicMuted => Volatile.Read(ref _micMutedByCallFollow) != 0;
+
+    public void SetMicMutedByCallFollow(bool muted) =>
+        Volatile.Write(ref _micMutedByCallFollow, muted ? 1 : 0);
+
+    public void Reset() => Volatile.Write(ref _micMutedByCallFollow, 0);
+}
+
+/// <summary>
 /// Dual-track WASAPI meeting recorder writing crash-safe 60s 16 kHz mono WAV segments for
 /// microphone and system playback audio with graceful mic-only fallback when loopback fails.
 /// </summary>
@@ -37,6 +55,8 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
 {
     private readonly IMeetingTrackCaptureFactory _captureFactory;
     private readonly TimeProvider _timeProvider;
+
+    public MeetingMuteGate MuteGate { get; } = new();
 
     public WasapiMeetingRecorder()
         : this(new DefaultMeetingTrackCaptureFactory(), TimeProvider.System)
@@ -60,10 +80,12 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         ArgumentException.ThrowIfNullOrWhiteSpace(options.MeetingDirectory);
         Directory.CreateDirectory(options.MeetingDirectory);
 
+        MuteGate.Reset();
         var session = new MeetingRecordingSession(
             options,
             _captureFactory,
-            _timeProvider);
+            _timeProvider,
+            MuteGate);
         await session.InitializeAndStartAsync(cancellationToken).ConfigureAwait(false);
         return session;
     }
@@ -88,6 +110,7 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         private readonly MeetingStartOptions _options;
         private readonly IMeetingTrackCaptureFactory _factory;
         private readonly TimeProvider _timeProvider;
+        private readonly MeetingMuteGate _muteGate;
         private readonly long _startedTimestamp;
         private readonly SemaphoreSlim _stopGate = new(1, 1);
 
@@ -106,11 +129,13 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         public MeetingRecordingSession(
             MeetingStartOptions options,
             IMeetingTrackCaptureFactory factory,
-            TimeProvider timeProvider)
+            TimeProvider timeProvider,
+            MeetingMuteGate muteGate)
         {
             _options = options;
             _factory = factory;
             _timeProvider = timeProvider;
+            _muteGate = muteGate;
             _startedTimestamp = _timeProvider.GetTimestamp();
             MeetingId = options.MeetingId;
             StartedAtUtc = _timeProvider.GetUtcNow();
@@ -203,6 +228,7 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                 _stopped = true;
                 await DisposeMicAsync().ConfigureAwait(false);
                 await DisposeLoopbackAsync().ConfigureAwait(false);
+                _muteGate.Reset();
 
                 var micSegments = _micWriter?.FinalizeAll() ?? [];
                 var systemSegments = _systemWriter?.FinalizeAll() ?? [];
@@ -242,6 +268,7 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                 {
                     await DisposeMicAsync().ConfigureAwait(false);
                     await DisposeLoopbackAsync().ConfigureAwait(false);
+                    _muteGate.Reset();
                 }
             }
 
@@ -253,8 +280,34 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         private void OnMicSamplesAvailable(object? sender, ReadOnlyMemory<float> samples)
         {
             var elapsedMs = Math.Max(0, (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
+            var isMuted = _muteGate.IsMicMuted || (_options.ShouldMuteMicrophone?.Invoke() ?? false);
+            if (isMuted)
+            {
+                WriteZeroMicSamples(samples.Length, elapsedMs);
+                return;
+            }
+
             _micWriter?.WriteSamples(samples.Span, elapsedMs);
             NotifyLiveSamples(MeetingTrackKind.Microphone, samples, elapsedMs);
+        }
+
+        private void WriteZeroMicSamples(int sampleCount, long elapsedMs)
+        {
+            if (sampleCount <= 0 || _micWriter is null)
+            {
+                return;
+            }
+
+            var zeroBuffer = ArrayPool<float>.Shared.Rent(sampleCount);
+            try
+            {
+                Array.Clear(zeroBuffer, 0, sampleCount);
+                _micWriter.WriteSamples(zeroBuffer.AsSpan(0, sampleCount), elapsedMs);
+            }
+            finally
+            {
+                ArrayPool<float>.Shared.Return(zeroBuffer);
+            }
         }
 
         private void OnSystemSamplesAvailable(object? sender, ReadOnlyMemory<float> samples)

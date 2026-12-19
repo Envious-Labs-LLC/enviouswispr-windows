@@ -243,6 +243,7 @@ internal static class MainWindowHostBinder
         private void AttachMeetings()
         {
             _window.MeetingHost = _meetings.Host;
+            _window.NotifyMeetingMuteFollowPreferencesChanged = _meetings.NotifyMuteFollowPreferencesChanged;
         }
 
         private void DetachSystem()
@@ -268,6 +269,7 @@ internal static class MainWindowHostBinder
         private void DetachMeetings()
         {
             _window.MeetingHost = null;
+            _window.NotifyMeetingMuteFollowPreferencesChanged = null;
         }
 
         private static void Subscribe<TDelegate>(Action<TDelegate> add, TDelegate? handler)

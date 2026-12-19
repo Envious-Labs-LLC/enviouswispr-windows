@@ -58,8 +58,17 @@ public sealed partial class MeetingsPageView : UserControl
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) =>
         Host.SettingRow_Tapped(sender, e);
 
-    private void MeetingSummaryProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void FollowCallMuteSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        Host.FollowCallMuteSwitch_Toggled(sender, e);
+
+    private void ManageMeetingStorageButton_Click(object sender, RoutedEventArgs e) =>
+        Host.ManageMeetingStorageButton_Click(sender, e);
+
+    private void MeetingSummaryProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
         Host.MeetingSummaryProviderComboBox_SelectionChanged(sender, e);
+        Host.RefreshMeetingAboutYouVisibility();
+    }
 
     private void MeetingSummaryField_LostFocus(object sender, RoutedEventArgs e) =>
         Host.MeetingSummaryField_LostFocus(sender, e);
