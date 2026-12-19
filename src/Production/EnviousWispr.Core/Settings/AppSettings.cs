@@ -32,9 +32,12 @@ public sealed record AppSettings(
     string? LanguageOfferHistory = null,
 
     /// <summary>Up to five recently selected picker languages (e.g. "ja", "en-gb"), newest first.</summary>
-    IReadOnlyList<string>? RecentLanguages = null)
+    IReadOnlyList<string>? RecentLanguages = null,
+
+    /// <summary>Whether the user dismissed the first-use ChatGPT plan sign-in notice in AI Polish settings.</summary>
+    bool ChatGptPlanNoticeAcknowledged = false)
 {
-    public const int CurrentSchemaVersion = 34;
+    public const int CurrentSchemaVersion = 35;
 
     public static AppSettings Default { get; } = new(
         CurrentSchemaVersion,

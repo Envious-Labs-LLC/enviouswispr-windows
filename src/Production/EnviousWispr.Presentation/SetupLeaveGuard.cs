@@ -249,6 +249,9 @@ public enum PolishSetupProblemKind
     EgOneDownloadPaused,
     EgOneDownloadFailed,
     EgOneUnavailable,
+    ChatGptPlanSignInRequired,
+    ChatGptPlanBlocked,
+    ChatGptPlanSignInInProgress,
 }
 
 /// <summary>Live AI Polish readiness facts used to decide whether leaving needs confirmation.</summary>
@@ -265,7 +268,11 @@ public sealed record PolishSetupFacts(
     bool OllamaSelectedModelInstalled,
     EgOneModelState? SelectedEgOneState,
     bool EgOneServerExecutableExists,
-    bool CloudModelUnavailable = false);
+    bool CloudModelUnavailable = false,
+    OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ApiKey,
+    ChatGptSessionSnapshot? ChatGptSession = null,
+    bool ChatGptStorageUnreadable = false,
+    bool ChatGptSignInInProgress = false);
 
 public sealed record PolishSetupLeaveRequest(
     SettingsRoute Target,
@@ -301,6 +308,32 @@ public static class PolishSetupLeaveGuard
         {
             case PolishProvider.None:
                 return PolishSetupProblemKind.None;
+
+            case PolishProvider.OpenAI when facts.OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan:
+                if (facts.ChatGptSignInInProgress)
+                {
+                    return PolishSetupProblemKind.ChatGptPlanSignInInProgress;
+                }
+
+                if (facts.ChatGptStorageUnreadable ||
+                    facts.ChatGptSession is not { Status: ChatGptSessionStatus.Ready })
+                {
+                    return PolishSetupProblemKind.ChatGptPlanSignInRequired;
+                }
+
+                if (facts.ChatGptSession.Block is not null)
+                {
+                    return PolishSetupProblemKind.ChatGptPlanBlocked;
+                }
+
+                if (string.IsNullOrWhiteSpace(facts.SelectedModelId))
+                {
+                    return PolishSetupProblemKind.CloudNoModel;
+                }
+
+                return facts.CloudModelUnavailable
+                    ? PolishSetupProblemKind.CloudModelUnavailable
+                    : PolishSetupProblemKind.None;
 
             case PolishProvider.OpenAI:
             case PolishProvider.Anthropic:
@@ -395,7 +428,8 @@ public static class PolishSetupLeaveGuard
     public static bool IsInformationalProblem(PolishSetupProblemKind problem) => problem is
         PolishSetupProblemKind.OllamaModelDownloading or
         PolishSetupProblemKind.EgOneDownloading or
-        PolishSetupProblemKind.EgOneActivating;
+        PolishSetupProblemKind.EgOneActivating or
+        PolishSetupProblemKind.ChatGptPlanSignInInProgress;
 
     public static PolishSetupLeaveRequest? CreateRequest(
         SettingsRoute current,
@@ -459,11 +493,15 @@ public static class PolishSetupLeaveGuard
             {
                 PolishSetupProblemKind.EgOneActivating => $"Checking the downloaded {modelName}",
                 PolishSetupProblemKind.EgOneDownloading => $"{modelName} is still downloading",
+                PolishSetupProblemKind.ChatGptPlanSignInInProgress => "ChatGPT sign-in is still in progress",
                 _ => "Ollama model is still downloading",
             };
-            var message = request.Problem == PolishSetupProblemKind.EgOneActivating
-                ? "Until this check finishes, text is pasted without AI polish."
-                : "The download is still in progress. Until setup finishes, text is pasted without AI polish.";
+            var message = request.Problem switch
+            {
+                PolishSetupProblemKind.EgOneActivating => "Until this check finishes, text is pasted without AI polish.",
+                PolishSetupProblemKind.ChatGptPlanSignInInProgress => "Finish signing in with ChatGPT in your browser. Until then, text is pasted without AI polish.",
+                _ => "The download is still in progress. Until setup finishes, text is pasted without AI polish.",
+            };
             return new SetupLeaveDialogContent(
                 Title: title,
                 Message: message,
@@ -488,6 +526,10 @@ public static class PolishSetupLeaveGuard
                 FormatUnavailableCloudModelMessage(providerName, request.Provider, request.SelectedModelId),
             PolishSetupProblemKind.CloudNoModel =>
                 $"Choose a {providerName} model to use AI polish.",
+            PolishSetupProblemKind.ChatGptPlanSignInRequired =>
+                "Sign in with ChatGPT to use AI polish.",
+            PolishSetupProblemKind.ChatGptPlanBlocked =>
+                "Your ChatGPT plan needs attention before it can polish dictations.",
             PolishSetupProblemKind.OllamaNotInstalled =>
                 "Install Ollama to use AI polish.",
             PolishSetupProblemKind.OllamaNotRunning =>

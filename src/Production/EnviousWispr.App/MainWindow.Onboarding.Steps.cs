@@ -432,6 +432,10 @@ public sealed partial class MainWindow
             if (saved == ApiKeySaveOutcome.Saved)
             {
                 OnboardingCloudApiKeyBox.Password = string.Empty;
+                if (provider == PolishProvider.OpenAI)
+                {
+                    _openAiAuthMode = OpenAiAuthMode.ApiKey;
+                }
             }
             else if (saved == ApiKeySaveOutcome.StorageUnavailable)
             {
@@ -452,7 +456,10 @@ public sealed partial class MainWindow
         OnboardingCloudCheckKeyButton.IsEnabled = false;
         try
         {
-            var listing = await _session.Provider.ListModelsAsync(provider, null).ConfigureAwait(true);
+            var listing = await _session.Provider.ListModelsAsync(
+                provider,
+                null,
+                OpenAiAuthMode.ApiKey).ConfigureAwait(true);
             if (listing is null ||
                 _session.Closing ||
                 _onboarding.Step != OnboardingStep.PolishSeeAll ||

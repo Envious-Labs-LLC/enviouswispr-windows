@@ -51,6 +51,30 @@ public sealed partial class SettingsPageView : UserControl
 
     private void ChangePolishProviderButton_Click(object sender, RoutedEventArgs e) => Host.ChangePolishProviderButton_Click(sender, e);
 
+    private void ChatGptCancelSignInButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptCancelSignInButton_Click(sender, e);
+
+    private void ChatGptContinueButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptContinueButton_Click(sender, e);
+
+    private void ChatGptDismissRevocationButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptDismissRevocationButton_Click(sender, e);
+
+    private void ChatGptGotItButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptGotItButton_Click(sender, e);
+
+    private void ChatGptManageUsageButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptManageUsageButton_Click(sender, e);
+
+    private void ChatGptOpenBrowserButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptOpenBrowserButton_Click(sender, e);
+
+    private void ChatGptOpenSettingsLinkButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptOpenSettingsLinkButton_Click(sender, e);
+
+    private void ChatGptPrivacyDetailsButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptPrivacyDetailsButton_Click(sender, e);
+
+    private void ChatGptRetryButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptRetryButton_Click(sender, e);
+
+    private void ChatGptSignOutButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptSignOutButton_Click(sender, e);
+
+    private void ChatGptUseAnotherAccountButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptUseAnotherAccountButton_Click(sender, e);
+
+    private void ChatGptUseLocalPolishButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptUseLocalPolishButton_Click(sender, e);
+
     private void OpenAiPolishFromKeybindsLink_Click(object sender, RoutedEventArgs e) => Host.OpenAiPolishFromKeybindsLink_Click(sender, e);
 
     private void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e) => Host.CheckForUpdatesButton_Click(sender, e);
@@ -136,6 +160,8 @@ public sealed partial class SettingsPageView : UserControl
     private void OllamaModelSearchBox_TextChanged(object sender, TextChangedEventArgs e) => Host.OllamaModelSearchBox_TextChanged(sender, e);
 
     private void OllamaSetupActionButton_Click(object sender, RoutedEventArgs e) => Host.OllamaSetupActionButton_Click(sender, e);
+
+    private void OpenAiAuthModeCard_Checked(object sender, RoutedEventArgs e) => Host.OpenAiAuthModeCard_Checked(sender, e);
 
     private void OpenMicrophonePrivacyButton_Click(object sender, RoutedEventArgs e) => Host.OpenMicrophonePrivacyButton_Click(sender, e);
 

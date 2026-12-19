@@ -54,6 +54,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.Onboarding.Steps.cs",
         "MainWindow.Onboarding.TimersAndFocus.cs",
         "MainWindow.Onboarding.cs",
+        "MainWindow.OpenAiAuth.cs",
         "MainWindow.PageControls.cs",
         "MainWindow.Pages.cs",
         "MainWindow.Settings.cs",

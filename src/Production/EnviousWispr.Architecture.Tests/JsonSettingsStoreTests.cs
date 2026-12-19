@@ -83,6 +83,7 @@ public sealed class JsonSettingsStoreTests
                 UserPreferences.Default with
                 {
                     Dictation = DictationPreferences.Default with { PushToTalkGesture = "F8" },
+                    Polish = PolishPreferences.Default with { OpenAiAuthMode = OpenAiAuthMode.ApiKey },
                 },
                 result.Settings.Preferences);
             Assert.Equal(ReusableUserData.Empty.WithSnippets(SnippetStarters.All).WithHasSeededStarterSnippets(true), result.Settings.UserData);

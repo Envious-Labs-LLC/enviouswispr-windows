@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Security;
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -64,11 +65,23 @@ public interface IPolishModelSource
     /// <summary>The recommended model for a provider that has one, or null.</summary>
     string? RecommendedModel(PolishProvider provider);
 
+    /// <summary>The recommended model for a provider and OpenAI auth mode, or null.</summary>
+    string? RecommendedModel(PolishProvider provider, OpenAiAuthMode openAiAuthMode) =>
+        RecommendedModel(provider);
+
     /// <summary>Whether a typed model id is plausibly one of this provider's.</summary>
     bool ModelIdBelongsTo(string? modelId, PolishProvider provider);
 
     /// <summary>Lists what the provider offers. Sends the stored credential only, never a transcript.</summary>
     Task<PolishModelDiscovery> DiscoverAsync(PolishProvider provider, string? ollamaEndpoint, CancellationToken cancellationToken);
+
+    /// <summary>Lists what the provider offers for the active OpenAI auth mode.</summary>
+    Task<PolishModelDiscovery> DiscoverAsync(
+        PolishProvider provider,
+        string? ollamaEndpoint,
+        OpenAiAuthMode openAiAuthMode,
+        CancellationToken cancellationToken) =>
+        DiscoverAsync(provider, ollamaEndpoint, cancellationToken);
 }
 
 /// <summary>What the model controls should show after a refresh.</summary>
@@ -141,6 +154,10 @@ public sealed class ProviderSettingsPresenter
     /// <summary>Returns the provider's curated default model identifier, when defined.</summary>
     public string? RecommendedModel(PolishProvider provider) => _models.RecommendedModel(provider);
 
+    /// <summary>Returns the provider's curated default model identifier for the given OpenAI auth mode.</summary>
+    public string? RecommendedModel(PolishProvider provider, OpenAiAuthMode openAiAuthMode) =>
+        _models.RecommendedModel(provider, openAiAuthMode);
+
     /// <summary>Stores a key for a cloud provider. The value is trimmed; blank is refused before the store is touched.</summary>
     public ApiKeySaveOutcome SaveKey(PolishProvider provider, string value)
     {
@@ -196,9 +213,24 @@ public sealed class ProviderSettingsPresenter
 
     /// <summary>Lists what the provider offers, discovering where the provider allows it.</summary>
     /// <returns>The listing, or null when a later refresh has overtaken this one by the time it returns, or the presentation is closing.</returns>
+    public Task<PolishModelListing?> ListModelsAsync(
+        PolishProvider provider,
+        string? ollamaEndpoint,
+        CancellationToken cancellationToken = default) =>
+        ListModelsAsync(
+            provider,
+            ollamaEndpoint,
+            OpenAiAuthMode.ApiKey,
+            chatGptSession: null,
+            chatGptStorageUnreadable: false,
+            cancellationToken);
+
     public async Task<PolishModelListing?> ListModelsAsync(
         PolishProvider provider,
         string? ollamaEndpoint,
+        OpenAiAuthMode openAiAuthMode,
+        ChatGptSessionSnapshot? chatGptSession = null,
+        bool chatGptStorageUnreadable = false,
         CancellationToken cancellationToken = default)
     {
         if (!_admission.TryEnter(out var lease))
@@ -211,7 +243,13 @@ public sealed class ProviderSettingsPresenter
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
             try
             {
-                return await ListInsideAsync(provider, ollamaEndpoint, stop.Token).ConfigureAwait(false);
+                return await ListInsideAsync(
+                    provider,
+                    ollamaEndpoint,
+                    openAiAuthMode,
+                    chatGptSession,
+                    chatGptStorageUnreadable,
+                    stop.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
             {
@@ -220,7 +258,13 @@ public sealed class ProviderSettingsPresenter
         }
     }
 
-    private async Task<PolishModelListing?> ListInsideAsync(PolishProvider provider, string? ollamaEndpoint, CancellationToken cancellationToken)
+    private async Task<PolishModelListing?> ListInsideAsync(
+        PolishProvider provider,
+        string? ollamaEndpoint,
+        OpenAiAuthMode openAiAuthMode,
+        ChatGptSessionSnapshot? chatGptSession,
+        bool chatGptStorageUnreadable,
+        CancellationToken cancellationToken)
     {
         var ticket = Interlocked.Increment(ref _discoveryVersion);
 
@@ -235,6 +279,31 @@ public sealed class ProviderSettingsPresenter
         {
             discovery = await _models.DiscoverAsync(provider, ollamaEndpoint, cancellationToken).ConfigureAwait(false);
             models = discovery.ModelIds;
+        }
+        else if (provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
+        {
+            if (chatGptStorageUnreadable)
+            {
+                discovery = new PolishModelDiscovery(PolishModelDiscoveryStatus.CredentialUnavailable, []);
+            }
+            else if (chatGptSession is not { Status: ChatGptSessionStatus.Ready } || chatGptSession.Block is not null)
+            {
+                discovery = new PolishModelDiscovery(PolishModelDiscoveryStatus.MissingCredential, []);
+            }
+            else
+            {
+                models = _models.RecommendedModel(provider, openAiAuthMode) is { } recommended ? [recommended] : [];
+                discovery = await _models.DiscoverAsync(provider, null, openAiAuthMode, cancellationToken)
+                    .ConfigureAwait(false);
+                if (discovery.Status == PolishModelDiscoveryStatus.Ready && discovery.ModelIds.Count > 0)
+                {
+                    models = discovery.ModelIds;
+                }
+                else if (discovery.Status is PolishModelDiscoveryStatus.MissingCredential or PolishModelDiscoveryStatus.CredentialUnavailable)
+                {
+                    models = [];
+                }
+            }
         }
         else if (IsCloudProvider(provider))
         {

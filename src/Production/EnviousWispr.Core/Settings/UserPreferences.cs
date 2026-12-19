@@ -427,6 +427,12 @@ public sealed record DictationPreferences(
         QuickAddGesture: "Ctrl+Alt+W");
 }
 
+public enum OpenAiAuthMode
+{
+    ChatGptPlan,
+    ApiKey,
+}
+
 public sealed record PolishPreferences(
     PolishProvider Provider,
     string? ModelId,
@@ -434,13 +440,20 @@ public sealed record PolishPreferences(
     string? EgOneModelId = null,
     PolishUnloadPolicy UnloadPolicy = PolishUnloadPolicy.Never,
     bool OpenAiFasterPolish = false,
-    bool AnthropicFasterPolish = false)
+    bool AnthropicFasterPolish = false,
+    OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ChatGptPlan)
 {
     public bool FasterPolishFor(PolishProvider provider) => provider switch
     {
         PolishProvider.OpenAI => OpenAiFasterPolish,
         PolishProvider.Anthropic => AnthropicFasterPolish,
         _ => false,
+    };
+
+    public bool EffectiveFasterPolishFor(PolishProvider provider) => provider switch
+    {
+        PolishProvider.OpenAI when OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan => false,
+        _ => FasterPolishFor(provider),
     };
 
     public PolishPreferences WithFasterPolish(PolishProvider provider, bool enabled) => provider switch

@@ -200,6 +200,11 @@ public sealed partial class MainWindow
             && _cloudUnavailableModel is { } unavailable
             && unavailable.Provider == provider
             && string.Equals(unavailable.ModelId, _selectedPolishModelId, StringComparison.OrdinalIgnoreCase);
+        var openAiAuthMode = provider == PolishProvider.OpenAI
+            ? _openAiAuthMode
+            : OpenAiAuthMode.ApiKey;
+        var (chatGptSession, chatGptPhase, chatGptStorageUnreadable) = GetChatGptAuthState();
+        var chatGptInProgress = chatGptPhase.Kind is ChatGptSignInPhaseKind.Waiting or ChatGptSignInPhaseKind.Finishing;
 
         return new PolishSetupFacts(
             Provider: provider,
@@ -214,7 +219,11 @@ public sealed partial class MainWindow
             OllamaSelectedModelInstalled: ollamaSelectedInstalled,
             SelectedEgOneState: egOneState,
             EgOneServerExecutableExists: _egOneServerExecutableExists,
-            CloudModelUnavailable: isCloudUnavailable);
+            CloudModelUnavailable: isCloudUnavailable,
+            OpenAiAuthMode: openAiAuthMode,
+            ChatGptSession: chatGptSession,
+            ChatGptStorageUnreadable: chatGptStorageUnreadable,
+            ChatGptSignInInProgress: chatGptInProgress);
     }
 
     private bool IsPolishProviderReadyForGoBack(PolishProvider provider)
@@ -222,6 +231,14 @@ public sealed partial class MainWindow
         if (provider == PolishProvider.None)
         {
             return false;
+        }
+
+        if (provider == PolishProvider.OpenAI &&
+            _openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
+        {
+            var (chatGptSession, _, chatGptStorageUnreadable) = GetChatGptAuthState();
+            return ChatGptSignInPresentation.IsPlanReady(chatGptSession, chatGptStorageUnreadable) &&
+                !(_cloudUnavailableModel is { } unavailable && unavailable.Provider == provider);
         }
 
         if (IsCloudProvider(provider))

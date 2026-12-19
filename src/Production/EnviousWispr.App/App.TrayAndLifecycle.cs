@@ -697,6 +697,7 @@ public partial class App
             _modelDownload?.Cancel();
             _graphicsRuntimeDownload?.Cancel();
             _onboardingDownloadCancellation?.Cancel();
+            CancelChatGptAuthProcessing();
         },
         ReleaseInputs: (LifetimeStep[])
         [
@@ -835,6 +836,7 @@ public partial class App
             new LifetimeStep("warm audio capture", TearDownWarmAudioCaptureAsync),
             LifetimeStep.Of("history store", _historyStore.Dispose),
             LifetimeStep.Of("recovery store", _recoveryTextStore.Dispose),
+            new LifetimeStep("chatgpt auth", DisposeChatGptAuthAsync),
         ],
         DisposeShell: (LifetimeStep[])
         [

@@ -112,6 +112,17 @@ internal static class SettingsSchemaMigration
             OtherAudioBehavior = UserPreferences.Default.OtherAudioBehavior,
         };
 
+    internal static UserPreferences ApplyOpenAiAuthModeLegacyDefault(UserPreferences preferences) =>
+        preferences.Polish is not null
+            ? preferences with
+            {
+                Polish = preferences.Polish with
+                {
+                    OpenAiAuthMode = OpenAiAuthMode.ApiKey,
+                },
+            }
+            : preferences;
+
     internal static UserPreferences ApplyEnglishPeriodWordDefault(UserPreferences preferences) =>
         preferences with
         {

@@ -293,12 +293,18 @@ public sealed partial class MainWindow
             ? ResolveEgOneDisplayState(ResolveSelectedEgOneModelId())
             : null;
         var isOllamaHosted = provider == PolishProvider.Ollama && IsSelectedOllamaModelHosted();
+        var openAiAuthMode = provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey;
+        var (chatGptSnapshot, _, chatGptStorageUnreadable) = GetChatGptAuthState();
+        var isPlanMode = provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan;
         var summaryBadge = HistoryPlaybackPresentation.ApplyPolishNoticeToBadge(
             EnginePolishPresentation.DescribeActivePolishProvider(
                 provider,
                 selectedEgOneState,
                 _egOneServerExecutableExists,
-                isOllamaHosted),
+                isOllamaHosted,
+                openAiAuthMode,
+                chatGptSnapshot,
+                chatGptStorageUnreadable),
             provider,
             isOllamaHosted,
             _cloudPolishNotice);
@@ -310,9 +316,10 @@ public sealed partial class MainWindow
         summaryBadge = HistoryPlaybackPresentation.ApplyCloudKeyHealthToBadge(
             summaryBadge,
             provider,
-            isKeyRejected: IsCloudProvider(provider) && _cloudKeyRejectedProvider == provider,
+            isKeyRejected: IsCloudProvider(provider) && !isPlanMode && _cloudKeyRejectedProvider == provider,
             unavailableModelId);
         ApplyActivePolishProviderBadge(summaryBadge);
+        UpdateOpenAiAuthModeUi();
         UpdateFasterPolishUi();
         if (ActivePolishProviderHeaderGrid is { ActualWidth: > 0 } headerGrid)
         {
@@ -1589,6 +1596,12 @@ public sealed partial class MainWindow
                 return;
             case ApiKeySaveOutcome.Saved:
                 ApiKeyPasswordBox.Password = string.Empty;
+                if (provider == PolishProvider.OpenAI && _openAiAuthMode != OpenAiAuthMode.ApiKey)
+                {
+                    _openAiAuthMode = OpenAiAuthMode.ApiKey;
+                    UpdateOpenAiAuthModeUi();
+                }
+
                 _cloudKeyRejectedProvider = null;
                 _cloudUnavailableModel = null;
                 CloudKeyCheckInvalidated?.Invoke(provider);
@@ -1716,22 +1729,39 @@ public sealed partial class MainWindow
         }
 
         var isCloudProvider = IsCloudProvider(provider);
-        var hasSavedCloudKey = !isCloudProvider || _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
+        var isPlanMode = provider == PolishProvider.OpenAI && _openAiAuthMode == OpenAiAuthMode.ChatGptPlan;
+        var apiKeyFound = _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
+        var hasSavedCloudKey = !isCloudProvider ||
+            (isPlanMode ? IsChatGptPlanReadyForModelListing() : apiKeyFound);
         var usesAModel = ProviderSettingsPresenter.UsesAModel(provider);
         var showModelPicker = usesAModel && hasSavedCloudKey;
         PolishModelPickerRow.Visibility = showModelPicker ? Visibility.Visible : Visibility.Collapsed;
         CloudModelsKeyRequiredRow.Visibility = isCloudProvider && !hasSavedCloudKey
             ? Visibility.Visible
             : Visibility.Collapsed;
+        if (CloudModelsKeyRequiredText is not null)
+        {
+            CloudModelsKeyRequiredText.Text = isPlanMode
+                ? "Sign in with ChatGPT to load available models"
+                : "Save your API key to load available models";
+        }
+
         OllamaEndpointTextBoxRow.Visibility = provider == PolishProvider.Ollama
             ? Visibility.Visible
             : Visibility.Collapsed;
-        ApiKeyPasswordBoxRow.Visibility = isCloudProvider
+        ApiKeyPasswordBoxRow.Visibility = isCloudProvider && !isPlanMode
             ? Visibility.Visible
             : Visibility.Collapsed;
-        ApiKeyButtonPanel.Visibility = isCloudProvider
+        ApiKeyButtonPanel.Visibility = isCloudProvider && !isPlanMode
             ? Visibility.Visible
             : Visibility.Collapsed;
+        if (CloudApiKeyPrivacyFootnote is not null)
+        {
+            CloudApiKeyPrivacyFootnote.Visibility = isCloudProvider && !isPlanMode
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
         RefreshPolishModelsButtonRow.Visibility = provider == PolishProvider.Ollama ||
             (isCloudProvider && hasSavedCloudKey)
                 ? Visibility.Visible
@@ -1759,7 +1789,14 @@ public sealed partial class MainWindow
         // no stale listing overwrites what they chose last.
         var endpoint = NullIfBlank(OllamaEndpointTextBox.Text);
         var selectionBefore = _selectedPolishModelId;
-        var listing = await _session.Provider.ListModelsAsync(provider, endpoint)
+        var openAiAuthMode = provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey;
+        var (chatGptSession, _, chatGptStorageUnreadable) = GetChatGptAuthState();
+        var listing = await _session.Provider.ListModelsAsync(
+                provider,
+                endpoint,
+                openAiAuthMode,
+                chatGptSession,
+                chatGptStorageUnreadable)
             .ConfigureAwait(true);
         if (listing is null || _session.Closing || !_session.Provider.IsCurrent(listing.Ticket))
         {
@@ -1767,13 +1804,17 @@ public sealed partial class MainWindow
         }
 
         if (PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices)) != provider ||
+            (provider == PolishProvider.OpenAI && _openAiAuthMode != openAiAuthMode) ||
             (provider == PolishProvider.Ollama &&
              !string.Equals(NullIfBlank(OllamaEndpointTextBox.Text), endpoint, StringComparison.Ordinal)))
         {
             return;
         }
 
-        if (isCloudProvider && _session.Provider.KeyStatus(provider) != ApiKeyReadStatus.Found)
+        var stillHasCloudCredential = isPlanMode
+            ? IsChatGptPlanReadyForModelListing()
+            : _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
+        if (isCloudProvider && !stillHasCloudCredential)
         {
             RefreshApiKeyStatus();
             return;
@@ -1783,7 +1824,7 @@ public sealed partial class MainWindow
         var choices = _session.Provider.Choose(listing, _selectedPolishModelId, chooseDefault && !selectedMeanwhile);
 
         var providerUsesAModel = ProviderSettingsPresenter.UsesAModel(provider);
-        var pickerReady = providerUsesAModel && (!isCloudProvider || _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found);
+        var pickerReady = providerUsesAModel && (!isCloudProvider || stillHasCloudCredential);
         var displayedChoices = pickerReady
             ? ProviderSettingsPresenter.IncludeActiveSelectionIfMissing(choices, _selectedPolishModelId)
             : choices;
@@ -1852,7 +1893,12 @@ public sealed partial class MainWindow
                 _cloudUnavailableModel = null;
             }
 
-            SetLiveText(ApiKeyStatusText, PolishProviderCopy.ModelDiscoveryNotice(provider, discovery));
+            SetLiveText(
+                ApiKeyStatusText,
+                PolishProviderCopy.ModelDiscoveryNotice(
+                    provider,
+                    provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey,
+                    discovery));
             UpdateActivePolishProviderDisplay();
             UpdateHistoryPolishState();
         }
@@ -1900,6 +1946,7 @@ public sealed partial class MainWindow
             _selectedPolishModelId,
             _openAiFasterPolish,
             _anthropicFasterPolish,
+            provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey,
             listed);
 
         FasterPolishRow.Visibility = state.RowVisible ? Visibility.Visible : Visibility.Collapsed;
@@ -2015,6 +2062,12 @@ public sealed partial class MainWindow
             SetLiveText(
                 ApiKeyStatusText,
                 PolishProviderCopy.DirectProviderKeyStatus(provider));
+            return;
+        }
+
+        if (provider == PolishProvider.OpenAI && _openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
+        {
+            UpdateOpenAiAuthModeUi();
             return;
         }
 

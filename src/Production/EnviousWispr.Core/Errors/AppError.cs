@@ -65,6 +65,11 @@ public enum AppErrorCode
     TranscriptionPreprocessorFailed,
     TranscriptionEncoderFailed,
     TranscriptionDecoderFailed,
+    PolishChatGptPlanLimitReached,
+    PolishChatGptPlanNotEligible,
+    PolishChatGptPlanUseDisabled,
+    PolishChatGptPlanSessionExpired,
+    PolishChatGptPlanAuthDenied,
 }
 
 public enum AppErrorStage

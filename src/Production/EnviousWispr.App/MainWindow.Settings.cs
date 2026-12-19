@@ -119,7 +119,10 @@ public sealed partial class MainWindow
             TranslationTargetLanguage: IsSettingsPageLoaded
                 ? ((RecordTranslateLanguageComboBox?.SelectedItem as EnviousWispr.Core.Dictation.DictationTranslationTarget)?.Code
                     ?? dictation.TranslationTargetLanguage)
-                : dictation.TranslationTargetLanguage);
+                : dictation.TranslationTargetLanguage,
+            OpenAiAuthMode: IsSettingsPageLoaded
+                ? _openAiAuthMode
+                : prefs.Polish.OpenAiAuthMode);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
@@ -730,11 +733,14 @@ public sealed partial class MainWindow
             }
 
             _selectedEgOneModelId = EnginePolishPresentation.NormalizeOptionalEgOneModelId(persistedEgOneId);
+            _openAiAuthMode = preferences.Polish.OpenAiAuthMode;
+            _chatGptPlanNoticeAcknowledged = _settings.ChatGptPlanNoticeAcknowledged;
             _selectedPolishModelId = _polishModelSetByApp = preferences.Polish.Provider == PolishProvider.EgOne
                 ? EnginePolishPresentation.NormalizeEgOneModelId(_selectedEgOneModelId)
                 : preferences.Polish.ModelId ?? string.Empty;
             _lastActivePolishProvider = preferences.Polish.Provider;
             SelectChoice(PolishProviderChoices, PolishProviderIndex(preferences.Polish.Provider));
+            UpdateOpenAiAuthModeUi();
 
             ApplyTheme(preferences.Theme);
             _overlayWindow.ApplyPreferences(

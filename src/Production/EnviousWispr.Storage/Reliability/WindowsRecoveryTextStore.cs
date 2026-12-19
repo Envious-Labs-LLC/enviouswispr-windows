@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
@@ -16,7 +15,6 @@ public sealed class WindowsRecoveryTextStore : IRecoveryTextStore, IDisposable
     private const int CurrentSchemaVersion = 1;
     private const int MaximumTextCharacters = 1_000_000;
     private const int MaximumEnvelopeBytes = 3 * 1024 * 1024;
-    private const uint CryptProtectUiForbidden = 0x1;
 
     private static readonly byte[] OptionalEntropy =
         Encoding.UTF8.GetBytes("EnviousLabs.EnviousWispr.RecoveryText.v1");
@@ -238,78 +236,14 @@ public sealed class WindowsRecoveryTextStore : IRecoveryTextStore, IDisposable
         _gate.Dispose();
     }
 
-    private static byte[] Protect(byte[] plaintext) => Transform(
+    private static byte[] Protect(byte[] plaintext) => WindowsDataProtection.Protect(
         plaintext,
-        protect: true);
+        OptionalEntropy,
+        "EnviousWispr interrupted dictation recovery");
 
-    private static byte[] Unprotect(byte[] ciphertext) => Transform(
+    private static byte[] Unprotect(byte[] ciphertext) => WindowsDataProtection.Unprotect(
         ciphertext,
-        protect: false);
-
-    private static byte[] Transform(byte[] input, bool protect)
-    {
-        var inputPointer = Marshal.AllocHGlobal(input.Length);
-        var entropyPointer = Marshal.AllocHGlobal(OptionalEntropy.Length);
-        var output = default(DataBlob);
-        IntPtr description = IntPtr.Zero;
-        try
-        {
-            Marshal.Copy(input, 0, inputPointer, input.Length);
-            Marshal.Copy(OptionalEntropy, 0, entropyPointer, OptionalEntropy.Length);
-            var inputBlob = new DataBlob(input.Length, inputPointer);
-            var entropyBlob = new DataBlob(OptionalEntropy.Length, entropyPointer);
-            var succeeded = protect
-                ? CryptProtectData(
-                    ref inputBlob,
-                    "EnviousWispr interrupted dictation recovery",
-                    ref entropyBlob,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
-                    CryptProtectUiForbidden,
-                    out output)
-                : CryptUnprotectData(
-                    ref inputBlob,
-                    out description,
-                    ref entropyBlob,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
-                    CryptProtectUiForbidden,
-                    out output);
-            if (!succeeded || output.Data == IntPtr.Zero || output.Length <= 0)
-            {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows data protection failed.");
-            }
-
-            var result = new byte[output.Length];
-            Marshal.Copy(output.Data, result, 0, output.Length);
-            return result;
-        }
-        finally
-        {
-            ZeroNativeBuffer(inputPointer, input.Length);
-            ZeroNativeBuffer(entropyPointer, OptionalEntropy.Length);
-            Marshal.FreeHGlobal(inputPointer);
-            Marshal.FreeHGlobal(entropyPointer);
-            if (output.Data != IntPtr.Zero)
-            {
-                ZeroNativeBuffer(output.Data, output.Length);
-                LocalFree(output.Data);
-            }
-
-            if (description != IntPtr.Zero)
-            {
-                LocalFree(description);
-            }
-        }
-    }
-
-    private static void ZeroNativeBuffer(IntPtr pointer, int length)
-    {
-        for (var index = 0; index < length; index++)
-        {
-            Marshal.WriteByte(pointer, index, 0);
-        }
-    }
+        OptionalEntropy);
 
     private static RecoveryTextLoadResult Invalid() => new(
         RecoveryTextLoadStatus.Invalid,
@@ -327,37 +261,4 @@ public sealed class WindowsRecoveryTextStore : IRecoveryTextStore, IDisposable
         Guid SessionId,
         DateTimeOffset CreatedAt,
         string ProtectedText);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct DataBlob(int length, IntPtr data)
-    {
-        public int Length = length;
-
-        public IntPtr Data = data;
-    }
-
-    [DllImport("Crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptProtectData(
-        ref DataBlob dataIn,
-        string? description,
-        ref DataBlob optionalEntropy,
-        IntPtr reserved,
-        IntPtr prompt,
-        uint flags,
-        out DataBlob dataOut);
-
-    [DllImport("Crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptUnprotectData(
-        ref DataBlob dataIn,
-        out IntPtr description,
-        ref DataBlob optionalEntropy,
-        IntPtr reserved,
-        IntPtr prompt,
-        uint flags,
-        out DataBlob dataOut);
-
-    [DllImport("Kernel32.dll")]
-    private static extern IntPtr LocalFree(IntPtr memory);
 }

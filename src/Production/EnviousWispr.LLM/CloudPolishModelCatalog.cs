@@ -44,6 +44,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
     private static readonly string[] VersionedDuplicateSuffixes = ["-001", "-002", "-003"];
 
     private readonly IApiKeyStore _apiKeyStore;
+    private readonly IChatGptSessionTokenSource? _chatGptSessionSource;
     private readonly HttpClient _httpClient;
     private readonly TimeSpan _requestTimeout;
     private bool _disposed;
@@ -52,9 +53,19 @@ public sealed class CloudPolishModelCatalog : IDisposable
         IApiKeyStore apiKeyStore,
         HttpMessageHandler? messageHandler = null,
         TimeSpan? requestTimeout = null)
+        : this(apiKeyStore, chatGptSessionSource: null, messageHandler, requestTimeout)
+    {
+    }
+
+    public CloudPolishModelCatalog(
+        IApiKeyStore apiKeyStore,
+        IChatGptSessionTokenSource? chatGptSessionSource,
+        HttpMessageHandler? messageHandler = null,
+        TimeSpan? requestTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(apiKeyStore);
         _apiKeyStore = apiKeyStore;
+        _chatGptSessionSource = chatGptSessionSource;
         _httpClient = SharedHttpClients.CreateClient(
             messageHandler,
             HttpClientProfile.Default,
@@ -63,10 +74,21 @@ public sealed class CloudPolishModelCatalog : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_requestTimeout, TimeSpan.Zero);
     }
 
+    public Task<CloudModelCatalogResult> DiscoverAsync(
+        PolishProvider provider,
+        CancellationToken cancellationToken = default) =>
+        DiscoverAsync(provider, OpenAiAuthMode.ApiKey, cancellationToken);
+
     public async Task<CloudModelCatalogResult> DiscoverAsync(
         PolishProvider provider,
+        OpenAiAuthMode openAiAuthMode,
         CancellationToken cancellationToken = default)
     {
+        if (provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
+        {
+            return await DiscoverChatGptPlanAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var (raw, _) = await DiscoverRawWithCredentialAsync(provider, cancellationToken).ConfigureAwait(false);
         return raw.Status == CloudModelCatalogStatus.Ready
             ? new CloudModelCatalogResult(CloudModelCatalogStatus.Ready, Filter(provider, raw.ModelIds))
@@ -77,13 +99,21 @@ public sealed class CloudPolishModelCatalog : IDisposable
     /// Validates a saved cloud provider key and optionally confirms the configured model ID is still
     /// available without sending user transcripts or blocking the UI thread (#4721).
     /// </summary>
+    public Task<CloudKeyHealthResult> CheckSavedKeyHealthAsync(
+        PolishProvider provider,
+        string? configuredModelId,
+        CancellationToken cancellationToken = default) =>
+        CheckSavedKeyHealthAsync(provider, configuredModelId, OpenAiAuthMode.ApiKey, cancellationToken);
+
     public async Task<CloudKeyHealthResult> CheckSavedKeyHealthAsync(
         PolishProvider provider,
         string? configuredModelId,
+        OpenAiAuthMode openAiAuthMode,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (provider is not (PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini))
+        if (provider is not (PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini) ||
+            (provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan))
         {
             return new CloudKeyHealthResult(CloudKeyHealthStatus.NotApplicable, []);
         }
@@ -212,6 +242,112 @@ public sealed class CloudPolishModelCatalog : IDisposable
                 request.Headers.Add("x-goog-api-key", apiKey);
                 break;
         }
+    }
+
+    private async Task<CloudModelCatalogResult> DiscoverChatGptPlanAsync(
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_chatGptSessionSource is null)
+        {
+            return Empty(CloudModelCatalogStatus.MissingCredential);
+        }
+
+        var tokenResult = await _chatGptSessionSource.AcquireAccessTokenAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (tokenResult.Status != ChatGptTokenAcquireStatus.Ready ||
+            string.IsNullOrWhiteSpace(tokenResult.Token?.AccessToken))
+        {
+            return Empty(tokenResult.Status switch
+            {
+                ChatGptTokenAcquireStatus.SignedOut => CloudModelCatalogStatus.MissingCredential,
+                ChatGptTokenAcquireStatus.SignedOutByServer => CloudModelCatalogStatus.KeyRejected,
+                ChatGptTokenAcquireStatus.StorageUnreadable or ChatGptTokenAcquireStatus.PlanBlocked =>
+                    CloudModelCatalogStatus.CredentialUnavailable,
+                _ => CloudModelCatalogStatus.ProviderUnavailable,
+            });
+        }
+
+        var accessToken = tokenResult.Token.AccessToken;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_requestTimeout);
+        try
+        {
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, OpenAiModelsEndpoint);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                using var response = await _httpClient.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    timeout.Token).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
+                {
+                    var refreshed = await _chatGptSessionSource.RefreshAccessTokenAsync(accessToken, timeout.Token)
+                        .ConfigureAwait(false);
+                    if (refreshed.Status == ChatGptTokenAcquireStatus.Ready &&
+                        !string.IsNullOrWhiteSpace(refreshed.Token?.AccessToken))
+                    {
+                        accessToken = refreshed.Token.AccessToken;
+                        continue;
+                    }
+
+                    return Empty(refreshed.Status == ChatGptTokenAcquireStatus.SignedOutByServer
+                        ? CloudModelCatalogStatus.KeyRejected
+                        : CloudModelCatalogStatus.ProviderUnavailable);
+                }
+
+                await RequireSuccessAsync(response, providerRejectsForbidden: true, timeout.Token)
+                    .ConfigureAwait(false);
+                await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token)
+                    .ConfigureAwait(false);
+                using var document = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token)
+                    .ConfigureAwait(false);
+                var modelIds = document.RootElement.TryGetProperty("models", out _)
+                    ? ChatGptPlanModels.Parse(document)
+                    : ParseOpenAiDataModelIds(document);
+                return new CloudModelCatalogResult(CloudModelCatalogStatus.Ready, modelIds);
+            }
+
+            return Empty(CloudModelCatalogStatus.KeyRejected);
+        }
+        catch (CatalogHttpException exception)
+        {
+            return Empty(exception.Status);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Empty(CloudModelCatalogStatus.ProviderUnavailable);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (HttpRequestException)
+        {
+            return Empty(CloudModelCatalogStatus.ProviderUnavailable);
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or InvalidOperationException)
+        {
+            return Empty(CloudModelCatalogStatus.InvalidResponse);
+        }
+    }
+
+    private static IReadOnlyList<string> ParseOpenAiDataModelIds(JsonDocument document)
+    {
+        if (!document.RootElement.TryGetProperty("data", out var data) ||
+            data.ValueKind != JsonValueKind.Array)
+        {
+            throw InvalidResponse();
+        }
+
+        return Filter(
+            PolishProvider.OpenAI,
+            data.EnumerateArray()
+                .Select(model => model.TryGetProperty("id", out var id) ? id.GetString() : null)
+                .Where(modelId => !string.IsNullOrWhiteSpace(modelId))
+                .Cast<string>());
     }
 
     private async Task<(CloudModelCatalogResult Catalog, string? ApiKey)> DiscoverRawWithCredentialAsync(
