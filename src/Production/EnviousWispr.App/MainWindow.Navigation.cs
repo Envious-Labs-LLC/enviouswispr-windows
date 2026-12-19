@@ -141,6 +141,13 @@ public sealed partial class MainWindow
 
         var item = args.SelectedItemContainer as NavigationViewItem ?? args.SelectedItem as NavigationViewItem;
         var tag = item?.Tag?.ToString() ?? "history";
+        if (string.Equals(tag, _suppressedSelectionChangedPageTag, StringComparison.Ordinal))
+        {
+            _suppressedSelectionChangedPageTag = null;
+            return;
+        }
+
+        _suppressedSelectionChangedPageTag = null;
         var tabKey = _pendingTabKey;
         _pendingTabKey = null;
 

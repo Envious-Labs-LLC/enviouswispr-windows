@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     private bool _isHandlingGuardedNavigation;
     private bool _isLeaveDialogOpen;
     private SettingsRoute? _pendingSupersededRoute;
+    private string? _suppressedSelectionChangedPageTag;
 
     private bool CanGuardLeave =>
         !_session.Closing &&
@@ -550,6 +551,7 @@ public sealed partial class MainWindow
         }
 
         _isHandlingGuardedNavigation = true;
+        _suppressedSelectionChangedPageTag = route.PageTag;
         try
         {
             if (!ReferenceEquals(ProductNavigation.SelectedItem, row))
@@ -560,6 +562,13 @@ public sealed partial class MainWindow
         finally
         {
             _isHandlingGuardedNavigation = false;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (string.Equals(_suppressedSelectionChangedPageTag, route.PageTag, StringComparison.Ordinal))
+                {
+                    _suppressedSelectionChangedPageTag = null;
+                }
+            });
         }
 
         CommitNavigationRouteState(route);

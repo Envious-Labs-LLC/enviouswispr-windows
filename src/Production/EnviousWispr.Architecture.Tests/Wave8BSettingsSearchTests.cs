@@ -242,6 +242,9 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains("ShouldYieldSearchShortcutToFocusedElement", searchCs, StringComparison.Ordinal);
         Assert.Contains("StartBringIntoView", searchCs, StringComparison.Ordinal);
         Assert.Contains("target is not TextBox", searchCs, StringComparison.Ordinal);
+        Assert.Contains("WaitForSearchElementLoadedAndRetry", searchCs, StringComparison.Ordinal);
+        Assert.Contains("DetachPendingSearchLoadWaiter", searchCs, StringComparison.Ordinal);
+        Assert.Contains("UpdateLayout();", searchCs, StringComparison.Ordinal);
         Assert.Contains("_animationsEnabled", searchCs, StringComparison.Ordinal);
 
         var leaveGuardsCs = File.ReadAllText(leaveGuardsCsPath);

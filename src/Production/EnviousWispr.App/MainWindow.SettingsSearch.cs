@@ -18,6 +18,7 @@ public sealed partial class MainWindow
     private const int SearchHighlightTickMilliseconds = 50;
     private const int SearchHighlightFadeStartTick = 24;
     private const int SearchHighlightTotalTicks = 32;
+    private const int MaxSearchTargetLayoutRetries = 6;
 
     private sealed record PendingSettingsSearchNavigation(
         SettingsRoute Route,
@@ -26,6 +27,8 @@ public sealed partial class MainWindow
 
     private long _settingsSearchToken;
     private PendingSettingsSearchNavigation? _pendingSettingsSearch;
+    private FrameworkElement? _pendingSearchLoadElement;
+    private RoutedEventHandler? _pendingSearchLoadHandler;
     private KeyEventHandler? _settingsSearchKeyDownHandler;
     private DispatcherTimer? _settingsSearchHighlightTimer;
     private FrameworkElement? _highlightedSearchTarget;
@@ -179,6 +182,7 @@ public sealed partial class MainWindow
     private void CommitSettingsSearchNavigation(AutoSuggestBox sender, SettingsSearchEntry entry)
     {
         var token = ++_settingsSearchToken;
+        DetachPendingSearchLoadWaiter();
         StopSettingsSearchHighlight();
         ClearSettingsSearchBox(sender);
 
@@ -191,7 +195,12 @@ public sealed partial class MainWindow
         OpenPage(entry.PageTag, entry.TabKey);
     }
 
-    private void ClearPendingSettingsSearchNavigation() => _pendingSettingsSearch = null;
+    private void ClearPendingSettingsSearchNavigation()
+    {
+        _pendingSettingsSearch = null;
+        ++_settingsSearchToken;
+        DetachPendingSearchLoadWaiter();
+    }
 
     private void CompletePendingSettingsSearchNavigation(SettingsRoute committedRoute)
     {
@@ -205,19 +214,75 @@ public sealed partial class MainWindow
             return;
         }
 
+        EnqueueSearchTargetAttempt(pending.Entry, pending.Token, MaxSearchTargetLayoutRetries);
+    }
+
+    private void EnqueueSearchTargetAttempt(SettingsSearchEntry entry, long token, int remainingAttempts)
+    {
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (_shuttingDownProductWindows || pending.Token != _settingsSearchToken)
+            if (_shuttingDownProductWindows || token != _settingsSearchToken)
             {
                 return;
             }
 
-            NavigateToSearchTarget(pending.Entry, pending.Token);
+            NavigateToSearchTarget(entry, token, remainingAttempts);
         });
     }
 
-    private void NavigateToSearchTarget(SettingsSearchEntry entry, long token)
+    private void DetachPendingSearchLoadWaiter()
     {
+        if (_pendingSearchLoadElement is { } element && _pendingSearchLoadHandler is { } handler)
+        {
+            element.Loaded -= handler;
+        }
+
+        _pendingSearchLoadElement = null;
+        _pendingSearchLoadHandler = null;
+    }
+
+    private void WaitForSearchElementLoadedAndRetry(
+        FrameworkElement element,
+        SettingsSearchEntry entry,
+        long token,
+        int remainingAttempts)
+    {
+        DetachPendingSearchLoadWaiter();
+        if (_shuttingDownProductWindows || token != _settingsSearchToken)
+        {
+            return;
+        }
+
+        RoutedEventHandler handler = (_, _) =>
+        {
+            DetachPendingSearchLoadWaiter();
+            if (_shuttingDownProductWindows || token != _settingsSearchToken)
+            {
+                return;
+            }
+
+            EnqueueSearchTargetAttempt(entry, token, remainingAttempts);
+        };
+
+        _pendingSearchLoadElement = element;
+        _pendingSearchLoadHandler = handler;
+        element.Loaded += handler;
+
+        if (element.IsLoaded && element.XamlRoot is not null)
+        {
+            DetachPendingSearchLoadWaiter();
+            EnqueueSearchTargetAttempt(entry, token, remainingAttempts);
+        }
+    }
+
+    private void NavigateToSearchTarget(SettingsSearchEntry entry, long token, int remainingAttempts)
+    {
+        DetachPendingSearchLoadWaiter();
+        if (_shuttingDownProductWindows || token != _settingsSearchToken)
+        {
+            return;
+        }
+
         var (resolvedTag, _) = ResolvePageAndTab(entry.PageTag);
         var (pageVisibilityElement, nameScopeRoot) = ResolveSearchPageHost(resolvedTag);
         if (pageVisibilityElement is null ||
@@ -227,15 +292,68 @@ public sealed partial class MainWindow
             return;
         }
 
+        // First materialization of a lazy UserControl (MeetingsPageView, SettingsPageView, etc.)
+        // attaches asynchronously; wait for Loaded before resolving layout and BringIntoView.
+        if (!nameScopeRoot.IsLoaded ||
+            nameScopeRoot.XamlRoot is null ||
+            !pageVisibilityElement.IsLoaded ||
+            pageVisibilityElement.XamlRoot is null)
+        {
+            if (remainingAttempts > 0)
+            {
+                var waitHost = (!nameScopeRoot.IsLoaded || nameScopeRoot.XamlRoot is null)
+                    ? nameScopeRoot
+                    : pageVisibilityElement;
+                WaitForSearchElementLoadedAndRetry(waitHost, entry, token, remainingAttempts - 1);
+            }
+
+            return;
+        }
+
         var target = FindVisibleSearchElement(nameScopeRoot, entry.TargetElementName)
             ?? FindVisibleSearchElement(nameScopeRoot, entry.FallbackElementName)
             ?? FindVisibleSearchElement(MainContentGrid, entry.TargetElementName)
             ?? FindVisibleSearchElement(MainContentGrid, entry.FallbackElementName)
             ?? pageVisibilityElement;
 
-        if (target.XamlRoot is null)
+        if (!target.IsLoaded || target.XamlRoot is null)
         {
+            if (remainingAttempts > 0)
+            {
+                WaitForSearchElementLoadedAndRetry(target, entry, token, remainingAttempts - 1);
+            }
+
             return;
+        }
+
+        var scrollViewer = FindAncestor<ScrollViewer>(target);
+        if (target.ActualWidth <= 0 ||
+            target.ActualHeight <= 0 ||
+            (scrollViewer is not null && scrollViewer.ViewportHeight <= 0))
+        {
+            try
+            {
+                if (pageVisibilityElement.XamlRoot is not null &&
+                    pageVisibilityElement.Visibility == Visibility.Visible)
+                {
+                    pageVisibilityElement.UpdateLayout();
+                }
+            }
+            catch (COMException)
+            {
+            }
+
+            if (target.ActualWidth <= 0 ||
+                target.ActualHeight <= 0 ||
+                (scrollViewer is not null && scrollViewer.ViewportHeight <= 0))
+            {
+                if (remainingAttempts > 0)
+                {
+                    EnqueueSearchTargetAttempt(entry, token, remainingAttempts - 1);
+                }
+
+                return;
+            }
         }
 
         try
