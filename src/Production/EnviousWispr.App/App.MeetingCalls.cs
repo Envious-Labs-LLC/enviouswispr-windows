@@ -216,8 +216,8 @@ public partial class App
         else if (string.Equals(requested, "google-voice-autostart", StringComparison.OrdinalIgnoreCase))
         {
             var signal = CallAppCatalog.MatchActiveCall(
-                [new ActiveCaptureProcess(99999, "chrome", HasAudioSignal: true)],
-                [new OpenWindowInfo(99999, "chrome", "Calls - Google Voice", "https://voice.google.com/u/0/calls")]);
+                new ActiveCaptureProcess[] { new(99999, "chrome", HasAudioSignal: true) },
+                new OpenWindowInfo[] { new(99999, "chrome", "Calls - Google Voice", "https://voice.google.com/u/0/calls") });
             var uatDecision = new CallDetectionPolicy().Evaluate(
                 DateTimeOffset.UtcNow,
                 MeetingCallDetectionMode.AutoStart,
