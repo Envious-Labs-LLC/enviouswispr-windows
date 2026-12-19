@@ -311,7 +311,7 @@ public sealed class Wave4EnginePolishTests
         Assert.Contains("if (_lastActivePolishProvider == provider)", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("SetSelectedFinalEngineCards(selectedEngine);", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("SelectChoice(PolishProviderChoices, selectedIndex);", mainWindowCode, StringComparison.Ordinal);
-        Assert.Contains("PolishProviderChooserPanel.Visibility = Visibility.Collapsed;", mainWindowCode, StringComparison.Ordinal);
+        Assert.Contains("SetPolishProviderChooserOpen(false);", mainWindowCode, StringComparison.Ordinal);
 
         // THE NAME SENTENCE NOW LIVES WITH THE NAME, NOT IN THE WINDOW. Issue #444 moved the provider
         // naming switch into Presentation so the words sit beside the type they describe. The promise

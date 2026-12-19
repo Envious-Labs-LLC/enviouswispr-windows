@@ -582,25 +582,19 @@ public sealed partial class MainWindow
         ApplySelectedEngineCard(selectedEngine);
     }
 
-    internal void ChangeEngineButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (EngineChooserPanel is not null)
-        {
-            EngineChooserPanel.Visibility =
-                EngineChooserPanel.Visibility == Visibility.Visible
-                    ? Visibility.Collapsed
-                    : Visibility.Visible;
-        }
-
-        UpdateActiveEngineSummaryCardVisual();
-    }
+    internal void ChangeEngineButton_Click(object sender, RoutedEventArgs e) =>
+        SetEngineChooserOpen(EngineChooserPanel?.Visibility != Visibility.Visible);
 
     internal void ActiveEngineSummaryCard_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        if (TryOpenDisclosureSummaryCard(e.OriginalSource, EngineChooserPanel))
+        if (TryOpenDisclosureSummaryCard(
+                e.OriginalSource,
+                ActiveEngineSummaryCard,
+                EngineChooserPanel,
+                ChangeEngineButton,
+                _activeEngineCardPointerOver))
         {
             e.Handled = true;
-            UpdateActiveEngineSummaryCardVisual();
         }
     }
 
@@ -621,6 +615,14 @@ public sealed partial class MainWindow
         _activeEngineCardPointerOver = false;
         UpdateActiveEngineSummaryCardVisual();
     }
+
+    private void SetEngineChooserOpen(bool open) =>
+        SetDisclosureChooserOpen(
+            ActiveEngineSummaryCard,
+            EngineChooserPanel,
+            ChangeEngineButton,
+            open,
+            _activeEngineCardPointerOver);
 
     private void UpdateActiveEngineSummaryCardVisual() =>
         ApplyDisclosureSummaryCardVisual(

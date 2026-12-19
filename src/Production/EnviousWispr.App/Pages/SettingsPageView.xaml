@@ -451,10 +451,10 @@
                                 </Grid>
                             </Border>
                         </Grid>
-                        <Border x:Name="SpeechEngineNoticeBanner" x:FieldModifier="internal" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="14,10" Visibility="Collapsed">
-                            <TextBlock x:Name="SpeechEngineNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
-                        </Border>
                     </StackPanel>
+                    <Border x:Name="SpeechEngineNoticeBanner" x:FieldModifier="internal" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="14,10" Visibility="Collapsed">
+                        <TextBlock x:Name="SpeechEngineNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                    </Border>
                     <Border x:Name="GraphicsRuntimeCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" BorderBrush="{ThemeResource BrandAccentBrush}" Visibility="Collapsed">
                         <Grid x:Name="GraphicsRuntimeRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
@@ -1577,8 +1577,7 @@
                                     <TextBlock x:Name="ChatGptPrivacyLineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="ChatGptPrivacyDetailsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Visible" />
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                        <HyperlinkButton x:Name="ChatGptPrivacyDetailsButton" x:FieldModifier="internal" Click="ChatGptPrivacyDetailsButton_Click" Content="Privacy details" Style="{StaticResource BrandHyperlinkButtonStyle}" Visibility="Collapsed" />
-                                        <HyperlinkButton x:Name="ChatGptPrivacyHideButton" x:FieldModifier="internal" Click="ChatGptPrivacyHideButton_Click" Content="Hide privacy details" Style="{StaticResource BrandHyperlinkButtonStyle}" Visibility="Visible" />
+                                        <HyperlinkButton x:Name="ChatGptPrivacyDetailsButton" x:FieldModifier="internal" Click="ChatGptPrivacyDetailsButton_Click" Content="Hide privacy details" Style="{StaticResource BrandHyperlinkButtonStyle}" />
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>

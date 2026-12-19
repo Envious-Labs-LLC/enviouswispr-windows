@@ -143,21 +143,34 @@ public sealed partial class MainWindow
         return false;
     }
 
+    internal static void SetDisclosureChooserOpen(
+        Border? card,
+        FrameworkElement? chooserPanel,
+        Button? toggleButton,
+        bool open,
+        bool isPointerOver)
+    {
+        if (chooserPanel is not null)
+        {
+            chooserPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        ApplyDisclosureSummaryCardVisual(card, chooserPanel, toggleButton, isPointerOver);
+    }
+
     internal static bool TryOpenDisclosureSummaryCard(
         object? originalSource,
-        FrameworkElement? chooserPanel)
+        Border? card,
+        FrameworkElement? chooserPanel,
+        Button? toggleButton,
+        bool isPointerOver)
     {
-        if (chooserPanel is null || chooserPanel.Visibility == Visibility.Visible)
+        if (chooserPanel is null || chooserPanel.Visibility == Visibility.Visible || IsTapFromNestedActionButton(originalSource))
         {
             return false;
         }
 
-        if (IsTapFromNestedActionButton(originalSource))
-        {
-            return false;
-        }
-
-        chooserPanel.Visibility = Visibility.Visible;
+        SetDisclosureChooserOpen(card, chooserPanel, toggleButton, open: true, isPointerOver);
         return true;
     }
 

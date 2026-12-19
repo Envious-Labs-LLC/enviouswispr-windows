@@ -247,25 +247,19 @@ public sealed partial class MainWindow
             allowDefaultModel: false).ConfigureAwait(true);
     }
 
-    internal void ChangePolishProviderButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (PolishProviderChooserPanel is not null)
-        {
-            PolishProviderChooserPanel.Visibility =
-                PolishProviderChooserPanel.Visibility == Visibility.Visible
-                    ? Visibility.Collapsed
-                    : Visibility.Visible;
-        }
-
-        UpdateActivePolishProviderSummaryCardVisual();
-    }
+    internal void ChangePolishProviderButton_Click(object sender, RoutedEventArgs e) =>
+        SetPolishProviderChooserOpen(PolishProviderChooserPanel?.Visibility != Visibility.Visible);
 
     internal void ActivePolishProviderSummaryCard_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        if (TryOpenDisclosureSummaryCard(e.OriginalSource, PolishProviderChooserPanel))
+        if (TryOpenDisclosureSummaryCard(
+                e.OriginalSource,
+                ActivePolishProviderSummaryCard,
+                PolishProviderChooserPanel,
+                ChangePolishProviderButton,
+                _activePolishProviderCardPointerOver))
         {
             e.Handled = true;
-            UpdateActivePolishProviderSummaryCardVisual();
         }
     }
 
@@ -287,7 +281,15 @@ public sealed partial class MainWindow
         UpdateActivePolishProviderSummaryCardVisual();
     }
 
-    internal void UpdateActivePolishProviderSummaryCardVisual() =>
+    internal void SetPolishProviderChooserOpen(bool open) =>
+        SetDisclosureChooserOpen(
+            ActivePolishProviderSummaryCard,
+            PolishProviderChooserPanel,
+            ChangePolishProviderButton,
+            open,
+            _activePolishProviderCardPointerOver);
+
+    private void UpdateActivePolishProviderSummaryCardVisual() =>
         ApplyDisclosureSummaryCardVisual(
             ActivePolishProviderSummaryCard,
             PolishProviderChooserPanel,
@@ -296,12 +298,7 @@ public sealed partial class MainWindow
 
     internal void EgOneChooseProviderButton_Click(object sender, RoutedEventArgs e)
     {
-        if (PolishProviderChooserPanel is not null)
-        {
-            PolishProviderChooserPanel.Visibility = Visibility.Visible;
-        }
-
-        UpdateActivePolishProviderSummaryCardVisual();
+        SetPolishProviderChooserOpen(true);
         PolishProviderComboBox?.Focus(FocusState.Programmatic);
     }
 
@@ -1599,12 +1596,7 @@ public sealed partial class MainWindow
         }
 
         UpdateActivePolishProviderDisplay();
-        if (PolishProviderChooserPanel is not null)
-        {
-            PolishProviderChooserPanel.Visibility = Visibility.Collapsed;
-        }
-
-        UpdateActivePolishProviderSummaryCardVisual();
+        SetPolishProviderChooserOpen(false);
 
         ApiKeyPasswordBox.Password = string.Empty;
         _cloudKeyRejectedProvider = null;
@@ -1651,12 +1643,7 @@ public sealed partial class MainWindow
         var provider = PolishProviderFromIndex(selectedIndex);
         if (_lastActivePolishProvider == provider)
         {
-            if (PolishProviderChooserPanel is not null)
-            {
-                PolishProviderChooserPanel.Visibility = Visibility.Collapsed;
-            }
-
-            UpdateActivePolishProviderSummaryCardVisual();
+            SetPolishProviderChooserOpen(false);
             return;
         }
 

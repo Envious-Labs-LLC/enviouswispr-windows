@@ -192,28 +192,17 @@ public sealed partial class MainWindow
             ChatGptPrivacyLineText.Text = model.PrivacyLineText;
         }
 
-        var showPrivacyDetails = model.ShowPrivacyBlock && _chatGptPrivacyExpanded;
         if (ChatGptPrivacyDetailsText is not null)
         {
             ChatGptPrivacyDetailsText.Text = model.PrivacyDetailsText;
-            ChatGptPrivacyDetailsText.Visibility = showPrivacyDetails
+            ChatGptPrivacyDetailsText.Visibility = model.ShowPrivacyBlock && _chatGptPrivacyExpanded
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }
 
         if (ChatGptPrivacyDetailsButton is not null)
         {
-            ChatGptPrivacyDetailsButton.Content = "Privacy details";
-            ChatGptPrivacyDetailsButton.Visibility = model.ShowPrivacyBlock && !_chatGptPrivacyExpanded
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        }
-
-        if (ChatGptPrivacyHideButton is not null)
-        {
-            ChatGptPrivacyHideButton.Visibility = showPrivacyDetails
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            ChatGptPrivacyDetailsButton.Content = _chatGptPrivacyExpanded ? "Hide privacy details" : "Privacy details";
         }
     }
 
@@ -393,13 +382,7 @@ public sealed partial class MainWindow
 
     internal void ChatGptPrivacyDetailsButton_Click(object sender, RoutedEventArgs e)
     {
-        _chatGptPrivacyExpanded = true;
-        UpdateOpenAiAuthModeUi();
-    }
-
-    internal void ChatGptPrivacyHideButton_Click(object sender, RoutedEventArgs e)
-    {
-        _chatGptPrivacyExpanded = false;
+        _chatGptPrivacyExpanded = !_chatGptPrivacyExpanded;
         UpdateOpenAiAuthModeUi();
     }
 

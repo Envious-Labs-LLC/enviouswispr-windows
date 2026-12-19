@@ -145,18 +145,18 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
 
         Assert.Contains("private bool _chatGptPrivacyExpanded = true;", authCode, StringComparison.Ordinal);
-        Assert.Contains("ChatGptPrivacyDetailsButton.Visibility = model.ShowPrivacyBlock && !_chatGptPrivacyExpanded", authCode, StringComparison.Ordinal);
-        Assert.Contains("ChatGptPrivacyHideButton_Click", authCode, StringComparison.Ordinal);
+        Assert.Contains("ChatGptPrivacyDetailsButton.Content = _chatGptPrivacyExpanded ? \"Hide privacy details\" : \"Privacy details\";", authCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("ChatGptPrivacyHideButton", authCode, StringComparison.Ordinal);
 
+        var privacyPanel = FindNamed(settingsDoc, "ChatGptPrivacyPanel");
         var detailsText = FindNamed(settingsDoc, "ChatGptPrivacyDetailsText");
         var detailsButton = FindNamed(settingsDoc, "ChatGptPrivacyDetailsButton");
-        var hideButton = FindNamed(settingsDoc, "ChatGptPrivacyHideButton");
+        var descendants = privacyPanel.Descendants().ToList();
 
+        Assert.True(descendants.IndexOf(detailsText) < descendants.IndexOf(detailsButton), "ChatGptPrivacyDetailsButton must follow ChatGptPrivacyDetailsText.");
         Assert.Equal("Visible", (string?)detailsText.Attribute("Visibility"));
-        Assert.Equal("Collapsed", (string?)detailsButton.Attribute("Visibility"));
-        Assert.Equal("Privacy details", (string?)detailsButton.Attribute("Content"));
-        Assert.Equal("Visible", (string?)hideButton.Attribute("Visibility"));
-        Assert.Equal("Hide privacy details", (string?)hideButton.Attribute("Content"));
+        Assert.Equal("Hide privacy details", (string?)detailsButton.Attribute("Content"));
+        Assert.Null(settingsDoc.Descendants().FirstOrDefault(el => (string?)el.Attribute(XamlNs + "Name") == "ChatGptPrivacyHideButton"));
     }
 
     [Fact]
@@ -167,6 +167,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         var shellCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Shell.cs"));
         var speechCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.SpeechEngine.cs"));
         var polishCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.AiPolish.cs"));
+        var setupGuardsCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.SetupLeaveGuards.cs"));
         var languageDialogCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "LanguagePickerDialog.xaml.cs"));
 
         foreach (var cardName in new[] { "ActiveEngineSummaryCard", "ActivePolishProviderSummaryCard" })
@@ -179,19 +180,31 @@ public sealed class Wave14BSettingsCapsAndNamesTests
             Assert.Equal($"{cardName}_PointerCaptureLost", (string?)card.Attribute("PointerCaptureLost"));
         }
 
-        Assert.Equal("Collapsed", (string?)FindNamed(settingsDoc, "EngineChooserPanel").Attribute("Visibility"));
+        var engineChooserPanel = FindNamed(settingsDoc, "EngineChooserPanel");
+        var noticeBanner = FindNamed(settingsDoc, "SpeechEngineNoticeBanner");
+        var graphicsCard = FindNamed(settingsDoc, "GraphicsRuntimeCard");
+        Assert.Equal("Collapsed", (string?)engineChooserPanel.Attribute("Visibility"));
+        Assert.False(engineChooserPanel.Descendants().Contains(noticeBanner), "SpeechEngineNoticeBanner must live outside collapsed EngineChooserPanel.");
+        var engineSiblings = engineChooserPanel.Parent!.Elements().ToList();
+        Assert.True(engineSiblings.IndexOf(engineChooserPanel) < engineSiblings.IndexOf(noticeBanner), "SpeechEngineNoticeBanner must follow EngineChooserPanel.");
+        Assert.True(engineSiblings.IndexOf(noticeBanner) < engineSiblings.IndexOf(graphicsCard), "SpeechEngineNoticeBanner must precede GraphicsRuntimeCard.");
+
         Assert.Equal("Collapsed", (string?)FindNamed(settingsDoc, "PolishProviderChooserPanel").Attribute("Visibility"));
         Assert.Equal("Change \u21C5", (string?)FindNamed(settingsDoc, "ChangeEngineButton").Attribute("Content"));
         Assert.Equal("Change \u21C5", (string?)FindNamed(settingsDoc, "ChangePolishProviderButton").Attribute("Content"));
 
+        Assert.Contains("SetDisclosureChooserOpen", shellCode, StringComparison.Ordinal);
         Assert.Contains("ApplyDisclosureSummaryCardVisual", shellCode, StringComparison.Ordinal);
         Assert.Contains("TryOpenDisclosureSummaryCard", shellCode, StringComparison.Ordinal);
         Assert.Contains("IsTapFromNestedActionButton", shellCode, StringComparison.Ordinal);
         Assert.Contains("if (!isOpen && isPointerOver)", shellCode, StringComparison.Ordinal);
 
+        Assert.Contains("SetEngineChooserOpen", speechCode, StringComparison.Ordinal);
         Assert.Contains("ActiveEngineSummaryCard_Tapped", speechCode, StringComparison.Ordinal);
         Assert.Contains("ChangeEngineButton_Click", speechCode, StringComparison.Ordinal);
+        Assert.Contains("SetPolishProviderChooserOpen", polishCode, StringComparison.Ordinal);
         Assert.Contains("ActivePolishProviderSummaryCard_Tapped", polishCode, StringComparison.Ordinal);
+        Assert.Contains("SetPolishProviderChooserOpen(true);", setupGuardsCode, StringComparison.Ordinal);
         Assert.DoesNotContain("private static bool IsTapFromNestedActionButton", speechCode, StringComparison.Ordinal);
 
         Assert.Contains("AllLanguagesListView.ScrollIntoView", languageDialogCode, StringComparison.Ordinal);

@@ -653,7 +653,6 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.StackPanel ChatGptPrivacyPanel => _settingsPageView?.ChatGptPrivacyPanel;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ChatGptPrivacyLineText => _settingsPageView?.ChatGptPrivacyLineText;
     private global::Microsoft.UI.Xaml.Controls.HyperlinkButton ChatGptPrivacyDetailsButton => _settingsPageView?.ChatGptPrivacyDetailsButton;
-    private global::Microsoft.UI.Xaml.Controls.HyperlinkButton ChatGptPrivacyHideButton => _settingsPageView?.ChatGptPrivacyHideButton;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ChatGptPrivacyDetailsText => _settingsPageView?.ChatGptPrivacyDetailsText;
     private global::Microsoft.UI.Xaml.Controls.Border ChatGptPlanDivider => _settingsPageView?.ChatGptPlanDivider;
     private global::Microsoft.UI.Xaml.Controls.Grid ApiKeyPasswordBoxRow => _settingsPageView?.ApiKeyPasswordBoxRow;

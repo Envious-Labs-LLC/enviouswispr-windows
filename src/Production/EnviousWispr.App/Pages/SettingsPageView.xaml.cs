@@ -85,8 +85,6 @@ public sealed partial class SettingsPageView : UserControl
 
     private void ChatGptPrivacyDetailsButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptPrivacyDetailsButton_Click(sender, e);
 
-    private void ChatGptPrivacyHideButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptPrivacyHideButton_Click(sender, e);
-
     private void ChatGptRetryButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptRetryButton_Click(sender, e);
 
     private void ChatGptSignOutButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptSignOutButton_Click(sender, e);
