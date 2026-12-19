@@ -92,6 +92,7 @@ public static class PolishHallucinationGuards
 
     private static readonly FrozenDictionary<string, FrozenSet<string>> ExclusiveLatinWords = BuildExclusiveLatinWords();
     private static readonly FrozenDictionary<string, (string[] Languages, double Weight)> SharedLatinWords = BuildSharedLatinWords();
+    private static readonly FrozenDictionary<string, string[]> EnglishContractionExpansions = BuildEnglishContractionExpansions();
 
     internal readonly record struct DriftAssessment(bool SameDominantScript, bool HasDrift);
 
@@ -246,14 +247,14 @@ public static class PolishHallucinationGuards
             return false;
         }
 
-        var inputTokens = ExtractNormalizedContentTokens(input);
+        var inputTokens = ExtractNormalizedContentTokens(input, expandContractions: true);
         if (inputTokens.Count == 0)
         {
             return false;
         }
 
         return inputTokens.SequenceEqual(
-            ExtractNormalizedContentTokens(output[..questionEnd]),
+            ExtractNormalizedContentTokens(output[..questionEnd], expandContractions: true),
             StringComparer.Ordinal);
     }
 
@@ -861,6 +862,7 @@ public static class PolishHallucinationGuards
     private static string[] NormalizeQuestionTokens(string text) =>
         text.Trim()
             .Replace('\u2019', '\'')
+            .Replace('\u2018', '\'')
             .ToLowerInvariant()
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
@@ -875,7 +877,7 @@ public static class PolishHallucinationGuards
         return start;
     }
 
-    private static List<string> ExtractNormalizedContentTokens(string text)
+    private static List<string> ExtractNormalizedContentTokens(string text, bool expandContractions = false)
     {
         var tokens = NormalizeQuestionTokens(text);
         var result = new List<string>(tokens.Length);
@@ -887,7 +889,14 @@ public static class PolishHallucinationGuards
                 continue;
             }
 
-            result.Add(trimmed);
+            if (expandContractions && EnglishContractionExpansions.TryGetValue(trimmed, out var expanded))
+            {
+                result.AddRange(expanded);
+            }
+            else
+            {
+                result.Add(trimmed);
+            }
         }
 
         return result;
@@ -1147,6 +1156,66 @@ public static class PolishHallucinationGuards
         ScriptBucket.Greek,
         ScriptBucket.Thai,
     ];
+
+    private static FrozenDictionary<string, string[]> BuildEnglishContractionExpansions() =>
+        new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["i'm"] = ["i", "am"],
+            ["i've"] = ["i", "have"],
+            ["i'll"] = ["i", "will"],
+            ["i'd"] = ["i", "would"],
+            ["you're"] = ["you", "are"],
+            ["you've"] = ["you", "have"],
+            ["you'll"] = ["you", "will"],
+            ["you'd"] = ["you", "would"],
+            ["we're"] = ["we", "are"],
+            ["we've"] = ["we", "have"],
+            ["we'll"] = ["we", "will"],
+            ["we'd"] = ["we", "would"],
+            ["they're"] = ["they", "are"],
+            ["they've"] = ["they", "have"],
+            ["they'll"] = ["they", "will"],
+            ["they'd"] = ["they", "would"],
+            ["he's"] = ["he", "is"],
+            ["he'll"] = ["he", "will"],
+            ["he'd"] = ["he", "would"],
+            ["she's"] = ["she", "is"],
+            ["she'll"] = ["she", "will"],
+            ["she'd"] = ["she", "would"],
+            ["it's"] = ["it", "is"],
+            ["it'll"] = ["it", "will"],
+            ["that's"] = ["that", "is"],
+            ["there's"] = ["there", "is"],
+            ["here's"] = ["here", "is"],
+            ["what's"] = ["what", "is"],
+            ["what're"] = ["what", "are"],
+            ["where's"] = ["where", "is"],
+            ["where're"] = ["where", "are"],
+            ["when's"] = ["when", "is"],
+            ["who's"] = ["who", "is"],
+            ["who're"] = ["who", "are"],
+            ["why's"] = ["why", "is"],
+            ["how's"] = ["how", "is"],
+            ["isn't"] = ["is", "not"],
+            ["aren't"] = ["are", "not"],
+            ["wasn't"] = ["was", "not"],
+            ["weren't"] = ["were", "not"],
+            ["don't"] = ["do", "not"],
+            ["doesn't"] = ["does", "not"],
+            ["didn't"] = ["did", "not"],
+            ["can't"] = ["can", "not"],
+            ["cannot"] = ["can", "not"],
+            ["couldn't"] = ["could", "not"],
+            ["shouldn't"] = ["should", "not"],
+            ["wouldn't"] = ["would", "not"],
+            ["won't"] = ["will", "not"],
+            ["hasn't"] = ["has", "not"],
+            ["haven't"] = ["have", "not"],
+            ["hadn't"] = ["had", "not"],
+            ["mustn't"] = ["must", "not"],
+            ["needn't"] = ["need", "not"],
+            ["let's"] = ["let", "us"],
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private enum ScriptBucket
     {

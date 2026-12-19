@@ -277,6 +277,13 @@ public sealed class Wave13DHallucinationGuardParityTests
         Assert.Equal(PolishOutputVerdict.RefusedQuestionFlip, reusedWordAppended.Verdict);
         Assert.Equal("Is the meeting Tuesday or Wednesday?", reusedWordAppended.Text);
 
+        // Contraction normalization catches appended answer even when question phrasing contracts ("you are" -> "you're").
+        var contractedAppended = PolishOutputGuard.Review(
+            "Can you tell me where you are planning to hold the meeting tomorrow?",
+            "Can you tell me where you're planning to hold the meeting tomorrow? In Room 2.");
+        Assert.Equal(PolishOutputVerdict.RefusedQuestionFlip, contractedAppended.Verdict);
+        Assert.Equal("Can you tell me where you are planning to hold the meeting tomorrow?", contractedAppended.Text);
+
         const string nginxQuestion = "How do I restart nginx on Ubuntu";
         var nginxAnswer = PolishOutputGuard.Review(
             nginxQuestion,
