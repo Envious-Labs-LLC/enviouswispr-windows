@@ -26,13 +26,6 @@ public enum FileImportJourneyStep
     Done = 3,
 }
 
-/// <summary>Whether an admitted run request was a transcription start or an in-place re-polish.</summary>
-public enum FileImportJourneyRequestKind
-{
-    Start = 0,
-    Repolish = 1,
-}
-
 /// <summary>
 /// Wire format helpers for <see cref="FileImportJourneySummary"/>.
 /// </summary>
@@ -297,7 +290,7 @@ public sealed class FileImportJourneyTracker
         }
     }
 
-    public void NoteStartRequested(FileImportJourneyRequestKind kind = FileImportJourneyRequestKind.Start)
+    public void NoteStartRequested()
     {
         lock (_gate)
         {
@@ -308,12 +301,8 @@ public sealed class FileImportJourneyTracker
 
             PollUsageMetricsLocked(attempt);
             var now = ReadNowLocked();
-            if (kind == FileImportJourneyRequestKind.Start)
-            {
-                attempt.StartRequests += 1;
-            }
-
-            attempt.Pending = new PendingRequest(kind, now);
+            attempt.StartRequests += 1;
+            attempt.PendingStartPressedAt = now;
         }
     }
 
@@ -327,21 +316,14 @@ public sealed class FileImportJourneyTracker
             }
 
             PollUsageMetricsLocked(attempt);
-            if (attempt.Pending is { } pending)
+            if (attempt.PendingStartPressedAt is { } pressedAt)
             {
-                attempt.Pending = null;
-                if (pending.Kind == FileImportJourneyRequestKind.Start)
+                attempt.PendingStartPressedAt = null;
+                attempt.Starts += 1;
+                if (attempt.FirstStartPressedAt is null)
                 {
-                    attempt.Starts += 1;
-                    if (attempt.FirstStartPressedAt is null)
-                    {
-                        attempt.FirstStartPressedAt = pending.PressedAt;
-                        attempt.PolishFollowsDictation = polishFollowsDictation;
-                    }
-                }
-                else
-                {
-                    attempt.Repolishes += 1;
+                    attempt.FirstStartPressedAt = pressedAt;
+                    attempt.PolishFollowsDictation = polishFollowsDictation;
                 }
             }
 
@@ -349,9 +331,7 @@ public sealed class FileImportJourneyTracker
         }
     }
 
-    public void NoteStartRefused(
-        string category,
-        FileImportJourneyRequestKind kind = FileImportJourneyRequestKind.Start)
+    public void NoteStartRefused(string category)
     {
         lock (_gate)
         {
@@ -361,12 +341,8 @@ public sealed class FileImportJourneyTracker
             }
 
             PollUsageMetricsLocked(attempt);
-            if (kind == FileImportJourneyRequestKind.Start)
-            {
-                attempt.StartRequests += 1;
-            }
-
-            attempt.Pending = null;
+            attempt.StartRequests += 1;
+            attempt.PendingStartPressedAt = null;
             var normalized = NormalizeCategory(category);
             if (normalized is not null)
             {
@@ -414,7 +390,7 @@ public sealed class FileImportJourneyTracker
 
             PollUsageMetricsLocked(attempt);
             attempt.Stopped = true;
-            attempt.Pending = null;
+            attempt.PendingStartPressedAt = null;
         }
     }
 
@@ -543,7 +519,7 @@ public sealed class FileImportJourneyTracker
                 Starts: attempt.Starts,
                 StartSeconds: startSeconds,
                 PolishFollowsDictation: attempt.PolishFollowsDictation,
-                Repolishes: attempt.Repolishes,
+                Repolishes: 0,
                 LastStartRefusal: attempt.LastStartRefusal,
                 Stopped: attempt.Stopped,
                 ResultAvailable: attempt.ResultAvailable,
@@ -614,9 +590,9 @@ public sealed class FileImportJourneyTracker
     private static void RecordRefusalLocked(AttemptState attempt, string category)
     {
         var normalized = NormalizeCategory(category);
-        if (attempt.Pending is not null)
+        if (attempt.PendingStartPressedAt is not null)
         {
-            attempt.Pending = null;
+            attempt.PendingStartPressedAt = null;
             if (normalized is not null)
             {
                 attempt.LastStartRefusal = normalized;
@@ -656,8 +632,6 @@ public sealed class FileImportJourneyTracker
         return string.IsNullOrWhiteSpace(extension) ? ".txt" : extension.ToLowerInvariant();
     }
 
-    private readonly record struct PendingRequest(FileImportJourneyRequestKind Kind, TimeSpan PressedAt);
-
     private sealed class AttemptState
     {
         public bool MayEmit { get; set; } = true;
@@ -675,10 +649,9 @@ public sealed class FileImportJourneyTracker
         public bool PolishChangedInWizard { get; set; }
         public int StartRequests { get; set; }
         public int Starts { get; set; }
-        public int Repolishes { get; set; }
         public TimeSpan? FirstStartPressedAt { get; set; }
         public bool? PolishFollowsDictation { get; set; }
-        public PendingRequest? Pending { get; set; }
+        public TimeSpan? PendingStartPressedAt { get; set; }
         public string? LastStartRefusal { get; set; }
         public bool Stopped { get; set; }
         public bool ResultAvailable { get; set; }

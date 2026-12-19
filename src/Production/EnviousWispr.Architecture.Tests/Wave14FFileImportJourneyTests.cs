@@ -57,11 +57,11 @@ public sealed class Wave14FFileImportJourneyTests
         clock.Advance(3);
 
         tracker.NoteStartRequested();
+        tracker.NotePolishState(isPolishActive: false, polishBlock: null);
         clock.Advance(2);
         tracker.NoteAdmitted(polishFollowsDictation: false);
-        tracker.NotePolishState(isPolishActive: false, polishBlock: null);
         tracker.NoteStepReached(FileImportJourneyStep.Done);
-        tracker.NotePolishState(isPolishActive: true, polishBlock: null);
+        tracker.NotePolishState(isPolishActive: false, polishBlock: null);
         tracker.NoteResultAvailable();
 
         tracker.NoteCopyPressed();
@@ -191,7 +191,7 @@ public sealed class Wave14FFileImportJourneyTests
     }
 
     [Fact]
-    public void StartRefusalStopAndRepolishRulesAreRecordedAccurately()
+    public void StartRefusalAndCancellationRulesAreRecordedAccurately()
     {
         var clock = new FakeJourneyClock();
         var tracker = new FileImportJourneyTracker(() => true, () => clock.Now);
@@ -211,15 +211,11 @@ public sealed class Wave14FFileImportJourneyTests
         tracker.NoteRefusal("failed");
         tracker.NoteStopped();
 
-        // Optional repolish path inside pure tracker model.
-        tracker.NoteStartRequested(FileImportJourneyRequestKind.Repolish);
-        tracker.NoteAdmitted(polishFollowsDictation: true);
-
         var summary = tracker.CompleteForExit();
         Assert.NotNull(summary);
         Assert.Equal(2, summary.StartRequests);
         Assert.Equal(1, summary.Starts);
-        Assert.Equal(1, summary.Repolishes);
+        Assert.Equal(0, summary.Repolishes);
         Assert.Equal("dictation_active", summary.LastStartRefusal);
         Assert.Null(summary.UploadRefusal);
         Assert.True(summary.Stopped);
@@ -384,7 +380,8 @@ public sealed class Wave14FFileImportJourneyTests
         var navigationPath = Path.Combine(appDir, "MainWindow.Navigation.cs");
         var journeyPath = Path.Combine(root, "src", "Production", "EnviousWispr.Core", "Diagnostics", "FileImportJourney.cs");
 
-        foreach (var path in new[] { journeyPath, transcribePath, navigationPath })
+        string[] wave14FFiles = [journeyPath, transcribePath, navigationPath];
+        foreach (var path in wave14FFiles)
         {
             var text = File.ReadAllText(path);
             Assert.DoesNotContain('\u2014', text);
@@ -404,15 +401,26 @@ public sealed class Wave14FFileImportJourneyTests
 
         var exitCalls = Directory.EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories)
             .SelectMany(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
-            .Count(call => call.ToString().Contains("CompleteFileImportJourneyForExit", StringComparison.Ordinal));
+            .Count(call => call.ToString().Contains("CompleteFileImportJourneysForExit", StringComparison.Ordinal));
         Assert.Equal(1, exitCalls);
 
         var appXamlCs = File.ReadAllText(appXamlCsPath);
         Assert.Contains("NotifyFileImportUsageMetricsChanged(observability.ShareAnonymousTelemetry);", appXamlCs, StringComparison.Ordinal);
 
-        var lifecycleSource = File.ReadAllText(lifecyclePath);
-        Assert.Contains("NotifyTranscribeFileWindowHiddenToTray(isHiddenToTray: true);", lifecycleSource, StringComparison.Ordinal);
-        Assert.Contains("NotifyTranscribeFileWindowHiddenToTray(isHiddenToTray: false);", lifecycleSource, StringComparison.Ordinal);
+        var settingsCs = File.ReadAllText(Path.Combine(appDir, "MainWindow.Settings.cs"));
+        Assert.Contains("NotifyFileImportUsageMetricsToggle(ShareUsageMetricsToggle.IsOn);", settingsCs, StringComparison.Ordinal);
+
+        var windowCs = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml.cs"));
+        Assert.Contains("UpdateTranscribeFileJourneyScreenVisibility();", windowCs, StringComparison.Ordinal);
+
+        var transcribeCs = File.ReadAllText(transcribePath);
+        Assert.Contains("AbortIfTranscribeFileBusy()", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("_displayedResultJourney?.NoteCopyPressed()", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("RecordDisplayedResultSaved(", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("EmitAndClearDisplayedResultJourney(FileImportJourneyEnd.NewFile)", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("EmitJourneysForStartOver()", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("NoteRefusal(\"discard_cancelled\")", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("IsTranscribeFilePolishSetupActive()", transcribeCs, StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()

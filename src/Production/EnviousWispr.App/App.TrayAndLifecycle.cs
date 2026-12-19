@@ -660,7 +660,6 @@ public partial class App
             }
 
             _window.BringToFront();
-            _window.NotifyTranscribeFileWindowHiddenToTray(isHiddenToTray: false);
             _window.OpenPage(pageTag, tabKey);
             _window.AnnouncePendingHistoryState();
         });
@@ -861,7 +860,6 @@ public partial class App
 
         args.Cancel = true;
         sender.Hide();
-        _window?.NotifyTranscribeFileWindowHiddenToTray(isHiddenToTray: true);
         if (!_backgroundNoticeShown)
         {
             _backgroundNoticeShown = true;
@@ -882,7 +880,6 @@ public partial class App
             }
 
             _window.BringToFront();
-            _window.NotifyTranscribeFileWindowHiddenToTray(isHiddenToTray: false);
             if (openSettings)
             {
                 _window.OpenSettings();
@@ -943,7 +940,12 @@ public partial class App
 
     private void FlushFileImportJourneyForExit()
     {
-        if (_window?.CompleteFileImportJourneyForExit() is { } summary)
+        if (_window?.CompleteFileImportJourneysForExit() is not { } summaries)
+        {
+            return;
+        }
+
+        foreach (var summary in summaries)
         {
             _observabilityService?.CaptureFileImportJourney(summary);
         }

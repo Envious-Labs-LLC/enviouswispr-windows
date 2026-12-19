@@ -323,6 +323,7 @@ public sealed partial class MainWindow : Window, IDisposable
         if (args.DidVisibilityChange || args.DidPresenterChange)
         {
             UpdateEgOneMemoryTimer(tickImmediately: true);
+            UpdateTranscribeFileJourneyScreenVisibility();
         }
     }
 
