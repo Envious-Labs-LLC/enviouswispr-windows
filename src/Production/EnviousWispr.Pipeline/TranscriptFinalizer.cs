@@ -4,6 +4,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.PostProcessing.Learning;
 
 namespace EnviousWispr.Pipeline;
 
