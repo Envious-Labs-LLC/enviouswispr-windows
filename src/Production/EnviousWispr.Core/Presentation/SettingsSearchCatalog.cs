@@ -113,7 +113,9 @@ public static class SettingsSearchCatalog
         }
 
         var queryTokens = normalizedQuery
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.DistinctEntries);
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         if (queryTokens.Length == 0)
         {
             return [];
@@ -363,7 +365,9 @@ public static class SettingsSearchCatalog
     private static string[] SplitWords(string normalized) =>
         string.IsNullOrEmpty(normalized)
             ? []
-            : normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.DistinctEntries);
+            : normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
 
     private static SettingsSearchEntry[] BuildEntries() =>
     [
