@@ -16,7 +16,12 @@ public sealed record MeetingRuntimeSnapshot(
     bool UsedMicOnlyFallback,
     MeetingPreferences Preferences,
     string LiveWordsText = "",
-    bool IsLiveWordsAvailable = true);
+    bool IsLiveWordsAvailable = true,
+    bool HasPendingTranscriptWork = false,
+    FinalAsrEngine DictationEngine = FinalAsrEngine.Parakeet,
+    string DictationLanguageCode = LanguageCatalog.AutomaticCode,
+    bool IsParakeetInstalled = false,
+    bool IsWhisperInstalled = false);
 
 /// <summary>Headless bridge connecting MainWindow EnviousMeet views with App-owned coordinators and stores.</summary>
 public interface IMeetingUiHost
@@ -41,7 +46,10 @@ public interface IMeetingUiHost
 
     Task<bool> RenameMeetingAsync(Guid meetingId, string? newTitle, CancellationToken cancellationToken = default);
 
-    Task<bool> TranscribeAgainAsync(Guid meetingId, CancellationToken cancellationToken = default);
+    Task<bool> TranscribeAgainAsync(
+        Guid meetingId,
+        string? engineIdOverride = null,
+        CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
@@ -63,6 +71,11 @@ public interface IMeetingUiHost
 
     Task SaveMeetingPreferencesAsync(
         Func<MeetingPreferences, MeetingPreferences> update,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> SetTranscriptEnginePreferencesAsync(
+        string? transcriptEngineId,
+        string? transcriptLanguageCode,
         CancellationToken cancellationToken = default);
 
     Task StartDetectedMeetingFromPromptAsync(CancellationToken cancellationToken = default);

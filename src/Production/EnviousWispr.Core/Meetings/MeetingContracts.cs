@@ -164,9 +164,17 @@ public sealed record MeetingRecord(
     string? EngineId = null,
     long? TotalDurationMs = null,
     int NotesRevision = 0,
-    bool SummaryPending = false)
+    bool SummaryPending = false,
+    string? TranscriptEngineId = null,
+    string? RequestedEngineId = null,
+    string? EngineFallbackNote = null,
+    string? TranscriptLanguageCode = null)
 {
     public const int CurrentFormatVersion = 1;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EffectiveEngineId =>
+        TranscriptEngineId ?? EngineId ?? Settings.FinalAsrEngineChoices.ToPersistedValue(Engine);
 
     public bool HasAudioSegments =>
         AudioKept && (MicSegments.Count > 0 || SystemSegments.Count > 0);

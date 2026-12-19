@@ -197,6 +197,28 @@ internal static class SettingsSchemaMigration
             },
         };
 
+    internal static UserPreferences ApplyWave9AMeetingTranscriptEngineDefaults(
+        UserPreferences preferences,
+        bool setTranscriptEngineDefault,
+        bool setTranscriptLanguageDefault)
+    {
+        var currentMeetings = preferences.EffectiveMeetings;
+        var engineId = setTranscriptEngineDefault
+            ? MeetingPreferences.Default.TranscriptEngineId
+            : Core.Meetings.MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(currentMeetings.TranscriptEngineId);
+        var languageCode = setTranscriptLanguageDefault
+            ? MeetingPreferences.Default.TranscriptLanguageCode
+            : Core.Meetings.MeetingTranscriptEngineCatalog.NormalizePreferenceLanguageCode(currentMeetings.TranscriptLanguageCode);
+        return preferences with
+        {
+            Meetings = currentMeetings with
+            {
+                TranscriptEngineId = engineId,
+                TranscriptLanguageCode = languageCode,
+            },
+        };
+    }
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;

@@ -678,5 +678,5 @@ public sealed record PortableProfile(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyDictionary<string, LearnMemoryEntry>? LearnMemory = null)
 {
-    public const int CurrentSchemaVersion = 34;
+    public const int CurrentSchemaVersion = 35;
 }

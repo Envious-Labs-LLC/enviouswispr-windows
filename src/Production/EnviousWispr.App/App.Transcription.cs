@@ -24,6 +24,8 @@ public partial class App
     private RuntimeWorkerTranscriptionEngine? _transcriptionEngine;
     private RuntimeWorkerLivePreviewEngine? _previewEngine;
     private RuntimeWorkerTranscriptionOptions? _livePreviewOptions;
+    private volatile bool _hasInstalledParakeetFinal;
+    private volatile bool _hasInstalledWhisperFinal;
     /// <summary>Why <see cref="_previewEngine"/> could not be built, or null when it was.</summary>
     /// <remarks>
     /// HELD RATHER THAN LOGGED WHERE IT IS DISCOVERED. Configuration runs on every launch,
@@ -78,6 +80,9 @@ public partial class App
             "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY").ConfigureAwait(true);
         var hasParakeet = parakeetPreviewDirectory is not null;
         var hasWhisper = whisperFinalDirectory is not null || previewModelDirectory is not null;
+        _hasInstalledParakeetFinal = parakeetPreviewDirectory is not null;
+        _hasInstalledWhisperFinal = whisperFinalDirectory is not null;
+        _meetingUiHost?.NotifyStateChanged();
         _cudaRuntimeDirectory = await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(true);
         if (modelDirectory is null)
         {
@@ -210,6 +215,7 @@ public partial class App
                     .AboutTheTranscriptionEngine());
             _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
             SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
+            _meetingUiHost?.NotifyStateChanged();
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
                 AppEventCode.DictationTranscriptionDegraded,
@@ -227,6 +233,7 @@ public partial class App
             .AboutTheTranscriptionEngine());
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
         SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
+        _meetingUiHost?.NotifyStateChanged();
     }
 
     private void ConfigureLivePreview(
@@ -439,6 +446,113 @@ public partial class App
             ResourceProbe: _resourceProbe,
             IsSessionActive: () => _sessionController?.CurrentSession is not null,
             Logger: _logger));
+    }
+
+    internal sealed record MeetingDedicatedEngineCreationResult(
+        bool Succeeded,
+        RuntimeWorkerTranscriptionEngine? Engine,
+        bool ModelMissing);
+
+    internal async Task<MeetingDedicatedEngineCreationResult> TryCreateDedicatedMeetingEngineAsync(
+        FinalAsrEngine engine,
+        string languageCode,
+        CancellationToken cancellationToken)
+    {
+        var modelId = engine == FinalAsrEngine.Whisper
+            ? WhisperTranscriptionEngine.ModelId
+            : ParakeetTranscriptionEngine.ModelId;
+        var modelDirectory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(false);
+        if (engine == FinalAsrEngine.Whisper)
+        {
+            _hasInstalledWhisperFinal = modelDirectory is not null;
+        }
+        else
+        {
+            _hasInstalledParakeetFinal = modelDirectory is not null;
+        }
+
+        if (modelDirectory is null)
+        {
+            return new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: true);
+        }
+
+        var cudaDirectory = _cudaRuntimeDirectory ?? await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(false);
+        var hardware = _lastHardwareSnapshot ?? await new WindowsHardwareDiscovery(cudaDirectory)
+            .ProbeAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+
+        MeetingDedicatedWorkerSpec? spec = null;
+        if (engine == FinalAsrEngine.Whisper)
+        {
+            var models = new LocalWhisperModelProbe().Probe(modelDirectory);
+            var primary = WhisperRuntimeSelector.Select(hardware, models);
+            var cpu = WhisperRuntimeSelector.Select(hardware, models, RuntimeProviderPreference.Cpu);
+            if (primary.Succeeded && primary.Provider is not null && primary.ModelPack is not null)
+            {
+                spec = new MeetingDedicatedWorkerSpec(
+                    workerExecutable,
+                    modelDirectory,
+                    FinalAsrEngine.Whisper,
+                    primary.Provider.Value,
+                    ParakeetModelPack.Quantized,
+                    primary.ModelPack.Value,
+                    primary.ThreadCount,
+                    PrimaryInterOpThreads: 1,
+                    HasCpuFallback: cpu.Succeeded && cpu.Provider is RuntimeProviderKind.Cpu && cpu.ModelPack is not null,
+                    CpuParakeetPack: ParakeetModelPack.Quantized,
+                    CpuWhisperPack: cpu.ModelPack ?? primary.ModelPack.Value,
+                    CpuIntraOpThreads: cpu.ThreadCount,
+                    CpuInterOpThreads: 1,
+                    CudaRuntimeDirectory: cudaDirectory,
+                    EffectiveLanguageCode: languageCode,
+                    ResourceAdmission: _resourceArbiter,
+                    ResourceProbe: _resourceProbe,
+                    IsSessionActive: () => _sessionController?.CurrentSession is not null,
+                    Logger: _logger);
+            }
+        }
+        else
+        {
+            var models = new LocalParakeetModelProbe().Probe(modelDirectory);
+            var primary = ParakeetRuntimeSelector.Select(hardware, models);
+            var cpu = ParakeetRuntimeSelector.Select(hardware, models, RuntimeProviderPreference.Cpu);
+            if (primary.Succeeded && primary.Provider is not null && primary.ModelPack is not null)
+            {
+                spec = new MeetingDedicatedWorkerSpec(
+                    workerExecutable,
+                    modelDirectory,
+                    FinalAsrEngine.Parakeet,
+                    primary.Provider.Value,
+                    primary.ModelPack.Value,
+                    WhisperModelPack.Quantized,
+                    primary.IntraOpThreads,
+                    primary.InterOpThreads,
+                    HasCpuFallback: cpu.Succeeded && cpu.Provider is RuntimeProviderKind.Cpu && cpu.ModelPack is not null,
+                    CpuParakeetPack: cpu.ModelPack ?? primary.ModelPack.Value,
+                    CpuWhisperPack: WhisperModelPack.Quantized,
+                    CpuIntraOpThreads: cpu.IntraOpThreads,
+                    CpuInterOpThreads: cpu.InterOpThreads,
+                    CudaRuntimeDirectory: cudaDirectory,
+                    EffectiveLanguageCode: languageCode,
+                    ResourceAdmission: _resourceArbiter,
+                    ResourceProbe: _resourceProbe,
+                    IsSessionActive: () => _sessionController?.CurrentSession is not null,
+                    Logger: _logger);
+            }
+        }
+
+        if (spec is null)
+        {
+            return new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false);
+        }
+
+        var started = await MeetingTranscriptionWorkerFactory
+            .TryStartDedicatedAsync(spec, cancellationToken)
+            .ConfigureAwait(false);
+        return started is not null
+            ? new MeetingDedicatedEngineCreationResult(true, started, ModelMissing: false)
+            : new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false);
     }
 
     /// <summary>Transcribes a chosen audio file for the Transcribe a File page. Ref: #211, macOS #2648.</summary>

@@ -40,7 +40,7 @@ public sealed record AppSettings(
     /// <summary>Whether the person permanently muted the remote desktop discovery card on this PC.</summary>
     bool RemoteDesktopDiscoveryDismissed = false)
 {
-    public const int CurrentSchemaVersion = 41;
+    public const int CurrentSchemaVersion = 42;
 
     public static AppSettings Default { get; } = new(
         CurrentSchemaVersion,

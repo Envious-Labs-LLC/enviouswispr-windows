@@ -49,7 +49,9 @@ public partial class App
             GetHistoryRetentionDays: () => _settings.Preferences.History.RetentionDays,
             TimeProvider.System,
             OnLiveSamples: OnMeetingLiveSamples,
-            GetExternalStartBlocker: GetUpdateInstallMeetingStartBlocker));
+            GetExternalStartBlocker: GetUpdateInstallMeetingStartBlocker,
+            GetMeetingPreferences: () => _settings.Preferences.EffectiveMeetings,
+            ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync));
 
         InitializeCallDetectionAndLiveWords();
 
@@ -309,6 +311,7 @@ public partial class App
         }
 
         if (string.Equals(fixture, "detail", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fixture, "detail-fallback", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(fixture, "compare", StringComparison.OrdinalIgnoreCase))
         {
             MeetingTranscriptTurn[] turns =
@@ -325,6 +328,14 @@ public partial class App
                 new MeetingSegmentInfo(1, segFileName, 0, MeetingAudioFormat.SampleRate * 2),
             ];
 
+            var fixtureEngine = _settings.Preferences.Dictation.FinalEngine;
+            var fixtureEngineId = FinalAsrEngineChoices.ToPersistedValue(fixtureEngine);
+            var fallbackNote = string.Equals(fixture, "detail-fallback", StringComparison.OrdinalIgnoreCase)
+                ? MeetingTranscriptEngineCatalog.BuildUnavailableFallbackNote(
+                    FinalAsrEngine.Parakeet,
+                    FinalAsrEngine.Whisper,
+                    notInstalled: true)
+                : null;
             var readyRecord = new MeetingRecord(
                 MeetingRecord.CurrentFormatVersion,
                 meetingId,
@@ -333,7 +344,7 @@ public partial class App
                 now - TimeSpan.FromMinutes(15),
                 now - TimeSpan.FromMinutes(14),
                 MeetingLifecycleState.Ready,
-                _settings.Preferences.Dictation.FinalEngine,
+                fixtureEngine,
                 MeetingTrackStatus.Captured,
                 MeetingTrackStatus.Captured,
                 micSegments,
@@ -342,8 +353,11 @@ public partial class App
                 transcript,
                 transcript,
                 AudioKept: true,
+                EngineId: fixtureEngineId,
                 TotalDurationMs: 12_000,
-                NotesRevision: 1);
+                NotesRevision: 1,
+                TranscriptEngineId: fixtureEngineId,
+                EngineFallbackNote: fallbackNote);
             await _meetingStore.SaveRecordAsync(readyRecord, cancellationToken).ConfigureAwait(false);
             await _meetingStore.SaveNotesAsync(meetingId, "- Verify Windows installer\n- Check SRT export", cancellationToken)
                 .ConfigureAwait(false);
@@ -383,6 +397,182 @@ public partial class App
                 _ = window.OpenMeetingDetailAsync(meetingId);
             });
         }
+    }
+
+    private async Task<MeetingEnginePassResolution> ResolveMeetingEngineForPassAsync(
+        MeetingRecord record,
+        CancellationToken cancellationToken)
+    {
+        var prefs = _settings.Preferences.EffectiveMeetings;
+        var dictationEngine = _settings.Preferences.Dictation.FinalEngine;
+        var dictationLanguage = CurrentWhisperLanguage();
+        var sharedEngine = _transcriptionEngine;
+        var sharedEngineType = _configuredTranscription?.Engine ?? dictationEngine;
+
+        var requestedEngine = MeetingTranscriptEngineCatalog.ResolveRequestedEngine(
+            record.RequestedEngineId ?? prefs.TranscriptEngineId,
+            dictationEngine);
+        var effectiveLanguage = MeetingTranscriptEngineCatalog.ResolveRequestedLanguageCode(
+            record.TranscriptLanguageCode ?? prefs.TranscriptLanguageCode,
+            dictationLanguage);
+
+        string? fallbackNote = null;
+        var targetEngine = requestedEngine;
+
+        if (!string.Equals(effectiveLanguage, LanguageCatalog.AutomaticCode, StringComparison.OrdinalIgnoreCase) &&
+            !LanguageCatalog.IsSupported(requestedEngine, effectiveLanguage))
+        {
+            if (sharedEngine is not null &&
+                sharedEngineType != requestedEngine &&
+                LanguageCatalog.IsSupported(sharedEngineType, effectiveLanguage))
+            {
+                fallbackNote = MeetingTranscriptEngineCatalog.BuildUnsupportedLanguageFallbackNote(
+                    sharedEngineType,
+                    requestedEngine,
+                    effectiveLanguage);
+                targetEngine = sharedEngineType;
+            }
+            else if (requestedEngine != FinalAsrEngine.Whisper && _hasInstalledWhisperFinal)
+            {
+                fallbackNote = MeetingTranscriptEngineCatalog.BuildUnsupportedLanguageFallbackNote(
+                    FinalAsrEngine.Whisper,
+                    requestedEngine,
+                    effectiveLanguage);
+                targetEngine = FinalAsrEngine.Whisper;
+            }
+            else
+            {
+                effectiveLanguage = LanguageCatalog.EffectiveRecognitionCode(requestedEngine, effectiveLanguage);
+            }
+        }
+
+        var targetRecognitionLanguage = LanguageCatalog.EffectiveRecognitionCode(targetEngine, effectiveLanguage);
+        var sharedRecognitionLanguage = LanguageCatalog.EffectiveRecognitionCode(sharedEngineType, dictationLanguage);
+        if (sharedEngine is not null &&
+            sharedEngineType == targetEngine &&
+            string.Equals(targetRecognitionLanguage, sharedRecognitionLanguage, StringComparison.OrdinalIgnoreCase))
+        {
+            return new MeetingEnginePassResolution(
+                Succeeded: true,
+                Engine: sharedEngine,
+                EffectiveEngine: targetEngine,
+                EffectiveEngineId: sharedEngine.EngineId,
+                RequestedEngineId: record.RequestedEngineId,
+                FallbackNote: fallbackNote,
+                DisposeEngineAfterPass: false,
+                EffectiveLanguageCode: targetRecognitionLanguage);
+        }
+
+        var dedicated = await TryCreateDedicatedMeetingEngineAsync(
+            targetEngine,
+            targetRecognitionLanguage,
+            cancellationToken).ConfigureAwait(false);
+        if (dedicated.Succeeded && dedicated.Engine is not null)
+        {
+            return new MeetingEnginePassResolution(
+                Succeeded: true,
+                Engine: dedicated.Engine,
+                EffectiveEngine: targetEngine,
+                EffectiveEngineId: dedicated.Engine.EngineId,
+                RequestedEngineId: record.RequestedEngineId,
+                FallbackNote: fallbackNote,
+                DisposeEngineAfterPass: true,
+                EffectiveLanguageCode: targetRecognitionLanguage);
+        }
+
+        if (sharedEngine is not null)
+        {
+            return new MeetingEnginePassResolution(
+                Succeeded: true,
+                Engine: sharedEngine,
+                EffectiveEngine: sharedEngineType,
+                EffectiveEngineId: sharedEngine.EngineId,
+                RequestedEngineId: record.RequestedEngineId,
+                FallbackNote: fallbackNote ?? MeetingTranscriptEngineCatalog.BuildUnavailableFallbackNote(
+                    sharedEngineType,
+                    targetEngine,
+                    dedicated.ModelMissing),
+                DisposeEngineAfterPass: false,
+                EffectiveLanguageCode: sharedRecognitionLanguage);
+        }
+
+        if (targetEngine != dictationEngine)
+        {
+            var fallbackRecognitionLanguage = LanguageCatalog.EffectiveRecognitionCode(dictationEngine, dictationLanguage);
+            var fallbackDedicated = await TryCreateDedicatedMeetingEngineAsync(
+                dictationEngine,
+                fallbackRecognitionLanguage,
+                cancellationToken).ConfigureAwait(false);
+            if (fallbackDedicated.Succeeded && fallbackDedicated.Engine is not null)
+            {
+                return new MeetingEnginePassResolution(
+                    Succeeded: true,
+                    Engine: fallbackDedicated.Engine,
+                    EffectiveEngine: dictationEngine,
+                    EffectiveEngineId: fallbackDedicated.Engine.EngineId,
+                    RequestedEngineId: record.RequestedEngineId,
+                    FallbackNote: fallbackNote ?? MeetingTranscriptEngineCatalog.BuildUnavailableFallbackNote(
+                        dictationEngine,
+                        targetEngine,
+                        dedicated.ModelMissing),
+                    DisposeEngineAfterPass: true,
+                    EffectiveLanguageCode: fallbackRecognitionLanguage);
+            }
+        }
+
+        return new MeetingEnginePassResolution(
+            Succeeded: false,
+            Engine: null,
+            EffectiveEngine: targetEngine,
+            EffectiveEngineId: FinalAsrEngineChoices.ToPersistedValue(targetEngine),
+            RequestedEngineId: record.RequestedEngineId,
+            FallbackNote: fallbackNote,
+            DisposeEngineAfterPass: false,
+            EffectiveLanguageCode: targetRecognitionLanguage);
+    }
+
+    private async Task<bool> SetTranscriptEnginePreferencesFromAppAsync(
+        string? transcriptEngineId,
+        string? transcriptLanguageCode,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_meetingCoordinator?.HasPendingWork == true)
+        {
+            _meetingUiHost?.NotifyStateChanged();
+            return false;
+        }
+
+        var normalizedEngineId = MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(transcriptEngineId);
+        if (!MeetingTranscriptEngineCatalog.IsValidPreferenceEngineId(normalizedEngineId))
+        {
+            return false;
+        }
+
+        var effectiveEngine = MeetingTranscriptEngineCatalog.ResolveRequestedEngine(
+            normalizedEngineId,
+            _settings.Preferences.Dictation.FinalEngine);
+        var normalizedLanguage = MeetingTranscriptEngineCatalog.NormalizePreferenceLanguageCode(transcriptLanguageCode);
+        if (!MeetingTranscriptEngineCatalog.IsValidPreferenceLanguageCode(normalizedLanguage))
+        {
+            normalizedLanguage = null;
+        }
+        else if (normalizedLanguage is not null &&
+            !string.Equals(normalizedLanguage, LanguageCatalog.AutomaticCode, StringComparison.OrdinalIgnoreCase) &&
+            !LanguageCatalog.IsSupported(effectiveEngine, normalizedLanguage))
+        {
+            normalizedLanguage = null;
+        }
+
+        await SaveMeetingPreferencesFromAppAsync(
+            p => p with
+            {
+                TranscriptEngineId = normalizedEngineId,
+                TranscriptLanguageCode = normalizedLanguage,
+            },
+            cancellationToken).ConfigureAwait(false);
+        _meetingUiHost?.NotifyStateChanged();
+        return true;
     }
 
     private async Task SaveMeetingPreferencesFromAppAsync(
@@ -451,8 +641,15 @@ public partial class App
                 coordinator?.ActiveUsedMicOnlyFallback ?? false,
                 _app._settings.Preferences.EffectiveMeetings,
                 _app._meetingLiveWordsController?.CurrentTranscript ?? string.Empty,
-                IsLiveWordsAvailable: _app._livePreviewOptions is not null || _app._hasUatLiveWordsSeed);
+                IsLiveWordsAvailable: _app._livePreviewOptions is not null || _app._hasUatLiveWordsSeed,
+                HasPendingTranscriptWork: coordinator?.HasPendingWork ?? false,
+                DictationEngine: _app._settings.Preferences.Dictation.FinalEngine,
+                DictationLanguageCode: _app.CurrentWhisperLanguage(),
+                IsParakeetInstalled: _app._hasInstalledParakeetFinal,
+                IsWhisperInstalled: _app._hasInstalledWhisperFinal);
         }
+
+        internal void NotifyStateChanged() => StateChanged?.Invoke();
 
         public Task<MeetingStartResult> StartMeetingAsync(CancellationToken cancellationToken = default) =>
             _app._meetingCoordinator is { } c
@@ -498,9 +695,12 @@ public partial class App
                 ? c.RenameMeetingAsync(meetingId, newTitle, cancellationToken)
                 : Task.FromResult(false);
 
-        public Task<bool> TranscribeAgainAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+        public Task<bool> TranscribeAgainAsync(
+            Guid meetingId,
+            string? engineIdOverride = null,
+            CancellationToken cancellationToken = default) =>
             _app._meetingCoordinator is { } c
-                ? c.TranscribeAgainAsync(meetingId, cancellationToken)
+                ? c.TranscribeAgainAsync(meetingId, engineIdOverride, cancellationToken)
                 : Task.FromResult(false);
 
         public Task<bool> DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
@@ -574,6 +774,12 @@ public partial class App
             Func<MeetingPreferences, MeetingPreferences> update,
             CancellationToken cancellationToken = default) =>
             _app.SaveMeetingPreferencesFromAppAsync(update, cancellationToken);
+
+        public Task<bool> SetTranscriptEnginePreferencesAsync(
+            string? transcriptEngineId,
+            string? transcriptLanguageCode,
+            CancellationToken cancellationToken = default) =>
+            _app.SetTranscriptEnginePreferencesFromAppAsync(transcriptEngineId, transcriptLanguageCode, cancellationToken);
 
         public Task StartDetectedMeetingFromPromptAsync(CancellationToken cancellationToken = default) =>
             _app.StartMeetingFromCallAskAsync(cancellationToken);
