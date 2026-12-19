@@ -721,6 +721,9 @@ public sealed class ObservedCorrectionWatcher
                 trackedKeys.Add(refusedKey);
             }
 
+            var origTokens = new List<string>(EditAlignment.MaxWordsPerSide + 1);
+            var editTokens = new List<string>(EditAlignment.MaxWordsPerSide + 1);
+
             static string JoinPrefix(List<string> tokens, int count) =>
                 count == 1
                     ? tokens[0]
@@ -759,8 +762,6 @@ public sealed class ObservedCorrectionWatcher
             // Scan contiguous non-Match windows over alignment.Steps (bounded by MaxWordsPerSide)
             // so aligned adjacent edits still recover multi-word fixes without cross-pairing
             // abandoned matches against distant insertions.
-            var origTokens = new List<string>(EditAlignment.MaxWordsPerSide + 1);
-            var editTokens = new List<string>(EditAlignment.MaxWordsPerSide + 1);
             var pastedToken = 0;
             for (var i = 0; i < alignment.Steps.Count; i++)
             {
@@ -827,7 +828,11 @@ public sealed class ObservedCorrectionWatcher
                     }
 
                     TryRecordWindow(origTokens.Count, editTokens.Count, startToken);
-                    if (j > i && step.Kind is EditAlignment.Label.Substitute or EditAlignment.Label.Casing)
+                    if (j > i &&
+                        step.Kind is EditAlignment.Label.Substitute or EditAlignment.Label.Casing &&
+                        step.Original is not null &&
+                        step.Edited is not null &&
+                        !EditAlignment.IsCasingOrPunctuationOnly(step.Original, step.Edited))
                     {
                         TryRecordWindow(origTokens.Count, prevEditCount, startToken);
                         TryRecordWindow(prevOrigCount, editTokens.Count, startToken);

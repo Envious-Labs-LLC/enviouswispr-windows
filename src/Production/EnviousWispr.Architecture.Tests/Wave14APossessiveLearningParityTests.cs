@@ -275,8 +275,19 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         Assert.Equal(["Open AI"], saved.LearnedAliases);
     }
 
-    [Fact]
-    public async Task WatcherDoesNotCrossPairRestoredOriginalWordAfterAbandonedWeakHold()
+    [Theory]
+    [InlineData(
+        "Ask Quentin's team today",
+        "Ask Qwen's team today",
+        "Ask Qwen's group and Quentin's team today")]
+    [InlineData(
+        "Compare Quentin's and Claude's results",
+        "Compare Qwen's and Claude's results",
+        "Compare Qwen's, Quentin's, and Claude's results")]
+    public async Task WatcherDoesNotCrossPairRestoredOriginalWordAfterAbandonedWeakHold(
+        string pasted,
+        string weakEdited,
+        string strongEdited)
     {
         var dir = CreateTempDir();
         var memory = new StoreLearnMemory(Path.Combine(dir, StoreLearnMemory.FileName));
@@ -307,17 +318,17 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
             logger);
 
         watcher.OnPasteCompleted(new PasteCompletedEvent(
-            "Ask Quentin's team today",
+            pasted,
             new TargetWindowId(1, 3, "notepad"),
             "en",
             DateTimeOffset.UtcNow));
         await observer.Started.Task.WaitAsync(Patience);
 
-        observer.Emit(new PastedRegionEvent.Settled("Ask Qwen's team today", SettleEvidence.Weak));
+        observer.Emit(new PastedRegionEvent.Settled(weakEdited, SettleEvidence.Weak));
         await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
 
-        // User restores "Quentin's team today" after other edits -> weak-held pair must NOT be cross-paired and saved.
-        observer.Emit(new PastedRegionEvent.Settled("Ask Qwen's group and Quentin's team today", SettleEvidence.Strong));
+        // User restores or keeps original "Quentin's" (including with added comma) -> weak-held pair must NOT be cross-paired and saved.
+        observer.Emit(new PastedRegionEvent.Settled(strongEdited, SettleEvidence.Strong));
         observer.Finish(PastedRegionEndReason.Settled);
         await WaitUntilAsync(() => !watcher.IsWatching);
         Assert.False(presenter.ShownQueue.Task.IsCompleted);
