@@ -548,7 +548,7 @@ public sealed class OtherAudioAndInputChannelTests
             .FirstOrDefault(e => (string?)e.Attribute(XamlNamespace + "Name") == "MicrophoneInputChannelLabel");
         Assert.Equal("Mic is on", (string?)inputLabel?.Attribute("Text"));
 
-        var mainWindowCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.xaml.cs"));
+        var settingsSearchCatalogCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.Core", "Presentation", "SettingsSearchCatalog.cs"));
         var pageControlsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.PageControls.cs"));
         var settingsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Settings.cs"));
         var audioAndChimesCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.AudioAndChimes.cs"));
@@ -556,7 +556,10 @@ public sealed class OtherAudioAndInputChannelTests
         var runtimeCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.DictationRuntime.cs"));
         var lifecycleCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.TrayAndLifecycle.cs"));
 
-        Assert.Contains("\"Media during dictation\"", mainWindowCs, StringComparison.Ordinal);
+        Assert.Contains("\"dictation.mic.other-audio\"", settingsSearchCatalogCs, StringComparison.Ordinal);
+        Assert.Contains("\"Other audio during dictation\"", settingsSearchCatalogCs, StringComparison.Ordinal);
+        Assert.Contains("media during dictation", settingsSearchCatalogCs, StringComparison.Ordinal);
+        Assert.Contains("\"dictation.mic.channel\"", settingsSearchCatalogCs, StringComparison.Ordinal);
         Assert.Contains("OtherAudioContinueSegmentButton => _settingsPageView?.OtherAudioContinueSegmentButton;", pageControlsCs, StringComparison.Ordinal);
         Assert.Contains("MicrophoneInputChannelComboBox => _settingsPageView?.MicrophoneInputChannelComboBox;", pageControlsCs, StringComparison.Ordinal);
         Assert.Contains("OtherAudioBehaviorIndex", settingsCs, StringComparison.Ordinal);

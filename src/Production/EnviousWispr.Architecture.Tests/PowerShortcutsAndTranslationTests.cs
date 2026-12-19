@@ -838,7 +838,7 @@ public sealed class PowerShortcutsAndTranslationTests
     {
         var root = FindRepositoryRoot();
         var xaml = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml"));
-        var mainWindowCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.xaml.cs"));
+        var searchCatalogCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.Core", "Presentation", "SettingsSearchCatalog.cs"));
         var appCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.xaml.cs"));
 
         foreach (var field in new[] { "RecordUnpolishedHotkeyTextBox", "RecordTranslateHotkeyTextBox" })
@@ -850,8 +850,8 @@ public sealed class PowerShortcutsAndTranslationTests
 
         Assert.Contains("x:Name=\"RecordTranslateLanguageComboBox\"", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"OpenAiPolishFromKeybindsLink\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Record without AI Polish", mainWindowCs, StringComparison.Ordinal);
-        Assert.Contains("Record and translate", mainWindowCs, StringComparison.Ordinal);
+        Assert.Contains("Record without AI Polish", searchCatalogCs, StringComparison.Ordinal);
+        Assert.Contains("Record and translate", searchCatalogCs, StringComparison.Ordinal);
         Assert.Contains("SyncPushToTalkHookWithSettings(", appCs, StringComparison.Ordinal);
     }
 

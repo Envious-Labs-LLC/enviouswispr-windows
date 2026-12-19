@@ -65,6 +65,7 @@ public sealed partial class MainWindow
 
             if (row is null)
             {
+                ClearPendingSettingsSearchNavigation();
                 // A SILENT RETURN HERE IS A BUTTON THAT DOES NOTHING. The user pressed something,
                 // the pill went away, and the window came forward showing whatever it was showing -
                 // which reads as the app ignoring them. The page name is deliberately not in the
@@ -140,6 +141,13 @@ public sealed partial class MainWindow
 
         var item = args.SelectedItemContainer as NavigationViewItem ?? args.SelectedItem as NavigationViewItem;
         var tag = item?.Tag?.ToString() ?? "history";
+        if (string.Equals(tag, _suppressedSelectionChangedPageTag, StringComparison.Ordinal))
+        {
+            _suppressedSelectionChangedPageTag = null;
+            return;
+        }
+
+        _suppressedSelectionChangedPageTag = null;
         var tabKey = _pendingTabKey;
         _pendingTabKey = null;
 
@@ -150,6 +158,7 @@ public sealed partial class MainWindow
         }
 
         CommitNavigationRouteState(targetRoute);
+        ClearPendingSettingsSearchNavigation();
         ShowPage(targetRoute.PageTag, targetRoute.TabKey);
     }
 
