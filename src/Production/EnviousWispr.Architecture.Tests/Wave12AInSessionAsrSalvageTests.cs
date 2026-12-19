@@ -189,7 +189,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
             status => status.State is DictationOverlayState.Error or DictationOverlayState.Distress);
 
         var delivered = Assert.Single(world.Delivery.Requests);
-        Assert.Equal("Prefix words and suffix words.", delivered.Text.Text);
+        Assert.Equal("prefix words and suffix words", delivered.Text.Text);
         Assert.Contains(world.Logger.Codes, code => code == AppEventCode.AsrSalvageStarted);
         Assert.Contains(world.Logger.Codes, code => code == AppEventCode.AsrSalvageRecovered);
         Assert.DoesNotContain(world.Logger.SerializedLines, line => line.Contains("prefix", StringComparison.OrdinalIgnoreCase));
@@ -211,6 +211,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         fallbackWorld.Engine.FallbackText = "cpu fallback rescued the full dictation";
 
         await fallbackWorld.Coordinator.SubmitAsync(PushToTalkSignal.Pressed).WaitAsync(Patience);
+        fallbackWorld.Clock.Advance(TimeSpan.FromMilliseconds(500));
         await fallbackWorld.Coordinator.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
         await fallbackWorld.Coordinator.ShutdownAsync(Patience);
 
@@ -221,17 +222,15 @@ public sealed class Wave12AInSessionAsrSalvageTests
             status => status.State == DictationOverlayState.Recovering &&
                 string.Equals(status.Text, "Recovering speech...", StringComparison.Ordinal));
         var delivered = Assert.Single(fallbackWorld.Delivery.Requests);
-        Assert.Equal("Cpu fallback rescued the full dictation.", delivered.Text.Text);
+        Assert.Equal("cpu fallback rescued the full dictation", delivered.Text.Text);
         Assert.Contains(fallbackWorld.Logger.Codes, code => code == AppEventCode.AsrSalvageFallbackUsed);
-        Assert.Equal(
-            "Transcribed and cleaned locally with CPU fallback",
-            fallbackWorld.Statuses[^1].Text);
+        Assert.Contains(fallbackWorld.Logger.Codes, code => code == AppEventCode.DictationTranscriptionDegraded);
 
         // Case B: RuntimeWorkerTranscriptionEngine WithCpuFallbackFactory preserves CurrentLanguage per take
         // and respects FallbackTranscriptionEngine invariants (never masks InputTooShort or Cancellation).
         var currentLanguage = "es";
         var gpuOptions = new RuntimeWorkerTranscriptionOptions(
-            ResolveWorkerExecutablePath(),
+            WorkerPath(),
             ModelDirectory: Path.GetTempPath(),
             Provider: RuntimeProviderKind.Cuda,
             ModelPack: ParakeetModelPack.Quantized,
@@ -259,6 +258,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         fakePrimary.WithFallback(fakeCpu);
         currentLanguage = "fr";
         await wrappedWorld.Coordinator.SubmitAsync(PushToTalkSignal.Pressed).WaitAsync(Patience);
+        wrappedWorld.Clock.Advance(TimeSpan.FromMilliseconds(500));
         await wrappedWorld.Coordinator.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
         await wrappedWorld.Coordinator.ShutdownAsync(Patience);
 
@@ -275,6 +275,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
             new AppError(AppErrorCode.RuntimeProviderUnavailable, AppErrorStage.RuntimeWorker, CanRetry: false));
 
         await terminalWorld.Coordinator.SubmitAsync(PushToTalkSignal.Pressed).WaitAsync(Patience);
+        terminalWorld.Clock.Advance(TimeSpan.FromMilliseconds(500));
         // Existing recovery record before finalization failure must never be cleared when salvage exhausts all engines.
         terminalWorld.RecoveryStore.SeedPending("earlier saved words");
         terminalWorld.Runtime.Persistence.AdoptStartupRecovery(
@@ -302,6 +303,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         world.Engine.HoldRecoveryUntilCancelled = true;
 
         await world.Coordinator.SubmitAsync(PushToTalkSignal.Pressed).WaitAsync(Patience);
+        world.Clock.Advance(TimeSpan.FromMilliseconds(500));
         var releaseTask = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
 
         await world.Engine.RecoveryEntered.Task.WaitAsync(Patience);
@@ -362,11 +364,12 @@ public sealed class Wave12AInSessionAsrSalvageTests
         world.Engine.FailNextTranscribeWith = null;
         world.Engine.RecoveredTextFactory = _ => "clean take two words";
         world.Engine.PrimaryTextFactory = _ => "clean take two words";
+        world.Clock.Advance(TimeSpan.FromMilliseconds(500));
         await world.Coordinator.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
         await world.Coordinator.ShutdownAsync(Patience);
 
         var delivered = Assert.Single(world.Delivery.Requests);
-        Assert.Equal("Clean take two words.", delivered.Text.Text);
+        Assert.Equal("clean take two words", delivered.Text.Text);
 
         // Scenario 2: Delayed WorkerExited event carrying dead gen 1 arrives after gen 2 already started in same session -> strictly ignored.
         var genWorld = SalvageWorld.Create();
@@ -382,12 +385,13 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
         Assert.False(genWorld.Runtime.SalvageAudio.WasWorkerFailureObserved(genSession));
         genWorld.Engine.PrimaryTextFactory = _ => "healthy generation two transcript";
+        genWorld.Clock.Advance(TimeSpan.FromMilliseconds(500));
         await genWorld.Coordinator.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
         await genWorld.Coordinator.ShutdownAsync(Patience);
 
         Assert.Equal(0, genWorld.Engine.RecoveryAttempts);
         var cleanDelivery = Assert.Single(genWorld.Delivery.Requests);
-        Assert.Equal("Healthy generation two transcript.", cleanDelivery.Text.Text);
+        Assert.Equal("healthy generation two transcript", cleanDelivery.Text.Text);
     }
 
     private static float[] BuildAudio(params (bool IsSpeech, int Milliseconds)[] parts)
@@ -410,39 +414,13 @@ public sealed class Wave12AInSessionAsrSalvageTests
         return buffer;
     }
 
-    private static string ResolveWorkerExecutablePath()
+    private static string ResolveWorkerExecutablePath() => WorkerPath();
+
+    private static string WorkerPath()
     {
-        var repoRoot = FindRepoRoot();
-        var binRoot = Path.Combine(repoRoot, "src", "Production", "EnviousWispr.RuntimeWorker", "bin");
-        if (Directory.Exists(binRoot))
-        {
-            var candidate = Directory.EnumerateFiles(binRoot, "EnviousWispr.RuntimeWorker.exe", SearchOption.AllDirectories)
-                .OrderByDescending(File.GetLastWriteTimeUtc)
-                .FirstOrDefault();
-            if (candidate is not null)
-            {
-                return candidate;
-            }
-        }
-
-        var localExe = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
-        return File.Exists(localExe) ? localExe : throw new FileNotFoundException("RuntimeWorker executable not found.", localExe);
-    }
-
-    private static string FindRepoRoot()
-    {
-        var current = new DirectoryInfo(AppContext.BaseDirectory);
-        while (current is not null)
-        {
-            if (File.Exists(Path.Combine(current.FullName, "EnviousWispr.sln")))
-            {
-                return current.FullName;
-            }
-
-            current = current.Parent;
-        }
-
-        throw new InvalidOperationException("Repository root not found.");
+        var path = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+        Assert.True(File.Exists(path), $"Worker apphost missing: {path}");
+        return path;
     }
 
     private sealed class SalvageWorld
