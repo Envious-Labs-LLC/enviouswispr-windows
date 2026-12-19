@@ -14,6 +14,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 
@@ -183,6 +184,7 @@ public sealed partial class MainWindow
     private string? _cloudPolishNotice;
     private string? _ollamaPolishNotice;
     private string? _lastOllamaModelsNotice;
+    private bool _activePolishProviderCardPointerOver;
 
     public void SetCloudPolishNotice(string? notice)
     {
@@ -246,24 +248,58 @@ public sealed partial class MainWindow
             allowDefaultModel: false).ConfigureAwait(true);
     }
 
-    internal void ChangePolishProviderButton_Click(object sender, RoutedEventArgs e)
+    internal void ChangePolishProviderButton_Click(object sender, RoutedEventArgs e) =>
+        SetPolishProviderChooserOpen(PolishProviderChooserPanel?.Visibility != Visibility.Visible);
+
+    internal void ActivePolishProviderSummaryCard_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        if (PolishProviderChooserPanel is not null)
+        if (TryOpenDisclosureSummaryCard(
+                e.OriginalSource,
+                ActivePolishProviderSummaryCard,
+                PolishProviderChooserPanel,
+                ChangePolishProviderButton,
+                _activePolishProviderCardPointerOver))
         {
-            PolishProviderChooserPanel.Visibility =
-                PolishProviderChooserPanel.Visibility == Visibility.Visible
-                    ? Visibility.Collapsed
-                    : Visibility.Visible;
+            e.Handled = true;
         }
     }
 
+    internal void ActivePolishProviderSummaryCard_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _activePolishProviderCardPointerOver = true;
+        UpdateActivePolishProviderSummaryCardVisual();
+    }
+
+    internal void ActivePolishProviderSummaryCard_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _activePolishProviderCardPointerOver = false;
+        UpdateActivePolishProviderSummaryCardVisual();
+    }
+
+    internal void ActivePolishProviderSummaryCard_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        _activePolishProviderCardPointerOver = false;
+        UpdateActivePolishProviderSummaryCardVisual();
+    }
+
+    internal void SetPolishProviderChooserOpen(bool open) =>
+        SetDisclosureChooserOpen(
+            ActivePolishProviderSummaryCard,
+            PolishProviderChooserPanel,
+            ChangePolishProviderButton,
+            open,
+            _activePolishProviderCardPointerOver);
+
+    private void UpdateActivePolishProviderSummaryCardVisual() =>
+        ApplyDisclosureSummaryCardVisual(
+            ActivePolishProviderSummaryCard,
+            PolishProviderChooserPanel,
+            ChangePolishProviderButton,
+            _activePolishProviderCardPointerOver);
+
     internal void EgOneChooseProviderButton_Click(object sender, RoutedEventArgs e)
     {
-        if (PolishProviderChooserPanel is not null)
-        {
-            PolishProviderChooserPanel.Visibility = Visibility.Visible;
-        }
-
+        SetPolishProviderChooserOpen(true);
         PolishProviderComboBox?.Focus(FocusState.Programmatic);
     }
 
@@ -389,6 +425,7 @@ public sealed partial class MainWindow
         }
         UpdateOllamaLivePollTimer();
         UpdateHistoryPolishState();
+        UpdateActivePolishProviderSummaryCardVisual();
     }
 
     public void SetEgOneModels(
@@ -1560,10 +1597,7 @@ public sealed partial class MainWindow
         }
 
         UpdateActivePolishProviderDisplay();
-        if (PolishProviderChooserPanel is not null)
-        {
-            PolishProviderChooserPanel.Visibility = Visibility.Collapsed;
-        }
+        SetPolishProviderChooserOpen(false);
 
         ApiKeyPasswordBox.Password = string.Empty;
         _cloudKeyRejectedProvider = null;
@@ -1610,11 +1644,7 @@ public sealed partial class MainWindow
         var provider = PolishProviderFromIndex(selectedIndex);
         if (_lastActivePolishProvider == provider)
         {
-            if (PolishProviderChooserPanel is not null)
-            {
-                PolishProviderChooserPanel.Visibility = Visibility.Collapsed;
-            }
-
+            SetPolishProviderChooserOpen(false);
             return;
         }
 

@@ -184,7 +184,7 @@ public sealed class AiPolishEgOneParityTests
         Assert.True(selectedUnavailable.IsRecommended);
         Assert.True(selectedUnavailable.IsSelected);
         Assert.True(selectedUnavailable.CanSelect);
-        Assert.Equal("Fast all-rounder", selectedUnavailable.Tagline);
+        Assert.Equal("Balanced speed and quality", selectedUnavailable.Tagline);
         Assert.Contains("~1.6 GB memory", selectedUnavailable.SpecsSummary, StringComparison.Ordinal);
         Assert.Contains("~1.4 GB disk", selectedUnavailable.SpecsSummary, StringComparison.Ordinal);
         Assert.DoesNotContain("Weaker on long dictations", selectedUnavailable.Description, StringComparison.OrdinalIgnoreCase);

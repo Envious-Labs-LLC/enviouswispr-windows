@@ -487,11 +487,7 @@ public sealed partial class MainWindow
                 PolishModelPicker?.Focus(FocusState.Programmatic);
                 break;
             case PolishSetupProblemKind.EgOneUnavailable:
-                if (PolishProviderChooserPanel is not null)
-                {
-                    PolishProviderChooserPanel.Visibility = Visibility.Visible;
-                }
-
+                SetPolishProviderChooserOpen(true);
                 PolishProviderComboBox?.Focus(FocusState.Programmatic);
                 break;
         }

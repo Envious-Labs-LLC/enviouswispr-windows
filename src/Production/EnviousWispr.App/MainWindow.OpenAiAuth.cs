@@ -13,7 +13,7 @@ public sealed partial class MainWindow
 {
     private OpenAiAuthMode _openAiAuthMode = OpenAiAuthMode.ChatGptPlan;
     private bool _chatGptPlanNoticeAcknowledged;
-    private bool _chatGptPrivacyExpanded;
+    private bool _chatGptPrivacyExpanded = true;
     private bool _isUpdatingOpenAiAuthCards;
 
     public Func<(ChatGptSessionSnapshot Snapshot, ChatGptSignInUiPhase Phase, bool StorageUnreadable)>? QueryChatGptAuthState { get; set; }

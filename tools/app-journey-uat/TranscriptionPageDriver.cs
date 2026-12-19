@@ -17,7 +17,7 @@ internal static class TranscriptionPageDriver
     {
         _ = Find(processId, "EnviousWispr navigation", TimeSpan.FromSeconds(30));
         Select(Find(processId, "Dictation Settings", TimeSpan.FromSeconds(10)));
-        var picker = Find(processId, "Dictation language", TimeSpan.FromSeconds(10));
+        var picker = Find(processId, "Spoken language", TimeSpan.FromSeconds(10));
         Activate(picker);
 
         var searchBox = Find(processId, "Search languages", TimeSpan.FromSeconds(10));

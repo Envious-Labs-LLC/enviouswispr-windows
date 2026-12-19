@@ -324,6 +324,7 @@ public sealed partial class MainWindow
         WireDictionaryPageAutoSave();
         ApplySettingsToDictionaryPageControls();
         RefreshVocabularyPacksPanel();
+        UppercaseEyebrowsIn(DictionaryPage);
     }
 
     private void EnsureSnippetsPageLoaded()

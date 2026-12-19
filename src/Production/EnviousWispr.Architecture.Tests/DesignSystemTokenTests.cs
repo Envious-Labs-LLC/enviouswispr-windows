@@ -3635,10 +3635,10 @@ public sealed partial class DesignSystemTokenTests
 
         Assert.Contains("Dictation Settings", navItems);
         Assert.Equal(
-            "Dictation language",
+            "Spoken language",
             (string?)languageButton.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "AutomationProperties.Name"));
         Assert.Contains("\"Dictation Settings\"", driverSource, StringComparison.Ordinal);
-        Assert.Contains("\"Dictation language\"", driverSource, StringComparison.Ordinal);
+        Assert.Contains("\"Spoken language\"", driverSource, StringComparison.Ordinal);
         Assert.Contains("\"Search languages\"", driverSource, StringComparison.Ordinal);
         Assert.Contains("WaitForAppliedLanguage", driverSource, StringComparison.Ordinal);
         Assert.Contains("picker.Current.ItemStatus", driverSource, StringComparison.Ordinal);

@@ -225,8 +225,9 @@ public sealed class Wave4EnginePolishTests
             StringComparison.Ordinal);
 
         var chooserPanel = FindNamedElement(document, "EngineChooserPanel");
-        Assert.NotEqual("Collapsed", (string?)chooserPanel.Attribute("Visibility"));
+        Assert.Equal("Collapsed", (string?)chooserPanel.Attribute("Visibility"));
         Assert.NotNull(FindNamedElement(document, "ActiveEngineSummaryCard"));
+        Assert.NotNull(FindNamedElement(document, "ChangeEngineButton"));
         Assert.NotNull(FindNamedElement(document, "EngineCardsGrid"));
         Assert.NotNull(FindNamedElement(document, "ParakeetEngineCard"));
         Assert.NotNull(FindNamedElement(document, "WhisperEngineCard"));
@@ -310,7 +311,7 @@ public sealed class Wave4EnginePolishTests
         Assert.Contains("if (_lastActivePolishProvider == provider)", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("SetSelectedFinalEngineCards(selectedEngine);", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("SelectChoice(PolishProviderChoices, selectedIndex);", mainWindowCode, StringComparison.Ordinal);
-        Assert.Contains("PolishProviderChooserPanel.Visibility = Visibility.Collapsed;", mainWindowCode, StringComparison.Ordinal);
+        Assert.Contains("SetPolishProviderChooserOpen(false);", mainWindowCode, StringComparison.Ordinal);
 
         // THE NAME SENTENCE NOW LIVES WITH THE NAME, NOT IN THE WINDOW. Issue #444 moved the provider
         // naming switch into Presentation so the words sit beside the type they describe. The promise

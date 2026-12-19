@@ -393,7 +393,7 @@ public static class EnginePolishPresentation
             EgOneMiniModelId => new EgOneTierFacts(
                 ModelId: EgOneMiniModelId,
                 Title: "EG-1 Mini",
-                Tagline: "Fast all-rounder",
+                Tagline: "Balanced speed and quality",
                 Description: "High accuracy at roughly half the size of EG-1. Ideal for everyday laptops and fast GPU-accelerated polish.",
                 QualityText: "High accuracy",
                 SpeedText: "Fast",

@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 using Windows.System;
 
 namespace EnviousWispr.App;
@@ -30,6 +32,10 @@ public sealed partial class LanguagePickerDialog : ContentDialog
     private readonly bool _isAutomaticSelected;
     private readonly IReadOnlyList<LanguageEntry> _recentEntries;
     private LanguagePickerOption[] _visibleOptions = [];
+    private bool _dialogOpened;
+    private bool _hasScrolledInitialSelection;
+    private bool _initialScrollQueued;
+    private int _initialScrollAttempts;
 
     public LanguagePickerDialog(
         FinalAsrEngine engine,
@@ -45,6 +51,9 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         _recentEntries = LanguageCatalog.ResolveRecentEntries(recentCodes, engine);
         RecentListView.ContainerContentChanging += LanguageListView_ContainerContentChanging;
         AllLanguagesListView.ContainerContentChanging += LanguageListView_ContainerContentChanging;
+        AllLanguagesListView.Loaded += AllLanguagesListView_Loaded;
+        AllLanguagesListView.LayoutUpdated += AllLanguagesListView_LayoutUpdated;
+        Closed += LanguagePickerDialog_Closed;
 
         ScopeText.Text = engine == FinalAsrEngine.Parakeet
             ? "Parakeet supports 25 European languages with script pinning, or use Automatic detection."
@@ -61,11 +70,195 @@ public sealed partial class LanguagePickerDialog : ContentDialog
 
     private void LanguagePickerDialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
+        _dialogOpened = true;
         SearchBox.Focus(FocusState.Programmatic);
+        ScheduleInitialLanguageScroll();
+    }
+
+    private void LanguagePickerDialog_Closed(ContentDialog sender, ContentDialogClosedEventArgs args)
+    {
+        _hasScrolledInitialSelection = true;
+        DetachInitialScrollHandlers();
+    }
+
+    private void AllLanguagesListView_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_dialogOpened && !_hasScrolledInitialSelection)
+        {
+            ScheduleInitialLanguageScroll();
+        }
+    }
+
+    private void AllLanguagesListView_LayoutUpdated(object? sender, object e)
+    {
+        if (_dialogOpened && !_hasScrolledInitialSelection)
+        {
+            ScheduleInitialLanguageScroll();
+        }
+    }
+
+    private void ScheduleInitialLanguageScroll()
+    {
+        if (_hasScrolledInitialSelection || _initialScrollQueued)
+        {
+            return;
+        }
+
+        if (_isAutomaticSelected || string.IsNullOrEmpty(_selectedEntryCode))
+        {
+            _hasScrolledInitialSelection = true;
+            DetachInitialScrollHandlers();
+            return;
+        }
+
+        if (DispatcherQueue is null)
+        {
+            return;
+        }
+
+        _initialScrollQueued = true;
+        if (!DispatcherQueue.TryEnqueue(
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            RunQueuedInitialLanguageScroll))
+        {
+            _initialScrollQueued = false;
+        }
+    }
+
+    private void RunQueuedInitialLanguageScroll()
+    {
+        _initialScrollQueued = false;
+        TryScrollSelectedLanguageIntoView();
+    }
+
+    private void TryScrollSelectedLanguageIntoView()
+    {
+        if (_hasScrolledInitialSelection)
+        {
+            return;
+        }
+
+        if (_isAutomaticSelected ||
+            string.IsNullOrEmpty(_selectedEntryCode) ||
+            !string.IsNullOrWhiteSpace(SearchBox.Text))
+        {
+            _hasScrolledInitialSelection = true;
+            DetachInitialScrollHandlers();
+            return;
+        }
+
+        if (!AllLanguagesListView.IsLoaded || AllLanguagesListView.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        var selected = Array.Find(
+            _visibleOptions,
+            option => string.Equals(option.Code, _selectedEntryCode, StringComparison.Ordinal));
+        if (selected is null)
+        {
+            _hasScrolledInitialSelection = true;
+            DetachInitialScrollHandlers();
+            return;
+        }
+
+        AllLanguagesListView.UpdateLayout();
+        var scrollViewer = FindDescendantScrollViewer(AllLanguagesListView);
+        if (scrollViewer is null ||
+            scrollViewer.ViewportHeight <= 0 ||
+            (_visibleOptions.Length > 6 && scrollViewer.ScrollableHeight <= 0))
+        {
+            QueueNextScrollAttempt();
+            return;
+        }
+
+        AllLanguagesListView.ScrollIntoView(selected, ScrollIntoViewAlignment.Leading);
+        AllLanguagesListView.UpdateLayout();
+
+        if (AllLanguagesListView.ContainerFromItem(selected) is null && _visibleOptions.Length > 0)
+        {
+            var selectedIndex = Array.IndexOf(_visibleOptions, selected);
+            if (selectedIndex >= 0 && scrollViewer.ExtentHeight > 0)
+            {
+                var estimatedOffset = Math.Clamp(
+                    (selectedIndex / (double)_visibleOptions.Length) * scrollViewer.ExtentHeight,
+                    0,
+                    scrollViewer.ScrollableHeight);
+                _ = scrollViewer.ChangeView(null, estimatedOffset, null, disableAnimation: true);
+                AllLanguagesListView.UpdateLayout();
+                AllLanguagesListView.ScrollIntoView(selected, ScrollIntoViewAlignment.Leading);
+                AllLanguagesListView.UpdateLayout();
+            }
+        }
+
+        if (AllLanguagesListView.ContainerFromItem(selected) is FrameworkElement container)
+        {
+            var relativeY = container.TransformToVisual(AllLanguagesListView).TransformPoint(new Point(0, 0)).Y;
+            if (relativeY < 0 || relativeY > AllLanguagesListView.ActualHeight - Math.Max(1, container.ActualHeight))
+            {
+                var targetOffset = Math.Clamp(
+                    scrollViewer.VerticalOffset + relativeY,
+                    0,
+                    scrollViewer.ScrollableHeight);
+                _ = scrollViewer.ChangeView(null, targetOffset, null, disableAnimation: true);
+                AllLanguagesListView.UpdateLayout();
+            }
+
+            _hasScrolledInitialSelection = true;
+            DetachInitialScrollHandlers();
+            return;
+        }
+
+        QueueNextScrollAttempt();
+    }
+
+    private void QueueNextScrollAttempt()
+    {
+        if (_initialScrollAttempts >= 6)
+        {
+            _hasScrolledInitialSelection = true;
+            DetachInitialScrollHandlers();
+            return;
+        }
+
+        _initialScrollAttempts++;
+        ScheduleInitialLanguageScroll();
+    }
+
+    private void DetachInitialScrollHandlers()
+    {
+        AllLanguagesListView.Loaded -= AllLanguagesListView_Loaded;
+        AllLanguagesListView.LayoutUpdated -= AllLanguagesListView_LayoutUpdated;
+    }
+
+    private static ScrollViewer? FindDescendantScrollViewer(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer viewer)
+            {
+                return viewer;
+            }
+
+            if (FindDescendantScrollViewer(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (!string.IsNullOrWhiteSpace(SearchBox.Text))
+        {
+            _hasScrolledInitialSelection = true;
+            DetachInitialScrollHandlers();
+        }
+
         RefreshOptions(SearchBox.Text);
     }
 
@@ -144,10 +337,10 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         _visibleOptions = matches;
 
         CatalogHeaderText.Text = isSearching
-            ? "Matching languages"
+            ? "MATCHING LANGUAGES"
             : _engine == FinalAsrEngine.Parakeet
-                ? "European languages (25)"
-                : "All languages";
+                ? "EUROPEAN LANGUAGES (25)"
+                : "ALL LANGUAGES";
 
         AllLanguagesListView.ItemsSource = matches;
         if (matches.Length == 0)
