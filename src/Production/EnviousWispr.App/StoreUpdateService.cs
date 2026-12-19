@@ -49,6 +49,15 @@ internal sealed class StoreUpdateService
     /// <remarks>READ-ONLY, SO IT NEEDS NO SESSION HOLD: nothing is downloaded or applied by asking.</remarks>
     public async Task<UpdateOperationResult> CheckAsync(CancellationToken cancellationToken = default)
     {
+        if (UpdateUrgencyPolicy.TryCreateUatUpdateResult(
+                InstalledVersion,
+                Environment.GetEnvironmentVariable(UpdateUrgencyPolicy.UatBehindEnvironmentVariable),
+                out var uatResult))
+        {
+            Volatile.Write(ref _pending, null);
+            return uatResult;
+        }
+
         if (!IsStoreInstalled)
         {
             return new UpdateOperationResult(UpdateOperationStatus.NotPackaged);
