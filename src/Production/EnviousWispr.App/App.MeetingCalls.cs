@@ -144,11 +144,7 @@ public partial class App
             }
 
             _meetingMuteFollowerCoordinator?.StartSession();
-            PostToLiveWindow(window =>
-            {
-                window.NotifyMeetingMuteFollowPreferencesChanged = NotifyMeetingMuteFollowPreferencesChanged;
-                window.DismissMeetingCallCardIfVisible();
-            });
+            PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
             return;
         }
 
@@ -176,9 +172,6 @@ public partial class App
 
     private void ApplyMeetingCallUatEventIfConfigured()
     {
-        PostToLiveWindow(window =>
-            window.NotifyMeetingMuteFollowPreferencesChanged = NotifyMeetingMuteFollowPreferencesChanged);
-
         var requestedMute = Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_MEETING_MUTE")?.Trim();
         if (!string.IsNullOrEmpty(requestedMute) &&
             WindowsCallMuteReader.TryReadUatOverride("Zoom", DateTimeOffset.UtcNow, out var uatMuteReading))

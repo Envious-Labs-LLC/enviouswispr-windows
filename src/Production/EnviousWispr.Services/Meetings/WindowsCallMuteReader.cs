@@ -45,6 +45,11 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             return CallSelfMuteReading.Unavailable(activeCall?.AppName, nowUtc);
         }
 
+        if (activeCall.IsBrowser && activeCall.HasCrossWindowAmbiguity)
+        {
+            return CallSelfMuteReading.Unavailable(activeCall.AppName, nowUtc);
+        }
+
         var uiaState = await ReadViaUiAutomationAsync(activeCall, cancellationToken).ConfigureAwait(false);
         if (uiaState != CallSelfMuteState.Unknown)
         {

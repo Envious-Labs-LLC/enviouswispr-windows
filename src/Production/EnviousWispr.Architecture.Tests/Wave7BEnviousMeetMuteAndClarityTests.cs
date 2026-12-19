@@ -332,6 +332,19 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
             Assert.Equal(CallSelfMuteState.Unknown, noCall.State);
             Assert.False(noCall.CanSeeMuteState);
 
+            var ambiguousBrowser = new DetectedCallSignal(
+                "Google Meet",
+                "chrome",
+                IsBrowser: true,
+                ProcessId: 9001,
+                HasAudioSignal: true,
+                IsExactProcessMatch: false,
+                HasCrossWindowAmbiguity: true);
+            var ambiguousResult = await reader.ReadSelfMuteAsync(ambiguousBrowser);
+            Assert.Equal(CallSelfMuteState.Unknown, ambiguousResult.State);
+            Assert.False(ambiguousResult.CanSeeMuteState);
+            Assert.Equal("Google Meet", ambiguousResult.AppName);
+
             Environment.SetEnvironmentVariable(UatMuteEnvVar, "muted");
             Assert.True(WindowsCallMuteReader.TryReadUatOverride("Microsoft Teams", DateTimeOffset.UtcNow, out var uatMuted));
             Assert.Equal(CallSelfMuteState.Muted, uatMuted.State);
@@ -505,6 +518,36 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
         staleCoordinator.AdvanceStaleness();
         Assert.Equal(MeetingMuteFollowState.CannotSee, staleCoordinator.CurrentStatus.State);
         Assert.False(staleGate.IsMicMuted);
+
+        // Late probe completions from an ended session must be discarded by session epoch.
+        var lateSignalClock = new MutableTestClock(new DateTimeOffset(2026, 12, 19, 16, 0, 0, TimeSpan.Zero));
+        var delayedGate = new MeetingMuteGate();
+        var probeTcs = new TaskCompletionSource<CallSelfMuteReading>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blockingReader = new BlockingCallMuteReader(probeTcs.Task);
+        var lateRecording = true;
+
+        await using var epochCoordinator = new MeetingMuteFollowCoordinator(
+            blockingReader,
+            activeSignal,
+            isEnabled: () => true,
+            isMeetingRecording: () => lateRecording,
+            setMicMutedGate: delayedGate.SetMicMutedByCallFollow,
+            timeProvider: lateSignalClock,
+            debounce: TimeSpan.Zero,
+            stalenessTimeout: TimeSpan.FromSeconds(2.5));
+
+        epochCoordinator.StartSession();
+        await blockingReader.EnteredRead.Task;
+        var inFlightPoll = epochCoordinator.EvaluateOnceAsync();
+
+        lateRecording = false;
+        await epochCoordinator.StopSessionAsync();
+        Assert.False(delayedGate.IsMicMuted);
+
+        probeTcs.SetResult(new CallSelfMuteReading(CallSelfMuteState.Muted, "Zoom"));
+        await inFlightPoll;
+        Assert.False(delayedGate.IsMicMuted);
+        Assert.Equal(MeetingMuteFollowState.Unbound, epochCoordinator.CurrentStatus.State);
     }
 
     [Fact]
@@ -693,6 +736,19 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
             }
 
             return Task.FromResult(NextReading with { AppName = activeCall?.AppName ?? NextReading.AppName });
+        }
+    }
+
+    private sealed class BlockingCallMuteReader(Task<CallSelfMuteReading> completionTask) : ICallMuteReader
+    {
+        public TaskCompletionSource EnteredRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<CallSelfMuteReading> ReadSelfMuteAsync(
+            DetectedCallSignal? activeCall,
+            CancellationToken cancellationToken = default)
+        {
+            EnteredRead.TrySetResult();
+            return completionTask;
         }
     }
 

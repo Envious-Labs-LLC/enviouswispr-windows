@@ -24,6 +24,7 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
     private Task? _pollTask;
     private Task? _inFlightEvalTask;
     private DetectedCallSignal? _lastCallSignal;
+    private long _sessionEpoch;
     private int _pollInProgress;
     private MeetingMuteFollowSnapshot _lastPublished;
     private bool _disposed;
@@ -69,12 +70,14 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
         lock (_gate)
         {
             previousCts = _sessionCts;
+            _sessionEpoch++;
+            var epoch = _sessionEpoch;
             _lastCallSignal = null;
             _ = _follower.Reset();
             var enabled = _isEnabled();
             var snap = _follower.SetEnabled(enabled);
             _sessionCts = new CancellationTokenSource();
-            _pollTask = RunPollLoopAsync(_sessionCts.Token);
+            _pollTask = RunPollLoopAsync(epoch, _sessionCts.Token);
             toPublish = CapturePublishLocked(snap, force: true, resetGateIfUnmuted: enabled ? false : true);
         }
 
@@ -112,6 +115,7 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
         {
             cts = _sessionCts;
             pollTask = _pollTask;
+            _sessionEpoch++;
             _sessionCts = null;
             _pollTask = null;
             _lastCallSignal = null;
@@ -185,7 +189,30 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
         EmitStatus(toPublish);
     }
 
-    public async Task EvaluateOnceAsync(CancellationToken cancellationToken = default)
+    public Task EvaluateOnceAsync(CancellationToken cancellationToken = default)
+    {
+        long epoch;
+        Task? active;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return Task.CompletedTask;
+            }
+
+            epoch = _sessionEpoch;
+            active = _inFlightEvalTask;
+        }
+
+        if (Volatile.Read(ref _pollInProgress) != 0 && active is not null)
+        {
+            return active;
+        }
+
+        return EvaluateForEpochAsync(epoch, cancellationToken);
+    }
+
+    private async Task EvaluateForEpochAsync(long epoch, CancellationToken cancellationToken)
     {
         if (_disposed || Interlocked.CompareExchange(ref _pollInProgress, 1, 0) != 0)
         {
@@ -198,9 +225,15 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
             var enabled = _isEnabled();
             if (!isRecording || !enabled)
             {
-                MeetingMuteFollowSnapshot? idlePublish;
+                MeetingMuteFollowSnapshot? idlePublish = null;
+                var shouldResetGate = false;
                 lock (_gate)
                 {
+                    if (_disposed || epoch != _sessionEpoch)
+                    {
+                        return;
+                    }
+
                     var snap = isRecording ? _follower.SetEnabled(enabled) : _follower.Reset();
                     if (!enabled && snap.State != MeetingMuteFollowState.Disabled)
                     {
@@ -208,9 +241,14 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
                     }
 
                     idlePublish = CapturePublishLocked(snap, force: false);
+                    shouldResetGate = true;
                 }
 
-                _setMicMutedGate(false);
+                if (shouldResetGate)
+                {
+                    _setMicMutedGate(false);
+                }
+
                 EmitStatus(idlePublish);
                 return;
             }
@@ -221,6 +259,11 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
             {
                 lock (_gate)
                 {
+                    if (_disposed || epoch != _sessionEpoch || !_isMeetingRecording() || !_isEnabled())
+                    {
+                        return;
+                    }
+
                     var sameCall = _lastCallSignal is not null &&
                                    _lastCallSignal.ProcessId == call.ProcessId &&
                                    string.Equals(_lastCallSignal.AppName, call.AppName, StringComparison.Ordinal);
@@ -234,7 +277,7 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
 
                 EmitStatus(bindPublish);
                 var reading = await _muteReader.ReadSelfMuteAsync(call, cancellationToken).ConfigureAwait(false);
-                ApplyReadingAndPublish(reading);
+                ApplyReadingAndPublish(epoch, reading);
                 return;
             }
 
@@ -245,6 +288,11 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
                 var uatApp = string.IsNullOrWhiteSpace(uatReading.AppName) ? "Zoom" : uatReading.AppName.Trim();
                 lock (_gate)
                 {
+                    if (_disposed || epoch != _sessionEpoch || !_isMeetingRecording() || !_isEnabled())
+                    {
+                        return;
+                    }
+
                     var sameUat = _lastCallSignal is not null &&
                                   _lastCallSignal.ProcessId == 0 &&
                                   string.Equals(_lastCallSignal.AppName, uatApp, StringComparison.Ordinal);
@@ -255,13 +303,18 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
                     }
                 }
 
-                ApplyReadingAndPublish(uatReading);
+                ApplyReadingAndPublish(epoch, uatReading);
                 return;
             }
 
             MeetingMuteFollowSnapshot? unbindPublish;
             lock (_gate)
             {
+                if (_disposed || epoch != _sessionEpoch || !_isMeetingRecording() || !_isEnabled())
+                {
+                    return;
+                }
+
                 _lastCallSignal = null;
                 var unbound = _follower.Unbind();
                 unbindPublish = CapturePublishLocked(unbound, force: false);
@@ -274,7 +327,7 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
-            ApplyReadingAndPublish(CallSelfMuteReading.Unavailable(observedAtUtc: _timeProvider.GetUtcNow()));
+            ApplyReadingAndPublish(epoch, CallSelfMuteReading.Unavailable(observedAtUtc: _timeProvider.GetUtcNow()));
         }
         finally
         {
@@ -293,12 +346,17 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
         await StopSessionAsync().ConfigureAwait(false);
     }
 
-    private void ApplyReadingAndPublish(CallSelfMuteReading reading)
+    private void ApplyReadingAndPublish(long epoch, CallSelfMuteReading reading)
     {
         MeetingMuteFollowSnapshot? toPublish;
         MeetingMuteFollowSnapshot after;
         lock (_gate)
         {
+            if (_disposed || epoch != _sessionEpoch || !_isMeetingRecording() || !_isEnabled())
+            {
+                return;
+            }
+
             var now = _timeProvider.GetUtcNow();
             after = _follower.ApplyReading(reading, now);
             after = _follower.Advance(now);
@@ -308,16 +366,16 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
         EmitStatus(toPublish);
     }
 
-    private async Task RunPollLoopAsync(CancellationToken cancellationToken)
+    private async Task RunPollLoopAsync(long epoch, CancellationToken cancellationToken)
     {
-        LaunchEvaluateIfIdle(cancellationToken);
+        LaunchEvaluateIfIdle(epoch, cancellationToken);
         using var timer = new PeriodicTimer(PollInterval, _timeProvider);
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
                 AdvanceStaleness();
-                LaunchEvaluateIfIdle(cancellationToken);
+                LaunchEvaluateIfIdle(epoch, cancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -325,17 +383,20 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
         }
     }
 
-    private void LaunchEvaluateIfIdle(CancellationToken cancellationToken)
+    private void LaunchEvaluateIfIdle(long epoch, CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _pollInProgress) != 0 || _disposed || cancellationToken.IsCancellationRequested)
         {
             return;
         }
 
-        var evalTask = EvaluateOnceAsync(cancellationToken);
+        var evalTask = EvaluateForEpochAsync(epoch, cancellationToken);
         lock (_gate)
         {
-            _inFlightEvalTask = evalTask;
+            if (epoch == _sessionEpoch)
+            {
+                _inFlightEvalTask = evalTask;
+            }
         }
     }
 
