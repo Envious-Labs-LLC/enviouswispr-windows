@@ -578,14 +578,11 @@ public partial class App
                 DictationActivityChanged: active =>
                 {
                     SetPolishSessionActive(active);
-                    PostToLiveWindow(window =>
+                    PostToLiveWindow(window => window.SetDictationActive(active));
+                    if (!active && _pendingPushToTalkHookReconfiguration)
                     {
-                        window.SetDictationActive(active);
-                        if (!active && _pendingPushToTalkHookReconfiguration)
-                        {
-                            _ = ReconfigurePushToTalkHookFromSettingsAsync();
-                        }
-                    });
+                        PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
+                    }
                 },
                 OnPasteCompleted: OnSelfLearningPasteCompleted,
                 AutoStopUnavailable: isHandsFree =>
