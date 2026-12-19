@@ -358,6 +358,12 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     }
 
                     var opts = _optionsAccessor();
+                    var replayPolishIntent = read.Header.PolishIntent;
+                    var replayTranslationTarget =
+                        replayPolishIntent == DictationPolishIntent.Translate &&
+                        TranslationTargetCatalog.TryResolve(read.Header.TranslationTargetLanguage, out var resolvedTarget)
+                            ? resolvedTarget
+                            : null;
                     var finalized = await _finalizer.FinalizeAsync(
                         transcript,
                         opts.CustomWords,
@@ -368,7 +374,9 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                         opts.EnabledVocabularyPackIds,
                         opts.VocabularyPackOverrides,
                         persistRecoveryText: false,
-                        itemCts.Token).ConfigureAwait(false);
+                        polishIntent: replayPolishIntent,
+                        translationTarget: replayTranslationTarget,
+                        cancellationToken: itemCts.Token).ConfigureAwait(false);
                     if (WasDiscarded(orphan.FilePath))
                     {
                         await DeleteDiscardedSpoolFromReplayAsync(orphan.FilePath).ConfigureAwait(false);
@@ -398,7 +406,9 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     }
 
                     // NEVER auto-paste recovered startup spools: store in History (or empty Home recovery if History is off).
-                    var language = DeliveryLanguagePolicy.For(transcript) ?? read.Header.LanguageCode;
+                    var language = finalized.TranslatedLanguageCode ??
+                        DeliveryLanguagePolicy.For(transcript) ??
+                        read.Header.LanguageCode;
                     var savedEntryId = await _persistence.SaveHistoryAsync(
                         transcript,
                         finalized.Processed.Output.Text,

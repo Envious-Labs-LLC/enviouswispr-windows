@@ -120,7 +120,9 @@ public sealed record SessionCommand(
     bool IsHandsFree = false,
     bool PromotionOnly = false,
     ReleaseTargetContext? ReleaseTarget = null,
-    AppError? CaptureError = null)
+    AppError? CaptureError = null,
+    DictationPolishIntent PolishIntent = DictationPolishIntent.Configured,
+    DictationTranslationTarget? TranslationTarget = null)
 {
     public SessionCommand(PushToTalkSignal signal, RecordingStartContext? startContext = null)
         : this(SessionCommandKind.PushToTalk, signal, startContext)
@@ -253,11 +255,14 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     private readonly Func<RecordingStartContext>? _captureStartContext;
     private readonly Func<ReleaseTargetContext?>? _captureReleaseTarget;
     private readonly Func<TextDeliveryOptions?, ReleaseTargetContext?>? _captureReleaseTargetWithOptions;
+    private readonly Func<DictationPolishIntent, DictationTranslationTarget?>? _captureTranslationTarget;
     private readonly Action? _onDispose;
     private readonly Channel<QueuedCommand> _queue;
     private readonly CancellationTokenSource _stopping = new();
     private readonly object _admission = new();
     private readonly List<Task> _expiries = [];
+
+    public event Action? HoldReleased;
     private bool _expiryFaulted;
     private readonly Task _consumer;
     private QueuedCommand? _activeQueued;
@@ -295,7 +300,8 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         TimeProvider? clock = null,
         Func<ReleaseTargetContext?>? captureReleaseTarget = null,
         Func<TextDeliveryOptions?, ReleaseTargetContext?>? captureReleaseTargetWithOptions = null,
-        Action? onDispose = null)
+        Action? onDispose = null,
+        Func<DictationPolishIntent, DictationTranslationTarget?>? captureTranslationTarget = null)
     {
         ArgumentNullException.ThrowIfNull(executor);
         _executor = executor;
@@ -303,6 +309,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         _captureStartContext = captureStartContext;
         _captureReleaseTarget = captureReleaseTarget;
         _captureReleaseTargetWithOptions = captureReleaseTargetWithOptions;
+        _captureTranslationTarget = captureTranslationTarget;
         _onDispose = onDispose;
         _queue = Channel.CreateUnbounded<QueuedCommand>(new UnboundedChannelOptions
         {
@@ -370,6 +377,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     /// <summary>A hold is given back under the admission lock; a gate already disposed is not released.</summary>
     private void ReleaseHold()
     {
+        var notifyAvailable = false;
         lock (_admission)
         {
             _holds--;
@@ -382,7 +390,13 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             {
                 _heldBy = null;
                 _noHolds?.TrySetResult();
+                notifyAvailable = !_closed && _recording is null && _pendingOrRunning == 0;
             }
+        }
+
+        if (notifyAvailable)
+        {
+            HoldReleased?.Invoke();
         }
     }
 
@@ -640,7 +654,20 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     public Task<SessionCommandResult> SubmitAsync(
         PushToTalkSignal signal,
         DictationSessionId? forSession,
-        bool isHandsFree)
+        bool isHandsFree) =>
+        SubmitAsync(
+            signal,
+            forSession,
+            isHandsFree,
+            DictationPolishIntent.Configured,
+            translationTarget: null);
+
+    public Task<SessionCommandResult> SubmitAsync(
+        PushToTalkSignal signal,
+        DictationSessionId? forSession,
+        bool isHandsFree,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget = null)
     {
         if (signal is PushToTalkSignal.QuickAdd or PushToTalkSignal.PasteLast or PushToTalkSignal.CopyLast)
         {
@@ -650,7 +677,13 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 "Quick add and the last-dictation shortcuts are not dictation session commands.");
         }
 
-        return Submit(new SessionCommand(signal) with { ForSession = forSession, IsHandsFree = isHandsFree });
+        return Submit(new SessionCommand(signal) with
+        {
+            ForSession = forSession,
+            IsHandsFree = isHandsFree,
+            PolishIntent = polishIntent,
+            TranslationTarget = translationTarget,
+        });
     }
 
     /// <summary>
@@ -725,6 +758,26 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 try
                 {
                     startContext = _captureStartContext?.Invoke();
+                    var effectivePolishIntent = command.PolishIntent != DictationPolishIntent.Configured
+                        ? command.PolishIntent
+                        : startContext?.PolishIntent ?? DictationPolishIntent.Configured;
+                    var effectiveTranslationTarget = command.TranslationTarget
+                        ?? _captureTranslationTarget?.Invoke(effectivePolishIntent)
+                        ?? startContext?.TranslationTarget;
+                    if (startContext is not null)
+                    {
+                        startContext = startContext with
+                        {
+                            PolishIntent = effectivePolishIntent,
+                            TranslationTarget = effectiveTranslationTarget,
+                        };
+                    }
+
+                    command = command with
+                    {
+                        PolishIntent = effectivePolishIntent,
+                        TranslationTarget = effectiveTranslationTarget,
+                    };
                 }
                 catch
                 {

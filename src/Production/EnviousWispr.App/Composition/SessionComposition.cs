@@ -42,7 +42,8 @@ public sealed record SessionShell(
     Action<bool>? DictationActivityChanged = null,
     Action<bool>? CancelArmed = null,
     Action<PasteCompletedEvent>? OnPasteCompleted = null,
-    Func<bool, bool>? AutoStopUnavailable = null);
+    Func<bool, bool>? AutoStopUnavailable = null,
+    Func<DictationPolishIntent, DictationTranslationTarget?>? CaptureTranslationTarget = null);
 
 /// <summary>Everything the session's production wiring is built from.</summary>
 /// <remarks>
@@ -118,7 +119,8 @@ public static class SessionComposition
             parts.Clock,
             parts.Controller.CaptureReleaseTarget,
             parts.Controller.CaptureReleaseTarget,
-            onDispose: () => parts.Capture.UnexpectedStop -= OnCaptureUnexpectedStop);
+            onDispose: () => parts.Capture.UnexpectedStop -= OnCaptureUnexpectedStop,
+            captureTranslationTarget: parts.Shell.CaptureTranslationTarget);
         return coordinator;
     }
 }

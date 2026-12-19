@@ -132,6 +132,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                 request.RecognitionLanguage,
                 request.TargetAppName,
                 request.AllowFastPolish,
+                request.TranslationTarget,
                 timer,
                 cancellationToken).ConfigureAwait(false);
             timer.Stop();
@@ -155,6 +156,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                 request.RecognitionLanguage,
                 request.TargetAppName,
                 request.AllowFastPolish,
+                request.TranslationTarget,
                 timer,
                 cancellationToken).ConfigureAwait(false);
             if (chunkResult.UsedFallback)
@@ -173,12 +175,14 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
 
         timer.Stop();
         var assembled = builder.ToString();
+        var unchanged = string.Equals(request.Input.Text, assembled, StringComparison.Ordinal);
         return new PolishResult(
             new ProcessedText(request.Input.SessionId, assembled),
-            string.Equals(request.Input.Text, assembled, StringComparison.Ordinal)
+            unchanged
                 ? PolishAttemptStatus.Unchanged
                 : PolishAttemptStatus.Polished,
-            ElapsedMilliseconds: timer.ElapsedMilliseconds);
+            ElapsedMilliseconds: timer.ElapsedMilliseconds,
+            WasTranslated: request.TranslationTarget is not null && !unchanged);
     }
 
     protected virtual bool SupportsFastPolish => false;
@@ -203,6 +207,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
         string? recognitionLanguage,
         string? targetAppName,
         bool allowFastPolish,
+        DictationTranslationTarget? translationTarget,
         Stopwatch timer,
         CancellationToken cancellationToken)
     {
@@ -213,8 +218,9 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
         var systemPrompt = CloudPolishPrompt.BuildSystemPrompt(
             recognitionLanguage,
             wordCount,
-            targetAppName);
-        var userMessage = CloudPolishPrompt.BuildUserMessage(segmentInput.Text);
+            targetAppName,
+            translationTarget);
+        var userMessage = CloudPolishPrompt.BuildUserMessage(segmentInput.Text, translationTarget);
 
         using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken);
@@ -245,14 +251,20 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                     else if (fastResult.Status is FastSendStatus.ServedFast or FastSendStatus.AnsweredStandard)
                     {
                         var fastOutput = CleanOutput(fastResult.Output);
-                        if (fastOutput is not null && EgOnePolishProvider.IsSafeOutput(segmentInput.Text, fastOutput))
+                        if (fastOutput is not null &&
+                            EgOnePolishProvider.IsSafeOutput(
+                                segmentInput.Text,
+                                fastOutput,
+                                allowCrossScriptCompact: translationTarget is not null))
                         {
+                            var fastUnchanged = string.Equals(segmentInput.Text, fastOutput, StringComparison.Ordinal);
                             return new PolishResult(
                                 new ProcessedText(segmentInput.SessionId, fastOutput),
-                                string.Equals(segmentInput.Text, fastOutput, StringComparison.Ordinal)
+                                fastUnchanged
                                     ? PolishAttemptStatus.Unchanged
                                     : PolishAttemptStatus.Polished,
-                                ElapsedMilliseconds: timer.ElapsedMilliseconds);
+                                ElapsedMilliseconds: timer.ElapsedMilliseconds,
+                                WasTranslated: translationTarget is not null && !fastUnchanged);
                         }
 
                         useStandardFallback = true;
@@ -280,7 +292,11 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                             userMessage,
                             timeoutCancellation.Token).ConfigureAwait(false);
                     output = CleanOutput(output);
-                    if (output is null || !EgOnePolishProvider.IsSafeOutput(segmentInput.Text, output))
+                    if (output is null ||
+                        !EgOnePolishProvider.IsSafeOutput(
+                            segmentInput.Text,
+                            output,
+                            allowCrossScriptCompact: translationTarget is not null))
                     {
                         return Fallback(
                             segmentInput,
@@ -290,12 +306,14 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IMishearingAdvi
                             canRetry: false);
                     }
 
+                    var unchanged = string.Equals(segmentInput.Text, output, StringComparison.Ordinal);
                     return new PolishResult(
                         new ProcessedText(segmentInput.SessionId, output),
-                        string.Equals(segmentInput.Text, output, StringComparison.Ordinal)
+                        unchanged
                             ? PolishAttemptStatus.Unchanged
                             : PolishAttemptStatus.Polished,
-                        ElapsedMilliseconds: timer.ElapsedMilliseconds);
+                        ElapsedMilliseconds: timer.ElapsedMilliseconds,
+                        WasTranslated: translationTarget is not null && !unchanged);
                 }
                 catch (CloudPolishException exception) when (
                     exception.CanRetry && attempt < RetryDelays.Length)

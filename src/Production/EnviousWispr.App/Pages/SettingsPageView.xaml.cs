@@ -51,6 +51,8 @@ public sealed partial class SettingsPageView : UserControl
 
     private void ChangePolishProviderButton_Click(object sender, RoutedEventArgs e) => Host.ChangePolishProviderButton_Click(sender, e);
 
+    private void OpenAiPolishFromKeybindsLink_Click(object sender, RoutedEventArgs e) => Host.OpenAiPolishFromKeybindsLink_Click(sender, e);
+
     private void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e) => Host.CheckForUpdatesButton_Click(sender, e);
 
     private void ConfigureLivePreviewLink_Click(object sender, RoutedEventArgs e) => Host.ConfigureLivePreviewLink_Click(sender, e);

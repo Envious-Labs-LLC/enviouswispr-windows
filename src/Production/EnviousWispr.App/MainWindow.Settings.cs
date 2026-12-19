@@ -109,7 +109,17 @@ public sealed partial class MainWindow
                 : prefs.Dictation.SpokenPunctuationStartWords,
             EnglishPeriodWordEnabled: IsSettingsPageLoaded
                 ? _englishPeriodWordEnabled
-                : prefs.Dictation.EnglishPeriodWordEnabled);
+                : prefs.Dictation.EnglishPeriodWordEnabled,
+            RecordUnpolishedShortcut: IsSettingsPageLoaded
+                ? (RecordUnpolishedHotkeyTextBox?.Text ?? dictation.RecordUnpolishedGesture)
+                : dictation.RecordUnpolishedGesture,
+            RecordTranslateShortcut: IsSettingsPageLoaded
+                ? (RecordTranslateHotkeyTextBox?.Text ?? dictation.RecordTranslateGesture)
+                : dictation.RecordTranslateGesture,
+            TranslationTargetLanguage: IsSettingsPageLoaded
+                ? ((RecordTranslateLanguageComboBox?.SelectedItem as EnviousWispr.Core.Dictation.DictationTranslationTarget)?.Code
+                    ?? dictation.TranslationTargetLanguage)
+                : dictation.TranslationTargetLanguage);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
@@ -118,6 +128,8 @@ public sealed partial class MainWindow
                 ShowMessage(GeneralSaveOutcome.InvalidShortcutTitle, GeneralSaveOutcome.InvalidShortcutMessage, InfoBarSeverity.Error);
                 (outcome.InvalidField switch
                 {
+                    GeneralShortcutField.RecordUnpolished => RecordUnpolishedHotkeyTextBox,
+                    GeneralShortcutField.RecordTranslate => RecordTranslateHotkeyTextBox,
                     GeneralShortcutField.Cancel => CancelHotkeyTextBox,
                     GeneralShortcutField.QuickAdd => QuickAddHotkeyTextBox,
                     GeneralShortcutField.PasteLast => PasteLastHotkeyTextBox,
@@ -252,6 +264,10 @@ public sealed partial class MainWindow
             RefreshLanguageControls();
             _ = TriggerAutoSaveAsync();
         };
+        if (RecordTranslateLanguageComboBox is not null)
+        {
+            RecordTranslateLanguageComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
+        }
         MicrophoneComboBox.SelectionChanged += (_, _) =>
         {
             _selectedMicrophoneChoice = MicrophoneComboBox.SelectedItem as MicrophoneChoice;
@@ -575,6 +591,10 @@ public sealed partial class MainWindow
         SyncAppliedWhisperLanguageStatus(
             _settings.Preferences.Dictation.WhisperLanguage,
             _settings.Preferences.Dictation.EnglishSpelling);
+        if (IsSettingsPageLoaded)
+        {
+            UpdateRecordTranslateAvailabilityUi();
+        }
     }
 
     [Flags]
@@ -811,6 +831,26 @@ public sealed partial class MainWindow
             preferences.Dictation.WhisperLanguage,
             preferences.Dictation.EnglishSpelling);
         HotkeyTextBox.Text = preferences.Dictation.PushToTalkGesture;
+        if (RecordUnpolishedHotkeyTextBox is not null)
+        {
+            RecordUnpolishedHotkeyTextBox.Text = preferences.Dictation.RecordUnpolishedGesture;
+        }
+
+        if (RecordTranslateHotkeyTextBox is not null)
+        {
+            RecordTranslateHotkeyTextBox.Text = preferences.Dictation.RecordTranslateGesture;
+        }
+
+        if (RecordTranslateLanguageComboBox is not null)
+        {
+            RecordTranslateLanguageComboBox.ItemsSource ??=
+                EnviousWispr.Core.Dictation.TranslationTargetCatalog.All;
+            RecordTranslateLanguageComboBox.SelectedIndex =
+                EnviousWispr.Core.Dictation.TranslationTargetCatalog.IndexOf(
+                    preferences.Dictation.TranslationTargetLanguage);
+        }
+
+        UpdateRecordTranslateAvailabilityUi();
         SetRecordingMode((int)preferences.Dictation.RecordingMode, triggerSave: false);
         CancelHotkeyTextBox.Text = preferences.Dictation.CancelGesture;
         EscapeRecoveryToggle.IsOn = preferences.Dictation.EscapeRecoveryEnabled;
@@ -881,6 +921,64 @@ public sealed partial class MainWindow
         ShareUsageMetricsToggle.IsOn = observability.ShareAnonymousTelemetry;
         SendCrashReportsToggle.IsOn = observability.SendCrashReports;
         UpdateDiagnosticsStatusText(observability.SendCrashReports);
+    }
+
+    private EnviousWispr.Core.Dictation.TranslationAvailability EvaluateRecordTranslateAvailabilityForUi()
+    {
+        var polish = _settings?.Preferences.Polish;
+        bool? ollamaIsRemote = null;
+        if (polish is { Provider: PolishProvider.Ollama } &&
+            !string.IsNullOrWhiteSpace(polish.ModelId) &&
+            _ollamaRows.Count > 0)
+        {
+            foreach (var row in _ollamaRows)
+            {
+                if (EnviousWispr.Core.Polish.OllamaModelCatalog.SameModel(row.Id, polish.ModelId))
+                {
+                    ollamaIsRemote = row.IsRemote;
+                    break;
+                }
+            }
+        }
+
+        return EnviousWispr.Core.Dictation.TranslationAvailability.Evaluate(polish, ollamaIsRemote);
+    }
+
+    private void UpdateRecordTranslateAvailabilityUi()
+    {
+        if (!IsSettingsPageLoaded ||
+            RecordTranslateHotkeyTextBox is null ||
+            ChangeRecordTranslateHotkeyButton is null ||
+            RecordTranslateLanguageComboBox is null ||
+            RecordTranslateUnavailablePanel is null ||
+            RecordTranslateUnavailableText is null)
+        {
+            return;
+        }
+
+        var availability = EvaluateRecordTranslateAvailabilityForUi();
+        var available = availability.IsAvailable;
+        var hasSavedBinding = !string.IsNullOrWhiteSpace(RecordTranslateHotkeyTextBox.Text);
+        var canClearUnavailableBinding = !available && hasSavedBinding;
+
+        RecordTranslateHotkeyTextBox.IsEnabled = available || canClearUnavailableBinding;
+        ChangeRecordTranslateHotkeyButton.IsEnabled = available || canClearUnavailableBinding;
+        if (_capturingSlot != KeybindCaptureSlot.RecordTranslate)
+        {
+            ChangeRecordTranslateHotkeyButton.Content = canClearUnavailableBinding ? "Clear" : "Change";
+        }
+
+        RecordTranslateLanguageComboBox.IsEnabled = available;
+
+        var opacity = available ? 1.0 : 0.6;
+        RecordTranslateHotkeyTextBox.Opacity = opacity;
+        ChangeRecordTranslateHotkeyButton.Opacity = opacity;
+        RecordTranslateLanguageComboBox.Opacity = opacity;
+
+        RecordTranslateUnavailablePanel.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
+        RecordTranslateUnavailableText.Text =
+            availability.UnavailableReason ??
+            EnviousWispr.Core.Dictation.TranslationAvailability.UnavailableReasonCopy;
     }
 
     /// <summary>Commits a setting when the row beside its switch is tapped.</summary>

@@ -32,7 +32,11 @@ public sealed record SessionTransitionResult(
 /// What a press is about, taken at the instant of the press: the window under the caret and the
 /// delivery choice in force. Carried with the press so that whatever runs it later cannot ask again.
 /// </summary>
-public sealed record RecordingStartContext(TargetWindowId? Target, TextDeliveryOptions DeliveryOptions);
+public sealed record RecordingStartContext(
+    TargetWindowId? Target,
+    TextDeliveryOptions DeliveryOptions,
+    DictationPolishIntent PolishIntent = DictationPolishIntent.Configured,
+    DictationTranslationTarget? TranslationTarget = null);
 
 /// <summary>
 /// What a release is about, taken at the instant of the release when cursor-at-release targeting
@@ -119,6 +123,8 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
             return await PressCoreAsync(
                     _targetProvider.CaptureForegroundTarget(),
                     deliveryOptions,
+                    DictationPolishIntent.Configured,
+                    translationTarget: null,
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -146,7 +152,12 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await PressCoreAsync(context.Target, context.DeliveryOptions, cancellationToken)
+            return await PressCoreAsync(
+                    context.Target,
+                    context.DeliveryOptions,
+                    context.PolishIntent,
+                    context.TranslationTarget,
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -158,6 +169,8 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
     private async Task<SessionTransitionResult> PressCoreAsync(
         TargetWindowId? target,
         TextDeliveryOptions deliveryOptions,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -211,7 +224,9 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                 sessionId,
                 _timeProvider.GetUtcNow(),
                 target.Value,
-                deliveryOptions);
+                deliveryOptions,
+                polishIntent,
+                translationTarget);
             RaiseChanged();
             return new SessionTransitionResult(
                 SessionTransitionKind.Started,

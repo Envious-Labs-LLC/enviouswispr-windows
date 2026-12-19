@@ -187,6 +187,17 @@ public interface ISessionFinalization
         bool maxDurationReached,
         CancellationToken cancellationToken) =>
         RunAsync(sessionId, audio, recoveryOnly, cancellationToken);
+
+    /// <summary>Turns captured audio into delivered (or held, or recovered) text, under a deadline and frozen polish intent.</summary>
+    Task<FinalizationReport> RunAsync(
+        DictationSessionId sessionId,
+        CapturedAudio audio,
+        bool recoveryOnly,
+        bool maxDurationReached,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
+        CancellationToken cancellationToken) =>
+        RunAsync(sessionId, audio, recoveryOnly, maxDurationReached, cancellationToken);
 }
 
 public sealed class SessionFinalizationRunner : ISessionFinalization
@@ -342,13 +353,37 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
         CapturedAudio audio,
         bool recoveryOnly,
         CancellationToken cancellationToken) =>
-        RunAsync(sessionId, audio, recoveryOnly, maxDurationReached: false, cancellationToken);
+        RunAsync(
+            sessionId,
+            audio,
+            recoveryOnly,
+            maxDurationReached: false,
+            DictationPolishIntent.Configured,
+            translationTarget: null,
+            cancellationToken);
+
+    public Task<FinalizationReport> RunAsync(
+        DictationSessionId sessionId,
+        CapturedAudio audio,
+        bool recoveryOnly,
+        bool maxDurationReached,
+        CancellationToken cancellationToken) =>
+        RunAsync(
+            sessionId,
+            audio,
+            recoveryOnly,
+            maxDurationReached,
+            DictationPolishIntent.Configured,
+            translationTarget: null,
+            cancellationToken);
 
     public async Task<FinalizationReport> RunAsync(
         DictationSessionId sessionId,
         CapturedAudio audio,
         bool recoveryOnly,
         bool maxDurationReached,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audio);
@@ -421,6 +456,8 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                     vocabularyPackOverrides: options.VocabularyPackOverrides,
                     persistRecoveryText: true,
                     allowFastPolish: !recoveryOnly,
+                    polishIntent: polishIntent,
+                    translationTarget: translationTarget,
                     cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             var processed = finalized.Processed;
@@ -447,9 +484,11 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                     _effects.RecordDeliveryStarted();
                     _phaseJournal?.Record(UatRuntimePhase.DeliveryEntered, sessionId.Value);
                     var deliveryTimer = Stopwatch.StartNew();
-                    var language = DeliveryLanguagePolicy.For(transcript);
-                    var lockedLanguage = DeliveryLanguagePolicy.LockedLanguageFor(transcript);
-                    var engineDetectsLanguage = DeliveryLanguagePolicy.EngineDetectsLanguage(transcript);
+                    var translatedLanguage = finalized.TranslatedLanguageCode;
+                    var isTranslated = translatedLanguage is not null;
+                    var language = translatedLanguage ?? DeliveryLanguagePolicy.For(transcript);
+                    var lockedLanguage = isTranslated ? translatedLanguage : DeliveryLanguagePolicy.LockedLanguageFor(transcript);
+                    var engineDetectsLanguage = isTranslated || DeliveryLanguagePolicy.EngineDetectsLanguage(transcript);
                     var protectedWords = DictationLanguageResolver.BuildProtectedWords(
                         options.CustomWords,
                         options.EnabledVocabularyPackIds,
@@ -526,7 +565,7 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                         ? HistoryWriteIntent.EscapeRecovery(finalized.WasPolished, _clock.GetUtcNow().AddHours(24))
                         : HistoryWriteIntent.Held(finalized.WasPolished),
                     originalText: finalized.Processed.DeterministicText,
-                    languageCode: DeliveryLanguagePolicy.For(transcript),
+                    languageCode: finalized.TranslatedLanguageCode ?? DeliveryLanguagePolicy.For(transcript),
                     polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
                     polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
                     audio: recoveryOnly ? null : audio,

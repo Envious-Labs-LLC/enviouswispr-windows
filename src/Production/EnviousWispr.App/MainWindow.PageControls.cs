@@ -365,6 +365,15 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Button HandsFreeGestureButton => _settingsPageView?.HandsFreeGestureButton;
     private global::Microsoft.UI.Xaml.Controls.TextBox HotkeyTextBox => _settingsPageView?.HotkeyTextBox;
     private global::Microsoft.UI.Xaml.Controls.Button ChangeHotkeyButton => _settingsPageView?.ChangeHotkeyButton;
+    private global::Microsoft.UI.Xaml.Controls.TextBox RecordUnpolishedHotkeyTextBox => _settingsPageView?.RecordUnpolishedHotkeyTextBox;
+    private global::Microsoft.UI.Xaml.Controls.Button ChangeRecordUnpolishedHotkeyButton => _settingsPageView?.ChangeRecordUnpolishedHotkeyButton;
+    private global::Microsoft.UI.Xaml.Controls.Grid RecordTranslateRow => _settingsPageView?.RecordTranslateRow;
+    private global::Microsoft.UI.Xaml.Controls.ComboBox RecordTranslateLanguageComboBox => _settingsPageView?.RecordTranslateLanguageComboBox;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel RecordTranslateUnavailablePanel => _settingsPageView?.RecordTranslateUnavailablePanel;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock RecordTranslateUnavailableText => _settingsPageView?.RecordTranslateUnavailableText;
+    private global::Microsoft.UI.Xaml.Controls.HyperlinkButton OpenAiPolishFromKeybindsLink => _settingsPageView?.OpenAiPolishFromKeybindsLink;
+    private global::Microsoft.UI.Xaml.Controls.TextBox RecordTranslateHotkeyTextBox => _settingsPageView?.RecordTranslateHotkeyTextBox;
+    private global::Microsoft.UI.Xaml.Controls.Button ChangeRecordTranslateHotkeyButton => _settingsPageView?.ChangeRecordTranslateHotkeyButton;
     private global::Microsoft.UI.Xaml.Controls.TextBox CancelHotkeyTextBox => _settingsPageView?.CancelHotkeyTextBox;
     private global::Microsoft.UI.Xaml.Controls.Button ChangeCancelHotkeyButton => _settingsPageView?.ChangeCancelHotkeyButton;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch EscapeRecoveryToggle => _settingsPageView?.EscapeRecoveryToggle;

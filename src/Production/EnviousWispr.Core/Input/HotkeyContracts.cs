@@ -302,10 +302,19 @@ public enum LastDictationShortcutState
     Unavailable,
 }
 
+/// <summary>Which dictation recording keybind triggered a signal.</summary>
+public enum DictationRecordRole
+{
+    Primary = 0,
+    RecordUnpolished = 1,
+    RecordTranslate = 2,
+}
+
 public sealed record PushToTalkSignalEvent(
     PushToTalkSignal Signal,
     bool IsHandsFree = false,
-    TargetWindowId? TargetWindow = null);
+    TargetWindowId? TargetWindow = null,
+    DictationRecordRole RecordRole = DictationRecordRole.Primary);
 
 public interface IGlobalPushToTalk : IAsyncDisposable
 {

@@ -274,7 +274,18 @@ public static partial class PolishOutputGuard
     public static PolishOutputReview Review(
         string input,
         string output,
-        bool inferQuestionFromOpening)
+        bool inferQuestionFromOpening) =>
+        Review(input, output, inferQuestionFromOpening, isTranslation: false);
+
+    /// <summary>
+    /// Checks <paramref name="output"/> against <paramref name="input"/> and returns either a
+    /// cleaned transcript or <paramref name="input"/> unchanged.
+    /// </summary>
+    public static PolishOutputReview Review(
+        string input,
+        string output,
+        bool inferQuestionFromOpening,
+        bool isTranslation)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -292,7 +303,8 @@ public static partial class PolishOutputGuard
         // SIZE FIRST, SO THE WORK IS BOUNDED. Everything below reads the whole output, and the
         // pattern scan reads it line by line; a model that returned a thousand words to a two-word
         // dictation has already failed, and measuring that first means nothing else has to walk it.
-        if (wrote.Length > said.Length * MaximumGrowthFactor + GrowthAllowance)
+        var maxGrowth = isTranslation ? MaximumGrowthFactor * 2 : MaximumGrowthFactor;
+        if (wrote.Length > said.Length * maxGrowth + GrowthAllowance)
         {
             return Refuse(PolishOutputVerdict.RefusedRunaway, input);
         }
@@ -315,18 +327,20 @@ public static partial class PolishOutputGuard
             return Refuse(PolishOutputVerdict.RefusedStructuredData, input);
         }
 
-        if (CarriedOutAnInstruction(said, wrote))
+        if (!isTranslation && CarriedOutAnInstruction(said, wrote))
         {
             return Refuse(PolishOutputVerdict.RefusedInstructionExecuted, input);
         }
 
-        if (said.Length >= MinimumLengthForShorteningCheck &&
+        if (!isTranslation &&
+            said.Length >= MinimumLengthForShorteningCheck &&
             wrote.Length < said.Length * MinimumSurvivingFraction)
         {
             return Refuse(PolishOutputVerdict.RefusedGutted, input);
         }
 
-        if (LooksLikeQuestion(said, inferQuestionFromOpening) &&
+        if (!isTranslation &&
+            LooksLikeQuestion(said, inferQuestionFromOpening) &&
             !LooksLikeQuestion(wrote, inferQuestionFromOpening))
         {
             return Refuse(PolishOutputVerdict.RefusedQuestionFlip, input);

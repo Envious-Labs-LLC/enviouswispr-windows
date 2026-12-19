@@ -503,6 +503,50 @@
                                     </StackPanel>
                                 </Grid>
                                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                                <!-- Record without AI Polish shortcut -->
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE7C2;" />
+                                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                        <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Record without AI Polish" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Record without AI Polish" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Starts and stops dictation using your Recording mode above, skipping AI Polish and AI translation for that take. Filler removal, custom words, and formatting still run. Leave unset if you do not need a second keybind." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Optional. Skips AI Polish for one dictation." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                        <TextBox x:Name="RecordUnpolishedHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="128" TextAlignment="Center" CornerRadius="14" Padding="14,5,14,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                        <Button x:Name="ChangeRecordUnpolishedHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="RecordUnpolished" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                                <!-- Record and translate shortcut -->
+                                <Grid x:Name="RecordTranslateRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE774;" />
+                                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                        <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Record and translate" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Record and translate" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Starts and stops dictation using your Recording mode above, then translates that dictation into the language you choose. Needs a cloud AI model in AI Polish. The key does nothing until then. Very short dictations stay in the spoken language. Leave unset if you do not need it." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Optional. Translates one dictation into the language you choose." TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" Margin="0,4,0,0">
+                                            <TextBlock x:Name="RecordTranslateLanguageLabel" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="Translate into" VerticalAlignment="Center" />
+                                            <ComboBox x:Name="RecordTranslateLanguageComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind RecordTranslateLanguageLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedDisplayNameTemplate}" MinWidth="180" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="RecordTranslateUnavailablePanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Margin="0,2,0,0" Visibility="Collapsed">
+                                            <TextBlock x:Name="RecordTranslateUnavailableText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="To turn this on, choose a cloud model in AI Polish." TextWrapping="Wrap" />
+                                            <HyperlinkButton x:Name="OpenAiPolishFromKeybindsLink" x:FieldModifier="internal" Click="OpenAiPolishFromKeybindsLink_Click" Content="Open AI Polish" HorizontalAlignment="Left" Padding="0,2" Style="{StaticResource BrandHyperlinkButtonStyle}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                        <TextBox x:Name="RecordTranslateHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="128" TextAlignment="Center" CornerRadius="14" Padding="14,5,14,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                        <Button x:Name="ChangeRecordTranslateHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="RecordTranslate" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                                 <!-- Cancel recording shortcut -->
                                 <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                                     <Grid.ColumnDefinitions>

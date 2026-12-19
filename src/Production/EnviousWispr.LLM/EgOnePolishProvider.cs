@@ -44,6 +44,8 @@ internal readonly record struct EgOneJudgeCallResult(
 
 public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
 {
+    public bool SupportsTranslation => false;
+
     private readonly IEgOneRuntime _runtime;
     private readonly HttpClient _httpClient;
     private readonly string _modelId;
@@ -459,7 +461,7 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
         return estimatedPromptTokens + outputTokens + 256 <= contextTokens;
     }
 
-    internal static bool IsSafeOutput(string input, string output)
+    internal static bool IsSafeOutput(string input, string output, bool allowCrossScriptCompact = false)
     {
         if (string.IsNullOrWhiteSpace(output))
         {
@@ -472,7 +474,9 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
             return false;
         }
 
-        return input.Length < 80 || output.Length >= input.Length / 5;
+        return allowCrossScriptCompact ||
+               input.Length < 80 ||
+               output.Length >= input.Length / 5;
     }
 
     /// <summary>Asks the built-in model what a word is likely to be misheard as.</summary>
