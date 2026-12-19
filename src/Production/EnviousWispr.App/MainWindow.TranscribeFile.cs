@@ -34,13 +34,13 @@ public sealed partial class MainWindow
     private bool _isConfirmingDiscardTranscribe;
     private bool _isExportingFileSubtitles;
     private bool? _transcribeFileLocalPolishPreference;
-    private (PolishProvider Provider, bool IsHostedOllama)? _transcribeFileCloudOptInTarget;
+    private (PolishProvider Provider, bool IsHostedOllama, string? ModelId)? _transcribeFileCloudOptInTarget;
     private bool _isUpdatingTranscribeFilePolishToggle;
     private FileTranscriptionResultViewMode _activeTranscribeFileView = FileTranscriptionResultViewMode.Cleaned;
     private FileTranscriptionPolishMockData? _transcribeFileUatMock;
 
     /// <summary>Runs one file through the app's transcription; null until the app has an engine to offer.</summary>
-    public Func<string, bool, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
+    public Func<string, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
 
     internal void ApplyTranscribeFilePolishUatMock(FileTranscriptionPolishMockData mock)
     {
@@ -301,8 +301,8 @@ public sealed partial class MainWindow
         FileTranscriptionResult? result = null;
         try
         {
-            var cleanWithPolish = ShouldCleanCurrentFileWithPolish();
-            result = await transcribe(filePath, cleanWithPolish, new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress), run.Token)
+            var polishConsent = BuildCurrentFilePolishConsent();
+            result = await transcribe(filePath, polishConsent, new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress), run.Token)
                 .ConfigureAwait(true);
             ShowTranscribeFileResult(result, filePath);
         }
@@ -410,18 +410,19 @@ public sealed partial class MainWindow
         }
 
         var readiness = GetCurrentPolishReadiness();
-        var isOllamaHosted = IsSelectedOllamaModelHosted();
+        var isOllamaHosted = IsEffectiveOllamaModelHosted();
+        var activeModelId = EffectiveFilePolishModelId(readiness.Provider);
         if (_transcribeFileUatMock is null &&
             FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, isOllamaHosted))
         {
-            _transcribeFileCloudOptInTarget = toggle.IsOn ? (readiness.Provider, isOllamaHosted) : null;
+            _transcribeFileCloudOptInTarget = toggle.IsOn ? (readiness.Provider, isOllamaHosted, activeModelId) : null;
         }
         else
         {
             _transcribeFileLocalPolishPreference = toggle.IsOn;
         }
 
-        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted);
+        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted, activeModelId);
         UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);
     }
 
@@ -454,8 +455,9 @@ public sealed partial class MainWindow
         }
 
         var readiness = GetCurrentPolishReadiness();
-        var isOllamaHosted = IsSelectedOllamaModelHosted();
-        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted);
+        var isOllamaHosted = IsEffectiveOllamaModelHosted();
+        var activeModelId = EffectiveFilePolishModelId(readiness.Provider);
+        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted, activeModelId);
 
         if (TranscribeFileCleanWithPolishToggle is not null && TranscribeFileCleanWithPolishHelperText is not null)
         {
@@ -476,14 +478,31 @@ public sealed partial class MainWindow
         UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);
     }
 
+    private bool IsEffectiveOllamaModelHosted() =>
+        IsSelectedOllamaModelHosted() ||
+        (!string.IsNullOrWhiteSpace(_cloudPolishNotice) &&
+         _settings?.Preferences.Polish.Provider == PolishProvider.Ollama);
+
+    private string? EffectiveFilePolishModelId(PolishProvider provider)
+    {
+        var model = !string.IsNullOrWhiteSpace(_selectedPolishModelId)
+            ? _selectedPolishModelId.Trim()
+            : _settings?.Preferences.Polish.ModelId?.Trim();
+        return string.IsNullOrWhiteSpace(model) ? null : model;
+    }
+
     private FileTranscriptionPolishToggleState ResolveTranscribeFileToggleState(
         HistoryPolishReadiness readiness,
-        bool isOllamaHosted)
+        bool isOllamaHosted,
+        string? activeModelId)
     {
         var isMockMode = _transcribeFileUatMock is not null;
         bool? preference = !isMockMode &&
             FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, isOllamaHosted)
-            ? (_transcribeFileCloudOptInTarget == (readiness.Provider, isOllamaHosted) ? true : false)
+            ? (_transcribeFileCloudOptInTarget is { } optIn &&
+               optIn.Provider == readiness.Provider &&
+               optIn.IsHostedOllama == isOllamaHosted &&
+               string.Equals(optIn.ModelId, activeModelId, StringComparison.OrdinalIgnoreCase))
             : _transcribeFileLocalPolishPreference;
         return FileTranscriptionPolishPresentation.DescribeToggleState(
             readiness,
@@ -527,12 +546,24 @@ public sealed partial class MainWindow
         }
     }
 
-    private bool ShouldCleanCurrentFileWithPolish()
+    private FileTranscriptionPolishConsent BuildCurrentFilePolishConsent()
     {
-        var state = ResolveTranscribeFileToggleState(
-            GetCurrentPolishReadiness(),
-            IsSelectedOllamaModelHosted());
-        return state.IsEnabled && state.IsChecked;
+        var readiness = GetCurrentPolishReadiness();
+        var isOllamaHosted = IsEffectiveOllamaModelHosted();
+        var activeModelId = EffectiveFilePolishModelId(readiness.Provider);
+        var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted, activeModelId);
+        if (!state.IsEnabled || !state.IsChecked)
+        {
+            return FileTranscriptionPolishConsent.Disabled;
+        }
+
+        var allowCloud = _transcribeFileUatMock is null &&
+            FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, isOllamaHosted);
+        return new FileTranscriptionPolishConsent(
+            Enabled: true,
+            AllowCloud: allowCloud,
+            ApprovedProvider: readiness.Provider,
+            ApprovedModelId: activeModelId);
     }
 
     private void ApplyCurrentTranscribeFileView(bool showText)

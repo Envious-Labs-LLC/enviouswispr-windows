@@ -29,7 +29,7 @@ internal sealed record WindowDictationHost(
     Action<bool>? OnboardingKeyRehearsalActiveChanged = null,
     Action<string?>? OnboardingPracticeLanguageOverrideChanged = null,
     Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey = null,
-    Func<string, bool, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
+    Func<string, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
     Action<DictationStatus?>? OverlayStatusChanged = null,
     Action? DismissRemoteDesktopDiscoveryPermanently = null);
 

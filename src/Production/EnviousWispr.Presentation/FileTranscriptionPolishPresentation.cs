@@ -27,6 +27,17 @@ public sealed record FileTranscriptionPrivacyNotice(
     string Body,
     bool IsLocalOnly);
 
+/// <summary>Caller consent bound to a specific approved polish provider/model and cloud opt-in state.</summary>
+public sealed record FileTranscriptionPolishConsent(
+    bool Enabled,
+    bool AllowCloud,
+    PolishProvider ApprovedProvider,
+    string? ApprovedModelId = null)
+{
+    public static FileTranscriptionPolishConsent Disabled { get; } =
+        new(Enabled: false, AllowCloud: false, PolishProvider.None, null);
+}
+
 /// <summary>Inline polish status chip and optional fallback banner shown in the Transcribe a File Done card.</summary>
 public sealed record FileTranscriptionPolishResultBanner(
     bool ShowViewTabs,
@@ -217,6 +228,40 @@ public static class FileTranscriptionPolishPresentation
             "Secure. Private. Local.",
             "Your audio and text both stay on this PC.",
             IsLocalOnly: true);
+    }
+
+    public static bool IsConsentAuthorizedForSetup(
+        FileTranscriptionPolishConsent? consent,
+        PolishProvider activeProvider,
+        string? activeModelId,
+        bool setupUsesLocalRuntime)
+    {
+        if (consent is null || !consent.Enabled)
+        {
+            return false;
+        }
+
+        if (activeProvider == PolishProvider.None || consent.ApprovedProvider != activeProvider)
+        {
+            return false;
+        }
+
+        if (!setupUsesLocalRuntime && !consent.AllowCloud)
+        {
+            return false;
+        }
+
+        if (activeProvider == PolishProvider.Ollama &&
+            !string.IsNullOrWhiteSpace(activeModelId) &&
+            !string.Equals(
+                consent.ApprovedModelId?.Trim(),
+                activeModelId.Trim(),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     public static bool HasAlternateOriginalView(

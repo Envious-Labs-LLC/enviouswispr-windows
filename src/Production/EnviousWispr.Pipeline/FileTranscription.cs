@@ -227,7 +227,8 @@ public static class FileTranscriptionJob
                 sessionId,
                 rawJoinedText,
                 first.EngineId,
-                DetectedLanguage: first.DetectedLanguage);
+                DetectedLanguage: first.DetectedLanguage,
+                RecognitionLanguage: first.RecognitionLanguage);
             var finished = await environment.Finish(joined, cancellationToken).ConfigureAwait(false);
             var rawSidecar = BuildRawSidecar(rawJoinedText);
             var finalSidecar = rawSidecar is not null

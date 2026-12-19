@@ -30,6 +30,9 @@ public sealed class FileTranscriptionPolishPostProcessor
     public const int DefaultCloudChunkWordLimit = 500;
     public static readonly TimeSpan DefaultPerChunkTimeout = TimeSpan.FromSeconds(45);
 
+    public static int DefaultCharacterLimitForWords(int maxWordsPerChunk) =>
+        Math.Clamp(Math.Max(1, maxWordsPerChunk) * 8, 80, 3000);
+
     private readonly PolishExecutor _polishExecutor;
     private readonly DeterministicTextPipeline? _deterministicPipeline;
 
@@ -66,7 +69,8 @@ public sealed class FileTranscriptionPolishPostProcessor
 
     public static IReadOnlyList<FilePolishChunk> SplitIntoChunks(
         string text,
-        int maxWordsPerChunk = DefaultCloudChunkWordLimit)
+        int maxWordsPerChunk = DefaultCloudChunkWordLimit,
+        int? maxCharactersPerChunk = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -74,6 +78,9 @@ public sealed class FileTranscriptionPolishPostProcessor
         }
 
         var wordLimit = Math.Max(1, maxWordsPerChunk);
+        var charLimit = maxCharactersPerChunk is > 0
+            ? maxCharactersPerChunk.Value
+            : DefaultCharacterLimitForWords(wordLimit);
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .Trim();
@@ -86,7 +93,7 @@ public sealed class FileTranscriptionPolishPostProcessor
             var isLastParagraph = pIndex == paragraphRanges.Count - 1;
             var paragraphSeparator = isLastParagraph ? string.Empty : "\n\n";
             var sentenceSlices = SplitSentenceSlices(normalized, paraStart, paraEnd);
-            var packed = PackSlicesIntoChunks(normalized, sentenceSlices, wordLimit);
+            var packed = PackSlicesIntoChunks(normalized, sentenceSlices, wordLimit, charLimit);
 
             for (var cIndex = 0; cIndex < packed.Count; cIndex++)
             {
@@ -109,7 +116,9 @@ public sealed class FileTranscriptionPolishPostProcessor
         PolishSetup? setup,
         DeterministicTextRequest? deterministicContext = null,
         TimeSpan? perChunkTimeout = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DeterministicTextResult? deterministicMetadata = null,
+        Action<string, string?>? onRemoteDispatch = null)
     {
         if (string.IsNullOrWhiteSpace(deterministicText) || setup is null)
         {
@@ -130,8 +139,18 @@ public sealed class FileTranscriptionPolishPostProcessor
         var succeededChunkCount = 0;
         var modifiedChunkCount = 0;
         var fallbackCount = 0;
+        var cloudDispatchAttempted = false;
         string? failureReason = null;
         var abortRemainingChunks = false;
+
+        void NoteRemoteDispatch()
+        {
+            if (!setup.UsesLocalRuntime)
+            {
+                cloudDispatchAttempted = true;
+                onRemoteDispatch?.Invoke(setup.Provider.ProviderId, setup.ModelId);
+            }
+        }
 
         for (var i = 0; i < chunks.Count; i++)
         {
@@ -150,6 +169,8 @@ public sealed class FileTranscriptionPolishPostProcessor
                 detectedLanguage,
                 setup,
                 deterministicContext,
+                deterministicMetadata,
+                NoteRemoteDispatch,
                 chunkTimeout,
                 cancellationToken).ConfigureAwait(false);
 
@@ -175,14 +196,17 @@ public sealed class FileTranscriptionPolishPostProcessor
         }
 
         var combined = builder.ToString().Trim();
-        var usedCloud = !setup.UsesLocalRuntime && succeededChunkCount > 0;
+        var usedCloud = !setup.UsesLocalRuntime && cloudDispatchAttempted;
         if (succeededChunkCount == 0 || string.IsNullOrWhiteSpace(combined))
         {
             return new FileTranscriptionPolishOutcome(
                 deterministicText,
                 deterministicText,
                 WasPolished: false,
-                FallbackReason: failureReason ?? "AI Polish could not run, so your original transcript was kept.");
+                FallbackReason: failureReason ?? "AI Polish could not run, so your original transcript was kept.",
+                ProviderId: usedCloud ? setup.Provider.ProviderId : null,
+                ModelId: usedCloud ? setup.ModelId : null,
+                UsedCloud: usedCloud);
         }
 
         var partialNotice = fallbackCount > 0
@@ -221,6 +245,8 @@ public sealed class FileTranscriptionPolishPostProcessor
         string? detectedLanguage,
         PolishSetup setup,
         DeterministicTextRequest? deterministicContext,
+        DeterministicTextResult? deterministicMetadata,
+        Action noteRemoteDispatch,
         TimeSpan chunkTimeout,
         CancellationToken callerCancellationToken)
     {
@@ -233,15 +259,23 @@ public sealed class FileTranscriptionPolishPostProcessor
         try
         {
             polishResult = await _polishExecutor
-                .TryPolishAsync(setup, input, detectedLanguage, chunkCts.Token)
+                .TryPolishAsync(
+                    setup,
+                    input,
+                    detectedLanguage,
+                    targetAppName: null,
+                    recognitionLanguage: deterministicContext?.Transcript.RecognitionLanguage,
+                    chunkCts.Token)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (callerCancellationToken.IsCancellationRequested)
         {
+            noteRemoteDispatch();
             throw;
         }
         catch (OperationCanceledException)
         {
+            noteRemoteDispatch();
             return new ChunkPolishAttempt(
                 chunkText,
                 Succeeded: false,
@@ -251,6 +285,7 @@ public sealed class FileTranscriptionPolishPostProcessor
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
+            noteRemoteDispatch();
             return new ChunkPolishAttempt(
                 chunkText,
                 Succeeded: false,
@@ -267,6 +302,11 @@ public sealed class FileTranscriptionPolishPostProcessor
                 WasModified: false,
                 Reason: "AI Polish could not run, so your original transcript was kept.",
                 TerminalFailure: true);
+        }
+
+        if (!IsPreSendLocalCredentialError(polishResult))
+        {
+            noteRemoteDispatch();
         }
 
         if (polishResult.UsedFallback || string.IsNullOrWhiteSpace(polishResult.Output.Text))
@@ -320,6 +360,12 @@ public sealed class FileTranscriptionPolishPostProcessor
                 IsDegraded: false)
             {
                 DeterministicText = chunkText,
+                CleanupLanguage = deterministicMetadata?.CleanupLanguage,
+                EnglishVeto = deterministicMetadata?.EnglishVeto ?? false,
+                TextLanguage = deterministicMetadata?.TextLanguage,
+                LearnLanguage = deterministicMetadata?.LearnLanguage,
+                ConfidenceBucket = deterministicMetadata?.ConfidenceBucket ?? DictationConfidenceBucket.None,
+                ItnRoute = deterministicMetadata?.ItnRoute,
             };
             var applied = await _deterministicPipeline
                 .ApplyPolishedTextAsync(chunkRequest, deterministicSeed, finalChunkText, callerCancellationToken)
@@ -378,6 +424,11 @@ public sealed class FileTranscriptionPolishPostProcessor
             or AppErrorCode.PolishChatGptPlanUseDisabled
             or AppErrorCode.PolishChatGptPlanSessionExpired
             or AppErrorCode.PolishChatGptPlanAuthDenied;
+
+    private static bool IsPreSendLocalCredentialError(PolishResult result) =>
+        result.Error?.Code is AppErrorCode.PolishCredentialMissing
+            or AppErrorCode.PolishCredentialUnreadable
+            or AppErrorCode.PolishChatGptPlanUseDisabled;
 
     private static List<(int Start, int End)> SplitParagraphRanges(string normalized)
     {
@@ -500,7 +551,8 @@ public sealed class FileTranscriptionPolishPostProcessor
     private static List<(int Start, int End)> PackSlicesIntoChunks(
         string normalized,
         IReadOnlyList<(int Start, int End)> units,
-        int maxWordsPerChunk)
+        int maxWordsPerChunk,
+        int maxCharactersPerChunk)
     {
         var packed = new List<(int Start, int End)>();
         var currentStart = -1;
@@ -510,7 +562,8 @@ public sealed class FileTranscriptionPolishPostProcessor
         foreach (var (unitStart, unitEnd) in units)
         {
             var unitWordCount = CountWords(normalized, unitStart, unitEnd);
-            if (unitWordCount > maxWordsPerChunk)
+            var unitCharCount = unitEnd - unitStart;
+            if (unitWordCount > maxWordsPerChunk || unitCharCount > maxCharactersPerChunk)
             {
                 if (currentStart >= 0)
                 {
@@ -520,11 +573,12 @@ public sealed class FileTranscriptionPolishPostProcessor
                     currentWords = 0;
                 }
 
-                packed.AddRange(SplitOversizedSlice(normalized, unitStart, unitEnd, maxWordsPerChunk));
+                packed.AddRange(SplitOversizedSlice(normalized, unitStart, unitEnd, maxWordsPerChunk, maxCharactersPerChunk));
                 continue;
             }
 
-            if (currentStart >= 0 && currentWords + unitWordCount > maxWordsPerChunk)
+            if (currentStart >= 0 &&
+                (currentWords + unitWordCount > maxWordsPerChunk || unitEnd - currentStart > maxCharactersPerChunk))
             {
                 packed.Add((currentStart, currentEnd));
                 currentStart = -1;
@@ -553,7 +607,8 @@ public sealed class FileTranscriptionPolishPostProcessor
         string normalized,
         int unitStart,
         int unitEnd,
-        int maxWordsPerChunk)
+        int maxWordsPerChunk,
+        int maxCharactersPerChunk)
     {
         var wordBounds = new List<(int Start, int End)>();
         var pos = unitStart;
@@ -580,19 +635,82 @@ public sealed class FileTranscriptionPolishPostProcessor
 
         if (wordBounds.Count <= 1)
         {
-            var maxChars = Math.Max(64, maxWordsPerChunk * 4);
-            for (var start = unitStart; start < unitEnd; start += maxChars)
+            foreach (var slice in SliceByCharacterLimit(normalized, unitStart, unitEnd, maxCharactersPerChunk))
             {
-                yield return (start, Math.Min(unitEnd, start + maxChars));
+                yield return slice;
             }
 
             yield break;
         }
 
-        for (var i = 0; i < wordBounds.Count; i += maxWordsPerChunk)
+        var batchStart = -1;
+        var batchEnd = -1;
+        var batchWords = 0;
+        foreach (var (wStart, wEnd) in wordBounds)
         {
-            var lastIdx = Math.Min(i + maxWordsPerChunk, wordBounds.Count) - 1;
-            yield return (wordBounds[i].Start, wordBounds[lastIdx].End);
+            if (wEnd - wStart > maxCharactersPerChunk)
+            {
+                if (batchStart >= 0)
+                {
+                    yield return (batchStart, batchEnd);
+                    batchStart = -1;
+                    batchEnd = -1;
+                    batchWords = 0;
+                }
+
+                foreach (var slice in SliceByCharacterLimit(normalized, wStart, wEnd, maxCharactersPerChunk))
+                {
+                    yield return slice;
+                }
+
+                continue;
+            }
+
+            if (batchStart >= 0 &&
+                (batchWords + 1 > maxWordsPerChunk || wEnd - batchStart > maxCharactersPerChunk))
+            {
+                yield return (batchStart, batchEnd);
+                batchStart = -1;
+                batchEnd = -1;
+                batchWords = 0;
+            }
+
+            if (batchStart < 0)
+            {
+                batchStart = wStart;
+            }
+
+            batchEnd = wEnd;
+            batchWords++;
+        }
+
+        if (batchStart >= 0)
+        {
+            yield return (batchStart, batchEnd);
+        }
+    }
+
+    private static IEnumerable<(int Start, int End)> SliceByCharacterLimit(
+        string normalized,
+        int start,
+        int end,
+        int maxCharactersPerChunk)
+    {
+        var charLimit = Math.Max(16, maxCharactersPerChunk);
+        var cursor = start;
+        while (cursor < end)
+        {
+            var nextEnd = Math.Min(end, cursor + charLimit);
+            if (nextEnd < end &&
+                nextEnd - cursor > 1 &&
+                char.IsHighSurrogate(normalized[nextEnd - 1]) &&
+                char.IsLowSurrogate(normalized[nextEnd]))
+            {
+                nextEnd--;
+            }
+
+            yield return (cursor, nextEnd);
+            cursor = nextEnd;
         }
     }
 

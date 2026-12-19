@@ -90,6 +90,23 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         var rebuiltBreaks = string.Concat(breakChunks.Select(c => c.Text + c.TrailingSeparator));
         Assert.Equal(singleBreaks, rebuiltBreaks);
         Assert.Contains(breakChunks, c => c.Text.Contains('\n'));
+
+        // Long unspaced CJK text still splits cleanly by character budget without breaking surrogate pairs.
+        var unspacedCjk = string.Concat(Enumerable.Repeat("\u4ECA\u65E5\u306F\u826F\u3044\u5929\u6C17", 25)) +
+            char.ConvertFromUtf32(0x1F600) +
+            string.Concat(Enumerable.Repeat("\u660E\u65E5\u3082\u6674\u308C", 15));
+        var cjkChunks = FileTranscriptionPolishPostProcessor.SplitIntoChunks(
+            unspacedCjk,
+            maxWordsPerChunk: 10,
+            maxCharactersPerChunk: 40);
+        Assert.True(cjkChunks.Count >= 4);
+        Assert.All(cjkChunks, chunk =>
+        {
+            Assert.True(chunk.Text.Length <= 40, $"Chunk exceeded char budget: {chunk.Text.Length}");
+            Assert.False(char.IsHighSurrogate(chunk.Text[^1]), "Chunk ended on split surrogate.");
+            Assert.False(char.IsLowSurrogate(chunk.Text[0]), "Chunk started on split surrogate.");
+        });
+        Assert.Equal(unspacedCjk, string.Concat(cjkChunks.Select(c => c.Text + c.TrailingSeparator)));
     }
 
     [Fact]
@@ -135,8 +152,32 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         Assert.Contains("colour", happyOutcome.DisplayText, StringComparison.Ordinal);
         Assert.Equal("openai", happyOutcome.ProviderId);
         Assert.Equal("gpt-5-mini", happyOutcome.ModelId);
+        Assert.True(happyOutcome.UsedCloud);
 
-        // 2. PolishOutputGuard question-flip refusal falls back to deterministic original without losing words.
+        // 1b. Parakeet transcript with null DetectedLanguage still retains Finish resolved metadata for UK spelling after polish.
+        var parakeetRequest = new DeterministicTextRequest(
+            new Transcript(DictationSessionId.Create(), "check color please", "parakeet", DetectedLanguage: null),
+            [],
+            DeterministicTextOptions.From(DictationPreferences.Default) with
+            {
+                EnglishSpelling = EnglishSpelling.British,
+                CasualModeEnabled = false,
+            });
+        var parakeetDeterministic = await deterministic.ProcessAsync(parakeetRequest);
+        var parakeetOutcome = await happyProcessor.PolishAsync(
+            parakeetDeterministic.Output.Text,
+            detectedLanguage: null,
+            new PolishSetup(
+                new ScriptedPolishProvider("eg-one", (req, _) => Task.FromResult(Polished(req, "Check color please."))),
+                UsesLocalRuntime: true,
+                RuntimeResourceKind.Cpu,
+                EgOneModelCatalog.FullId),
+            deterministicContext: parakeetRequest,
+            deterministicMetadata: parakeetDeterministic);
+        Assert.True(parakeetOutcome.WasPolished);
+        Assert.Contains("colour", parakeetOutcome.DisplayText, StringComparison.Ordinal);
+
+        // 2. PolishOutputGuard question-flip refusal falls back without losing words and preserves cloud dispatch disclosure.
         var guardProvider = new ScriptedPolishProvider(
             "openai",
             (req, _) => Task.FromResult(Polished(req, "Yes, I will send the file right away.")));
@@ -150,6 +191,8 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         Assert.False(guardOutcome.WasPolished);
         Assert.Equal("Can you send the file right away?", guardOutcome.DisplayText);
         Assert.False(string.IsNullOrWhiteSpace(guardOutcome.FallbackReason));
+        Assert.True(guardOutcome.UsedCloud);
+        Assert.Equal("openai", guardOutcome.ProviderId);
         AssertNoTypographicDashes(guardOutcome.FallbackReason!);
 
         // 3. Partial timeout keeps chunk 1 polished and preserves chunk 2 deterministic wording including single \n breaks.
@@ -213,7 +256,35 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             Assert.Equal(1, terminalProvider.CallCount);
             Assert.Equal(multiParagraph, terminalOutcome.DisplayText);
             Assert.NotNull(terminalOutcome.FallbackReason);
+            if (terminalCode == AppErrorCode.PolishCredentialMissing)
+            {
+                Assert.False(terminalOutcome.UsedCloud);
+            }
+            else
+            {
+                Assert.True(terminalOutcome.UsedCloud);
+                Assert.Equal("openai", terminalOutcome.ProviderId);
+            }
         }
+
+        // 4b. Cloud dispatch disclosure callback still fires if caller cancels in-flight HTTP call.
+        using var cancelCts = new CancellationTokenSource();
+        var dispatchedCloud = false;
+        var cancelCloudProvider = new ScriptedPolishProvider(
+            "anthropic",
+            async (req, ct) =>
+            {
+                cancelCts.Cancel();
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                return Polished(req, "unreachable");
+            });
+        await Assert.ThrowsAsync<TaskCanceledException>(() => partialProcessor.PolishAsync(
+            "Cloud take cancelled mid-flight.",
+            "en",
+            new PolishSetup(cancelCloudProvider, UsesLocalRuntime: false, RuntimeResourceKind.Cpu, "claude-haiku-4-5"),
+            cancellationToken: cancelCts.Token,
+            onRemoteDispatch: (_, _) => dispatchedCloud = true));
+        Assert.True(dispatchedCloud);
 
         // 5. PolishAttemptStatus.Unchanged succeeds cleanly without triggering any false failure banner.
         var unchangedProvider = new ScriptedPolishProvider(
@@ -534,6 +605,38 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         Assert.False(fallbackMock!.WasPolished);
         Assert.False(string.IsNullOrWhiteSpace(fallbackMock.FallbackReason));
         AssertNoTypographicDashes(fallbackMock.FallbackReason!);
+
+        // Structured consent binding blocks unapproved cloud/hosted Ollama flips, model swaps, and provider drift.
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            FileTranscriptionPolishConsent.Disabled,
+            PolishProvider.EgOne,
+            EgOneModelCatalog.FullId,
+            setupUsesLocalRuntime: true));
+        Assert.True(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: false, PolishProvider.EgOne, EgOneModelCatalog.FullId),
+            PolishProvider.EgOne,
+            EgOneModelCatalog.FullId,
+            setupUsesLocalRuntime: true));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: false, PolishProvider.Ollama, "qwen2.5:3b"),
+            PolishProvider.Ollama,
+            "qwen2.5:3b",
+            setupUsesLocalRuntime: false));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: true, PolishProvider.Ollama, "deepseek-v3"),
+            PolishProvider.Ollama,
+            "other-remote-model",
+            setupUsesLocalRuntime: false));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: true, PolishProvider.OpenAI, "gpt-5-mini"),
+            PolishProvider.Anthropic,
+            "claude-haiku-4-5",
+            setupUsesLocalRuntime: false));
+        Assert.True(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: true, PolishProvider.OpenAI, "gpt-5-mini"),
+            PolishProvider.OpenAI,
+            "gpt-5-mini",
+            setupUsesLocalRuntime: false));
     }
 
     [Fact]
@@ -635,7 +738,8 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
 
         var appTranscriptionCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
         Assert.Contains("FileTranscriptionPolishPostProcessor", appTranscriptionCs, StringComparison.Ordinal);
-        Assert.Contains("cleanUpWithPolish", appTranscriptionCs, StringComparison.Ordinal);
+        Assert.Contains("polishConsent", appTranscriptionCs, StringComparison.Ordinal);
+        Assert.Contains("IsConsentAuthorizedForSetup", appTranscriptionCs, StringComparison.Ordinal);
         Assert.Contains("HistoryWriteIntent.FileTranscription(", appTranscriptionCs, StringComparison.Ordinal);
 
         string[] wave8AFiles =
