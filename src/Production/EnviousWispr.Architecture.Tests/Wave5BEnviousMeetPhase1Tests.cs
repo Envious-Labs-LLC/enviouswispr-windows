@@ -99,12 +99,10 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 Preferences = UserPreferences.Default with { Meetings = initialMeetings },
             };
             await store.SaveAsync(seeded);
-            using var writer = new SerialSettingsWriter(store);
-            await writer.InitializeAsync();
-            var presenter = new SettingsPresenter(writer);
+            using var presenter = new SettingsPresenter(store, seeded);
 
             var outcome = await presenter.SaveGeneralAsync(new GeneralSettingsInput(
-                RecordingShortcut: "Ctrl+Win",
+                RecordingShortcut: "F8",
                 CancelShortcut: "Escape",
                 QuickAddShortcut: "Ctrl+Alt+W",
                 FinalEngineIndex: 0,
@@ -119,8 +117,8 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 AutoStop: false,
                 AutoStopSeconds: 2.0,
                 PolishProviderIndex: 0,
-                PolishModel: null,
-                OllamaEndpoint: null,
+                PolishModel: string.Empty,
+                OllamaEndpoint: string.Empty,
                 HistoryEnabled: true,
                 HistoryRetentionDays: 30,
                 ThemeIndex: 0,
@@ -129,10 +127,19 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 LevelRailPill: false,
                 PlayRecordingSounds: true,
                 RecordingSoundPairing: RecordingSoundPairing.WhisperTick,
-                CopyInsteadOfPaste: false));
+                CopyInsteadOfPaste: false,
+                LocalDiagnostics: true,
+                DiagnosticRetentionDays: 14,
+                ShareTelemetry: false,
+                TelemetryAvailable: false,
+                MicrophoneId: null,
+                PasteLastShortcut: "Alt+Shift+Z",
+                CopyLastShortcut: "Ctrl+Shift+F9"));
 
             Assert.Equal(GeneralSaveStatus.Saved, outcome.Status);
-            Assert.Equal(initialMeetings, writer.Current.Preferences.EffectiveMeetings);
+            Assert.Equal(initialMeetings, presenter.Current.Preferences.EffectiveMeetings);
+            var reloaded = await store.LoadAsync();
+            Assert.Equal(initialMeetings, reloaded.Settings.Preferences.EffectiveMeetings);
         });
     }
 

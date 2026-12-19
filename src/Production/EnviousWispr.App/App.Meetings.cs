@@ -382,6 +382,7 @@ public partial class App
         Func<MeetingPreferences, MeetingPreferences> update,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (Leaving || _presentation is not { } presentation || !presentation.TryEnter(out var lease))
         {
             return;
@@ -396,8 +397,7 @@ public partial class App
                     {
                         Meetings = update(current.Preferences.EffectiveMeetings),
                     },
-                },
-                cancellationToken).ConfigureAwait(false);
+                }).ConfigureAwait(false);
             if (result.Saved)
             {
                 _settings = presentation.Settings.Current;
