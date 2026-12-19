@@ -1268,6 +1268,7 @@ public sealed partial class MainWindow
         };
 
         WindowRoot.RequestedTheme = requested;
+        ApplySunlitBackdrop();
         _overlayWindow?.ApplyTheme(requested);
     }
 

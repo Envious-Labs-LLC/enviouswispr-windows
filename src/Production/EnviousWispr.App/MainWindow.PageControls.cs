@@ -16,6 +16,7 @@ public sealed partial class MainWindow
 
     // OnboardingPageView
     private global::Microsoft.UI.Xaml.Controls.Grid OnboardingView => _onboardingPageView?.OnboardingView;
+    private global::Microsoft.UI.Xaml.Controls.Grid OnboardingSunlitQuietLayer => _onboardingPageView?.OnboardingSunlitQuietLayer;
     private global::Microsoft.UI.Xaml.Controls.Border OnboardingChromeBar => _onboardingPageView?.OnboardingChromeBar;
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingBackButton => _onboardingPageView?.OnboardingBackButton;
     private global::Microsoft.UI.Xaml.Controls.Grid OnboardingProgressGrid => _onboardingPageView?.OnboardingProgressGrid;
@@ -149,7 +150,6 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingMicStatusText => _onboardingPageView?.OnboardingMicStatusText;
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingOpenMicSettingsButton => _onboardingPageView?.OnboardingOpenMicSettingsButton;
     private global::Microsoft.UI.Xaml.Controls.Border OnboardingMicAllowedBadge => _onboardingPageView?.OnboardingMicAllowedBadge;
-    private global::Microsoft.UI.Xaml.Controls.Border OnboardingMicNeedsAttentionBadge => _onboardingPageView?.OnboardingMicNeedsAttentionBadge;
     private global::Microsoft.UI.Xaml.Controls.StackPanel OnboardingKeyPanel => _onboardingPageView?.OnboardingKeyPanel;
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingKeycapButton => _onboardingPageView?.OnboardingKeycapButton;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingKeycapText => _onboardingPageView?.OnboardingKeycapText;
@@ -760,7 +760,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border PermissionsSection => _settingsPageView?.PermissionsSection;
     private global::Microsoft.UI.Xaml.Controls.TextBlock PermissionsMicrophoneText => _settingsPageView?.PermissionsMicrophoneText;
     private global::Microsoft.UI.Xaml.Controls.Border PermissionsMicrophoneAllowedBadge => _settingsPageView?.PermissionsMicrophoneAllowedBadge;
-    private global::Microsoft.UI.Xaml.Controls.Border PermissionsMicrophoneAttentionBadge => _settingsPageView?.PermissionsMicrophoneAttentionBadge;
+    private global::Microsoft.UI.Xaml.Controls.Button PermissionsOpenMicrophoneSettingsButton => _settingsPageView?.PermissionsOpenMicrophoneSettingsButton;
     private global::Microsoft.UI.Xaml.Controls.Border UpdatesSection => _settingsPageView?.UpdatesSection;
     private global::Microsoft.UI.Xaml.Controls.TextBlock UpdateStatusText => _settingsPageView?.UpdateStatusText;
     private global::Microsoft.UI.Xaml.Controls.Button CheckForUpdatesButton => _settingsPageView?.CheckForUpdatesButton;

@@ -3533,7 +3533,7 @@ public sealed partial class DesignSystemTokenTests
         var mainWindow = LoadMainWindow();
         Assert.Equal("TextBlock", FindNamedElement(mainWindow, "PermissionsMicrophoneText").Name.LocalName);
         Assert.Equal("Border", FindNamedElement(mainWindow, "PermissionsMicrophoneAllowedBadge").Name.LocalName);
-        Assert.Equal("Border", FindNamedElement(mainWindow, "PermissionsMicrophoneAttentionBadge").Name.LocalName);
+        Assert.Equal("Button", FindNamedElement(mainWindow, "PermissionsOpenMicrophoneSettingsButton").Name.LocalName);
 
         var codeBehind = string.Join(
             "\n",
@@ -3544,7 +3544,7 @@ public sealed partial class DesignSystemTokenTests
                 .Select(File.ReadAllText));
         Assert.DoesNotContain("and accessibility access", codeBehind, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("PermissionsMicrophoneAllowedBadge.Visibility", codeBehind, StringComparison.Ordinal);
-        Assert.Contains("PermissionsMicrophoneAttentionBadge.Visibility", codeBehind, StringComparison.Ordinal);
+        Assert.Contains("PermissionsOpenMicrophoneSettingsButton.Visibility", codeBehind, StringComparison.Ordinal);
     }
 
     [Fact]

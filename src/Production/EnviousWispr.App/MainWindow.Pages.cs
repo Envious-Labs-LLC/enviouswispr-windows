@@ -248,6 +248,7 @@ public sealed partial class MainWindow
             OnboardingReliabilityInfoBar.IsOpen = true;
         }
 
+        ApplySunlitBackdrop();
         RenderOnboarding();
     }
 

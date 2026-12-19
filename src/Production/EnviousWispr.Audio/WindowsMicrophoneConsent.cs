@@ -16,6 +16,9 @@ namespace EnviousWispr.Audio;
 /// </remarks>
 public static class WindowsMicrophoneConsent
 {
+    /// <summary>Optional UAT override environment variable (`allowed`, `blocked`, or `unknown`).</summary>
+    public const string UatEnvironmentVariable = "ENVIOUSWISPR_UAT_MICROPHONE_CONSENT";
+
     private const string ConsentKey =
         @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
 
@@ -49,6 +52,11 @@ public static class WindowsMicrophoneConsent
     /// </remarks>
     public static MicrophoneConsent Read()
     {
+        if (TryReadUatOverride(out var uatConsent))
+        {
+            return uatConsent;
+        }
+
         // A POLICY THAT COULD NOT BE READ IS NOT A POLICY THAT IS ABSENT. Both used to come back as
         // "no opinion", so a hive this app was refused access to fell through to the person's own
         // switches and could report a clean Allowed over a machine that refuses every app.
@@ -151,4 +159,36 @@ public static class WindowsMicrophoneConsent
             "DENY" => MicrophoneConsent.Blocked,
             _ => MicrophoneConsent.Unknown,
         };
+
+    /// <summary>Reads an explicit UAT microphone consent override (`allowed`, `blocked`, or `unknown`).</summary>
+    public static bool TryReadUatOverride(out MicrophoneConsent consent)
+    {
+        var raw = Environment.GetEnvironmentVariable(UatEnvironmentVariable)?.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            consent = MicrophoneConsent.Unknown;
+            return false;
+        }
+
+        if (string.Equals(raw, "allowed", StringComparison.OrdinalIgnoreCase))
+        {
+            consent = MicrophoneConsent.Allowed;
+            return true;
+        }
+
+        if (string.Equals(raw, "blocked", StringComparison.OrdinalIgnoreCase))
+        {
+            consent = MicrophoneConsent.Blocked;
+            return true;
+        }
+
+        if (string.Equals(raw, "unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            consent = MicrophoneConsent.Unknown;
+            return true;
+        }
+
+        consent = MicrophoneConsent.Unknown;
+        return false;
+    }
 }

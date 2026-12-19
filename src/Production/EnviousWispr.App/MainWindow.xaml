@@ -179,7 +179,13 @@
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsDiagnosticsNavGlyph" x:FieldModifier="internal" Glyph="&#xE9D9;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
                 </NavigationView.MenuItems>
-                <Grid x:Name="MainContentGrid" Padding="28,18,28,32">
+                <Grid x:Name="ProductNavigationContentHost">
+                    <Grid x:Name="SunlitBackdropLayer" IsHitTestVisible="False" Visibility="Collapsed">
+                        <Border Background="{ThemeResource BrandSunlitPageBaseBrush}" />
+                        <Border Background="{ThemeResource BrandSunlitShadeGlowBrush}" />
+                        <Border Background="{ThemeResource BrandSunlitSunriseGlowBrush}" />
+                    </Grid>
+                    <Grid x:Name="MainContentGrid" Padding="28,18,28,32">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <InfoBar Grid.Row="0" x:Name="OperationInfoBar" Margin="0,0,0,12" IsOpen="False" IsClosable="True" VerticalAlignment="Top" />
 
@@ -623,6 +629,7 @@
                     </Canvas>
 
                     <InfoBar Grid.Row="2" x:Name="DeletionLeftoverInfoBar" Margin="0,12,0,0" IsOpen="False" IsClosable="True" Severity="Warning" VerticalAlignment="Bottom" />
+                </Grid>
                 </Grid>
             </NavigationView>
             <!--

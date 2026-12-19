@@ -751,9 +751,6 @@ public sealed partial class MainWindow
         RenderOnboarding();
     }
 
-    internal async void OnboardingRefreshMicButton_Click(object sender, RoutedEventArgs e) =>
-        await LoadMicrophonesAsync().ConfigureAwait(true);
-
     internal void OnboardingKeycapButton_Click(object sender, RoutedEventArgs e)
     {
         if (_onboardingKeyCaptureSession is not null)

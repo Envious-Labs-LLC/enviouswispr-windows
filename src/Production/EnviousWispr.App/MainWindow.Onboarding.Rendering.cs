@@ -194,7 +194,7 @@ public sealed partial class MainWindow
 
         OnboardingStepHeader.Visibility = Visibility.Visible;
         OnboardingStepText.Text = OnboardingCopy.MilestoneLabel(step).ToUpperInvariant();
-        var micAllowed = _onboarding.MicrophoneAllowed;
+        var micVerified = _onboarding.MicrophoneConsent == MicrophoneConsent.Allowed;
         var polishDeferred = _onboardingPolishDeferredInPractice &&
             _onboarding.PolishModel != SpeechModelDelivery.Installed;
 
@@ -222,7 +222,7 @@ public sealed partial class MainWindow
                 "Downloading your models",
                 "Downloads keep running in the background while you finish setup."),
             OnboardingStep.Permissions => (
-                OnboardingCopy.PermissionsHeadline(micAllowed),
+                OnboardingCopy.PermissionsHeadline(micVerified),
                 OnboardingCopy.PermissionsSubtitle),
             OnboardingStep.Key => (
                 "Meet your dictation key",
@@ -752,19 +752,23 @@ public sealed partial class MainWindow
     {
         var consent = WindowsMicrophoneConsent.Read();
         _onboardingMicConsent = consent;
-        var allowed = consent != MicrophoneConsent.Blocked;
+        _onboarding.ReportMicrophone(consent);
+        var rowState = PermissionRowPresentation.ForOnboardingMicrophone(_onboardingMicrophone, consent);
+        var allowed = rowState.ShowAllowedBadge;
         if (allowed && !_drawnMicAllowed)
         {
             OnboardingRainbowLips?.TriggerBurst();
         }
 
         _drawnMicAllowed = allowed;
-        OnboardingMicAllowedBadge.Visibility = allowed ? Visibility.Visible : Visibility.Collapsed;
-        OnboardingMicNeedsAttentionBadge.Visibility = allowed ? Visibility.Collapsed : Visibility.Visible;
-        var detail = _onboardingMicrophone?.Sentence ?? (allowed
-            ? "Windows microphone access is allowed and ready for dictation."
-            : "Microphone access is turned off for desktop apps in Windows Privacy Settings.");
-        SetLiveText(OnboardingMicStatusText, detail);
+        OnboardingMicAllowedBadge.Visibility = rowState.ShowAllowedBadge
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        OnboardingOpenMicSettingsButton.Content = rowState.ActionLabel;
+        OnboardingOpenMicSettingsButton.Visibility = rowState.ShowActionButton
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        SetLiveText(OnboardingMicStatusText, rowState.StatusText);
     }
 
     private void DrawOnboardingKey()
@@ -859,17 +863,21 @@ public sealed partial class MainWindow
             OnboardingGatePolishProgress.Value = Math.Clamp(polishPercent, 0, 100);
         }
 
-        var micAllowed = _onboarding.MicrophoneAllowed;
+        var consent = _onboarding.MicrophoneConsent;
+        var micVerified = consent == MicrophoneConsent.Allowed;
         ApplyGateRowStyle(
             OnboardingGateMicBadge,
             OnboardingGateMicBadgeText,
-            micAllowed ? "Ready" : "Needs attention",
-            micAllowed ? "BrandSuccessChipStyle" : "BrandWarningChipStyle",
-            micAllowed ? "BrandSuccessChipTextStyle" : "BrandWarningChipTextStyle");
-        OnboardingGateMicDetailText.Text = micAllowed
-            ? "Microphone access verified."
-            : "Turn on desktop microphone access in Windows Privacy Settings.";
-        OnboardingGateMicSettingsButton.Visibility = micAllowed ? Visibility.Collapsed : Visibility.Visible;
+            micVerified ? "Ready" : consent == MicrophoneConsent.Unknown ? "Unverified" : "Needs attention",
+            micVerified ? "BrandSuccessChipStyle" : "BrandWarningChipStyle",
+            micVerified ? "BrandSuccessChipTextStyle" : "BrandWarningChipTextStyle");
+        OnboardingGateMicDetailText.Text = consent switch
+        {
+            MicrophoneConsent.Allowed => "Microphone access verified.",
+            MicrophoneConsent.Unknown => "Windows microphone access could not be verified.",
+            _ => "Turn on desktop microphone access in Windows Privacy Settings.",
+        };
+        OnboardingGateMicSettingsButton.Visibility = micVerified ? Visibility.Collapsed : Visibility.Visible;
 
         var decision = _onboarding.EvaluateGate();
         var showSlowCard = _onboardingSlowPolishCardVisible && decision == OnboardingGateDecision.WaitingWithPolishDownloading;

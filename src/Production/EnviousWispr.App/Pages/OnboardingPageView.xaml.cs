@@ -95,8 +95,6 @@ public sealed partial class OnboardingPageView : UserControl
 
     private void OnboardingPresetHotkeyButton_Click(object sender, RoutedEventArgs e) => Host.OnboardingPresetHotkeyButton_Click(sender, e);
 
-    private void OnboardingRefreshMicButton_Click(object sender, RoutedEventArgs e) => Host.OnboardingRefreshMicButton_Click(sender, e);
-
     private void OnboardingSeeAllEgOneCard_Checked(object sender, RoutedEventArgs e) => Host.OnboardingSeeAllEgOneCard_Checked(sender, e);
 
     private void OnboardingSeeAllEgOneGrid_SizeChanged(object sender, SizeChangedEventArgs e) => Host.OnboardingSeeAllEgOneGrid_SizeChanged(sender, e);

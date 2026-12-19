@@ -146,8 +146,10 @@ public sealed partial class MainWindow : Window, IDisposable
         WindowRoot.ActualThemeChanged += (_, _) =>
         {
             ApplyCaptionButtonColors();
+            ApplySunlitBackdrop();
             _pageRegistry.NotifyThemeChanged();
         };
+        InitializeSunlitThemeObserver();
         TryUseMicaBackdrop();
         ConfigureMinimumWindowWidth();
         ResizeToDefault();
@@ -342,7 +344,9 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             // When the user returns from Windows Settings (ms-settings:startupapps) or Task Manager, re-read the
             // startup registration so a DisabledByUser toggle turned back on outside the app refreshes immediately.
+            ApplySunlitBackdrop();
             _ = LoadStartupRegistrationAsync();
+            _ = LoadMicrophonesAsync();
             return;
         }
 
@@ -704,6 +708,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _audioPlayback.PlaybackFailed -= OnAudioPlaybackFailed;
         _audioPlayback.Dispose();
         AppWindow.Changed -= OnMainAppWindowChanged;
+        DisposeSunlitThemeObserver();
         StopOllamaLivePollTimer();
         StopEgOneMemoryTimer();
         StopOnboardingTimers();
