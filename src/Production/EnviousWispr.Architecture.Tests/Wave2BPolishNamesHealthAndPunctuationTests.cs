@@ -963,7 +963,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new RuntimeResourceAcquireResult(true, new NoopLease()));
 
-        private sealed class NoopLease : IRuntimeResourceLease
+        private sealed class NoopLease : IAsyncDisposable
         {
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
