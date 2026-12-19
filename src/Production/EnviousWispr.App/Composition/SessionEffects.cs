@@ -254,8 +254,7 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
 
     public ISalvageableWorkerEngine? SalvageWorker => parts.Shell.Engine() as ISalvageableWorkerEngine;
 
-    public IAudioSnapshotSource? AudioSnapshotSource =>
-        parts.Capture as IAudioSnapshotSource ?? parts.Shell.Audio();
+    public IAudioSnapshotSource? AudioSnapshotSource => parts.Capture as IAudioSnapshotSource;
 
     public void RecordPreviewStillRunning() =>
         _logger.Write(new AppLogEntry(

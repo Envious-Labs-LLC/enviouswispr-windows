@@ -56,9 +56,9 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
             eventCode,
-            failure,
-            errorCode,
-            elapsedMilliseconds));
+            Failure: failure ?? AppFailureCategory.None,
+            ElapsedMilliseconds: elapsedMilliseconds,
+            ErrorCode: errorCode));
 
     public void ShowTranscribing() =>
         _view.ShowStatus(DictationStatus.Processing("Transcribing locally..."));
