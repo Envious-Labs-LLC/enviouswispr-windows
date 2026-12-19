@@ -872,7 +872,7 @@ public sealed class OtherAudioAndInputChannelTests
 
         public List<string> Operations { get; } = [];
 
-        public IReadOnlyList<OtherAudioHoldJournalEntry> Entries
+        public OtherAudioHoldJournalEntry[] Entries
         {
             get
             {
@@ -931,7 +931,7 @@ public sealed class OtherAudioAndInputChannelTests
         private readonly object _gate = new();
         private readonly List<AppLogEntry> _entries = [];
 
-        public IReadOnlyList<AppLogEntry> Entries
+        public AppLogEntry[] Entries
         {
             get
             {

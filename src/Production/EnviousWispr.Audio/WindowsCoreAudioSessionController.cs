@@ -21,7 +21,7 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
     public Task<IReadOnlyList<OutputAudioSessionSnapshot>> SnapshotActiveSessionsAsync(
         int excludedProcessId,
         CancellationToken cancellationToken) =>
-        RunOnMtaAsync(
+        RunOnMtaAsync<IReadOnlyList<OutputAudioSessionSnapshot>>(
             () => SnapshotActiveSessionsCore(excludedProcessId),
             cancellationToken);
 
@@ -65,7 +65,7 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
         return Task.Run(work, cancellationToken);
     }
 
-    private static IReadOnlyList<OutputAudioSessionSnapshot> SnapshotActiveSessionsCore(int excludedProcessId)
+    private static List<OutputAudioSessionSnapshot> SnapshotActiveSessionsCore(int excludedProcessId)
     {
         var enumerator = CreateDeviceEnumerator();
         if (enumerator is null)
@@ -192,10 +192,14 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
                         continue;
                     }
 
-                    var instanceId = ReadCoTaskMemString(ptr => control2.GetSessionInstanceIdentifier(out ptr));
+                    var instanceId = ConsumeCoTaskMemString(
+                        control2.GetSessionInstanceIdentifier(out var instancePtr),
+                        instancePtr);
                     if (string.IsNullOrWhiteSpace(instanceId))
                     {
-                        var sessionId = ReadCoTaskMemString(ptr => control2.GetSessionIdentifier(out ptr));
+                        var sessionId = ConsumeCoTaskMemString(
+                            control2.GetSessionIdentifier(out var sessionIdPtr),
+                            sessionIdPtr);
                         instanceId = string.IsNullOrWhiteSpace(sessionId)
                             ? $"pid:{pid}"
                             : $"{sessionId}#pid:{pid}";
@@ -404,7 +408,9 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
         string targetInstanceId,
         int targetProcessId)
     {
-        var liveInstanceId = ReadCoTaskMemString(ptr => control2.GetSessionInstanceIdentifier(out ptr));
+        var liveInstanceId = ConsumeCoTaskMemString(
+            control2.GetSessionInstanceIdentifier(out var instancePtr),
+            instancePtr);
         if (!string.IsNullOrWhiteSpace(liveInstanceId))
         {
             return string.Equals(liveInstanceId, targetInstanceId, StringComparison.OrdinalIgnoreCase);
@@ -440,21 +446,15 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
     }
 
     private static string? ReadDeviceId(NativeMethods.IMMDevice device) =>
-        ReadCoTaskMemString(ptr => device.GetId(out ptr));
+        ConsumeCoTaskMemString(device.GetId(out var ptr), ptr);
 
-    private delegate int CoTaskMemStringReader(out IntPtr stringPtr);
-
-    private static string? ReadCoTaskMemString(CoTaskMemStringReader reader)
+    private static string? ConsumeCoTaskMemString(int hresult, IntPtr ptr)
     {
-        var ptr = IntPtr.Zero;
         try
         {
-            if (reader(out ptr) != SOk || ptr == IntPtr.Zero)
-            {
-                return null;
-            }
-
-            return Marshal.PtrToStringUni(ptr);
+            return hresult == SOk && ptr != IntPtr.Zero
+                ? Marshal.PtrToStringUni(ptr)
+                : null;
         }
         finally
         {
