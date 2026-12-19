@@ -238,7 +238,11 @@ public sealed partial class MainWindow
         EscapeRecoveryToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         HistoryEnabledToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         LivePreviewToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        PlayRecordingSoundsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        PlayRecordingSoundsToggle.Toggled += (_, _) =>
+        {
+            UpdateChimeCardsVisuals();
+            _ = TriggerAutoSaveAsync();
+        };
         CopyInsteadOfPasteToggle.Toggled += (_, _) =>
         {
             if (ReturnToStartWindowToggle is not null)
@@ -906,6 +910,7 @@ public sealed partial class MainWindow
         RefreshLivePreviewSectionPresentation();
         SetOverlayPositionSelection(OverlayPositionIndex(preferences.OverlayPosition), triggerSave: false);
         PlayRecordingSoundsToggle.IsOn = preferences.PlayRecordingSounds;
+        UpdateChimeCardsVisuals();
         CopyInsteadOfPasteToggle.IsOn = preferences.CopyInsteadOfPaste;
         if (ReturnToStartWindowToggle is not null)
         {

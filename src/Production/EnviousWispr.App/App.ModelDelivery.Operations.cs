@@ -751,8 +751,14 @@ public partial class App
         await RefreshEgOneInventoryAsync().ConfigureAwait(true);
     }
 
-    private void OnPreviewModelDownloadRequested() =>
-        _ = TryScheduleModelDeliveryTask(DeliverPreviewModelAsync);
+    private void OnPreviewModelDownloadRequested()
+    {
+        if (!TryScheduleModelDeliveryTask(DeliverPreviewModelAsync))
+        {
+            _window?.SetLivePreviewWhisperDelivery(
+                new("Finish the active model download or removal, then try again.", CanDownload: true, Stage: SpeechModelDelivery.Failed));
+        }
+    }
 
     private async Task DeliverPreviewModelAsync()
     {
@@ -909,35 +915,25 @@ public partial class App
                 else if (EgOneModelCatalog.IsKnown(_activeDownloadModelId))
                 {
                     var egOneId = EgOneModelCatalog.NormalizeOrDefault(_activeDownloadModelId);
-                    _egOneDeliveries[egOneId] = new(
-                        SpeechModelDelivery.Downloading,
-                        percent,
-                        presentation.Text);
+                    _egOneDeliveries[egOneId] = new(SpeechModelDelivery.Downloading, percent, presentation.Text);
                     window.SetEgOneDelivery(egOneId, presentation);
                 }
                 else
                 {
                     var activeModelId = SpeechEngineModelId(_settings.Preferences.Dictation.FinalEngine);
-                    if (_activeDeliveryMirrorsSelectedEngine ||
-                        string.Equals(_activeDownloadModelId, activeModelId, StringComparison.Ordinal))
+                    if (_activeDeliveryMirrorsSelectedEngine || string.Equals(_activeDownloadModelId, activeModelId, StringComparison.Ordinal))
                     {
                         window.SetModelDelivery(presentation);
                     }
 
                     if (string.Equals(_activeDownloadModelId, ParakeetTranscriptionEngine.ModelId, StringComparison.Ordinal))
                     {
-                        _speechEngineDeliveries[ParakeetTranscriptionEngine.ModelId] = new(
-                            SpeechModelDelivery.Downloading,
-                            percent,
-                            presentation.Text);
+                        _speechEngineDeliveries[ParakeetTranscriptionEngine.ModelId] = new(SpeechModelDelivery.Downloading, percent, presentation.Text);
                         window.SetSpeechEngineDelivery(FinalAsrEngine.Parakeet, presentation);
                     }
                     else if (string.Equals(_activeDownloadModelId, WhisperTranscriptionEngine.ModelId, StringComparison.Ordinal))
                     {
-                        _speechEngineDeliveries[WhisperTranscriptionEngine.ModelId] = new(
-                            SpeechModelDelivery.Downloading,
-                            percent,
-                            presentation.Text);
+                        _speechEngineDeliveries[WhisperTranscriptionEngine.ModelId] = new(SpeechModelDelivery.Downloading, percent, presentation.Text);
                         window.SetSpeechEngineDelivery(FinalAsrEngine.Whisper, presentation);
                     }
                 }

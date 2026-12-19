@@ -274,6 +274,8 @@
 
                             <TextBlock x:Name="ElapsedText" FontFamily="Consolas" FontSize="13" Style="{StaticResource PillCapsuleTimerTextStyle}" Text="0:00" VerticalAlignment="Center" Visibility="Collapsed" />
 
+                            <FontIcon x:Name="CapsuleHandsFreeLock" AutomationProperties.AccessibilityView="Raw" FontSize="12" Foreground="{ThemeResource PillCapsuleTextBrush}" Glyph="&#xE72E;" VerticalAlignment="Center" Visibility="Collapsed" />
+
                             <StackPanel x:Name="LevelBars" Height="24" Orientation="Horizontal" Spacing="{StaticResource PillRailBarSpacing}" Visibility="Collapsed" VerticalAlignment="Center">
                                 <Border Width="3" Height="3.5" Background="{ThemeResource BrandSpectrumRedBrush}" CornerRadius="1.5" VerticalAlignment="Center" />
                                 <Border Width="3" Height="3.5" Background="{ThemeResource BrandSpectrumRedBrush}" CornerRadius="1.5" VerticalAlignment="Center" />

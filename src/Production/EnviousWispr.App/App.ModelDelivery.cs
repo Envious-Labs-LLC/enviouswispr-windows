@@ -347,30 +347,28 @@ public partial class App
              Directory.Exists(legacyRoot));
         var hasBundledManifest = BundledModelManifests.TryRead(normalizedId) is not null;
         var bundleSizeText = EgOneBundleSizeText(normalizedId);
-
         if (installed)
         {
-            if (_egOneDeliveries.TryGetValue(normalizedId, out var activating) &&
-                activating.Stage == SpeechModelDelivery.Activating)
+            var deliveryStage = _egOneDeliveries.TryGetValue(normalizedId, out var activating) &&
+                activating.Stage == SpeechModelDelivery.Activating
+                ? SpeechModelDelivery.Activating
+                : SpeechModelDelivery.Installed;
+            if (deliveryStage == SpeechModelDelivery.Installed)
             {
-                return new EgOneModelState(
-                    ModelId: normalizedId,
-                    IsInstalled: true,
-                    CanRemove: canRemove,
-                    HasBundledManifest: hasBundledManifest,
-                    DeliveryStage: SpeechModelDelivery.Activating,
-                    StatusDetail: activating.Detail,
-                    BundleSizeText: bundleSizeText);
+                _egOneDeliveries.Remove(normalizedId);
             }
 
-            _egOneDeliveries.Remove(normalizedId);
             return new EgOneModelState(
                 ModelId: normalizedId,
                 IsInstalled: true,
                 CanRemove: canRemove,
                 HasBundledManifest: hasBundledManifest,
-                DeliveryStage: SpeechModelDelivery.Installed,
-                BundleSizeText: bundleSizeText);
+                DeliveryStage: deliveryStage,
+                StatusDetail: deliveryStage == SpeechModelDelivery.Activating && activating is not null
+                    ? activating.Detail
+                    : null,
+                BundleSizeText: bundleSizeText,
+                InstalledVersion: active.Installed?.Version);
         }
 
         if (_egOneDeliveries.TryGetValue(normalizedId, out var delivery))

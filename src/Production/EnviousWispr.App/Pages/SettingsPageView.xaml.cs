@@ -77,9 +77,13 @@ public sealed partial class SettingsPageView : UserControl
 
     private void EgOneSectionHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) => Host.EgOneSectionHeaderGrid_SizeChanged(sender, e);
 
+    private void EgOneSharedMemoryFooterGrid_SizeChanged(object sender, SizeChangedEventArgs e) => Host.EgOneSharedMemoryFooterGrid_SizeChanged(sender, e);
+
     private void EgOneChooseProviderButton_Click(object sender, RoutedEventArgs e) => Host.EgOneChooseProviderButton_Click(sender, e);
 
     private void EgOneDownloadButton_Click(object sender, RoutedEventArgs e) => Host.EgOneDownloadButton_Click(sender, e);
+
+    private void EgOneRefreshMenuItem_Click(object sender, RoutedEventArgs e) => Host.EgOneRefreshMenuItem_Click(sender, e);
 
     private void EgOneMemoryPanel_SizeChanged(object sender, SizeChangedEventArgs e) => Host.EgOneMemoryPanel_SizeChanged(sender, e);
 
@@ -102,6 +106,8 @@ public sealed partial class SettingsPageView : UserControl
     private void ExportMyDataButton_Click(object sender, RoutedEventArgs e) => Host.ExportMyDataButton_Click(sender, e);
 
     private void ExportProfileButton_Click(object sender, RoutedEventArgs e) => Host.ExportProfileButton_Click(sender, e);
+
+    private void FreeUpRecordingsSpaceButton_Click(object sender, RoutedEventArgs e) => Host.FreeUpRecordingsSpaceButton_Click(sender, e);
 
     private void HandsFreeGestureButton_Click(object sender, RoutedEventArgs e) => Host.HandsFreeGestureButton_Click(sender, e);
 

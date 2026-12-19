@@ -13,6 +13,8 @@ namespace EnviousWispr.App;
 
 public sealed partial class DictationOverlayWindow : Window, IDisposable
 {
+    private const int ClassicCapsuleHeight = 34;
+    private const double ClassicCapsuleRadius = 17;
     private const int RecordingCapsuleHeight = 44;
     private const double RecordingCapsuleRadius = 22;
     private const double ReadingWellRadius = 16;
@@ -21,8 +23,10 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private const double LearnedCapsuleRadius = 32;
     private const double LearnedPillHeight = 64;
     private const double CapsuleHeaderGap = 10;
+    private const double ClassicHeaderGap = 11;
+    private const double ClassicTrailingInset = 15;
+    private const double ClassicLipsSize = 27;
     private const double HoldLipsSize = 24;
-    private const double HandsFreeLipsSize = 36;
     private const double FrameBorderThickness = 1;
 
     /// <summary>Processing's border, inset, wheel and gap: 14 + 24 + 10 before the label, 14 after it, plus 2 for the frame border.</summary>
@@ -655,6 +659,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             _polishSetupCardView.Visibility = Visibility.Collapsed;
         }
 
+        CapsuleHandsFreeLock.Visibility = Visibility.Collapsed;
         LearnedCountdownRail.Visibility = Visibility.Collapsed;
         LearnedCountdownScale.ScaleX = 0;
         EscapeCountdownRail.Visibility = Visibility.Collapsed;
@@ -714,7 +719,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         var readingWell = _activeDesign == RecordingPillDesign.ReadingWell;
         var silentMic = IsSilentMicNotice(_recordingNotice);
 
-        var lipsSize = classic && _handsFree ? HandsFreeLipsSize : HoldLipsSize;
+        var lipsSize = classic ? ClassicLipsSize : HoldLipsSize;
         LipsMark.Visibility = classic ? Visibility.Visible : Visibility.Collapsed;
         LipsMark.Opacity = 1;
         LipsMark.Width = lipsSize;
@@ -728,17 +733,18 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             _recordingSurface.DrawLips(silentMic ? 0f : _recordingSurface.LastDrawnLevel, force: true);
         }
 
-        ElapsedText.Visibility = classic && _handsFree ? Visibility.Collapsed : Visibility.Visible;
+        ElapsedText.Visibility = Visibility.Visible;
         ElapsedText.Style = OverlayChromeAnimator.GetPillStyle(
             readingWell ? "PillWellTimerTextStyle" : "PillCapsuleTimerTextStyle");
         ElapsedText.Padding = new Thickness(1, 0, 1, 0);
+        CapsuleHandsFreeLock.Visibility = classic && _handsFree ? Visibility.Visible : Visibility.Collapsed;
         LevelBars.Visibility = rail ? Visibility.Visible : Visibility.Collapsed;
         RailHandsFreeBadge.Visibility = rail && _handsFree ? Visibility.Visible : Visibility.Collapsed;
         WellMeter.Visibility = readingWell ? Visibility.Visible : Visibility.Collapsed;
         ModeLabel.Visibility = readingWell && !_handsFree ? Visibility.Visible : Visibility.Collapsed;
         WellHandsFreeBadge.Visibility = readingWell && _handsFree ? Visibility.Visible : Visibility.Collapsed;
 
-        HeaderLeading.Spacing = readingWell ? 12 : CapsuleHeaderGap;
+        HeaderLeading.Spacing = readingWell ? 12 : (classic ? ClassicHeaderGap : CapsuleHeaderGap);
         HeaderRow.ColumnSpacing = readingWell ? 8 : 0;
         HeaderRow.HorizontalAlignment = readingWell ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         HeaderRow.Height = readingWell ? OverlayRecordingSurface.ReadingWellHeaderHeight - FrameBorderThickness * 2 : double.NaN;
@@ -748,16 +754,16 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             : new Thickness(
                 OverlayRecordingSurface.CapsuleHorizontalPadding,
                 _recordingNotice == RecordingNoticeKind.None ? 0 : 8,
-                OverlayRecordingSurface.CapsuleHorizontalPadding,
+                classic ? ClassicTrailingInset : OverlayRecordingSurface.CapsuleHorizontalPadding,
                 _recordingNotice == RecordingNoticeKind.None ? 0 : 6);
         ContentPanel.Spacing = _recordingNotice == RecordingNoticeKind.None ? 0 : 4;
         ContentPanel.VerticalAlignment = readingWell ? VerticalAlignment.Top : VerticalAlignment.Center;
 
         _chrome.ApplySurface(
             readingWell ? "PillWellSurfaceStyle" : "PillCapsuleSurfaceStyle",
-            readingWell ? ReadingWellRadius : RecordingCapsuleRadius);
+            readingWell ? ReadingWellRadius : (classic ? ClassicCapsuleRadius : RecordingCapsuleRadius));
 
-        _chrome.ApplyHairline(visible: true, breathes: !readingWell, distress: false);
+        _chrome.ApplyHairline(visible: !classic, breathes: !classic && !readingWell, distress: false);
         ApplyInPanelNotice(_recordingNotice, readingWell);
         PreviewText.Text = _previewText ?? string.Empty;
 
@@ -768,13 +774,13 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 OverlayRoot.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
                 if (_recordingNotice == RecordingNoticeKind.None)
                 {
-                    Resize(CapsulePillWidth(), RecordingCapsuleHeight);
+                    Resize(CapsulePillWidth(), ClassicCapsuleHeight);
                 }
                 else
                 {
                     Resize(
                         Math.Max(CapsulePillWidth(), InPanelNoticeMinimumWidth()),
-                        RecordingCapsuleHeight + InPanelNoticeExtraHeight());
+                        ClassicCapsuleHeight + InPanelNoticeExtraHeight());
                 }
 
                 OverlayRoot.UpdateLayout();
@@ -871,6 +877,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         LipsMark.Height = HoldLipsSize;
         LipsMarkScale.ScaleX = LipsMarkScale.ScaleY = 1;
         ElapsedText.Visibility = Visibility.Collapsed;
+        CapsuleHandsFreeLock.Visibility = Visibility.Collapsed;
         LevelBars.Visibility = Visibility.Collapsed;
         WellMeter.Visibility = Visibility.Collapsed;
         RailHandsFreeBadge.Visibility = Visibility.Collapsed;
@@ -1300,11 +1307,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModeLabel, spokenName);
             AnnounceStateChange(ModeLabel, DictationOverlayState.Recording);
         }
-        else if (_activeDesign == RecordingPillDesign.Classic && _handsFree)
-        {
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(LiveAnnouncementText, spokenName);
-            AnnounceStateChange(LiveAnnouncementText, DictationOverlayState.Recording);
-        }
         else
         {
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ElapsedText, spokenName);
@@ -1325,10 +1327,20 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private int CapsulePillWidth()
     {
         var markWidth = LipsMark.Width;
-        var contentWidth = _handsFree
-            ? markWidth
-            : markWidth + CapsuleHeaderGap + MeasureElementWidth(ElapsedText, ElapsedTextFallbackWidth()) + 4.0;
-        return (int)Math.Ceiling(FrameBorderThickness * 2 + OverlayRecordingSurface.CapsuleHorizontalPadding * 2 + contentWidth);
+        var contentWidth = markWidth
+            + ClassicHeaderGap
+            + MeasureElementWidth(ElapsedText, ElapsedTextFallbackWidth())
+            + 4.0;
+        if (_handsFree)
+        {
+            contentWidth += ClassicHeaderGap + MeasureElementWidth(CapsuleHandsFreeLock, 12.0);
+        }
+
+        return (int)Math.Ceiling(
+            FrameBorderThickness * 2
+            + OverlayRecordingSurface.CapsuleHorizontalPadding
+            + ClassicTrailingInset
+            + contentWidth);
     }
 
     private int LevelRailPillWidth()
@@ -1563,15 +1575,17 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         ElapsedText.Text = formatted;
         if (_state == DictationOverlayState.Recording
-            && (_activeDesign == RecordingPillDesign.LevelRail
-             || (_activeDesign == RecordingPillDesign.Classic && !_handsFree)))
+            && _activeDesign is RecordingPillDesign.Classic or RecordingPillDesign.LevelRail)
         {
             var width = _activeDesign == RecordingPillDesign.Classic
                 ? Math.Max(CapsulePillWidth(), InPanelNoticeMinimumWidth())
                 : Math.Max(LevelRailPillWidth(), InPanelNoticeMinimumWidth());
+            var height = _activeDesign == RecordingPillDesign.Classic
+                ? ClassicCapsuleHeight + InPanelNoticeExtraHeight()
+                : RecordingCapsuleHeight + InPanelNoticeExtraHeight();
             if (width != _win32Host.LogicalWidth)
             {
-                Resize(width, RecordingCapsuleHeight + InPanelNoticeExtraHeight());
+                Resize(width, height);
                 _win32Host.PositionOnForegroundMonitor(_position);
             }
         }

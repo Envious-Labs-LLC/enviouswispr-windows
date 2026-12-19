@@ -508,9 +508,10 @@ public sealed class LivePreviewTwoEngineParityTests
         Assert.NotNull(FindNamed(section, "DownloadLivePreviewWhisperButton"));
         Assert.NotNull(FindNamed(section, "CancelLivePreviewWhisperDownloadButton"));
 
-        var removeButton = FindNamed(section, "RemoveLivePreviewWhisperButton");
-        Assert.Equal("Remove Whisper model", (string?)removeButton.Attribute("Content"));
-        Assert.Equal("{StaticResource BrandDestructiveButtonStyle}", (string?)removeButton.Attribute("Style"));
+        var moreButton = FindNamed(section, "LivePreviewWhisperMoreButton");
+        Assert.NotNull(moreButton);
+        var removeMenuItem = FindNamed(moreButton, "RemoveLivePreviewWhisperMenuItem");
+        Assert.Equal("Remove Whisper model", (string?)removeMenuItem.Attribute("Text"));
     }
 
     private static XElement FindNamed(XContainer container, string name) =>

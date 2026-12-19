@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Services.UserData;
@@ -180,5 +182,43 @@ public partial class App
             AppEventCode.DataDeletionIncomplete,
             AppFailureCategory.StorageUnavailable));
         window.SetDataDeletionLeftoverNotice(leftover);
+    }
+
+    private DictationAudioStorageSnapshot QueryDictationAudioStorage() =>
+        _dictationAudioArchive.GetStorageSnapshot();
+
+    private async Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)> DeleteAllDictationAudioAsync()
+    {
+        if (Leaving)
+        {
+            return (false, false, new SessionHoldAttempt(null, SessionHoldRefusal.Closed), null);
+        }
+
+        var attempt = _sessionCoordinator?.TryHold(SessionHolder.DataDeletion)
+            ?? new SessionHoldAttempt(NoScope.Instance);
+        if (attempt.Hold is not { } hold)
+        {
+            return (false, false, attempt, null);
+        }
+
+        using (hold)
+        {
+            var exportInProgress = false;
+            AppErrorCode? errorCode = null;
+            var cleared = await Task.Run(() =>
+                _dictationAudioArchive.TryClearAllRespectingExports(out exportInProgress, out errorCode))
+                .ConfigureAwait(true);
+            if (!cleared)
+            {
+                var message = exportInProgress
+                    ? "Finish active audio exports before deleting saved recordings."
+                    : errorCode == AppErrorCode.AccessDenied
+                        ? "Windows denied permission to remove one or more recording files."
+                        : "One or more saved recording files are in use on this PC. Try again in a moment.";
+                return (false, !exportInProgress, null, message);
+            }
+
+            return (true, true, null, null);
+        }
     }
 }

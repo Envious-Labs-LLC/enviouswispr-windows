@@ -28,6 +28,7 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _soundPreviewCancellation;
 
     private RecordingSoundPairing _selectedRecordingSoundPairing = RecordingSoundPairing.WhisperTick;
+    private RecordingSoundPairing? _previewingChimePairing;
     private RecordingSoundPairing? _focusedChimePairing;
     private RecordingSoundPairing? _hoveredChimePairing;
     private readonly Dictionary<RecordingSoundPairing, Border> _chimeCards = new();
@@ -35,6 +36,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<RecordingSoundPairing, Border> _chimeBadges = new();
     private readonly Dictionary<RecordingSoundPairing, List<Border>> _chimeWaveformBars = new();
     private readonly Dictionary<RecordingSoundPairing, Button> _chimePlayButtons = new();
+    private readonly List<Border> _chimeHeaderWaveformBars = [];
 
     public event Action<RecordingSoundPairing, RecordingSoundMoment>? RecordingSoundPlaybackFailed;
 
@@ -119,11 +121,31 @@ public sealed partial class MainWindow
         var defaultCardStyle = (Style)Application.Current.Resources["BrandChimeCardStyle"];
         var rowLabelStyle = (Style)Application.Current.Resources["BrandRowLabelStyle"];
         var helperStyle = (Style)Application.Current.Resources["BrandHelperStyle"];
-        var accentChipStyle = (Style)Application.Current.Resources["BrandAccentChipStyle"];
-        var accentChipTextStyle = (Style)Application.Current.Resources["BrandAccentChipTextStyle"];
+        var successChipStyle = (Style)Application.Current.Resources["BrandSuccessChipStyle"];
+        var successBrush = (Brush)Application.Current.Resources["BrandSuccessBrush"];
         var waveInactiveStyle = (Style)Application.Current.Resources["BrandChimeWaveInactiveStyle"];
         var selectButtonStyle = (Style)Application.Current.Resources["BrandChimeSelectButtonStyle"];
         var quietButtonStyle = (Style)Application.Current.Resources["BrandQuietButtonStyle"];
+
+        if (ChimeHeaderWaveformPanel is not null)
+        {
+            ChimeHeaderWaveformPanel.Spacing = 2;
+            ChimeHeaderWaveformPanel.Children.Clear();
+            _chimeHeaderWaveformBars.Clear();
+            var initialHeights = Audio.RecordingChimeWaveform.GetBarHeights(_selectedRecordingSoundPairing);
+            foreach (var h in initialHeights)
+            {
+                var headerBar = new Border
+                {
+                    Width = 2,
+                    Height = Math.Max(2.0, h * 18.0),
+                    Style = waveInactiveStyle,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                _chimeHeaderWaveformBars.Add(headerBar);
+                ChimeHeaderWaveformPanel.Children.Add(headerBar);
+            }
+        }
 
         var choices = RecordingSoundCatalog.Choices;
         for (var index = 0; index < choices.Count; index++)
@@ -194,17 +216,16 @@ public sealed partial class MainWindow
 
             var badge = new Border
             {
-                CornerRadius = new CornerRadius(4),
-                Style = accentChipStyle,
-                Padding = new Thickness(6, 1, 6, 1),
+                CornerRadius = new CornerRadius(10),
+                Style = successChipStyle,
+                Padding = new Thickness(6, 2, 6, 2),
                 Visibility = Visibility.Collapsed,
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock
+                Child = new FontIcon
                 {
-                    Text = "IN USE",
-                    FontSize = 10,
-                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                    Style = accentChipTextStyle,
+                    Glyph = "\uE73E",
+                    FontSize = 12,
+                    Foreground = successBrush,
                 },
             };
 
@@ -302,13 +323,14 @@ public sealed partial class MainWindow
                 },
                 Tag = choice.Pairing,
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(playButton, $"Preview {choice.DisplayName} sound");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(playButton, $"Play {choice.DisplayName} preview");
             ToolTipService.SetToolTip(playButton, $"Play {choice.DisplayName} preview");
+            playButton.Tapped += (_, args) => args.Handled = true;
             playButton.Click += (s, e) =>
             {
                 if (s is Button btn && btn.Tag is RecordingSoundPairing pairing)
                 {
-                    _ = PlayChimePreviewAsync(pairing, btn);
+                    _ = PlayChimePreviewAsync(pairing);
                 }
             };
             Grid.SetColumn(playButton, 1);
@@ -391,34 +413,103 @@ public sealed partial class MainWindow
 
             if (_chimeWaveformBars.TryGetValue(pairing, out var bars))
             {
-                var barStyle = isSelected ? waveActiveStyle : waveInactiveStyle;
+                var barStyle = isSelected || _previewingChimePairing == pairing
+                    ? waveActiveStyle
+                    : waveInactiveStyle;
                 foreach (var bar in bars)
                 {
                     bar.Style = barStyle;
                 }
             }
+
+            if (_chimePlayButtons.TryGetValue(pairing, out var playButton))
+            {
+                var isPlayingThis = _previewingChimePairing == pairing;
+                var name = RecordingSoundCatalog.Choices.FirstOrDefault(c => c.Pairing == pairing)?.DisplayName
+                    ?? pairing.ToString();
+                if (playButton.Content is FontIcon icon)
+                {
+                    icon.Glyph = isPlayingThis ? "\uE71A" : "\uE768";
+                }
+
+                var label = isPlayingThis ? $"Stop {name} preview" : $"Play {name} preview";
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(playButton, label);
+                ToolTipService.SetToolTip(playButton, label);
+                playButton.IsEnabled = _currentOverlayState != DictationOverlayState.Recording;
+            }
+        }
+
+        var headerPairing = _previewingChimePairing ?? _selectedRecordingSoundPairing;
+        var headerChoice = RecordingSoundCatalog.Choices.FirstOrDefault(c => c.Pairing == headerPairing);
+        var selectedChoice = RecordingSoundCatalog.Choices.FirstOrDefault(c => c.Pairing == _selectedRecordingSoundPairing);
+        if (ChimeSelectedNameText is not null)
+        {
+            ChimeSelectedNameText.Text = _previewingChimePairing is not null
+                ? $"Previewing {headerChoice?.DisplayName ?? headerPairing.ToString()}"
+                : selectedChoice?.DisplayName ?? _selectedRecordingSoundPairing.ToString();
+        }
+
+        if (ChimeSelectedStatusText is not null)
+        {
+            ChimeSelectedStatusText.Text = _previewingChimePairing is not null
+                ? "Playing start and stop chime preview. Selecting a sound stays unchanged."
+                : PlayRecordingSoundsToggle?.IsOn == false
+                    ? "Sounds are currently off. Your chosen sound stays saved for when you turn them back on."
+                    : "Selected for recording start and stop.";
+        }
+
+        if (_chimeHeaderWaveformBars.Count > 0)
+        {
+            var heights = Audio.RecordingChimeWaveform.GetBarHeights(headerPairing);
+            var barCount = Math.Min(_chimeHeaderWaveformBars.Count, heights.Count);
+            var soundsActive = _previewingChimePairing is not null || PlayRecordingSoundsToggle?.IsOn != false;
+            var headerBarStyle = soundsActive ? waveActiveStyle : waveInactiveStyle;
+            for (var i = 0; i < barCount; i++)
+            {
+                _chimeHeaderWaveformBars[i].Height = Math.Max(2.0, heights[i] * 18.0);
+                _chimeHeaderWaveformBars[i].Style = headerBarStyle;
+            }
         }
     }
 
-    private async Task PlayChimePreviewAsync(RecordingSoundPairing pairing, Button? button = null)
+    private void StopChimePreview()
+    {
+        _soundPreviewCancellation?.Cancel();
+        _soundPreviewCancellation?.Dispose();
+        _soundPreviewCancellation = null;
+        _recordingSoundPlayer.StopActivePreviewPlayback();
+        if (_previewingChimePairing is not null)
+        {
+            _previewingChimePairing = null;
+            UpdateChimeCardsVisuals();
+        }
+    }
+
+    private async Task PlayChimePreviewAsync(RecordingSoundPairing pairing)
     {
         if (_currentOverlayState == DictationOverlayState.Recording)
         {
             return;
         }
 
+        if (_previewingChimePairing == pairing)
+        {
+            StopChimePreview();
+            return;
+        }
+
         _soundPreviewCancellation?.Cancel();
         _soundPreviewCancellation?.Dispose();
+        _recordingSoundPlayer.StopActivePreviewPlayback();
+
         var cancellation = new CancellationTokenSource();
         _soundPreviewCancellation = cancellation;
-        if (button is not null)
-        {
-            button.IsEnabled = false;
-        }
+        _previewingChimePairing = pairing;
+        UpdateChimeCardsVisuals();
 
         try
         {
-            if (!_recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Start))
+            if (!_recordingSoundPlayer.PlayPreview(pairing, RecordingSoundMoment.Start, cancellation.Token))
             {
                 ShowMessage(
                     "Sound preview unavailable",
@@ -428,9 +519,10 @@ public sealed partial class MainWindow
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(550), cancellation.Token).ConfigureAwait(true);
-            if (_currentOverlayState != DictationOverlayState.Recording)
+            if (_currentOverlayState != DictationOverlayState.Recording && !cancellation.IsCancellationRequested)
             {
-                _recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Stop);
+                _recordingSoundPlayer.PlayPreview(pairing, RecordingSoundMoment.Stop, cancellation.Token);
+                await Task.Delay(TimeSpan.FromMilliseconds(450), cancellation.Token).ConfigureAwait(true);
             }
         }
         catch (OperationCanceledException)
@@ -442,10 +534,12 @@ public sealed partial class MainWindow
             {
                 _soundPreviewCancellation.Dispose();
                 _soundPreviewCancellation = null;
-                if (button is not null)
+                if (_previewingChimePairing == pairing)
                 {
-                    button.IsEnabled = _currentOverlayState != DictationOverlayState.Recording;
+                    _previewingChimePairing = null;
                 }
+
+                UpdateChimeCardsVisuals();
             }
         }
     }

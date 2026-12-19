@@ -3900,10 +3900,15 @@ public sealed partial class DesignSystemTokenTests
             repositoryRoot, "src", "Production", "EnviousWispr.App", "MainWindow.AiPolish.cs"));
         var applyStart = aiPolishCode.IndexOf("private static void ApplyEgOneCardPresentation(", StringComparison.Ordinal);
         Assert.True(applyStart >= 0);
-        var applyBody = aiPolishCode[applyStart..(applyStart + 1_600)];
+        var applyBody = aiPolishCode[applyStart..Math.Min(aiPolishCode.Length, applyStart + 1_600)];
         Assert.DoesNotContain("BrandPageBgBrush", applyBody, StringComparison.Ordinal);
-        Assert.Contains("BrandNeutralChipStyle", applyBody, StringComparison.Ordinal);
-        Assert.Contains("BrandSuccessChipStyle", applyBody, StringComparison.Ordinal);
+        foreach (var tier in new[] { "Full", "Mini", "Micro" })
+        {
+            var inUseBadge = FindNamedElement(window, $"EgOne{tier}InUseBadge");
+            Assert.Equal("{StaticResource BrandSuccessChipStyle}", (string?)inUseBadge.Attribute("Style"));
+            var recommendedBadge = FindNamedElement(window, $"EgOne{tier}RecommendedBadge");
+            Assert.Equal("{StaticResource BrandAccentChipStyle}", (string?)recommendedBadge.Attribute("Style"));
+        }
     }
 
     [Fact]

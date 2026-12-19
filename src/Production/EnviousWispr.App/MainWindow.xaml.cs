@@ -190,6 +190,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _audioPlayback.StateChanged += OnAudioPlaybackStateChanged;
         _audioPlayback.PlaybackFailed += OnAudioPlaybackFailed;
         InitializeHistoryUi();
+        UppercaseEyebrowsIn(HistoryPage);
         _overlayWindow.ActionInvoked += OnPillActionInvoked;
         _overlayWindow.LearnedUndoRequested += pillId => LearnedPillUndoRequested?.Invoke(pillId);
         _overlayWindow.LearnedEnded += pillId => LearnedPillEnded?.Invoke(pillId);
@@ -472,6 +473,7 @@ public sealed partial class MainWindow : Window, IDisposable
             button.IsEnabled = overlayState != DictationOverlayState.Recording;
         }
         SetSpeedCheckAvailability(overlayState != DictationOverlayState.Recording);
+        RefreshLivePreviewSectionPresentation();
         // THE STATUS SAYS WHETHER IT BELONGS HERE; THIS NO LONGER GUESSES FROM THE WORDS. What stood
         // here tested the sentence for "ready", "model is not installed", "transcription is
         // unavailable" and "worker could not start", which is the same mistake `OverlayStateFor` was

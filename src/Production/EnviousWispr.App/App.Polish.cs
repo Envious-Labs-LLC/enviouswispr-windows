@@ -578,6 +578,73 @@ public partial class App
     private void OnEgOneServerActivityChanged(object? sender, EventArgs args) =>
         NotifyWindowEgOneActivityChanged();
 
+    private async Task<EgOneTestLiveOutcome> TestLiveEgOneModelAsync(string modelId)
+    {
+        if (Leaving || IsSpeechEngineBusy)
+        {
+            return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
+        }
+
+        var normalizedId = EgOneModelCatalog.NormalizeOrDefault(modelId);
+        if (_polishProvider is not EgOnePolishProvider existing ||
+            !string.Equals(EgOneModelCatalog.NormalizeOrDefault(existing.ModelId), normalizedId, StringComparison.Ordinal))
+        {
+            await TryReconfigurePolishUnderHoldAsync().ConfigureAwait(true);
+        }
+
+        if (Leaving || IsSpeechEngineBusy || _polishProvider is not EgOnePolishProvider provider ||
+            !string.Equals(EgOneModelCatalog.NormalizeOrDefault(provider.ModelId), normalizedId, StringComparison.Ordinal))
+        {
+            return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
+        }
+
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+                _polishLifetime.Token,
+                _resourceArbiter.CurrentBackgroundToken);
+            var acquired = await _resourceArbiter.AcquireAsync(
+                EffectivePolishResource(provider),
+                RuntimeWorkloadKind.LocalPolishBackground,
+                TimeSpan.Zero,
+                linked.Token).ConfigureAwait(true);
+            if (!acquired.Succeeded || acquired.Lease is null)
+            {
+                return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
+            }
+
+            await using (acquired.Lease.ConfigureAwait(false))
+            {
+                if (Leaving || IsSpeechEngineBusy)
+                {
+                    return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
+                }
+
+                NotifyWindowEgOneActivityChanged();
+                var health = await provider.ProbeHealthAsync(linked.Token).ConfigureAwait(false);
+                var status = health.Health switch
+                {
+                    EgOneHealth.Green => EgOneTestLiveStatus.Ready,
+                    EgOneHealth.Yellow => EgOneTestLiveStatus.Slow,
+                    _ => EgOneTestLiveStatus.Unreachable,
+                };
+                return new EgOneTestLiveOutcome(status, health.Reason);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
+        }
+        catch (ObjectDisposedException)
+        {
+            return new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
+        }
+        finally
+        {
+            NotifyWindowEgOneActivityChanged();
+        }
+    }
+
     private CloudKeyLaunchChecker? _cloudKeyLaunchChecker;
     private CloudKeyLaunchOutcome? _latestCloudKeyLaunchOutcome;
 

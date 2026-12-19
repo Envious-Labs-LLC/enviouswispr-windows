@@ -22,15 +22,24 @@ public sealed class DynamicControlAccessibilityTests
     public void EveryDynamicChimePlayButtonHasExplicitAutomationName()
     {
         var roots = ParseMainWindowCode();
-        var method = FindMethod(roots, "InitializeChimeCards");
-        Assert.NotNull(method);
+        var initMethod = FindMethod(roots, "InitializeChimeCards");
+        Assert.NotNull(initMethod);
 
-        var code = method.ToString();
+        var initCode = initMethod.ToString();
 
         // The play button must receive an explicit AutomationProperties.SetName call.
-        Assert.Contains("AutomationProperties.SetName(playButton", code, StringComparison.Ordinal);
-        Assert.Contains("Preview ", code, StringComparison.Ordinal);
-        Assert.Contains(" sound", code, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(playButton", initCode, StringComparison.Ordinal);
+        Assert.Contains("Play ", initCode, StringComparison.Ordinal);
+        Assert.Contains(" preview", initCode, StringComparison.Ordinal);
+
+        // Visual state updates must toggle the accessible name between Play and Stop preview labels.
+        var updateMethod = FindMethod(roots, "UpdateChimeCardsVisuals");
+        Assert.NotNull(updateMethod);
+        var updateCode = updateMethod.ToString();
+        Assert.Contains("AutomationProperties.SetName(playButton", updateCode, StringComparison.Ordinal);
+        Assert.Contains("Stop ", updateCode, StringComparison.Ordinal);
+        Assert.Contains("Play ", updateCode, StringComparison.Ordinal);
+        Assert.Contains(" preview", updateCode, StringComparison.Ordinal);
     }
 
     [Fact]

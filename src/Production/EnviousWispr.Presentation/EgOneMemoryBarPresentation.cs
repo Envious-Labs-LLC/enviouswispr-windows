@@ -277,4 +277,60 @@ public static class EgOneMemoryBarPresentation
 
     private static double ShareOf(ulong part, ulong whole) =>
         whole == 0 ? 0d : Math.Clamp((double)part / whole, 0d, 1d);
+
+    public const string SharedOtherAppsLegendLabel = "Other apps";
+    public const string SharedModelLegendLabel = "Model";
+
+    public static string FormatCompactPcMemoryHeading(
+        double totalRamGb,
+        SystemMemoryReading? liveReading,
+        CultureInfo? culture = null)
+    {
+        var effectiveCulture = culture ?? CultureInfo.InvariantCulture;
+        if (liveReading is { TotalPhysicalBytes: > 0 } live)
+        {
+            var totalWhole = Math.Max(
+                1,
+                (int)Math.Round(live.TotalPhysicalBytes / (double)EgOneMemoryFacts.BytesPerGiB, MidpointRounding.AwayFromZero));
+            var clampedUsed = Math.Min(live.UsedBytes, live.TotalPhysicalBytes);
+            var usedText = FormatGiB(clampedUsed, effectiveCulture);
+            var percent = (int)Math.Round(
+                (double)clampedUsed / live.TotalPhysicalBytes * 100d,
+                MidpointRounding.AwayFromZero);
+            return string.Format(
+                effectiveCulture,
+                "This PC \u00B7 {0} of {1} GB in use ({2}%)",
+                usedText,
+                totalWhole,
+                percent);
+        }
+
+        if (totalRamGb > 0.05d)
+        {
+            var whole = Math.Max(1, (int)Math.Round(totalRamGb, MidpointRounding.AwayFromZero));
+            return string.Format(effectiveCulture, "This PC \u00B7 {0} GB RAM", whole);
+        }
+
+        return "This PC \u00B7 Local memory";
+    }
+
+    public static string FormatMemoryUsageSentence(
+        EgOneMemoryPresentation memory,
+        bool isInUse,
+        string fallbackModelMemoryText,
+        CultureInfo? culture = null)
+    {
+        ArgumentNullException.ThrowIfNull(memory);
+        var effectiveCulture = culture ?? CultureInfo.InvariantCulture;
+        if (memory.ProjectedPercent is { } percent)
+        {
+            return isInUse
+                ? string.Format(effectiveCulture, "{0}% of memory in use now", percent)
+                : string.Format(effectiveCulture, "{0}% of memory in use with this model", percent);
+        }
+
+        return string.IsNullOrWhiteSpace(fallbackModelMemoryText)
+            ? memory.ValueText
+            : $"{fallbackModelMemoryText} model memory";
+    }
 }

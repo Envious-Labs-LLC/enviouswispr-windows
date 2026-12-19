@@ -1,6 +1,8 @@
 using System.Globalization;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.UserData;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -27,6 +29,12 @@ public sealed partial class MainWindow
 
     /// <summary>Starts "Delete all EnviousWispr data": null when it began and the app is leaving, or the refusal when the session was in use.</summary>
     public Func<SessionHoldAttempt?>? DeleteAllData { get; set; }
+
+    /// <summary>Reads current local dictation audio storage count and byte usage.</summary>
+    public Func<DictationAudioStorageSnapshot>? QueryDictationAudioStorage { get; set; }
+
+    /// <summary>Deletes all saved local dictation WAV files while preserving text history.</summary>
+    public Func<Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio { get; set; }
 
     /// <summary>What the confirmation lists, exactly: every kind of thing the deletion removes.</summary>
     internal const string DeleteAllDataConfirmation =
@@ -163,5 +171,84 @@ public sealed partial class MainWindow
         DeletionLeftoverInfoBar.Message = message;
         DeletionLeftoverInfoBar.IsOpen = true;
         SetOnboardingReliabilityNotice(title, message);
+    }
+
+    internal void RefreshRecordingsStorageUi()
+    {
+        if (RecordingsStorageSummaryText is null || RecordingsStorageProgressBar is null || FreeUpRecordingsSpaceButton is null)
+        {
+            return;
+        }
+
+        var snapshot = QueryDictationAudioStorage?.Invoke() ?? new DictationAudioStorageSnapshot(0, 0);
+        var presentation = AudioStoragePresentation.Present(snapshot, CultureInfo.CurrentCulture);
+        RecordingsStorageSummaryText.Text = presentation.SummaryText;
+        RecordingsStorageProgressBar.Value = presentation.UsagePercent;
+        FreeUpRecordingsSpaceButton.IsEnabled = presentation.HasRecordings && DeleteAllDictationAudio is not null;
+    }
+
+    internal async void FreeUpRecordingsSpaceButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session.Closing || DeleteAllDictationAudio is not { } deleteAudio)
+        {
+            return;
+        }
+
+        var snapshot = QueryDictationAudioStorage?.Invoke() ?? new DictationAudioStorageSnapshot(0, 0);
+        var presentation = AudioStoragePresentation.Present(snapshot, CultureInfo.CurrentCulture);
+        if (!presentation.HasRecordings)
+        {
+            RefreshRecordingsStorageUi();
+            return;
+        }
+
+        if (Content?.XamlRoot is not { } xamlRoot)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            RequestedTheme = WindowRoot.ActualTheme,
+            Title = presentation.DeleteDialogTitle,
+            Content = new TextBlock
+            {
+                Text = presentation.DeleteDialogMessage,
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = presentation.DeleteConfirmButtonText,
+            PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+            CloseButtonText = presentation.DeleteCancelButtonText,
+            DefaultButton = ContentDialogButton.Close,
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _session.Closing)
+        {
+            return;
+        }
+
+        _audioPlayback.Stop();
+        var (succeeded, deletionRan, refusal, error) = await deleteAudio().ConfigureAwait(true);
+        if (_session.Closing)
+        {
+            return;
+        }
+
+        RefreshRecordingsStorageUi();
+        if (RecordingsStorageNoticeText is not null)
+        {
+            var noticeText = succeeded
+                ? "Saved dictation recordings deleted. Your transcript text stays in History."
+                : refusal is { } holdRefusal
+                    ? DeletionRefusalSentence(holdRefusal)
+                    : error ?? "Could not delete all dictation recordings.";
+            SetLiveRegion(RecordingsStorageNoticeText, noticeText, Visibility.Visible);
+        }
+
+        if (deletionRan)
+        {
+            await ReloadHistoryAsync().ConfigureAwait(true);
+        }
     }
 }

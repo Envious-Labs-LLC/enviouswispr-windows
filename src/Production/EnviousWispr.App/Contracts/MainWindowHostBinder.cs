@@ -59,6 +59,8 @@ internal static class MainWindowHostBinder
             _window.DictationRecordingsDirectory = _history.DictationRecordingsDirectory;
             _window.DictationAudioArchive = _history.DictationAudioArchive;
             _window.TranscriptTimingStore = _history.TranscriptTimingStore;
+            _window.QueryDictationAudioStorage = _history.QueryDictationAudioStorage;
+            _window.DeleteAllDictationAudio = _history.DeleteAllDictationAudio;
         }
 
         private void AttachVocabulary()
@@ -93,6 +95,7 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.EgOneModelDownloadRequested += h, _models.EgOneModelDownloadRequested);
             Subscribe(h => _window.EgOneModelDownloadCancelRequested += h, _models.EgOneModelDownloadCancelRequested);
             Subscribe(h => _window.EgOneModelRemoveRequested += h, _models.EgOneModelRemoveRequested);
+            _window.EgOneTestLiveRequested = _models.EgOneTestLiveRequested;
             _window.GetEgOneServerActivities = _models.GetEgOneServerActivities;
             Subscribe(h => _window.SpeechEngineDownloadRequested += h, _models.SpeechEngineDownloadRequested);
             Subscribe(h => _window.SpeechEngineRemoveRequested += h, _models.SpeechEngineRemoveRequested);
@@ -162,6 +165,8 @@ internal static class MainWindowHostBinder
             _window.DictationRecordingsDirectory = null;
             _window.DictationAudioArchive = null;
             _window.TranscriptTimingStore = null;
+            _window.QueryDictationAudioStorage = null;
+            _window.DeleteAllDictationAudio = null;
         }
 
         private void DetachVocabulary()
@@ -196,6 +201,7 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.EgOneModelDownloadRequested -= h, _models.EgOneModelDownloadRequested);
             Unsubscribe(h => _window.EgOneModelDownloadCancelRequested -= h, _models.EgOneModelDownloadCancelRequested);
             Unsubscribe(h => _window.EgOneModelRemoveRequested -= h, _models.EgOneModelRemoveRequested);
+            _window.EgOneTestLiveRequested = null;
             _window.GetEgOneServerActivities = null;
             Unsubscribe(h => _window.SpeechEngineDownloadRequested -= h, _models.SpeechEngineDownloadRequested);
             Unsubscribe(h => _window.SpeechEngineRemoveRequested -= h, _models.SpeechEngineRemoveRequested);

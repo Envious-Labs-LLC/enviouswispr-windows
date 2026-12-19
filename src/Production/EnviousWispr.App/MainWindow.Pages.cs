@@ -273,6 +273,7 @@ public sealed partial class MainWindow
         RefreshSnippetKeywordViews(force: true);
         UpdateSelectionDependentButtons();
         _snippetsViewDirty = true;
+        UppercaseEyebrowsIn(SnippetsPage);
     }
 
     private void EnsureSettingsPageLoaded()
@@ -456,6 +457,7 @@ public sealed partial class MainWindow
         RefreshLivePreviewSectionPresentation();
         UpdateActivePolishProviderDisplay();
         UpdateEgOneCards();
+        RefreshRecordingsStorageUi();
 
         if (_hasGraphicsRuntimeSnapshot)
         {
