@@ -251,6 +251,156 @@ public sealed class Wave9BWebCallingSitesTests
         Assert.Equal("Apollo", decision.AppName);
     }
 
+    [Fact]
+    public void ActiveTrackedBrowserCallBeatsUnrelatedAlwaysAsksWindowAndZoomLaunchLinksNeverAutoStart()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 19, 14, 0, 0, TimeSpan.Zero);
+        var meetTracked = new DetectedCallSignal("Google Meet", "chrome", IsBrowser: true, ProcessId: 1200);
+        var matchedWithVoiceFirst = CallAppCatalog.MatchActiveCall(
+            [new ActiveCaptureProcess(1200, "chrome", HasAudioSignal: true)],
+            [
+                new OpenWindowInfo(1200, "chrome", "Calls - Google Voice", "https://voice.google.com/u/0/calls"),
+                new OpenWindowInfo(1200, "chrome", "Quarterly Planning", "https://docs.google.com/document/d/abc"),
+            ],
+            meetTracked);
+        Assert.NotNull(matchedWithVoiceFirst);
+        Assert.Equal("Google Meet", matchedWithVoiceFirst!.AppName);
+        Assert.False(matchedWithVoiceFirst.IsAlwaysAsks);
+
+        // Policy keeps following Google Meet without firing false countdown when Google Voice sits first in same PID.
+        var meetPolicy = new CallDetectionPolicy();
+        Assert.Equal(
+            CallDetectionActionKind.StartAutoRecording,
+            meetPolicy.Evaluate(t0, MeetingCallDetectionMode.AutoStart, meetTracked, isMeetingRecording: false, isDictationActive: false).Action);
+        Assert.Equal(
+            CallDetectionActionKind.None,
+            meetPolicy.Evaluate(t0.AddSeconds(20), MeetingCallDetectionMode.AutoStart, matchedWithVoiceFirst, isMeetingRecording: true, isDictationActive: false).Action);
+        Assert.False(meetPolicy.IsEndCountdownActive);
+
+        // Bare Zoom /j/<id> or /s/<id> launch pages are non-definite and downgrade AutoStart to Ask.
+        var zoomJoinSignal = CallAppCatalog.MatchActiveCall(
+            [new ActiveCaptureProcess(1201, "chrome", HasAudioSignal: true)],
+            [new OpenWindowInfo(1201, "chrome", "Launch Meeting - Zoom - Google Chrome", "https://zoom.us/j/123456789")]);
+        Assert.NotNull(zoomJoinSignal);
+        Assert.Equal("Zoom", zoomJoinSignal!.AppName);
+        Assert.True(zoomJoinSignal.HasCrossWindowAmbiguity);
+
+        var zoomLaunchPolicy = new CallDetectionPolicy();
+        var zoomJoinDecision = zoomLaunchPolicy.Evaluate(
+            t0,
+            MeetingCallDetectionMode.AutoStart,
+            zoomJoinSignal,
+            isMeetingRecording: false,
+            isDictationActive: false);
+        Assert.Equal(CallDetectionActionKind.ShowAskPrompt, zoomJoinDecision.Action);
+
+        // Joined Zoom web client (/wc/join/<id>) remains definite for AutoStart when unambiguous.
+        var zoomWcSignal = CallAppCatalog.MatchActiveCall(
+            [new ActiveCaptureProcess(1202, "chrome", HasAudioSignal: true)],
+            [new OpenWindowInfo(1202, "chrome", "Zoom - Google Chrome", "https://zoom.us/wc/join/123456789")]);
+        Assert.NotNull(zoomWcSignal);
+        Assert.False(zoomWcSignal!.HasCrossWindowAmbiguity);
+    }
+
+    [Fact]
+    public void AlwaysAsksCooldownIsTrackedPerCallingSiteWithoutOverwritingEarlierSites()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 19, 14, 15, 0, TimeSpan.Zero);
+        var policy = new CallDetectionPolicy();
+        var hubspot = new DetectedCallSignal(
+            "HubSpot",
+            "chrome",
+            IsBrowser: true,
+            ProcessId: 1300,
+            IsAlwaysAsks: true,
+            CallingRoomKey: "app.hubspot.com");
+        var googleVoice = hubspot with
+        {
+            AppName = "Google Voice",
+            CallingRoomKey = "voice.google.com",
+        };
+
+        // Offer and decline HubSpot at t=0.
+        Assert.Equal(
+            CallDetectionActionKind.ShowAskPrompt,
+            policy.Evaluate(t0, MeetingCallDetectionMode.AutoStart, hubspot, isMeetingRecording: false, isDictationActive: false).Action);
+        policy.NotifyAskDismissed(hubspot, t0);
+
+        // Hang up and immediately open Google Voice at t=10s -> Google Voice offers cleanly.
+        policy.Evaluate(t0.AddSeconds(5), MeetingCallDetectionMode.AutoStart, null, isMeetingRecording: false, isDictationActive: false);
+        Assert.Equal(
+            CallDetectionActionKind.ShowAskPrompt,
+            policy.Evaluate(t0.AddSeconds(10), MeetingCallDetectionMode.AutoStart, googleVoice, isMeetingRecording: false, isDictationActive: false).Action);
+        policy.NotifyAskDismissed(googleVoice, t0.AddSeconds(12));
+
+        // Return to HubSpot at t=30s (< 2m): HubSpot must STILL honor its own 2-minute cooldown.
+        policy.Evaluate(t0.AddSeconds(20), MeetingCallDetectionMode.AutoStart, null, isMeetingRecording: false, isDictationActive: false);
+        Assert.Equal(
+            CallDetectionActionKind.None,
+            policy.Evaluate(t0.AddSeconds(30), MeetingCallDetectionMode.AutoStart, hubspot, isMeetingRecording: false, isDictationActive: false).Action);
+
+        // Once 2 minutes pass from HubSpot decline, HubSpot prompts again.
+        Assert.Equal(
+            CallDetectionActionKind.ShowAskPrompt,
+            policy.Evaluate(
+                t0 + CallDetectionPolicy.AlwaysAsksRepeatCooldown,
+                MeetingCallDetectionMode.AutoStart,
+                hubspot,
+                isMeetingRecording: false,
+                isDictationActive: false).Action);
+    }
+
+    [Fact]
+    public void BrowserWindowSourceProbesAlwaysAsksTitleUrlsAndEnforcesExternalComTimeout()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Case 1: Title matching AlwaysAsks pattern (e.g. "doxy.me") still probes URL so search pages get vetoed.
+        var probedForAlwaysAsksTitle = 0;
+        var searchVetoSource = new WindowsVisibleWindowSource(
+            enumerateWindows: () => [new(IntPtr.Zero, 1400, "chrome", "doxy.me - Google Search")],
+            extractUrl: (_, _, _) =>
+            {
+                Interlocked.Increment(ref probedForAlwaysAsksTitle);
+                return "https://www.google.com/search?q=doxy.me";
+            });
+        var searchWindows = searchVetoSource.GetVisibleWindows([new ActiveCaptureProcess(1400, "chrome")], CancellationToken.None);
+        Assert.Equal(1, probedForAlwaysAsksTitle);
+        var searchWindow = Assert.Single(searchWindows);
+        Assert.Null(CallAppCatalog.ClassifyBrowserWindow(searchWindow));
+
+        // Case 2: Blocked synchronous COM call times out externally without waiting for extractUrl to finish.
+        using var startedGate = new ManualResetEventSlim(false);
+        using var releaseComGate = new ManualResetEventSlim(false);
+        var timedOutSource = new WindowsVisibleWindowSource(
+            enumerateWindows: () => [new(IntPtr.Zero, 1401, "chrome", "Calls - voice.google.com - Google Chrome")],
+            extractUrl: (_, _, _) =>
+            {
+                startedGate.Set();
+                releaseComGate.Wait(TimeSpan.FromSeconds(5));
+                return "https://voice.google.com/u/0";
+            },
+            totalUrlProbeBudgetMs: 80,
+            perWindowUrlProbeBudgetMs: 25);
+
+        try
+        {
+            var timedOutWindows = timedOutSource.GetVisibleWindows([new ActiveCaptureProcess(1401, "chrome")], CancellationToken.None);
+            Assert.True(startedGate.Wait(TimeSpan.FromSeconds(5)));
+            Assert.False(releaseComGate.IsSet);
+            var fallbackWindow = Assert.Single(timedOutWindows);
+            Assert.Null(fallbackWindow.Url);
+            Assert.Equal("Google Voice", CallAppCatalog.ClassifyBrowserWindow(fallbackWindow)?.AppName);
+        }
+        finally
+        {
+            releaseComGate.Set();
+        }
+    }
+
     private sealed class FakeCaptureSource(IReadOnlyList<ActiveCaptureProcess> captures) : ICaptureSessionSource
     {
         public Task<IReadOnlyList<ActiveCaptureProcess>> GetActiveCaptureProcessesAsync(CancellationToken cancellationToken = default) =>

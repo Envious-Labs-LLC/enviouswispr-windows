@@ -25,6 +25,36 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
     private const int PerWindowUrlProbeBudgetMs = 90;
     private const int MaxUiaNodesVisited = 120;
     private const int MaxUiaDepth = 6;
+    private const int MaxConcurrentUiaProbes = 2;
+
+    internal readonly record struct EnumeratedWindowInfo(
+        IntPtr Hwnd,
+        int Pid,
+        string ProcessName,
+        string Title);
+
+    private readonly Func<IReadOnlyList<EnumeratedWindowInfo>> _enumerateWindows;
+    private readonly Func<IntPtr, long, CancellationToken, string?> _extractUrl;
+    private readonly int _totalUrlProbeBudgetMs;
+    private readonly int _perWindowUrlProbeBudgetMs;
+    private int _activeUiaProbes;
+
+    public WindowsVisibleWindowSource()
+        : this(enumerateWindows: null, extractUrl: null, TotalUrlProbeBudgetMs, PerWindowUrlProbeBudgetMs)
+    {
+    }
+
+    internal WindowsVisibleWindowSource(
+        Func<IReadOnlyList<EnumeratedWindowInfo>>? enumerateWindows = null,
+        Func<IntPtr, long, CancellationToken, string?>? extractUrl = null,
+        int totalUrlProbeBudgetMs = TotalUrlProbeBudgetMs,
+        int perWindowUrlProbeBudgetMs = PerWindowUrlProbeBudgetMs)
+    {
+        _enumerateWindows = enumerateWindows ?? EnumerateNativeVisibleWindows;
+        _extractUrl = extractUrl ?? TryExtractBrowserUrlBounded;
+        _totalUrlProbeBudgetMs = Math.Max(1, totalUrlProbeBudgetMs);
+        _perWindowUrlProbeBudgetMs = Math.Max(1, perWindowUrlProbeBudgetMs);
+    }
 
     public IReadOnlyList<OpenWindowInfo> GetVisibleWindows() =>
         GetVisibleWindows([], CancellationToken.None);
@@ -52,7 +82,98 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
             }
         }
 
-        var candidates = new List<(IntPtr Hwnd, int Pid, string ProcessName, string Title)>();
+        var candidates = _enumerateWindows();
+        var windows = new List<OpenWindowInfo>(candidates.Count);
+        var overallDeadlineTicks = browserCaptureNames.Count > 0
+            ? Stopwatch.GetTimestamp() + (Stopwatch.Frequency * _totalUrlProbeBudgetMs / 1000)
+            : 0L;
+
+        foreach (var candidate in candidates)
+        {
+            string? url = null;
+            if (browserCaptureNames.Count > 0 &&
+                !cancellationToken.IsCancellationRequested &&
+                ShouldInspectBrowserWindowUrl(candidate.Pid, candidate.ProcessName, candidate.Title, browserCapturePids, browserCaptureNames) &&
+                Stopwatch.GetTimestamp() < overallDeadlineTicks &&
+                (candidate.Hwnd == IntPtr.Zero || !NativeMethods.IsHungAppWindow(candidate.Hwnd)))
+            {
+                var windowDeadlineTicks = Math.Min(
+                    overallDeadlineTicks,
+                    Stopwatch.GetTimestamp() + (Stopwatch.Frequency * _perWindowUrlProbeBudgetMs / 1000));
+                url = ExtractUrlWithExternalTimeout(candidate.Hwnd, windowDeadlineTicks, cancellationToken);
+            }
+
+            windows.Add(new OpenWindowInfo(candidate.Pid, candidate.ProcessName, candidate.Title, url));
+        }
+
+        return windows;
+    }
+
+    private string? ExtractUrlWithExternalTimeout(
+        IntPtr hwnd,
+        long windowDeadlineTicks,
+        CancellationToken cancellationToken)
+    {
+        var remainingTicks = windowDeadlineTicks - Stopwatch.GetTimestamp();
+        if (remainingTicks <= 0)
+        {
+            return null;
+        }
+
+        var remainingMs = (int)Math.Clamp((remainingTicks * 1000) / Stopwatch.Frequency, 1, _perWindowUrlProbeBudgetMs);
+        if (Interlocked.Increment(ref _activeUiaProbes) > MaxConcurrentUiaProbes)
+        {
+            Interlocked.Decrement(ref _activeUiaProbes);
+            return null;
+        }
+
+        using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var scheduled = false;
+        try
+        {
+            var probeTask = Task.Run(() =>
+            {
+                try
+                {
+                    return _extractUrl(hwnd, windowDeadlineTicks, probeCts.Token);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _activeUiaProbes);
+                }
+            }, CancellationToken.None);
+            scheduled = true;
+
+            if (probeTask.Wait(remainingMs, cancellationToken))
+            {
+                return probeTask.IsCompletedSuccessfully ? probeTask.Result : null;
+            }
+
+            probeCts.Cancel();
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            probeCts.Cancel();
+            return null;
+        }
+        catch (AggregateException)
+        {
+            probeCts.Cancel();
+            return null;
+        }
+        finally
+        {
+            if (!scheduled)
+            {
+                Interlocked.Decrement(ref _activeUiaProbes);
+            }
+        }
+    }
+
+    private static List<EnumeratedWindowInfo> EnumerateNativeVisibleWindows()
+    {
+        var candidates = new List<EnumeratedWindowInfo>();
         var currentProcessId = Environment.ProcessId;
         var processNames = new Dictionary<int, string>();
 
@@ -93,36 +214,13 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
             var processName = ResolveProcessName(pid, processNames);
             if (!string.IsNullOrEmpty(processName))
             {
-                candidates.Add((hwnd, pid, processName, title));
+                candidates.Add(new EnumeratedWindowInfo(hwnd, pid, processName, title));
             }
 
             return true;
         }, IntPtr.Zero);
 
-        var windows = new List<OpenWindowInfo>(candidates.Count);
-        var overallDeadlineTicks = browserCaptureNames.Count > 0
-            ? Stopwatch.GetTimestamp() + (Stopwatch.Frequency * TotalUrlProbeBudgetMs / 1000)
-            : 0L;
-
-        foreach (var candidate in candidates)
-        {
-            string? url = null;
-            if (browserCaptureNames.Count > 0 &&
-                !cancellationToken.IsCancellationRequested &&
-                ShouldInspectBrowserWindowUrl(candidate.Pid, candidate.ProcessName, candidate.Title, browserCapturePids, browserCaptureNames) &&
-                Stopwatch.GetTimestamp() < overallDeadlineTicks &&
-                !NativeMethods.IsHungAppWindow(candidate.Hwnd))
-            {
-                var windowDeadlineTicks = Math.Min(
-                    overallDeadlineTicks,
-                    Stopwatch.GetTimestamp() + (Stopwatch.Frequency * PerWindowUrlProbeBudgetMs / 1000));
-                url = TryExtractBrowserUrlBounded(candidate.Hwnd, windowDeadlineTicks, cancellationToken);
-            }
-
-            windows.Add(new OpenWindowInfo(candidate.Pid, candidate.ProcessName, candidate.Title, url));
-        }
-
-        return windows;
+        return candidates;
     }
 
     internal static string? TryNormalizeAddressBarText(string? raw)
@@ -179,9 +277,10 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
             return false;
         }
 
-        // Only query UIA URL when title alone did not match an unambiguous conference call.
+        // Query UIA URL when title alone did not resolve a standard conference call OR matched an AlwaysAsks title
+        // so concrete URLs like google.com/search?q=doxy.me can veto title matches (#5458).
         var fromTitle = CallAppCatalog.ClassifyBrowserWindow(new OpenWindowInfo(pid, processName, title));
-        return fromTitle is null;
+        return fromTitle is null || fromTitle.IsAlwaysAsks;
     }
 
     private static string? TryExtractBrowserUrlBounded(

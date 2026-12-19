@@ -168,7 +168,7 @@ public static class CallAppCatalog
                 return callingSiteMatch;
             }
 
-            if (TryClassifyConferencingUrl(window.Url, out var conferenceMatch))
+            if (TryClassifyConferencingUrl(window.Url, window.Title, out var conferenceMatch))
             {
                 return conferenceMatch;
             }
@@ -225,7 +225,7 @@ public static class CallAppCatalog
         return TryClassifyCallingSiteTitle(trimmed);
     }
 
-    private static bool TryClassifyConferencingUrl(string url, out BrowserCallMatch? match)
+    private static bool TryClassifyConferencingUrl(string url, string? title, out BrowserCallMatch? match)
     {
         match = null;
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
@@ -263,7 +263,13 @@ public static class CallAppCatalog
                  string.Equals(segments[0], "s", StringComparison.OrdinalIgnoreCase)) &&
                 segments[1].All(char.IsAsciiDigit))
             {
-                match = new BrowserCallMatch("Zoom", RoomKey: segments[1], IsDefiniteInCallView: true);
+                // Pre-join /j/<id> and /s/<id> launch pages are not proof an audio call has joined yet (#5458):
+                // stay inconclusive unless an explicit in-call web view title is already shown.
+                var definiteFromTitle = !string.IsNullOrWhiteSpace(title) &&
+                    (ContainsIgnoreCase(title, "zoom.us/wc") ||
+                     ContainsIgnoreCase(title, "zoom meeting") ||
+                     ContainsIgnoreCase(title, "zoom workplace"));
+                match = new BrowserCallMatch("Zoom", RoomKey: segments[1], IsDefiniteInCallView: definiteFromTitle);
                 return true;
             }
 
@@ -391,7 +397,11 @@ public static class CallAppCatalog
         ContainsIgnoreCase(trimmed, "help center") ||
         ContainsIgnoreCase(trimmed, "about ") ||
         ContainsIgnoreCase(trimmed, "blog") ||
-        ContainsIgnoreCase(trimmed, "download ");
+        ContainsIgnoreCase(trimmed, "download ") ||
+        ContainsIgnoreCase(trimmed, " - Google Search") ||
+        ContainsIgnoreCase(trimmed, " - Search") ||
+        ContainsIgnoreCase(trimmed, "Bing") ||
+        ContainsIgnoreCase(trimmed, "DuckDuckGo");
 
     private static bool ContainsHostToken(string title, string host)
     {
@@ -495,6 +505,8 @@ public static class CallAppCatalog
         }
 
         // First pass: prefer exact-PID match between capture session and call window.
+        // Do not let an unrelated AlwaysAsks calling site in the same process preempt an active tracked browser call.
+        DetectedCallSignal? exactPidAlwaysAsksCandidate = null;
         foreach (var (capture, normalized) in browserCaptures)
         {
             var sameBrowserWindows = openWindows.Where(w =>
@@ -503,27 +515,38 @@ public static class CallAppCatalog
             foreach (var window in samePidWindows)
             {
                 var webCall = ClassifyBrowserWindow(window);
-                if (webCall is not null)
+                if (webCall is null)
                 {
-                    var ambiguous = samePidWindows.Count > 1 ||
-                                    sameBrowserWindows.Count > 1 ||
-                                    (!webCall.IsAlwaysAsks && !webCall.IsDefiniteInCallView);
-                    return new DetectedCallSignal(
-                        webCall.AppName,
-                        normalized,
-                        IsBrowser: true,
-                        capture.ProcessId,
-                        capture.HasAudioSignal,
-                        IsExactProcessMatch: true,
-                        HasCrossWindowAmbiguity: ambiguous,
-                        IsAlwaysAsks: webCall.IsAlwaysAsks,
-                        CallingRoomKey: webCall.RoomKey);
+                    continue;
                 }
+
+                var ambiguous = samePidWindows.Count > 1 ||
+                                sameBrowserWindows.Count > 1 ||
+                                (!webCall.IsAlwaysAsks && !webCall.IsDefiniteInCallView);
+                var signal = new DetectedCallSignal(
+                    webCall.AppName,
+                    normalized,
+                    IsBrowser: true,
+                    capture.ProcessId,
+                    capture.HasAudioSignal,
+                    IsExactProcessMatch: true,
+                    HasCrossWindowAmbiguity: ambiguous,
+                    IsAlwaysAsks: webCall.IsAlwaysAsks,
+                    CallingRoomKey: webCall.RoomKey);
+
+                var matchesTracked = activeTrackedBrowserCall is { IsBrowser: true } tracked &&
+                    MatchesTrackedBrowserCall(tracked, signal);
+                if (!webCall.IsAlwaysAsks || matchesTracked)
+                {
+                    return signal;
+                }
+
+                exactPidAlwaysAsksCandidate ??= signal;
             }
         }
 
-        // Second pass: if tracking an active browser call, preserve it across tab switches as long as
-        // that browser capture PID (or sole matching browser capture) still holds the microphone.
+        // Second pass: if tracking an active browser call, preserve it across tab switches or unrelated AlwaysAsks tabs
+        // as long as that browser capture PID (or sole matching browser capture) still holds the microphone.
         if (activeTrackedBrowserCall is { IsBrowser: true })
         {
             foreach (var (capture, normalized) in browserCaptures)
@@ -539,6 +562,11 @@ public static class CallAppCatalog
                     };
                 }
             }
+        }
+
+        if (exactPidAlwaysAsksCandidate is not null)
+        {
+            return exactPidAlwaysAsksCandidate;
         }
 
         // Third pass: multi-process browsers (Chrome/Edge audio service utility child PID != browser window PID).
@@ -586,6 +614,11 @@ public static class CallAppCatalog
 
         return null;
     }
+
+    private static bool MatchesTrackedBrowserCall(DetectedCallSignal tracked, DetectedCallSignal candidate) =>
+        string.Equals(tracked.AppName, candidate.AppName, StringComparison.Ordinal) &&
+        (string.IsNullOrWhiteSpace(tracked.CallingRoomKey) ||
+         string.Equals(tracked.CallingRoomKey, candidate.CallingRoomKey, StringComparison.OrdinalIgnoreCase));
 
     public static string NormalizeProcessName(string? processName)
     {

@@ -47,8 +47,7 @@ public sealed class CallDetectionPolicy
     private string? _offeredCallKey;
     private string? _dismissedCallKey;
     private DateTimeOffset _lastEvaluationNowUtc;
-    private DateTimeOffset? _lastAlwaysAsksDeclinedAtUtc;
-    private string? _lastAlwaysAsksDeclinedRoomKey;
+    private readonly Dictionary<string, DateTimeOffset> _alwaysAsksCooldownByRoom = new(StringComparer.OrdinalIgnoreCase);
     private bool _askPromptVisible;
     private DateTimeOffset? _micReleasedAtUtc;
     private DateTimeOffset? _quietStartedAtUtc;
@@ -103,8 +102,7 @@ public sealed class CallDetectionPolicy
             _dismissedCallKey = BuildCallKey(activeCall);
             if (activeCall.IsAlwaysAsks)
             {
-                _lastAlwaysAsksDeclinedAtUtc = dismissedAtUtc ?? _lastEvaluationNowUtc;
-                _lastAlwaysAsksDeclinedRoomKey = BuildAlwaysAsksRoomIdentity(activeCall);
+                _alwaysAsksCooldownByRoom[BuildAlwaysAsksRoomIdentity(activeCall)] = dismissedAtUtc ?? _lastEvaluationNowUtc;
             }
         }
         else if (!string.IsNullOrEmpty(_lastObservedCallKey))
@@ -304,12 +302,18 @@ public sealed class CallDetectionPolicy
             return CallDetectionDecision.None;
         }
 
-        if (activeCall.IsAlwaysAsks &&
-            _lastAlwaysAsksDeclinedAtUtc.HasValue &&
-            string.Equals(_lastAlwaysAsksDeclinedRoomKey, BuildAlwaysAsksRoomIdentity(activeCall), StringComparison.OrdinalIgnoreCase) &&
-            nowUtc - _lastAlwaysAsksDeclinedAtUtc.Value < AlwaysAsksRepeatCooldown)
+        if (activeCall.IsAlwaysAsks)
         {
-            return CallDetectionDecision.None;
+            var roomIdentity = BuildAlwaysAsksRoomIdentity(activeCall);
+            if (_alwaysAsksCooldownByRoom.TryGetValue(roomIdentity, out var declinedAt))
+            {
+                if (nowUtc - declinedAt < AlwaysAsksRepeatCooldown)
+                {
+                    return CallDetectionDecision.None;
+                }
+
+                _alwaysAsksCooldownByRoom.Remove(roomIdentity);
+            }
         }
 
         _trackedAppName = activeCall.AppName;
