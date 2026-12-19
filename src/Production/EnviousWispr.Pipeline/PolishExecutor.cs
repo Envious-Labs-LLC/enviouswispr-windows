@@ -192,6 +192,27 @@ public sealed class PolishExecutor
     /// Runs AI polish and evaluates <see cref="PolishOutputGuard"/> using the full translation and
     /// source-language context, always preserving <paramref name="input"/> on refusal or fallback.
     /// </summary>
+    public Task<PolishGuardedResult> TryPolishGuardedAsync(
+        PolishSetup? setup,
+        ProcessedText input,
+        string? detectedLanguage,
+        string? targetAppName,
+        string? recognitionLanguage,
+        CancellationToken cancellationToken) =>
+        TryPolishGuardedAsync(
+            setup,
+            input,
+            detectedLanguage,
+            targetAppName,
+            recognitionLanguage,
+            allowFastPolish: false,
+            translationTarget: null,
+            cancellationToken);
+
+    /// <summary>
+    /// Runs AI polish and evaluates <see cref="PolishOutputGuard"/> using the full translation and
+    /// source-language context, always preserving <paramref name="input"/> on refusal or fallback.
+    /// </summary>
     public async Task<PolishGuardedResult> TryPolishGuardedAsync(
         PolishSetup? setup,
         ProcessedText input,
@@ -212,14 +233,9 @@ public sealed class PolishExecutor
             allowFastPolish,
             translationTarget,
             cancellationToken).ConfigureAwait(false);
-        if (execution is null)
-        {
-            return new PolishGuardedResult(
-                null,
-                new PolishOutputReview(PolishOutputVerdict.Accepted, input.Text));
-        }
-
-        return new PolishGuardedResult(execution.Value.GuardedAttempt, execution.Value.Review);
+        return execution ?? new PolishGuardedResult(
+            null,
+            new PolishOutputReview(PolishOutputVerdict.Accepted, input.Text));
     }
 
     /// <summary>Builds the explicit <see cref="PolishGuardContext"/> for a polish attempt.</summary>
@@ -257,7 +273,7 @@ public sealed class PolishExecutor
         return PolishOutputGuard.Review(input.Text, result.Output.Text, context);
     }
 
-    private async Task<(PolishResult Attempt, PolishResult GuardedAttempt, PolishOutputReview Review)?> ExecutePolishCoreAsync(
+    private async Task<PolishGuardedResult?> ExecutePolishCoreAsync(
         PolishSetup? setup,
         ProcessedText input,
         string? detectedLanguage,
@@ -326,7 +342,6 @@ public sealed class PolishExecutor
             provider,
             result);
         var review = ReviewResult(input, result, guardContext);
-        var attemptResult = result;
         var guardedAttempt = result;
 
         if (!result.UsedFallback && result.Status == PolishAttemptStatus.Polished)
@@ -335,14 +350,12 @@ public sealed class PolishExecutor
             {
                 if (!string.Equals(review.Text, result.Output.Text, StringComparison.Ordinal))
                 {
-                    var cleaned = result with { Output = input with { Text = review.Text } };
-                    attemptResult = cleaned;
-                    guardedAttempt = cleaned;
+                    guardedAttempt = result with { Output = input with { Text = review.Text } };
                 }
             }
             else
             {
-                var fallbackResult = new PolishResult(
+                guardedAttempt = new PolishResult(
                     input,
                     PolishAttemptStatus.Failed,
                     new AppError(
@@ -351,30 +364,15 @@ public sealed class PolishExecutor
                         CanRetry: false),
                     timer.ElapsedMilliseconds,
                     WasTranslated: false);
-                guardedAttempt = fallbackResult;
-
-                // Existing downstream callers (TranscriptFinalizer, FileTranscriptionPolishPostProcessor,
-                // HistoryRepolishService) re-run PolishOutputGuard.Review without SourceLanguageHint and emit
-                // PolishOutputRefused/verdicts from that review. Preserve the raw result for TryPolishAsync
-                // whenever the hint-free check already refuses it, and fall back directly when the
-                // source language hint was required to catch the drift.
-                if (!string.IsNullOrWhiteSpace(guardContext.SourceLanguageHint))
-                {
-                    var hintFreeReview = PolishOutputGuard.Review(
-                        input.Text,
-                        result.Output.Text,
-                        guardContext.InferQuestionFromOpening,
-                        guardContext.IsTranslationRequested);
-                    if (hintFreeReview.Accepted)
-                    {
-                        attemptResult = fallbackResult;
-                    }
-                }
             }
         }
 
-        _effects.RecordPolishFinished(provider.ProviderId, attemptResult, setup.UsesLocalRuntime, timer.ElapsedMilliseconds);
-        return (attemptResult, guardedAttempt, review);
+        _effects.RecordPolishFinished(
+            provider.ProviderId,
+            review.Accepted ? guardedAttempt : result,
+            setup.UsesLocalRuntime,
+            timer.ElapsedMilliseconds);
+        return new PolishGuardedResult(guardedAttempt, review);
     }
 
     private static string? NormalizeLanguageHint(string? raw)

@@ -178,6 +178,15 @@ public sealed class Wave13DHallucinationGuardParityTests
             new PolishGuardContext(IsTranslationRequested: false, SourceLanguageHint: "es"));
 
         Assert.Equal(PolishOutputVerdict.Accepted, staleHintCleanup.Verdict);
+
+        // SourceLanguageHint also steers question-to-question drift into RefusedLanguageDrift cleanly.
+        var questionDrift = PolishOutputGuard.Review(
+            "Czy ten raport jest gotowy?",
+            "Is this report ready tomorrow morning?",
+            new PolishGuardContext(IsTranslationRequested: false, SourceLanguageHint: "pl"));
+
+        Assert.Equal(PolishOutputVerdict.RefusedLanguageDrift, questionDrift.Verdict);
+        Assert.Equal("Czy ten raport jest gotowy?", questionDrift.Text);
     }
 
     [Theory]
@@ -261,6 +270,13 @@ public sealed class Wave13DHallucinationGuardParityTests
         Assert.Equal(PolishOutputVerdict.RefusedQuestionFlip, oauthAppended.Verdict);
         Assert.Equal(oauthQuestion, oauthAppended.Text);
 
+        // Reused-word appended answer clause after '?' (Tuesday.) must still be refused.
+        var reusedWordAppended = PolishOutputGuard.Review(
+            "Is the meeting Tuesday or Wednesday?",
+            "Is the meeting Tuesday or Wednesday? Tuesday.");
+        Assert.Equal(PolishOutputVerdict.RefusedQuestionFlip, reusedWordAppended.Verdict);
+        Assert.Equal("Is the meeting Tuesday or Wednesday?", reusedWordAppended.Text);
+
         const string nginxQuestion = "How do I restart nginx on Ubuntu";
         var nginxAnswer = PolishOutputGuard.Review(
             nginxQuestion,
@@ -279,6 +295,9 @@ public sealed class Wave13DHallucinationGuardParityTests
     [InlineData(
         "what time is the meeting let me know before noon",
         "What time is the meeting? Let me know before noon.")]
+    [InlineData(
+        "Can you send me the latest version of the report by noon? I am ready.",
+        "Can you send me the latest version of the report by noon? I'm ready.")]
     public void LegitimateQuestionGrammarPolishIsAccepted(string input, string polished)
     {
         var review = PolishOutputGuard.Review(input, polished);
@@ -491,6 +510,139 @@ public sealed class Wave13DHallucinationGuardParityTests
         Assert.Equal(spokenEnglish, historyStore.Entries[0].Text);
     }
 
+    [Fact]
+    public async Task GuardedPipelineCallersPreserveDictatedHeadingsSourceHintsAndProviderErrors()
+    {
+        var effects = new RecordingEffects();
+        var executor = new PolishExecutor(new AllowAllAdmission(), effects, () => []);
+        var finalizer = new TranscriptFinalizer(
+            PatientPipeline.Create(),
+            executor,
+            effects,
+            new SnippetExpansionStage(
+                new SnippetExpander(),
+                TimeProvider.System,
+                () => CultureInfo.InvariantCulture,
+                _ => Task.FromResult<string?>(null),
+                TimeSpan.FromSeconds(30)));
+
+        // 1. Single-pass guarded review strips model wrapper once without stripping a real dictated colon heading.
+        const string dictatedWithHeading =
+            "Quick update for the team.\nHere's the plan for Friday:\nShip the release notes.";
+        const string expectedPolished =
+            "Here's the plan for Friday:\nShip the release notes.";
+        var headingSetup = new PolishSetup(
+            new ScriptedPolishProvider(
+                "openai",
+                (req, _) => Task.FromResult(Polished(req, "Cleaned transcript:\n" + expectedPolished))),
+            UsesLocalRuntime: false,
+            RuntimeResourceKind.Cpu,
+            "gpt-5-mini");
+
+        var finalizedHeading = await finalizer.FinalizeAsync(
+            new Transcript(DictationSessionId.Create(), dictatedWithHeading, "whisper", DetectedLanguage: "en"),
+            [],
+            PlainOptions,
+            SnippetVocabulary.Empty,
+            headingSetup,
+            CancellationToken.None);
+        Assert.True(finalizedHeading.WasPolished);
+        Assert.Equal(PolishOutputVerdict.Accepted, finalizedHeading.PolishVerdict);
+        Assert.Equal(expectedPolished, finalizedHeading.Processed.Output.Text);
+
+        var fileProcessor = new FileTranscriptionPolishPostProcessor(executor);
+        var fileHeadingOutcome = await fileProcessor.PolishAsync(
+            dictatedWithHeading,
+            detectedLanguage: "en",
+            headingSetup);
+        Assert.True(fileHeadingOutcome.WasPolished);
+        Assert.Equal(expectedPolished, fileHeadingOutcome.DisplayText);
+
+        var historyStore = new MemoryHistoryStore();
+        var headingEntry = new DictationHistoryEntry(
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow,
+            dictatedWithHeading,
+            "whisper",
+            WasPolished: false,
+            WasDelivered: true,
+            LanguageCode: "en");
+        historyStore.Entries.Add(headingEntry);
+        var repolishService = new HistoryRepolishService(
+            historyStore,
+            executor,
+            new DeterministicTextPipeline(),
+            () => headingSetup,
+            () => PlainOptions);
+
+        var repolishHeadingOutcome = await repolishService.RepolishAsync(headingEntry.Id);
+        Assert.True(repolishHeadingOutcome.Succeeded);
+        Assert.Equal(expectedPolished, repolishHeadingOutcome.Entry!.Text);
+
+        // 2. SourceLanguageHint catches drift on ambiguous short Polish input across all 3 callers.
+        const string shortPolishInput = "Prosz\u0119 sprawdzi\u0107 ten raport.";
+        var hintDriftSetup = new PolishSetup(
+            new ScriptedPolishProvider(
+                "openai",
+                (req, _) => Task.FromResult(Polished(req, "Please check this report before tomorrow morning."))),
+            UsesLocalRuntime: false,
+            RuntimeResourceKind.Cpu,
+            "gpt-5-mini");
+
+        var finalizedHintDrift = await finalizer.FinalizeAsync(
+            new Transcript(DictationSessionId.Create(), shortPolishInput, "whisper", DetectedLanguage: "pl"),
+            [],
+            PlainOptions,
+            SnippetVocabulary.Empty,
+            hintDriftSetup,
+            CancellationToken.None);
+        Assert.False(finalizedHintDrift.WasPolished);
+        Assert.Equal(PolishOutputVerdict.RefusedLanguageDrift, finalizedHintDrift.PolishVerdict);
+        Assert.Equal(shortPolishInput, finalizedHintDrift.Processed.Output.Text);
+
+        var fileHintDrift = await fileProcessor.PolishAsync(
+            shortPolishInput,
+            detectedLanguage: "pl",
+            hintDriftSetup);
+        Assert.False(fileHintDrift.WasPolished);
+        Assert.Equal(shortPolishInput, fileHintDrift.DisplayText);
+        Assert.Contains("safety check", fileHintDrift.FallbackReason!, StringComparison.OrdinalIgnoreCase);
+
+        var polishEntry = new DictationHistoryEntry(
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow,
+            shortPolishInput,
+            "whisper",
+            WasPolished: false,
+            WasDelivered: true,
+            LanguageCode: "pl");
+        historyStore.Entries.Add(polishEntry);
+        var repolishHintService = new HistoryRepolishService(
+            historyStore,
+            executor,
+            new DeterministicTextPipeline(),
+            () => hintDriftSetup,
+            () => PlainOptions);
+
+        var repolishHintOutcome = await repolishHintService.RepolishAsync(polishEntry.Id);
+        Assert.Equal(HistoryRepolishStatus.PolishRefused, repolishHintOutcome.Status);
+        Assert.Equal(shortPolishInput, historyStore.Entries[1].Text);
+
+        // 3. Provider failure details on Attempt remain intact for FileTranscriptionPolishPostProcessor.
+        var quotaProvider = new ScriptedPolishProvider(
+            "openai",
+            (req, _) => Task.FromResult(new PolishResult(
+                req.Input,
+                PolishAttemptStatus.Unavailable,
+                new AppError(AppErrorCode.PolishQuotaExceeded, AppErrorStage.CloudPolish, CanRetry: false))));
+        var quotaOutcome = await fileProcessor.PolishAsync(
+            "Please check this sentence before lunch.",
+            detectedLanguage: "en",
+            new PolishSetup(quotaProvider, UsesLocalRuntime: false, RuntimeResourceKind.Cpu, "gpt-5-mini"));
+        Assert.False(quotaOutcome.WasPolished);
+        Assert.Contains("usage limit", quotaOutcome.FallbackReason!, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static PolishResult Polished(PolishRequest request, string text) =>
         new(request.Input with { Text = text }, PolishAttemptStatus.Polished);
 
@@ -579,8 +731,31 @@ public sealed class Wave13DHallucinationGuardParityTests
             bool wasPolished,
             string? providerId,
             string? modelId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(HistoryRepolishUpdateResult.NotFound());
+            CancellationToken cancellationToken = default)
+        {
+            var index = Entries.FindIndex(e => e.Id == id);
+            if (index < 0)
+            {
+                return Task.FromResult(HistoryRepolishUpdateResult.NotFound());
+            }
+
+            var existing = Entries[index];
+            if (!string.Equals(existing.Text, expectedCurrentText, StringComparison.Ordinal))
+            {
+                return Task.FromResult(HistoryRepolishUpdateResult.Stale());
+            }
+
+            var updated = existing with
+            {
+                Text = newText,
+                WasPolished = wasPolished,
+                OriginalText = existing.OriginalText ?? existing.Text,
+                PolishProviderId = providerId,
+                PolishModelId = modelId,
+            };
+            Entries[index] = updated;
+            return Task.FromResult(HistoryRepolishUpdateResult.Updated(updated));
+        }
 
         public Task<HistoryOperationResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(new HistoryOperationResult(true));

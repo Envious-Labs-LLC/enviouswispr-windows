@@ -329,20 +329,24 @@ public static partial class PolishOutputGuard
             return Refuse(PolishOutputVerdict.RefusedInstructionExecuted, input);
         }
 
-        if (!isTranslation &&
-            PolishHallucinationGuards.IsQuestionToAnswerConversion(
-                said,
-                wrote,
-                context.InferQuestionFromOpening))
+        PolishHallucinationGuards.DriftAssessment? drift = null;
+        if (!isTranslation)
         {
-            return Refuse(PolishOutputVerdict.RefusedQuestionFlip, input);
-        }
+            if (PolishHallucinationGuards.IsQuestionToAnswerConversion(
+                    said,
+                    wrote,
+                    context.InferQuestionFromOpening,
+                    context.SourceLanguageHint,
+                    out drift))
+            {
+                return Refuse(PolishOutputVerdict.RefusedQuestionFlip, input);
+            }
 
-        if (!isTranslation &&
-            said.Length >= MinimumLengthForShorteningCheck &&
-            wrote.Length < said.Length * MinimumSurvivingFraction)
-        {
-            return Refuse(PolishOutputVerdict.RefusedGutted, input);
+            if (said.Length >= MinimumLengthForShorteningCheck &&
+                wrote.Length < said.Length * MinimumSurvivingFraction)
+            {
+                return Refuse(PolishOutputVerdict.RefusedGutted, input);
+            }
         }
 
         if (HasMissingSymbolTokens(said, wrote))
@@ -351,7 +355,7 @@ public static partial class PolishOutputGuard
         }
 
         if (!isTranslation &&
-            PolishHallucinationGuards.HasLanguageDrift(said, wrote, context.SourceLanguageHint))
+            (drift ?? PolishHallucinationGuards.AssessDrift(said, wrote, context.SourceLanguageHint)).HasDrift)
         {
             return Refuse(PolishOutputVerdict.RefusedLanguageDrift, input);
         }

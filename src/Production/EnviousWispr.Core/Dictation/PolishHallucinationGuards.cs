@@ -31,8 +31,6 @@ public static class PolishHallucinationGuards
     private const int MinLatinLettersForCrossScriptTarget = 12;
     private const int MinLatinLettersForLanguageCheck = 12;
 
-    private static readonly char[] LanguageSeparatorChars = ['-', '_'];
-
     private static readonly string[] TrackedLatinLanguages =
     [
         "en", "es", "fr", "de", "it", "pt", "nl",
@@ -95,6 +93,8 @@ public static class PolishHallucinationGuards
     private static readonly FrozenDictionary<string, FrozenSet<string>> ExclusiveLatinWords = BuildExclusiveLatinWords();
     private static readonly FrozenDictionary<string, (string[] Languages, double Weight)> SharedLatinWords = BuildSharedLatinWords();
 
+    internal readonly record struct DriftAssessment(bool SameDominantScript, bool HasDrift);
+
     /// <summary>
     /// Returns true when <paramref name="output"/> drifted into a different script or language
     /// relative to <paramref name="input"/> (and optional <paramref name="sourceLanguageHint"/>)
@@ -103,26 +103,30 @@ public static class PolishHallucinationGuards
     public static bool HasLanguageDrift(
         string input,
         string output,
+        string? sourceLanguageHint = null) =>
+        AssessDrift(input, output, sourceLanguageHint).HasDrift;
+
+    internal static DriftAssessment AssessDrift(
+        string input,
+        string output,
         string? sourceLanguageHint = null)
     {
         if (string.IsNullOrWhiteSpace(input) || string.IsNullOrWhiteSpace(output))
         {
-            return false;
+            return default;
         }
 
         var inScripts = CountScripts(input);
         var outScripts = CountScripts(output);
         if (inScripts.TotalLetters == 0 || outScripts.TotalLetters == 0)
         {
-            return false;
+            return default;
         }
 
-        if (HasCrossScriptDrift(inScripts, outScripts))
-        {
-            return true;
-        }
-
-        return HasSameScriptLatinDrift(input, output, inScripts, outScripts, sourceLanguageHint);
+        var sameDominantScript = SameDominantScript(inScripts, outScripts);
+        var hasDrift = HasCrossScriptDrift(inScripts, outScripts) ||
+                       HasSameScriptLatinDrift(input, output, inScripts, outScripts, sourceLanguageHint);
+        return new DriftAssessment(sameDominantScript, hasDrift);
     }
 
     /// <summary>
@@ -132,8 +136,17 @@ public static class PolishHallucinationGuards
     public static bool IsQuestionToAnswerConversion(
         string input,
         string output,
-        bool inferQuestionFromOpening = true)
+        bool inferQuestionFromOpening = true) =>
+        IsQuestionToAnswerConversion(input, output, inferQuestionFromOpening, sourceLanguageHint: null, out _);
+
+    internal static bool IsQuestionToAnswerConversion(
+        string input,
+        string output,
+        bool inferQuestionFromOpening,
+        string? sourceLanguageHint,
+        out DriftAssessment? drift)
     {
+        drift = null;
         if (string.IsNullOrEmpty(input) || string.IsNullOrEmpty(output))
         {
             return false;
@@ -149,11 +162,10 @@ public static class PolishHallucinationGuards
             return true;
         }
 
-        // Only check answer-clause appending or Wh-structure replacement when scripts match,
-        // so compact cross-script non-translation outputs still route through gutting/drift checks.
-        var inScripts = CountScripts(input);
-        var outScripts = CountScripts(output);
-        if (!SameDominantScript(inScripts, outScripts))
+        // Compute script/language classification at most once with full context so cross-script or
+        // foreign-language translations ending in '?' route to RefusedLanguageDrift cleanly.
+        drift = AssessDrift(input, output, sourceLanguageHint);
+        if (!drift.Value.SameDominantScript || drift.Value.HasDrift)
         {
             return false;
         }
@@ -161,11 +173,6 @@ public static class PolishHallucinationGuards
         if (HasUnpromptedAnswerAfterQuestion(input, output))
         {
             return true;
-        }
-
-        if (HasLanguageDrift(input, output))
-        {
-            return false;
         }
 
         return HasWhQuestionConvertedToDeclarativeWithQuestionMark(input, output);
@@ -234,41 +241,20 @@ public static class PolishHallucinationGuards
         }
 
         var afterQuestion = output[(questionEnd + 1)..];
-        var trailingTokens = ExtractNormalizedContentTokens(afterQuestion);
-        if (trailingTokens.Count == 0)
+        if (ExtractNormalizedContentTokens(afterQuestion).Count == 0)
         {
             return false;
         }
 
-        // If the input already contained a trailing clause after a question mark, or the question
-        // before '?' covers less than 75% of the input's non-filler words, the trailing sentence
-        // belonged to the user's multi-sentence dictation rather than an LLM answer.
         var inputTokens = ExtractNormalizedContentTokens(input);
         if (inputTokens.Count == 0)
         {
             return false;
         }
 
-        var beforeQuestion = output[..questionEnd];
-        var beforeTokens = ExtractNormalizedContentTokens(beforeQuestion);
-        var inputSet = new HashSet<string>(inputTokens, StringComparer.Ordinal);
-        var beforeCoverage = CountContained(beforeTokens, inputSet);
-        if ((double)beforeCoverage / inputTokens.Count < 0.75)
-        {
-            return false;
-        }
-
-        // Check whether the trailing declarative text introduces novel content words absent from input.
-        var novelCount = 0;
-        foreach (var token in trailingTokens)
-        {
-            if (!inputSet.Contains(token) && !InformalQuestionTokens.Contains(token))
-            {
-                novelCount++;
-            }
-        }
-
-        return novelCount > 0;
+        return inputTokens.SequenceEqual(
+            ExtractNormalizedContentTokens(output[..questionEnd]),
+            StringComparer.Ordinal);
     }
 
     private static bool HasWhQuestionConvertedToDeclarativeWithQuestionMark(string input, string output)
@@ -867,7 +853,7 @@ public static class PolishHallucinationGuards
             return null;
         }
 
-        var separator = trimmed.IndexOfAny(LanguageSeparatorChars);
+        var separator = trimmed.AsSpan().IndexOfAny('-', '_');
         var primary = separator > 0 ? trimmed[..separator] : trimmed;
         return primary.Length == 0 ? null : primary;
     }
@@ -905,20 +891,6 @@ public static class PolishHallucinationGuards
         }
 
         return result;
-    }
-
-    private static int CountContained(List<string> tokens, HashSet<string> vocabulary)
-    {
-        var hits = 0;
-        foreach (var token in tokens)
-        {
-            if (vocabulary.Contains(token))
-            {
-                hits++;
-            }
-        }
-
-        return hits;
     }
 
     private static int FindLastQuestionMarkIndex(string text)

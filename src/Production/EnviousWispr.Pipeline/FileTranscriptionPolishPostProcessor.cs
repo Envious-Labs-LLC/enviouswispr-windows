@@ -255,11 +255,11 @@ public sealed class FileTranscriptionPolishPostProcessor
         using var chunkCts = CancellationTokenSource.CreateLinkedTokenSource(callerCancellationToken);
         chunkCts.CancelAfter(chunkTimeout);
 
-        PolishResult? polishResult;
+        PolishGuardedResult polishExecution;
         try
         {
-            polishResult = await _polishExecutor
-                .TryPolishAsync(
+            polishExecution = await _polishExecutor
+                .TryPolishGuardedAsync(
                     setup,
                     input,
                     detectedLanguage,
@@ -294,6 +294,8 @@ public sealed class FileTranscriptionPolishPostProcessor
                 TerminalFailure: false);
         }
 
+        var polishResult = polishExecution.Attempt;
+        var review = polishExecution.Review;
         if (polishResult is null)
         {
             return new ChunkPolishAttempt(
@@ -307,6 +309,16 @@ public sealed class FileTranscriptionPolishPostProcessor
         if (!IsPreSendLocalCredentialError(polishResult))
         {
             noteRemoteDispatch();
+        }
+
+        if (!review.Accepted || string.IsNullOrWhiteSpace(review.Text))
+        {
+            return new ChunkPolishAttempt(
+                chunkText,
+                Succeeded: false,
+                WasModified: false,
+                Reason: "AI Polish response was skipped by the safety check, keeping your original transcript.",
+                TerminalFailure: false);
         }
 
         if (polishResult.UsedFallback || string.IsNullOrWhiteSpace(polishResult.Output.Text))
@@ -323,21 +335,6 @@ public sealed class FileTranscriptionPolishPostProcessor
                 Succeeded: true,
                 WasModified: false,
                 Reason: null,
-                TerminalFailure: false);
-        }
-
-        var review = PolishOutputGuard.Review(
-            chunkText,
-            polishResult.Output.Text,
-            inferQuestionFromOpening: true,
-            isTranslation: false);
-        if (review.Verdict != PolishOutputVerdict.Accepted || string.IsNullOrWhiteSpace(review.Text))
-        {
-            return new ChunkPolishAttempt(
-                chunkText,
-                Succeeded: false,
-                WasModified: false,
-                Reason: "AI Polish response was skipped by the safety check, keeping your original transcript.",
                 TerminalFailure: false);
         }
 
