@@ -141,10 +141,9 @@ public sealed class Wave12AInSessionAsrSalvageTests
     public async Task MidCaptureWorkerDeathFreezesAudioRestartsWorkerOnceShowsRecoveringAndDeliversFullTranscript()
     {
         var world = SalvageWorld.Create();
-        var prefixSamples = BuildAudio((false, 200), (true, 2600), (false, 1200));
-        var fullSamples = BuildAudio((false, 200), (true, 2600), (false, 1200), (true, 2200), (false, 300));
+        var prefixSamples = BuildAudio((false, 200), (true, 3000), (false, 1200), (true, 500));
+        var fullSamples = BuildAudio((false, 200), (true, 3000), (false, 1200), (true, 2200), (false, 300));
         world.Capture.Samples = prefixSamples;
-        world.Preferences.StreamingEnabled = true;
 
         var workerGenerationAtStart = world.Engine.CurrentWorkerGeneration;
         world.Engine.RestartSucceeded = true;
@@ -168,7 +167,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         world.Engine.SimulateWorkerCrash(exitCode: -1, "mid-capture-crash");
 
         // Wait briefly for WorkerExited handler to freeze the retained audio snapshot.
-        await world.WaitUntilAsync(() => world.Runtime.SalvageAudio.WasWorkerFailureObserved(activeSessionId));
+        await SalvageWorld.WaitUntilAsync(() => world.Runtime.SalvageAudio.WasWorkerFailureObserved(activeSessionId));
         Assert.True(world.Runtime.SalvageAudio.RetainedSampleCount(activeSessionId) >= prefixSamples.Length);
 
         // User releases hotkey cleanly with full [pre-crash + post-crash] PCM.
@@ -184,7 +183,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         Assert.Contains(
             world.Statuses,
             status => status.State == DictationOverlayState.Recovering &&
-                string.Equals(status.Detail, "Recovering speech...", StringComparison.Ordinal));
+                string.Equals(status.Text, "Recovering speech...", StringComparison.Ordinal));
         Assert.DoesNotContain(
             world.Statuses,
             status => status.State is DictationOverlayState.Error or DictationOverlayState.Distress);
@@ -220,23 +219,23 @@ public sealed class Wave12AInSessionAsrSalvageTests
         Assert.Contains(
             fallbackWorld.Statuses,
             status => status.State == DictationOverlayState.Recovering &&
-                string.Equals(status.Detail, "Recovering speech...", StringComparison.Ordinal));
+                string.Equals(status.Text, "Recovering speech...", StringComparison.Ordinal));
         var delivered = Assert.Single(fallbackWorld.Delivery.Requests);
         Assert.Equal("Cpu fallback rescued the full dictation.", delivered.Text.Text);
         Assert.Contains(fallbackWorld.Logger.Codes, code => code == AppEventCode.AsrSalvageFallbackUsed);
         Assert.Equal(
             "Transcribed and cleaned locally with CPU fallback",
-            fallbackWorld.Statuses.Last().Detail);
+            fallbackWorld.Statuses[^1].Text);
 
         // Case B: RuntimeWorkerTranscriptionEngine WithCpuFallbackFactory preserves CurrentLanguage per take
         // and respects FallbackTranscriptionEngine invariants (never masks InputTooShort or Cancellation).
         var currentLanguage = "es";
         var gpuOptions = new RuntimeWorkerTranscriptionOptions(
             ResolveWorkerExecutablePath(),
-            modelDirectory: Path.GetTempPath(),
-            provider: RuntimeProviderKind.Cuda,
-            modelPack: ParakeetModelPack.Quantized,
-            intraOpThreads: 1,
+            ModelDirectory: Path.GetTempPath(),
+            Provider: RuntimeProviderKind.Cuda,
+            ModelPack: ParakeetModelPack.Quantized,
+            IntraOpThreads: 1,
             Engine: FinalAsrEngine.Whisper,
             CurrentLanguage: () => currentLanguage);
         Assert.Equal("es", RuntimeWorkerTranscriptionEngine.LanguageFor(gpuOptions)());
@@ -306,9 +305,10 @@ public sealed class Wave12AInSessionAsrSalvageTests
         var releaseTask = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
 
         await world.Engine.RecoveryEntered.Task.WaitAsync(Patience);
-        Assert.True(world.Coordinator.TryCancelProcessingForEscape());
+        var cancelTask = world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled);
 
         var releaseResult = await releaseTask.WaitAsync(Patience);
+        await cancelTask.WaitAsync(Patience);
         await world.Coordinator.ShutdownAsync(Patience);
 
         Assert.Equal(SessionCommandDisposition.Applied, releaseResult.Disposition);
@@ -461,7 +461,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         public required DictationSessionCoordinator Coordinator { get; init; }
         public List<DictationStatus> Statuses { get; } = [];
 
-        public async Task WaitUntilAsync(Func<bool> predicate)
+        public static async Task WaitUntilAsync(Func<bool> predicate)
         {
             var deadline = DateTime.UtcNow + Patience;
             while (!predicate())
@@ -531,7 +531,11 @@ public sealed class Wave12AInSessionAsrSalvageTests
                 Delivery: () => delivery,
                 Options: static () => new FinalizationOptions(
                     CustomWords: [],
-                    TextOptions: DeterministicTextOptions.Default,
+                    TextOptions: new DeterministicTextOptions(
+                        WordCorrectionEnabled: false,
+                        FillerRemovalEnabled: false,
+                        EmojiFormatterEnabled: false,
+                        SpokenPunctuationEnabled: false),
                     Snippets: SnippetVocabulary.Empty,
                     Polish: null),
                 CloudPolishProviderName: static () => null,
@@ -571,7 +575,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
                 clock: clock,
                 salvageBuffer: runtime.SalvageAudio);
 
-            var coordinator = new DictationSessionCoordinator(executor, logger);
+            var coordinator = new DictationSessionCoordinator(executor, clock: clock);
             coordinatorRef = coordinator;
 
             var world = new SalvageWorld
@@ -597,12 +601,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
     private sealed class MutablePreferences
     {
-        public bool StreamingEnabled { get; set; }
-
-        public DictationPreferences Build() => DictationPreferences.Default with
-        {
-            LiveStreamingTranscriptionEnabled = StreamingEnabled,
-        };
+        public DictationPreferences Build() => DictationPreferences.Default;
     }
 
     private sealed class FaultInjectableSalvageEngine : ISalvageableWorkerEngine, ITranscriptionFallback
@@ -894,6 +893,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
     private sealed class RecordingView(List<DictationStatus> initial) : ISessionView, IRuntimeView
     {
         public List<DictationStatus>? ForwardTo { get; set; }
+        public int RecordingProgressUpdates { get; private set; }
         public void ShowStatus(DictationStatus status) => (ForwardTo ?? initial).Add(status);
         public void ShowNotice(string title, string message, bool isError = false) { }
         public void ReportDelivery(DeliveryReport delivered, string? detectedLanguage) { }
@@ -903,12 +903,12 @@ public sealed class Wave12AInSessionAsrSalvageTests
         public void ClearRecoveredText() { }
         public void NotifyHistoryChanged() { }
         public void ShowSessionBusy(SessionHolder holder) { }
-        public void SetRecordingElapsed(TimeSpan elapsed) { }
-        public void SetRecordingSpeechDetected(bool speechDetected) { }
-        public void SetRecordingAudioLevel(float level) { }
-        public void SetRecordingNotice(RecordingNoticeKind notice) { }
-        public void SetRecordingSilentMicNotice(MicSilenceLevel level) { }
-        public void SetRecordingSilentMicNotice(MicSilenceLevel level, bool isEndpointMuted) { }
+        public void SetRecordingElapsed(TimeSpan elapsed) => RecordingProgressUpdates++;
+        public void SetRecordingSpeechDetected(bool speechDetected) => RecordingProgressUpdates++;
+        public void SetRecordingAudioLevel(float level) => RecordingProgressUpdates++;
+        public void SetRecordingNotice(RecordingNoticeKind notice) => RecordingProgressUpdates++;
+        public void SetRecordingSilentMicNotice(MicSilenceLevel level) => RecordingProgressUpdates++;
+        public void SetRecordingSilentMicNotice(MicSilenceLevel level, bool isEndpointMuted) => RecordingProgressUpdates++;
     }
 
     private sealed class InMemoryRecoveryStore : IRecoveryTextStore
