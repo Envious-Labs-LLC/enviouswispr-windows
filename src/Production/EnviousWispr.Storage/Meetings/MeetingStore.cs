@@ -3,6 +3,7 @@ using System.Security;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EnviousWispr.Core.IO;
 using EnviousWispr.Core.Meetings;
 
 namespace EnviousWispr.Services.Meetings;
@@ -144,7 +145,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
                 return record.NotesRevision;
             }
 
-            WriteTextAtomic(notesPath, notes);
+            _ = AtomicFileWriter.WriteText(notesPath, notes, flushToDisk: true);
             var updated = record with { NotesRevision = record.NotesRevision + 1 };
             SaveRecordCore(updated);
             return updated.NotesRevision;
@@ -188,7 +189,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
             }
 
             Directory.CreateDirectory(directory);
-            WriteTextAtomic(Path.Combine(directory, SummaryFileName), summary);
+            _ = AtomicFileWriter.WriteText(Path.Combine(directory, SummaryFileName), summary, flushToDisk: true);
         }
         finally
         {
@@ -247,7 +248,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
 
             Directory.CreateDirectory(directory);
             var json = JsonSerializer.Serialize(candidate, SerializerOptions);
-            WriteTextAtomic(Path.Combine(directory, SummaryCandidateFileName), json);
+            _ = AtomicFileWriter.WriteText(Path.Combine(directory, SummaryCandidateFileName), json, flushToDisk: true);
         }
         finally
         {
@@ -592,7 +593,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
 
         Directory.CreateDirectory(directory);
         var json = JsonSerializer.Serialize(record, SerializerOptions);
-        WriteTextAtomic(Path.Combine(directory, RecordFileName), json);
+        _ = AtomicFileWriter.WriteText(Path.Combine(directory, RecordFileName), json, flushToDisk: true);
     }
 
     private static void DeleteAudioFilesInDirectory(string directory)
@@ -620,26 +621,6 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
             return string.Empty;
-        }
-    }
-
-    private static void WriteTextAtomic(string targetPath, string content)
-    {
-        var directory = Path.GetDirectoryName(targetPath);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.WriteAllText(tempPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            File.Move(tempPath, targetPath, overwrite: true);
-        }
-        finally
-        {
-            TryDeleteFileQuietly(tempPath);
         }
     }
 
