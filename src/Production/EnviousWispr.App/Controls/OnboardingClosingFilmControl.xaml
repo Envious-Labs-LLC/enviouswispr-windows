@@ -628,14 +628,19 @@
                 <Grid x:Name="SceneMorePanel" Visibility="Collapsed">
                     <Grid
                         x:Name="MoreFeaturesGrid"
-                        Padding="18,18,18,18"
+                        Padding="18,30,18,12"
                         ColumnSpacing="{StaticResource BrandSpacingS}"
-                        RowSpacing="{StaticResource BrandSpacingS}"
+                        RowSpacing="{StaticResource BrandSpacingXs}"
                         VerticalAlignment="Top">
                         <Grid.RenderTransform>
                             <TranslateTransform x:Name="MoreFeaturesTranslate" Y="0" />
                         </Grid.RenderTransform>
                     </Grid>
+                    <Border
+                        VerticalAlignment="Bottom"
+                        Height="28"
+                        Background="{ThemeResource BrandFilmBottomFadeBrush}"
+                        IsHitTestVisible="False" />
                 </Grid>
 
                 <!-- SCENE 7: YOURS (Windows 11 System Tray teaching + Bring your words import card; holds forever) -->

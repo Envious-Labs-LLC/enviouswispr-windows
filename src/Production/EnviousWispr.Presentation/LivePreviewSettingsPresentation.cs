@@ -24,6 +24,14 @@ public enum LivePreviewStatusTone
     Error,
 }
 
+public enum LivePreviewActionKind
+{
+    None,
+    OpenEngineSettings,
+    DownloadWhisper,
+    RetryWhisperDownload,
+}
+
 public sealed record LivePreviewEngineCardPresentation(
     LivePreviewEngineChoice Engine,
     string Title,
@@ -57,7 +65,9 @@ public sealed record LivePreviewSectionPresentation(
     string StatusDetailText,
     string PrivacyReassuranceText,
     LivePreviewEngineCardPresentation ParakeetCard,
-    LivePreviewEngineCardPresentation WhisperCard);
+    LivePreviewEngineCardPresentation WhisperCard,
+    LivePreviewActionKind ActionKind = LivePreviewActionKind.None,
+    string? ActionButtonText = null);
 
 /// <summary>
 /// Headless presentation mapping for the Dictation Settings Live Preview section (macOS #2154, #2123, #4325; Windows #127).
@@ -158,7 +168,9 @@ public static class LivePreviewSettingsPresentation
                     StatusDetailText: "Download the default Parakeet speech model on the Engine tab to start Live Preview.",
                     PrivacyReassuranceCopy,
                     parakeetCard,
-                    whisperCard);
+                    whisperCard,
+                    LivePreviewActionKind.OpenEngineSettings,
+                    "Open Engine settings");
         }
 
         if (whisperPreviewInstalled)
@@ -209,7 +221,9 @@ public static class LivePreviewSettingsPresentation
                 StatusDetailText: detail,
                 PrivacyReassuranceCopy,
                 parakeetCard,
-                whisperCard);
+                whisperCard,
+                LivePreviewActionKind.RetryWhisperDownload,
+                "Retry download");
         }
 
         return parakeetInstalled
@@ -220,7 +234,9 @@ public static class LivePreviewSettingsPresentation
                 StatusDetailText: "Parakeet is standing in right now. Download the 190 MB Whisper preview model below for 99-language live preview.",
                 PrivacyReassuranceCopy,
                 parakeetCard,
-                whisperCard)
+                whisperCard,
+                LivePreviewActionKind.DownloadWhisper,
+                "Download Whisper (190 MB)")
             : new LivePreviewSectionPresentation(
                 LivePreviewReadinessKind.NeedsDownload,
                 StatusBadgeText: "Needs download",
@@ -228,7 +244,9 @@ public static class LivePreviewSettingsPresentation
                 StatusDetailText: "Download the 190 MB Whisper preview model from the card below.",
                 PrivacyReassuranceCopy,
                 parakeetCard,
-                whisperCard);
+                whisperCard,
+                LivePreviewActionKind.DownloadWhisper,
+                "Download Whisper (190 MB)");
     }
 
     public static double? RenderableProgress(double? percent)

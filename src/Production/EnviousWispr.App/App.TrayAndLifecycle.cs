@@ -37,6 +37,8 @@ public partial class App
     private int _activationPending;
     private bool _storeUpdateAvailable;
     private string? _storeUpdateVersion;
+    private string? _suppressedAutoUpdateVersionKey;
+    private bool _autoUpdateInstallInFlight;
     private Task<UpdateOperationResult>? _inFlightUpdateCheck;
 
     private void OnDuplicateActivationReceived(object? sender, SingleInstanceActivationEventArgs args)
@@ -288,6 +290,7 @@ public partial class App
             {
                 ApplyStoreUpdateResult(result);
                 _window?.SetUpdateStatus(result);
+                TryAutoApplyIdleStoreUpdate();
             }
 
             return result;
@@ -347,21 +350,55 @@ public partial class App
             ? UpdateOperationStatus.BusyTranscribingFile
             : UpdateOperationStatus.BusyDictating;
 
-    private async void OnUpdateApplyRequested()
+    private async void OnUpdateApplyRequested() =>
+        await ExecuteStoreUpdateInstallAsync(isAutomatic: false).ConfigureAwait(true);
+
+    internal void TryAutoApplyIdleStoreUpdate()
     {
-        if (_exitRequested || _disposed)
+        if (!IdleUpdatePolicy.ShouldAutoApply(
+                _updateService.IsStoreInstalled,
+                _settings.Preferences.InstallUpdatesAutomatically,
+                _storeUpdateAvailable,
+                _storeUpdateVersion,
+                _suppressedAutoUpdateVersionKey,
+                _exitRequested,
+                _disposed,
+                _autoUpdateInstallInFlight))
         {
             return;
         }
 
+        _ = ExecuteStoreUpdateInstallAsync(isAutomatic: true);
+    }
+
+    private async Task ExecuteStoreUpdateInstallAsync(bool isAutomatic)
+    {
+        if (_exitRequested || _disposed || _autoUpdateInstallInFlight)
+        {
+            return;
+        }
+
+        if (!isAutomatic)
+        {
+            _suppressedAutoUpdateVersionKey = null;
+        }
+
         // THE INSTALL IS ASKED FOR ONLY WHEN IDLE, and the session is held from before the request until
-        // the app has left: a press admitted in between would open a microphone under an update. A dictation or a file already running refuses the hold, and nothing is requested.
+        // the app has left: a press admitted in between would open a microphone under an update. A dictation,
+        // file transcription, or active meeting refuses the hold cleanly without interruption.
         var attempt = _sessionCoordinator?.TryHold(SessionHolder.UpdateApply) ?? new SessionHoldAttempt(NoScope.Instance);
         if (attempt.Hold is not { } hold)
         {
-            _window?.SetUpdateStatus(new UpdateOperationResult(UpdateBusyStatus(attempt)));
+            if (!isAutomatic)
+            {
+                _window?.SetUpdateStatus(new UpdateOperationResult(UpdateBusyStatus(attempt)));
+            }
+
             return;
         }
+
+        _autoUpdateInstallInFlight = true;
+        var targetVersion = _storeUpdateVersion;
 
         // PUBLISHED BEFORE THE STORE IS ASKED. An exit that starts during the Store's prompt or download
         // closes admission and takes this hold on its way out; a hold still in a local here would be one
@@ -370,11 +407,16 @@ public partial class App
         var status = UpdateOperationStatus.Failed;
         try
         {
-            _window?.SetUpdateInstallInProgress();
+            if (!isAutomatic)
+            {
+                _window?.SetUpdateInstallInProgress();
+            }
+
             status = await _updateService.RequestInstallAsync().ConfigureAwait(true);
         }
         finally
         {
+            _autoUpdateInstallInFlight = false;
             // GIVEN BACK UNLESS THE STORE IS INSTALLING: a declined or failed request lets dictation
             // resume at once. Taken atomically, because an exit may already have taken it.
             if (status != UpdateOperationStatus.Installing || _exitRequested || _disposed)
@@ -388,9 +430,18 @@ public partial class App
             return;
         }
 
+        if (isAutomatic && status is UpdateOperationStatus.Cancelled or UpdateOperationStatus.Failed)
+        {
+            _suppressedAutoUpdateVersionKey = IdleUpdatePolicy.NormalizeVersionKey(targetVersion);
+        }
+
         var updateResult = new UpdateOperationResult(status);
         ApplyStoreUpdateResult(updateResult);
-        _window?.SetUpdateStatus(updateResult);
+        if (!isAutomatic || status == UpdateOperationStatus.Installing)
+        {
+            _window?.SetUpdateStatus(updateResult);
+        }
+
         if (status != UpdateOperationStatus.Installing)
         {
             return;

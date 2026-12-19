@@ -89,6 +89,79 @@
         <Setter Property="BorderBrush" Value="{ThemeResource BrandAccentBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style x:Key="BrandOnboardingPresetKeyStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource BrandCardBgBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandDividerBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="{ThemeResource BrandButtonRadius}" />
+        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandAccentBrush}" />
+        <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource BrandCardBgBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandTextPrimaryBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border
+                            x:Name="HoverGlowBorder"
+                            Margin="-3"
+                            BorderBrush="{ThemeResource BrandAccentLightBrush}"
+                            BorderThickness="3"
+                            CornerRadius="{ThemeResource BrandSectionRadius}"
+                            IsHitTestVisible="False"
+                            Opacity="0" />
+                        <ContentPresenter
+                            x:Name="ContentPresenter"
+                            Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                            AutomationProperties.AccessibilityView="Raw"
+                            Background="{TemplateBinding Background}"
+                            BackgroundSizing="{TemplateBinding BackgroundSizing}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            ContentTransitions="{TemplateBinding ContentTransitions}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Foreground="{TemplateBinding Foreground}" />
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="HoverGlowBorder.Opacity" Value="1" />
+                                        <Setter Target="ContentPresenter.Background" Value="{ThemeResource BrandAccentLightBrush}" />
+                                        <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource BrandAccentBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource BrandAccentBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="HoverGlowBorder.Opacity" Value="0.7" />
+                                        <Setter Target="ContentPresenter.Background" Value="{ThemeResource BrandAccentLightBrush}" />
+                                        <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource BrandAccentSolidBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource BrandAccentSolidBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ContentPresenter.Opacity" Value="0.5" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="BrandOnboardingPresetKeyActiveStyle" TargetType="Button" BasedOn="{StaticResource BrandOnboardingPresetKeyStyle}">
+        <Setter Property="Background" Value="{ThemeResource BrandAccentLightBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandAccentBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
     <Style x:Key="BrandDestructiveButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Background" Value="{ThemeResource BrandErrorSoftBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource BrandErrorBrush}" />

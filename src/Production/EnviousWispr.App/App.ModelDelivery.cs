@@ -599,6 +599,7 @@ public partial class App
     {
         TrySchedulePendingModelRefresh();
         TryStartSilentParakeetUpgrade();
+        TryAutoApplyIdleStoreUpdate();
     }
 
     private void TrySchedulePendingModelRefresh()

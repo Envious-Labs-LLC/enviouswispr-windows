@@ -701,15 +701,36 @@ public sealed partial class MainWindow
 
         if (!_isHistoryLoading && showFilteredEmpty && !historyUnavailable)
         {
+            var (emptyTitle, emptyScope) = _historyKindFilter switch
+            {
+                HistoryKindFilter.TranscribeFile => ("No matching transcribed files", "transcribed files"),
+                HistoryKindFilter.Meeting => ("No matching meetings", "meetings"),
+                _ => ("No matching dictations", "saved dictations"),
+            };
+            SetLiveText(HistorySearchEmptyTitle, emptyTitle);
             if (HistorySearchEmptyDescription is not null)
             {
                 HistorySearchEmptyDescription.Text = hasQuery
-                    ? $"No saved dictations match “{query}” under the active filters."
-                    : "No saved dictations match the active tab or date filter.";
+                    ? $"No {emptyScope} match “{query}” under the active filters."
+                    : $"No {emptyScope} match the active date filter.";
             }
+
+            var hasDateFilter = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
             if (HistoryEmptyClearSearchButton is not null)
             {
-                HistoryEmptyClearSearchButton.Visibility = hasQuery ? Visibility.Visible : Visibility.Collapsed;
+                HistoryEmptyClearSearchButton.Visibility = Visibility.Collapsed;
+            }
+
+            if (HistoryEmptyClearFiltersButton is not null)
+            {
+                HistoryEmptyClearFiltersButton.Content = hasQuery && hasDateFilter
+                    ? "Clear search and filters"
+                    : hasQuery
+                        ? "Clear search"
+                        : "Clear filters";
+                HistoryEmptyClearFiltersButton.Visibility = hasQuery || hasDateFilter
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
             }
         }
 
@@ -885,41 +906,6 @@ public sealed partial class MainWindow
                 });
             }
         }, token);
-    }
-
-    private void SetCardInlineNotice(Guid entryId, string message)
-    {
-        _cardInlineNotices[entryId] = message;
-        var version = _inlineNoticeVersions.TryGetValue(entryId, out var prev) ? prev + 1 : 1;
-        _inlineNoticeVersions[entryId] = version;
-        if (_renderedItemsById.TryGetValue(entryId, out var card))
-        {
-            card.SetInlineNotice(message);
-        }
-        _ = ClearInlineNoticeAfterDelayAsync(entryId, version);
-    }
-
-    private void ClearCardInlineNotice(Guid entryId)
-    {
-        _cardInlineNotices.Remove(entryId);
-        _inlineNoticeVersions.Remove(entryId);
-        if (_renderedItemsById.TryGetValue(entryId, out var card))
-        {
-            card.SetInlineNotice(null);
-        }
-    }
-
-    private async Task ClearInlineNoticeAfterDelayAsync(Guid entryId, int expectedVersion)
-    {
-        await Task.Delay(5000).ConfigureAwait(true);
-        if (_shuttingDownProductWindows
-            || !_inlineNoticeVersions.TryGetValue(entryId, out var current)
-            || current != expectedVersion)
-        {
-            return;
-        }
-
-        ClearCardInlineNotice(entryId);
     }
 
     private void CleanupEntryUiState(Guid entryId)

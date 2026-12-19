@@ -786,12 +786,12 @@ public sealed partial class DictionaryPageView : UserControl
 
         var seeAllButton = new Button
         {
-            Content = "See all",
+            Content = "View words",
             Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             Padding = new Thickness(10, 4, 10, 4),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        AutomationProperties.SetName(seeAllButton, $"See all words in {pack.Name}");
+        AutomationProperties.SetName(seeAllButton, $"View words in {pack.Name}");
         seeAllButton.Click += (_, _) => OpenPackDetail(pack);
 
         var toggle = new ToggleSwitch

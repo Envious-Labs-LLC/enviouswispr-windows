@@ -149,6 +149,12 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                         }
                     }
 
+                    if (!hasPreferencesObject ||
+                        !preferencesElement.TryGetProperty("installUpdatesAutomatically", out _))
+                    {
+                        updatedPreferences = SettingsSchemaMigration.ApplyWave7AAutoUpdatesDefault(updatedPreferences);
+                    }
+
                     if (updatedPreferences.Dictation is not null)
                     {
                         JsonElement dictationElement = default;

@@ -63,6 +63,7 @@ public sealed partial class MainWindow
     private SpeechModelDelivery _livePreviewWhisperDeliveryStage = SpeechModelDelivery.Unknown;
     private double? _livePreviewWhisperDownloadPercent;
     private string? _livePreviewWhisperDeliveryDetail;
+    private LivePreviewActionKind _livePreviewActionKind = LivePreviewActionKind.None;
 
     /// <summary>The person asked for the NVIDIA graphics runtime to be downloaded.</summary>
     public event Action? GraphicsRuntimeDownloadRequested;
@@ -456,6 +457,15 @@ public sealed partial class MainWindow
         }
 
         SetLiveText(LivePreviewStatusDetailText, presentation.StatusDetailText);
+        _livePreviewActionKind = presentation.ActionKind;
+        if (LivePreviewActionButton is not null)
+        {
+            var hasAction = presentation.ActionKind != LivePreviewActionKind.None &&
+                !string.IsNullOrWhiteSpace(presentation.ActionButtonText);
+            LivePreviewActionButton.Content = presentation.ActionButtonText ?? string.Empty;
+            LivePreviewActionButton.Visibility = hasAction ? Visibility.Visible : Visibility.Collapsed;
+        }
+        UpdateRecordingPillBlockerBanner(presentation);
         LivePreviewPrivacyText.Text = presentation.PrivacyReassuranceText;
         LivePreviewParakeetStatusText.Text = presentation.ParakeetCard.StatusText;
         LivePreviewWhisperStatusText.Text = presentation.WhisperCard.StatusText;
@@ -476,6 +486,20 @@ public sealed partial class MainWindow
             ? Visibility.Visible
             : Visibility.Collapsed;
         RemoveLivePreviewWhisperMenuItem.IsEnabled = IsSpeechEngineBusy?.Invoke() != true;
+    }
+
+    internal void LivePreviewActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        switch (_livePreviewActionKind)
+        {
+            case LivePreviewActionKind.OpenEngineSettings:
+                NavigateToDictationTab("engine");
+                break;
+            case LivePreviewActionKind.DownloadWhisper:
+            case LivePreviewActionKind.RetryWhisperDownload:
+                DownloadLivePreviewWhisperButton_Click(sender, e);
+                break;
+        }
     }
 
     private int SelectedFinalEngineRawIndex() =>

@@ -735,6 +735,7 @@ public partial class App : Application, IAsyncDisposable
         var previousLearnFromEdits = _settings.Preferences.Dictation.LearnFromEditsEnabled;
         var previousRemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode;
         var previousCopyInsteadOfPaste = _settings.Preferences.CopyInsteadOfPaste;
+        var previousAutoInstall = _settings.Preferences.InstallUpdatesAutomatically;
         _settings = settings;
         _customWords = settings.UserData.EffectiveCustomWords();
         _enabledVocabularyPackIds = settings.UserData.EnabledVocabularyPackIds;
@@ -751,6 +752,12 @@ public partial class App : Application, IAsyncDisposable
         }
         catch (ObjectDisposedException)
         {
+        }
+
+        if (!previousAutoInstall && settings.Preferences.InstallUpdatesAutomatically)
+        {
+            _suppressedAutoUpdateVersionKey = null;
+            TryAutoApplyIdleStoreUpdate();
         }
 
         if ((previousRemoteDesktopPasteMode != settings.Preferences.RemoteDesktopPasteMode &&

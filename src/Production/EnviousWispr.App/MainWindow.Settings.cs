@@ -134,7 +134,10 @@ public sealed partial class MainWindow
                 : prefs.ShowTrayUpdateAlert,
             ShowBluetoothTips: IsSettingsPageLoaded && ShowBluetoothTipsToggle is not null
                 ? ShowBluetoothTipsToggle.IsOn
-                : prefs.ShowBluetoothTips);
+                : prefs.ShowBluetoothTips,
+            InstallUpdatesAutomatically: IsSettingsPageLoaded && InstallUpdatesAutomaticallyToggle is not null
+                ? InstallUpdatesAutomaticallyToggle.IsOn
+                : prefs.InstallUpdatesAutomatically);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
@@ -252,7 +255,11 @@ public sealed partial class MainWindow
         }
         EscapeRecoveryToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         HistoryEnabledToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        LivePreviewToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        LivePreviewToggle.Toggled += (_, _) =>
+        {
+            RefreshLivePreviewSectionPresentation();
+            _ = TriggerAutoSaveAsync();
+        };
         PlayRecordingSoundsToggle.Toggled += (_, _) =>
         {
             UpdateChimeCardsVisuals();
@@ -260,10 +267,7 @@ public sealed partial class MainWindow
         };
         CopyInsteadOfPasteToggle.Toggled += (_, _) =>
         {
-            if (ReturnToStartWindowToggle is not null)
-            {
-                ReturnToStartWindowToggle.IsEnabled = !CopyInsteadOfPasteToggle.IsOn;
-            }
+            UpdateClipboardPasteRowsAvailability();
             _ = TriggerAutoSaveAsync();
         };
         if (ReturnToStartWindowToggle is not null)
@@ -281,6 +285,10 @@ public sealed partial class MainWindow
         if (RemoteDesktopPasteModeComboBox is not null)
         {
             RemoteDesktopPasteModeComboBox.SelectionChanged += (s, args) => _ = TriggerAutoSaveAsync();
+        }
+        if (InstallUpdatesAutomaticallyToggle is not null)
+        {
+            InstallUpdatesAutomaticallyToggle.Toggled += (s, args) => _ = SaveInstallUpdatesAutomaticallyAsync();
         }
         if (ShowTrayUpdateAlertToggle is not null)
         {
@@ -715,20 +723,32 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private async Task SaveShowBluetoothTipsAsync()
+    private Task SaveShowBluetoothTipsAsync() =>
+        SaveDirectPreferenceToggleAsync(
+            ShowBluetoothTipsToggle,
+            prefs => prefs.ShowBluetoothTips,
+            (prefs, value) => prefs with { ShowBluetoothTips = value });
+
+    private Task SaveInstallUpdatesAutomaticallyAsync() =>
+        SaveDirectPreferenceToggleAsync(
+            InstallUpdatesAutomaticallyToggle,
+            prefs => prefs.InstallUpdatesAutomatically,
+            (prefs, value) => prefs with { InstallUpdatesAutomatically = value });
+
+    private async Task SaveDirectPreferenceToggleAsync(
+        ToggleSwitch? toggle,
+        Func<UserPreferences, bool> readCurrent,
+        Func<UserPreferences, bool, UserPreferences> applyValue)
     {
-        if (_isApplyingSettings || ShowBluetoothTipsToggle is null)
+        if (_isApplyingSettings || toggle is null)
         {
             return;
         }
 
-        var showBluetoothTips = ShowBluetoothTipsToggle.IsOn;
+        var desiredValue = toggle.IsOn;
         var result = await _session.Settings.SaveAsync(current => current with
         {
-            Preferences = current.Preferences with
-            {
-                ShowBluetoothTips = showBluetoothTips,
-            },
+            Preferences = applyValue(current.Preferences, desiredValue),
         }).ConfigureAwait(true);
 
         if (!result.Saved)
@@ -736,10 +756,7 @@ public sealed partial class MainWindow
             _isApplyingSettings = true;
             try
             {
-                if (ShowBluetoothTipsToggle is not null)
-                {
-                    ShowBluetoothTipsToggle.IsOn = _settings.Preferences.ShowBluetoothTips;
-                }
+                toggle.IsOn = readCurrent(_settings.Preferences);
             }
             finally
             {
@@ -991,7 +1008,6 @@ public sealed partial class MainWindow
         if (ReturnToStartWindowToggle is not null)
         {
             ReturnToStartWindowToggle.IsOn = preferences.PasteTargetMode == PasteTargetMode.WhereDictationStarted;
-            ReturnToStartWindowToggle.IsEnabled = !preferences.CopyInsteadOfPaste;
         }
         if (SmartInsertionToggle is not null)
         {
@@ -1005,6 +1021,11 @@ public sealed partial class MainWindow
         {
             RemoteDesktopPasteModeComboBox.SelectedIndex = SettingsPresenter.RemoteDesktopPasteModeIndex(
                 preferences.RemoteDesktopPasteMode);
+        }
+        UpdateClipboardPasteRowsAvailability();
+        if (InstallUpdatesAutomaticallyToggle is not null)
+        {
+            InstallUpdatesAutomaticallyToggle.IsOn = preferences.InstallUpdatesAutomatically;
         }
         if (ShowTrayUpdateAlertToggle is not null)
         {
@@ -1314,5 +1335,92 @@ public sealed partial class MainWindow
         {
             _isApplyingSettings = previous;
         }
+
+        UpdateRecordingPillBlockerBanner();
+    }
+
+    private void UpdateClipboardPasteRowsAvailability()
+    {
+        if (CopyInsteadOfPasteToggle is null)
+        {
+            return;
+        }
+
+        var pasteEnabled = !CopyInsteadOfPasteToggle.IsOn;
+        if (ReturnToStartWindowToggle is not null)
+        {
+            ReturnToStartWindowToggle.IsEnabled = pasteEnabled;
+        }
+
+        if (SmartInsertionToggle is not null)
+        {
+            SmartInsertionToggle.IsEnabled = pasteEnabled;
+        }
+
+        if (RemoteDesktopPasteModeComboBox is not null)
+        {
+            RemoteDesktopPasteModeComboBox.IsEnabled = pasteEnabled;
+        }
+
+        var pausedVisibility = pasteEnabled ? Visibility.Collapsed : Visibility.Visible;
+        if (ReturnToStartWindowPausedText is not null)
+        {
+            ReturnToStartWindowPausedText.Visibility = pausedVisibility;
+        }
+
+        if (SmartInsertionPausedText is not null)
+        {
+            SmartInsertionPausedText.Visibility = pausedVisibility;
+        }
+
+        if (RemoteDesktopPausedText is not null)
+        {
+            RemoteDesktopPausedText.Visibility = pausedVisibility;
+        }
+    }
+
+    private void UpdateRecordingPillBlockerBanner(LivePreviewSectionPresentation? presentation = null)
+    {
+        if (RecordingPillBlockerBanner is null || RecordingPillBlockerText is null || LivePreviewToggle is null)
+        {
+            return;
+        }
+
+        if (!LivePreviewToggle.IsOn)
+        {
+            RecordingPillBlockerText.Text =
+                "Reading Well needs Live Preview turned on. Choose Reading Well above to turn it on, or open Live Preview without changing settings.";
+            RecordingPillBlockerBanner.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var currentPresentation = presentation;
+        if (currentPresentation is null && LivePreviewWhisperEngineCard is not null)
+        {
+            var selectedEngine = LivePreviewWhisperEngineCard.IsChecked == true
+                ? LivePreviewEngineChoice.Whisper
+                : LivePreviewEngineChoice.Parakeet;
+            currentPresentation = LivePreviewSettingsPresentation.Present(
+                LivePreviewToggle.IsOn,
+                selectedEngine,
+                _livePreviewParakeetInstalled,
+                _livePreviewWhisperInstalled,
+                _livePreviewWhisperDeliveryStage,
+                _livePreviewWhisperDownloadPercent,
+                _livePreviewWhisperDeliveryDetail,
+                _livePreviewCanRemoveWhisper);
+        }
+
+        if (currentPresentation is not null &&
+            currentPresentation.ReadinessKind is LivePreviewReadinessKind.ParakeetModelMissing
+                or LivePreviewReadinessKind.NeedsDownload
+                or LivePreviewReadinessKind.DownloadFailed)
+        {
+            RecordingPillBlockerText.Text = currentPresentation.StatusDetailText;
+            RecordingPillBlockerBanner.Visibility = Visibility.Visible;
+            return;
+        }
+
+        RecordingPillBlockerBanner.Visibility = Visibility.Collapsed;
     }
 }

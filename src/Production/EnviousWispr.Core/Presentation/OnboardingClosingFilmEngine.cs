@@ -564,7 +564,7 @@ public static class OnboardingClosingFilmEngine
     public static class More
     {
         public static FilmTrack Tile(int index) => FilmTrack.Entrance(0.15 + index * 0.11, 0.45);
-        public static FilmTrack Drift { get; } = new(FilmCubicBezier.Linear, (0.0, 0.0), (4.5, 1.0));
+        public static FilmTrack Drift { get; } = new(FilmCubicBezier.Linear, (0.0, 0.0), (1.85, 0.0), (4.5, 1.0));
     }
 
     public static class Yours
