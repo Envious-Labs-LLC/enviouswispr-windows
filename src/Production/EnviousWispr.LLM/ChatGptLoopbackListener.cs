@@ -152,8 +152,7 @@ public sealed class ChatGptLoopbackListener : IAsyncDisposable, IDisposable
             totalBytes += bytesRead;
             builder.Append(Encoding.ASCII.GetString(buffer, 0, bytesRead));
             var content = builder.ToString();
-            var headerEnd = content.IndexOf("\r\n\r\n", StringComparison.Ordinal);
-            if (headerEnd >= 0)
+            if (content.Contains("\r\n\r\n", StringComparison.Ordinal))
             {
                 var lineEnd = content.IndexOf("\r\n", StringComparison.Ordinal);
                 return lineEnd >= 0 ? content[..lineEnd] : content;
