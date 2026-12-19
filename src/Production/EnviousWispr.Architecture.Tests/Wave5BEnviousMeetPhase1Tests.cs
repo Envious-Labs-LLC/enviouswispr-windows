@@ -6,8 +6,11 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.History;
@@ -494,6 +497,328 @@ public sealed class Wave5BEnviousMeetPhase1Tests
         Assert.Contains(detailDoc.Descendants(), e => (string?)e.Attribute(xaml + "Name") == "MeetingCompareKeepNewButton");
     }
 
+    [Fact]
+    public async Task LastDictationExcludesMeetingTranscriptsFromPeekPasteAndCopy()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            var now = DateTimeOffset.UtcNow;
+            var dictation = DictationHistoryEntry.Create(now.AddMinutes(-5), "Dictated sentence.", "parakeet", false, true);
+            var meeting = DictationHistoryEntry.Create(
+                now.AddMinutes(-1),
+                "[00:00] You: Full meeting transcript.",
+                "parakeet",
+                false,
+                false,
+                targetAppName: "Planning Sync",
+                meetingId: Guid.NewGuid());
+
+            await historyStore.AddAsync(dictation, 30, now);
+            await historyStore.AddAsync(meeting, 30, now);
+
+            Assert.True(LastDictation.IsReusable(dictation, now));
+            Assert.False(LastDictation.IsReusable(meeting, now));
+            Assert.Equal(dictation.Id, LastDictation.Pick([dictation, meeting], now)?.Id);
+            Assert.Null(LastDictation.Find([dictation, meeting], meeting.Id, now));
+
+            var delivery = new FakeTextDelivery();
+            var reuse = new LastDictationReuse(new LastDictationEnvironment(
+                LoadHistory: async ct => (await historyStore.LoadAsync(30, now, ct)).Entries,
+                Now: () => now,
+                IsDictationActive: () => false,
+                IsOwnWindow: _ => false,
+                Delivery: delivery,
+                DeliveryOptions: () => TextDeliveryOptions.Default,
+                Reacquire: (window, _) => Task.FromResult<TargetWindowId?>(window with { FocusedElementId = "42" })));
+
+            var peeked = await reuse.PeekAsync();
+            Assert.Equal(dictation.Id, peeked?.Id);
+
+            var pasted = await reuse.PasteAsync(
+                new TargetWindowId(1234, FocusedElementId: "42"),
+                LastDictationSource.Menu,
+                meeting.Id);
+            Assert.Equal(LastDictationOutcome.NothingToReuse, pasted.Outcome);
+            Assert.Empty(delivery.Requests);
+
+            var copied = await reuse.CopyAsync(LastDictationSource.Menu);
+            Assert.Equal(LastDictationOutcome.Copied, copied.Outcome);
+            Assert.Equal(dictation.Text, Assert.Single(delivery.Requests).Text.Text);
+        });
+    }
+
+    [Fact]
+    public async Task MeetingCoordinatorDoesNotSelfPreemptAndYieldsToExternalFinalAsr()
+    {
+        Assert.True(typeof(IBackgroundTranscriptionEngine).IsAssignableFrom(typeof(RuntimeWorkerTranscriptionEngine)));
+
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            using var arbiter = new RuntimeResourceArbiter();
+
+            var captureFactory = new FakeTrackCaptureFactory();
+            var recorder = new WasapiMeetingRecorder(captureFactory, TimeProvider.System);
+            var firstPieceStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var preemptingEngine = new FakePreemptableBackgroundEngine(arbiter, firstPieceStarted);
+
+            await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                recorder,
+                store,
+                historyStore,
+                arbiter,
+                () => preemptingEngine,
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30));
+            coordinator.DictationYieldPollDelayMs = 15;
+
+            var start = await coordinator.StartMeetingAsync("Accelerator Sync");
+            Assert.True(start.Succeeded);
+            captureFactory.Mic!.EmitTone(16_000, amplitude: 0.35f);
+            await coordinator.StopMeetingAsync();
+
+            await firstPieceStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            // Simulate real live dictation claiming FinalAsr while background meeting transcription runs.
+            var fgAcquire = await arbiter.AcquireAsync(RuntimeResourceKind.Accelerator, RuntimeWorkloadKind.FinalAsr, TimeSpan.FromSeconds(5));
+            Assert.True(fgAcquire.Succeeded);
+            await fgAcquire.Lease!.DisposeAsync();
+
+            await coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            var ready = await store.TryGetAsync(start.Record!.Id);
+            Assert.NotNull(ready);
+            Assert.Equal(MeetingLifecycleState.Ready, ready!.State);
+            Assert.Equal(0, preemptingEngine.ForegroundCalls);
+            Assert.True(preemptingEngine.BackgroundCalls >= 2);
+            Assert.True(preemptingEngine.YieldCount >= 1);
+            Assert.Contains("Background piece", ready.TranscriptText, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task MeetingCoordinatorTruncatesOversizedTranscriptForHistoryAndPreservesFullTranscript()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            using var arbiter = new RuntimeResourceArbiter();
+
+            var captureFactory = new FakeTrackCaptureFactory();
+            var recorder = new WasapiMeetingRecorder(captureFactory, TimeProvider.System);
+            var engine = new FakeOversizedEngine();
+
+            await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                recorder,
+                store,
+                historyStore,
+                arbiter,
+                () => engine,
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30));
+
+            var start = await coordinator.StartMeetingAsync("Long Call");
+            captureFactory.Mic!.EmitTone(16_000, amplitude: 0.35f);
+            captureFactory.System!.EmitTone(16_000, amplitude: 0.35f);
+            await coordinator.StopMeetingAsync();
+            await coordinator.WaitForIdleAsync();
+
+            var ready = await store.TryGetAsync(start.Record!.Id);
+            Assert.NotNull(ready);
+            Assert.True(ready!.TranscriptText.Length > DictationHistoryEntry.MaximumTextLength);
+
+            var historyEntry = await historyStore.GetAsync(ready.HistoryEntryId);
+            Assert.NotNull(historyEntry);
+            Assert.InRange(historyEntry!.Text.Length, DictationHistoryEntry.MaximumTextLength - 16, DictationHistoryEntry.MaximumTextLength);
+            Assert.EndsWith("...", historyEntry.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Transcribing meeting...", historyEntry.Text, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task DeleteMeetingCancelsInFlightFinalPassAndDoesNotResurrectDirectoryOrHistory()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            using var arbiter = new RuntimeResourceArbiter();
+
+            var captureFactory = new FakeTrackCaptureFactory();
+            var recorder = new WasapiMeetingRecorder(captureFactory, TimeProvider.System);
+            var inFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var blockingEngine = new FakeBlockingEngine(inFlight);
+
+            await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                recorder,
+                store,
+                historyStore,
+                arbiter,
+                () => blockingEngine,
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30));
+
+            var start = await coordinator.StartMeetingAsync("Cancelled Sync");
+            var meetingId = start.Record!.Id;
+            var historyId = start.Record.HistoryEntryId;
+            captureFactory.Mic!.EmitTone(16_000, amplitude: 0.35f);
+            await coordinator.StopMeetingAsync();
+
+            await inFlight.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(await coordinator.DeleteMeetingAsync(meetingId));
+            await coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.False(Directory.Exists(store.GetMeetingDirectory(meetingId)));
+            Assert.Null(await store.TryGetAsync(meetingId));
+            Assert.Null(await historyStore.GetAsync(historyId));
+
+            // Summary generation racing deletion must also fail without recreating the directory.
+            var deletedDuringSummaryId = Guid.NewGuid();
+            await store.SaveRecordAsync(MeetingRecord.CreateNew(deletedDuringSummaryId, Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
+                with { State = MeetingLifecycleState.Ready, TranscriptText = "Hello world." });
+            var blockingProvider = new FakeBlockingPromptProvider(async () =>
+            {
+                await store.DeleteMeetingAsync(deletedDuringSummaryId);
+                return new PromptCompletionResult(PromptCompletionStatus.Succeeded, "Title: Gone\n\n## Overview\nShould not write.");
+            });
+            var summaryService = new MeetingSummaryService(
+                store,
+                () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
+                _ => blockingProvider);
+
+            var outcome = await summaryService.GenerateSummaryAsync(deletedDuringSummaryId);
+            Assert.False(outcome.Succeeded);
+            Assert.False(Directory.Exists(store.GetMeetingDirectory(deletedDuringSummaryId)));
+        });
+    }
+
+    [Fact]
+    public async Task SqliteHistoryDeleteClearAndRetentionPruneCleanLinkedMeetingDirectories()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            using var arbiter = new RuntimeResourceArbiter();
+            var recorder = new WasapiMeetingRecorder(new FakeTrackCaptureFactory(), TimeProvider.System);
+
+            await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                recorder,
+                store,
+                historyStore,
+                arbiter,
+                () => new FakeMeetingTranscriptionEngine(),
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30));
+
+            var deletions = new List<Task>();
+            historyStore.MeetingIdsRemoved += ids =>
+            {
+                foreach (var id in ids)
+                {
+                    deletions.Add(coordinator.DeleteMeetingFromHistoryRemovalAsync(id));
+                }
+            };
+
+            var now = DateTimeOffset.UtcNow;
+            var m1 = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), now.AddDays(-2), FinalAsrEngine.Parakeet, "M1") with { State = MeetingLifecycleState.Ready };
+            var m2 = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), now.AddDays(-40), FinalAsrEngine.Parakeet, "M2") with { State = MeetingLifecycleState.Ready };
+            var m3 = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), now.AddHours(-1), FinalAsrEngine.Parakeet, "M3") with { State = MeetingLifecycleState.Ready };
+
+            foreach (var m in new[] { m1, m2, m3 })
+            {
+                await store.SaveRecordAsync(m);
+                await historyStore.AddAsync(
+                    new DictationHistoryEntry(m.HistoryEntryId, m.CreatedAtUtc, $"Transcript {m.Title}", "parakeet", false, false, TargetAppName: m.Title, MeetingId: m.Id),
+                    retentionDays: 365,
+                    now: now);
+            }
+
+            // 1. Delete single History entry -> deletes M1 meeting folder.
+            Assert.True((await historyStore.DeleteAsync(m1.HistoryEntryId)).Succeeded);
+            await Task.WhenAll(deletions);
+            deletions.Clear();
+            Assert.False(Directory.Exists(store.GetMeetingDirectory(m1.Id)));
+            Assert.True(Directory.Exists(store.GetMeetingDirectory(m2.Id)));
+
+            // 2. Retention pruning (30 days) on LoadAsync -> deletes M2 (40 days old).
+            await historyStore.LoadAsync(retentionDays: 30, now: now);
+            await Task.WhenAll(deletions);
+            deletions.Clear();
+            Assert.False(Directory.Exists(store.GetMeetingDirectory(m2.Id)));
+            Assert.True(Directory.Exists(store.GetMeetingDirectory(m3.Id)));
+
+            // 3. ClearAsync -> deletes remaining M3 meeting folder.
+            Assert.True((await historyStore.ClearAsync()).Succeeded);
+            await Task.WhenAll(deletions);
+            Assert.False(Directory.Exists(store.GetMeetingDirectory(m3.Id)));
+        });
+    }
+
+    [Fact]
+    public async Task MeetingExportServiceReturnsFailedResultOnUnwritableDestinationPath()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            var recorder = new WasapiMeetingRecorder(new FakeTrackCaptureFactory(), TimeProvider.System);
+            var exporter = new MeetingExportService(store, recorder);
+
+            var meetingId = Guid.NewGuid();
+            MeetingTranscriptTurn[] turns =
+            [
+                new MeetingTranscriptTurn(Guid.NewGuid(), MeetingTrackKind.Microphone, 0, 2_000, "Hello everyone."),
+            ];
+            await store.SaveRecordAsync(MeetingRecord.CreateNew(
+                meetingId,
+                Guid.NewGuid(),
+                DateTimeOffset.UtcNow,
+                FinalAsrEngine.Parakeet,
+                "Blocked Export") with
+            {
+                State = MeetingLifecycleState.Ready,
+                Turns = turns,
+                TranscriptText = MeetingTextUtilities.ComposePlainTranscript(turns),
+                TotalDurationMs = 2_000,
+            });
+
+            // Writing onto an existing directory triggers IOException / UnauthorizedAccessException reliably across OSes.
+            var directoryCollision = Path.Combine(dir, "existing-dir");
+            Directory.CreateDirectory(directoryCollision);
+
+            var srt = await exporter.ExportAsync(meetingId, MeetingExportFormat.Srt, directoryCollision);
+            Assert.False(srt.Succeeded);
+            Assert.False(string.IsNullOrWhiteSpace(srt.ErrorMessage));
+
+            var vtt = await exporter.ExportAsync(meetingId, MeetingExportFormat.Vtt, directoryCollision);
+            Assert.False(vtt.Succeeded);
+
+            var md = await exporter.ExportAsync(meetingId, MeetingExportFormat.Markdown, directoryCollision);
+            Assert.False(md.Succeeded);
+        });
+    }
+
     private static void WriteUnfinalizedPartialWav(string path, int sampleCount)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -634,5 +959,109 @@ public sealed class Wave5BEnviousMeetPhase1Tests
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakePreemptableBackgroundEngine(
+        RuntimeResourceArbiter arbiter,
+        TaskCompletionSource firstStarted) : IBackgroundTranscriptionEngine, IRuntimeResourceScoped
+    {
+        private int _backgroundCalls;
+        private int _foregroundCalls;
+        private int _yieldCount;
+
+        public string EngineId => "fake-gpu-worker";
+
+        public RuntimeResourceKind ResourceKind => RuntimeResourceKind.Accelerator;
+
+        public int BackgroundCalls => Volatile.Read(ref _backgroundCalls);
+
+        public int ForegroundCalls => Volatile.Read(ref _foregroundCalls);
+
+        public int YieldCount => Volatile.Read(ref _yieldCount);
+
+        public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _foregroundCalls);
+            arbiter.PreemptBackgroundWork();
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new Transcript(audio.SessionId, "Foreground piece", EngineId));
+        }
+
+        public async Task<Transcript> TranscribePreAdmittedBackgroundAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            var attempt = Interlocked.Increment(ref _backgroundCalls);
+            if (attempt == 1)
+            {
+                firstStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    Interlocked.Increment(ref _yieldCount);
+                    throw;
+                }
+            }
+
+            return new Transcript(audio.SessionId, "Background piece", EngineId);
+        }
+    }
+
+    private sealed class FakeOversizedEngine : IBackgroundTranscriptionEngine
+    {
+        public string EngineId => "fake-oversized";
+
+        public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
+            TranscribePreAdmittedBackgroundAsync(audio, cancellationToken);
+
+        public Task<Transcript> TranscribePreAdmittedBackgroundAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new Transcript(audio.SessionId, new string('x', 60_000), EngineId));
+    }
+
+    private sealed class FakeBlockingEngine(TaskCompletionSource inFlight) : IBackgroundTranscriptionEngine
+    {
+        public string EngineId => "fake-blocking";
+
+        public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
+            TranscribePreAdmittedBackgroundAsync(audio, cancellationToken);
+
+        public async Task<Transcript> TranscribePreAdmittedBackgroundAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            inFlight.TrySetResult();
+            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
+            return new Transcript(audio.SessionId, "Late transcript", EngineId);
+        }
+    }
+
+    private sealed class FakeBlockingPromptProvider(Func<Task<PromptCompletionResult>> handler) : IPromptCompletionProvider
+    {
+        public string ProviderId => "blocking-fake";
+
+        public Task<PromptCompletionResult> CompletePromptAsync(
+            string systemPrompt,
+            string userMessage,
+            CancellationToken cancellationToken = default) =>
+            handler();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeTextDelivery : ITextDelivery
+    {
+        public List<TextDeliveryRequest> Requests { get; } = [];
+
+        public Task<DeliveryResult> DeliverAsync(
+            TextDeliveryRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new DeliveryResult(
+                DictationSessionId.Create(),
+                Delivered: true,
+                ClipboardFallback: false,
+                Route: request.Options.CopyInsteadOfPaste ? TextDeliveryRoute.ClipboardOnly : TextDeliveryRoute.ClipboardPaste,
+                DeliveredText: request.Text.Text));
+        }
     }
 }

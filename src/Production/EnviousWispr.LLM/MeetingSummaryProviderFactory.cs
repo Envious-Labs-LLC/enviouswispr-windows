@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.LLM;

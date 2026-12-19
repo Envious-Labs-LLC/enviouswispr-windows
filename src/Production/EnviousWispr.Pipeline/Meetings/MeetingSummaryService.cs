@@ -113,12 +113,18 @@ public sealed class MeetingSummaryService
                 return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
             }
 
+            var latestRecord = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (latestRecord is null || latestRecord.DeletionRequested)
+            {
+                return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
+            }
+
             var existingSummary = await _store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(existingSummary))
             {
                 await _store.SaveSummaryAsync(meetingId, body, cancellationToken).ConfigureAwait(false);
                 await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
-                await ApplyTitleIfUntitledAsync(record, title, cancellationToken).ConfigureAwait(false);
+                await ApplyTitleIfUntitledAsync(latestRecord, title, cancellationToken).ConfigureAwait(false);
                 return MeetingSummaryOutcome.SavedDirectly(body, title);
             }
 
@@ -168,8 +174,8 @@ public sealed class MeetingSummaryService
             return;
         }
 
-        var latest = await _store.TryGetAsync(record.Id, cancellationToken).ConfigureAwait(false) ?? record;
-        if (!string.IsNullOrWhiteSpace(latest.Title))
+        var latest = await _store.TryGetAsync(record.Id, cancellationToken).ConfigureAwait(false);
+        if (latest is null || latest.DeletionRequested || !string.IsNullOrWhiteSpace(latest.Title))
         {
             return;
         }
@@ -294,7 +300,7 @@ public sealed class MeetingSummaryService
     }
 
     private static string BuildReduceMessage(
-        IReadOnlyList<string> partSummaries,
+        List<string> partSummaries,
         string notes,
         string? aboutYouBlock)
     {

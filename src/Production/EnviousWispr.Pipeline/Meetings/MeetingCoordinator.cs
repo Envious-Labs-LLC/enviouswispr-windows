@@ -51,11 +51,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     private readonly SemaphoreSlim _workerGate = new(1, 1);
     private readonly ConcurrentQueue<Guid> _pendingQueue = new();
     private readonly HashSet<Guid> _enqueuedIds = [];
+    private readonly HashSet<Guid> _deletedMeetingIds = [];
     private readonly object _queueLock = new();
     private readonly CancellationTokenSource _disposeCts = new();
 
     private IMeetingRecordingSession? _activeSession;
     private MeetingRecord? _activeRecord;
+    private Guid? _activeFinalPassId;
+    private CancellationTokenSource? _activeFinalPassCts;
     private Task _processingTail = Task.CompletedTask;
     private int _isDictationYieldDelayMs = 150;
     private bool _disposed;
@@ -84,7 +87,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         set => _isDictationYieldDelayMs = Math.Max(10, value);
     }
 
-    internal async Task AttachSyntheticActiveSessionForUatAsync(
+    /// <summary>Attaches a pre-built active meeting session for automated UAT verification.</summary>
+    public async Task AttachSyntheticActiveSessionForUatAsync(
         MeetingRecord record,
         IMeetingRecordingSession syntheticSession,
         CancellationToken cancellationToken = default)
@@ -204,10 +208,32 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 State = MeetingLifecycleState.Stopping,
                 EndedAtUtc = _timeProvider.GetUtcNow(),
             };
-            await _env.Store.SaveRecordAsync(stoppingRecord, cancellationToken).ConfigureAwait(false);
 
-            var stopResult = await session.StopAsync(cancellationToken).ConfigureAwait(false);
-            await session.DisposeAsync().ConfigureAwait(false);
+            MeetingRecordingStopResult stopResult;
+            try
+            {
+                try
+                {
+                    await _env.Store.SaveRecordAsync(stoppingRecord, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // Always stop and dispose the capture session even if persisting the intermediate stopping state fails.
+                }
+
+                stopResult = await session.StopAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                try
+                {
+                    await session.DisposeAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
             usedMicOnlyFallback = stopResult.UsedMicOnlyFallback;
 
             var hasAudio = stopResult.MicSegments.Count > 0 || stopResult.SystemSegments.Count > 0;
@@ -337,26 +363,67 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         return true;
     }
 
-    public async Task<bool> DeleteMeetingAsync(
+    public Task<bool> DeleteMeetingAsync(
         Guid meetingId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        DeleteMeetingCoreAsync(meetingId, deleteHistoryEntry: true, cancellationToken);
+
+    /// <summary>
+    /// Deletes the stored meeting artifacts and cancels any in-flight background final pass after
+    /// the linked row was already deleted from History (without re-entering HistoryStore).
+    /// </summary>
+    public Task<bool> DeleteMeetingFromHistoryRemovalAsync(
+        Guid meetingId,
+        CancellationToken cancellationToken = default) =>
+        DeleteMeetingCoreAsync(meetingId, deleteHistoryEntry: false, cancellationToken);
+
+    private async Task<bool> DeleteMeetingCoreAsync(
+        Guid meetingId,
+        bool deleteHistoryEntry,
+        CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var record = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
-        if (record is null || _activeRecord?.Id == meetingId)
+        if (meetingId == Guid.Empty)
         {
             return false;
         }
 
-        await _env.Store.DeleteMeetingAsync(meetingId, cancellationToken).ConfigureAwait(false);
-        if (record.HistoryEntryId != Guid.Empty)
+        if (Volatile.Read(ref _activeRecord)?.Id == meetingId)
         {
-            await _env.HistoryStore.DeleteAsync(record.HistoryEntryId, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        CancellationTokenSource? activePassToCancel = null;
+        lock (_queueLock)
+        {
+            _deletedMeetingIds.Add(meetingId);
+            if (_activeFinalPassId == meetingId)
+            {
+                activePassToCancel = _activeFinalPassCts;
+            }
+        }
+
+        if (activePassToCancel is not null)
+        {
+            try
+            {
+                await activePassToCancel.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        var record = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        await _env.Store.DeleteMeetingAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        if (deleteHistoryEntry && record is { HistoryEntryId: var historyId } && historyId != Guid.Empty)
+        {
+            await _env.HistoryStore.DeleteAsync(historyId, cancellationToken).ConfigureAwait(false);
         }
 
         NotifyStateChanged();
         MeetingUpdated?.Invoke(meetingId);
-        return true;
+        return record is not null;
     }
 
     public async Task WaitForIdleAsync(CancellationToken cancellationToken = default)
@@ -374,7 +441,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     {
         lock (_queueLock)
         {
-            if (_disposed || !_enqueuedIds.Add(meetingId))
+            if (_disposed || _deletedMeetingIds.Contains(meetingId) || !_enqueuedIds.Add(meetingId))
             {
                 return;
             }
@@ -418,101 +485,153 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
     }
 
-    private async Task ProcessFinalPassAsync(Guid meetingId, CancellationToken cancellationToken)
+    private async Task ProcessFinalPassAsync(Guid meetingId, CancellationToken disposeToken)
     {
-        var record = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
-        if (record is null || record.DeletionRequested)
+        using var passCts = CancellationTokenSource.CreateLinkedTokenSource(disposeToken);
+        lock (_queueLock)
         {
-            return;
-        }
-
-        if (!record.HasAudioSegments)
-        {
-            var readyEmpty = record with { State = MeetingLifecycleState.Ready };
-            await _env.Store.SaveRecordAsync(readyEmpty, cancellationToken).ConfigureAwait(false);
-            await UpsertHistoryEntryAsync(readyEmpty, cancellationToken).ConfigureAwait(false);
-            MeetingUpdated?.Invoke(meetingId);
-            return;
-        }
-
-        var processingRecord = record with
-        {
-            State = MeetingLifecycleState.Processing,
-            FailureCode = null,
-        };
-        await _env.Store.SaveRecordAsync(processingRecord, cancellationToken).ConfigureAwait(false);
-        MeetingUpdated?.Invoke(meetingId);
-
-        try
-        {
-            var directory = _env.Store.GetMeetingDirectory(meetingId);
-            var turns = new List<MeetingTranscriptTurn>();
-            string? usedEngineId = null;
-
-            await TranscribeTrackSegmentsAsync(
-                directory,
-                MeetingTrackKind.Microphone,
-                processingRecord.MicSegments,
-                turns,
-                id => usedEngineId ??= id,
-                cancellationToken).ConfigureAwait(false);
-
-            await TranscribeTrackSegmentsAsync(
-                directory,
-                MeetingTrackKind.System,
-                processingRecord.SystemSegments,
-                turns,
-                id => usedEngineId ??= id,
-                cancellationToken).ConfigureAwait(false);
-
-            turns.Sort(static (a, b) =>
-            {
-                var cmp = a.StartMs.CompareTo(b.StartMs);
-                return cmp != 0 ? cmp : a.Track.CompareTo(b.Track);
-            });
-
-            var rawTranscript = MeetingTextUtilities.ComposePlainTranscript(turns);
-            var correctedTurns = MeetingTextUtilities.ApplyCustomWordsToTurns(turns, _env.GetCustomWords());
-            var finalTranscript = MeetingTextUtilities.ComposePlainTranscript(correctedTurns);
-
-            // Preserve any title/notes updates that occurred while transcribing.
-            var latest = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false)
-                ?? processingRecord;
-            if (latest.DeletionRequested)
+            if (_deletedMeetingIds.Contains(meetingId))
             {
                 return;
             }
 
-            var ready = latest with
+            _activeFinalPassId = meetingId;
+            _activeFinalPassCts = passCts;
+        }
+
+        try
+        {
+            var cancellationToken = passCts.Token;
+            var record = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (record is null || record.DeletionRequested || IsMeetingDeleted(meetingId))
             {
-                State = MeetingLifecycleState.Ready,
-                Turns = correctedTurns,
-                TranscriptText = finalTranscript,
-                RawTranscriptText = rawTranscript,
-                EngineId = usedEngineId ?? FinalAsrEngineChoices.ToPersistedValue(latest.Engine),
+                return;
+            }
+
+            if (!record.HasAudioSegments)
+            {
+                var readyEmpty = record with { State = MeetingLifecycleState.Ready };
+                await _env.Store.SaveRecordAsync(readyEmpty, cancellationToken).ConfigureAwait(false);
+                if (!IsMeetingDeleted(meetingId))
+                {
+                    await UpsertHistoryEntryAsync(readyEmpty, cancellationToken).ConfigureAwait(false);
+                    MeetingUpdated?.Invoke(meetingId);
+                }
+
+                return;
+            }
+
+            var processingRecord = record with
+            {
+                State = MeetingLifecycleState.Processing,
                 FailureCode = null,
             };
-            await _env.Store.SaveRecordAsync(ready, cancellationToken).ConfigureAwait(false);
-            await UpsertHistoryEntryAsync(ready, cancellationToken).ConfigureAwait(false);
+            await _env.Store.SaveRecordAsync(processingRecord, cancellationToken).ConfigureAwait(false);
             MeetingUpdated?.Invoke(meetingId);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            var latest = await _env.Store.TryGetAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
-            if (latest is not null && !latest.DeletionRequested)
+
+            try
             {
-                var failed = latest with
+                var directory = _env.Store.GetMeetingDirectory(meetingId);
+                var turns = new List<MeetingTranscriptTurn>();
+                string? usedEngineId = null;
+
+                await TranscribeTrackSegmentsAsync(
+                    directory,
+                    MeetingTrackKind.Microphone,
+                    processingRecord.MicSegments,
+                    turns,
+                    id => usedEngineId ??= id,
+                    cancellationToken).ConfigureAwait(false);
+
+                await TranscribeTrackSegmentsAsync(
+                    directory,
+                    MeetingTrackKind.System,
+                    processingRecord.SystemSegments,
+                    turns,
+                    id => usedEngineId ??= id,
+                    cancellationToken).ConfigureAwait(false);
+
+                turns.Sort(static (a, b) =>
                 {
-                    State = MeetingLifecycleState.Failed,
-                    FailureCode = AppErrorCode.TranscriptionFailed.ToString(),
+                    var cmp = a.StartMs.CompareTo(b.StartMs);
+                    return cmp != 0 ? cmp : a.Track.CompareTo(b.Track);
+                });
+
+                var rawTranscript = MeetingTextUtilities.ComposePlainTranscript(turns);
+                var correctedTurns = MeetingTextUtilities.ApplyCustomWordsToTurns(turns, _env.GetCustomWords());
+                var finalTranscript = MeetingTextUtilities.ComposePlainTranscript(correctedTurns);
+
+                // Preserve any title/notes updates while never resurrecting a deleted meeting.
+                var latest = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+                if (latest is null || latest.DeletionRequested || IsMeetingDeleted(meetingId))
+                {
+                    return;
+                }
+
+                var ready = latest with
+                {
+                    State = MeetingLifecycleState.Ready,
+                    Turns = correctedTurns,
+                    TranscriptText = finalTranscript,
+                    RawTranscriptText = rawTranscript,
+                    EngineId = usedEngineId ?? FinalAsrEngineChoices.ToPersistedValue(latest.Engine),
+                    FailureCode = null,
                 };
-                await _env.Store.SaveRecordAsync(failed, CancellationToken.None).ConfigureAwait(false);
+                await _env.Store.SaveRecordAsync(ready, cancellationToken).ConfigureAwait(false);
+                if (IsMeetingDeleted(meetingId))
+                {
+                    return;
+                }
+
+                await UpsertHistoryEntryAsync(ready, cancellationToken).ConfigureAwait(false);
                 MeetingUpdated?.Invoke(meetingId);
             }
+            catch (OperationCanceledException) when (disposeToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (passCts.IsCancellationRequested || IsMeetingDeleted(meetingId))
+            {
+                return;
+            }
+            catch
+            {
+                if (IsMeetingDeleted(meetingId))
+                {
+                    return;
+                }
+
+                var latest = await _env.Store.TryGetAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
+                if (latest is not null && !latest.DeletionRequested && !IsMeetingDeleted(meetingId))
+                {
+                    var failed = latest with
+                    {
+                        State = MeetingLifecycleState.Failed,
+                        FailureCode = AppErrorCode.TranscriptionFailed.ToString(),
+                    };
+                    await _env.Store.SaveRecordAsync(failed, CancellationToken.None).ConfigureAwait(false);
+                    MeetingUpdated?.Invoke(meetingId);
+                }
+            }
+        }
+        finally
+        {
+            lock (_queueLock)
+            {
+                if (_activeFinalPassId == meetingId)
+                {
+                    _activeFinalPassId = null;
+                    _activeFinalPassCts = null;
+                }
+            }
+        }
+    }
+
+    private bool IsMeetingDeleted(Guid meetingId)
+    {
+        lock (_queueLock)
+        {
+            return _deletedMeetingIds.Contains(meetingId);
         }
     }
 
@@ -593,45 +712,73 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             var preemptionToken = _env.GetBackgroundPreemptionToken();
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, preemptionToken);
 
-            var acquire = await _env.ResourceAdmission.AcquireAsync(
-                resourceKind,
-                RuntimeWorkloadKind.LocalPolishBackground,
-                TimeSpan.FromMilliseconds(250),
-                linkedCts.Token).ConfigureAwait(false);
-
-            if (!acquire.Succeeded || acquire.Lease is null)
-            {
-                await Task.Delay(_isDictationYieldDelayMs, cancellationToken).ConfigureAwait(false);
-                continue;
-            }
-
             try
             {
+                var acquire = await _env.ResourceAdmission.AcquireAsync(
+                    resourceKind,
+                    RuntimeWorkloadKind.LocalPolishBackground,
+                    TimeSpan.FromMilliseconds(250),
+                    linkedCts.Token).ConfigureAwait(false);
+
+                if (!acquire.Succeeded || acquire.Lease is null)
+                {
+                    await Task.Delay(_isDictationYieldDelayMs, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 await using (acquire.Lease.ConfigureAwait(false))
                 {
-                    if (_env.IsDictationActive() || preemptionToken.IsCancellationRequested)
+                    IAsyncDisposable? cpuFallbackLease = null;
+                    try
                     {
-                        continue;
-                    }
+                        if (resourceKind == RuntimeResourceKind.Accelerator)
+                        {
+                            var cpuAcquire = await _env.ResourceAdmission.AcquireAsync(
+                                RuntimeResourceKind.Cpu,
+                                RuntimeWorkloadKind.LocalPolishBackground,
+                                TimeSpan.FromMilliseconds(250),
+                                linkedCts.Token).ConfigureAwait(false);
+                            if (!cpuAcquire.Succeeded || cpuAcquire.Lease is null)
+                            {
+                                await Task.Delay(_isDictationYieldDelayMs, cancellationToken).ConfigureAwait(false);
+                                continue;
+                            }
 
-                    var transcript = await engine.TranscribeAsync(
-                        new CapturedAudio(
+                            cpuFallbackLease = cpuAcquire.Lease;
+                        }
+
+                        if (_env.IsDictationActive() || preemptionToken.IsCancellationRequested)
+                        {
+                            continue;
+                        }
+
+                        var requestAudio = new CapturedAudio(
                             DictationSessionId.Create(),
                             pieceSamples,
                             MeetingAudioFormat.SampleRate,
-                            MeetingAudioFormat.Channels),
-                        linkedCts.Token).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(transcript.EngineId))
-                    {
-                        reportEngineId(transcript.EngineId);
-                    }
+                            MeetingAudioFormat.Channels);
+                        var transcript = engine is IBackgroundTranscriptionEngine backgroundEngine
+                            ? await backgroundEngine.TranscribePreAdmittedBackgroundAsync(requestAudio, linkedCts.Token).ConfigureAwait(false)
+                            : await engine.TranscribeAsync(requestAudio, linkedCts.Token).ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(transcript.EngineId))
+                        {
+                            reportEngineId(transcript.EngineId);
+                        }
 
-                    return transcript.Text;
+                        return transcript.Text;
+                    }
+                    finally
+                    {
+                        if (cpuFallbackLease is not null)
+                        {
+                            await cpuFallbackLease.DisposeAsync().ConfigureAwait(false);
+                        }
+                    }
                 }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // Yielded due to live dictation preemption; wait for dictation to finish and retry this piece cleanly.
+                // Yielded due to live dictation preemption during resource wait or worker run; wait for dictation to finish and retry this piece cleanly.
                 await Task.Delay(_isDictationYieldDelayMs, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -648,12 +795,12 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     private async Task UpsertHistoryEntryAsync(MeetingRecord record, CancellationToken cancellationToken)
     {
-        if (record.HistoryEntryId == Guid.Empty)
+        if (record.HistoryEntryId == Guid.Empty || IsMeetingDeleted(record.Id))
         {
             return;
         }
 
-        var displayText = record.State switch
+        var fullDisplayText = record.State switch
         {
             MeetingLifecycleState.Queued or MeetingLifecycleState.Processing or MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping =>
                 string.IsNullOrWhiteSpace(record.Title)
@@ -663,6 +810,19 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 record.TranscriptText,
             _ => EmptyTranscriptPlaceholder,
         };
+        var displayText = TruncateForHistory(fullDisplayText, DictationHistoryEntry.MaximumTextLength);
+        var originalText = record.RawTranscriptText is { Length: > 0 } raw &&
+            !string.Equals(raw, displayText, StringComparison.Ordinal)
+                ? TruncateForHistory(raw, DictationHistoryEntry.MaximumTextLength)
+                : null;
+        if (string.Equals(originalText, displayText, StringComparison.Ordinal))
+        {
+            originalText = null;
+        }
+
+        var targetAppName = TruncateForHistory(
+            string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title.Trim(),
+            256);
 
         var (_, _, sidecar) = record.Turns.Count > 0 && !string.IsNullOrWhiteSpace(record.TranscriptText)
             ? MeetingTextUtilities.BuildSubtitleInputs(record.Turns, record.EffectiveDurationMs)
@@ -676,16 +836,13 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             WasPolished: false,
             WasDelivered: false,
             ExpiresAt: null,
-            OriginalText: record.RawTranscriptText is { Length: > 0 } raw &&
-                !string.Equals(raw, displayText, StringComparison.Ordinal)
-                    ? raw
-                    : null,
+            OriginalText: originalText,
             LanguageCode: null,
             PolishProviderId: null,
             PolishModelId: null,
             AudioFileName: null,
             AudioDurationMs: record.EffectiveDurationMs,
-            TargetAppName: string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title,
+            TargetAppName: targetAppName,
             SourceFilePath: null,
             MeetingId: record.Id);
 
@@ -700,6 +857,26 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             : null;
         await _env.HistoryStore.AddAsync(entry, retentionDays, _timeProvider.GetUtcNow(), timingSidecar, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private static string TruncateForHistory(string value, int maximumLength)
+    {
+        if (value.Length <= maximumLength)
+        {
+            return value;
+        }
+
+        const string Ellipsis = "...";
+        var limit = Math.Max(1, maximumLength - Ellipsis.Length);
+        if (char.IsHighSurrogate(value[limit - 1]) && limit > 1)
+        {
+            limit--;
+        }
+
+        var prefix = value[..limit].TrimEnd();
+        return prefix.Length == 0
+            ? value[..maximumLength]
+            : string.Concat(prefix, Ellipsis);
     }
 
     private void NotifyStateChanged() => StateChanged?.Invoke();

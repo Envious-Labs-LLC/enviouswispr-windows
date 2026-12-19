@@ -1,5 +1,6 @@
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Presentation;
@@ -7,6 +8,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.History;
 using EnviousWispr.Services.Meetings;
 
 namespace EnviousWispr.App;
@@ -54,13 +56,30 @@ public partial class App
                 prefs,
                 _settings.Preferences.Polish.OpenAiAuthMode,
                 _credentialStore,
-                _chatGptAuthCoordinator,
+                EnsureChatGptSessionStore(),
                 _settings.Preferences.Polish.OllamaEndpoint),
             TimeProvider.System);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
         _meetingUiHost = new WindowsMeetingUiHost(this);
         _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
+        if (_historyStore is SqliteHistoryStore sqliteHistory)
+        {
+            sqliteHistory.MeetingIdsRemoved += OnHistoryMeetingIdsRemoved;
+        }
+    }
+
+    private void OnHistoryMeetingIdsRemoved(IReadOnlyCollection<Guid> meetingIds)
+    {
+        if (Leaving || meetingIds.Count == 0 || _meetingCoordinator is null)
+        {
+            return;
+        }
+
+        foreach (var meetingId in meetingIds)
+        {
+            _ = _meetingCoordinator.DeleteMeetingFromHistoryRemovalAsync(meetingId);
+        }
     }
 
     private void StartMeetingStartupInitialization()
@@ -180,6 +199,11 @@ public partial class App
     private async Task DisposeMeetingsAsync()
     {
         StopTrayMeetingTimer();
+        if (_historyStore is SqliteHistoryStore sqliteHistory)
+        {
+            sqliteHistory.MeetingIdsRemoved -= OnHistoryMeetingIdsRemoved;
+        }
+
         if (_meetingCoordinator is not null)
         {
             _meetingCoordinator.StateChanged -= OnAppMeetingStateChanged;

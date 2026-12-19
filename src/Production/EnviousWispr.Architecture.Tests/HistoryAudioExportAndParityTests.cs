@@ -575,7 +575,126 @@ public sealed class HistoryAudioExportAndParityTests
                 checkVersion.Open();
                 using var pragma = checkVersion.CreateCommand();
                 pragma.CommandText = "PRAGMA user_version;";
-                Assert.Equal(2L, (long)pragma.ExecuteScalar()!);
+                Assert.Equal(3L, (long)pragma.ExecuteScalar()!);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+        }
+    }
+
+    [Fact]
+    public async Task SqliteHistoryStoreMigratesSchemaV2ToV3PreservingEntriesAndAddingMeetingIdColumn()
+    {
+        using var temp = new TempFolder();
+        var dbPath = Path.Combine(temp.Path, "history-v2.db");
+        try
+        {
+            var entryId = Guid.NewGuid();
+            var createdAt = SampleTime;
+            using (var seed = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+            }.ToString()))
+            {
+                seed.Open();
+                using var cmd = seed.CreateCommand();
+                cmd.CommandText =
+                    """
+                    CREATE TABLE history_meta (
+                        key TEXT PRIMARY KEY NOT NULL,
+                        value TEXT NOT NULL
+                    );
+                    CREATE TABLE history_entries (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        created_at_utc_ticks INTEGER NOT NULL,
+                        created_at_iso TEXT NOT NULL,
+                        text TEXT NOT NULL,
+                        engine_id TEXT NOT NULL,
+                        was_polished INTEGER NOT NULL,
+                        was_delivered INTEGER NOT NULL,
+                        expires_at_utc_ticks INTEGER NULL,
+                        expires_at_iso TEXT NULL,
+                        original_text TEXT NULL,
+                        language_code TEXT NULL,
+                        polish_provider_id TEXT NULL,
+                        polish_model_id TEXT NULL,
+                        audio_file_name TEXT NULL,
+                        audio_duration_ms INTEGER NULL,
+                        is_file_transcription INTEGER NOT NULL,
+                        search_labels TEXT NOT NULL,
+                        target_app_name TEXT NULL,
+                        source_file_path TEXT NULL
+                    );
+                    CREATE VIRTUAL TABLE history_fts USING fts5(
+                        entry_id UNINDEXED,
+                        text,
+                        original_text,
+                        engine_id,
+                        polish_model_id,
+                        polish_provider_id,
+                        search_labels,
+                        tokenize='trigram'
+                    );
+                    INSERT INTO history_entries (
+                        id, created_at_utc_ticks, created_at_iso, text, engine_id,
+                        was_polished, was_delivered, is_file_transcription, search_labels, target_app_name
+                    ) VALUES (
+                        $id, $ticks, $iso, 'Legacy v2 note', 'parakeet',
+                        0, 1, 0, 'legacy', 'Notepad'
+                    );
+                    INSERT INTO history_fts (entry_id, text, original_text, engine_id, polish_model_id, polish_provider_id, search_labels)
+                    VALUES ($id, 'Legacy v2 note', '', 'parakeet', '', '', 'legacy');
+                    PRAGMA user_version = 2;
+                    """;
+                cmd.Parameters.AddWithValue("$id", entryId.ToString("D"));
+                cmd.Parameters.AddWithValue("$ticks", createdAt.UtcTicks);
+                cmd.Parameters.AddWithValue("$iso", createdAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+                cmd.ExecuteNonQuery();
+            }
+
+            SqliteConnection.ClearAllPools();
+
+            using (var store = new SqliteHistoryStore(dbPath))
+            {
+                var loaded = await store.LoadAsync(30, createdAt.AddMinutes(1));
+                Assert.Equal(HistoryLoadStatus.Loaded, loaded.Status);
+                var legacy = Assert.Single(loaded.Entries);
+                Assert.Equal(entryId, legacy.Id);
+                Assert.Null(legacy.MeetingId);
+
+                var meetingId = Guid.NewGuid();
+                var meetingEntry = DictationHistoryEntry.Create(
+                    createdAt.AddMinutes(2),
+                    "Migrated v3 meeting",
+                    "parakeet",
+                    false,
+                    false,
+                    targetAppName: "Standup",
+                    meetingId: meetingId);
+                var addResult = await store.AddAsync(meetingEntry, 30, createdAt.AddMinutes(2));
+                Assert.True(addResult.Succeeded);
+
+                var meetingPage = await store.QueryPageAsync(new HistoryPageQuery(
+                    30,
+                    createdAt.AddMinutes(3),
+                    10,
+                    KindFilter: HistoryEntryKindFilter.Meeting));
+                Assert.Equal(meetingEntry.Id, Assert.Single(meetingPage.Entries).Id);
+            }
+
+            using (var checkVersion = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Mode = SqliteOpenMode.ReadOnly,
+            }.ToString()))
+            {
+                checkVersion.Open();
+                using var pragma = checkVersion.CreateCommand();
+                pragma.CommandText = "PRAGMA user_version;";
+                Assert.Equal(3L, (long)pragma.ExecuteScalar()!);
             }
         }
         finally

@@ -4,6 +4,7 @@ using System.Security;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Meetings;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace EnviousWispr.Audio;
@@ -244,6 +245,8 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                 }
             }
 
+            _micWriter?.Dispose();
+            _systemWriter?.Dispose();
             _stopGate.Dispose();
         }
 
@@ -332,7 +335,7 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
 /// Writes mono 16 kHz 16-bit PCM audio in crash-safe rotating 60s <c>.wav.partial</c> files,
 /// updating RIFF/data headers and atomically renaming each finalized segment to <c>.wav</c>.
 /// </summary>
-internal sealed class MeetingTrackSegmentWriter
+internal sealed class MeetingTrackSegmentWriter : IDisposable
 {
     private readonly string _directory;
     private readonly MeetingTrackKind _track;
@@ -434,6 +437,8 @@ internal sealed class MeetingTrackSegmentWriter
             return [.. _completed];
         }
     }
+
+    public void Dispose() => FinalizeAll();
 
     private void OpenNextSegment(long startMs)
     {
@@ -829,7 +834,7 @@ internal static class MeetingWaveHeader
 
 internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFactory
 {
-    private readonly IAudioRecorderFactory _micFactory = new WasapiRecorderFactory();
+    private readonly WasapiRecorderFactory _micFactory = new();
 
     public async Task<IMeetingTrackCapture> CreateMicrophoneAsync(
         AudioDeviceId? preferredDeviceId,
@@ -842,8 +847,13 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
     public Task<IMeetingTrackCapture> CreateLoopbackAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var capture = new WasapiLoopbackCapture();
-        return Task.FromResult<IMeetingTrackCapture>(new LoopbackTrackCaptureAdapter(capture));
+        var recorder = new WasapiRecorderBuilder()
+            .WithSharedMode()
+            .WithPollingSync()
+            .WithLoopbackCapture()
+            .WithBufferLength(40)
+            .Build();
+        return Task.FromResult<IMeetingTrackCapture>(new LoopbackTrackCaptureAdapter(recorder));
     }
 
     private sealed class MicTrackCaptureAdapter : IMeetingTrackCapture
@@ -900,41 +910,59 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
 
     private sealed class LoopbackTrackCaptureAdapter : IMeetingTrackCapture
     {
-        private readonly WasapiLoopbackCapture _capture;
-        private readonly AudioBufferFormat _sourceFormat;
+        private readonly WasapiRecorder _recorder;
+        private AudioBufferFormat? _sourceFormat;
 
-        public LoopbackTrackCaptureAdapter(WasapiLoopbackCapture capture)
+        public LoopbackTrackCaptureAdapter(WasapiRecorder recorder)
         {
-            _capture = capture;
-            _sourceFormat = ResolveBufferFormat(capture.WaveFormat);
-            _capture.DataAvailable += OnDataAvailable;
-            _capture.RecordingStopped += OnRecordingStopped;
+            _recorder = recorder;
+            if (recorder.WaveFormat is { } format)
+            {
+                _sourceFormat = ResolveBufferFormat(format);
+            }
+
+            _recorder.DataAvailable += OnDataAvailable;
+            _recorder.RecordingStopped += OnRecordingStopped;
         }
 
         public event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
 
         public event EventHandler<Exception?>? Stopped;
 
-        public void Start() => _capture.StartRecording();
+        public void Start() => _recorder.StartRecording();
 
-        public void Stop() => _capture.StopRecording();
+        public void Stop() => _recorder.StopRecording();
 
-        public ValueTask DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
-            _capture.DataAvailable -= OnDataAvailable;
-            _capture.RecordingStopped -= OnRecordingStopped;
-            _capture.Dispose();
-            return ValueTask.CompletedTask;
+            _recorder.DataAvailable -= OnDataAvailable;
+            _recorder.RecordingStopped -= OnRecordingStopped;
+            await _recorder.DisposeAsync().ConfigureAwait(false);
         }
 
-        private void OnDataAvailable(object? sender, WaveInEventArgs args)
+        private void OnDataAvailable(
+            ReadOnlySpan<byte> data,
+            AudioClientBufferFlags flags,
+            long devicePosition,
+            long performanceCounterPosition)
         {
-            if (args.BytesRecorded <= 0)
+            if (data.IsEmpty || (flags & AudioClientBufferFlags.Silent) != 0)
             {
                 return;
             }
 
-            var samples = DownmixAndResampleTo16Khz(args.Buffer.AsSpan(0, args.BytesRecorded), _sourceFormat);
+            if (_sourceFormat is not { } format)
+            {
+                if (_recorder.WaveFormat is not { } waveFormat)
+                {
+                    return;
+                }
+
+                format = ResolveBufferFormat(waveFormat);
+                _sourceFormat = format;
+            }
+
+            var samples = DownmixAndResampleTo16Khz(data, format);
             if (samples.Length > 0)
             {
                 SamplesAvailable?.Invoke(this, samples);

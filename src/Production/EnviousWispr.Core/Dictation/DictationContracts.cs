@@ -50,6 +50,17 @@ public interface ITranscriptionEngine
     Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Optional capability for transcription engines whose callers manage background-priority runtime
+/// resource admission externally so background passes never self-preempt via <c>FinalAsr</c>.
+/// </summary>
+public interface IBackgroundTranscriptionEngine : ITranscriptionEngine
+{
+    Task<Transcript> TranscribePreAdmittedBackgroundAsync(
+        CapturedAudio audio,
+        CancellationToken cancellationToken = default);
+}
+
 public enum PolishAttemptStatus
 {
     Polished,

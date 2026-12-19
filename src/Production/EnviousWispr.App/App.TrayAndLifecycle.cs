@@ -884,6 +884,8 @@ public partial class App
         ],
         DisposeSessionDependencies: (LifetimeStep[])
         [
+            // Drain EnviousMeet while transcription engine, arbiter, and history store are still alive.
+            new LifetimeStep("enviousmeet", DisposeMeetingsAsync),
             // THE SESSION ITSELF IS NOT HERE: the controller, its capture and the delivery route are
             // disposed by the executor's teardown under the session's shutdown, in its order, and a
             // shell that never composed a coordinator never built them either.
@@ -924,7 +926,6 @@ public partial class App
             new LifetimeStep("auto-stop", () => _autoStop.DisposeAsync().AsTask()),
             new LifetimeStep("silent mic monitor", () => _silentMic.DisposeAsync().AsTask()),
             new LifetimeStep("other audio hold", () => _otherAudioHoldCoordinator.DisposeAsync().AsTask()),
-            new LifetimeStep("enviousmeet", DisposeMeetingsAsync),
             new LifetimeStep("warm audio capture", TearDownWarmAudioCaptureAsync),
             LifetimeStep.Of("history store", _historyStore.Dispose),
             LifetimeStep.Of("recovery store", _recoveryTextStore.Dispose),

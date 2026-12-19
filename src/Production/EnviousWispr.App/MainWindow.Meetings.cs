@@ -425,21 +425,19 @@ public sealed partial class MainWindow
             return;
         }
 
-        _activeDetailSnapshot = detail;
+        string? mixWavPath = null;
         if (detail.Record.HasAudioSegments)
         {
-            _activeDetailMixWavPath = await _meetingHost.EnsureMixedPlaybackWavAsync(meetingId).ConfigureAwait(true);
-        }
-        else
-        {
-            _activeDetailMixWavPath = null;
+            mixWavPath = await _meetingHost.EnsureMixedPlaybackWavAsync(meetingId).ConfigureAwait(true);
         }
 
-        if (_activeDetailMeetingId != meetingId || _meetingDetailView is null)
+        if (_shuttingDownProductWindows || _activeDetailMeetingId != meetingId || _meetingDetailView is null)
         {
             return;
         }
 
+        _activeDetailSnapshot = detail;
+        _activeDetailMixWavPath = mixWavPath;
         RenderMeetingDetail(detail);
     }
 
@@ -681,6 +679,7 @@ public sealed partial class MainWindow
             _ => (".md", "Document"),
         };
 
+        var targetMeetingId = record.Id;
         var file = await WindowsHistoryExportService.PickSaveFileAsync(
             this,
             MeetingExportService.SuggestFileStem(record),
@@ -691,7 +690,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        var result = await _meetingHost.ExportAsync(record.Id, format, file.Path).ConfigureAwait(true);
+        var result = await _meetingHost.ExportAsync(targetMeetingId, format, file.Path).ConfigureAwait(true);
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
         if (result.Succeeded && result.DestinationPath is { } savedPath)
         {
             _ = WindowsHistoryExportService.TryRevealInExplorer(savedPath);
@@ -714,7 +718,7 @@ public sealed partial class MainWindow
         }
 
         var queued = await _meetingHost.TranscribeAgainAsync(id).ConfigureAwait(true);
-        if (queued)
+        if (queued && !_shuttingDownProductWindows && _activeDetailMeetingId == id)
         {
             await LoadMeetingDetailAsync(id).ConfigureAwait(true);
         }
@@ -737,7 +741,7 @@ public sealed partial class MainWindow
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _shuttingDownProductWindows)
         {
             return;
         }
@@ -748,7 +752,10 @@ public sealed partial class MainWindow
         }
 
         await _meetingHost.DeleteAudioAsync(id).ConfigureAwait(true);
-        await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+        if (!_shuttingDownProductWindows && _activeDetailMeetingId == id)
+        {
+            await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+        }
     }
 
     internal async void MeetingDetailDeleteMeetingButton_Click(object sender, RoutedEventArgs e)
@@ -768,7 +775,7 @@ public sealed partial class MainWindow
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _shuttingDownProductWindows)
         {
             return;
         }
@@ -781,7 +788,13 @@ public sealed partial class MainWindow
         _notesDirty = false;
         _activeDetailMeetingId = null;
         _activeDetailSnapshot = null;
+        _activeDetailMixWavPath = null;
         await _meetingHost.DeleteMeetingAsync(id).ConfigureAwait(true);
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
         _historyKindFilter = HistoryKindFilter.Meeting;
         UpdateHistoryFilterSegmentButtons();
         OpenPage("history");
@@ -838,7 +851,10 @@ public sealed partial class MainWindow
         }
 
         await _meetingHost.AcceptSummaryCandidateAsync(id).ConfigureAwait(true);
-        await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+        if (!_shuttingDownProductWindows && _activeDetailMeetingId == id)
+        {
+            await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+        }
     }
 
     internal async void MeetingCompareKeepCurrentButton_Click(object sender, RoutedEventArgs e)
@@ -849,7 +865,10 @@ public sealed partial class MainWindow
         }
 
         await _meetingHost.KeepCurrentSummaryAsync(id).ConfigureAwait(true);
-        await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+        if (!_shuttingDownProductWindows && _activeDetailMeetingId == id)
+        {
+            await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+        }
     }
 
     private void ShutdownMeetingsUi()

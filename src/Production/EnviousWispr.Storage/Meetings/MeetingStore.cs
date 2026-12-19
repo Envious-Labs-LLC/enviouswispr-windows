@@ -29,6 +29,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
     private static readonly string[] AudioFilePatterns = ["*.wav", "*.wav.partial"];
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly HashSet<Guid> _deletedIds = [];
     private bool _disposed;
 
     public MeetingStore(string meetingsRootDirectory)
@@ -74,7 +75,13 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return TryReadRecordCore(GetMeetingDirectory(meetingId));
+            if (_deletedIds.Contains(meetingId))
+            {
+                return null;
+            }
+
+            var record = TryReadRecordCore(GetMeetingDirectory(meetingId));
+            return record is { DeletionRequested: false } ? record : null;
         }
         finally
         {
@@ -124,21 +131,20 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         try
         {
             var directory = GetMeetingDirectory(meetingId);
-            Directory.CreateDirectory(directory);
-            var notesPath = Path.Combine(directory, NotesFileName);
-            var existing = ReadTextIfPresent(notesPath);
-            var record = TryReadRecordCore(directory);
-            if (string.Equals(existing, notes, StringComparison.Ordinal))
-            {
-                return record?.NotesRevision ?? 0;
-            }
-
-            WriteTextAtomic(notesPath, notes);
-            if (record is null)
+            if (_deletedIds.Contains(meetingId) || TryReadRecordCore(directory) is not { DeletionRequested: false } record)
             {
                 return 0;
             }
 
+            Directory.CreateDirectory(directory);
+            var notesPath = Path.Combine(directory, NotesFileName);
+            var existing = ReadTextIfPresent(notesPath);
+            if (string.Equals(existing, notes, StringComparison.Ordinal))
+            {
+                return record.NotesRevision;
+            }
+
+            WriteTextAtomic(notesPath, notes);
             var updated = record with { NotesRevision = record.NotesRevision + 1 };
             SaveRecordCore(updated);
             return updated.NotesRevision;
@@ -176,6 +182,11 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         try
         {
             var directory = GetMeetingDirectory(meetingId);
+            if (_deletedIds.Contains(meetingId) || TryReadRecordCore(directory) is not { DeletionRequested: false })
+            {
+                return;
+            }
+
             Directory.CreateDirectory(directory);
             WriteTextAtomic(Path.Combine(directory, SummaryFileName), summary);
         }
@@ -229,6 +240,11 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         try
         {
             var directory = GetMeetingDirectory(meetingId);
+            if (_deletedIds.Contains(meetingId) || TryReadRecordCore(directory) is not { DeletionRequested: false })
+            {
+                return;
+            }
+
             Directory.CreateDirectory(directory);
             var json = JsonSerializer.Serialize(candidate, SerializerOptions);
             WriteTextAtomic(Path.Combine(directory, SummaryCandidateFileName), json);
@@ -270,12 +286,17 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         try
         {
             var directory = GetMeetingDirectory(meetingId);
+            if (_deletedIds.Contains(meetingId))
+            {
+                return;
+            }
+
             if (Directory.Exists(directory))
             {
                 DeleteAudioFilesInDirectory(directory);
             }
 
-            if (TryReadRecordCore(directory) is { } record)
+            if (TryReadRecordCore(directory) is { DeletionRequested: false } record)
             {
                 SaveRecordCore(record with { AudioKept = false });
             }
@@ -297,6 +318,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _deletedIds.Add(meetingId);
             var directory = GetMeetingDirectory(meetingId);
             if (!Directory.Exists(directory))
             {
@@ -353,6 +375,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
 
                 if (record.DeletionRequested)
                 {
+                    _deletedIds.Add(folderId);
                     TryDeleteDirectoryQuietly(directory);
                     continue;
                 }
@@ -408,6 +431,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
             return;
         }
 
+        Span<byte> sizeBytes = stackalloc byte[4];
         foreach (var partialPath in Directory.EnumerateFiles(meetingDirectory, "*.wav.partial"))
         {
             var fileName = Path.GetFileName(partialPath);
@@ -441,7 +465,6 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
                         stream.SetLength(expectedLength);
                     }
 
-                    Span<byte> sizeBytes = stackalloc byte[4];
                     BinaryPrimitives.WriteInt32LittleEndian(sizeBytes, 36 + pcmBytes);
                     stream.Position = 4;
                     stream.Write(sizeBytes);
@@ -560,6 +583,13 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
 
         var directory = GetMeetingDirectory(record.Id);
+        if (!record.DeletionRequested &&
+            (_deletedIds.Contains(record.Id) || TryReadRecordCore(directory) is { DeletionRequested: true }))
+        {
+            _deletedIds.Add(record.Id);
+            return;
+        }
+
         Directory.CreateDirectory(directory);
         var json = JsonSerializer.Serialize(record, SerializerOptions);
         WriteTextAtomic(Path.Combine(directory, RecordFileName), json);

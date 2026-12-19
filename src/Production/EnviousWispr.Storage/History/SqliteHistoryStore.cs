@@ -34,6 +34,12 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private bool _recoveredStagedOnInstance;
     private bool _disposed;
 
+    /// <summary>
+    /// Raised after history deletion, clear, or retention/overflow pruning removes rows linked
+    /// to EnviousMeet recordings (<c>meeting_id</c>), outside the SQLite write gate.
+    /// </summary>
+    public event Action<IReadOnlyCollection<Guid>>? MeetingIdsRemoved;
+
     public SqliteHistoryStore(
         string databasePath,
         string? legacyJsonPath = null,
@@ -67,17 +73,24 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(retentionDays);
         ThrowIfDisposed();
 
+        HistoryLoadResult result;
+        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => LoadCore(retentionDays, now, cancellationToken), cancellationToken)
+            (result, removedMeetings) = await Task.Run(
+                    () => LoadCore(retentionDays, now, cancellationToken),
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+
+        NotifyMeetingsRemoved(removedMeetings);
+        return result;
     }
 
     public async Task<HistoryPageResult> QueryPageAsync(
@@ -162,17 +175,24 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             return Failure(AppErrorCode.InvalidData, canRetry: false);
         }
 
+        HistoryOperationResult result;
+        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => AddCore(entry, retentionDays, now, timingSidecar, cancellationToken), cancellationToken)
+            (result, removedMeetings) = await Task.Run(
+                    () => AddCore(entry, retentionDays, now, timingSidecar, cancellationToken),
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+
+        NotifyMeetingsRemoved(removedMeetings);
+        return result;
     }
 
     public async Task<HistoryRepolishUpdateResult> UpdateRepolishedAsync(
@@ -231,17 +251,22 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             return new HistoryOperationResult(true);
         }
 
+        HistoryOperationResult result;
+        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => DeleteManyCore(ids, cancellationToken), cancellationToken)
+            (result, removedMeetings) = await Task.Run(() => DeleteManyCore(ids, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+
+        NotifyMeetingsRemoved(removedMeetings);
+        return result;
     }
 
     public async Task<HistoryOperationResult> KeepAsync(
@@ -265,17 +290,22 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     public async Task<HistoryOperationResult> ClearAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        HistoryOperationResult result;
+        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => ClearCore(cancellationToken), cancellationToken)
+            (result, removedMeetings) = await Task.Run(() => ClearCore(cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+
+        NotifyMeetingsRemoved(removedMeetings);
+        return result;
     }
 
     public void Dispose()
@@ -303,17 +333,20 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         }
     }
 
-    private HistoryLoadResult LoadCore(int retentionDays, DateTimeOffset now, CancellationToken cancellationToken)
+    private (HistoryLoadResult Result, List<Guid> RemovedMeetingIds) LoadCore(
+        int retentionDays,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         var openStatus = EnsureInitializedForReadCore(out var connection, out var loadError, cancellationToken);
         if (openStatus is not null)
         {
-            return openStatus;
+            return (openStatus, []);
         }
 
         if (connection is null)
         {
-            return new HistoryLoadResult([], HistoryLoadStatus.Missing);
+            return (new HistoryLoadResult([], HistoryLoadStatus.Missing), []);
         }
 
         try
@@ -322,15 +355,26 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             var pruned = PruneExpiredAndOverflowCore(connection, retentionDays, now);
             var entries = ReadAllEntriesCore(connection);
             DrainPrunedCompanions(pruned);
-            return new HistoryLoadResult(entries, HistoryLoadStatus.Loaded);
+            return (new HistoryLoadResult(entries, HistoryLoadStatus.Loaded), pruned.RemovedMeetingIds);
         }
         catch (Exception exception)
         {
-            return MapLoadException(exception);
+            return (MapLoadException(exception), []);
         }
     }
 
-    private void DrainPrunedCompanions((List<string> RemovedAudio, List<Guid> RemovedEntryIds) pruned)
+    private void NotifyMeetingsRemoved(List<Guid> removedMeetingIds)
+    {
+        if (removedMeetingIds.Count == 0 || Volatile.Read(ref _disposed))
+        {
+            return;
+        }
+
+        MeetingIdsRemoved?.Invoke(removedMeetingIds);
+    }
+
+    private void DrainPrunedCompanions(
+        (List<string> RemovedAudio, List<Guid> RemovedEntryIds, List<Guid> RemovedMeetingIds) pruned)
     {
         _audioJournal.DrainPendingAudioDeletes(pruned.RemovedAudio);
         _timingStore.DeleteBatch(pruned.RemovedEntryIds);

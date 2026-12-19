@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security;
 using System.Text;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.PostProcessing;
@@ -38,14 +39,21 @@ public sealed class MeetingExportService
             return new MeetingExportResult(false, ErrorMessage: "This meeting could not be found.");
         }
 
-        return format switch
+        try
         {
-            MeetingExportFormat.MixedWav => await ExportMixedWavAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
-            MeetingExportFormat.Srt => ExportSubtitles(record, SubtitleFormat.Srt, destinationPath),
-            MeetingExportFormat.Vtt => ExportSubtitles(record, SubtitleFormat.Vtt, destinationPath),
-            MeetingExportFormat.Markdown => await ExportMarkdownAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
-            _ => new MeetingExportResult(false, ErrorMessage: "Unsupported export format."),
-        };
+            return format switch
+            {
+                MeetingExportFormat.MixedWav => await ExportMixedWavAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
+                MeetingExportFormat.Srt => ExportSubtitles(record, SubtitleFormat.Srt, destinationPath),
+                MeetingExportFormat.Vtt => ExportSubtitles(record, SubtitleFormat.Vtt, destinationPath),
+                MeetingExportFormat.Markdown => await ExportMarkdownAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
+                _ => new MeetingExportResult(false, ErrorMessage: "Unsupported export format."),
+            };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return new MeetingExportResult(false, ErrorMessage: "Could not write the exported file to that location.");
+        }
     }
 
     private async Task<MeetingExportResult> ExportMixedWavAsync(
