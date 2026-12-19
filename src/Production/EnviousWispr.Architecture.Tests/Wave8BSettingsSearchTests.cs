@@ -140,6 +140,7 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("chatgpt", "ChatGPT sign-in", "settings-ai-polish", null, "ChatGptPrimaryTitleText");
         AssertTopHit("api key", "API key", "settings-ai-polish", null, "ApiKeyPasswordBoxRow");
         AssertTopHit("polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle");
+        AssertTopHit("polish model", "Polish model", "settings-ai-polish", null, "PolishModelPickerRow");
         AssertTopHit("faster polish", "Faster polish", "settings-ai-polish", null, "FasterPolishRow");
         AssertTopHit("without polish", "Record without AI Polish", "settings-keybinds", null, "RecordUnpolishedHotkeyTextBox");
         AssertTopHit("shortcut", "Keybinds", "settings-keybinds", null, "KeybindsSection");

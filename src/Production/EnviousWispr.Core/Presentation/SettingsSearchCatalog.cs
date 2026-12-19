@@ -444,12 +444,12 @@ public static class SettingsSearchCatalog
         new("meetings.about-you", "About you", "EnviousMeet", "meetings", null, "MeetingSummaryAboutYouFieldsPanel", "MeetingSummaryProviderComboBox", "your name role company meeting summary identity context"),
 
         // AI Polish
-        new("ai-polish.main", "AI Polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle", "AiPolishSection", "enable ai polish rewrite cleanup grammar format tone llm", ScoreAdjustment: 10),
+        new("ai-polish.main", "AI Polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle", "AiPolishSection", "enable ai polish rewrite cleanup grammar format tone llm", ScoreAdjustment: 120),
         new("ai-polish.provider", "AI Polish provider", "AI Polish", "settings-ai-polish", null, "PolishProviderComboBox", "AiPolishSection", "provider model engine eg-1 ollama openai anthropic claude gemini"),
         new("ai-polish.eg1", "Local EG-1 models", "AI Polish", "settings-ai-polish", null, "EgOneSettingsPanel", "AiPolishSection", "eg-1 eg1 on device offline local polish lightest balanced full"),
         new("ai-polish.chatgpt", "ChatGPT sign-in", "AI Polish", "settings-ai-polish", null, "ChatGptPrimaryTitleText", "AiPolishSection", "chatgpt plan subscription account oauth openai sign in"),
         new("ai-polish.api-key", "API key", "AI Polish", "settings-ai-polish", null, "ApiKeyPasswordBoxRow", "AiPolishSection", "openai anthropic gemini secret token credential password key", ScoreAdjustment: 6),
-        new("ai-polish.model", "Polish model", "AI Polish", "settings-ai-polish", null, "PolishModelPickerRow", "AiPolishSection", "gpt claude gemini ollama model selector"),
+        new("ai-polish.model", "Polish model", "AI Polish", "settings-ai-polish", null, "PolishModelPickerRow", "AiPolishSection", "gpt claude gemini ollama model selector", ScoreAdjustment: -18),
         new("ai-polish.faster", "Faster polish", "AI Polish", "settings-ai-polish", null, "FasterPolishRow", "AiPolishSection", "fast speed low latency thinking reasoning toggle", ScoreAdjustment: -18),
         new("ai-polish.output-language", "Dictation output language", "AI Polish", "settings-ai-polish", null, "DictationOutputLanguageCard", "AiPolishSection", "output translation language polish english"),
 

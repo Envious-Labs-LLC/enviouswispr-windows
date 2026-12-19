@@ -33,6 +33,7 @@ public sealed class Wave4AppModularityTests
     [
         "MainWindow.ChromeAndFeedback.cs",
         "MainWindow.Navigation.cs",
+        "MainWindow.SettingsSearch.cs",
         "MainWindow.xaml.cs",
     ];
 
@@ -61,6 +62,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.PageControls.cs",
         "MainWindow.Pages.cs",
         "MainWindow.Settings.cs",
+        "MainWindow.SettingsSearch.cs",
         "MainWindow.SetupLeaveGuards.cs",
         "MainWindow.Shell.cs",
         "MainWindow.Snippets.cs",
