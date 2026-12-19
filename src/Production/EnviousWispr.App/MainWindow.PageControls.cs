@@ -436,6 +436,8 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileStagedNameText => _settingsPageView?.TranscribeFileStagedNameText;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileStartButton => _settingsPageView?.TranscribeFileStartButton;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileClearStagedButton => _settingsPageView?.TranscribeFileClearStagedButton;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileCleanWithPolishHelperText => _settingsPageView?.TranscribeFileCleanWithPolishHelperText;
+    private global::Microsoft.UI.Xaml.Controls.ToggleSwitch TranscribeFileCleanWithPolishToggle => _settingsPageView?.TranscribeFileCleanWithPolishToggle;
     private global::Microsoft.UI.Xaml.Shapes.Rectangle TranscribeFileDashedBorder => _settingsPageView?.TranscribeFileDashedBorder;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileChooseButton => _settingsPageView?.TranscribeFileChooseButton;
     private global::Microsoft.UI.Xaml.Controls.ProgressBar TranscribeFileProgress => _settingsPageView?.TranscribeFileProgress;
@@ -446,6 +448,13 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border TranscribeFileUnsavedNoticeBar => _settingsPageView?.TranscribeFileUnsavedNoticeBar;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileUnsavedNoticeText => _settingsPageView?.TranscribeFileUnsavedNoticeText;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileGoToReviewButton => _settingsPageView?.TranscribeFileGoToReviewButton;
+    private global::Microsoft.UI.Xaml.Controls.Grid TranscribeFileResultViewControls => _settingsPageView?.TranscribeFileResultViewControls;
+    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileResultCleanedTab => _settingsPageView?.TranscribeFileResultCleanedTab;
+    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileResultOriginalTab => _settingsPageView?.TranscribeFileResultOriginalTab;
+    private global::Microsoft.UI.Xaml.Controls.Border TranscribeFilePolishStatusChip => _settingsPageView?.TranscribeFilePolishStatusChip;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFilePolishStatusText => _settingsPageView?.TranscribeFilePolishStatusText;
+    private global::Microsoft.UI.Xaml.Controls.Border TranscribeFilePolishNoticeBanner => _settingsPageView?.TranscribeFilePolishNoticeBanner;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFilePolishNoticeText => _settingsPageView?.TranscribeFilePolishNoticeText;
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer TranscribeFileResultScrollViewer => _settingsPageView?.TranscribeFileResultScrollViewer;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileResultText => _settingsPageView?.TranscribeFileResultText;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileCopyButton => _settingsPageView?.TranscribeFileCopyButton;

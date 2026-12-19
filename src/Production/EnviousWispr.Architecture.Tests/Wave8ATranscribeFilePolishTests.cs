@@ -1,0 +1,679 @@
+using System.Xml.Linq;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.History;
+using EnviousWispr.Core.Learning;
+using EnviousWispr.Core.Polish;
+using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
+using EnviousWispr.PostProcessing;
+using EnviousWispr.Presentation;
+using EnviousWispr.Services.History;
+
+namespace EnviousWispr.Architecture.Tests;
+
+/// <summary>Wave 8A: Transcribe a File AI Polish chunking, fallback safety, presentation, and parity invariants. Ref: #219.</summary>
+public sealed class Wave8ATranscribeFilePolishTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"EnviousWisprWave8A-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempDir))
+            {
+                Directory.Delete(_tempDir, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    [Fact]
+    public void SplitIntoChunksPreservesParagraphsSentencesAndWordLimitsAcrossModels()
+    {
+        Assert.Equal(500, FileTranscriptionPolishPostProcessor.ChunkWordLimitForSetup(setup: null));
+
+        var cloudSetup = new PolishSetup(
+            new ScriptedPolishProvider("openai", (req, _) => Task.FromResult(Polished(req, req.Input.Text))),
+            UsesLocalRuntime: false,
+            RuntimeResourceKind.Cpu,
+            "gpt-5-mini");
+        Assert.Equal(500, FileTranscriptionPolishPostProcessor.ChunkWordLimitForSetup(cloudSetup));
+
+        var egOneMicro = new PolishSetup(
+            new ScriptedPolishProvider("eg-one", (req, _) => Task.FromResult(Polished(req, req.Input.Text))),
+            UsesLocalRuntime: true,
+            RuntimeResourceKind.Cpu,
+            EgOneModelCatalog.MicroId);
+        Assert.Equal(200, FileTranscriptionPolishPostProcessor.ChunkWordLimitForSetup(egOneMicro));
+
+        var egOneFull = egOneMicro with { ModelId = EgOneModelCatalog.FullId };
+        Assert.Equal(300, FileTranscriptionPolishPostProcessor.ChunkWordLimitForSetup(egOneFull));
+
+        var egOneMini = egOneMicro with { ModelId = EgOneModelCatalog.MiniId };
+        Assert.Equal(500, FileTranscriptionPolishPostProcessor.ChunkWordLimitForSetup(egOneMini));
+
+        var ollamaLocal = egOneMicro with
+        {
+            Provider = new ScriptedPolishProvider("ollama", (req, _) => Task.FromResult(Polished(req, req.Input.Text))),
+            ModelId = "qwen2.5:3b",
+        };
+        Assert.Equal(300, FileTranscriptionPolishPostProcessor.ChunkWordLimitForSetup(ollamaLocal));
+
+        Assert.Empty(FileTranscriptionPolishPostProcessor.SplitIntoChunks("   \r\n  "));
+
+        const string sample =
+            "First sentence has five words. Second sentence keeps six words total.\r\n\r\n" +
+            "Third paragraph has words one two three four five six seven eight nine ten eleven twelve.";
+        var chunks = FileTranscriptionPolishPostProcessor.SplitIntoChunks(sample, maxWordsPerChunk: 8);
+
+        Assert.True(chunks.Count >= 3);
+        Assert.Contains(chunks, c => c.TrailingSeparator == "\n\n");
+        var rebuilt = string.Concat(chunks.Select(c => c.Text + c.TrailingSeparator));
+        Assert.Contains("First sentence has five words.", rebuilt, StringComparison.Ordinal);
+        Assert.Contains("twelve.", rebuilt, StringComparison.Ordinal);
+
+        var runOn = string.Join(' ', Enumerable.Range(1, 25).Select(i => $"word{i}"));
+        var oversized = FileTranscriptionPolishPostProcessor.SplitIntoChunks(runOn, maxWordsPerChunk: 10);
+        Assert.Equal(3, oversized.Count);
+        var rebuiltRunOn = string.Join(' ', oversized.Select(c => c.Text));
+        Assert.Equal(runOn, rebuiltRunOn);
+    }
+
+    [Fact]
+    public async Task PolishAsyncAppliesCustomWordsAndFallsBackSafelyAcrossFailureModes()
+    {
+        var deterministic = new DeterministicTextPipeline();
+        var customWords = new[]
+        {
+            new CustomWordEntry(["kuber netes"], "Kubernetes"),
+        };
+
+        // 1. Happy path re-enforces Custom Words casing after AI Polish.
+        var happyProvider = new ScriptedPolishProvider(
+            "openai",
+            (req, _) => Task.FromResult(Polished(req, req.Input.Text.ToLowerInvariant().Replace("deploy kubernetes", "Deploy kubernetes today.", StringComparison.Ordinal))));
+        var happySetup = new PolishSetup(happyProvider, UsesLocalRuntime: false, RuntimeResourceKind.Cpu, "gpt-5-mini");
+        var happyProcessor = new FileTranscriptionPolishPostProcessor(
+            new PolishExecutor(new AllowAllAdmission(), new NullPolishEffects(), () => customWords),
+            deterministic);
+
+        const string rawInput = "we should deploy kubernetes cleanly";
+        var request = new DeterministicTextRequest(
+            new Transcript(DictationSessionId.Create(), rawInput, "parakeet"),
+            customWords,
+            DeterministicTextOptions.From(DictationPreferences.Default));
+        var happyOutcome = await happyProcessor.PolishAsync(
+            rawInput,
+            detectedLanguage: "en",
+            happySetup,
+            deterministicContext: request);
+
+        Assert.True(happyOutcome.WasPolished);
+        Assert.Null(happyOutcome.FallbackReason);
+        Assert.Equal(rawInput, happyOutcome.OriginalText);
+        Assert.Contains("Kubernetes", happyOutcome.DisplayText, StringComparison.Ordinal);
+        Assert.Equal("openai", happyOutcome.ProviderId);
+        Assert.Equal("gpt-5-mini", happyOutcome.ModelId);
+
+        // 2. PolishOutputGuard question-flip refusal falls back to deterministic original without losing words.
+        var guardProvider = new ScriptedPolishProvider(
+            "openai",
+            (req, _) => Task.FromResult(Polished(req, "Yes, I will send the file right away.")));
+        var guardProcessor = new FileTranscriptionPolishPostProcessor(
+            new PolishExecutor(new AllowAllAdmission(), new NullPolishEffects(), () => []));
+        var guardOutcome = await guardProcessor.PolishAsync(
+            "Can you send the file right away?",
+            detectedLanguage: "en",
+            happySetup with { Provider = guardProvider });
+
+        Assert.False(guardOutcome.WasPolished);
+        Assert.Equal("Can you send the file right away?", guardOutcome.DisplayText);
+        Assert.False(string.IsNullOrWhiteSpace(guardOutcome.FallbackReason));
+        AssertNoTypographicDashes(guardOutcome.FallbackReason!);
+
+        // 3. Partial timeout keeps chunk 1 polished and preserves chunk 2 deterministic wording.
+        var chunkCalls = 0;
+        var multiParagraph =
+            string.Join(' ', Enumerable.Range(1, 220).Select(i => $"alpha{i}")) +
+            "\n\n" +
+            string.Join(' ', Enumerable.Range(1, 220).Select(i => $"beta{i}"));
+        var partialProvider = new ScriptedPolishProvider(
+            "eg-one",
+            async (req, ct) =>
+            {
+                var call = Interlocked.Increment(ref chunkCalls);
+                if (call == 1)
+                {
+                    return Polished(req, req.Input.Text + " [polished]");
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                return Polished(req, "unreachable");
+            });
+        var egOneMicro = new PolishSetup(partialProvider, UsesLocalRuntime: true, RuntimeResourceKind.Cpu, EgOneModelCatalog.MicroId);
+        var partialProcessor = new FileTranscriptionPolishPostProcessor(
+            new PolishExecutor(new AllowAllAdmission(), new NullPolishEffects(), () => []));
+        var partialOutcome = await partialProcessor.PolishAsync(
+            multiParagraph,
+            detectedLanguage: "en",
+            egOneMicro,
+            perChunkTimeout: TimeSpan.FromMilliseconds(250));
+
+        Assert.True(partialOutcome.WasPolished);
+        Assert.Contains("[polished]", partialOutcome.DisplayText, StringComparison.Ordinal);
+        Assert.Contains("beta1 ", partialOutcome.DisplayText, StringComparison.Ordinal);
+        Assert.Contains("beta220", partialOutcome.DisplayText, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(partialOutcome.FallbackReason));
+        AssertNoTypographicDashes(partialOutcome.FallbackReason!);
+
+        // 4. Terminal setup error (credential missing) short-circuits remaining chunks immediately.
+        var terminalProvider = new ScriptedPolishProvider(
+            "openai",
+            (req, _) => Task.FromResult(new PolishResult(
+                req.Input,
+                PolishAttemptStatus.Unavailable,
+                new AppError(AppErrorCode.PolishCredentialMissing, AppErrorStage.CloudPolish, CanRetry: false))));
+        var terminalOutcome = await partialProcessor.PolishAsync(
+            multiParagraph,
+            detectedLanguage: "en",
+            new PolishSetup(terminalProvider, UsesLocalRuntime: true, RuntimeResourceKind.Cpu, EgOneModelCatalog.MicroId));
+
+        Assert.False(terminalOutcome.WasPolished);
+        Assert.Equal(1, terminalProvider.CallCount);
+        Assert.Equal(multiParagraph, terminalOutcome.DisplayText);
+        Assert.NotNull(terminalOutcome.FallbackReason);
+        Assert.Contains("credentials", terminalOutcome.FallbackReason!, StringComparison.OrdinalIgnoreCase);
+
+        // 5. Identical response suppresses WasPolished so Cleaned/Original tabs do not show duplicate text.
+        var echoProvider = new ScriptedPolishProvider(
+            "openai",
+            (req, _) => Task.FromResult(Polished(req, req.Input.Text)));
+        var echoOutcome = await partialProcessor.PolishAsync(
+            "Keep this sentence intact.",
+            detectedLanguage: "en",
+            happySetup with { Provider = echoProvider });
+        Assert.False(echoOutcome.WasPolished);
+        Assert.Equal("Keep this sentence intact.", echoOutcome.DisplayText);
+
+        // 6. Null setup is an immediate no-op fallback.
+        var nullSetupOutcome = await partialProcessor.PolishAsync("Keep this sentence intact.", "en", setup: null);
+        Assert.False(nullSetupOutcome.WasPolished);
+        Assert.Equal("Keep this sentence intact.", nullSetupOutcome.DisplayText);
+    }
+
+    [Fact]
+    public async Task FileTranscriptionJobReportsPolishingProgressPreservesStopAndExportsBothSubtitleModes()
+    {
+        var seenProgress = new List<FileTranscriptionProgress>();
+        var audioSamples = BuildTone(seconds: 6);
+        var tokens = new[]
+        {
+            new TranscriptTokenTiming("hello", TimeSpan.Zero, TimeSpan.FromMilliseconds(1500)),
+            new TranscriptTokenTiming("windows", TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(3200)),
+            new TranscriptTokenTiming("team", TimeSpan.FromMilliseconds(3300), TimeSpan.FromMilliseconds(5000)),
+        };
+
+        var result = await FileTranscriptionJob.RunAsync(
+            new SampleArraySource(audioSamples),
+            new FileTranscriptionEnvironment(
+                (audio, _) => Task.FromResult(new Transcript(audio.SessionId, "hello windows team", "parakeet", tokens, DetectedLanguage: "en")),
+                (transcript, _) => Task.FromResult(transcript.Text + "."),
+                (text, lang, _) => Task.FromResult(new FileTranscriptionPolishOutcome(
+                    "Hello, Windows team!",
+                    text,
+                    WasPolished: true,
+                    ProviderId: "eg-one",
+                    ModelId: EgOneModelCatalog.FullId))),
+            new SynchronousProgress(seenProgress.Add),
+            CancellationToken.None);
+
+        Assert.Equal(FileTranscriptionOutcome.Completed, result.Outcome);
+        Assert.Contains(seenProgress, p => !p.IsPolishing);
+        Assert.Contains(seenProgress, p => p.IsPolishing);
+        Assert.True(seenProgress[^1].IsPolishing);
+
+        Assert.True(result.WasPolished);
+        Assert.Equal("Hello, Windows team!", result.Text);
+        Assert.Equal("hello windows team.", result.UnpolishedText);
+        Assert.Equal("eg-one", result.PolishProviderId);
+        Assert.Equal(EgOneModelCatalog.FullId, result.PolishModelId);
+        Assert.NotNull(result.TimingSidecar);
+        Assert.Equal(TranscriptTimingSidecar.ComputeTextSha256(result.UnpolishedText!), result.TimingSidecar!.TextSha256);
+
+        var cleanedSrt = SubtitleExporter.Export(
+            result.UnpolishedText,
+            result.Text,
+            result.TimingSidecar,
+            SubtitleTextMode.Cleaned,
+            SubtitleFormat.Srt);
+        Assert.True(cleanedSrt.Succeeded);
+        Assert.Contains("Hello, Windows team!", cleanedSrt.Value!.Text, StringComparison.Ordinal);
+
+        var originalVtt = SubtitleExporter.Export(
+            result.UnpolishedText,
+            cleanedText: null,
+            result.TimingSidecar,
+            SubtitleTextMode.Original,
+            SubtitleFormat.Vtt);
+        Assert.True(originalVtt.Succeeded);
+        Assert.Contains("hello windows team.", originalVtt.Value!.Text, StringComparison.Ordinal);
+
+        // Caller cancellation during AI Polish still preserves deterministic finished text (#211).
+        using var cancel = new CancellationTokenSource();
+        var cancelledResult = await FileTranscriptionJob.RunAsync(
+            new SampleArraySource(audioSamples),
+            new FileTranscriptionEnvironment(
+                (audio, _) => Task.FromResult(new Transcript(audio.SessionId, "hello windows team", "parakeet", tokens, DetectedLanguage: "en")),
+                (transcript, _) => Task.FromResult(transcript.Text + "."),
+                (_, _, ct) =>
+                {
+                    cancel.Cancel();
+                    ct.ThrowIfCancellationRequested();
+                    return Task.FromResult(new FileTranscriptionPolishOutcome("unreachable", "hello windows team.", false));
+                }),
+            progress: null,
+            cancel.Token);
+
+        Assert.Equal(FileTranscriptionOutcome.Cancelled, cancelledResult.Outcome);
+        Assert.Equal("hello windows team.", cancelledResult.Text);
+        Assert.Equal("hello windows team.", cancelledResult.UnpolishedText);
+        Assert.False(cancelledResult.WasPolished);
+    }
+
+    [Fact]
+    public async Task SessionPersistenceStoresPolishedAndOriginalTranscriptsWithSidecarAgainstOriginalText()
+    {
+        Directory.CreateDirectory(_tempDir);
+        var dbPath = Path.Combine(_tempDir, "history.db");
+        var timingsDir = Path.Combine(_tempDir, "timings");
+        var timingStore = new TranscriptTimingStore(timingsDir);
+        using var sqliteStore = new SqliteHistoryStore(
+            dbPath,
+            recordingsDirectory: Path.Combine(_tempDir, "rec"),
+            timingsDirectory: timingsDir);
+        var persistence = new SessionPersistence(
+            new NullRecoveryTextStore(),
+            sqliteStore,
+            NullAppLogger.Instance,
+            TimeProvider.System,
+            () => HistoryPreferences.Default,
+            new NullPersistenceEffects());
+
+        const string originalDeterministic = "we should ship file polish on friday";
+        const string polishedDisplay = "We should ship file polish on Friday.";
+        var sidecar = TranscriptTimingSidecarBuilder.BuildFromTokenTimings(
+            originalDeterministic,
+            [new TranscriptTokenTiming(originalDeterministic, TimeSpan.Zero, TimeSpan.FromSeconds(3))],
+            3000)!;
+
+        var entryId = await persistence.SaveHistoryAsync(
+            new Transcript(DictationSessionId.Create(), "we should ship file polish on friday", "parakeet", DetectedLanguage: "en"),
+            polishedDisplay,
+            HistoryWriteIntent.FileTranscription(wasPolished: true),
+            originalText: originalDeterministic,
+            languageCode: "en",
+            polishProviderId: "eg-one",
+            polishModelId: EgOneModelCatalog.FullId,
+            sourceFilePath: Path.Combine(_tempDir, "notes.wav"),
+            timingSidecar: sidecar);
+
+        Assert.NotNull(entryId);
+        var saved = await sqliteStore.GetAsync(entryId!.Value);
+        Assert.NotNull(saved);
+        Assert.True(saved!.WasPolished);
+        Assert.Equal(polishedDisplay, saved.Text);
+        Assert.Equal(originalDeterministic, saved.OriginalText);
+        Assert.Equal("eg-one", saved.PolishProviderId);
+        Assert.Equal(EgOneModelCatalog.FullId, saved.PolishModelId);
+
+        var loadedSidecar = await timingStore.LoadAsync(entryId.Value, saved.OriginalText!);
+        Assert.NotNull(loadedSidecar);
+        Assert.True(SubtitleExporter.Export(saved.OriginalText, saved.Text, loadedSidecar, SubtitleTextMode.Cleaned, SubtitleFormat.Srt).Succeeded);
+        Assert.True(SubtitleExporter.Export(saved.OriginalText, null, loadedSidecar, SubtitleTextMode.Original, SubtitleFormat.Vtt).Succeeded);
+    }
+
+    [Fact]
+    public void FileTranscriptionPolishPresentationCoversReadinessBannersAndUatMockModes()
+    {
+        var off = FileTranscriptionPolishPresentation.DescribeToggleState(
+            new HistoryPolishReadiness(PolishProvider.None, "Off", IsEnabled: false, IsReady: false),
+            userPreference: null);
+        Assert.False(off.IsEnabled);
+        Assert.False(off.IsChecked);
+        AssertNoTypographicDashes(off.HelperText);
+
+        var egOnePending = FileTranscriptionPolishPresentation.DescribeToggleState(
+            new HistoryPolishReadiness(PolishProvider.EgOne, "EG-1 - Setup needed", IsEnabled: true, IsReady: false),
+            userPreference: true);
+        Assert.False(egOnePending.IsEnabled);
+        Assert.False(egOnePending.IsChecked);
+        Assert.Contains("AI Polish settings", egOnePending.HelperText, StringComparison.Ordinal);
+
+        var ollamaInvalid = FileTranscriptionPolishPresentation.DescribeToggleState(
+            new HistoryPolishReadiness(PolishProvider.Ollama, "Ollama - Check endpoint", IsEnabled: true, IsReady: false),
+            userPreference: true);
+        Assert.False(ollamaInvalid.IsEnabled);
+        Assert.Contains("Ollama", ollamaInvalid.HelperText, StringComparison.Ordinal);
+
+        var readyReadiness = new HistoryPolishReadiness(PolishProvider.EgOne, "EG-1", IsEnabled: true, IsReady: true);
+        var defaultOn = FileTranscriptionPolishPresentation.DescribeToggleState(readyReadiness, userPreference: null);
+        Assert.True(defaultOn.IsEnabled);
+        Assert.True(defaultOn.IsChecked);
+
+        var userOptOut = FileTranscriptionPolishPresentation.DescribeToggleState(readyReadiness, userPreference: false);
+        Assert.True(userOptOut.IsEnabled);
+        Assert.False(userOptOut.IsChecked);
+
+        var mockToggle = FileTranscriptionPolishPresentation.DescribeToggleState(
+            new HistoryPolishReadiness(PolishProvider.None, "Off", IsEnabled: false, IsReady: false),
+            userPreference: null,
+            isMockMode: true);
+        Assert.True(mockToggle.IsEnabled);
+        Assert.True(mockToggle.IsChecked);
+
+        Assert.False(FileTranscriptionPolishPresentation.HasAlternateOriginalView(false, "a", "b"));
+        Assert.False(FileTranscriptionPolishPresentation.HasAlternateOriginalView(true, "Same.", "Same."));
+        Assert.True(FileTranscriptionPolishPresentation.HasAlternateOriginalView(true, "Cleaned.", "raw"));
+
+        var cleanedBanner = FileTranscriptionPolishPresentation.DescribeResultBanner(
+            true,
+            "Cleaned.",
+            "raw",
+            FileTranscriptionResultViewMode.Cleaned,
+            fallbackReason: null);
+        Assert.True(cleanedBanner.ShowViewTabs);
+        Assert.True(cleanedBanner.IsSuccessChip);
+        Assert.Equal("Cleaned with AI Polish", cleanedBanner.StatusChipText);
+        Assert.False(cleanedBanner.ShowFallbackBanner);
+
+        var originalBanner = FileTranscriptionPolishPresentation.DescribeResultBanner(
+            true,
+            "Cleaned.",
+            "raw",
+            FileTranscriptionResultViewMode.Original,
+            fallbackReason: null);
+        Assert.True(originalBanner.ShowViewTabs);
+        Assert.False(originalBanner.IsSuccessChip);
+        Assert.Equal("Viewing original transcript", originalBanner.StatusChipText);
+
+        var fallbackBanner = FileTranscriptionPolishPresentation.DescribeResultBanner(
+            false,
+            "raw",
+            "raw",
+            FileTranscriptionResultViewMode.Cleaned,
+            "AI Polish could not run, so your original transcript was kept.");
+        Assert.False(fallbackBanner.ShowViewTabs);
+        Assert.True(fallbackBanner.ShowFallbackBanner);
+        AssertNoTypographicDashes(fallbackBanner.FallbackMessage!);
+
+        Assert.Null(FileTranscriptionPolishPresentation.TryCreateUatMock(null));
+        Assert.Null(FileTranscriptionPolishPresentation.TryCreateUatMock("   "));
+        Assert.Null(FileTranscriptionPolishPresentation.TryCreateUatMock("bogus"));
+
+        var stagedMock = FileTranscriptionPolishPresentation.TryCreateUatMock("staged");
+        Assert.NotNull(stagedMock);
+        Assert.True(stagedMock!.ShowStagedViewOnly);
+
+        var resultMock = FileTranscriptionPolishPresentation.TryCreateUatMock("1");
+        Assert.NotNull(resultMock);
+        Assert.False(resultMock!.ShowStagedViewOnly);
+        Assert.True(resultMock.WasPolished);
+        Assert.True(SubtitleExporter.GetImportCapabilities(resultMock.OriginalText, resultMock.CleanedText, resultMock.TimingSidecar, SubtitleTextMode.Cleaned).CanExport);
+        Assert.True(SubtitleExporter.GetImportCapabilities(resultMock.OriginalText, null, resultMock.TimingSidecar, SubtitleTextMode.Original).CanExport);
+
+        var fallbackMock = FileTranscriptionPolishPresentation.TryCreateUatMock("fallback");
+        Assert.NotNull(fallbackMock);
+        Assert.False(fallbackMock!.WasPolished);
+        Assert.False(string.IsNullOrWhiteSpace(fallbackMock.FallbackReason));
+        AssertNoTypographicDashes(fallbackMock.FallbackReason!);
+    }
+
+    [Fact]
+    public void TranscribeFileSaveGuardTracksPolishedHistoryPresenceAndDeletion()
+    {
+        var guard = new FileTranscriptionSaveGuard();
+        var historyId = Guid.NewGuid();
+        guard.RecordResult(
+            isCompleted: true,
+            isCancelled: false,
+            displayedText: "Cleaned text.",
+            savedHistoryEntryId: historyId,
+            rawTranscriptText: "Cleaned text.",
+            cleanedVersionSaved: true);
+        Assert.True(guard.IsSavedToHistory);
+        Assert.Equal(FileTranscriptionSaveGuard.ReadyHeading, guard.DoneHeading);
+        Assert.Null(guard.HistorySaveNotice);
+
+        guard.UpdateHistoryPresence(null);
+        Assert.True(guard.HasUnsavedDocument);
+        Assert.Equal(FileTranscriptionSaveGuard.DeletedRowNotice, guard.HistorySaveNotice);
+
+        var rawSavedGuard = new FileTranscriptionSaveGuard();
+        rawSavedGuard.RecordResult(
+            isCompleted: true,
+            isCancelled: false,
+            displayedText: "Cleaned text.",
+            savedHistoryEntryId: historyId,
+            rawTranscriptText: "raw text",
+            cleanedVersionSaved: false);
+        Assert.True(rawSavedGuard.RawIsSavedToHistory);
+        Assert.False(rawSavedGuard.IsSavedToHistory);
+        Assert.Equal(FileTranscriptionSaveGuard.ReadyHeading, rawSavedGuard.DoneHeading);
+        Assert.Equal(FileTranscriptionSaveGuard.OnlyOriginalSavedNotice, rawSavedGuard.HistorySaveNotice);
+        Assert.Equal(FileTranscriptionSaveGuard.CleanedVersionUnsavedWarning, rawSavedGuard.DiscardWarning);
+    }
+
+    [Fact]
+    public void TranscribeFilePolishXamlAndAppWiringRespectTokensContractsAndLineCeilings()
+    {
+        var root = FindRepositoryRoot();
+        var xamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml");
+        var doc = XDocument.Load(xamlPath);
+        var xamlNs = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var byName = doc.Descendants()
+            .Where(el => el.Attribute(xamlNs + "Name") is not null)
+            .ToDictionary(el => (string)el.Attribute(xamlNs + "Name")!, StringComparer.Ordinal);
+
+        string[] requiredNames =
+        [
+            "TranscribeFilePolishCard",
+            "TranscribeFileCleanWithPolishLabel",
+            "TranscribeFileCleanWithPolishHelperText",
+            "TranscribeFileCleanWithPolishToggle",
+            "TranscribeFileResultViewControls",
+            "TranscribeFileResultCleanedTab",
+            "TranscribeFileResultOriginalTab",
+            "TranscribeFilePolishStatusChip",
+            "TranscribeFilePolishStatusText",
+            "TranscribeFilePolishNoticeBanner",
+            "TranscribeFilePolishNoticeText",
+        ];
+        foreach (var name in requiredNames)
+        {
+            Assert.True(byName.ContainsKey(name), $"Missing SettingsPageView.xaml x:Name='{name}'.");
+        }
+
+        var toggle = byName["TranscribeFileCleanWithPolishToggle"];
+        Assert.Equal("ToggleSwitch", toggle.Name.LocalName);
+        Assert.Contains("TranscribeFileCleanWithPolishLabel", (string?)toggle.Attribute("AutomationProperties.LabeledBy") ?? string.Empty, StringComparison.Ordinal);
+        Assert.Null(toggle.Attribute("Header"));
+        Assert.Null(toggle.Attribute("AutomationProperties.Name"));
+
+        var label = byName["TranscribeFileCleanWithPolishLabel"];
+        Assert.Equal("Raw", (string?)label.Attribute("AutomationProperties.AccessibilityView"));
+
+        var transcribeFileCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.TranscribeFile.cs"));
+        Assert.Contains("TranscribeFileCleanWithPolishToggle_Toggled", transcribeFileCs, StringComparison.Ordinal);
+        Assert.Contains("TranscribeFileResultCleanedTab_Click", transcribeFileCs, StringComparison.Ordinal);
+        Assert.Contains("TranscribeFileResultOriginalTab_Click", transcribeFileCs, StringComparison.Ordinal);
+        Assert.Contains("ApplyTranscribeFilePolishUatMock", transcribeFileCs, StringComparison.Ordinal);
+        Assert.Contains("GetCurrentSubtitleTarget", transcribeFileCs, StringComparison.Ordinal);
+        Assert.True(transcribeFileCs.Split('\n').Length < 950, "MainWindow.TranscribeFile.cs must stay under 950 lines.");
+
+        var pagesCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Pages.cs"));
+        Assert.Contains("UpdateTranscribeFilePolishToggleUi()", pagesCs, StringComparison.Ordinal);
+        Assert.True(pagesCs.Split('\n').Length < 950, "MainWindow.Pages.cs must stay under 950 lines.");
+
+        var appDiagnosticsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.DiagnosticsAndUat.cs"));
+        Assert.Contains("ENVIOUSWISPR_UAT_FILE_POLISH_MOCK", appDiagnosticsCs, StringComparison.Ordinal);
+
+        var appTranscriptionCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
+        Assert.Contains("FileTranscriptionPolishPostProcessor", appTranscriptionCs, StringComparison.Ordinal);
+        Assert.Contains("cleanUpWithPolish", appTranscriptionCs, StringComparison.Ordinal);
+        Assert.Contains("HistoryWriteIntent.FileTranscription(", appTranscriptionCs, StringComparison.Ordinal);
+
+        string[] wave8AFiles =
+        [
+            Path.Combine(root, "src", "Production", "EnviousWispr.Pipeline", "FileTranscriptionPolishPostProcessor.cs"),
+            Path.Combine(root, "src", "Production", "EnviousWispr.Presentation", "FileTranscriptionPolishPresentation.cs"),
+        ];
+        foreach (var filePath in wave8AFiles)
+        {
+            AssertNoTypographicDashes(File.ReadAllText(filePath));
+        }
+    }
+
+    private static PolishResult Polished(PolishRequest request, string output) =>
+        new(new ProcessedText(request.Input.SessionId, output), PolishAttemptStatus.Polished);
+
+    private static void AssertNoTypographicDashes(string text)
+    {
+        Assert.DoesNotContain("\u2014", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u2013", text, StringComparison.Ordinal);
+    }
+
+    private static float[] BuildTone(double seconds)
+    {
+        const int sampleRate = AudioPieceCutter.SampleRate;
+        var count = (int)(seconds * sampleRate);
+        var samples = new float[count];
+        for (var i = 0; i < count; i++)
+        {
+            samples[i] = 0.25f * MathF.Sin(i * 0.05f);
+        }
+
+        return samples;
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "src", "Production", "EnviousWispr.App", "MainWindow.xaml")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate repository root.");
+    }
+
+    private sealed class ScriptedPolishProvider(
+        string providerId,
+        Func<PolishRequest, CancellationToken, Task<PolishResult>> respond) : IPolishProvider
+    {
+        private int _callCount;
+
+        public string ProviderId => providerId;
+
+        public int CallCount => Volatile.Read(ref _callCount);
+
+        public Task<PolishResult> TryPolishAsync(PolishRequest request, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _callCount);
+            return respond(request, cancellationToken);
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class AllowAllAdmission : IRuntimeResourceAdmission
+    {
+        public Task<RuntimeResourceAcquireResult> AcquireAsync(
+            RuntimeResourceKind resource,
+            RuntimeWorkloadKind workload,
+            TimeSpan timeout,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new RuntimeResourceAcquireResult(Succeeded: true, new NoopLease()));
+
+        private sealed class NoopLease : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class NullPolishEffects : IPolishAttemptEffects
+    {
+        public void RecordPolishStarted(string providerId)
+        {
+        }
+
+        public void RecordPolishFinished(string providerId, PolishResult result, bool usedLocalRuntime, long elapsedMilliseconds)
+        {
+        }
+    }
+
+    private sealed class SampleArraySource(float[] samples) : IAudioSampleSource
+    {
+        private int _position;
+
+        public TimeSpan? Duration { get; } = TimeSpan.FromSeconds(samples.Length / (double)AudioPieceCutter.SampleRate);
+
+        public int Read(Span<float> buffer)
+        {
+            var count = Math.Min(buffer.Length, samples.Length - _position);
+            samples.AsSpan(_position, count).CopyTo(buffer);
+            _position += count;
+            return count;
+        }
+    }
+
+    private sealed class SynchronousProgress(Action<FileTranscriptionProgress> report) : IProgress<FileTranscriptionProgress>
+    {
+        public void Report(FileTranscriptionProgress value) => report(value);
+    }
+
+    private sealed class NullAppLogger : IAppLogger
+    {
+        public static NullAppLogger Instance { get; } = new();
+
+        public void Write(AppLogEntry entry)
+        {
+        }
+    }
+
+    private sealed class NullRecoveryTextStore : IRecoveryTextStore
+    {
+        public Task<RecoveryTextLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new RecoveryTextLoadResult(RecoveryTextLoadStatus.Missing));
+
+        public Task<bool> SaveAsync(RecoveryTextRecord record, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+
+        public Task<bool> ClearAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+    }
+
+    private sealed class NullPersistenceEffects : ISessionPersistenceEffects
+    {
+        public void ShowPendingRecovery(RecoveryTextRecord record, bool undoOffered)
+        {
+        }
+
+        public void ClearRecoveredText()
+        {
+        }
+
+        public void NotifyHistoryChanged()
+        {
+        }
+    }
+}

@@ -229,6 +229,12 @@ public partial class App
             ApplyStoreUpdateResult(uatUpdate);
             _window?.SetUpdateStatus(uatUpdate);
         }
+
+        if (FileTranscriptionPolishPresentation.TryCreateUatMock(
+                Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_FILE_POLISH_MOCK")) is { } filePolishMock)
+        {
+            _window?.ApplyTranscribeFilePolishUatMock(filePolishMock);
+        }
     }
 
     /// <summary>Drives the meters from a synthetic ramp, with no microphone in the loop.</summary>

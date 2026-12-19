@@ -451,6 +451,7 @@ public partial class App
     /// </remarks>
     private async Task<FileTranscriptionResult> TranscribeFileAsync(
         string path,
+        bool cleanUpWithPolish,
         IProgress<FileTranscriptionProgress> progress,
         CancellationToken cancellationToken)
     {
@@ -509,6 +510,14 @@ public partial class App
 
                 using (source)
                 {
+                    var customWords = _settings.UserData.EffectiveCustomWords();
+                    var fileTextOptions = _deterministicTextOptions with { CasualModeEnabled = false };
+                    var enabledPackIds = _settings.UserData.EnabledVocabularyPackIds;
+                    var packOverrides = _settings.UserData.VocabularyPackOverrides;
+                    var polishSetup = cleanUpWithPolish ? CurrentPolishSetup() : null;
+                    var filePolisher = polishSetup is not null
+                        ? new FileTranscriptionPolishPostProcessor(_runtime.PolishExecutor, _deterministicTextPipeline)
+                        : null;
                     var environment = new FileTranscriptionEnvironment(
                         Transcribe: (audio, token) => (_transcriptionEngine
                                 ?? throw new TranscriptionEngineException(new AppError(
@@ -518,15 +527,13 @@ public partial class App
                             .TranscribeAsync(audio, token),
                         Finish: async (transcript, token) =>
                         {
-                            var customWords = _settings.UserData.EffectiveCustomWords();
-                            var fileTextOptions = _deterministicTextOptions with { CasualModeEnabled = false };
                             var processed = await _deterministicTextPipeline.ProcessAsync(
                                 new DeterministicTextRequest(
                                     transcript,
                                     customWords,
                                     fileTextOptions,
-                                    EnabledVocabularyPackIds: _settings.UserData.EnabledVocabularyPackIds,
-                                    VocabularyPackOverrides: _settings.UserData.VocabularyPackOverrides),
+                                    EnabledVocabularyPackIds: enabledPackIds,
+                                    VocabularyPackOverrides: packOverrides),
                                 token).ConfigureAwait(false);
                             var text = processed.Output.Text;
                             if (fileTextOptions.WordCorrectionEnabled &&
@@ -553,7 +560,29 @@ public partial class App
                             }
 
                             return text;
-                        });
+                        },
+                        Polish: filePolisher is null || polishSetup is null
+                            ? null
+                            : (deterministicText, detectedLanguage, token) =>
+                            {
+                                var polishRequest = new DeterministicTextRequest(
+                                    new Transcript(
+                                        DictationSessionId.Create(),
+                                        deterministicText,
+                                        "file-transcription",
+                                        [],
+                                        DetectedLanguage: detectedLanguage),
+                                    customWords,
+                                    fileTextOptions,
+                                    EnabledVocabularyPackIds: enabledPackIds,
+                                    VocabularyPackOverrides: packOverrides);
+                                return filePolisher.PolishAsync(
+                                    deterministicText,
+                                    detectedLanguage,
+                                    polishSetup,
+                                    polishRequest,
+                                    cancellationToken: token);
+                            });
                     result = await Task.Run(
                         () => FileTranscriptionJob.RunAsync(source, environment, progress, run.Token),
                         run.Token).ConfigureAwait(false);
@@ -577,6 +606,8 @@ public partial class App
                 historySaveAttempted = true;
                 try
                 {
+                    var wasPolished = result.WasPolished;
+                    var originalText = result.UnpolishedText ?? result.Text;
                     var fileTranscript = new Transcript(
                         DictationSessionId.Create(),
                         result.Text,
@@ -586,8 +617,11 @@ public partial class App
                     savedHistoryEntryId = await _sessionPersistence.SaveHistoryAsync(
                         fileTranscript,
                         result.Text,
-                        HistoryWriteIntent.FileTranscription(),
+                        HistoryWriteIntent.FileTranscription(wasPolished),
+                        originalText: originalText,
                         languageCode: result.DetectedLanguage,
+                        polishProviderId: wasPolished ? result.PolishProviderId : null,
+                        polishModelId: wasPolished ? result.PolishModelId : null,
                         sourceFilePath: Path.GetFullPath(path),
                         timingSidecar: result.TimingSidecar,
                         cancellationToken: CancellationToken.None).ConfigureAwait(false);
