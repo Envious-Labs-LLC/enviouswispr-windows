@@ -208,7 +208,11 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         Assert.Contains("SetPolishProviderChooserOpen(true);", setupGuardsCode, StringComparison.Ordinal);
         Assert.DoesNotContain("private static bool IsTapFromNestedActionButton", speechCode, StringComparison.Ordinal);
 
-        Assert.Contains("AllLanguagesListView.ScrollIntoView", languageDialogCode, StringComparison.Ordinal);
+        Assert.Contains("_hasScrolledInitialSelection", languageDialogCode, StringComparison.Ordinal);
+        Assert.Contains("DispatcherQueuePriority.Low", languageDialogCode, StringComparison.Ordinal);
+        Assert.Contains("AllLanguagesListView.ScrollIntoView(selected, ScrollIntoViewAlignment.Leading);", languageDialogCode, StringComparison.Ordinal);
+        Assert.Contains("AllLanguagesListView.UpdateLayout();", languageDialogCode, StringComparison.Ordinal);
+        Assert.Contains("TransformToVisual(AllLanguagesListView)", languageDialogCode, StringComparison.Ordinal);
 
         foreach (var id in new[] { "dictation.engine", "dictation.engine.parakeet", "dictation.engine.whisper" })
         {
