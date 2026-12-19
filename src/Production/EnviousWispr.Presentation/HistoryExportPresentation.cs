@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Security;
-using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Presentation;
 
 namespace EnviousWispr.Presentation;
 

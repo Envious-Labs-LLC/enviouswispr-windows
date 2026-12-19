@@ -199,10 +199,14 @@ public sealed class HistoryAudioExportAndParityTests
             store.GetAsync,
             cleanupEmptyPlaceholderOnFailure: true,
             hooks: new HistoryAudioExportHooks(
-                BeforePublishAsync: async () =>
+                BeforePublishAsync: () =>
                 {
-                    await File.AppendAllBytesAsync(sourcePath, [1, 2, 3, 4]);
+                    using (var fs = new FileStream(sourcePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        fs.Write("extra"u8);
+                    }
                     File.SetLastWriteTimeUtc(sourcePath, DateTime.UtcNow.AddSeconds(5));
+                    return Task.CompletedTask;
                 })).WaitAsync(TestTimeout);
 
         Assert.Equal(HistoryAudioExportOutcome.SourceChangedDuringExport, modifiedResult.Outcome);

@@ -420,7 +420,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     if (persisted)
                     {
                         var discardedDuringCommit = false;
-                        await _discardDeleteGate.WaitAsync().ConfigureAwait(false);
+                        await _discardDeleteGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                         try
                         {
                             if (WasDiscarded(orphan.FilePath))
