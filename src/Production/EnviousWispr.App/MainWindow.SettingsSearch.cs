@@ -37,6 +37,9 @@ public sealed partial class MainWindow
     private DispatcherTimer? _settingsSearchHighlightTimer;
     private FrameworkElement? _highlightedSearchTarget;
     private FrameworkElement? _highlightedSearchPageElement;
+    private FrameworkElement? _highlightedSearchNameScopeRoot;
+    private SettingsSearchEntry? _highlightedSearchEntry;
+    private bool _highlightedSearchLandedOnTarget;
     private ScrollViewer? _highlightedSearchScrollViewer;
     private string? _activeSearchRevealHint;
     private int _settingsSearchHighlightTick;
@@ -403,7 +406,14 @@ public sealed partial class MainWindow
         }
 
         var revealHint = entry.ResolveRevealHint(matchedElementName, landedOnTarget);
-        StartSettingsSearchHighlight(target, pageVisibilityElement, revealHint, token);
+        StartSettingsSearchHighlight(
+            target,
+            pageVisibilityElement,
+            nameScopeRoot,
+            entry,
+            landedOnTarget,
+            revealHint,
+            token);
     }
 
     private (FrameworkElement Target, string? MatchedElementName, bool LandedOnTarget) ResolveVisibleSearchTarget(
@@ -480,6 +490,9 @@ public sealed partial class MainWindow
     private void StartSettingsSearchHighlight(
         FrameworkElement target,
         FrameworkElement pageVisibilityElement,
+        FrameworkElement nameScopeRoot,
+        SettingsSearchEntry entry,
+        bool landedOnTarget,
         string? revealHint,
         long token)
     {
@@ -491,6 +504,9 @@ public sealed partial class MainWindow
 
         _highlightedSearchTarget = target;
         _highlightedSearchPageElement = pageVisibilityElement;
+        _highlightedSearchNameScopeRoot = nameScopeRoot;
+        _highlightedSearchEntry = entry;
+        _highlightedSearchLandedOnTarget = landedOnTarget;
         _activeSearchRevealHint = string.IsNullOrWhiteSpace(revealHint) ? null : revealHint;
         var hasRevealHint = _activeSearchRevealHint is not null;
         _settingsSearchHighlightTotalTicks = hasRevealHint ? SearchHintTotalTicks : SearchHighlightTotalTicks;
@@ -548,6 +564,11 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (TryPromoteRevealedFallbackTarget(pageElement))
+        {
+            return;
+        }
+
         _settingsSearchHighlightTick++;
         if (_settingsSearchHighlightTick >= _settingsSearchHighlightTotalTicks)
         {
@@ -556,6 +577,76 @@ public sealed partial class MainWindow
         }
 
         UpdateSettingsSearchHighlightBounds();
+    }
+
+    private bool TryPromoteRevealedFallbackTarget(FrameworkElement pageElement)
+    {
+        if (_highlightedSearchLandedOnTarget ||
+            _highlightedSearchEntry is not { } entry ||
+            _highlightedSearchNameScopeRoot is not { } nameScopeRoot)
+        {
+            return false;
+        }
+
+        var revealed = FindVisibleSearchElement(nameScopeRoot, entry.TargetElementName)
+            ?? FindVisibleSearchElement(MainContentGrid, entry.TargetElementName);
+        if (revealed is null)
+        {
+            return false;
+        }
+
+        DismissRevealHintBanner();
+        if (revealed.XamlRoot is null || revealed.ActualWidth <= 0 || revealed.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        _highlightedSearchLandedOnTarget = true;
+        _highlightedSearchTarget = revealed;
+        if (_highlightedSearchScrollViewer is { } oldScrollViewer)
+        {
+            oldScrollViewer.ViewChanged -= OnSearchHighlightScrollChanged;
+        }
+
+        _highlightedSearchScrollViewer = FindAncestor<ScrollViewer>(revealed);
+        if (_highlightedSearchScrollViewer is not null)
+        {
+            _highlightedSearchScrollViewer.ViewChanged += OnSearchHighlightScrollChanged;
+        }
+
+        _settingsSearchHighlightTick = 0;
+        _settingsSearchHighlightTotalTicks = SearchHighlightTotalTicks;
+        _settingsSearchHighlightFadeStartTick = SearchHighlightFadeStartTick;
+
+        try
+        {
+            revealed.StartBringIntoView(new BringIntoViewOptions
+            {
+                AnimationDesired = _animationsEnabled,
+                VerticalAlignmentRatio = 0.25,
+            });
+        }
+        catch (COMException)
+        {
+        }
+
+        UpdateSettingsSearchHighlightBounds();
+        return IsElementVisibleInTree(revealed, pageElement);
+    }
+
+    private void DismissRevealHintBanner()
+    {
+        _activeSearchRevealHint = null;
+        if (SettingsSearchRevealHintBanner is not null)
+        {
+            SettingsSearchRevealHintBanner.Opacity = 0;
+            SettingsSearchRevealHintBanner.Visibility = Visibility.Collapsed;
+        }
+
+        if (SettingsSearchRevealHintText is not null)
+        {
+            SetLiveText(SettingsSearchRevealHintText, string.Empty);
+        }
     }
 
     private void UpdateSettingsSearchHighlightBounds()
@@ -719,7 +810,9 @@ public sealed partial class MainWindow
 
         _highlightedSearchTarget = null;
         _highlightedSearchPageElement = null;
-        _activeSearchRevealHint = null;
+        _highlightedSearchNameScopeRoot = null;
+        _highlightedSearchEntry = null;
+        _highlightedSearchLandedOnTarget = false;
         _settingsSearchHighlightTick = 0;
         _settingsSearchHighlightTotalTicks = SearchHighlightTotalTicks;
         _settingsSearchHighlightFadeStartTick = SearchHighlightFadeStartTick;
@@ -730,16 +823,7 @@ public sealed partial class MainWindow
             SettingsSearchHighlightRing.Visibility = Visibility.Collapsed;
         }
 
-        if (SettingsSearchRevealHintBanner is not null)
-        {
-            SettingsSearchRevealHintBanner.Opacity = 0;
-            SettingsSearchRevealHintBanner.Visibility = Visibility.Collapsed;
-        }
-
-        if (SettingsSearchRevealHintText is not null)
-        {
-            SetLiveText(SettingsSearchRevealHintText, string.Empty);
-        }
+        DismissRevealHintBanner();
     }
 
     private bool ShouldYieldSearchShortcutToFocusedElement()

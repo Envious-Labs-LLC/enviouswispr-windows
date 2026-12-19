@@ -272,6 +272,7 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains("WaitForSearchElementLoadedAndRetry", searchCs, StringComparison.Ordinal);
         Assert.Contains("DetachPendingSearchLoadWaiter", searchCs, StringComparison.Ordinal);
         Assert.Contains("PositionSearchRevealHintBanner", searchCs, StringComparison.Ordinal);
+        Assert.Contains("TryPromoteRevealedFallbackTarget", searchCs, StringComparison.Ordinal);
         Assert.Contains("SetLiveText(SettingsSearchRevealHintText", searchCs, StringComparison.Ordinal);
         Assert.Contains("ResolveRevealHint", searchCs, StringComparison.Ordinal);
         Assert.Contains("UpdateLayout();", searchCs, StringComparison.Ordinal);
@@ -303,7 +304,14 @@ public sealed class Wave8BSettingsSearchTests
 
         var meetingLang = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "meetings.transcript-language");
         Assert.Null(meetingLang.ResolveRevealHint("MeetingTranscriptLanguageComboBox", landedOnTarget: true));
-        Assert.Contains("Transcript engine", meetingLang.ResolveRevealHint("MeetingTranscriptEngineComboBox", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Equal("MeetingTranscriptEngineComboBox", meetingLang.FallbackElementName);
+        Assert.Null(meetingLang.ResolveRevealHint("MeetingTranscriptEngineComboBox", landedOnTarget: false));
+
+        var polishModel = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "ai-polish.model");
+        Assert.Null(polishModel.ResolveRevealHint("PolishModelPickerRow", landedOnTarget: true));
+        Assert.Equal("CloudModelsKeyRequiredRow", polishModel.FallbackElementName);
+        Assert.Contains("API key", polishModel.ResolveRevealHint("CloudModelsKeyRequiredRow", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Contains("Ollama", polishModel.ResolveRevealHint("ChangePolishProviderButton", landedOnTarget: false)!, StringComparison.Ordinal);
 
         var aboutYou = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "meetings.about-you");
         Assert.Null(aboutYou.ResolveRevealHint("MeetingSummaryAboutYouFieldsPanel", landedOnTarget: true));
@@ -311,6 +319,8 @@ public sealed class Wave8BSettingsSearchTests
 
         var fileReview = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "transcribe-file.review");
         Assert.Null(fileReview.ResolveRevealHint("TranscribeFileResultViewControls", landedOnTarget: true));
+        Assert.Equal("TranscribeFileResultPanel", fileReview.FallbackElementName);
+        Assert.Contains("AI Polish changes", fileReview.ResolveRevealHint("TranscribeFileResultPanel", landedOnTarget: false)!, StringComparison.Ordinal);
         Assert.Contains("Clean up with AI Polish", fileReview.ResolveRevealHint("TranscribeFilePolishCard", landedOnTarget: false)!, StringComparison.Ordinal);
     }
 
