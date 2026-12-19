@@ -721,62 +721,117 @@ public sealed class ObservedCorrectionWatcher
                 trackedKeys.Add(refusedKey);
             }
 
-            void ScanRunSubranges(EditAlignment.Run run)
+            static string JoinPrefix(List<string> tokens, int count) =>
+                count == 1
+                    ? tokens[0]
+                    : string.Join(' ', count == tokens.Count ? tokens : tokens.GetRange(0, count));
+
+            void TryRecordWindow(int origCount, int editCount, int startToken)
             {
-                var origTokens = EditAlignment.SplitWords(run.Original);
-                var editTokens = EditAlignment.SplitWords(run.Replacement);
-                if (origTokens.Length == 0 ||
-                    editTokens.Length == 0 ||
-                    origTokens.Length > 24 ||
-                    editTokens.Length > 24)
+                if (origCount == 0 ||
+                    editCount == 0 ||
+                    origCount > EditAlignment.MaxWordsPerSide ||
+                    editCount > EditAlignment.MaxWordsPerSide)
                 {
                     return;
                 }
 
-                var maxOrigLen = Math.Min(EditAlignment.MaxWordsPerSide, origTokens.Length);
-                var maxEditLen = Math.Min(EditAlignment.MaxWordsPerSide, editTokens.Length);
-                for (var oStart = 0; oStart < origTokens.Length; oStart++)
+                var origSub = JoinPrefix(origTokens, origCount);
+                var editSub = JoinPrefix(editTokens, editCount);
+                if (EditAlignment.IsCasingOrPunctuationOnly(origSub, editSub))
                 {
-                    for (var oLen = 1; oLen <= maxOrigLen && oStart + oLen <= origTokens.Length; oLen++)
-                    {
-                        var origSub = string.Join(" ", origTokens, oStart, oLen);
-                        for (var eStart = 0; eStart < editTokens.Length; eStart++)
-                        {
-                            for (var eLen = 1; eLen <= maxEditLen && eStart + eLen <= editTokens.Length; eLen++)
-                            {
-                                var editSub = string.Join(" ", editTokens, eStart, eLen);
-                                if (EditAlignment.IsCasingOrPunctuationOnly(origSub, editSub))
-                                {
-                                    continue;
-                                }
+                    return;
+                }
 
-                                var (original, corrected) = EditAlignment.LearnCores(origSub, editSub);
-                                if (original.Length == 0 || corrected.Length == 0)
-                                {
-                                    continue;
-                                }
+                var (original, corrected) = EditAlignment.LearnCores(origSub, editSub);
+                if (original.Length == 0 || corrected.Length == 0)
+                {
+                    return;
+                }
 
-                                var key = CorrectionPairKey.Make(original, corrected);
-                                if (trackedKeys.Contains(key))
-                                {
-                                    RecordOccurrence(key, original, corrected, run.OriginalStart + oStart);
-                                }
-                            }
-                        }
-                    }
+                var key = CorrectionPairKey.Make(original, corrected);
+                if (trackedKeys.Contains(key))
+                {
+                    RecordOccurrence(key, original, corrected, startToken);
                 }
             }
 
-            foreach (var run in alignment.Runs)
+            // Scan contiguous non-Match windows over alignment.Steps (bounded by MaxWordsPerSide)
+            // so aligned adjacent edits still recover multi-word fixes without cross-pairing
+            // abandoned matches against distant insertions.
+            var origTokens = new List<string>(EditAlignment.MaxWordsPerSide + 1);
+            var editTokens = new List<string>(EditAlignment.MaxWordsPerSide + 1);
+            var pastedToken = 0;
+            for (var i = 0; i < alignment.Steps.Count; i++)
             {
-                ScanRunSubranges(run);
-            }
-
-            foreach (var dropped in alignment.DroppedRuns)
-            {
-                if (dropped.Reason == EditAlignment.DropReason.TooLong)
+                var startToken = pastedToken;
+                var startStep = alignment.Steps[i];
+                if (startStep.Original is not null)
                 {
-                    ScanRunSubranges(dropped.Run);
+                    pastedToken++;
+                }
+
+                if (startStep.Kind == EditAlignment.Label.Match)
+                {
+                    continue;
+                }
+
+                origTokens.Clear();
+                editTokens.Clear();
+                var hasEditKind = false;
+                var hasDelete = false;
+                var hasInsert = false;
+
+                for (var j = i; j < alignment.Steps.Count; j++)
+                {
+                    var step = alignment.Steps[j];
+                    if (step.Kind == EditAlignment.Label.Match)
+                    {
+                        break;
+                    }
+
+                    var prevOrigCount = origTokens.Count;
+                    var prevEditCount = editTokens.Count;
+                    if (step.Original is not null)
+                    {
+                        origTokens.Add(step.Original);
+                    }
+
+                    if (step.Edited is not null)
+                    {
+                        editTokens.Add(step.Edited);
+                    }
+
+                    if (origTokens.Count > EditAlignment.MaxWordsPerSide &&
+                        editTokens.Count > EditAlignment.MaxWordsPerSide)
+                    {
+                        break;
+                    }
+
+                    switch (step.Kind)
+                    {
+                        case EditAlignment.Label.Substitute or EditAlignment.Label.Casing:
+                            hasEditKind = true;
+                            break;
+                        case EditAlignment.Label.Delete:
+                            hasDelete = true;
+                            break;
+                        case EditAlignment.Label.Insert:
+                            hasInsert = true;
+                            break;
+                    }
+
+                    if (!hasEditKind && !(hasDelete && hasInsert))
+                    {
+                        continue;
+                    }
+
+                    TryRecordWindow(origTokens.Count, editTokens.Count, startToken);
+                    if (j > i && step.Kind is EditAlignment.Label.Substitute or EditAlignment.Label.Casing)
+                    {
+                        TryRecordWindow(origTokens.Count, prevEditCount, startToken);
+                        TryRecordWindow(prevOrigCount, editTokens.Count, startToken);
+                    }
                 }
             }
         }

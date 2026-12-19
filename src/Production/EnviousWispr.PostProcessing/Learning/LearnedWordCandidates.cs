@@ -423,27 +423,22 @@ public static class LearnedWordCandidates
         char? pairedClosingQuote,
         bool requiresClosingQuote)
     {
-        if (end < text.Length && pairedClosingQuote is { } close && text[end] == close)
+        if (pairedClosingQuote is { } close)
         {
-            if (HasUnquotedTerminalBoundary(text, end + 1))
+            if (MatchesClosingQuoteAfterOptionalPunctuation(text, end, close))
             {
                 return true;
             }
 
-            return allowPossessive && EndsBeforePossessive(text, end, pairedClosingQuote, requireClosingQuote: true);
-        }
-
-        if (requiresClosingQuote && pairedClosingQuote is { } requiredClose)
-        {
-            if (end + 1 < text.Length &&
-                text[end] == '.' &&
-                text[end + 1] == requiredClose &&
-                IsSentencePeriod(text, end))
+            if (allowPossessive && EndsBeforePossessive(text, end, pairedClosingQuote, requiresClosingQuote))
             {
                 return true;
             }
 
-            return allowPossessive && EndsBeforePossessive(text, end, requiredClose, requireClosingQuote: true);
+            if (requiresClosingQuote)
+            {
+                return false;
+            }
         }
 
         if (end == text.Length)
@@ -462,6 +457,33 @@ public static class LearnedWordCandidates
         }
 
         return allowPossessive && EndsBeforePossessive(text, end, pairedClosingQuote, requireClosingQuote: false);
+    }
+
+    private static bool MatchesClosingQuoteAfterOptionalPunctuation(string text, int index, char closeQuote)
+    {
+        if (index >= text.Length)
+        {
+            return false;
+        }
+
+        var closeIndex = index;
+        if (text[closeIndex] == '.')
+        {
+            if (!IsSentencePeriod(text, closeIndex))
+            {
+                return false;
+            }
+
+            closeIndex++;
+        }
+        else if (text[closeIndex] is ',' or '!' or '?' or ';' or ':')
+        {
+            closeIndex++;
+        }
+
+        return closeIndex < text.Length &&
+            text[closeIndex] == closeQuote &&
+            HasUnquotedTerminalBoundary(text, closeIndex + 1);
     }
 
     private static bool HasUnquotedTerminalBoundary(string text, int index)
@@ -494,9 +516,9 @@ public static class LearnedWordCandidates
         }
 
         var after = index + 2;
-        if (expectedClosingQuote is { } close && after < text.Length && text[after] == close)
+        if (expectedClosingQuote is { } close && MatchesClosingQuoteAfterOptionalPunctuation(text, after, close))
         {
-            return HasUnquotedTerminalBoundary(text, after + 1);
+            return true;
         }
 
         if (requireClosingQuote)

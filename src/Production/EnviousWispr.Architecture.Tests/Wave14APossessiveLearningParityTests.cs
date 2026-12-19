@@ -266,13 +266,62 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
         Assert.Empty(store.Current.UserData.CustomWords);
 
-        // Neighbour edits produce a 5-word changed run (TooLong), yet bounded subrange search still recovers ("Open AI", "OpenAI").
+        // Neighbour edits produce a 5-word changed run (TooLong), yet contiguous step windows still recover ("Open AI", "OpenAI").
         observer.Emit(new PastedRegionEvent.Settled("Try OpenAI's brand new production engine.", SettleEvidence.Strong));
         var pill = await presenter.ShownQueue.Task.WaitAsync(Patience);
         Assert.Equal("OpenAI", pill.Canonical);
 
         var saved = Assert.Single(store.Current.UserData.CustomWords);
         Assert.Equal(["Open AI"], saved.LearnedAliases);
+    }
+
+    [Fact]
+    public async Task WatcherDoesNotCrossPairRestoredOriginalWordAfterAbandonedWeakHold()
+    {
+        var dir = CreateTempDir();
+        var memory = new StoreLearnMemory(Path.Combine(dir, StoreLearnMemory.FileName));
+        var store = new InMemorySettingsStore();
+        var vocabulary = new VocabularyPresenter(new SettingsPresenter(store, AppSettings.Default));
+        var events = new List<AppLogEntry>();
+        var logger = new CapturingLogger(events);
+        var coordinator = new LearnedCorrectionCoordinator(vocabulary, memory, () => [], logger);
+        var presenter = new FakePresenter(coordinator);
+        coordinator.AttachPresenter(presenter);
+
+        var judge = new DelegateJudge(req =>
+            new CorrectionJudgeOutcome.Verdict(
+                req.Candidates
+                    .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.CorrectionAndSafe, Probability: 0.80))
+                    .ToArray(),
+                "test-judge"));
+
+        var observer = new FakePastedRegionObserver();
+        var watcher = new ObservedCorrectionWatcher(
+            () => true,
+            () => judge,
+            observer,
+            () => store.Current.UserData.CustomWords,
+            () => [],
+            coordinator,
+            memory,
+            logger);
+
+        watcher.OnPasteCompleted(new PasteCompletedEvent(
+            "Ask Quentin's team today",
+            new TargetWindowId(1, 3, "notepad"),
+            "en",
+            DateTimeOffset.UtcNow));
+        await observer.Started.Task.WaitAsync(Patience);
+
+        observer.Emit(new PastedRegionEvent.Settled("Ask Qwen's team today", SettleEvidence.Weak));
+        await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
+
+        // User restores "Quentin's team today" after other edits -> weak-held pair must NOT be cross-paired and saved.
+        observer.Emit(new PastedRegionEvent.Settled("Ask Qwen's group and Quentin's team today", SettleEvidence.Strong));
+        observer.Finish(PastedRegionEndReason.Settled);
+        await WaitUntilAsync(() => !watcher.IsWatching);
+        Assert.False(presenter.ShownQueue.Task.IsCompleted);
+        Assert.Empty(store.Current.UserData.CustomWords);
     }
 
     [Fact]
@@ -314,9 +363,15 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
 
         LearnedWord[] quotedLearned = [new LearnedWord("Qwen", ["quinten"])];
         Assert.Single(LearnedWordCandidates.Search("say 'quinten'", quotedLearned));
+        Assert.Single(LearnedWordCandidates.Search("say 'quinten,' please", quotedLearned));
+        Assert.Single(LearnedWordCandidates.Search("say 'quinten!'", quotedLearned));
+        Assert.Single(LearnedWordCandidates.Search("say 'quinten?'", quotedLearned));
         Assert.Single(LearnedWordCandidates.Search("say \u2018quinten\u2019.", quotedLearned));
         Assert.Single(LearnedWordCandidates.Search("say \"quinten.\"", quotedLearned));
         Assert.Single(LearnedWordCandidates.Search("say 'quinten.'", quotedLearned));
+        Assert.Single(LearnedWordCandidates.Search("say 'quinten's.'", quotedLearned));
+        Assert.Single(LearnedWordCandidates.Search("say 'quinten's,' please", quotedLearned));
+        Assert.Empty(LearnedWordCandidates.Search("say 'quinten.io'", quotedLearned));
         Assert.Empty(LearnedWordCandidates.Search("say 'quinten now", quotedLearned));
         Assert.Empty(LearnedWordCandidates.Search("say quinten'", quotedLearned));
         Assert.Empty(LearnedWordCandidates.Search("say quinten.io", quotedLearned));
@@ -463,10 +518,14 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         Assert.False(LearnedWordCandidates.IsWholeWord("Quentin's team", 0, 7, allowPossessive: false));
         Assert.True(LearnedWordCandidates.IsWholeWord("Quentin\u2019s.", 0, 7, allowPossessive: true));
         Assert.True(LearnedWordCandidates.IsWholeWord("say 'quinten'", 5, 7, allowPossessive: true));
+        Assert.True(LearnedWordCandidates.IsWholeWord("say 'quinten,'", 5, 7, allowPossessive: true));
         Assert.True(LearnedWordCandidates.IsWholeWord("say \u2018quinten\u2019.", 5, 7, allowPossessive: true));
         Assert.True(LearnedWordCandidates.IsWholeWord("say \"quinten.\"", 5, 7, allowPossessive: true));
         Assert.True(LearnedWordCandidates.IsWholeWord("say 'quinten.'", 5, 7, allowPossessive: true));
         Assert.True(LearnedWordCandidates.IsWholeWord("say 'Quentin's'", 5, 7, allowPossessive: true));
+        Assert.True(LearnedWordCandidates.IsWholeWord("say 'Quentin's.'", 5, 7, allowPossessive: true));
+        Assert.True(LearnedWordCandidates.IsWholeWord("say 'Quentin's,'", 5, 7, allowPossessive: true));
+        Assert.False(LearnedWordCandidates.IsWholeWord("say 'quinten.io'", 5, 7, allowPossessive: true));
         Assert.True(LearnedWordCandidates.IsWholeWord("the U.S. policy", 4, 4, allowPossessive: true));
         Assert.False(LearnedWordCandidates.IsWholeWord("the U.S. policy", 4, 3, allowPossessive: true));
         Assert.False(LearnedWordCandidates.IsWholeWord("Quentin'd", 0, 7, allowPossessive: true));
