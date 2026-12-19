@@ -155,6 +155,42 @@ public sealed class InSessionAudioSalvageBuffer
         }
     }
 
+    /// <summary>
+    /// Captures a snapshot synchronously from <paramref name="snapshotSource"/> (if available) and freezes the
+    /// retained session audio for salvage recovery.
+    /// </summary>
+    public FrozenSessionAudio? FreezeFromSnapshot(
+        DictationSessionId sessionId,
+        IAudioSnapshotSource? snapshotSource,
+        long workerGeneration,
+        string reason)
+    {
+        try
+        {
+            if (snapshotSource is not null)
+            {
+                var snapshot = snapshotSource.GetSnapshot(TimeSpan.MaxValue);
+                if (snapshot is not null &&
+                    snapshot.SessionId == sessionId &&
+                    !snapshot.Samples.IsEmpty)
+                {
+                    RetainSliceFrom(
+                        sessionId,
+                        startSample: 0,
+                        snapshot.Samples,
+                        snapshot.SampleRate,
+                        snapshot.Channels);
+                }
+            }
+        }
+        catch
+        {
+            // Preserve whatever samples were already retained before the snapshot attempt.
+        }
+
+        return Freeze(sessionId, workerGeneration, reason);
+    }
+
     /// <summary>Ingests <paramref name="audio"/> up to the maximum spool cap and freezes it immediately for salvage.</summary>
     public FrozenSessionAudio? FreezeAudio(
         DictationSessionId sessionId,
@@ -240,19 +276,23 @@ public sealed class InSessionAudioSalvageBuffer
         ArgumentNullException.ThrowIfNull(stopAudio);
         lock (_sync)
         {
-            if (_sessionId is null)
-            {
-                ResetLocked(sessionId, stopAudio.SampleRate, stopAudio.Channels);
-            }
-
             if (_sessionId != sessionId)
             {
                 usedRetainedAudio = false;
                 return ClampStopAudio(stopAudio);
             }
 
+            if (!_workerFailureObserved)
+            {
+                // Healthy capture returns the authoritative stop buffer; never replace it with
+                // intermediate polling snapshots (which may be trailing zeros or different test stubs).
+                usedRetainedAudio = false;
+                return ClampStopAudio(stopAudio);
+            }
+
             UpdateFormatLocked(stopAudio.SampleRate, stopAudio.Channels);
-            if (stopAudio.Samples.Length > _totalSamples)
+            var stopIsLostOrEmpty = stopAudio.Samples.IsEmpty || stopAudio.Error is not null;
+            if (!stopIsLostOrEmpty && stopAudio.Samples.Length > _totalSamples)
             {
                 AppendClampedLocked(stopAudio.Samples.Span[_totalSamples..]);
             }
@@ -263,18 +303,19 @@ public sealed class InSessionAudioSalvageBuffer
                 return ClampStopAudio(stopAudio);
             }
 
-            var stopWasShortOrEmpty = stopAudio.Samples.Length < _totalSamples;
-            var stopNeedsClamp = stopAudio.Samples.Length > RecoverySpoolConstants.MaximumSpoolSamples;
-            if (!stopWasShortOrEmpty && !stopNeedsClamp && !_workerFailureObserved)
+            // Preserve frozen non-zero speech when stop truncated/lost samples; otherwise use the merged full take.
+            var useFrozenOverShortStop = stopIsLostOrEmpty ||
+                (stopAudio.Samples.Length < _totalSamples && HasNonZeroSamplesLocked());
+            if (!useFrozenOverShortStop && stopAudio.Samples.Length >= _totalSamples)
             {
-                usedRetainedAudio = false;
-                return stopAudio;
+                usedRetainedAudio = true;
+                return ClampStopAudio(stopAudio);
             }
 
             var snapshot = MaterializeFrozenLocked(
                 _failureWorkerGeneration,
-                _freezeReason ?? (stopWasShortOrEmpty ? "capture-loss-salvage" : "in-session-salvage"));
-            usedRetainedAudio = stopWasShortOrEmpty || _workerFailureObserved;
+                _freezeReason ?? (stopIsLostOrEmpty ? "capture-loss-salvage" : "in-session-salvage"));
+            usedRetainedAudio = true;
             var outcome = stopAudio.Outcome == AudioCaptureOutcome.Cancelled
                 ? AudioCaptureOutcome.Cancelled
                 : AudioCaptureOutcome.Completed;
@@ -369,6 +410,24 @@ public sealed class InSessionAudioSalvageBuffer
             _totalSamples += writable;
             offset += writable;
         }
+    }
+
+    private bool HasNonZeroSamplesLocked()
+    {
+        for (var i = 0; i < _chunks.Count; i++)
+        {
+            var chunk = _chunks[i];
+            var count = i == _chunks.Count - 1 ? _lastChunkUsed : chunk.Length;
+            for (var j = 0; j < count; j++)
+            {
+                if (chunk[j] != 0.0f)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private FrozenSessionAudio MaterializeFrozenLocked(long workerGeneration, string reason)

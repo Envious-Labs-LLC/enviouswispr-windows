@@ -699,7 +699,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         }
         catch (OperationCanceledException) when (_persistence.IsExitPreservationActive)
         {
-            if (_controller.CurrentSession is null || _controller.CurrentSession.Id == sessionId)
+            if (salvageAttempted && (_controller.CurrentSession is null || _controller.CurrentSession.Id == sessionId))
             {
                 await AbortSalvageWorkersBestEffortAsync(engine, _effects.TranscriptionFallback).ConfigureAwait(false);
             }
@@ -711,13 +711,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         }
         catch (OperationCanceledException)
         {
-            if (_controller.CurrentSession is null || _controller.CurrentSession.Id == sessionId)
+            if (salvageAttempted && (_controller.CurrentSession is null || _controller.CurrentSession.Id == sessionId))
             {
                 await AbortSalvageWorkersBestEffortAsync(engine, _effects.TranscriptionFallback).ConfigureAwait(false);
-            }
-
-            if (salvageAttempted)
-            {
                 _effects.RecordSalvageEvent(AppEventCode.AsrSalvageCancelled);
             }
 

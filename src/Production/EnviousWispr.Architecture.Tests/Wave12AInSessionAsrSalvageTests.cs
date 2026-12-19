@@ -65,6 +65,15 @@ public sealed class Wave12AInSessionAsrSalvageTests
         boundedBuffer.BeginSession(nextSessionId, SampleRate, 1);
         Assert.Equal(0, boundedBuffer.RetainedSampleCount(sessionId));
         Assert.Null(boundedBuffer.TryGetFrozen(sessionId));
+
+        // Regression check: without worker failure, a healthy short non-zero stop payload must never
+        // be replaced by all-zero polling snapshots captured earlier in the same take.
+        var zeroPoll = new float[SampleRate];
+        boundedBuffer.RetainSliceFrom(nextSessionId, 0, zeroPoll, SampleRate, 1);
+        var healthyOneSampleStop = new CapturedAudio(nextSessionId, new[] { 0.2f }, SampleRate, 1);
+        var resolvedHealthy = boundedBuffer.ResolveFinalAudio(nextSessionId, healthyOneSampleStop, out var usedRetainedHealthy);
+        Assert.False(usedRetainedHealthy);
+        Assert.Equal([0.2f], resolvedHealthy.Samples.ToArray());
     }
 
     [Fact]
@@ -135,6 +144,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         await delayedSupervisor.AbortRecoveryAsync().WaitAsync(Patience);
         var abortOutcome = await stuckRecovery.WaitAsync(Patience);
         Assert.Equal(WorkerRecoveryOutcome.Cancelled, abortOutcome.Outcome);
+        Assert.Equal(RuntimeWorkerState.Stopped, delayedSupervisor.State);
     }
 
     [Fact]
@@ -320,6 +330,17 @@ public sealed class Wave12AInSessionAsrSalvageTests
         Assert.Equal(0, world.Engine.FallbackCalls);
         Assert.Empty(world.Delivery.Requests);
         Assert.Null(world.Controller.CurrentSession);
+
+        // Cancelling a healthy take with no active recovery must never unload or abort the speech worker.
+        var healthyWorld = SalvageWorld.Create();
+        healthyWorld.Capture.Samples = spokenAudio;
+        healthyWorld.Capture.StopAudioFactory = id => new CapturedAudio(id, spokenAudio, SampleRate, 1);
+        await healthyWorld.Coordinator.SubmitAsync(PushToTalkSignal.Pressed).WaitAsync(Patience);
+        await healthyWorld.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled).WaitAsync(Patience);
+        await healthyWorld.Coordinator.ShutdownAsync(Patience);
+
+        Assert.Equal(0, healthyWorld.Engine.AbortRecoveryCalls);
+        Assert.Empty(healthyWorld.Delivery.Requests);
     }
 
     [Fact]

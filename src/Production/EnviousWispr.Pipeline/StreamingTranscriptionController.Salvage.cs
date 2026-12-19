@@ -1,4 +1,3 @@
-using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Runtime;
@@ -55,7 +54,8 @@ public sealed partial class StreamingTranscriptionController
             }
         }
 
-        SnapshotAndFreezeForSalvage(sessionId, workerGeneration, reason);
+        _usable = false;
+        _salvageBuffer?.FreezeFromSnapshot(sessionId, _effects.Audio, workerGeneration, reason);
         _logger.Write(new AppLogEntry(
             _clock.GetUtcNow(),
             AppEventCode.StreamingAbandoned,
@@ -142,36 +142,6 @@ public sealed partial class StreamingTranscriptionController
     private void SnapshotAndFreezeForSalvage(
         DictationSessionId sessionId,
         long workerGeneration,
-        string reason)
-    {
-        if (_salvageBuffer is null)
-        {
-            return;
-        }
-
-        try
-        {
-            if (_effects.Audio is { } audioSource)
-            {
-                var snapshot = audioSource.GetSnapshot(TimeSpan.MaxValue);
-                if (snapshot is not null &&
-                    snapshot.SessionId == sessionId &&
-                    !snapshot.Samples.IsEmpty)
-                {
-                    _salvageBuffer.RetainSliceFrom(
-                        sessionId,
-                        startSample: 0,
-                        snapshot.Samples,
-                        snapshot.SampleRate,
-                        snapshot.Channels);
-                }
-            }
-        }
-        catch
-        {
-            // Preserve whatever audio slices were already retained before the snapshot call.
-        }
-
-        _salvageBuffer.Freeze(sessionId, workerGeneration, reason);
-    }
+        string reason) =>
+        _salvageBuffer?.FreezeFromSnapshot(sessionId, _effects.Audio, workerGeneration, reason);
 }

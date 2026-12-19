@@ -176,16 +176,6 @@ public sealed partial class RuntimeWorkerSupervisor
         }
 
         DetachProcessExitObserver(generation, process);
-        if (!generation.IsExpectedShutdown &&
-            generation.IsReady &&
-            generation.Owner is null)
-        {
-            NotifyUnexpectedWorkerExit(
-                generation,
-                observedExitCode,
-                observedExitCode is { } code ? $"worker-exited:{code}" : "worker-exited");
-        }
-
         process.Dispose();
         generation.ProcessJob?.Dispose();
         generation.ProcessJob = null;

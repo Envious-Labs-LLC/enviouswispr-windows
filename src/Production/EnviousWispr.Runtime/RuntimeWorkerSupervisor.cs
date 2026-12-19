@@ -102,7 +102,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
                 return Success(RuntimeWorkerState.Ready);
             }
 
-            return await StartCoreAsync(timeout, cancellationToken).ConfigureAwait(false);
+            return await StartCoreAsync(timeout, retireOnCancel: false, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -377,7 +377,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         // here, inside the admission, so it cannot depend on which caller reached it first.
         if (State == RuntimeWorkerState.Stopped)
         {
-            return await StartCoreAsync(timeout, cancellationToken).ConfigureAwait(false);
+            return await StartCoreAsync(timeout, retireOnCancel: true, cancellationToken).ConfigureAwait(false);
         }
 
         if (_restartCount >= _maximumRestarts)
@@ -387,11 +387,26 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         }
 
         _restartCount++;
-        return await StartCoreAsync(timeout, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await StartCoreAsync(timeout, retireOnCancel: true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Explicit recovery cancellation is not a crash-loop failure and should not forfeit the next take's budget.
+            _restartCount = Math.Max(0, _restartCount - 1);
+            throw;
+        }
     }
+
+    private Task<RuntimeWorkerResult> StartCoreAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken) =>
+        StartCoreAsync(timeout, retireOnCancel: false, cancellationToken);
 
     private async Task<RuntimeWorkerResult> StartCoreAsync(
         TimeSpan timeout,
+        bool retireOnCancel,
         CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _aborted))
@@ -505,6 +520,13 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             State = RuntimeWorkerState.Faulted;
             return Failure();
         }
+        catch (OperationCanceledException) when (retireOnCancel)
+        {
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
+            await StopCoreAsync().ConfigureAwait(false);
+            State = RuntimeWorkerState.Stopped;
+            throw;
+        }
     }
 
     private async Task<RuntimeWorkerResult> CheckHealthCoreAsync(
@@ -524,7 +546,19 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             return Failure();
         }
 
-        var result = await SendRequestAsync("health", timeout, cancellationToken).ConfigureAwait(false);
+        RuntimeWorkerResult result;
+        try
+        {
+            result = await SendRequestAsync("health", timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
+            await StopCoreAsync().ConfigureAwait(false);
+            State = RuntimeWorkerState.Stopped;
+            throw;
+        }
+
         if (!result.Succeeded)
         {
             await StopCoreAsync().ConfigureAwait(false);

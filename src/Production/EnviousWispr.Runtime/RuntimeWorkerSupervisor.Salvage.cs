@@ -28,7 +28,6 @@ public sealed partial class RuntimeWorkerSupervisor
 
         var boundedTimeout = timeout > TimeSpan.Zero ? timeout : TimeSpan.FromSeconds(15);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        linked.CancelAfter(boundedTimeout);
 
         lock (_lifecycle)
         {
@@ -86,10 +85,17 @@ public sealed partial class RuntimeWorkerSupervisor
     public async Task AbortRecoveryAsync(CancellationToken cancellationToken = default)
     {
         CancellationTokenSource? inFlight;
+        bool stopNeeded;
         lock (_lifecycle)
         {
-            _recoveryAborted = true;
             inFlight = _recoveryCts;
+            stopNeeded = inFlight is not null || State is RuntimeWorkerState.Starting or RuntimeWorkerState.Faulted;
+            if (!stopNeeded)
+            {
+                return;
+            }
+
+            _recoveryAborted = true;
             _generation?.MarkExpectedShutdown();
             Interlocked.Increment(ref _generationSequence);
         }

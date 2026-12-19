@@ -456,7 +456,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         Cancel(Volatile.Read(ref _processing));
         if (_controller.CurrentSession?.Id is { } escapedSessionId)
         {
-            AbandonActiveTakeSalvage(escapedSessionId, abortWorkers: true);
+            AbandonActiveTakeSalvage(escapedSessionId);
         }
 
         return true;
@@ -1161,7 +1161,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                 else if (result.Kind is SessionTransitionKind.Cancelled or SessionTransitionKind.Failed or SessionTransitionKind.Discarded)
                 {
                     _activeTakeAllowsShortHold = false;
-                    AbandonActiveTakeSalvage(result.Session?.Id, abortWorkers: result.Kind == SessionTransitionKind.Cancelled);
+                    AbandonActiveTakeSalvage(result.Session?.Id);
                     await _persistence.DiscardAudioSpoolAsync(result.Session?.Id).ConfigureAwait(false);
                     if (optimisticRecording || (result.Kind == SessionTransitionKind.Discarded && optimisticProcessing))
                     {
@@ -1339,8 +1339,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         }
 
         AbandonActiveTakeSalvage(
-            interrupted is { } activeEscapedId ? new DictationSessionId(activeEscapedId) : null,
-            abortWorkers: true);
+            interrupted is { } activeEscapedId ? new DictationSessionId(activeEscapedId) : null);
         await _persistence.DiscardAudioSpoolAsync(interrupted is { } escapedId ? new DictationSessionId(escapedId) : null)
             .ConfigureAwait(false);
 

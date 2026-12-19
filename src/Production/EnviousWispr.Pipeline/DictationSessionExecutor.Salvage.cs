@@ -1,4 +1,3 @@
-using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
@@ -84,34 +83,11 @@ public sealed partial class DictationSessionExecutor
             return;
         }
 
-        try
-        {
-            if (_effects.AudioSnapshotSource is { } snapshotSource)
-            {
-                var snapshot = snapshotSource.GetSnapshot(TimeSpan.MaxValue);
-                if (snapshot is not null &&
-                    snapshot.SessionId == sessionId &&
-                    !snapshot.Samples.IsEmpty)
-                {
-                    _salvageBuffer.RetainSliceFrom(
-                        sessionId,
-                        startSample: 0,
-                        snapshot.Samples,
-                        snapshot.SampleRate,
-                        snapshot.Channels);
-                }
-            }
-        }
-        catch
-        {
-            // Preserve previously retained slices if capture snapshot threw concurrently.
-        }
-
-        _salvageBuffer.Freeze(sessionId, args.WorkerGeneration, args.Reason);
+        _salvageBuffer.FreezeFromSnapshot(sessionId, _effects.AudioSnapshotSource, args.WorkerGeneration, args.Reason);
         _background.NotifyWorkerExitedMidCapture(sessionId, args.WorkerGeneration, args.Reason);
     }
 
-    private void AbandonActiveTakeSalvage(DictationSessionId? sessionId, bool abortWorkers)
+    private void AbandonActiveTakeSalvage(DictationSessionId? sessionId)
     {
         DetachWorkerExitSubscription();
 
@@ -130,21 +106,6 @@ public sealed partial class DictationSessionExecutor
         if (sessionId is { } targetId)
         {
             _salvageBuffer.Clear(targetId);
-        }
-
-        if (abortWorkers && _effects.SalvageWorker is { } worker)
-        {
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await worker.AbortRecoveryAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-                catch
-                {
-                    // Best-effort abort cleanup when user cancels active or recovering take.
-                }
-            });
         }
     }
 
