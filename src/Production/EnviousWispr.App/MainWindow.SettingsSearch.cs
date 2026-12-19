@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using EnviousWispr.App.Pages;
 using EnviousWispr.Core.Presentation;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -165,7 +164,7 @@ public sealed partial class MainWindow
         sender.IsSuggestionListOpen = false;
 
         OpenPage(entry.PageTag, entry.TabKey);
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (_shuttingDownProductWindows || token != _settingsSearchToken)
             {
