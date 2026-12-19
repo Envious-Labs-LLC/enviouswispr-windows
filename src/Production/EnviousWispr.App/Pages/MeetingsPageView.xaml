@@ -155,6 +155,41 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Meeting transcription engine & language -->
+                <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Transcription" />
+                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Choose which local speech engine and language transcribe finished meetings without changing live dictation." TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <TextBlock x:Name="MeetingTranscriptEngineLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Transcript engine" />
+                                <TextBlock x:Name="MeetingTranscriptEngineHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Follows your Speech engine setting. Live dictation keeps priority." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox x:Name="MeetingTranscriptEngineComboBox" x:FieldModifier="internal" Grid.Column="1" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingTranscriptEngineLabel, Mode=OneTime}" SelectionChanged="MeetingTranscriptEngineComboBox_SelectionChanged" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+
+                        <Grid x:Name="MeetingTranscriptLanguageRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <TextBlock x:Name="MeetingTranscriptLanguageLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Transcript language" />
+                                <TextBlock x:Name="MeetingTranscriptLanguageHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Follows your dictation language." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox x:Name="MeetingTranscriptLanguageComboBox" x:FieldModifier="internal" Grid.Column="1" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingTranscriptLanguageLabel, Mode=OneTime}" SelectionChanged="MeetingTranscriptLanguageComboBox_SelectionChanged" VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
                 <!-- Independent Summary engine & About you -->
                 <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">

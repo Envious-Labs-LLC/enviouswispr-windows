@@ -152,6 +152,16 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                         {
                             updatedPreferences = SettingsSchemaMigration.ApplyWave7BMuteFollowDefault(updatedPreferences);
                         }
+
+                        var setEngineDefault = hasMeetings && !meetingsElement.TryGetProperty("transcriptEngineId", out _);
+                        var setLanguageDefault = hasMeetings && !meetingsElement.TryGetProperty("transcriptLanguageCode", out _);
+                        if (hasMeetings)
+                        {
+                            updatedPreferences = SettingsSchemaMigration.ApplyWave9AMeetingTranscriptEngineDefaults(
+                                updatedPreferences,
+                                setEngineDefault,
+                                setLanguageDefault);
+                        }
                     }
 
                     if (!hasPreferencesObject ||

@@ -347,6 +347,7 @@ public sealed partial class MainWindow
 
         RefreshMeetingsRecordingBanner(snapshot);
         RefreshMeetingCallsAndLiveWords(snapshot);
+        RefreshMeetingTranscriptEngineControls(snapshot);
         if (snapshot.IsRecording)
         {
             EnsureMeetingElapsedTimer();
@@ -499,14 +500,7 @@ public sealed partial class MainWindow
             view.MeetingDetailStatusText.Text = MeetingFormatters.FormatStatusLabel(record);
 
             var durationText = MeetingFormatters.FormatElapsed(TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
-            view.MeetingDetailMetadataText.Text =
-                $"{record.CreatedAtUtc.ToLocalTime().ToString("f", CultureInfo.CurrentCulture)} · {durationText}";
-
-            var warning = MeetingFormatters.FormatTrackWarning(record);
-            view.MeetingDetailTrackWarningText.Visibility = warning is not null
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            view.MeetingDetailTrackWarningText.Text = warning ?? string.Empty;
+            RenderMeetingDetailMetadataAndWarnings(view, record);
 
             var hasPlayback = !string.IsNullOrEmpty(_activeDetailMixWavPath) && record.HasAudioSegments;
             view.MeetingDetailPlaybackRow.Visibility = hasPlayback ? Visibility.Visible : Visibility.Collapsed;
@@ -749,20 +743,6 @@ public sealed partial class MainWindow
                 "Export could not be completed",
                 result.ErrorMessage ?? "Could not write the export file.",
                 InfoBarSeverity.Warning);
-        }
-    }
-
-    internal async void MeetingDetailTranscribeAgainButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_meetingHost is null || _activeDetailMeetingId is not { } id)
-        {
-            return;
-        }
-
-        var queued = await _meetingHost.TranscribeAgainAsync(id).ConfigureAwait(true);
-        if (queued && !_shuttingDownProductWindows && _activeDetailMeetingId == id)
-        {
-            await LoadMeetingDetailAsync(id).ConfigureAwait(true);
         }
     }
 

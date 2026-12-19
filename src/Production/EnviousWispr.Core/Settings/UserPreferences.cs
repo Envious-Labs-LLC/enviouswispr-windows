@@ -523,7 +523,9 @@ public sealed record MeetingPreferences(
     bool ShowOnboardingIntro = true,
     MeetingCallDetectionMode CallDetectionMode = MeetingCallDetectionMode.Off,
     bool LiveWordsEnabled = true,
-    bool FollowCallMuteInMeetings = true)
+    bool FollowCallMuteInMeetings = true,
+    string? TranscriptEngineId = null,
+    string? TranscriptLanguageCode = null)
 {
     public static MeetingPreferences Default { get; } = new();
 }

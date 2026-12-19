@@ -72,4 +72,10 @@ public sealed partial class MeetingsPageView : UserControl
 
     private void MeetingSummaryField_LostFocus(object sender, RoutedEventArgs e) =>
         Host.MeetingSummaryField_LostFocus(sender, e);
+
+    private void MeetingTranscriptEngineComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        Host.MeetingTranscriptEngineComboBox_SelectionChanged(sender, e);
+
+    private void MeetingTranscriptLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        Host.MeetingTranscriptLanguageComboBox_SelectionChanged(sender, e);
 }

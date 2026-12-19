@@ -22,6 +22,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int Wave6BMeetingsDefaultsSchema = 39;
     private const int Wave7AAutoUpdatesSchema = 40;
     private const int Wave7BFollowCallMuteSchema = 41;
+    private const int Wave9AMeetingTranscriptEngineSchema = 42;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -329,6 +330,28 @@ public sealed class JsonSettingsStore : ISettingsStore
                     settings = settings with
                     {
                         Preferences = SettingsSchemaMigration.ApplyWave7BMuteFollowDefault(settings.Preferences),
+                    };
+                }
+            }
+
+            if (settings.Preferences?.Meetings is not null && schemaVersion < Wave9AMeetingTranscriptEngineSchema)
+            {
+                JsonElement meetingsEl = default;
+                var hasMeetings =
+                    document.RootElement.TryGetProperty("preferences", out var prefsEl) &&
+                    prefsEl.ValueKind == JsonValueKind.Object &&
+                    prefsEl.TryGetProperty("meetings", out meetingsEl) &&
+                    meetingsEl.ValueKind == JsonValueKind.Object;
+                var setEngineDefault = hasMeetings && !meetingsEl.TryGetProperty("transcriptEngineId", out _);
+                var setLanguageDefault = hasMeetings && !meetingsEl.TryGetProperty("transcriptLanguageCode", out _);
+                if (hasMeetings)
+                {
+                    settings = settings with
+                    {
+                        Preferences = SettingsSchemaMigration.ApplyWave9AMeetingTranscriptEngineDefaults(
+                            settings.Preferences,
+                            setEngineDefault,
+                            setLanguageDefault),
                     };
                 }
             }

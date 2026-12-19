@@ -24,6 +24,8 @@ public partial class App
     private RuntimeWorkerTranscriptionEngine? _transcriptionEngine;
     private RuntimeWorkerLivePreviewEngine? _previewEngine;
     private RuntimeWorkerTranscriptionOptions? _livePreviewOptions;
+    private volatile bool _hasInstalledParakeetFinal;
+    private volatile bool _hasInstalledWhisperFinal;
     /// <summary>Why <see cref="_previewEngine"/> could not be built, or null when it was.</summary>
     /// <remarks>
     /// HELD RATHER THAN LOGGED WHERE IT IS DISCOVERED. Configuration runs on every launch,
@@ -78,6 +80,9 @@ public partial class App
             "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY").ConfigureAwait(true);
         var hasParakeet = parakeetPreviewDirectory is not null;
         var hasWhisper = whisperFinalDirectory is not null || previewModelDirectory is not null;
+        _hasInstalledParakeetFinal = parakeetPreviewDirectory is not null;
+        _hasInstalledWhisperFinal = whisperFinalDirectory is not null;
+        _meetingUiHost?.NotifyStateChanged();
         _cudaRuntimeDirectory = await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(true);
         if (modelDirectory is null)
         {
@@ -210,6 +215,7 @@ public partial class App
                     .AboutTheTranscriptionEngine());
             _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
             SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
+            _meetingUiHost?.NotifyStateChanged();
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
                 AppEventCode.DictationTranscriptionDegraded,
@@ -227,6 +233,7 @@ public partial class App
             .AboutTheTranscriptionEngine());
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
         SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
+        _meetingUiHost?.NotifyStateChanged();
     }
 
     private void ConfigureLivePreview(
@@ -294,7 +301,8 @@ public partial class App
         string modelDirectory,
         HardwareSnapshot hardware,
         string language,
-        out DiagnosticRuntimeSelectionReason reason)
+        out DiagnosticRuntimeSelectionReason reason,
+        Func<string>? currentLanguageOverride = null)
     {
         var models = new LocalParakeetModelProbe().Probe(modelDirectory);
         var selection = ParakeetRuntimeSelector.Select(hardware, models);
@@ -323,7 +331,7 @@ public partial class App
                 selection.InterOpThreads,
                 CpuFallbackThreads: cpuSelection.IntraOpThreads,
                 Language: language,
-                CurrentLanguage: CurrentWhisperLanguage,
+                CurrentLanguage: currentLanguageOverride ?? CurrentWhisperLanguage,
                 CudaRuntimeDirectory: _cudaRuntimeDirectory,
                 ResourceAdmission: _resourceArbiter,
                 ResourceProbe: _resourceProbe,
@@ -335,7 +343,8 @@ public partial class App
         string workerExecutable,
         string modelDirectory,
         HardwareSnapshot hardware,
-        string language)
+        string language,
+        Func<string>? currentLanguageOverride = null)
     {
         var models = new LocalParakeetModelProbe().Probe(modelDirectory);
         var selection = ParakeetRuntimeSelector.Select(
@@ -359,7 +368,7 @@ public partial class App
                 selection.InterOpThreads,
                 CpuFallbackThreads: selection.IntraOpThreads,
                 Language: language,
-                CurrentLanguage: CurrentWhisperLanguage,
+                CurrentLanguage: currentLanguageOverride ?? CurrentWhisperLanguage,
                 ResourceAdmission: _resourceArbiter,
                 ResourceProbe: _resourceProbe,
                 IsSessionActive: () => _sessionController?.CurrentSession is not null,
@@ -371,7 +380,8 @@ public partial class App
         string modelDirectory,
         HardwareSnapshot hardware,
         string language,
-        out DiagnosticRuntimeSelectionReason reason)
+        out DiagnosticRuntimeSelectionReason reason,
+        Func<string>? currentLanguageOverride = null)
     {
         var models = new LocalWhisperModelProbe().Probe(modelDirectory);
         var selection = WhisperRuntimeSelector.Select(hardware, models);
@@ -398,7 +408,7 @@ public partial class App
             Engine: FinalAsrEngine.Whisper,
             WhisperPack: selection.ModelPack.Value,
             Language: language,
-            CurrentLanguage: CurrentWhisperLanguage,
+            CurrentLanguage: currentLanguageOverride ?? CurrentWhisperLanguage,
             CudaRuntimeDirectory: _cudaRuntimeDirectory,
             ResourceAdmission: _resourceArbiter,
             ResourceProbe: _resourceProbe,
@@ -410,7 +420,8 @@ public partial class App
         string workerExecutable,
         string modelDirectory,
         HardwareSnapshot hardware,
-        string language)
+        string language,
+        Func<string>? currentLanguageOverride = null)
     {
         var models = new LocalWhisperModelProbe().Probe(modelDirectory);
         var selection = WhisperRuntimeSelector.Select(
@@ -434,11 +445,78 @@ public partial class App
             Engine: FinalAsrEngine.Whisper,
             WhisperPack: selection.ModelPack.Value,
             Language: language,
-            CurrentLanguage: CurrentWhisperLanguage,
+            CurrentLanguage: currentLanguageOverride ?? CurrentWhisperLanguage,
             ResourceAdmission: _resourceArbiter,
             ResourceProbe: _resourceProbe,
             IsSessionActive: () => _sessionController?.CurrentSession is not null,
             Logger: _logger));
+    }
+
+    internal sealed record MeetingDedicatedEngineCreationResult(
+        bool Succeeded,
+        RuntimeWorkerTranscriptionEngine? Engine,
+        bool ModelMissing);
+
+    internal async Task<MeetingDedicatedEngineCreationResult> TryCreateDedicatedMeetingEngineAsync(
+        FinalAsrEngine engine,
+        string languageCode,
+        CancellationToken cancellationToken)
+    {
+        var modelId = engine == FinalAsrEngine.Whisper
+            ? WhisperTranscriptionEngine.ModelId
+            : ParakeetTranscriptionEngine.ModelId;
+        var modelDirectory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(false);
+        if (engine == FinalAsrEngine.Whisper)
+        {
+            _hasInstalledWhisperFinal = modelDirectory is not null;
+        }
+        else
+        {
+            _hasInstalledParakeetFinal = modelDirectory is not null;
+        }
+
+        if (modelDirectory is null)
+        {
+            return new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: true);
+        }
+
+        var cudaDirectory = _cudaRuntimeDirectory ?? await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(false);
+        var hardware = _lastHardwareSnapshot ?? await new WindowsHardwareDiscovery(cudaDirectory)
+            .ProbeAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+        var normalizedLanguage = LanguageCatalog.EffectiveRecognitionCode(engine, languageCode);
+        Func<string> languageProvider = () => normalizedLanguage;
+
+        var runtimeEngine = engine == FinalAsrEngine.Whisper
+            ? CreateWhisperEngine(workerExecutable, modelDirectory, hardware, normalizedLanguage, out _, languageProvider)
+            : CreateParakeetEngine(workerExecutable, modelDirectory, hardware, normalizedLanguage, out _, languageProvider);
+        if (runtimeEngine is not null)
+        {
+            var started = await runtimeEngine.StartAsync(cancellationToken).ConfigureAwait(false);
+            if (started.Succeeded)
+            {
+                return new MeetingDedicatedEngineCreationResult(true, runtimeEngine, ModelMissing: false);
+            }
+
+            await runtimeEngine.DisposeAsync().ConfigureAwait(false);
+        }
+
+        var cpuEngine = engine == FinalAsrEngine.Whisper
+            ? CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, normalizedLanguage, languageProvider)
+            : CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, normalizedLanguage, languageProvider);
+        if (cpuEngine is not null)
+        {
+            var started = await cpuEngine.StartAsync(cancellationToken).ConfigureAwait(false);
+            if (started.Succeeded)
+            {
+                return new MeetingDedicatedEngineCreationResult(true, cpuEngine, ModelMissing: false);
+            }
+
+            await cpuEngine.DisposeAsync().ConfigureAwait(false);
+        }
+
+        return new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false);
     }
 
     /// <summary>Transcribes a chosen audio file for the Transcribe a File page. Ref: #211, macOS #2648.</summary>

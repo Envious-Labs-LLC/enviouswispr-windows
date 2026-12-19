@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Learning;
 
 namespace EnviousWispr.Core.Settings;
@@ -149,7 +150,9 @@ public static class AppSettingsValidator
          (meetings.SummaryOllamaEndpoint is null ||
              (!string.IsNullOrWhiteSpace(meetings.SummaryOllamaEndpoint) && meetings.SummaryOllamaEndpoint.Length <= 2_048)) &&
          (meetings.SummaryUserName is null || meetings.SummaryUserName.Length <= 128) &&
-         (meetings.SummaryUserContext is null || meetings.SummaryUserContext.Length <= 256));
+         (meetings.SummaryUserContext is null || meetings.SummaryUserContext.Length <= 256) &&
+         MeetingTranscriptEngineCatalog.IsValidPreferenceEngineId(meetings.TranscriptEngineId) &&
+         MeetingTranscriptEngineCatalog.IsValidPreferenceLanguageCode(meetings.TranscriptLanguageCode));
 
     private static bool IsValidRecentLanguages(IReadOnlyList<string>? recentLanguages)
     {

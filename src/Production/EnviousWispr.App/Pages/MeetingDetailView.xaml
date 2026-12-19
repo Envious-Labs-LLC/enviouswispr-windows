@@ -67,7 +67,11 @@
                                     </MenuFlyout>
                                 </Button.Flyout>
                             </Button>
-                            <Button x:Name="MeetingDetailTranscribeAgainButton" x:FieldModifier="internal" Click="MeetingDetailTranscribeAgainButton_Click" Content="Transcribe again" Style="{StaticResource BrandQuietButtonStyle}" />
+                            <Button x:Name="MeetingDetailTranscribeAgainButton" x:FieldModifier="internal" Content="Transcribe again" Style="{StaticResource BrandQuietButtonStyle}">
+                                <Button.Flyout>
+                                    <MenuFlyout x:Name="MeetingTranscribeAgainFlyout" x:FieldModifier="internal" Opening="MeetingTranscribeAgainFlyout_Opening" />
+                                </Button.Flyout>
+                            </Button>
                             <Button x:Name="MeetingDetailDeleteAudioButton" x:FieldModifier="internal" Click="MeetingDetailDeleteAudioButton_Click" Content="Delete audio" Style="{StaticResource BrandQuietButtonStyle}" />
                             <Button x:Name="MeetingDetailDeleteMeetingButton" x:FieldModifier="internal" Click="MeetingDetailDeleteMeetingButton_Click" Content="Delete meeting" Style="{StaticResource BrandQuietButtonStyle}" Foreground="{ThemeResource BrandErrorBrush}" />
                         </StackPanel>

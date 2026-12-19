@@ -62,8 +62,8 @@ public sealed partial class MeetingDetailView : UserControl
     private void MeetingExportMarkdownMenuItem_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingExportMenuItem_Click(sender, e, Core.Meetings.MeetingExportFormat.Markdown);
 
-    private void MeetingDetailTranscribeAgainButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingDetailTranscribeAgainButton_Click(sender, e);
+    private void MeetingTranscribeAgainFlyout_Opening(object sender, object e) =>
+        Host.MeetingTranscribeAgainFlyout_Opening(sender, e);
 
     private void MeetingDetailDeleteAudioButton_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingDetailDeleteAudioButton_Click(sender, e);
