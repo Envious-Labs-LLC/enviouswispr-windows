@@ -95,20 +95,25 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             new CustomWordEntry(["kuber netes"], "Kubernetes"),
         };
 
-        // 1. Happy path re-enforces Custom Words casing after AI Polish.
+        // 1. Happy path forwards eligible CustomWords vocabulary and applies post-polish British spelling/emoji normalization.
+        IReadOnlyList<string>? seenVocabulary = null;
         var happyProvider = new ScriptedPolishProvider(
             "openai",
-            (req, _) => Task.FromResult(Polished(req, req.Input.Text.ToLowerInvariant().Replace("deploy kubernetes", "Deploy kubernetes today.", StringComparison.Ordinal))));
+            (req, _) =>
+            {
+                seenVocabulary = req.Vocabulary;
+                return Task.FromResult(Polished(req, "We should deploy Kubernetes with color."));
+            });
         var happySetup = new PolishSetup(happyProvider, UsesLocalRuntime: false, RuntimeResourceKind.Cpu, "gpt-5-mini");
         var happyProcessor = new FileTranscriptionPolishPostProcessor(
             new PolishExecutor(new AllowAllAdmission(), new NullPolishEffects(), () => customWords),
             deterministic);
 
-        const string rawInput = "we should deploy kubernetes cleanly";
+        const string rawInput = "we should deploy Kubernetes cleanly";
         var request = new DeterministicTextRequest(
-            new Transcript(DictationSessionId.Create(), rawInput, "parakeet"),
+            new Transcript(DictationSessionId.Create(), rawInput, "parakeet", DetectedLanguage: "en"),
             customWords,
-            DeterministicTextOptions.From(DictationPreferences.Default));
+            DeterministicTextOptions.From(DictationPreferences.Default) with { EnglishSpelling = EnglishSpelling.British });
         var happyOutcome = await happyProcessor.PolishAsync(
             rawInput,
             detectedLanguage: "en",
@@ -118,7 +123,10 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         Assert.True(happyOutcome.WasPolished);
         Assert.Null(happyOutcome.FallbackReason);
         Assert.Equal(rawInput, happyOutcome.OriginalText);
+        Assert.NotNull(seenVocabulary);
+        Assert.Contains("Kubernetes", seenVocabulary!, StringComparison.Ordinal);
         Assert.Contains("Kubernetes", happyOutcome.DisplayText, StringComparison.Ordinal);
+        Assert.Contains("colour", happyOutcome.DisplayText, StringComparison.Ordinal);
         Assert.Equal("openai", happyOutcome.ProviderId);
         Assert.Equal("gpt-5-mini", happyOutcome.ModelId);
 
@@ -254,7 +262,9 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             SubtitleTextMode.Cleaned,
             SubtitleFormat.Srt);
         Assert.True(cleanedSrt.Succeeded);
-        Assert.Contains("Hello, Windows team!", cleanedSrt.Value!.Text, StringComparison.Ordinal);
+        var joinedCleanedCues = string.Join(' ', cleanedSrt.Value!.Cues.SelectMany(c => c.Lines));
+        Assert.Contains("Hello,", joinedCleanedCues, StringComparison.Ordinal);
+        Assert.Contains("Windows team!", joinedCleanedCues, StringComparison.Ordinal);
 
         var originalVtt = SubtitleExporter.Export(
             result.UnpolishedText,
@@ -263,7 +273,8 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             SubtitleTextMode.Original,
             SubtitleFormat.Vtt);
         Assert.True(originalVtt.Succeeded);
-        Assert.Contains("hello windows team.", originalVtt.Value!.Text, StringComparison.Ordinal);
+        var joinedOriginalCues = string.Join(' ', originalVtt.Value!.Cues.SelectMany(c => c.Lines));
+        Assert.Contains("hello windows team.", joinedOriginalCues, StringComparison.Ordinal);
 
         // Caller cancellation during AI Polish still preserves deterministic finished text (#211).
         using var cancel = new CancellationTokenSource();

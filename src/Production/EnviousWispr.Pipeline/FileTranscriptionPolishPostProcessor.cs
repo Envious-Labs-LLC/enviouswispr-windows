@@ -273,6 +273,7 @@ public sealed class FileTranscriptionPolishPostProcessor
         {
             var chunkRequest = deterministicContext with
             {
+                Options = deterministicContext.Options with { CasualModeEnabled = false },
                 Transcript = deterministicContext.Transcript with
                 {
                     SessionId = sessionId,
