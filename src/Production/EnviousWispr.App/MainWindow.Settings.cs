@@ -299,7 +299,15 @@ public sealed partial class MainWindow
             ShowBluetoothTipsToggle.Toggled += (s, args) => _ = SaveShowBluetoothTipsAsync();
         }
         LocalDiagnosticsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        ShareUsageMetricsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        ShareUsageMetricsToggle.Toggled += (_, _) =>
+        {
+            if (!_isApplyingSettings)
+            {
+                NotifyFileImportUsageMetricsToggle(ShareUsageMetricsToggle.IsOn);
+            }
+
+            _ = TriggerAutoSaveAsync();
+        };
         SendCrashReportsToggle.Toggled += (_, _) =>
         {
             UpdateDiagnosticsStatusText(SendCrashReportsToggle.IsOn);

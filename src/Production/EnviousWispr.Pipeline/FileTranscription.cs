@@ -73,6 +73,18 @@ public static class FileTranscriptionStepState
         outcome == FileTranscriptionOutcome.Completed ? DoneStep : ChooseFileStep;
 
     public static int ClampStep(int step) => Math.Clamp(step, ChooseFileStep, DoneStep);
+
+    public static string ClassifyStartRefusal(SessionHoldAttempt? refusal) => refusal switch
+    {
+        { Refusal: SessionHoldRefusal.Dictation } => "dictation_active",
+        { HeldBy: SessionHolder.UpdateApply } => "update_in_progress",
+        { HeldBy: SessionHolder.FileTranscription } => "file_transcription_active",
+        { HeldBy: SessionHolder.SpeechEngineSwitch } => "engine_updating",
+        { HeldBy: SessionHolder.GraphicsRuntimeSwitch } => "graphics_switching",
+        { HeldBy: SessionHolder.DataDeletion } => "data_deletion",
+        { HeldBy: SessionHolder.LastDictationReuse or SessionHolder.SavedDictationPaste } => "pasting",
+        _ => "engine_busy",
+    };
 }
 
 /// <param name="Refusal">For <see cref="FileTranscriptionOutcome.Refused"/>: why the session could not be had.</param>

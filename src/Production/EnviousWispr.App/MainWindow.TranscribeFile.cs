@@ -1,4 +1,5 @@
 using EnviousWispr.App.Services;
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -42,6 +43,9 @@ public sealed partial class MainWindow
     /// <summary>Runs one file through the app's transcription; null until the app has an engine to offer.</summary>
     public Func<string, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
 
+    /// <summary>Reports completed shape-only Transcribe a File attempt metrics to the host observability pipeline.</summary>
+    public Action<FileImportJourneySummary>? CaptureFileImportJourney { get; set; }
+
     internal void ApplyTranscribeFilePolishUatMock(FileTranscriptionPolishMockData mock)
     {
         ArgumentNullException.ThrowIfNull(mock);
@@ -81,6 +85,7 @@ public sealed partial class MainWindow
         var check = MediaFileHandoffPolicy.ValidateIncomingFilePath(rawPath);
         if (!check.IsValid || check.ResolvedPath is null)
         {
+            NoteUploadRefusalIfUnpicked(FileImportJourneySource.Incoming, "cannot_read");
             ShowMessage(
                 check.ErrorTitle ?? "Could not open file",
                 check.ErrorMessage ?? "That file could not be opened.",
@@ -88,15 +93,14 @@ public sealed partial class MainWindow
             return;
         }
 
+        BeginPickedFileJourney(FileImportJourneySource.Incoming);
         _stagedTranscribeFilePath = check.ResolvedPath;
         OpenPage("settings-transcribe-file");
         SyncTranscribeFileStateToView();
     }
 
-    internal async void TranscribeFileChooseButton_Click(object sender, RoutedEventArgs e)
-    {
+    internal async void TranscribeFileChooseButton_Click(object sender, RoutedEventArgs e) =>
         await PickAndStartFileTranscriptionAsync().ConfigureAwait(true);
-    }
 
     internal async void TranscribeFileStartButton_Click(object sender, RoutedEventArgs e)
     {
@@ -109,6 +113,7 @@ public sealed partial class MainWindow
 
         if (_transcribeFileRun is not null)
         {
+            FileImportJourney().NoteStartRefused("engine_busy");
             ShowMessage(
                 "Not ready yet",
                 "A file transcription is already running. Try again when it finishes.",
@@ -119,15 +124,18 @@ public sealed partial class MainWindow
         if (_transcribeFileUatMock is { } uatMock &&
             string.Equals(stagedPath, uatMock.FileName, StringComparison.Ordinal))
         {
+            EnsurePickedFileForStagedStart();
             _stagedTranscribeFilePath = null;
             SyncTranscribeFileStateToView();
-            ShowTranscribeFileResult(CreateMockTranscribeFileResult(uatMock), stagedPath);
+            FileImportJourney().NoteStartRequested();
+            ShowTranscribeFileResult(CreateMockTranscribeFileResult(uatMock), stagedPath, FileImportJourney(), admittedInRun: true, followsDictation: true);
             return;
         }
 
         var check = MediaFileHandoffPolicy.ValidateIncomingFilePath(stagedPath);
         if (!check.IsValid || check.ResolvedPath is null)
         {
+            FileImportJourney().NoteStartRefused("cannot_read");
             _stagedTranscribeFilePath = null;
             SyncTranscribeFileStateToView();
             ShowMessage(
@@ -137,19 +145,27 @@ public sealed partial class MainWindow
             return;
         }
 
+        EnsurePickedFileForStagedStart();
+        var startJourney = FileImportJourney();
+        startJourney.NoteStartRequested();
         if (!await ConfirmDiscardUnsavedTranscribeFileAsync().ConfigureAwait(true))
         {
+            startJourney.NoteRefusal("discard_cancelled");
             return;
         }
 
         _stagedTranscribeFilePath = null;
         SyncTranscribeFileStateToView();
-        await StartFileTranscriptionAsync(check.ResolvedPath, restoreStagedOnRefusal: check.ResolvedPath)
-            .ConfigureAwait(true);
+        await StartFileTranscriptionAsync(check.ResolvedPath, check.ResolvedPath, startAlreadyRequested: true).ConfigureAwait(true);
     }
 
     internal void TranscribeFileClearStagedButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!string.IsNullOrWhiteSpace(_stagedTranscribeFilePath))
+        {
+            FileImportJourney().NoteBackMove();
+        }
+
         _stagedTranscribeFilePath = null;
         SyncTranscribeFileStateToView();
     }
@@ -190,9 +206,8 @@ public sealed partial class MainWindow
 
     private async Task PickAndStartFileTranscriptionAsync()
     {
-        if (TranscribeFile is not { } || _transcribeFileRun is not null)
+        if (AbortIfTranscribeFileBusy())
         {
-            ShowMessage("Not ready yet", "Transcription is still starting. Try again in a moment.", InfoBarSeverity.Informational);
             return;
         }
 
@@ -209,14 +224,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (!await ConfirmDiscardUnsavedTranscribeFileAsync().ConfigureAwait(true))
-        {
-            return;
-        }
-
-        _stagedTranscribeFilePath = null;
-        SyncTranscribeFileStateToView();
-        await StartFileTranscriptionAsync(file.Path).ConfigureAwait(true);
+        await ConfirmDiscardAndStartPickedFileAsync(file.Path, FileImportJourneySource.File).ConfigureAwait(true);
     }
 
     internal void TranscribeFileDropZone_DragOver(object sender, DragEventArgs e)
@@ -250,7 +258,7 @@ public sealed partial class MainWindow
         _transcribeFileDropZoneHovering = false;
         UpdateTranscribeDropZoneVisualState();
 
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems) || AbortIfTranscribeFileBusy())
         {
             return;
         }
@@ -266,26 +274,45 @@ public sealed partial class MainWindow
             var ext = Path.GetExtension(file.Path);
             if (!MediaFileHandoffPolicy.IsSupportedExtension(ext))
             {
+                NoteUploadRefusalIfUnpicked(FileImportJourneySource.Drop, "unsupported_format");
                 var display = string.IsNullOrWhiteSpace(ext) ? "This file type" : $"'{ext}'";
                 ShowMessage("Unsupported file type", $"{display} is not a supported audio or video format.", InfoBarSeverity.Warning);
                 return;
             }
 
-            if (!await ConfirmDiscardUnsavedTranscribeFileAsync().ConfigureAwait(true))
-            {
-                return;
-            }
-
-            _stagedTranscribeFilePath = null;
-            SyncTranscribeFileStateToView();
-            await StartFileTranscriptionAsync(file.Path).ConfigureAwait(true);
+            await ConfirmDiscardAndStartPickedFileAsync(file.Path, FileImportJourneySource.Drop).ConfigureAwait(true);
         }
     }
 
-    private async Task StartFileTranscriptionAsync(string filePath, string? restoreStagedOnRefusal = null)
+    private bool AbortIfTranscribeFileBusy()
+    {
+        if (TranscribeFile is not null && _transcribeFileRun is null)
+        {
+            return false;
+        }
+
+        ShowMessage("Not ready yet", "Transcription is still starting. Try again in a moment.", InfoBarSeverity.Informational);
+        return true;
+    }
+
+    private async Task ConfirmDiscardAndStartPickedFileAsync(string filePath, FileImportJourneySource source)
+    {
+        if (AbortIfTranscribeFileBusy() || !await ConfirmDiscardUnsavedTranscribeFileAsync().ConfigureAwait(true) || AbortIfTranscribeFileBusy())
+        {
+            return;
+        }
+
+        BeginPickedFileJourney(source);
+        _stagedTranscribeFilePath = null;
+        SyncTranscribeFileStateToView();
+        await StartFileTranscriptionAsync(filePath).ConfigureAwait(true);
+    }
+
+    private async Task StartFileTranscriptionAsync(string filePath, string? restoreStagedOnRefusal = null, bool startAlreadyRequested = false)
     {
         if (TranscribeFile is not { } transcribe || _transcribeFileRun is not null)
         {
+            RecordFileStartRefusal(_transcribeFileRun is not null ? "engine_busy" : "engine_not_ready", startAlreadyRequested);
             if (!string.IsNullOrWhiteSpace(restoreStagedOnRefusal))
             {
                 _stagedTranscribeFilePath = restoreStagedOnRefusal;
@@ -307,13 +334,16 @@ public sealed partial class MainWindow
         TranscribeFileProgress.Visibility = Visibility.Visible;
         SetTranscribeFileStep(FileTranscriptionStepState.StartStep);
         ShowTranscribeFileStatus($"Working on {Path.GetFileName(filePath)}...");
+        var polishConsent = BuildCurrentFilePolishConsent();
+        var followsDictation = FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(
+            GetCurrentPolishReadiness(), IsEffectiveOllamaModelHosted(), polishConsent.Enabled);
+        var runJourney = FileImportJourney();
+        var (trackedProgress, wasAdmitted) = BeginTrackedFileTranscriptionRun(runJourney, followsDictation, startAlreadyRequested);
         FileTranscriptionResult? result = null;
         try
         {
-            var polishConsent = BuildCurrentFilePolishConsent();
-            result = await transcribe(filePath, polishConsent, new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress), run.Token)
-                .ConfigureAwait(true);
-            ShowTranscribeFileResult(result, filePath);
+            result = await transcribe(filePath, polishConsent, trackedProgress, run.Token).ConfigureAwait(true);
+            ShowTranscribeFileResult(result, filePath, runJourney, wasAdmitted(), followsDictation);
         }
         finally
         {
@@ -333,6 +363,7 @@ public sealed partial class MainWindow
 
     internal void TranscribeFileCancelButton_Click(object sender, RoutedEventArgs e)
     {
+        FileImportJourney().NoteStopped();
         _transcribeFileRun?.Cancel();
         SetTranscribeFileStep(FileTranscriptionStepState.ChooseFileStep);
         ShowTranscribeFileStatus("Stopping after the piece in progress...");
@@ -341,6 +372,7 @@ public sealed partial class MainWindow
     private void ShowTranscribeFileProgress(FileTranscriptionProgress progress)
     {
         // THE JOB HAS THE SESSION: the last file's words go now, and not before - a refused start keeps them.
+        EmitAndClearDisplayedResultJourney(FileImportJourneyEnd.NewFile);
         _transcribeFileSaveGuard.Clear();
         ApplyTranscribeFileSaveNoticeUi();
         TranscribeFileResultPanel.Visibility = Visibility.Collapsed;
@@ -370,11 +402,12 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ShowTranscribeFileResult(FileTranscriptionResult result, string filePath)
+    private void ShowTranscribeFileResult(FileTranscriptionResult result, string filePath, FileImportJourneyTracker? runJourney = null, bool? admittedInRun = null, bool followsDictation = true)
     {
         // A START THAT WAS REFUSED CHANGES NOTHING ELSE ON THE PAGE: the words from the last file stay where they were.
         if (result.Outcome == FileTranscriptionOutcome.Refused)
         {
+            (runJourney ?? FileImportJourney()).NoteRefusal(FileTranscriptionStepState.ClassifyStartRefusal(result.Refusal));
             SetTranscribeFileStep(FileTranscriptionStepState.StepForOutcome(result.Outcome));
             ShowTranscribeFileStatus(RefusalSentence(result.Refusal));
             return;
@@ -396,6 +429,7 @@ public sealed partial class MainWindow
             FileTranscriptionOutcome.Failed => ("Transcription stopped part way. The words so far are below.", true),
             _ => ("That file could not be transcribed.", false),
         };
+        RecordTranscribeFileResultJourney(runJourney ?? FileImportJourney(), result, admittedInRun, followsDictation, showText);
         ShowTranscribeFileStatus(status);
         TranscribeFileResultPanel.Visibility = showText ? Visibility.Visible : Visibility.Collapsed;
         ApplyCurrentTranscribeFileView(showText);
@@ -432,6 +466,7 @@ public sealed partial class MainWindow
         }
 
         var state = ResolveTranscribeFileToggleState(readiness, isOllamaHosted, activeModelId);
+        FileImportJourney().NotePolishChoiceChanged();
         UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);
     }
 
@@ -484,6 +519,10 @@ public sealed partial class MainWindow
             TranscribeFileCleanWithPolishHelperText.Text = state.HelperText;
         }
 
+        FileImportJourney().NoteScreenVisibility(
+            _wasTranscribeFileScreenVisible,
+            IsTranscribeFilePolishSetupActive(),
+            FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(readiness));
         UpdateTranscribeFilePrivacyBannerUi(state, isOllamaHosted);
     }
 
@@ -736,10 +775,8 @@ public sealed partial class MainWindow
             mode).CanExport;
     }
 
-    private void ShowTranscribeFileStatus(string text)
-    {
+    private void ShowTranscribeFileStatus(string text) =>
         SetLiveRegion(TranscribeFileStatusText, text, Visibility.Visible);
-    }
 
     internal void TranscribeFileCopyButton_Click(object sender, RoutedEventArgs e)
     {
@@ -747,6 +784,7 @@ public sealed partial class MainWindow
         package.SetText(TranscribeFileResultText.Text);
         Clipboard.SetContent(package);
         Clipboard.Flush();
+        _displayedResultJourney?.NoteCopyPressed();
 
         var version = ++_transcribeFileCopyVersion;
         if (TranscribeFileCopyIcon is not null && TranscribeFileCopyText is not null)
@@ -781,14 +819,9 @@ public sealed partial class MainWindow
 
     internal async void TranscribeFileSaveButton_Click(object sender, RoutedEventArgs e)
     {
-        var suggestedStem = SubtitleExporter.SuggestDefaultStem(
-            Path.GetFileName(_lastTranscribedFilePath),
-            "Transcript");
-        var picker = new FileSavePicker
-        {
-            SuggestedFileName = suggestedStem,
-            DefaultFileExtension = ".txt",
-        };
+        var resultJourney = _displayedResultJourney;
+        var suggestedStem = SubtitleExporter.SuggestDefaultStem(Path.GetFileName(_lastTranscribedFilePath), "Transcript");
+        var picker = new FileSavePicker { SuggestedFileName = suggestedStem, DefaultFileExtension = ".txt" };
         picker.FileTypeChoices.Add("Text", [".txt"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
@@ -800,6 +833,7 @@ public sealed partial class MainWindow
         try
         {
             await File.WriteAllTextAsync(file.Path, TranscribeFileResultText.Text).ConfigureAwait(true);
+            RecordDisplayedResultSaved(resultJourney, file.Name);
             ShowMessage("Saved", "The transcript was saved.", InfoBarSeverity.Success);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -821,6 +855,7 @@ public sealed partial class MainWindow
             return;
         }
 
+        var resultJourney = _displayedResultJourney;
         _isExportingFileSubtitles = true;
         SyncTranscribeFileStateToView();
         try
@@ -843,6 +878,7 @@ public sealed partial class MainWindow
 
             if (saveResult.Outcome == SubtitleSaveOutcome.Succeeded)
             {
+                RecordDisplayedResultSaved(resultJourney, format == SubtitleFormat.Srt ? ".srt" : ".vtt");
                 ShowMessage("Saved", "The subtitle file was saved.", InfoBarSeverity.Success);
             }
             else if (saveResult.Outcome != SubtitleSaveOutcome.Cancelled)
@@ -889,6 +925,7 @@ public sealed partial class MainWindow
 
     private void ResetTranscribeFileWorkspace()
     {
+        EmitJourneysForStartOver();
         _stagedTranscribeFilePath = null;
         _lastTranscribeFileResult = null;
         _lastTranscribedFilePath = null;

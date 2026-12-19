@@ -140,6 +140,7 @@ internal static class MainWindowHostBinder
             _window.SubmitFeedback = _system.SubmitFeedback;
             _window.FlushFeedbackOutbox = _system.FlushFeedbackOutbox;
             _window.CheckUndeliverableFeedback = _system.CheckUndeliverableFeedback;
+            _window.CaptureFileImportJourney = _system.CaptureFileImportJourney;
         }
 
         public void Dispose()
@@ -263,6 +264,7 @@ internal static class MainWindowHostBinder
             _window.SubmitFeedback = null;
             _window.FlushFeedbackOutbox = null;
             _window.CheckUndeliverableFeedback = null;
+            _window.CaptureFileImportJourney = null;
             DetachMeetings();
         }
 

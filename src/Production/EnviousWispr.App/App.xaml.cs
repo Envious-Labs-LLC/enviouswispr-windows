@@ -699,7 +699,9 @@ public partial class App : Application, IAsyncDisposable
                 FlushFeedbackOutbox: cancellationToken =>
                     _feedbackCoordinator.FlushOutboxAsync(cancellationToken),
                 CheckUndeliverableFeedback: cancellationToken =>
-                    _feedbackCoordinator.HasUndeliverableReportsAsync(cancellationToken)),
+                    _feedbackCoordinator.HasUndeliverableReportsAsync(cancellationToken),
+                CaptureFileImportJourney: summary =>
+                    _observabilityService?.CaptureFileImportJourney(summary)),
             Meetings: new WindowMeetingsHost(
                 Host: _meetingUiHost,
                 NotifyMuteFollowPreferencesChanged: NotifyMeetingMuteFollowPreferencesChanged));
@@ -775,6 +777,7 @@ public partial class App : Application, IAsyncDisposable
         var observability = settings.Observability ?? ObservabilityPreferences.Default;
         _logger.Configure(observability, DateTimeOffset.UtcNow);
         _observabilityService?.ApplySettings(settings, emitSettingsChangedEvent: true);
+        _window?.NotifyFileImportUsageMetricsChanged(observability.ShareAnonymousTelemetry);
         if (previousSharing != observability.ShareAnonymousTelemetry)
         {
             _logger.Write(new AppLogEntry(

@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using EnviousWispr.App.Services;
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -277,6 +279,7 @@ public sealed partial class MainWindow
             ApplyOnboardingWindowGeometry(onboarding: false);
         }
 
+        UpdateTranscribeFileJourneyScreenVisibility();
         UpdateEgOneMemoryTimer(tickImmediately: !show);
     }
 
@@ -399,6 +402,8 @@ public sealed partial class MainWindow
         {
             CancelKeybindCapture();
         }
+
+        UpdateTranscribeFileJourneyScreenVisibility();
 
         if (activePage is not null)
         {
@@ -709,5 +714,231 @@ public sealed partial class MainWindow
                 Debug.WriteLine($"ScrollPageToTop: page went away before ChangeView ({failure.HResult:X8}).");
             }
         });
+    }
+
+    private FileImportJourneyTracker? _fileImportJourney;
+    private FileImportJourneyTracker? _displayedResultJourney;
+    private bool _wasTranscribeFileScreenVisible;
+    private bool _shareUsageMetricsUiDisabled;
+
+    internal void NotifyFileImportUsageMetricsToggle(bool isOn) => NotifyFileImportUsageMetricsChanged(isOn);
+
+    internal void NotifyFileImportUsageMetricsChanged(bool enabled)
+    {
+        _shareUsageMetricsUiDisabled = !enabled;
+        if (!enabled)
+        {
+            _fileImportJourney?.NoteUsageMetricsEnabled(false);
+            _displayedResultJourney?.NoteUsageMetricsEnabled(false);
+        }
+    }
+
+    internal FileImportJourneySummary[] CompleteFileImportJourneysForExit()
+    {
+        var active = _fileImportJourney;
+        var displayed = _displayedResultJourney;
+        _fileImportJourney = null;
+        _displayedResultJourney = null;
+
+        var results = new List<FileImportJourneySummary>(2);
+        if (displayed is not null && !ReferenceEquals(displayed, active) && displayed.CompleteForExit() is { } displayedSummary)
+        {
+            results.Add(displayedSummary);
+        }
+
+        if (active?.CompleteForExit() is { } activeSummary)
+        {
+            results.Add(activeSummary);
+        }
+
+        return results.ToArray();
+    }
+
+    private FileImportJourneyTracker FileImportJourney() =>
+        _fileImportJourney ??= new FileImportJourneyTracker(
+            () => (_settings?.Observability ?? ObservabilityPreferences.Default).ShareAnonymousTelemetry
+                && !_shareUsageMetricsUiDisabled);
+
+    private void BeginPickedFileJourney(FileImportJourneySource source)
+    {
+        if (_fileImportJourney is { } current)
+        {
+            if (ReferenceEquals(current, _displayedResultJourney))
+            {
+                _fileImportJourney = null;
+            }
+            else if (current.CompleteIfPicked(FileImportJourneyEnd.NewFile) is { } previous)
+            {
+                CaptureFileImportJourney?.Invoke(previous);
+            }
+        }
+
+        FileImportJourney().NoteFilePickedAndReady(source);
+    }
+
+    private void EnsurePickedFileForStagedStart()
+    {
+        if (_fileImportJourney is null || ReferenceEquals(_fileImportJourney, _displayedResultJourney))
+        {
+            BeginPickedFileJourney(FileImportJourneySource.File);
+            return;
+        }
+
+        if (!_fileImportJourney.HasPick)
+        {
+            _fileImportJourney.NoteFilePickedAndReady(FileImportJourneySource.File);
+        }
+    }
+
+    private void EmitAndClearDisplayedResultJourney(FileImportJourneyEnd end)
+    {
+        if (_displayedResultJourney is not { } displayed)
+        {
+            return;
+        }
+
+        _displayedResultJourney = null;
+        if (ReferenceEquals(displayed, _fileImportJourney))
+        {
+            _fileImportJourney = null;
+        }
+
+        if (displayed.Complete(end) is { } summary)
+        {
+            CaptureFileImportJourney?.Invoke(summary);
+        }
+    }
+
+    private void EmitJourneysForStartOver()
+    {
+        EmitAndClearDisplayedResultJourney(FileImportJourneyEnd.StartOver);
+        if (_fileImportJourney?.Complete(FileImportJourneyEnd.StartOver) is { } summary)
+        {
+            CaptureFileImportJourney?.Invoke(summary);
+        }
+
+        _fileImportJourney = null;
+    }
+
+    private void NoteUploadRefusalIfUnpicked(FileImportJourneySource source, string category)
+    {
+        if (_fileImportJourney is { } current && ReferenceEquals(current, _displayedResultJourney))
+        {
+            return;
+        }
+
+        if (!FileImportJourney().HasPick)
+        {
+            FileImportJourney().NoteUploadRefusal(source, category);
+        }
+    }
+
+    private void RecordTranscribeFileResultJourney(
+        FileImportJourneyTracker runJourney, FileTranscriptionResult result,
+        bool? admittedInRun, bool followsDictation, bool showText)
+    {
+        var notAdmitted = admittedInRun == false &&
+            result.Outcome == FileTranscriptionOutcome.Failed &&
+            result.Pieces == 0;
+        if (notAdmitted)
+        {
+            runJourney.NoteRefusal("engine_not_ready");
+            return;
+        }
+
+        if (admittedInRun is not null)
+        {
+            runJourney.NoteAdmitted(followsDictation);
+        }
+
+        if (result.Outcome == FileTranscriptionOutcome.Completed)
+        {
+            runJourney.NoteStepReached(FileImportJourneyStep.Done);
+        }
+
+        if (showText)
+        {
+            EmitAndClearDisplayedResultJourney(FileImportJourneyEnd.NewFile);
+            runJourney.NoteResultAvailable();
+            _displayedResultJourney = runJourney;
+        }
+    }
+
+    private (CallbackFileTranscriptionProgress Progress, Func<bool> WasAdmitted) BeginTrackedFileTranscriptionRun(
+        FileImportJourneyTracker runJourney, bool followsDictation, bool startAlreadyRequested)
+    {
+        if (!startAlreadyRequested)
+        {
+            runJourney.NoteStartRequested();
+        }
+
+        var admittedFlag = 0;
+        var innerProgress = new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress);
+        var tracked = new CallbackFileTranscriptionProgress(progress =>
+        {
+            if (Interlocked.Exchange(ref admittedFlag, 1) == 0)
+            {
+                runJourney.NoteAdmitted(followsDictation);
+            }
+
+            ((IProgress<FileTranscriptionProgress>)innerProgress).Report(progress);
+        });
+        return (tracked, () => Volatile.Read(ref admittedFlag) != 0);
+    }
+
+    private sealed class CallbackFileTranscriptionProgress(Action<FileTranscriptionProgress> onReport) : IProgress<FileTranscriptionProgress>
+    {
+        public void Report(FileTranscriptionProgress value) => onReport(value);
+    }
+
+    private void RecordDisplayedResultSaved(FileImportJourneyTracker? tracker, string fileNameOrExtension)
+    {
+        if (ReferenceEquals(tracker, _displayedResultJourney))
+        {
+            tracker?.NoteSaved(fileNameOrExtension);
+        }
+    }
+
+    private void RecordFileStartRefusal(string category, bool startAlreadyRequested)
+    {
+        var tracker = FileImportJourney();
+        if (startAlreadyRequested)
+        {
+            tracker.NoteRefusal(category);
+            return;
+        }
+
+        tracker.NoteStartRefused(category);
+    }
+
+    private bool IsTranscribeFilePolishSetupActive() =>
+        _transcribeFileRun is null && (!string.IsNullOrWhiteSpace(_stagedTranscribeFilePath) || TranscribeFileResultPanel?.Visibility != Visibility.Visible);
+
+    private void UpdateTranscribeFileJourneyScreenVisibility()
+    {
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        var isWindowVisible = AppWindow.IsVisible && (AppWindow.Presenter as OverlappedPresenter)?.State != OverlappedPresenterState.Minimized;
+        var isVisible = isWindowVisible && IsSettingsPageLoaded && SettingsPage?.Visibility == Visibility.Visible
+            && TranscribeFileSection?.Visibility == Visibility.Visible && OnboardingView?.Visibility != Visibility.Visible;
+        if (isVisible == _wasTranscribeFileScreenVisible)
+        {
+            return;
+        }
+
+        _wasTranscribeFileScreenVisible = isVisible;
+        var polishBlock = FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(GetCurrentPolishReadiness());
+        var isPolishActive = IsTranscribeFilePolishSetupActive();
+        if (isVisible)
+        {
+            FileImportJourney().NoteScreenOpened(isPolishActive, polishBlock);
+        }
+        else
+        {
+            _fileImportJourney?.NoteScreenVisibility(isVisible: false, isPolishActive, polishBlock);
+        }
     }
 }

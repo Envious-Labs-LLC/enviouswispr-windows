@@ -37,6 +37,7 @@ public sealed class PostHogSentryTelemetryTests
         "pipeline.failed",
         "settings.changed",
         "runtime_worker.failed",
+        "file_import_journey",
     ];
 
     [Fact]
@@ -683,6 +684,29 @@ public sealed class PostHogSentryTelemetryTests
 
             var workerSentryEventId = await service.RecordRuntimeWorkerFailedAsync("parakeet", exitCode: -1073741819, errorCode: AppErrorCode.RuntimeWorkerFailed);
             Assert.NotNull(workerSentryEventId);
+            Assert.True(service.CaptureFileImportJourney(new FileImportJourneySummary(
+                End: FileImportJourneyEnd.StartOver,
+                Source: FileImportJourneySource.File,
+                ScreenOpens: 1,
+                FileReady: true,
+                UploadRefusal: null,
+                FurthestStep: FileImportJourneyStep.Done,
+                BackMoves: 0,
+                PolishSeconds: 3.5,
+                PolishBlocked: null,
+                PolishChangedInWizard: true,
+                StartRequests: 1,
+                Starts: 1,
+                StartSeconds: 5.0,
+                PolishFollowsDictation: false,
+                Repolishes: 0,
+                LastStartRefusal: null,
+                Stopped: false,
+                ResultAvailable: true,
+                CopyPresses: 1,
+                SavesTxt: 0,
+                SavesSrt: 1,
+                SavesVtt: 0)));
             var interruptedEventId = await service.CaptureInterruptedDictationNoteAsync(previousRunWasDictating: true);
             Assert.NotNull(interruptedEventId);
 
@@ -696,7 +720,7 @@ public sealed class PostHogSentryTelemetryTests
             Assert.NotNull(unhandledEventId);
 
             var flushedCount = await postHog.FlushAsync();
-            Assert.Equal(8, flushedCount);
+            Assert.Equal(9, flushedCount);
             Assert.Equal(3, sentryHandler.Requests.Count);
             Assert.DoesNotContain(
                 "short dictated secret phrase",
@@ -714,6 +738,13 @@ public sealed class PostHogSentryTelemetryTests
                 .Select(item => item.GetProperty("event").GetString() ?? string.Empty)
                 .ToArray();
             Assert.Equal(ExpectedLifecycleBatchEvents, eventNames);
+
+            var journeyProps = batch[8].GetProperty("properties");
+            Assert.Equal("start_over", journeyProps.GetProperty("end").GetString());
+            Assert.Equal("file", journeyProps.GetProperty("source").GetString());
+            Assert.Equal("done", journeyProps.GetProperty("furthest_step").GetString());
+            Assert.True(journeyProps.GetProperty("started").GetBoolean());
+            Assert.Equal(1, journeyProps.GetProperty("saves_srt").GetInt32());
 
             var launchedMemory = batch[0].GetProperty("properties").GetProperty("system_memory_gb");
             Assert.Equal(JsonValueKind.Number, launchedMemory.ValueKind);

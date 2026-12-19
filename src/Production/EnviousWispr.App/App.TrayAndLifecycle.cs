@@ -933,8 +933,22 @@ public partial class App
         using var dictation = _sessionController?.CurrentSession is { } recording
             ? DictationScope.Begin(recording.Id.Value)
             : NoScope.Instance;
+        FlushFileImportJourneyForExit();
         _disposed = true;
         return Lifetime().ExitAsync();
+    }
+
+    private void FlushFileImportJourneyForExit()
+    {
+        if (_window?.CompleteFileImportJourneysForExit() is not { } summaries)
+        {
+            return;
+        }
+
+        foreach (var summary in summaries)
+        {
+            _observabilityService?.CaptureFileImportJourney(summary);
+        }
     }
 
     /// <summary>The exit, reached as a disposal: the same shared task the exit paths await.</summary>
