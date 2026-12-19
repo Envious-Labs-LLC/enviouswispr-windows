@@ -358,19 +358,23 @@ public sealed class Wave9BWebCallingSitesTests
             return;
         }
 
-        // Case 1: Title matching AlwaysAsks pattern (e.g. "doxy.me") still probes URL so search pages get vetoed.
+        // Case 1: Title matching AlwaysAsks pattern (e.g. "doxy.me Telemedicine") still probes URL so search/non-call pages get vetoed.
         var probedForAlwaysAsksTitle = 0;
         var searchVetoSource = new WindowsVisibleWindowSource(
-            enumerateWindows: () => [new(IntPtr.Zero, 1400, "chrome", "doxy.me - Google Search")],
+            enumerateWindows: () =>
+            [
+                new(IntPtr.Zero, 1400, "chrome", "doxy.me - Google Search"),
+                new(IntPtr.Zero, 1400, "chrome", "doxy.me Telemedicine - Google Chrome"),
+            ],
             extractUrl: (_, _, _) =>
             {
                 Interlocked.Increment(ref probedForAlwaysAsksTitle);
                 return "https://www.google.com/search?q=doxy.me";
             });
         var searchWindows = searchVetoSource.GetVisibleWindows([new ActiveCaptureProcess(1400, "chrome")], CancellationToken.None);
-        Assert.Equal(1, probedForAlwaysAsksTitle);
-        var searchWindow = Assert.Single(searchWindows);
-        Assert.Null(CallAppCatalog.ClassifyBrowserWindow(searchWindow));
+        Assert.Equal(2, probedForAlwaysAsksTitle);
+        Assert.Equal(2, searchWindows.Count);
+        Assert.All(searchWindows, window => Assert.Null(CallAppCatalog.ClassifyBrowserWindow(window)));
 
         // Case 2: Blocked synchronous COM call times out externally without waiting for extractUrl to finish.
         using var startedGate = new ManualResetEventSlim(false);
@@ -380,7 +384,7 @@ public sealed class Wave9BWebCallingSitesTests
             extractUrl: (_, _, _) =>
             {
                 startedGate.Set();
-                releaseComGate.Wait(TimeSpan.FromSeconds(5));
+                releaseComGate.Wait(TimeSpan.FromSeconds(5), CancellationToken.None);
                 return "https://voice.google.com/u/0";
             },
             totalUrlProbeBudgetMs: 80,

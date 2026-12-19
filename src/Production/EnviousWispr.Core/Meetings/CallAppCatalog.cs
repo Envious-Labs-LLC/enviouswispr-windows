@@ -400,8 +400,8 @@ public static class CallAppCatalog
         ContainsIgnoreCase(trimmed, "download ") ||
         ContainsIgnoreCase(trimmed, " - Google Search") ||
         ContainsIgnoreCase(trimmed, " - Search") ||
-        ContainsIgnoreCase(trimmed, "Bing") ||
-        ContainsIgnoreCase(trimmed, "DuckDuckGo");
+        ContainsIgnoreCase(trimmed, " - Bing") ||
+        ContainsIgnoreCase(trimmed, " - DuckDuckGo");
 
     private static bool ContainsHostToken(string title, string host)
     {
