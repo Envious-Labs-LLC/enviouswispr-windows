@@ -1153,9 +1153,9 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             var a = Mod(p.X * p.X);
             var b = Mod(p.Y * p.Y);
             var c = Mod(2 * Mod(p.Z * p.Z));
-            var h = Mod(a + b);
+            var h = Mod(-(a + b));
             var sum = p.X + p.Y;
-            var e = Mod(h - Mod(sum * sum));
+            var e = Mod(Mod(sum * sum) - a - b);
             var g = Mod(b - a);
             var f = Mod(g - c);
             return new Point(Mod(e * f), Mod(g * h), Mod(f * g), Mod(e * h));

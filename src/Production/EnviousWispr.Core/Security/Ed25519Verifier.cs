@@ -226,9 +226,9 @@ public static class Ed25519Verifier
         var a = Mod(p.X * p.X);
         var b = Mod(p.Y * p.Y);
         var c = Mod(2 * Mod(p.Z * p.Z));
-        var h = Mod(a + b);
+        var h = Mod(-(a + b));
         var sumXy = p.X + p.Y;
-        var e = Mod(h - Mod(sumXy * sumXy));
+        var e = Mod(Mod(sumXy * sumXy) - a - b);
         var g = Mod(b - a);
         var f = Mod(g - c);
 
