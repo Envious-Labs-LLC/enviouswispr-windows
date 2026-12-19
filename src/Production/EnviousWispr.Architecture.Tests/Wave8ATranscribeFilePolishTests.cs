@@ -232,7 +232,11 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(partialOutcome.FallbackReason));
         AssertNoTypographicDashes(partialOutcome.FallbackReason!);
 
-        // 4. Terminal setup and quota/plan errors short-circuit remaining chunks immediately.
+        // 4. Terminal setup and quota/plan errors short-circuit remaining cloud chunks immediately.
+        var cloudMultiParagraph =
+            string.Join(' ', Enumerable.Range(1, 300).Select(i => $"gamma{i}")) +
+            "\n\n" +
+            string.Join(' ', Enumerable.Range(1, 300).Select(i => $"delta{i}"));
         foreach (var terminalCode in new[]
         {
             AppErrorCode.PolishCredentialMissing,
@@ -248,13 +252,13 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
                     PolishAttemptStatus.Unavailable,
                     new AppError(terminalCode, AppErrorStage.CloudPolish, CanRetry: false))));
             var terminalOutcome = await partialProcessor.PolishAsync(
-                multiParagraph,
+                cloudMultiParagraph,
                 detectedLanguage: "en",
-                new PolishSetup(terminalProvider, UsesLocalRuntime: true, RuntimeResourceKind.Cpu, EgOneModelCatalog.MicroId));
+                new PolishSetup(terminalProvider, UsesLocalRuntime: false, RuntimeResourceKind.Cpu, "gpt-5-mini"));
 
             Assert.False(terminalOutcome.WasPolished);
             Assert.Equal(1, terminalProvider.CallCount);
-            Assert.Equal(multiParagraph, terminalOutcome.DisplayText);
+            Assert.Equal(cloudMultiParagraph, terminalOutcome.DisplayText);
             Assert.NotNull(terminalOutcome.FallbackReason);
             if (terminalCode == AppErrorCode.PolishCredentialMissing)
             {
