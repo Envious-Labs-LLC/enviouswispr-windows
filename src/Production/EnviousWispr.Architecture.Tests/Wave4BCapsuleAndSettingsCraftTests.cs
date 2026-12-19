@@ -4,12 +4,13 @@ using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
-using EnviousWispr.Storage.History;
+using EnviousWispr.Services.History;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -141,12 +142,14 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
 
             using (archive.BeginExportProtection(saved!.FileName))
             {
-                Assert.False(archive.TryClearAllRespectingExports(out var busyError));
-                Assert.Equal(AppErrorCode.StorageUnavailable, busyError);
+                Assert.False(archive.TryClearAllRespectingExports(out var exportInProgress, out var busyError));
+                Assert.True(exportInProgress);
+                Assert.Null(busyError);
                 Assert.NotNull(archive.ResolveExistingPath(saved.FileName));
             }
 
-            Assert.True(archive.TryClearAllRespectingExports(out var clearError));
+            Assert.True(archive.TryClearAllRespectingExports(out var afterExportInProgress, out var clearError));
+            Assert.False(afterExportInProgress);
             Assert.Null(clearError);
             var afterSnapshot = archive.GetStorageSnapshot();
             Assert.Equal(0, afterSnapshot.RecordingCount);

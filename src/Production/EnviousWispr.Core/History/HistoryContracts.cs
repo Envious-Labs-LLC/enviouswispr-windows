@@ -92,10 +92,11 @@ public interface IDictationAudioArchive
 
     DictationAudioStorageSnapshot GetStorageSnapshot() => new(0, 0);
 
-    bool TryClearAllRespectingExports(out AppErrorCode? error)
+    bool TryClearAllRespectingExports(out bool exportInProgress, out AppErrorCode? errorCode)
     {
         ClearAll();
-        error = null;
+        exportInProgress = false;
+        errorCode = null;
         return true;
     }
 

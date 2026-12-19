@@ -233,39 +233,56 @@ public sealed class RecordingSoundCuePlayer : IDisposable
     }
 
     public bool Play(RecordingSoundPairing pairing, RecordingSoundMoment moment) =>
-        Play(pairing, moment, onFailure: null);
+        Play(pairing, moment, onFailure: null, CancellationToken.None);
 
-    public bool Play(RecordingSoundPairing pairing, RecordingSoundMoment moment, Action? onFailure)
+    public bool Play(
+        RecordingSoundPairing pairing,
+        RecordingSoundMoment moment,
+        CancellationToken cancellationToken) =>
+        Play(pairing, moment, onFailure: null, cancellationToken);
+
+    public bool Play(
+        RecordingSoundPairing pairing,
+        RecordingSoundMoment moment,
+        Action? onFailure,
+        CancellationToken cancellationToken = default)
     {
         lock (_gate)
         {
-            if (_disposed)
+            if (_disposed || cancellationToken.IsCancellationRequested)
             {
                 return false;
             }
 
             CancellationToken token;
-            CancellationTokenSource? ownedStartCts = null;
+            CancellationTokenSource? ownedCts = null;
             if (moment == RecordingSoundMoment.Start)
             {
                 _pendingStartCts?.Cancel();
-                ownedStartCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
-                _pendingStartCts = ownedStartCts;
-                token = ownedStartCts.Token;
+                ownedCts = cancellationToken.CanBeCanceled
+                    ? CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken)
+                    : CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
+                _pendingStartCts = ownedCts;
+                token = ownedCts.Token;
+            }
+            else if (cancellationToken.CanBeCanceled)
+            {
+                ownedCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken);
+                token = ownedCts.Token;
             }
             else
             {
                 token = _disposeCts.Token;
             }
 
-            if (!_cueQueue.Writer.TryWrite(new QueuedCue(pairing, moment, onFailure, ownedStartCts, token)))
+            if (!_cueQueue.Writer.TryWrite(new QueuedCue(pairing, moment, onFailure, ownedCts, token)))
             {
-                if (ReferenceEquals(_pendingStartCts, ownedStartCts))
+                if (ReferenceEquals(_pendingStartCts, ownedCts))
                 {
                     _pendingStartCts = null;
                 }
 
-                ownedStartCts?.Dispose();
+                ownedCts?.Dispose();
                 return false;
             }
 

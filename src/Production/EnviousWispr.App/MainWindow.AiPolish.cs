@@ -1088,9 +1088,10 @@ public sealed partial class MainWindow
 
         if (valueText is not null)
         {
+            var isLoadedInMemory = memory.Activity is EgOneServerActivity.Starting or EgOneServerActivity.Ready;
             valueText.Text = EgOneMemoryBarPresentation.FormatMemoryUsageSentence(
                 memory,
-                card.ShowInUsePill,
+                isLoadedInMemory,
                 card.CompactMemoryText);
             var valueStyleKey = warned ? "BrandMemoryWarningTextStyle" : "BrandHelperStyle";
             if (Application.Current.Resources[valueStyleKey] is Style valueStyle)

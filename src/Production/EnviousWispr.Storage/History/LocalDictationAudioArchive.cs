@@ -178,18 +178,20 @@ public sealed class LocalDictationAudioArchive : IDictationAudioArchive
         return new DictationAudioStorageSnapshot(count, totalBytes, _maxTotalBytes, _maxRecordings);
     }
 
-    public bool TryClearAllRespectingExports(out AppErrorCode? error)
+    public bool TryClearAllRespectingExports(out bool exportInProgress, out AppErrorCode? errorCode)
     {
         lock (_exportProtectionLock)
         {
             if (_exportProtectedCounts.Count > 0)
             {
-                error = AppErrorCode.StorageUnavailable;
+                exportInProgress = true;
+                errorCode = null;
                 return false;
             }
 
-            error = DeleteAllFilesWithOutcome(RecordingsDirectory);
-            return error is null;
+            exportInProgress = false;
+            errorCode = DeleteAllFilesWithOutcome(RecordingsDirectory);
+            return errorCode is null;
         }
     }
 

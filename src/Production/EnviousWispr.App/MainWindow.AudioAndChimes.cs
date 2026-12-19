@@ -508,7 +508,7 @@ public sealed partial class MainWindow
 
         try
         {
-            if (!_recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Start))
+            if (!_recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Start, cancellation.Token))
             {
                 ShowMessage(
                     "Sound preview unavailable",
@@ -520,7 +520,7 @@ public sealed partial class MainWindow
             await Task.Delay(TimeSpan.FromMilliseconds(550), cancellation.Token).ConfigureAwait(true);
             if (_currentOverlayState != DictationOverlayState.Recording && !cancellation.IsCancellationRequested)
             {
-                _recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Stop);
+                _recordingSoundPlayer.Play(pairing, RecordingSoundMoment.Stop, cancellation.Token);
                 await Task.Delay(TimeSpan.FromMilliseconds(450), cancellation.Token).ConfigureAwait(true);
             }
         }

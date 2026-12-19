@@ -47,7 +47,11 @@ public sealed partial class MainWindow
     /// <summary>The person asked for the selected History entry to be pasted into the app they were using.</summary>
     public event Action<Guid>? HistoryPasteRequested;
 
-    public async Task NotifyHistoryChangedAsync() => await ReloadHistoryAsync().ConfigureAwait(true);
+    public async Task NotifyHistoryChangedAsync()
+    {
+        RefreshRecordingsStorageUi();
+        await ReloadHistoryAsync().ConfigureAwait(true);
+    }
 
     private void InitializeHistoryUi()
     {
