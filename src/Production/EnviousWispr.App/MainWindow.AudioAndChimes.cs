@@ -325,7 +325,7 @@ public sealed partial class MainWindow
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(playButton, $"Play {choice.DisplayName} preview");
             ToolTipService.SetToolTip(playButton, $"Play {choice.DisplayName} preview");
             playButton.Tapped += (_, args) => args.Handled = true;
-            playButton.Click += (s, _) =>
+            playButton.Click += (s, e) =>
             {
                 if (s is Button btn && btn.Tag is RecordingSoundPairing pairing)
                 {
