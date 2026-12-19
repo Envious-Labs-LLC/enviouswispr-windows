@@ -1,8 +1,10 @@
+using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Reliability;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 
@@ -115,6 +117,12 @@ public interface IDictationSessionEffects
 
     /// <summary>The recording ran to its limit and was aborted: the status.</summary>
     void ShowRecordingTimedOut();
+
+    /// <summary>Active salvage-capable worker engine for observing mid-take worker exit and cancelling stalled restarts.</summary>
+    ISalvageableWorkerEngine? SalvageWorker => null;
+
+    /// <summary>Active audio snapshot source for synchronously freezing captured PCM on unexpected mid-take worker exit.</summary>
+    IAudioSnapshotSource? AudioSnapshotSource => null;
 }
 
 /// <summary>
@@ -133,7 +141,7 @@ public interface IDictationSessionEffects
 /// been disposed, and it is seeded from the controller because a release or a cancel can throw
 /// BEFORE it returns a transition, and the recording those lines are about already exists.
 /// </remarks>
-public sealed class DictationSessionExecutor : ISessionCommandExecutor
+public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
 {
     /// <summary>The longest a finalisation may take - transcription, text processing and delivery - before it is cancelled and recovered.</summary>
     public static readonly TimeSpan MaximumFinalProcessingDuration = TimeSpan.FromMinutes(3);
@@ -149,6 +157,7 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
     private readonly IDictationSessionEffects _effects;
     private readonly TimeSpan _processingDeadline;
     private readonly TimeProvider _clock;
+    private readonly InSessionAudioSalvageBuffer _salvageBuffer;
     private CancellationTokenSource? _processing;
     private CancellationTokenSource? _escapeCancel;
     private bool _escapeRecoveryForSession;
@@ -392,7 +401,8 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
         ISystemResourceProbe resources,
         IDictationSessionEffects effects,
         TimeSpan? processingDeadline = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        InSessionAudioSalvageBuffer? salvageBuffer = null)
     {
         ArgumentNullException.ThrowIfNull(controller);
         ArgumentNullException.ThrowIfNull(background);
@@ -408,6 +418,7 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
         _effects = effects;
         _processingDeadline = processingDeadline ?? MaximumFinalProcessingDuration;
         _clock = clock ?? TimeProvider.System;
+        _salvageBuffer = salvageBuffer ?? new InSessionAudioSalvageBuffer();
     }
 
     /// <summary>Whether the recording under way was started with Escape Recovery on.</summary>
@@ -443,6 +454,11 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
 
         Cancel(Volatile.Read(ref _escapeCancel));
         Cancel(Volatile.Read(ref _processing));
+        if (_controller.CurrentSession?.Id is { } escapedSessionId)
+        {
+            AbandonActiveTakeSalvage(escapedSessionId, abortWorkers: true);
+        }
+
         return true;
     }
 
@@ -616,7 +632,7 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
             if (result.Kind == SessionTransitionKind.FinalizeReady &&
                 result.Session is not null &&
                 result.Audio is not null &&
-                !result.Audio.Samples.IsEmpty)
+                (!result.Audio.Samples.IsEmpty || _salvageBuffer.RetainedSampleCount(result.Session.Id) > 0))
             {
                 if (!Volatile.Read(ref _closed))
                 {
@@ -1115,6 +1131,7 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
                             _activeTakeTranslationTarget?.Code,
                             none)
                         .ConfigureAwait(false);
+                    BeginSalvageTakeTracking(result.Session.Id);
                     // THE SETTINGS ARE READ ONCE, HERE, and the background work is told them: a recording
                     // that started under one auto-stop preference finishes under it.
                     await _background.StartAsync(
@@ -1144,6 +1161,7 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
                 else if (result.Kind is SessionTransitionKind.Cancelled or SessionTransitionKind.Failed or SessionTransitionKind.Discarded)
                 {
                     _activeTakeAllowsShortHold = false;
+                    AbandonActiveTakeSalvage(result.Session?.Id, abortWorkers: result.Kind == SessionTransitionKind.Cancelled);
                     await _persistence.DiscardAudioSpoolAsync(result.Session?.Id).ConfigureAwait(false);
                     if (optimisticRecording || (result.Kind == SessionTransitionKind.Discarded && optimisticProcessing))
                     {
@@ -1320,6 +1338,9 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
             await _persistence.ClearRecoveryTextAsync().ConfigureAwait(false);
         }
 
+        AbandonActiveTakeSalvage(
+            interrupted is { } activeEscapedId ? new DictationSessionId(activeEscapedId) : null,
+            abortWorkers: true);
         await _persistence.DiscardAudioSpoolAsync(interrupted is { } escapedId ? new DictationSessionId(escapedId) : null)
             .ConfigureAwait(false);
 
@@ -1356,7 +1377,9 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
         var translationTarget = _activeTakeTranslationTarget;
         _activeTakePolishIntent = DictationPolishIntent.Configured;
         _activeTakeTranslationTarget = null;
+        audio = _salvageBuffer.ResolveFinalAudio(sessionId, audio, out _);
         _ownedAudio = audio;
+        var takeFence = EnsureActiveTakeFence(sessionId);
         await _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
         if (recoveryOnly || preserving is not null)
         {
@@ -1430,11 +1453,13 @@ public sealed class DictationSessionExecutor : ISessionCommandExecutor
                     maxDurationReached,
                     polishIntent,
                     translationTarget,
+                    takeFence,
                     processing.Token)
                 .ConfigureAwait(false);
         }
         finally
         {
+            DetachWorkerExitSubscription();
             _escapeRecoveryForSession = false;
         }
     }

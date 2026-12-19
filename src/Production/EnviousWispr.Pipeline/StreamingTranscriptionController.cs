@@ -2,6 +2,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Runtime;
 
 namespace EnviousWispr.Pipeline;
 
@@ -50,7 +51,7 @@ public interface IStreamingTranscriptionEffects
 /// stopped before the release reads - the finalisation stops it first - so the reads are of settled
 /// state, and the join checks its conditions again anyway, because this is the last place to refuse.
 /// </remarks>
-public sealed class StreamingTranscriptionController
+public sealed partial class StreamingTranscriptionController
 {
     /// <summary>How often the loop looks for a stretch it can commit.</summary>
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
@@ -62,10 +63,12 @@ public sealed class StreamingTranscriptionController
     private readonly IAppLogger _logger;
     private readonly TimeProvider _clock;
     private readonly UatRuntimePhaseJournal? _phaseJournal;
+    private readonly InSessionAudioSalvageBuffer? _salvageBuffer;
     private readonly StreamingTranscriptAccumulator _streamed = new();
     private readonly object _ownership = new();
     private readonly object _progressSync = new();
     private StreamingWork? _work;
+    private bool _workerFailedMidTake;
 
     private sealed class StreamingWork
     {
@@ -93,7 +96,8 @@ public sealed class StreamingTranscriptionController
         IStreamingTranscriptionEffects effects,
         IAppLogger logger,
         TimeProvider clock,
-        UatRuntimePhaseJournal? phaseJournal = null)
+        UatRuntimePhaseJournal? phaseJournal = null,
+        InSessionAudioSalvageBuffer? salvageBuffer = null)
     {
         ArgumentNullException.ThrowIfNull(effects);
         ArgumentNullException.ThrowIfNull(logger);
@@ -102,7 +106,10 @@ public sealed class StreamingTranscriptionController
         _logger = logger;
         _clock = clock;
         _phaseJournal = phaseJournal ?? UatRuntimePhaseJournal.FromEnvironment();
+        _salvageBuffer = salvageBuffer;
     }
+
+    internal InSessionAudioSalvageBuffer? SalvageBuffer => _salvageBuffer;
 
     /// <summary>Whether a streaming loop has been started and not yet stopped.</summary>
     public bool IsRunning
@@ -172,6 +179,8 @@ public sealed class StreamingTranscriptionController
             _lastSnapshotSamples = 0;
             _hadEmptySegment = false;
             _usable = false;
+            _workerFailedMidTake = false;
+            _salvageBuffer?.BeginSession(sessionId);
             if (_effects.YieldsToLivePreview ||
                 _effects.Engine is not { } engine ||
                 _effects.Audio is not { } snapshots)
@@ -261,6 +270,12 @@ public sealed class StreamingTranscriptionController
                 // THE SEGMENTER LEARNS THE RATE FROM THE AUDIO IT SEGMENTS, at the first snapshot,
                 // rather than assuming the capture's target rate from a project this one does not
                 // reference. The rate does not change within a take.
+                _salvageBuffer?.RetainSliceFrom(
+                    sessionId,
+                    snapshotStartSample,
+                    snapshotSamples,
+                    snapshotSampleRate,
+                    snapshotChannels);
                 segmenter ??= new SpeechSegmenter(snapshotSampleRate, SegmentPause);
                 var localCommitted = Math.Max(0, _streamedThroughSample - snapshotStartSample);
                 var localCommit = StreamingCommitPlanner.NextCommit(
@@ -306,9 +321,10 @@ public sealed class StreamingTranscriptionController
                         speechSamples: coverage.SpeechSamples,
                         silenceSamples: coverage.SilenceSamples,
                         sampleRate: sampleRate);
-                    request = engine.TranscribeAsync(
-                        new CapturedAudio(sessionId, slice, snapshotSampleRate, snapshotChannels),
-                        work.Request.Token);
+                    var segmentAudio = new CapturedAudio(sessionId, slice, snapshotSampleRate, snapshotChannels);
+                    request = engine is ISalvageableWorkerEngine salvageEngine
+                        ? salvageEngine.TranscribeSingleAttemptAsync(segmentAudio, work.Request.Token)
+                        : engine.TranscribeAsync(segmentAudio, work.Request.Token);
                 }
 
                 Transcript transcript;
@@ -409,6 +425,11 @@ public sealed class StreamingTranscriptionController
             // ANY failure gives up on the head start entirely rather than delivering a partial
             // transcript. Half a dictation is worse than a slow one.
             _usable = false;
+            if (engine is ISalvageableWorkerEngine salvage && salvage.IsRetryableWorkerDeath(exception))
+            {
+                _workerFailedMidTake = true;
+                SnapshotAndFreezeForSalvage(sessionId, salvage.CurrentWorkerGeneration, "streaming-worker-death");
+            }
             // THE CAUGHT EXCEPTION IS READ RATHER THAN DISCARDED. This handler used to assert
             // AsrUnavailable whatever had happened, so a busy runtime, a dead worker and a missing
             // model pack wrote one identical line and no log could tell them apart. The engine
@@ -695,9 +716,16 @@ public sealed class StreamingTranscriptionController
     /// engine on the same audio and the committed pieces cannot disagree about them. The token
     /// timings are the tail's alone and are already only used for diagnostics.
     /// </remarks>
+    public Task<Transcript> TranscribeUsingAnyHeadStartAsync(
+        ITranscriptionEngine engine,
+        CapturedAudio audio,
+        CancellationToken cancellationToken) =>
+        TranscribeUsingAnyHeadStartAsync(engine, audio, singleAttemptForSalvage: false, cancellationToken);
+
     public async Task<Transcript> TranscribeUsingAnyHeadStartAsync(
         ITranscriptionEngine engine,
         CapturedAudio audio,
+        bool singleAttemptForSalvage,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(engine);
@@ -721,6 +749,7 @@ public sealed class StreamingTranscriptionController
             ? new SpeechSegmenter(audio.SampleRate, SegmentPause)
             : null;
         var usable = _usable &&
+            !_workerFailedMidTake &&
             !_hadEmptySegment &&
             sameSession &&
             _streamedThroughSample > 0 &&
@@ -739,7 +768,8 @@ public sealed class StreamingTranscriptionController
                         audio,
                         segmenter,
                         sameSession ? _streamedThroughSample : 0,
-                        cancellationToken)
+                        cancellationToken,
+                        singleAttemptForSalvage: singleAttemptForSalvage)
                     .ConfigureAwait(false);
             }
             catch (Exception) when (cancellationToken.IsCancellationRequested)
@@ -748,7 +778,7 @@ public sealed class StreamingTranscriptionController
                 throw;
             }
             catch (Exception exception) when (
-                CanPreserveCommittedHeadStart(audio, headStart, sameSession, exception, cancellationToken))
+                CanPreserveCommittedHeadStart(audio, headStart, sameSession, engine, singleAttemptForSalvage, exception, cancellationToken))
             {
                 return PreserveCommittedHeadStart(audio.SessionId, headStart, engine.EngineId, exception);
             }
@@ -805,7 +835,11 @@ public sealed class StreamingTranscriptionController
                 speechSamples: tailCoverage.SpeechSamples,
                 silenceSamples: tailCoverage.SilenceSamples,
                 sampleRate: audio.SampleRate > 0 ? audio.SampleRate : null);
-            tail = await TranscribePossiblyLongAudioAsync(engine, tailAudio, cancellationToken)
+            tail = await TranscribePossiblyLongAudioAsync(
+                    engine,
+                    tailAudio,
+                    cancellationToken,
+                    singleAttemptForSalvage: singleAttemptForSalvage)
                 .ConfigureAwait(false);
             _phaseJournal?.Record(
                 UatRuntimePhase.FinalTailReturned,
@@ -853,7 +887,8 @@ public sealed class StreamingTranscriptionController
                         _streamedThroughSample,
                         cancellationToken,
                         applyShortQuietFloorGate: false,
-                        allowDegradedLeadSalvage: false)
+                        allowDegradedLeadSalvage: false,
+                        singleAttemptForSalvage: singleAttemptForSalvage)
                     .ConfigureAwait(false);
             }
             catch (Exception) when (cancellationToken.IsCancellationRequested)
@@ -862,13 +897,13 @@ public sealed class StreamingTranscriptionController
                 throw;
             }
             catch (Exception wholeException) when (
-                CanPreserveCommittedHeadStart(audio, headStart, sameSession, wholeException, cancellationToken))
+                CanPreserveCommittedHeadStart(audio, headStart, sameSession, engine, singleAttemptForSalvage, wholeException, cancellationToken))
             {
                 return PreserveCommittedHeadStart(audio.SessionId, headStart, engine.EngineId, wholeException);
             }
         }
         catch (Exception exception) when (
-            CanPreserveCommittedHeadStart(audio, headStart, sameSession, exception, cancellationToken))
+            CanPreserveCommittedHeadStart(audio, headStart, sameSession, engine, singleAttemptForSalvage, exception, cancellationToken))
         {
             return PreserveCommittedHeadStart(audio.SessionId, headStart, engine.EngineId, exception);
         }
@@ -900,7 +935,8 @@ public sealed class StreamingTranscriptionController
         int coveredSamples,
         CancellationToken cancellationToken,
         bool applyShortQuietFloorGate = true,
-        bool allowDegradedLeadSalvage = true)
+        bool allowDegradedLeadSalvage = true,
+        bool singleAttemptForSalvage = false)
     {
         using var dictation = DictationScope.Begin(audio.SessionId.Value);
         var wholeCoverage = segmenter?.MeasureCoverage(audio.Samples.Span, 0, audio.Samples.Length)
@@ -926,13 +962,15 @@ public sealed class StreamingTranscriptionController
                     engine,
                     audio,
                     cancellationToken,
-                    applyShortQuietFloorGate)
+                    applyShortQuietFloorGate,
+                    singleAttemptForSalvage)
                 .ConfigureAwait(false);
         }
         catch (TranscriptionEngineException exception) when (
             allowDegradedLeadSalvage &&
             !cancellationToken.IsCancellationRequested &&
-            exception.Error.Code != AppErrorCode.RuntimeResourceBusy)
+            exception.Error.Code != AppErrorCode.RuntimeResourceBusy &&
+            !(singleAttemptForSalvage && engine is ISalvageableWorkerEngine salvage && salvage.IsRetryableWorkerDeath(exception)))
         {
             initialFailure = exception;
         }
@@ -940,7 +978,8 @@ public sealed class StreamingTranscriptionController
         if (allowDegradedLeadSalvage &&
             !audio.Samples.IsEmpty &&
             !cancellationToken.IsCancellationRequested &&
-            (transcript is null || string.IsNullOrWhiteSpace(transcript.Text)))
+            (transcript is null || string.IsNullOrWhiteSpace(transcript.Text)) &&
+            !(singleAttemptForSalvage && initialFailure is not null && engine is ISalvageableWorkerEngine salvageForLead && salvageForLead.IsRetryableWorkerDeath(initialFailure)))
         {
             var salvaged = await AttemptDegradedLeadSalvageAsync(engine, audio, cancellationToken)
                 .ConfigureAwait(false);
@@ -1026,7 +1065,9 @@ public sealed class StreamingTranscriptionController
         ITranscriptionEngine engine,
         CapturedAudio audio,
         CancellationToken cancellationToken,
-        bool applyShortQuietFloorGate = false)
+        bool applyShortQuietFloorGate = false,
+        bool singleAttemptForSalvage = false,
+        Func<CapturedAudio, CancellationToken, Task<Transcript>>? pieceInvoker = null)
     {
         using var dictation = DictationScope.Begin(audio.SessionId.Value);
         var sampleRate = audio.SampleRate > 0 ? audio.SampleRate : AudioQuietCut.DefaultSampleRate;
@@ -1041,7 +1082,8 @@ public sealed class StreamingTranscriptionController
                 return new Transcript(audio.SessionId, string.Empty, engine.EngineId);
             }
 
-            return await engine.TranscribeAsync(audio, cancellationToken).ConfigureAwait(false);
+            return await DecodePieceAsync(engine, audio, singleAttemptForSalvage, pieceInvoker, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         var assembled = new StreamingTranscriptAccumulator();
@@ -1070,11 +1112,17 @@ public sealed class StreamingTranscriptionController
             Transcript pieceTranscript;
             try
             {
-                pieceTranscript = await engine.TranscribeAsync(
-                    audio with { Samples = piece },
-                    cancellationToken).ConfigureAwait(false);
+                pieceTranscript = await DecodePieceAsync(
+                        engine,
+                        audio with { Samples = piece },
+                        singleAttemptForSalvage,
+                        pieceInvoker,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
             catch (TranscriptionEngineException exception) when (
+                !singleAttemptForSalvage &&
+                pieceInvoker is null &&
                 !cancellationToken.IsCancellationRequested &&
                 firstTranscript is not null &&
                 !assembled.IsEmpty)
@@ -1120,11 +1168,14 @@ public sealed class StreamingTranscriptionController
         CapturedAudio audio,
         string headStart,
         bool sameSession,
+        ITranscriptionEngine engine,
+        bool singleAttemptForSalvage,
         Exception exception,
         CancellationToken cancellationToken) =>
         exception is not (OperationCanceledException or StackOverflowException or OutOfMemoryException) &&
         !cancellationToken.IsCancellationRequested &&
         audio.Outcome != AudioCaptureOutcome.Cancelled &&
+        !(singleAttemptForSalvage && engine is ISalvageableWorkerEngine salvage && salvage.IsRetryableWorkerDeath(exception)) &&
         !IsRunning &&
         sameSession &&
         _streamedThroughSample > 0 &&

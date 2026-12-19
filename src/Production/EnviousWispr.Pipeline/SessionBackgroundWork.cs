@@ -40,6 +40,11 @@ public interface ISessionBackgroundWork
     {
     }
 
+    /// <summary>Notifies streaming that an active worker crashed mid-capture so head-start is abandoned cleanly.</summary>
+    void NotifyWorkerExitedMidCapture(DictationSessionId sessionId, long workerGeneration, string reason)
+    {
+    }
+
     /// <summary>The recording is over: stop streaming, the auto-stop and the preview, in that order, each waited for without limit. The watchdog is stopped separately, first. A preview whose engine refused its stop is still reported.</summary>
     Task<BackgroundStopReport> StopAsync();
 
@@ -114,6 +119,9 @@ public sealed class SessionBackgroundWork : ISessionBackgroundWork
     }
 
     public void CloseStreamingAdmission() => _streaming.CloseAdmission();
+
+    public void NotifyWorkerExitedMidCapture(DictationSessionId sessionId, long workerGeneration, string reason) =>
+        _streaming.NotifyWorkerExitedMidCapture(sessionId, workerGeneration, reason);
 
     public async Task StartAsync(DictationSessionId sessionId, RecordingBackgroundSettings settings)
     {

@@ -83,7 +83,8 @@ public static class SessionComposition
             runtime.Persistence,
             runtime.Streaming,
             new SessionFinalizationEffects(parts, flag),
-            parts.Clock);
+            parts.Clock,
+            salvageBuffer: runtime.SalvageAudio);
         var executor = new DictationSessionExecutor(
             parts.Controller,
             runtime.Background(),
@@ -91,7 +92,8 @@ public static class SessionComposition
             runtime.Persistence,
             parts.Resources,
             new SessionEffects(parts, flag),
-            clock: parts.Clock);
+            clock: parts.Clock,
+            salvageBuffer: runtime.SalvageAudio);
         // Built beside the controller so a press captures its target and delivery choice from the
         // same provider the controller would have asked, at the instant of the key, before the
         // queue's first hop.

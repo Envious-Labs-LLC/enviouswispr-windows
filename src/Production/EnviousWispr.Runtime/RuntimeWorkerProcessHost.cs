@@ -175,6 +175,17 @@ public sealed partial class RuntimeWorkerSupervisor
             }
         }
 
+        DetachProcessExitObserver(generation, process);
+        if (!generation.IsExpectedShutdown &&
+            generation.IsReady &&
+            generation.Owner is null)
+        {
+            NotifyUnexpectedWorkerExit(
+                generation,
+                observedExitCode,
+                observedExitCode is { } code ? $"worker-exited:{code}" : "worker-exited");
+        }
+
         process.Dispose();
         generation.ProcessJob?.Dispose();
         generation.ProcessJob = null;
@@ -269,6 +280,25 @@ public sealed partial class RuntimeWorkerSupervisor
     /// </remarks>
     private sealed class WorkerGeneration
     {
+        private int _expectedShutdown;
+        private int _ready;
+        private int _unexpectedExitNotified;
+
+        public long GenerationNumber { get; init; }
+
+        public bool IsExpectedShutdown => Volatile.Read(ref _expectedShutdown) != 0;
+
+        public bool IsReady => Volatile.Read(ref _ready) != 0;
+
+        public void MarkExpectedShutdown() => Interlocked.Exchange(ref _expectedShutdown, 1);
+
+        public void MarkReady() => Interlocked.Exchange(ref _ready, 1);
+
+        public bool TryClaimUnexpectedExitNotification() =>
+            Interlocked.CompareExchange(ref _unexpectedExitNotified, 1, 0) == 0;
+
+        public EventHandler? ExitedHandler { get; set; }
+
         public Guid? DiagnosticId { get; set; }
 
         public UatRequestIdentity? LastTranscription;

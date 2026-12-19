@@ -6,7 +6,7 @@ using System.Diagnostics;
 
 namespace EnviousWispr.Services.Runtime;
 
-public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
+public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, IRuntimeWorkerLifecycle
 {
     private const int ProtocolVersion = 1;
 
@@ -182,8 +182,10 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 cancellationToken).ConfigureAwait(false);
             if (response is null)
             {
+                var failedGeneration = Volatile.Read(ref _generation);
                 await StopCoreAsync().ConfigureAwait(false);
                 State = RuntimeWorkerState.Faulted;
+                NotifyUnexpectedWorkerExit(failedGeneration, exitCode: null, "ipc-pipe-broken");
             }
             else if (string.Equals(response.Status, "complete", StringComparison.Ordinal))
             {
@@ -197,6 +199,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
             State = await StopCoreAsync().ConfigureAwait(false)
                 ? RuntimeWorkerState.Stopped
                 : RuntimeWorkerState.Faulted;
@@ -226,6 +229,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         {
             _aborted = true;
             generation = _generation;
+            generation?.MarkExpectedShutdown();
             process = generation?.Process;
         }
 
@@ -293,6 +297,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 return WorkerGone ? Success(RuntimeWorkerState.Disposed) : Failure();
             }
 
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
             if (!await StopCoreAsync().ConfigureAwait(false))
             {
                 // THE WORKER DID NOT GO. Said so, rather than reported stopped: the generation stays,
@@ -329,6 +334,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 return;
             }
 
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
             await StopCoreAsync().ConfigureAwait(false);
             _disposed = true;
             State = RuntimeWorkerState.Disposed;
@@ -376,6 +382,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
             return Failure();
         }
 
+        Volatile.Read(ref _generation)?.MarkExpectedShutdown();
         if (!await StopCoreAsync().ConfigureAwait(false))
         {
             // THE LAST WORKER HAS NOT BEEN SEEN TO GO. Its generation is not replaced - a replaced
@@ -390,7 +397,10 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
         // the lifecycle lock with the flag read in the same breath: an abort that closed admission
         // before this saw the last, ended generation and reported no worker, and this start now
         // ends without starting anything; one that closes it after this sees this generation.
-        var generation = new WorkerGeneration();
+        var generation = new WorkerGeneration
+        {
+            GenerationNumber = Interlocked.Increment(ref _generationSequence),
+        };
         lock (_lifecycle)
         {
             _generation = generation;
@@ -421,6 +431,8 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 State = RuntimeWorkerState.Faulted;
                 return Failure();
             }
+
+            AttachProcessExitObserver(generation, process);
 
             // Assign to a kill-on-close Windows Job Object so an abrupt parent crash never orphans
             // the runtime worker process. The handle stays open for the lifetime of the generation
@@ -456,6 +468,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
                 return Failure();
             }
 
+            generation.MarkReady();
             State = RuntimeWorkerState.Ready;
             return Success(State);
         }
@@ -502,6 +515,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor
             return Failure();
         }
 
+        Volatile.Read(ref _generation)?.MarkReady();
         State = RuntimeWorkerState.Ready;
         return Success(State);
     }

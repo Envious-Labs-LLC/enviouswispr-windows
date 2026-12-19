@@ -447,4 +447,19 @@ public enum AppEventCode
 
     /// <summary>Google Voice caller inspection completed for an active call recording (boolean read outcome only, never caller names or phone numbers).</summary>
     MeetingCallerObserved,
+
+    /// <summary>In-session ASR salvage froze captured audio and began worker recovery or fallback redecode.</summary>
+    AsrSalvageStarted,
+
+    /// <summary>In-session ASR salvage recovered the active worker and decoded the frozen audio snapshot.</summary>
+    AsrSalvageRecovered,
+
+    /// <summary>In-session ASR salvage fell back to the CPU or fallback engine to decode the frozen audio snapshot.</summary>
+    AsrSalvageFallbackUsed,
+
+    /// <summary>In-session ASR salvage aborted cleanly when the user cancelled or escaped without pasting.</summary>
+    AsrSalvageCancelled,
+
+    /// <summary>In-session ASR salvage exhausted active recovery and fallback engines; recovery state remained safe.</summary>
+    AsrSalvageFailed,
 }

@@ -1,0 +1,46 @@
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
+
+namespace EnviousWispr.Core.Runtime;
+
+/// <summary>Notification raised when an owned ASR worker process exits or breaks its IPC channel.</summary>
+public sealed record WorkerExitedEventArgs(
+    long WorkerGeneration,
+    int? ExitCode,
+    bool Unexpected,
+    string Reason);
+
+/// <summary>Outcome of a bounded active-worker salvage restart attempt.</summary>
+public enum WorkerRecoveryOutcome
+{
+    Recovered,
+    Failed,
+    Cancelled,
+    NotSupported,
+}
+
+/// <summary>Result of attempting a bounded worker restart for in-session salvage.</summary>
+public sealed record WorkerRecoveryResult(
+    WorkerRecoveryOutcome Outcome,
+    long WorkerGeneration,
+    AppError? Error = null);
+
+/// <summary>Exposes worker generation tracking, asynchronous death notification, and bounded salvage recovery.</summary>
+public interface IRuntimeWorkerLifecycle
+{
+    long CurrentWorkerGeneration { get; }
+
+    event EventHandler<WorkerExitedEventArgs>? WorkerExited;
+
+    Task<WorkerRecoveryResult> TryRecoverWorkerAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default);
+
+    Task AbortRecoveryAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>Transcription engine supporting mid-take worker death observation and bounded recovery.</summary>
+public interface ISalvageableWorkerEngine : ITranscriptionEngine, IRuntimeWorkerLifecycle
+{
+    bool IsRetryableWorkerDeath(Exception exception);
+}

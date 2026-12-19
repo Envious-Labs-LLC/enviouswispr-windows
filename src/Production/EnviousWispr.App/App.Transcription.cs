@@ -225,6 +225,13 @@ public partial class App
             return;
         }
 
+        if (_transcriptionEngine.Provider != RuntimeProviderKind.Cpu)
+        {
+            _transcriptionEngine.WithCpuFallbackFactory(() => engine == FinalAsrEngine.Whisper
+                ? CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage)
+                : CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage));
+        }
+
         ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
         _window?.SetSessionStatus(
             (announceReadiness && !Leaving

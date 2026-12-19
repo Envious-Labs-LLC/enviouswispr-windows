@@ -5,6 +5,8 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
+using EnviousWispr.Core.Reliability;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Pipeline;
@@ -109,6 +111,21 @@ public interface ISessionFinalizationEffects
     /// <summary>Tears down any warm-idle capture after a whole-zero recording so the next take opens cleanly.</summary>
     Task RetireWarmCaptureAsync() => Task.CompletedTask;
 
+    /// <summary>Optional fallback engine (for example CPU fallback) when active worker salvage fails or repeats.</summary>
+    ITranscriptionFallback? TranscriptionFallback => null;
+
+    /// <summary>Displays calm in-session recovery feedback while restarting a crashed worker or switching to CPU fallback.</summary>
+    void ShowRecoveringSpeech() => ShowTranscribing();
+
+    /// <summary>Writes a privacy-safe salvage lifecycle telemetry entry.</summary>
+    void RecordSalvageEvent(
+        AppEventCode eventCode,
+        AppFailureCategory? failure = null,
+        AppErrorCode? errorCode = null,
+        long? elapsedMilliseconds = null)
+    {
+    }
+
     /// <summary>The whole wait, whichever way the finalisation left.</summary>
     void RecordDictationCompleted(long waitMilliseconds);
 }
@@ -198,9 +215,28 @@ public interface ISessionFinalization
         DictationTranslationTarget? translationTarget,
         CancellationToken cancellationToken) =>
         RunAsync(sessionId, audio, recoveryOnly, maxDurationReached, cancellationToken);
+
+    /// <summary>Turns captured audio into delivered (or held, or recovered) text, fenced to the active session token.</summary>
+    Task<FinalizationReport> RunAsync(
+        DictationSessionId sessionId,
+        CapturedAudio audio,
+        bool recoveryOnly,
+        bool maxDurationReached,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
+        PublicationFence? takeFence,
+        CancellationToken cancellationToken) =>
+        RunAsync(
+            sessionId,
+            audio,
+            recoveryOnly,
+            maxDurationReached,
+            polishIntent,
+            translationTarget,
+            cancellationToken);
 }
 
-public sealed class SessionFinalizationRunner : ISessionFinalization
+public sealed partial class SessionFinalizationRunner : ISessionFinalization
 {
     /// <summary>Serialises the closure of delivery with its admission: a delivery is admitted or closed out, never both.</summary>
     private const int EscapeWindowOpen = 0;
@@ -323,6 +359,8 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
     private readonly ISessionFinalizationEffects _effects;
     private readonly TimeProvider _clock;
     private readonly UatRuntimePhaseJournal? _phaseJournal;
+    private readonly InSessionAudioSalvageBuffer? _salvageBuffer;
+    private readonly TimeSpan _salvageRecoveryTimeout;
 
     public SessionFinalizationRunner(
         PushToTalkSessionController controller,
@@ -331,7 +369,9 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
         StreamingTranscriptionController streaming,
         ISessionFinalizationEffects effects,
         TimeProvider clock,
-        UatRuntimePhaseJournal? phaseJournal = null)
+        UatRuntimePhaseJournal? phaseJournal = null,
+        InSessionAudioSalvageBuffer? salvageBuffer = null,
+        TimeSpan? salvageRecoveryTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(controller);
         ArgumentNullException.ThrowIfNull(finalizer);
@@ -346,6 +386,8 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
         _effects = effects;
         _clock = clock;
         _phaseJournal = phaseJournal ?? UatRuntimePhaseJournal.FromEnvironment();
+        _salvageBuffer = salvageBuffer ?? streaming.SalvageBuffer;
+        _salvageRecoveryTimeout = salvageRecoveryTimeout ?? TimeSpan.FromSeconds(15);
     }
 
     public Task<FinalizationReport> RunAsync(
@@ -377,6 +419,24 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
             translationTarget: null,
             cancellationToken);
 
+    public Task<FinalizationReport> RunAsync(
+        DictationSessionId sessionId,
+        CapturedAudio audio,
+        bool recoveryOnly,
+        bool maxDurationReached,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
+        CancellationToken cancellationToken) =>
+        RunAsync(
+            sessionId,
+            audio,
+            recoveryOnly,
+            maxDurationReached,
+            polishIntent,
+            translationTarget,
+            takeFence: null,
+            cancellationToken);
+
     public async Task<FinalizationReport> RunAsync(
         DictationSessionId sessionId,
         CapturedAudio audio,
@@ -384,13 +444,16 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
         bool maxDurationReached,
         DictationPolishIntent polishIntent,
         DictationTranslationTarget? translationTarget,
+        PublicationFence? takeFence,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audio);
         using var dictation = DictationScope.Begin(sessionId.Value);
+        var effectiveFence = takeFence ?? new PublicationFence();
         var engine = _effects.Engine;
         if (engine is null)
         {
+            _salvageBuffer?.Clear(sessionId);
             await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
             _effects.RecordTranscriptionUnavailable();
             await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
@@ -398,41 +461,64 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
             return new FinalizationReport(FinalizationOutcome.EngineUnavailable);
         }
 
-        var audioForTranscription = audio;
-        if (audio.Samples.Length > 0)
+        var audioForTranscription = _salvageBuffer?.ResolveFinalAudio(sessionId, audio, out _) ?? audio;
+        if (audioForTranscription.Samples.Length > 0)
         {
             var trimmed = SilentMicNoticePolicy.TrimTrailingExactZeros(
-                audio.Samples,
-                audio.DrainedPreRollSampleCount,
+                audioForTranscription.Samples,
+                audioForTranscription.DrainedPreRollSampleCount,
                 out var isWholeZero);
             if (isWholeZero)
             {
+                _salvageBuffer?.Clear(sessionId);
                 await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
-                _effects.ArchiveAudio(audio);
+                _effects.ArchiveAudio(audioForTranscription);
                 await _effects.RetireWarmCaptureAsync().ConfigureAwait(false);
                 await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
                 _effects.ShowZeroSignalAdvisory();
                 return new FinalizationReport(FinalizationOutcome.Held);
             }
 
-            if (trimmed.Length < audio.Samples.Length)
+            if (trimmed.Length < audioForTranscription.Samples.Length)
             {
-                audioForTranscription = audio with { Samples = trimmed };
+                audioForTranscription = audioForTranscription with { Samples = trimmed };
             }
         }
 
-        _effects.ShowTranscribing(maxDurationReached);
+        var midCaptureWorkerDied = _streaming.WasWorkerDeathObservedInSession(sessionId) ||
+            (_salvageBuffer?.WasWorkerFailureObserved(sessionId) == true);
+        var salvageAttempted = false;
+        if (midCaptureWorkerDied)
+        {
+            salvageAttempted = true;
+            _salvageBuffer?.FreezeAudio(
+                sessionId,
+                (engine as ISalvageableWorkerEngine)?.CurrentWorkerGeneration ?? 0,
+                "mid-capture-worker-death");
+            _streaming.InvalidateHeadStartForSalvage(sessionId);
+            _effects.ShowRecoveringSpeech();
+        }
+        else
+        {
+            _effects.ShowTranscribing(maxDurationReached);
+        }
+
         _effects.RecordTranscriptionStarted();
         var waitTimer = Stopwatch.StartNew();
-        _effects.ArchiveAudio(audio);
+        _effects.ArchiveAudio(audioForTranscription);
         var timer = Stopwatch.StartNew();
         try
         {
-            // THE HEAD START IS THE STREAMING OWNER'S TO USE. The loop was stopped by the finalisation
-            // before this ran, so what it committed is settled; the owner decides whether it is usable.
-            var transcript = await _streaming
-                .TranscribeUsingAnyHeadStartAsync(engine, audioForTranscription, cancellationToken)
+            var transcript = await TranscribeOrSalvageAsync(
+                    sessionId,
+                    audioForTranscription,
+                    engine,
+                    midCaptureWorkerDied,
+                    effectiveFence,
+                    onSalvageStarted: () => salvageAttempted = true,
+                    cancellationToken)
                 .ConfigureAwait(false);
+            EnsureSessionAndFenceOpen(sessionId, effectiveFence, cancellationToken);
             timer.Stop();
             if (!TryCloseEscapeWindow(out var promotedToRecovery))
             {
@@ -478,7 +564,11 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                 var deliveryTransition = await _controller
                     .BeginDeliveryAsync(sessionId, cancellationToken)
                     .ConfigureAwait(false);
-                if (deliveryTransition.Kind == SessionTransitionKind.Delivering && TryAdmitDelivery())
+                if (deliveryTransition.Kind == SessionTransitionKind.Delivering &&
+                    !cancellationToken.IsCancellationRequested &&
+                    _controller.CurrentSession?.Id == sessionId &&
+                    TryAdmitDelivery() &&
+                    effectiveFence.TryCommit(static () => { }))
                 {
                     _effects.ShowDelivering();
                     _effects.RecordDeliveryStarted();
@@ -540,9 +630,10 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                             languageCode: language,
                             polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
                             polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
-                            audio: audio,
+                            audio: audioForTranscription,
                             targetAppName: targetAppName),
                         deleteSpoolWhenHistoryDisabled: true);
+                    _salvageBuffer?.Clear(sessionId);
 
                     return new FinalizationReport(
                         result.Delivered || result.ClipboardFallback
@@ -572,6 +663,7 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
                     targetAppName: targetAppName ?? TargetAppNameResolver.Resolve(frozenTarget),
                     cancellationToken: CancellationToken.None)
                 .ConfigureAwait(false);
+            _salvageBuffer?.Clear(sessionId);
             if (string.IsNullOrWhiteSpace(processed.Output.Text))
             {
                 await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
@@ -606,17 +698,38 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
         }
         catch (OperationCanceledException) when (_persistence.IsExitPreservationActive)
         {
+            if (_controller.CurrentSession is null || _controller.CurrentSession.Id == sessionId)
+            {
+                await AbortSalvageWorkersBestEffortAsync(engine, _effects.TranscriptionFallback).ConfigureAwait(false);
+            }
+
+            effectiveFence.TryAbandon();
+            _salvageBuffer?.Clear(sessionId);
             // Keep encrypted audio spool intact on disk when shutdown cancels finalization inside the quit budget.
             throw;
         }
         catch (OperationCanceledException)
         {
+            if (_controller.CurrentSession is null || _controller.CurrentSession.Id == sessionId)
+            {
+                await AbortSalvageWorkersBestEffortAsync(engine, _effects.TranscriptionFallback).ConfigureAwait(false);
+            }
+
+            if (salvageAttempted)
+            {
+                _effects.RecordSalvageEvent(AppEventCode.AsrSalvageCancelled);
+            }
+
+            effectiveFence.TryAbandon();
+            _salvageBuffer?.Clear(sessionId);
             await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
             throw;
         }
         catch (TranscriptionEngineException exception)
         {
-            if (!_persistence.IsExitPreservationActive)
+            effectiveFence.TryAbandon();
+            _salvageBuffer?.Clear(sessionId);
+            if (!_persistence.IsExitPreservationActive && !salvageAttempted)
             {
                 await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
             }
@@ -625,6 +738,11 @@ public sealed class SessionFinalizationRunner : ISessionFinalization
             _effects.RecordTranscriptionFailed(exception.Error, timer.ElapsedMilliseconds);
             await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
             _effects.ShowTranscriptionFailed();
+            if (salvageAttempted && _persistence.HasPendingRecovery)
+            {
+                _persistence.ShowPendingRecovery();
+            }
+
             return new FinalizationReport(
                 FinalizationOutcome.TranscriptionFailed,
                 TranscriptionError: exception.Error,
