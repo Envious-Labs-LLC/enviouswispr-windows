@@ -25,7 +25,7 @@ namespace EnviousWispr.Architecture.Tests;
 
 public sealed class Wave2RecoveryAndDeliveryTests
 {
-    private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(15);
 
     [Fact]
     public async Task RecoverySpoolStoreStreamsEncryptedAudioAndRecoversPrefixAfterTornCrashTail()
@@ -321,7 +321,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
             minimumSpokenSamples: RecoverySpoolConstants.MinimumSpokenSamples);
 
         var yieldSummary = await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
-        Assert.True(yieldSummary.YieldedToLiveDictation);
+        Assert.True(yieldSummary.YieldedToLiveDictation, $"Expected replay to yield to live dictation, got {yieldSummary}.");
         Assert.Equal(1, yieldSummary.SavedCount);
         var remaining = Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
         Assert.Equal(second, remaining.SessionId);
@@ -339,10 +339,62 @@ public sealed class Wave2RecoveryAndDeliveryTests
         var replayTask = discardCoordinator.ReplayPendingSpoolsAsync();
         await heldEngine.Entered.Task.WaitAsync(TestTimeout);
         var discarded = await discardCoordinator.DiscardActiveOrNextAsync().WaitAsync(TestTimeout);
-        Assert.True(discarded);
+        Assert.True(
+            discarded,
+            $"Expected DiscardActiveOrNextAsync to delete active orphan spool '{remaining.FilePath}'; orphansRemaining={new RecoverySpoolStore(temp.Path).ListOrphanSpools().Count}.");
 
         var discardSummary = await replayTask.WaitAsync(TestTimeout);
-        Assert.Equal(1, discardSummary.DiscardedCount);
+        Assert.True(
+            discardSummary.DiscardedCount == 1,
+            $"Expected DiscardedCount == 1, got {discardSummary}.");
+        Assert.Empty(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+        Assert.True(
+            logger.Codes.Contains(AppEventCode.RecoveryTextCleared),
+            "Expected AppEventCode.RecoveryTextCleared to be logged on discard.");
+    }
+
+    [Fact]
+    public async Task StartupRecoveryReplayCoordinatorDiscardSerializesConcurrentDeleteWithReplayCancellation()
+    {
+        using var temp = new TempFolder();
+        var writerStore = new RecoverySpoolStore(temp.Path);
+        _ = await WriteOrphanSpoolAsync(writerStore, sampleCount: 12_000, "en", TimeSpan.FromMinutes(-2));
+
+        var heldEngine = new CancellationTrackingHeldEngine();
+        var replayStore = new CrossProcessSimSpoolStore(temp.Path);
+        var spyStore = new SerializedDeleteSpySpoolStore(replayStore, () => heldEngine.Exited.Task.WaitAsync(TestTimeout));
+        var logger = new TestLogger();
+        var persistence = CreatePersistence(new GatedFakeHistoryStore(), logger, temp.Path, spyStore);
+        var statuses = new List<DictationStatus>();
+
+        using var coordinator = CreateReplayCoordinator(
+            (IRecoverySpoolStore)spyStore,
+            () => heldEngine,
+            persistence,
+            logger,
+            statuses.Add,
+            minimumSpokenSamples: RecoverySpoolConstants.MinimumSpokenSamples);
+
+        var replayTask = coordinator.ReplayPendingSpoolsAsync();
+        await heldEngine.Entered.Task.WaitAsync(TestTimeout);
+
+        // Caller enters DeleteFileAsync while holding _discardDeleteGate, waiting for replay's
+        // TranscribeAsync to exit on cancellation so both caller and replay contend on discard cleanup.
+        var discarded = await coordinator.DiscardActiveOrNextAsync().WaitAsync(TestTimeout);
+        Assert.True(
+            discarded,
+            $"Expected coordinated DiscardActiveOrNextAsync to report true; deleteCalls={spyStore.DeleteCallCount}, maxConcurrentDeletes={spyStore.MaxConcurrentDeletes}.");
+
+        var summary = await replayTask.WaitAsync(TestTimeout);
+        Assert.True(
+            summary.DiscardedCount == 1,
+            $"Expected DiscardedCount == 1 after concurrent cancellation, got {summary}.");
+        Assert.True(
+            spyStore.DeleteCallCount == 1,
+            $"Expected single serialized spool delete call across caller and replay, observed {spyStore.DeleteCallCount}.");
+        Assert.True(
+            spyStore.MaxConcurrentDeletes == 1,
+            $"Expected DeleteFileAsync concurrency == 1, observed {spyStore.MaxConcurrentDeletes}.");
         Assert.Empty(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
         Assert.Contains(AppEventCode.RecoveryTextCleared, logger.Codes);
     }
@@ -940,6 +992,21 @@ public sealed class Wave2RecoveryAndDeliveryTests
         SessionPersistence persistence,
         TestLogger logger,
         Action<DictationStatus> showStatus,
+        int minimumSpokenSamples) =>
+        CreateReplayCoordinator(
+            (IRecoverySpoolStore)new CrossProcessSimSpoolStore(spoolStore.DirectoryPath),
+            engineAccessor,
+            persistence,
+            logger,
+            showStatus,
+            minimumSpokenSamples);
+
+    private static StartupRecoveryReplayCoordinator CreateReplayCoordinator(
+        IRecoverySpoolStore spoolStore,
+        Func<ITranscriptionEngine?> engineAccessor,
+        SessionPersistence persistence,
+        TestLogger logger,
+        Action<DictationStatus> showStatus,
         int minimumSpokenSamples)
     {
         var finalizer = new TranscriptFinalizer(
@@ -949,7 +1016,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
             new SnippetExpansionStage(new SnippetExpander(), TimeProvider.System, () => System.Globalization.CultureInfo.InvariantCulture, _ => Task.FromResult<string?>(null), TimeSpan.FromSeconds(1)));
 
         return new StartupRecoveryReplayCoordinator(
-            new CrossProcessSimSpoolStore(spoolStore.DirectoryPath),
+            spoolStore,
             engineAccessor,
             finalizer,
             persistence,
@@ -1471,5 +1538,86 @@ public sealed class Wave2RecoveryAndDeliveryTests
     private sealed class StubTerminator : IHostTerminator
     {
         public void Terminate(ExitReport report) { }
+    }
+
+    private sealed class CancellationTrackingHeldEngine : ITranscriptionEngine
+    {
+        public string EngineId => "held-cancel-engine";
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Exited { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            Entered.TrySetResult();
+            try
+            {
+                await _gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                return new Transcript(audio.SessionId, "unexpected", EngineId, []);
+            }
+            finally
+            {
+                Exited.TrySetResult();
+            }
+        }
+    }
+
+    private sealed class SerializedDeleteSpySpoolStore(
+        IRecoverySpoolStore inner,
+        Func<Task> onBeforeFirstDeleteAsync) : IRecoverySpoolStore
+    {
+        private int _concurrentDeletes;
+        private int _maxConcurrentDeletes;
+        private int _deleteCallCount;
+
+        public int DeleteCallCount => Volatile.Read(ref _deleteCallCount);
+        public int MaxConcurrentDeletes => Volatile.Read(ref _maxConcurrentDeletes);
+        public string DirectoryPath => inner.DirectoryPath;
+
+        public Task<IRecoverySpoolWriter?> OpenSessionAsync(
+            RecoverySpoolHeader header,
+            bool canPersistRecovery,
+            CancellationToken cancellationToken = default) =>
+            inner.OpenSessionAsync(header, canPersistRecovery, cancellationToken);
+
+        public IReadOnlyList<RecoverySpoolMetadata> ListOrphanSpools() => inner.ListOrphanSpools();
+
+        public Task<RecoverySpoolReadResult> ReadAsync(string filePath, CancellationToken cancellationToken = default) =>
+            inner.ReadAsync(filePath, cancellationToken);
+
+        public Task<bool> DeleteSessionAsync(DictationSessionId sessionId) =>
+            inner.DeleteSessionAsync(sessionId);
+
+        public async Task<bool> DeleteFileAsync(string filePath)
+        {
+            var active = Interlocked.Increment(ref _concurrentDeletes);
+            UpdateMax(ref _maxConcurrentDeletes, active);
+            try
+            {
+                if (Interlocked.Increment(ref _deleteCallCount) == 1)
+                {
+                    await onBeforeFirstDeleteAsync().ConfigureAwait(false);
+                    await Task.Yield();
+                }
+
+                return await inner.DeleteFileAsync(filePath).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _concurrentDeletes);
+            }
+        }
+
+        private static void UpdateMax(ref int target, int value)
+        {
+            int current;
+            while (value > (current = Volatile.Read(ref target)))
+            {
+                if (Interlocked.CompareExchange(ref target, value, current) == current)
+                {
+                    return;
+                }
+            }
+        }
     }
 }

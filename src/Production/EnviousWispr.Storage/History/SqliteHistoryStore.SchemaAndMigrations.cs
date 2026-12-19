@@ -275,7 +275,9 @@ public sealed partial class SqliteHistoryStore
                         audio_file_name TEXT NULL,
                         audio_duration_ms INTEGER NULL,
                         is_file_transcription INTEGER NOT NULL,
-                        search_labels TEXT NOT NULL
+                        search_labels TEXT NOT NULL,
+                        target_app_name TEXT NULL,
+                        source_file_path TEXT NULL
                     );
                     CREATE INDEX IF NOT EXISTS ix_history_created
                         ON history_entries (created_at_utc_ticks DESC);
@@ -294,9 +296,10 @@ public sealed partial class SqliteHistoryStore
                         search_labels,
                         tokenize='trigram'
                     );
-                    PRAGMA user_version = {CurrentSchemaVersion};
                     """;
                 ddl.ExecuteNonQuery();
+
+                EnsureHistoryColumnsAndVersion(connection, tx);
                 tx.Commit();
             }
 
@@ -307,6 +310,50 @@ public sealed partial class SqliteHistoryStore
             connection.Dispose();
             throw;
         }
+    }
+
+    private static void EnsureHistoryColumnsAndVersion(SqliteConnection connection, SqliteTransaction tx)
+    {
+        var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var infoCmd = connection.CreateCommand())
+        {
+            infoCmd.Transaction = tx;
+            infoCmd.CommandText = "PRAGMA table_info(history_entries);";
+            using var reader = infoCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                existingColumns.Add(reader.GetString(1));
+            }
+        }
+
+        if (!existingColumns.Contains("target_app_name"))
+        {
+            using var alter = connection.CreateCommand();
+            alter.Transaction = tx;
+            alter.CommandText = "ALTER TABLE history_entries ADD COLUMN target_app_name TEXT NULL;";
+            alter.ExecuteNonQuery();
+        }
+
+        if (!existingColumns.Contains("source_file_path"))
+        {
+            using var alter = connection.CreateCommand();
+            alter.Transaction = tx;
+            alter.CommandText = "ALTER TABLE history_entries ADD COLUMN source_file_path TEXT NULL;";
+            alter.ExecuteNonQuery();
+        }
+
+        using var backfill = connection.CreateCommand();
+        backfill.Transaction = tx;
+        backfill.CommandText =
+            $"""
+            UPDATE history_entries
+            SET is_file_transcription = 1
+            WHERE source_file_path IS NOT NULL
+              AND length(trim(source_file_path)) > 0
+              AND is_file_transcription = 0;
+            PRAGMA user_version = {CurrentSchemaVersion};
+            """;
+        backfill.ExecuteNonQuery();
     }
 
     private void RecoverStagedDeletesIfNeeded(SqliteConnection connection)

@@ -16,7 +16,9 @@ public sealed record DictationHistoryEntry(
     string? PolishProviderId = null,
     string? PolishModelId = null,
     string? AudioFileName = null,
-    long? AudioDurationMs = null)
+    long? AudioDurationMs = null,
+    string? TargetAppName = null,
+    string? SourceFilePath = null)
 {
     public const int MaximumTextLength = 100_000;
 
@@ -32,7 +34,9 @@ public sealed record DictationHistoryEntry(
         string? polishProviderId = null,
         string? polishModelId = null,
         string? audioFileName = null,
-        long? audioDurationMs = null) => new(
+        long? audioDurationMs = null,
+        string? targetAppName = null,
+        string? sourceFilePath = null) => new(
             Guid.NewGuid(),
             createdAt,
             text,
@@ -45,7 +49,9 @@ public sealed record DictationHistoryEntry(
             polishProviderId,
             polishModelId,
             audioFileName,
-            audioDurationMs);
+            audioDurationMs,
+            targetAppName,
+            sourceFilePath);
 
     public bool IsValid =>
         Id != Guid.Empty &&
@@ -64,7 +70,9 @@ public sealed record DictationHistoryEntry(
             AudioFileName.Length <= 256 &&
             !Path.IsPathRooted(AudioFileName) &&
             string.Equals(Path.GetFileName(AudioFileName), AudioFileName, StringComparison.Ordinal))) &&
-        (AudioDurationMs is null or >= 0);
+        (AudioDurationMs is null or >= 0) &&
+        (TargetAppName is null || TargetAppName.Length <= 256) &&
+        (SourceFilePath is null || SourceFilePath.Length <= 2048);
 }
 
 /// <summary>Metadata for a locally archived dictation recording paired with a history entry.</summary>
@@ -84,6 +92,16 @@ public interface IDictationAudioArchive
     }
 
     void DeleteFile(string? fileName);
+
+    string? ResolveExistingPath(string? fileName) => null;
+
+    IDisposable BeginExportProtection(string? fileName) => NoOpDisposable.Instance;
+}
+
+internal sealed class NoOpDisposable : IDisposable
+{
+    public static readonly NoOpDisposable Instance = new();
+    public void Dispose() { }
 }
 
 public enum HistoryLoadStatus

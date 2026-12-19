@@ -158,6 +158,12 @@ public sealed class HistoryDiaryLayoutTests
         Assert.Contains("CardRepolishButton_Click", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("CardCopyOriginalMenuItem_Click", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("CardSaveAsTextMenuItem_Click", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("CardSaveAudioMenuItem_Click", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("CardShowInExplorerMenuItem_Click", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("SaveAudioVisibility", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("CanSaveAudio", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("SaveAudioMenuText", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("ShowInExplorerVisibility", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("RepolishButtonVisibility", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("CanRepolish", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("CardDeleteButton_Click", templateMarkup, StringComparison.Ordinal);
@@ -216,8 +222,10 @@ public sealed class HistoryDiaryLayoutTests
             .Count(item => (string?)item.Attribute("Click") is "CardRepolishButton_Click"
                 or "CardCopyOriginalMenuItem_Click"
                 or "CardSaveAsTextMenuItem_Click"
+                or "CardSaveAudioMenuItem_Click"
+                or "CardShowInExplorerMenuItem_Click"
                 or "CardDeleteButton_Click");
-        Assert.Equal(4, flyoutActionCount);
+        Assert.Equal(6, flyoutActionCount);
 
         var historyCode = AppXamlSources.ReadMainWindowHistoryCodeText(repositoryRoot);
         Assert.Contains("package.SetText(card.DisplayedCopyText);", historyCode, StringComparison.Ordinal);
@@ -249,6 +257,25 @@ public sealed class HistoryDiaryLayoutTests
             .Single(el => el.Name.LocalName == "HistoryDiaryRowTemplateSelector");
         Assert.Contains(selector.Elements(), el => el.Name.LocalName == "HistoryDiaryRowTemplateSelector.DayHeaderTemplate");
         Assert.Contains(selector.Elements(), el => el.Name.LocalName == "HistoryDiaryRowTemplateSelector.CardTemplate");
+    }
+
+    [Fact]
+    public void ToolbarDictateButtonUsesDictateAndStopLabels()
+    {
+        var repositoryRoot = FindRepositoryRoot();
+        var mainDoc = LoadMainWindow(repositoryRoot);
+        var recordButton = FindNamed(mainDoc, "RecordToolbarButton");
+        var recordButtonText = FindNamed(mainDoc, "RecordToolbarButtonText");
+
+        Assert.Equal("Dictate", (string?)recordButtonText.Attribute("Text"));
+        Assert.Equal(
+            "Dictate",
+            recordButton.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name")?.Value);
+
+        var codeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Production", "EnviousWispr.App", "MainWindow.xaml.cs"));
+        Assert.Contains("RecordToolbarButtonPresentation.LabelFor(overlayState)", codeBehind, StringComparison.Ordinal);
+        Assert.Contains("RecordToolbarButtonPresentation.AutomationNameFor(overlayState)", codeBehind, StringComparison.Ordinal);
+        Assert.Contains("RecordToolbarButtonPresentation.TooltipFor(overlayState)", codeBehind, StringComparison.Ordinal);
     }
 
     private static XDocument LoadMainWindow(string repositoryRoot) =>

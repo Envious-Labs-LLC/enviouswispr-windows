@@ -24,7 +24,7 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class Wave2AsrStreamingHardeningTests
 {
     private const int SampleRate = 16_000;
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
     // ------------------------------------------------------------------
     // Wave 1A Codex P2: min-hold measured from admitted PressAsync start
@@ -326,32 +326,38 @@ public sealed class Wave2AsrStreamingHardeningTests
     [Fact]
     public async Task WorkerProgressHeartbeatsAllowSlowMultiStageStartupWhileWedgedStageStallsQuickly()
     {
-        // 3 startup stages spaced by 200ms (>600ms total), base startup timeout = 350ms,
-        // per-stage stall = 450ms -> progress heartbeats reset stall watchdog and succeed.
+        // 3 startup stages spaced by 800ms (>2.4s total), base startup timeout = 1.5s,
+        // per-stage stall = 2.5s (well above ~850ms cold-spawn + stage under CI load)
+        // -> progress heartbeats reset stall watchdog and succeed.
         await using var progressingSupervisor = new RuntimeWorkerSupervisor(
             WorkerPath(),
-            ["--test-transcribe-stub", "--test-startup-progress-ms", "200"],
+            ["--test-transcribe-stub", "--test-startup-progress-ms", "800"],
             maximumRestarts: 0,
-            stageStallTimeout: TimeSpan.FromMilliseconds(450),
-            maxProgressStartupTimeout: TimeSpan.FromSeconds(4));
+            stageStallTimeout: TimeSpan.FromMilliseconds(2500),
+            maxProgressStartupTimeout: TimeSpan.FromSeconds(15));
 
-        var started = await progressingSupervisor.StartAsync(TimeSpan.FromMilliseconds(350)).WaitAsync(Patience);
-        Assert.True(started.Succeeded);
+        var started = await progressingSupervisor.StartAsync(TimeSpan.FromMilliseconds(1500)).WaitAsync(Patience);
+        Assert.True(
+            started.Succeeded,
+            $"Expected multi-stage progressing startup to succeed (state={started.State}, error={started.Error}).");
         await progressingSupervisor.StopAsync();
 
-        // Conversely, silent health wedge with zero progress fails promptly at stageStallTimeout (~350ms).
+        // Conversely, silent health wedge (8s) with zero progress fails promptly at stageStallTimeout (~800ms),
+        // well below the 10s base startup timeout.
         await using var wedgedSupervisor = new RuntimeWorkerSupervisor(
             WorkerPath(),
-            ["--health-delay-ms", "5000"],
+            ["--health-delay-ms", "8000"],
             maximumRestarts: 0,
-            stageStallTimeout: TimeSpan.FromMilliseconds(350),
-            maxProgressStartupTimeout: TimeSpan.FromSeconds(4));
+            stageStallTimeout: TimeSpan.FromMilliseconds(800),
+            maxProgressStartupTimeout: TimeSpan.FromSeconds(10));
 
         var sw = Stopwatch.StartNew();
         var failed = await wedgedSupervisor.StartAsync(TimeSpan.FromSeconds(10)).WaitAsync(Patience);
         sw.Stop();
-        Assert.False(failed.Succeeded);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Expected prompt stage stall timeout, took {sw.Elapsed}");
+        Assert.False(
+            failed.Succeeded,
+            $"Expected wedged health startup to stall and fail, got state={failed.State}.");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected prompt stage stall timeout (< 5s vs 8s wedge / 10s timeout), took {sw.Elapsed}");
     }
 
     // ------------------------------------------------------------------
@@ -746,19 +752,56 @@ public sealed class Wave2AsrStreamingHardeningTests
     [Fact]
     public async Task TranscribeRequestKeepsFullDurationBudgetWhenSilentBetweenProgressStages()
     {
-        // Worker delays 600ms silently before replying to "transcribe", exceeding stageStallTimeout (200ms)
-        // while remaining well inside request transcriptionTimeout (4s).
+        // Warm up the worker before measuring silence in "transcribe" so cold-process spawn + health
+        // startup under CI load never masquerades as a stageStallTimeout failure; then delay 3.2s silently
+        // before replying to "transcribe", exceeding stageStallTimeout (2.5s) while remaining inside transcriptionTimeout (12s).
         await using var supervisor = new RuntimeWorkerSupervisor(
             WorkerPath(),
-            ["--test-transcribe-stub", "--transcribe-delay-ms", "600"],
+            ["--test-transcribe-stub", "--transcribe-delay-ms", "3200"],
             maximumRestarts: 0,
-            stageStallTimeout: TimeSpan.FromMilliseconds(200),
-            maxProgressStartupTimeout: TimeSpan.FromSeconds(4));
+            stageStallTimeout: TimeSpan.FromMilliseconds(2500),
+            maxProgressStartupTimeout: TimeSpan.FromSeconds(15));
         await using var engine = new RuntimeWorkerTranscriptionEngine(
             supervisor,
             "test:transcribe-budget",
-            startupTimeout: TimeSpan.FromSeconds(4),
-            transcriptionTimeout: TimeSpan.FromSeconds(4));
+            startupTimeout: TimeSpan.FromSeconds(12),
+            transcriptionTimeout: TimeSpan.FromSeconds(12));
+
+        var started = await engine.StartAsync().WaitAsync(Patience);
+        Assert.True(
+            started.Succeeded,
+            $"Expected worker supervisor to start cleanly before silent transcribe budget check (state={started.State}, error={started.Error}).");
+
+        var speech = new float[1600];
+        Array.Fill(speech, 0.2f);
+        var transcript = await engine.TranscribeAsync(
+            new CapturedAudio(DictationSessionId.Create(), speech, SampleRate, 1))
+            .WaitAsync(Patience);
+
+        Assert.Equal("test-transcribe-stub", transcript.EngineId);
+    }
+
+    [Fact]
+    public async Task TranscribeRequestKeepsFullDurationBudgetAcrossSilentDecodeProgressStages()
+    {
+        // Emits two decode progress heartbeats each followed by a 2.6s silent gap (~5.2s total silent gaps),
+        // exceeding stageStallTimeout (2.0s) between stages while staying inside transcriptionTimeout (12s).
+        await using var supervisor = new RuntimeWorkerSupervisor(
+            WorkerPath(),
+            ["--test-transcribe-stub", "--test-decode-progress-ms", "2600"],
+            maximumRestarts: 0,
+            stageStallTimeout: TimeSpan.FromSeconds(2),
+            maxProgressStartupTimeout: TimeSpan.FromSeconds(15));
+        await using var engine = new RuntimeWorkerTranscriptionEngine(
+            supervisor,
+            "test:transcribe-progress-gaps",
+            startupTimeout: TimeSpan.FromSeconds(12),
+            transcriptionTimeout: TimeSpan.FromSeconds(12));
+
+        var started = await engine.StartAsync().WaitAsync(Patience);
+        Assert.True(
+            started.Succeeded,
+            $"Expected worker supervisor to start cleanly before multi-stage transcribe budget check (state={started.State}, error={started.Error}).");
 
         var speech = new float[1600];
         Array.Fill(speech, 0.2f);

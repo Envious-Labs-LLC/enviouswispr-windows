@@ -564,6 +564,31 @@ public partial class App
                 result = Refused();
             }
 
+            if (result.Outcome == FileTranscriptionOutcome.Completed &&
+                !string.IsNullOrWhiteSpace(result.Text) &&
+                _settings.Preferences.History.IsEnabled)
+            {
+                try
+                {
+                    var fileTranscript = new Transcript(
+                        DictationSessionId.Create(),
+                        result.Text,
+                        string.IsNullOrWhiteSpace(result.EngineId) ? "file-transcription" : result.EngineId,
+                        [],
+                        DetectedLanguage: result.DetectedLanguage);
+                    await _sessionPersistence.SaveHistoryAsync(
+                        fileTranscript,
+                        result.Text,
+                        HistoryWriteIntent.FileTranscription(),
+                        languageCode: result.DetectedLanguage,
+                        sourceFilePath: Path.GetFullPath(path),
+                        cancellationToken: CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+                {
+                }
+            }
+
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
                 result.Outcome switch

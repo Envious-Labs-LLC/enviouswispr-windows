@@ -331,7 +331,7 @@ public sealed class RecoverySpoolStore : IRecoverySpoolStore
         byte[]? aesKey = null;
         try
         {
-            using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             Span<byte> prelude = stackalloc byte[12];
             if (!TryReadExact(stream, prelude))
             {
