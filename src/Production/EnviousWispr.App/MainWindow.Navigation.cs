@@ -5,6 +5,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -775,14 +776,14 @@ public sealed partial class MainWindow
     }
 
     private void RecordTranscribeFileResultJourney(
-        EnviousWispr.Pipeline.FileTranscriptionResult result,
+        FileTranscriptionResult result,
         bool? admittedInRun,
         bool followsDictation,
         bool showText)
     {
         var journey = FileImportJourney();
         var notAdmitted = admittedInRun == false &&
-            result.Outcome == EnviousWispr.Pipeline.FileTranscriptionOutcome.Failed &&
+            result.Outcome == FileTranscriptionOutcome.Failed &&
             result.Pieces == 0;
         if (notAdmitted)
         {
@@ -795,7 +796,7 @@ public sealed partial class MainWindow
             journey.NoteAdmitted(followsDictation);
         }
 
-        if (result.Outcome == EnviousWispr.Pipeline.FileTranscriptionOutcome.Completed)
+        if (result.Outcome == FileTranscriptionOutcome.Completed)
         {
             journey.NoteStepReached(FileImportJourneyStep.Done);
         }
@@ -812,7 +813,7 @@ public sealed partial class MainWindow
         var journey = FileImportJourney();
         journey.NoteStartRequested();
         var admittedFlag = 0;
-        var innerProgress = new Progress<EnviousWispr.Pipeline.FileTranscriptionProgress>(ShowTranscribeFileProgress);
+        var innerProgress = new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress);
         var tracked = new CallbackFileTranscriptionProgress(progress =>
         {
             if (Interlocked.Exchange(ref admittedFlag, 1) == 0)
@@ -820,16 +821,16 @@ public sealed partial class MainWindow
                 journey.NoteAdmitted(followsDictation);
             }
 
-            ((IProgress<EnviousWispr.Pipeline.FileTranscriptionProgress>)innerProgress).Report(progress);
+            ((IProgress<FileTranscriptionProgress>)innerProgress).Report(progress);
         });
         return (tracked, () => Volatile.Read(ref admittedFlag) != 0);
     }
 
     private sealed class CallbackFileTranscriptionProgress(
-        Action<EnviousWispr.Pipeline.FileTranscriptionProgress> onReport)
-        : IProgress<EnviousWispr.Pipeline.FileTranscriptionProgress>
+        Action<FileTranscriptionProgress> onReport)
+        : IProgress<FileTranscriptionProgress>
     {
-        public void Report(EnviousWispr.Pipeline.FileTranscriptionProgress value) => onReport(value);
+        public void Report(FileTranscriptionProgress value) => onReport(value);
     }
 
     private void UpdateTranscribeFileJourneyScreenVisibility()

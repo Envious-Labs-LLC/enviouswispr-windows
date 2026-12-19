@@ -400,7 +400,7 @@ public sealed class Wave14FFileImportJourneyTests
             .Where(call => call.ToString().Contains("FlushFileImportJourneyForExit", StringComparison.Ordinal))
             .Select(call => call.Ancestors().OfType<MethodDeclarationSyntax>().First().Identifier.ValueText)
             .ToArray();
-        Assert.Equal(["PrepareForExitAsync"], flushCallers);
+        Assert.Equal("PrepareForExitAsync", Assert.Single(flushCallers));
 
         var exitCalls = Directory.EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories)
             .SelectMany(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
