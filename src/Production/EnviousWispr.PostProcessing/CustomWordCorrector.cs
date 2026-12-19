@@ -602,7 +602,7 @@ public static partial class CustomWordCorrector
                 continue;
             }
 
-            if (words.Length > 0 && BlocksFuzzyApostropheSuffix(words[^1], candidate))
+            if (BlocksPhraseFuzzyApostropheSuffix(words, candidate))
             {
                 continue;
             }
@@ -1039,11 +1039,17 @@ public static partial class CustomWordCorrector
 
         foreach (var match in tokens)
         {
-            var token = match.Value;
-            if (IsClaimed(claimed, match.Index, match.Length))
+            var tokenLength = TryTrimPairedClosingSingleQuote(text, match.Index, match.Length, out var trimmedLength)
+                ? trimmedLength
+                : match.Length;
+            if (IsClaimed(claimed, match.Index, tokenLength))
             {
                 continue;
             }
+
+            var token = tokenLength == match.Length
+                ? match.Value
+                : text.Substring(match.Index, tokenLength);
 
             if (EditAlignment.PossessiveStem(token) is { } stem)
             {
@@ -1074,7 +1080,7 @@ public static partial class CustomWordCorrector
             if (TryMatchFuzzyToken(
                 text,
                 match.Index,
-                match.Length,
+                tokenLength,
                 token,
                 index,
                 nonPackPoolPenalty,
@@ -1086,7 +1092,7 @@ public static partial class CustomWordCorrector
                 allowLearned,
                 out var proposal))
             {
-                claimed.Add(new Span(match.Index, match.Length));
+                claimed.Add(new Span(match.Index, tokenLength));
                 proposals.Add(proposal);
             }
         }
@@ -1298,15 +1304,47 @@ public static partial class CustomWordCorrector
         return true;
     }
 
-    private static bool BlocksFuzzyApostropheSuffix(ReadOnlySpan<char> token, CompiledCandidate candidate)
+    private static bool TryTrimPairedClosingSingleQuote(string text, int start, int length, out int trimmedLength)
     {
-        var quoteIndex = token.LastIndexOfAny('\'', '\u2019');
-        if (quoteIndex < 2)
+        if (length >= 2)
         {
-            return false;
+            var close = text[start + length - 1];
+            var open = close switch
+            {
+                '\'' => '\'',
+                '\u2019' => '\u2018',
+                _ => '\0',
+            };
+            if (open != '\0' && start > 0 && text[start - 1] == open)
+            {
+                trimmedLength = length - 1;
+                return true;
+            }
         }
 
-        var suffix = token[(quoteIndex + 1)..];
+        trimmedLength = length;
+        return false;
+    }
+
+    private static bool TryExtractNonPossessiveApostropheSuffix(ReadOnlySpan<char> token, out ReadOnlySpan<char> suffix)
+    {
+        var quoteIndex = token.LastIndexOfAny('\'', '\u2019');
+        if (quoteIndex >= 1)
+        {
+            var tail = token[(quoteIndex + 1)..];
+            if (IsNonPossessiveApostropheSuffix(quoteIndex, tail))
+            {
+                suffix = tail;
+                return true;
+            }
+        }
+
+        suffix = default;
+        return false;
+    }
+
+    private static bool IsNonPossessiveApostropheSuffix(int quoteIndex, ReadOnlySpan<char> suffix)
+    {
         if (suffix.Length > 2 || (suffix.Length == 1 && (suffix[0] == 's' || suffix[0] == 'S')))
         {
             return false;
@@ -1320,16 +1358,99 @@ public static partial class CustomWordCorrector
             }
         }
 
-        return !EndsWithApostropheSuffix(candidate.SurfaceLower, suffix) &&
-               !EndsWithApostropheSuffix(candidate.Replacement, suffix);
+        if (quoteIndex == 1)
+        {
+            return suffix.Equals("d", StringComparison.OrdinalIgnoreCase) ||
+                   suffix.Equals("t", StringComparison.OrdinalIgnoreCase) ||
+                   suffix.Equals("m", StringComparison.OrdinalIgnoreCase) ||
+                   suffix.Equals("n", StringComparison.OrdinalIgnoreCase) ||
+                   suffix.Equals("re", StringComparison.OrdinalIgnoreCase) ||
+                   suffix.Equals("ve", StringComparison.OrdinalIgnoreCase) ||
+                   suffix.Equals("ll", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return true;
     }
 
-    private static bool EndsWithApostropheSuffix(string value, ReadOnlySpan<char> suffix)
+    private static bool BlocksFuzzyApostropheSuffix(ReadOnlySpan<char> token, CompiledCandidate candidate)
+    {
+        if (!TryExtractNonPossessiveApostropheSuffix(token, out var suffix))
+        {
+            return false;
+        }
+
+        return !EndsWithApostropheSuffix(candidate.SurfaceLower.AsSpan(), suffix) &&
+               !EndsWithApostropheSuffix(candidate.Replacement.AsSpan(), suffix);
+    }
+
+    private static bool BlocksPhraseFuzzyApostropheSuffix(string[] words, CompiledCandidate candidate)
+    {
+        for (var i = 0; i < words.Length; i++)
+        {
+            if (!TryExtractNonPossessiveApostropheSuffix(words[i].AsSpan(), out var suffix))
+            {
+                continue;
+            }
+
+            if (!MatchesPhraseTokenApostropheSuffix(candidate.SurfaceLower.AsSpan(), i, words.Length, suffix) &&
+                !MatchesPhraseTokenApostropheSuffix(candidate.Replacement.AsSpan(), i, words.Length, suffix))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool MatchesPhraseTokenApostropheSuffix(
+        ReadOnlySpan<char> phrase,
+        int wordIndex,
+        int expectedWordCount,
+        ReadOnlySpan<char> suffix)
+    {
+        var anyMatches = false;
+        var alignedMatch = false;
+        var pos = 0;
+        var count = 0;
+        while (pos < phrase.Length)
+        {
+            while (pos < phrase.Length && char.IsWhiteSpace(phrase[pos]))
+            {
+                pos++;
+            }
+
+            if (pos >= phrase.Length)
+            {
+                break;
+            }
+
+            var start = pos;
+            while (pos < phrase.Length && !char.IsWhiteSpace(phrase[pos]))
+            {
+                pos++;
+            }
+
+            if (EndsWithApostropheSuffix(phrase[start..pos], suffix))
+            {
+                anyMatches = true;
+                if (count == wordIndex)
+                {
+                    alignedMatch = true;
+                }
+            }
+
+            count++;
+        }
+
+        return count == expectedWordCount ? alignedMatch : anyMatches;
+    }
+
+    private static bool EndsWithApostropheSuffix(ReadOnlySpan<char> value, ReadOnlySpan<char> suffix)
     {
         var quoteOffset = value.Length - suffix.Length - 1;
         return quoteOffset >= 0 &&
                (value[quoteOffset] == '\'' || value[quoteOffset] == '\u2019') &&
-               value.AsSpan(quoteOffset + 1).Equals(suffix, StringComparison.OrdinalIgnoreCase);
+               value[(quoteOffset + 1)..].Equals(suffix, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void UpdateTopTwo(

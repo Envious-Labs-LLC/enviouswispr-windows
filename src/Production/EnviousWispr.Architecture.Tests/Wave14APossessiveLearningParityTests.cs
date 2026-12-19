@@ -462,8 +462,25 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         Assert.Equal(
             "Envious Labs'd go and say 'EnviousWispr' and O'Brien'd try O'Brien",
             CustomWordCorrector.Correct(
-                "Envious Labs'd go and say 'EnviousWispr' and O'Brien'd try O'Brein",
+                "Envious Labs'd go and say 'EnviousWispr' and O'Brien'd try O'Briem",
                 [savedWord, savedPhrase, complexTerm]).Text);
+        Assert.Equal(
+            "Say \u2018EnviousWispr\u2019. Say \u2018EnviousWispr\u2019s\u2019. Say 'EnviousWispr'. Say EnviousWispr' here",
+            CustomWordCorrector.Correct(
+                "Say \u2018EnviusWispr\u2019. Say \u2018EnviusWispr\u2019s\u2019. Say 'EnviusWispr'. Say EnviusWispr' here",
+                [savedWord]).Text);
+        var recommendPhrase = new CustomWordEntry("We recommend Kubernetes", "We recommend Kubernetes");
+        Assert.Equal(
+            "We'd recommend Kubernetes. We recommend Kubernetes.",
+            CustomWordCorrector.Correct(
+                "We'd recommend Kubernetes. We recommed Kubernetes.",
+                [recommendPhrase]).Text);
+        var iRecommendPhrase = new CustomWordEntry("I recommend Kubernetes", "I recommend Kubernetes");
+        Assert.Equal(
+            "I'd recommend Kubernetes. I recommend Kubernetes.",
+            CustomWordCorrector.Correct(
+                "I'd recommend Kubernetes. I recommed Kubernetes.",
+                [iRecommendPhrase]).Text);
 
         // 4. Fuzzy single-word & fuzzy multi-word matching never swallow or drop trailing possessive 's.
         var intlWord = new CustomWordEntry("Internationalization", "Internationalization");
