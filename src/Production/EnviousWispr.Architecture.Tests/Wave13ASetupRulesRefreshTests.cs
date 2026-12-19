@@ -186,7 +186,7 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
               },
               "parallelDownloadsMinMemoryGiB": 16
             }
-            """.Replace("\r\n", "\n", StringComparison.Ordinal));
+            """.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n");
 
         Assert.True(Ed25519Verifier.TryVerifyBase64(interopPublicKeyBase64, interopPayload, interopSignatureBase64));
         Assert.False(Ed25519Verifier.TryVerifyBase64(
