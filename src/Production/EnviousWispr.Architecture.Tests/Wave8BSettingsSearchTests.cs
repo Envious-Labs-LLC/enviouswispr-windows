@@ -143,7 +143,8 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("polish model", "Polish model", "settings-ai-polish", null, "PolishModelPickerRow");
         AssertTopHit("faster polish", "Faster polish", "settings-ai-polish", null, "FasterPolishRow");
         AssertTopHit("without polish", "Record without AI Polish", "settings-keybinds", null, "RecordUnpolishedHotkeyTextBox");
-        AssertTopHit("shortcut", "Keybinds", "settings-keybinds", null, "KeybindsSection");
+        AssertTopHit("shortcut", "Dictation shortcut", "settings-keybinds", null, "HotkeyTextBox");
+        AssertTopHit("keybinds", "Keybinds", "settings-keybinds", null, "KeybindsSection");
         AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
         AssertTopHit("manage storage", "Audio storage", "meetings", null, "ManageMeetingStorageButton");
