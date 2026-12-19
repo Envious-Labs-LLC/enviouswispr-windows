@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
@@ -8,13 +7,13 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
-using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.History;
 using EnviousWispr.Services.Meetings;
+using EnviousWispr.Services.Runtime;
 using Microsoft.Data.Sqlite;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -276,8 +275,8 @@ public sealed class Wave11BGoogleVoiceCallerTests
             Assert.Equal(GoogleVoiceCallerReadStatus.TimedOut, timedOut.Status);
             Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Bounded read took {sw.ElapsedMilliseconds}ms");
 
-            // 4. COM/UIA exception fails open with Unreadable.
-            var throwingReader = new WindowsGoogleVoiceCallerReader(_ => throw new COMException("Simulated UIA hang"));
+            // 4. UIA/COM failure fails open with Unreadable.
+            var throwingReader = new WindowsGoogleVoiceCallerReader(_ => throw new InvalidOperationException("Simulated UIA failure"));
             var unreadable = await throwingReader.ReadActiveCallerAsync(isDictationActive: false);
             Assert.Equal(GoogleVoiceCallerReadStatus.Unreadable, unreadable.Status);
         }
@@ -628,8 +627,11 @@ public sealed class Wave11BGoogleVoiceCallerTests
             Assert.DoesNotContain("Call with", rawLog, StringComparison.OrdinalIgnoreCase);
 
             var exporter = new JsonDiagnosticExportService(logPath);
-            var exportResult = await exporter.ExportAsync(exportPath);
-            Assert.Equal(DiagnosticExportStatus.Succeeded, exportResult.Status);
+            var exportResult = await exporter.ExportAsync(
+                exportPath,
+                retentionDays: 14,
+                now: new DateTimeOffset(2026, 9, 20, 12, 5, 0, TimeSpan.Zero));
+            Assert.True(exportResult.Succeeded);
             var exported = await File.ReadAllTextAsync(exportPath);
             var parsed = JsonSerializer.Deserialize<LocalDiagnosticLine>(
                 exported.Trim(),
