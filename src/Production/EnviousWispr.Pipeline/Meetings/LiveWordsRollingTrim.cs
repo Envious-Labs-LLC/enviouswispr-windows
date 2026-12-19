@@ -155,6 +155,75 @@ public static class LiveWordsRollingTrim
     }
 
     /// <summary>
+    /// Cuts overlapped committed units from <paramref name="candidateUnits"/> and suppresses
+    /// repeated leading punctuation against <paramref name="committedTailText"/>.
+    /// </summary>
+    public static IReadOnlyList<LiveWordsUnit> ExtractFreshAfterCut(
+        IReadOnlyList<LiveWordsUnit> committedAnchorUnits,
+        IReadOnlyList<LiveWordsUnit> candidateUnits,
+        string? committedTailText)
+    {
+        ArgumentNullException.ThrowIfNull(committedAnchorUnits);
+        ArgumentNullException.ThrowIfNull(candidateUnits);
+
+        var cut = committedAnchorUnits.Count > 0
+            ? ComputeCutIndex(committedAnchorUnits, candidateUnits, candidateUnits.Count)
+            : 0;
+        var fresh = new List<LiveWordsUnit>(Math.Max(0, candidateUnits.Count - cut));
+        for (var i = cut; i < candidateUnits.Count; i++)
+        {
+            fresh.Add(candidateUnits[i]);
+        }
+
+        return StripRepeatedLeadingPunctuation(committedTailText, fresh, afterCut: cut > 0);
+    }
+
+    /// <summary>
+    /// Splits <paramref name="fresh"/> at <paramref name="agreedCount"/> while keeping trailing
+    /// punctuation marks attached to the end of the settled prefix instead of moving them to
+    /// the start of the disputed tail.
+    /// </summary>
+    public static (IReadOnlyList<LiveWordsUnit> Settled, IReadOnlyList<LiveWordsUnit> Disputed) SplitSettledAndDisputed(
+        IReadOnlyList<LiveWordsUnit> fresh,
+        int agreedCount)
+    {
+        ArgumentNullException.ThrowIfNull(fresh);
+        if (agreedCount <= 0 || agreedCount >= fresh.Count)
+        {
+            return (Array.Empty<LiveWordsUnit>(), fresh);
+        }
+
+        var settled = new List<LiveWordsUnit>(agreedCount);
+        for (var i = 0; i < agreedCount; i++)
+        {
+            settled.Add(fresh[i]);
+        }
+
+        var disputed = new List<LiveWordsUnit>(fresh.Count - agreedCount);
+        for (var i = agreedCount; i < fresh.Count; i++)
+        {
+            disputed.Add(fresh[i]);
+        }
+
+        var firstDisputed = disputed[0];
+        var moveLen = 0;
+        while (moveLen < firstDisputed.RawSegment.Length && PunctuationMarks.Contains(firstDisputed.RawSegment[moveLen]))
+        {
+            moveLen++;
+        }
+
+        if (moveLen > 0)
+        {
+            var trailingMarks = firstDisputed.RawSegment[..moveLen];
+            var lastSettled = settled[^1];
+            settled[^1] = lastSettled with { RawSegment = lastSettled.RawSegment + trailingMarks };
+            disputed[0] = firstDisputed with { RawSegment = firstDisputed.RawSegment[moveLen..] };
+        }
+
+        return (settled, disputed);
+    }
+
+    /// <summary>
     /// Stitches newly decoded rolling units onto already-committed anchor units and text,
     /// returning the combined clean text without repeated boundary punctuation.
     /// </summary>
@@ -170,16 +239,7 @@ public static class LiveWordsRollingTrim
             return committedText;
         }
 
-        var committedUnits = TokenizeWords(committedText);
-        var candidateUnits = TokenizeWords(candidateText);
-        var cut = ComputeCutIndex(committedUnits, candidateUnits, candidateUnits.Count);
-        var fresh = new List<LiveWordsUnit>(Math.Max(0, candidateUnits.Count - cut));
-        for (var i = cut; i < candidateUnits.Count; i++)
-        {
-            fresh.Add(candidateUnits[i]);
-        }
-
-        var cleaned = StripRepeatedLeadingPunctuation(committedText, fresh, afterCut: cut > 0);
+        var cleaned = ExtractFreshAfterCut(TokenizeWords(committedText), TokenizeWords(candidateText), committedText);
         if (cleaned.Count == 0)
         {
             return committedText;

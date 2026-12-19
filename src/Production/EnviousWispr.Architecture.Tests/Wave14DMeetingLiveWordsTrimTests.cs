@@ -115,6 +115,61 @@ public sealed class Wave14DMeetingLiveWordsTrimTests
     }
 
     [Fact]
+    public void SplitSettledAndDisputedKeepsTrailingPunctuationOnSettledPrefix()
+    {
+        var latinUnits = LiveWordsRollingTrim.TokenizeWords("Dive in. alpha");
+        var (latinSettled, latinDisputed) = LiveWordsRollingTrim.SplitSettledAndDisputed(latinUnits, 2);
+        Assert.Equal("Dive in.", LiveWordsRollingTrim.FormatFreshLine(latinSettled));
+        Assert.Equal("alpha", LiveWordsRollingTrim.FormatFreshLine(latinDisputed));
+        Assert.True(LiveWordsRollingTrim.EndsWithBoundaryPunctuation(LiveWordsRollingTrim.FormatFreshLine(latinSettled)));
+
+        var japaneseUnits = LiveWordsRollingTrim.TokenizeWords("\u6642\u9593\u304C\u306A\u304F\u306A\u308A\u3001\u4EEE");
+        var (jpSettled, jpDisputed) = LiveWordsRollingTrim.SplitSettledAndDisputed(japaneseUnits, 7);
+        Assert.Equal("\u6642\u9593\u304C\u306A\u304F\u306A\u308A\u3001", LiveWordsRollingTrim.FormatFreshLine(jpSettled));
+        Assert.Equal("\u4EEE", LiveWordsRollingTrim.FormatFreshLine(jpDisputed));
+    }
+
+    [Fact]
+    public async Task FailedOrPreemptedDecodeDoesNotEraseUndecodedTailOnSubsequentPause()
+    {
+        var updateGate = new SemaphoreSlim(0, 16);
+        var failedPassGate = new SemaphoreSlim(0, 4);
+        var attempt = 0;
+        await using var controller = new MeetingLiveWordsController(
+            createEngine: () => new CallbackLivePreviewEngine(_ =>
+            {
+                var step = Interlocked.Increment(ref attempt);
+                if (step == 2)
+                {
+                    failedPassGate.Release();
+                    return null;
+                }
+
+                return step == 1 ? "First part." : "First part. Tail survived.";
+            }),
+            isEnabled: () => true,
+            isDictationActive: () => false,
+            getBackgroundPreemptionToken: () => CancellationToken.None);
+
+        controller.LiveWordsUpdated += () => updateGate.Release();
+        controller.BeginSession(Guid.NewGuid());
+        await updateGate.WaitAsync(Patience); // BeginSession
+
+        controller.PushSamples(MeetingTrackKind.Microphone, BuildEncodedSpeech(0, 2), elapsedMs: 2_000);
+        await updateGate.WaitAsync(Patience); // Step 1 partial updated
+
+        // Push 3s of new speech; Step 2 returns null, then silence arrives (>= 1200ms).
+        // Because Step 2 did not mark the 3s tail decoded, pause must let Step 3 recover it.
+        controller.PushSamples(MeetingTrackKind.Microphone, BuildEncodedSpeech(2, 3), elapsedMs: 5_000);
+        await failedPassGate.WaitAsync(Patience);
+        controller.PushSamples(MeetingTrackKind.Microphone, new float[SampleRate * 3 / 2], elapsedMs: 6_500);
+        await updateGate.WaitAsync(Patience); // Step 3 recovered tail
+
+        await controller.StopSessionAsync();
+        Assert.Contains("First part. Tail survived.", controller.CurrentTranscript, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MeetingLiveWordsControllerRetainsOverlapForDisputedWordsPreventingCutWordSplit()
     {
         var updateGate = new SemaphoreSlim(0, 16);
@@ -353,7 +408,7 @@ public sealed class Wave14DMeetingLiveWordsTrimTests
         return (startSec, startSec + durationSec);
     }
 
-    private sealed class CallbackLivePreviewEngine(Func<float[], string> recognizer)
+    private sealed class CallbackLivePreviewEngine(Func<float[], string?> recognizer)
         : ILivePreviewEngine, IAbortableLivePreviewEngine, IAsyncDisposable
     {
         public string EngineId => "test-live-preview";
@@ -367,11 +422,9 @@ public sealed class Wave14DMeetingLiveWordsTrimTests
             CancellationToken cancellationToken = default)
         {
             var text = recognizer(snapshot.Samples.ToArray());
-            return Task.FromResult(new LivePreviewUpdate(
-                snapshot.SessionId.Value,
-                sequence,
-                Succeeded: true,
-                text));
+            return Task.FromResult(text is null
+                ? new LivePreviewUpdate(snapshot.SessionId.Value, sequence, Succeeded: false, string.Empty)
+                : new LivePreviewUpdate(snapshot.SessionId.Value, sequence, Succeeded: true, text));
         }
 
         public Task<RuntimeWorkerResult> StopAsync(CancellationToken cancellationToken = default) =>

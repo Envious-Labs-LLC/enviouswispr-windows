@@ -298,6 +298,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
                 }
 
                 var track = workTrack == MeetingTrackKind.Microphone ? _micTrack : _systemTrack;
+                track.MarkDecoded(submittedCount);
                 changed = ApplyRecognitionUpdateLocked(track, updateText, submittedCount, forceCommit);
             }
 
@@ -544,20 +545,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
     {
         var rawUnits = LiveWordsRollingTrim.TokenizeWords(rawUpdateText.Trim());
         var anchorUnits = track.GetCommittedAnchorUnits();
-        var cut = anchorUnits.Count > 0
-            ? LiveWordsRollingTrim.ComputeCutIndex(anchorUnits, rawUnits, rawUnits.Count)
-            : 0;
-
-        var freshList = new List<LiveWordsUnit>(Math.Max(0, rawUnits.Count - cut));
-        for (var i = cut; i < rawUnits.Count; i++)
-        {
-            freshList.Add(rawUnits[i]);
-        }
-
-        var fresh = LiveWordsRollingTrim.StripRepeatedLeadingPunctuation(
-            track.LastCommittedText,
-            freshList,
-            afterCut: cut > 0);
+        var fresh = LiveWordsRollingTrim.ExtractFreshAfterCut(anchorUnits, rawUnits, track.LastCommittedText);
         var freshText = LiveWordsRollingTrim.FormatFreshLine(fresh);
         var changed = !string.Equals(track.PartialText, freshText, StringComparison.Ordinal);
 
@@ -586,8 +574,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         var committedPrefix = false;
         if (agreedCount > 0 && agreedCount < fresh.Count)
         {
-            var settledUnits = TakeUnitSlice(fresh, 0, agreedCount);
-            var disputedUnits = TakeUnitSlice(fresh, agreedCount, fresh.Count - agreedCount);
+            var (settledUnits, disputedUnits) = LiveWordsRollingTrim.SplitSettledAndDisputed(fresh, agreedCount);
             var settledText = LiveWordsRollingTrim.FormatFreshLine(settledUnits);
             committedPrefix = CommitTextLocked(track, settledText, track.PartialStartElapsedMs);
 
@@ -654,20 +641,6 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         }
 
         return agreed;
-    }
-
-    private static List<LiveWordsUnit> TakeUnitSlice(
-        IReadOnlyList<LiveWordsUnit> units,
-        int start,
-        int count)
-    {
-        var slice = new List<LiveWordsUnit>(count);
-        for (var i = 0; i < count; i++)
-        {
-            slice.Add(units[start + i]);
-        }
-
-        return slice;
     }
 
     private string BuildFormattedTranscriptLocked()
@@ -825,9 +798,13 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             var count = Math.Min(_buffer.Count, maxWindow);
             var newSampleCount = count - _overlapSampleCount;
             reachesCommitWindow = count >= MaxUnconfirmedWindowSamples || newSampleCount >= MaxChunkSamples;
-            _lastDecodedBufferOffset = Math.Max(_lastDecodedBufferOffset, count);
-            PendingNewSamples = Math.Max(0, _buffer.Count - count);
             return _buffer.Take(count).ToArray();
+        }
+
+        public void MarkDecoded(int submittedCount)
+        {
+            _lastDecodedBufferOffset = Math.Max(_lastDecodedBufferOffset, Math.Min(submittedCount, _buffer.Count));
+            PendingNewSamples = Math.Max(0, _buffer.Count - _lastDecodedBufferOffset);
         }
 
         public LiveWordsUnit[] GetCommittedAnchorUnits()
