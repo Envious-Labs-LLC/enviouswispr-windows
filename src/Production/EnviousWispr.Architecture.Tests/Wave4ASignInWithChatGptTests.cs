@@ -523,10 +523,23 @@ public sealed class Wave4ASignInWithChatGptTests
                         "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Cleaned \"}\n\n" +
                         "event: response.output_text.delta\n" +
                         "data: {\"type\":\"response.output_text.delta\",\"delta\":\"sentence.\"}\n\n" +
+                        "event: response.completed\n" +
+                        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[]}}\n\n" +
                         "data: [DONE]\n\n";
                     return new HttpResponseMessage(HttpStatusCode.OK)
                     {
                         Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+                    };
+                }
+
+                if (call == 3)
+                {
+                    const string truncatedSse =
+                        "event: response.output_text.delta\n" +
+                        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Half\"}\n\n";
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(truncatedSse, Encoding.UTF8, "text/event-stream"),
                     };
                 }
 
@@ -587,6 +600,11 @@ public sealed class Wave4ASignInWithChatGptTests
         Assert.Contains("\"effort\":\"low\"", capturedBody, StringComparison.Ordinal);
         Assert.DoesNotContain("\"temperature\"", capturedBody, StringComparison.Ordinal);
         Assert.DoesNotContain("\"service_tier\"", capturedBody, StringComparison.Ordinal);
+
+        var truncatedResult = await provider.TryPolishAsync(
+            new PolishRequest(new ProcessedText(new DictationSessionId(Guid.NewGuid()), "full sentence here")));
+        Assert.True(truncatedResult.UsedFallback);
+        Assert.Equal("full sentence here", truncatedResult.Output.Text);
 
         var blockedResult = await provider.TryPolishAsync(
             new PolishRequest(new ProcessedText(new DictationSessionId(Guid.NewGuid()), "second take")));
@@ -715,6 +733,108 @@ public sealed class Wave4ASignInWithChatGptTests
             configuredModelId: ChatGptPlanModels.PreferredModelId);
 
         Assert.False(probed);
+
+        var planUseOffPanel = ChatGptSignInPresentation.DescribePanel(
+            new ChatGptSessionSnapshot(
+                ChatGptSessionStatus.Ready,
+                Email: "plan@example.com",
+                Block: ChatGptPlanBlock.PlanUseDisabled),
+            new ChatGptSignInUiPhase(ChatGptSignInPhaseKind.Idle),
+            storageUnreadable: false,
+            firstUseNoticeAcknowledged: true);
+        Assert.True(planUseOffPanel.ShowTurnOnPlanUseButton);
+        Assert.True(planUseOffPanel.ShowRetryButton);
+        Assert.True(planUseOffPanel.ShowSignOutButton);
+    }
+
+    [Fact]
+    public async Task SessionStoreDeletesLocalSessionBeforeRemoteRevokeAndIgnoresStaleAccountRefresh()
+    {
+        var now = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var clock = new TestTimeProvider(now);
+        var storage = new InMemoryChatGptStorage
+        {
+            Stored = new ChatGptStoredSession(
+                ClientId: "client_a",
+                AccessToken: "access_a",
+                RefreshToken: "refresh_a",
+                ExpiresAt: now.AddSeconds(-5),
+                AccountId: "sub_a",
+                Email: "a@example.com",
+                PlanType: "plus",
+                Status: ChatGptSessionStatus.Ready),
+        };
+
+        var refreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowRefreshResponse = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sawLocalDeletedBeforeRevoke = false;
+        using var signOutCts = new CancellationTokenSource();
+
+        using var handler = new StubHttpMessageHandler(async (request, ct) =>
+        {
+            if (request.RequestUri == ChatGptOAuthClient.TokenEndpoint)
+            {
+                var body = await request.Content!.ReadAsStringAsync(ct);
+                if (body.Contains("grant_type=refresh_token", StringComparison.Ordinal))
+                {
+                    refreshStarted.TrySetResult();
+                    await allowRefreshResponse.Task.WaitAsync(ct);
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                    {
+                        Content = new StringContent("{\"error\":\"invalid_grant\"}", Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new
+                        {
+                            access_token = "access_b",
+                            refresh_token = "refresh_b",
+                            id_token = "id_b",
+                            expires_in = 3600,
+                        }),
+                        Encoding.UTF8,
+                        "application/json"),
+                };
+            }
+
+            if (request.RequestUri == ChatGptOAuthClient.RevokeEndpoint)
+            {
+                sawLocalDeletedBeforeRevoke = storage.Stored is null;
+                signOutCts.Cancel();
+                ct.ThrowIfCancellationRequested();
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var oauth = new ChatGptOAuthClient(handler, timeProvider: clock, delay: (_, _) => Task.CompletedTask);
+        var verifier = new StubIdTokenVerifier(new VerifiedChatGptIdentity("sub_b", "b@example.com", "pro"));
+        using var store = new ChatGptSessionStore(storage, oauth, verifier, clock);
+        await store.InitializeAsync();
+
+        // Start refresh on account A, then sign out & sign in as account B before A's terminal refresh returns.
+        var staleRefreshTask = store.AcquireAccessTokenAsync();
+        await refreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var signOutResult = await store.SignOutAsync(signOutCts.Token);
+        Assert.True(sawLocalDeletedBeforeRevoke);
+        Assert.Null(storage.Stored);
+        Assert.Equal(ChatGptRevocationResult.Unconfirmed, signOutResult);
+
+        var reqB = ChatGptOAuthClient.CreateSignInRequest();
+        await store.CompleteSignInAsync("code_b", "http://127.0.0.1:43123/auth/callback", "client_b", reqB);
+        allowRefreshResponse.TrySetResult();
+
+        var staleResult = await staleRefreshTask;
+        Assert.Equal(ChatGptTokenAcquireStatus.SignedOut, staleResult.Status);
+        Assert.Equal(ChatGptSessionStatus.Ready, store.CurrentSnapshot.Status);
+        Assert.Equal("sub_b", store.CurrentSnapshot.AccountId);
+        Assert.Equal("b@example.com", store.CurrentSnapshot.Email);
+        Assert.Equal("refresh_b", storage.Stored?.RefreshToken);
     }
 
     private static string SignJwt(

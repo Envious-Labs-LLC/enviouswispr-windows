@@ -185,6 +185,7 @@ public static class ChatGptSignInPresentation
                     chipTextStyle: "BrandWarningChipTextStyle",
                     title: accountLine,
                     subtitle: "Connected-app use is turned off in your ChatGPT settings. Turn it on to resume polishing.",
+                    showRetry: true,
                     showTurnOnPlanUse: true,
                     showSignOut: true);
             }

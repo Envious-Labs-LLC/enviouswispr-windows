@@ -142,7 +142,7 @@ public sealed partial class MainWindow
         SetControlVisibility(ChatGptRetryButton, model.ShowRetryButton);
         if (ChatGptRetryButton is not null)
         {
-            ChatGptRetryButton.Content = snapshot.Block == ChatGptPlanBlock.LimitReached &&
+            ChatGptRetryButton.Content = snapshot.Block is ChatGptPlanBlock.LimitReached or ChatGptPlanBlock.PlanUseDisabled &&
                 phase.Kind == ChatGptSignInPhaseKind.Idle
                     ? "Try plan again"
                     : "Try again";
@@ -280,7 +280,7 @@ public sealed partial class MainWindow
     internal async void ChatGptRetryButton_Click(object sender, RoutedEventArgs e)
     {
         var (snapshot, phase, _) = GetChatGptAuthState();
-        if (snapshot.Block == ChatGptPlanBlock.LimitReached &&
+        if (snapshot.Block is ChatGptPlanBlock.LimitReached or ChatGptPlanBlock.PlanUseDisabled &&
             phase.Kind == ChatGptSignInPhaseKind.Idle &&
             ChatGptRetryPlanRequested is { } retryPlan)
         {

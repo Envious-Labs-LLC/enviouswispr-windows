@@ -441,6 +441,7 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
         var deltas = new StringBuilder();
         var dataLines = new List<string>();
         string? completedText = null;
+        var sawCompleted = false;
 
         while (true)
         {
@@ -456,7 +457,14 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
                 {
                     var payload = string.Join('\n', dataLines);
                     dataLines.Clear();
-                    if (await ProcessPlanSsePayloadAsync(payload, deltas, cancellationToken).ConfigureAwait(false) is { } doneText)
+                    var eventResult = await ProcessPlanSsePayloadAsync(payload, deltas, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (eventResult.Completed)
+                    {
+                        sawCompleted = true;
+                    }
+
+                    if (eventResult.Text is { } doneText)
                     {
                         completedText ??= doneText;
                     }
@@ -483,10 +491,22 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
         if (dataLines.Count > 0)
         {
             var trailingPayload = string.Join('\n', dataLines);
-            if (await ProcessPlanSsePayloadAsync(trailingPayload, deltas, cancellationToken).ConfigureAwait(false) is { } trailingText)
+            var trailingResult = await ProcessPlanSsePayloadAsync(trailingPayload, deltas, cancellationToken)
+                .ConfigureAwait(false);
+            if (trailingResult.Completed)
+            {
+                sawCompleted = true;
+            }
+
+            if (trailingResult.Text is { } trailingText)
             {
                 completedText ??= trailingText;
             }
+        }
+
+        if (!sawCompleted)
+        {
+            throw new CloudPolishException(AppErrorCode.PolishFailed, canRetry: true);
         }
 
         var output = deltas.Length > 0 ? deltas.ToString() : completedText;
@@ -498,7 +518,7 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
         return output;
     }
 
-    private async Task<string?> ProcessPlanSsePayloadAsync(
+    private async Task<(string? Text, bool Completed)> ProcessPlanSsePayloadAsync(
         string payloadJson,
         StringBuilder deltas,
         CancellationToken cancellationToken)
@@ -506,14 +526,14 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
         if (string.IsNullOrWhiteSpace(payloadJson) ||
             string.Equals(payloadJson, "[DONE]", StringComparison.Ordinal))
         {
-            return null;
+            return (null, false);
         }
 
         using var document = JsonDocument.Parse(payloadJson);
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
         {
-            return null;
+            return (null, false);
         }
 
         var eventType = root.TryGetProperty("type", out var typeElement) && typeElement.ValueKind == JsonValueKind.String
@@ -528,33 +548,44 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
                     deltas.Append(deltaElement.GetString());
                 }
 
-                return null;
+                return (null, false);
 
             case "response.output_text.done":
                 if (deltas.Length == 0 &&
                     root.TryGetProperty("text", out var doneTextElement) &&
                     doneTextElement.ValueKind == JsonValueKind.String)
                 {
-                    return doneTextElement.GetString();
+                    return (doneTextElement.GetString(), false);
                 }
 
-                return null;
+                return (null, false);
 
             case "response.completed":
                 if (root.TryGetProperty("response", out var completedResponse) &&
                     completedResponse.ValueKind == JsonValueKind.Object)
                 {
-                    if (completedResponse.TryGetProperty("status", out var statusElement) &&
-                        string.Equals(statusElement.GetString(), "incomplete", StringComparison.Ordinal))
+                    if (completedResponse.TryGetProperty("status", out var statusElement))
                     {
-                        throw new CloudPolishException(AppErrorCode.PolishOutputTruncated, canRetry: false);
+                        var status = statusElement.GetString();
+                        if (string.Equals(status, "incomplete", StringComparison.Ordinal))
+                        {
+                            throw new CloudPolishException(AppErrorCode.PolishOutputTruncated, canRetry: false);
+                        }
+
+                        if (string.Equals(status, "failed", StringComparison.Ordinal))
+                        {
+                            throw await ClassifyPlanErrorAsync(
+                                HttpStatusCode.BadRequest,
+                                completedResponse.GetRawText(),
+                                cancellationToken).ConfigureAwait(false);
+                        }
                     }
 
                     var text = ExtractResponsesText(completedResponse);
-                    return string.IsNullOrWhiteSpace(text) ? null : text;
+                    return (string.IsNullOrWhiteSpace(text) ? null : text, true);
                 }
 
-                return null;
+                return (null, true);
 
             case "response.incomplete":
                 throw new CloudPolishException(AppErrorCode.PolishOutputTruncated, canRetry: false);
@@ -571,7 +602,7 @@ public sealed class OpenAiPolishProvider : CloudPolishProviderBase
                     .ConfigureAwait(false);
 
             default:
-                return null;
+                return (null, false);
         }
     }
 

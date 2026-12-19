@@ -1822,14 +1822,31 @@ public sealed partial class MainWindow
 
         var selectedMeanwhile = !string.Equals(_selectedPolishModelId, selectionBefore, StringComparison.Ordinal);
         var choices = _session.Provider.Choose(listing, _selectedPolishModelId, chooseDefault && !selectedMeanwhile);
+        var replaceUnsupportedPlanModel = isPlanMode &&
+            choices.Discovery is { Status: PolishModelDiscoveryStatus.Ready } &&
+            choices.Models.Count > 0 &&
+            choices.SelectedIndex < 0 &&
+            choices.ModelToApply is null;
+        if (replaceUnsupportedPlanModel)
+        {
+            choices = choices with
+            {
+                SelectedIndex = 0,
+                ModelToApply = choices.Models[0],
+            };
+        }
 
         var providerUsesAModel = ProviderSettingsPresenter.UsesAModel(provider);
         var pickerReady = providerUsesAModel && (!isCloudProvider || stillHasCloudCredential);
-        var displayedChoices = pickerReady
+        var skipInjectingActiveSelection = isPlanMode &&
+            choices.Discovery is { Status: PolishModelDiscoveryStatus.Ready } &&
+            choices.Models.Count > 0;
+        var displayedChoices = pickerReady && !skipInjectingActiveSelection
             ? ProviderSettingsPresenter.IncludeActiveSelectionIfMissing(choices, _selectedPolishModelId)
             : choices;
         RefreshPolishModelsButton.IsEnabled = pickerReady;
         _isUpdatingPolishModelPicker = true;
+        var appliedAutoModel = false;
         try
         {
             var pickerItems = displayedChoices.Models
@@ -1842,6 +1859,7 @@ public sealed partial class MainWindow
             PolishModelPicker.IsEnabled = pickerReady && pickerItems.Length > 0;
             if (displayedChoices.ModelToApply is { } model)
             {
+                appliedAutoModel = !string.Equals(_selectedPolishModelId, model, StringComparison.Ordinal);
                 _selectedPolishModelId = _polishModelSetByApp = model;
             }
 
@@ -1869,6 +1887,11 @@ public sealed partial class MainWindow
         finally
         {
             _isUpdatingPolishModelPicker = false;
+        }
+
+        if (replaceUnsupportedPlanModel && appliedAutoModel)
+        {
+            _ = TriggerAutoSaveAsync();
         }
 
         if (choices.Discovery is { } discovery)

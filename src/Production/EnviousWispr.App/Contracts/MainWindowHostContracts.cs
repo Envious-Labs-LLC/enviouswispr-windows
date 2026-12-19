@@ -11,6 +11,7 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Feedback;
 using EnviousWispr.Services.UserData;
 

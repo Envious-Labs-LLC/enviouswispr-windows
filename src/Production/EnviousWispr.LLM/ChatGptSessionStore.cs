@@ -16,6 +16,7 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
     private bool _hasPendingSave;
     private bool _storageUnreadable;
     private ChatGptRevocationResult _lastRevocation = ChatGptRevocationResult.NotNeeded;
+    private long _sessionGeneration;
     private Task<ChatGptTokenAcquireResult>? _inFlightRefresh;
     private bool _disposed;
 
@@ -74,6 +75,8 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
                 _hasPendingSave = false;
             }
 
+            _sessionGeneration++;
+            _inFlightRefresh = null;
             snapshot = BuildSnapshotUnsafe();
         }
         finally
@@ -156,6 +159,8 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
             _storageUnreadable = false;
             _hasPendingSave = false;
             _lastRevocation = ChatGptRevocationResult.NotNeeded;
+            _sessionGeneration++;
+            _inFlightRefresh = null;
             snapshot = BuildSnapshotUnsafe();
         }
         finally
@@ -361,6 +366,8 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
 
         string? tokenToRevoke;
         string? clientId;
+        long clearedGeneration;
+        ChatGptSessionSnapshot clearedSnapshot;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -368,39 +375,58 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
                 ? _session.RefreshToken
                 : _session?.AccessToken;
             clientId = _session?.ClientId;
-        }
-        finally
-        {
-            _gate.Release();
-        }
 
-        var revocation = await _oauthClient.RevokeAsync(tokenToRevoke, clientId, cancellationToken)
-            .ConfigureAwait(false);
-
-        ChatGptSessionSnapshot snapshot;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            try
-            {
-                await _storage.DeleteAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (ChatGptSessionStorageException)
-            {
-            }
-
+            await _storage.DeleteAsync(CancellationToken.None).ConfigureAwait(false);
             _session = null;
             _storageUnreadable = false;
             _hasPendingSave = false;
-            _lastRevocation = revocation;
-            snapshot = BuildSnapshotUnsafe();
+            _lastRevocation = ChatGptRevocationResult.NotNeeded;
+            _inFlightRefresh = null;
+            clearedGeneration = ++_sessionGeneration;
+            clearedSnapshot = BuildSnapshotUnsafe();
         }
         finally
         {
             _gate.Release();
         }
 
-        SnapshotChanged?.Invoke(snapshot);
+        SnapshotChanged?.Invoke(clearedSnapshot);
+
+        ChatGptRevocationResult revocation;
+        try
+        {
+            revocation = await _oauthClient.RevokeAsync(tokenToRevoke, clientId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            revocation = string.IsNullOrWhiteSpace(tokenToRevoke)
+                ? ChatGptRevocationResult.NotNeeded
+                : ChatGptRevocationResult.Unconfirmed;
+        }
+
+        ChatGptSessionSnapshot? revocationSnapshot = null;
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            if (_session is null &&
+                _sessionGeneration == clearedGeneration &&
+                _lastRevocation != revocation)
+            {
+                _lastRevocation = revocation;
+                revocationSnapshot = BuildSnapshotUnsafe();
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        if (revocationSnapshot is not null)
+        {
+            SnapshotChanged?.Invoke(revocationSnapshot);
+        }
+
         return revocation;
     }
 
@@ -437,22 +463,24 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
             return _inFlightRefresh;
         }
 
-        var task = ExecuteRefreshCoreAsync();
+        var initiatingGeneration = _sessionGeneration;
+        var task = ExecuteRefreshCoreAsync(initiatingGeneration);
         _inFlightRefresh = task;
         return task;
     }
 
-    private async Task<ChatGptTokenAcquireResult> ExecuteRefreshCoreAsync()
+    private async Task<ChatGptTokenAcquireResult> ExecuteRefreshCoreAsync(long initiatingGeneration)
     {
         ChatGptSessionSnapshot? updatedSnapshot = null;
         try
         {
             string? refreshToken;
             string? clientId;
+            string? initiatingAccountId;
             await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                if (_session is null)
+                if (_sessionGeneration != initiatingGeneration || _session is null)
                 {
                     return new ChatGptTokenAcquireResult(ChatGptTokenAcquireStatus.SignedOut);
                 }
@@ -464,6 +492,7 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
 
                 refreshToken = _session.RefreshToken;
                 clientId = _session.ClientId;
+                initiatingAccountId = _session.AccountId;
             }
             finally
             {
@@ -472,7 +501,7 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
 
             if (string.IsNullOrWhiteSpace(refreshToken) || string.IsNullOrWhiteSpace(clientId))
             {
-                await TransitionToSignedOutByServerAsync().ConfigureAwait(false);
+                await TransitionToSignedOutByServerAsync(initiatingGeneration).ConfigureAwait(false);
                 return new ChatGptTokenAcquireResult(ChatGptTokenAcquireStatus.SignedOutByServer);
             }
 
@@ -485,7 +514,7 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
             {
                 if (exchange.ErrorKind == ChatGptTokenRefreshErrorKind.Terminal)
                 {
-                    await TransitionToSignedOutByServerAsync().ConfigureAwait(false);
+                    await TransitionToSignedOutByServerAsync(initiatingGeneration).ConfigureAwait(false);
                     return new ChatGptTokenAcquireResult(ChatGptTokenAcquireStatus.SignedOutByServer);
                 }
 
@@ -498,9 +527,11 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
             await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                if (_session is null ||
+                if (_sessionGeneration != initiatingGeneration ||
+                    _session is null ||
                     _session.Status != ChatGptSessionStatus.Ready ||
-                    string.IsNullOrEmpty(_session.AccountId))
+                    string.IsNullOrEmpty(_session.AccountId) ||
+                    !string.Equals(_session.AccountId, initiatingAccountId, StringComparison.Ordinal))
                 {
                     return new ChatGptTokenAcquireResult(ChatGptTokenAcquireStatus.SignedOut);
                 }
@@ -542,7 +573,10 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
             await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                _inFlightRefresh = null;
+                if (_sessionGeneration == initiatingGeneration)
+                {
+                    _inFlightRefresh = null;
+                }
             }
             finally
             {
@@ -556,13 +590,13 @@ public sealed class ChatGptSessionStore : IChatGptSessionTokenSource, IDisposabl
         }
     }
 
-    private async Task TransitionToSignedOutByServerAsync()
+    private async Task TransitionToSignedOutByServerAsync(long expectedGeneration)
     {
         ChatGptSessionSnapshot? snapshot = null;
         await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
-            if (_session is null)
+            if (_sessionGeneration != expectedGeneration || _session is null)
             {
                 return;
             }
