@@ -42,11 +42,20 @@ public sealed class LearnedWordCheckStep
         CancellationToken cancellationToken = default) =>
         ProcessAsync(text, customWords, language, hardSwapSpans: null, cancellationToken);
 
+    public Task<LearnedWordCheckOutcome> ProcessAsync(
+        string text,
+        IReadOnlyList<CustomWordEntry> customWords,
+        string? language,
+        IReadOnlyList<TextSpan>? hardSwapSpans,
+        CancellationToken cancellationToken = default) =>
+        ProcessAsync(text, customWords, language, hardSwapSpans, knownSpellings: null, cancellationToken);
+
     public async Task<LearnedWordCheckOutcome> ProcessAsync(
         string text,
         IReadOnlyList<CustomWordEntry> customWords,
         string? language,
         IReadOnlyList<TextSpan>? hardSwapSpans,
+        IReadOnlyList<string>? knownSpellings,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -69,7 +78,8 @@ public sealed class LearnedWordCheckStep
             text,
             learned,
             searchBudget: searchBudget > TimeSpan.Zero ? searchBudget : TimeSpan.Zero,
-            hardSwapSpans: hardSwapSpans);
+            hardSwapSpans: hardSwapSpans,
+            knownSpellings: knownSpellings);
         if (questions.Count == 0)
         {
             return new LearnedWordCheckOutcome(text, 0, 0, 0, 0, timer.ElapsedMilliseconds, null, false);

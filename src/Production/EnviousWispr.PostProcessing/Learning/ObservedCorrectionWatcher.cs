@@ -105,6 +105,17 @@ public sealed class ObservedCorrectionWatcher
         }
     }
 
+    internal int WeakHeldCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _watch?.WeakHeld.Count ?? 0;
+            }
+        }
+    }
+
     public void OnPasteCompleted(PasteCompletedEvent paste)
     {
         ArgumentNullException.ThrowIfNull(paste);
@@ -667,10 +678,168 @@ public sealed class ObservedCorrectionWatcher
     private List<(string Original, string Replacement, LearnTargetState Target, LearnVia Via, LookAlikeEvidence? LookAlike)> ReleaseWeakHeldLocked(Watch w, string region)
     {
         var alignment = EditAlignment.Align(w.Paste.PastedText, region);
+        var blockedKeys = _memory.BlockedKeys;
         var filtered = CorrectionCandidateFilter.Filter(
             alignment.Runs,
-            new CorrectionCandidateFilter.Inputs(_userWords(), _packTerms(), _memory.BlockedKeys));
-        var current = filtered.ToDictionary(f => f.PairKey, f => f, StringComparer.Ordinal);
+            new CorrectionCandidateFilter.Inputs(_userWords(), _packTerms(), blockedKeys));
+
+        // Whole changed runs first, then contiguous run subranges / single-word steps bounded
+        // by MaxWordsPerSide so a neighbour edit merging into the same run does not hide a held
+        // or weak-refused fix (#3101/#5401).
+        var current = new Dictionary<string, List<(string Original, string Replacement, int OriginalStart)>>(StringComparer.Ordinal);
+        void RecordOccurrence(string key, string original, string corrected, int start)
+        {
+            if (blockedKeys.Contains(key))
+            {
+                return;
+            }
+
+            if (!current.TryGetValue(key, out var list))
+            {
+                list = [];
+                current[key] = list;
+            }
+
+            list.Add((original, corrected, start));
+        }
+
+        foreach (var item in filtered)
+        {
+            RecordOccurrence(item.PairKey, item.Run.CoreOriginal, item.Run.CoreReplacement, item.Run.OriginalStart);
+        }
+
+        if (w.WeakHeld.Count > 0 || w.WeakRefusedKeys.Count > 0)
+        {
+            var trackedKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var held in w.WeakHeld)
+            {
+                trackedKeys.Add(held.PairKey);
+            }
+
+            foreach (var refusedKey in w.WeakRefusedKeys)
+            {
+                trackedKeys.Add(refusedKey);
+            }
+
+            var origTokens = new List<string>(EditAlignment.MaxWordsPerSide + 1);
+            var editTokens = new List<string>(EditAlignment.MaxWordsPerSide + 1);
+
+            static string JoinPrefix(List<string> tokens, int count) =>
+                count == 1
+                    ? tokens[0]
+                    : string.Join(' ', count == tokens.Count ? tokens : tokens.GetRange(0, count));
+
+            void TryRecordWindow(int origCount, int editCount, int startToken)
+            {
+                if (origCount == 0 ||
+                    editCount == 0 ||
+                    origCount > EditAlignment.MaxWordsPerSide ||
+                    editCount > EditAlignment.MaxWordsPerSide)
+                {
+                    return;
+                }
+
+                var origSub = JoinPrefix(origTokens, origCount);
+                var editSub = JoinPrefix(editTokens, editCount);
+                if (EditAlignment.IsCasingOrPunctuationOnly(origSub, editSub))
+                {
+                    return;
+                }
+
+                var (original, corrected) = EditAlignment.LearnCores(origSub, editSub);
+                if (original.Length == 0 || corrected.Length == 0)
+                {
+                    return;
+                }
+
+                var key = CorrectionPairKey.Make(original, corrected);
+                if (trackedKeys.Contains(key))
+                {
+                    RecordOccurrence(key, original, corrected, startToken);
+                }
+            }
+
+            // Scan contiguous non-Match windows over alignment.Steps (bounded by MaxWordsPerSide)
+            // so aligned adjacent edits still recover multi-word fixes without cross-pairing
+            // abandoned matches against distant insertions.
+            var pastedToken = 0;
+            for (var i = 0; i < alignment.Steps.Count; i++)
+            {
+                var startToken = pastedToken;
+                var startStep = alignment.Steps[i];
+                if (startStep.Original is not null)
+                {
+                    pastedToken++;
+                }
+
+                if (startStep.Kind == EditAlignment.Label.Match)
+                {
+                    continue;
+                }
+
+                origTokens.Clear();
+                editTokens.Clear();
+                var hasEditKind = false;
+                var hasDelete = false;
+                var hasInsert = false;
+
+                for (var j = i; j < alignment.Steps.Count; j++)
+                {
+                    var step = alignment.Steps[j];
+                    if (step.Kind == EditAlignment.Label.Match)
+                    {
+                        break;
+                    }
+
+                    var prevOrigCount = origTokens.Count;
+                    var prevEditCount = editTokens.Count;
+                    if (step.Original is not null)
+                    {
+                        origTokens.Add(step.Original);
+                    }
+
+                    if (step.Edited is not null)
+                    {
+                        editTokens.Add(step.Edited);
+                    }
+
+                    if (origTokens.Count > EditAlignment.MaxWordsPerSide &&
+                        editTokens.Count > EditAlignment.MaxWordsPerSide)
+                    {
+                        break;
+                    }
+
+                    switch (step.Kind)
+                    {
+                        case EditAlignment.Label.Substitute or EditAlignment.Label.Casing:
+                            hasEditKind = true;
+                            break;
+                        case EditAlignment.Label.Delete:
+                            hasDelete = true;
+                            break;
+                        case EditAlignment.Label.Insert:
+                            hasInsert = true;
+                            break;
+                    }
+
+                    if (!hasEditKind && !(hasDelete && hasInsert))
+                    {
+                        continue;
+                    }
+
+                    TryRecordWindow(origTokens.Count, editTokens.Count, startToken);
+                    if (j > i &&
+                        step.Kind is EditAlignment.Label.Substitute or EditAlignment.Label.Casing &&
+                        step.Original is not null &&
+                        step.Edited is not null &&
+                        !EditAlignment.IsCasingOrPunctuationOnly(step.Original, step.Edited))
+                    {
+                        TryRecordWindow(origTokens.Count, prevEditCount, startToken);
+                        TryRecordWindow(prevOrigCount, editTokens.Count, startToken);
+                    }
+                }
+            }
+        }
 
         foreach (var refusedKey in w.WeakRefusedKeys)
         {
@@ -686,7 +855,7 @@ public sealed class ObservedCorrectionWatcher
         var toSave = new List<(string Original, string Replacement, LearnTargetState Target, LearnVia Via, LookAlikeEvidence? LookAlike)>();
         foreach (var held in w.WeakHeld)
         {
-            if (!current.TryGetValue(held.PairKey, out var item))
+            if (!current.TryGetValue(held.PairKey, out var occurrences) || occurrences.Count == 0)
             {
                 continue;
             }
@@ -695,21 +864,38 @@ public sealed class ObservedCorrectionWatcher
             {
                 if (held.LookAlike is not { } lookAlike ||
                     w.BookedForgetEpoch != currentForgetEpoch ||
-                    lookAlike.SettleForgetEpoch != currentForgetEpoch ||
-                    !RepeatShapeGuard.Passes(item.Run.CoreReplacement, item.Run.OriginalStart, w.Paste.PastedText) ||
-                    _memory.FindLookAlikeWitness(item.Run.CoreOriginal, item.Run.CoreReplacement, lookAlike.Baseline) is null)
+                    lookAlike.SettleForgetEpoch != currentForgetEpoch)
                 {
                     continue;
                 }
 
-                toSave.Add((item.Run.CoreOriginal, item.Run.CoreReplacement, held.ExpectedTarget, held.Via, lookAlike));
+                foreach (var occ in occurrences)
+                {
+                    if (RepeatShapeGuard.Passes(occ.Replacement, occ.OriginalStart, w.Paste.PastedText) &&
+                        _memory.FindLookAlikeWitness(occ.Original, occ.Replacement, lookAlike.Baseline) is not null)
+                    {
+                        toSave.Add((occ.Original, occ.Replacement, held.ExpectedTarget, held.Via, lookAlike));
+                        break;
+                    }
+                }
+
                 continue;
             }
 
-            if (held.Via == LearnVia.Judge ||
-                RepeatShapeGuard.Passes(item.Run.CoreReplacement, item.Run.OriginalStart, w.Paste.PastedText))
+            if (held.Via == LearnVia.Judge)
             {
-                toSave.Add((item.Run.CoreOriginal, item.Run.CoreReplacement, held.ExpectedTarget, held.Via, null));
+                var first = occurrences[0];
+                toSave.Add((first.Original, first.Replacement, held.ExpectedTarget, held.Via, null));
+                continue;
+            }
+
+            foreach (var occ in occurrences)
+            {
+                if (RepeatShapeGuard.Passes(occ.Replacement, occ.OriginalStart, w.Paste.PastedText))
+                {
+                    toSave.Add((occ.Original, occ.Replacement, held.ExpectedTarget, held.Via, null));
+                    break;
+                }
             }
         }
 

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using EnviousWispr.Core.Learning;
@@ -12,6 +13,16 @@ public static class EditAlignment
 {
     public const int MaxWordsPerSide = 4;
     public const int MaxAlignmentCells = 250_000;
+
+    private static readonly string[] PossessiveEndings = ["'s", "'S", "\u2019s", "\u2019S"];
+
+    public static IReadOnlySet<string> ContractionHosts { get; } = new HashSet<string>(
+        [
+            "he", "she", "it", "that", "what", "who", "where", "there", "here", "let", "how", "when",
+            "why", "this", "everyone", "everybody", "someone", "somebody", "nobody", "nothing",
+            "something", "everything",
+        ],
+        StringComparer.OrdinalIgnoreCase);
 
     public enum Label
     {
@@ -37,8 +48,9 @@ public static class EditAlignment
         {
             Original = original;
             Replacement = replacement;
-            CoreOriginal = LexicalCore(original);
-            CoreReplacement = LexicalCore(replacement);
+            var (coreOriginal, coreReplacement) = LearnCores(original, replacement);
+            CoreOriginal = coreOriginal;
+            CoreReplacement = coreReplacement;
             OriginalStart = originalStart;
             OriginalEnd = originalEnd;
             EditedStart = editedStart;
@@ -212,6 +224,76 @@ public static class EditAlignment
         }
 
         return string.Join(' ', cores);
+    }
+
+    /// <summary>
+    /// Extracts the pair a fix teaches: each side's <see cref="LexicalCore"/>, stripping a shared
+    /// possessive <c>'s</c>/<c>’s</c> ending when both sides carry it on a capitalized name while
+    /// preserving contraction-host pairs and one-sided possessive edits.
+    /// </summary>
+    public static (string Original, string Replacement) LearnCores(string original, string replacement)
+    {
+        var o = LexicalCore(original);
+        var r = LexicalCore(replacement);
+        if (PossessiveStem(o) is not { } oStem || PossessiveStem(r) is not { } rStem)
+        {
+            return (o, r);
+        }
+
+        var rLastToken = LastToken(rStem);
+        if (Rune.DecodeFromUtf16(rLastToken, out var firstRune, out _) != OperationStatus.Done ||
+            !Rune.IsUpper(firstRune))
+        {
+            return (o, r);
+        }
+
+        var oLastToken = LastToken(oStem);
+        if (ContractionHosts.Contains(oLastToken.ToString()) ||
+            ContractionHosts.Contains(rLastToken.ToString()))
+        {
+            return (o, r);
+        }
+
+        return (oStem, rStem);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="core"/> without a trailing <c>'s</c>/<c>’s</c> (either case of s)
+    /// when a letter or number precedes the apostrophe, or <see langword="null"/> otherwise.
+    /// </summary>
+    public static string? PossessiveStem(string core)
+    {
+        if (string.IsNullOrEmpty(core))
+        {
+            return null;
+        }
+
+        foreach (var ending in PossessiveEndings)
+        {
+            if (!core.EndsWith(ending, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var stem = core[..^ending.Length];
+            if (stem.Length > 0 &&
+                Rune.DecodeLastFromUtf16(stem, out var lastRune, out _) == OperationStatus.Done &&
+                (Rune.IsLetter(lastRune) || Rune.IsNumber(lastRune)))
+            {
+                return stem;
+            }
+
+            return null;
+        }
+
+        return null;
+    }
+
+    private static ReadOnlySpan<char> LastToken(string core)
+    {
+        var span = core.AsSpan();
+        var lastSpace = span.LastIndexOf(' ');
+        return lastSpace >= 0 ? span[(lastSpace + 1)..] : span;
     }
 
     public static string StripEdgePunctuation(string token)

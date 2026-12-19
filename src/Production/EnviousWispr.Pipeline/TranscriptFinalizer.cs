@@ -4,6 +4,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.PostProcessing.Learning;
 
 namespace EnviousWispr.Pipeline;
 
@@ -328,6 +329,7 @@ public sealed class TranscriptFinalizer
                 customWords,
                 processed.LearnLanguage ?? processed.CleanupLanguage ?? transcript.DetectedLanguage ?? transcript.RecognitionLanguage,
                 processed.HardSwapSpans,
+                LearnedWordCandidates.ExtractKnownSpellings(customWords),
                 cancellationToken).ConfigureAwait(false);
             if (checkOutcome.Flagged > 0)
             {

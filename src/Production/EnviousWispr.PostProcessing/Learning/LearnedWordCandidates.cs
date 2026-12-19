@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Diagnostics;
+using System.Text;
 using System.Text.RegularExpressions;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
@@ -51,6 +53,33 @@ public static class LearnedWordCandidates
         return result;
     }
 
+    public static IReadOnlyList<string> ExtractKnownSpellings(IReadOnlyList<CustomWordEntry> customWords)
+    {
+        ArgumentNullException.ThrowIfNull(customWords);
+        if (customWords.Count == 0)
+        {
+            return [];
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var spellings = new List<string>();
+        foreach (var entry in customWords)
+        {
+            if (entry is null || entry.IsPureAutoLearned || string.IsNullOrWhiteSpace(entry.Replacement))
+            {
+                continue;
+            }
+
+            var trimmed = entry.Replacement.Trim();
+            if (seen.Add(trimmed))
+            {
+                spellings.Add(trimmed);
+            }
+        }
+
+        return spellings;
+    }
+
     public static bool CheckerWouldAsk(string canonical, string spelling)
     {
         if (string.IsNullOrWhiteSpace(canonical) || string.IsNullOrWhiteSpace(spelling))
@@ -76,7 +105,8 @@ public static class LearnedWordCandidates
         IReadOnlyList<LearnedWord> learnedWords,
         int maxSpots = DefaultMaxSpots,
         TimeSpan? searchBudget = null,
-        IReadOnlyList<TextSpan>? hardSwapSpans = null)
+        IReadOnlyList<TextSpan>? hardSwapSpans = null,
+        IReadOnlyList<string>? knownSpellings = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(learnedWords);
@@ -93,6 +123,7 @@ public static class LearnedWordCandidates
         }
 
         var budgetTimer = Stopwatch.StartNew();
+        var settled = SettledRanges(text, knownSpellings);
         var raw = new List<RawCandidate>();
         var seen = new HashSet<(int Start, int Length, string Word)>();
 
@@ -107,6 +138,10 @@ public static class LearnedWordCandidates
             {
                 continue;
             }
+
+            // A learned name is also found before a possessive ("Quentin's"), leaving the ending
+            // outside the replacement span; skip for words whose own spelling ends in 's ("Nando's").
+            var allowPossessive = EditAlignment.PossessiveStem(word.Canonical) is null;
 
             foreach (var misspelling in word.ObservedMisspellings)
             {
@@ -127,27 +162,36 @@ public static class LearnedWordCandidates
                     break;
                 }
 
-                var pattern = CustomWordCorrector.SurfacePattern(surface);
+                var pattern = SurfaceBodyPattern(surface);
                 try
                 {
-                    foreach (Match match in Regex.Matches(
-                        text,
+                    var regex = new Regex(
                         pattern,
                         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                        remaining))
+                        remaining);
+                    var match = regex.Match(text);
+                    while (match.Success)
                     {
-                        if (match.Length == 0 ||
-                            string.Equals(match.Value, word.Canonical, StringComparison.Ordinal) ||
-                            OverlapsHardSwap(match.Index, match.Length, hardSwapSpans))
+                        if (match.Length > 0 &&
+                            IsWholeWord(text, match.Index, match.Length, allowPossessive) &&
+                            !string.Equals(match.Value, word.Canonical, StringComparison.Ordinal) &&
+                            !OverlapsSpan(match.Index, match.Length, hardSwapSpans) &&
+                            !OverlapsSpan(match.Index, match.Length, settled))
                         {
-                            continue;
+                            var key = (match.Index, match.Length, word.Canonical);
+                            if (seen.Add(key))
+                            {
+                                raw.Add(new RawCandidate(match.Index, match.Length, word.Canonical));
+                            }
                         }
 
-                        var key = (match.Index, match.Length, word.Canonical);
-                        if (seen.Add(key))
+                        var nextStart = NextScalarIndex(text, match.Index);
+                        if (nextStart >= text.Length || budgetTimer.Elapsed >= budget)
                         {
-                            raw.Add(new RawCandidate(match.Index, match.Length, word.Canonical));
+                            break;
                         }
+
+                        match = regex.Match(text, nextStart);
                     }
                 }
                 catch (RegexMatchTimeoutException)
@@ -282,17 +326,268 @@ public static class LearnedWordCandidates
         return true;
     }
 
-    private static bool OverlapsHardSwap(
-        int start,
-        int length,
-        IReadOnlyList<TextSpan>? hardSwapSpans)
+    /// <summary>
+    /// Shared whole-word boundary check used across learned aliases, settled known spellings, and
+    /// custom-word/phrase matching: rejects word-like neighbors, allows sentence-ending periods
+    /// (including before closing quotes/brackets), handles paired outer single quotes, and when
+    /// <paramref name="allowPossessive"/> is true accepts a word right before <c>'s</c>/<c>’s</c>.
+    /// </summary>
+    public static bool IsWholeWord(string text, int start, int length, bool allowPossessive = true)
     {
-        if (hardSwapSpans is null || hardSwapSpans.Count == 0 || length <= 0)
+        if (string.IsNullOrEmpty(text) || start < 0 || length <= 0 || start + length > text.Length)
         {
             return false;
         }
 
-        foreach (var span in hardSwapSpans)
+        var end = start + length;
+        if (!TryGetLeftBoundary(text, start, out var pairedClosingQuote, out var requiresClosingQuote))
+        {
+            return false;
+        }
+
+        return HasRightBoundary(text, end, allowPossessive, pairedClosingQuote, requiresClosingQuote);
+    }
+
+    /// <summary>
+    /// Returns every exact-case whole-word occurrence in <paramref name="text"/> of spellings the
+    /// user already has (including before a possessive ending such as <c>EnviousWispr's</c>).
+    /// </summary>
+    public static IReadOnlyList<TextSpan> SettledRanges(
+        string text,
+        IReadOnlyList<string>? knownSpellings)
+    {
+        if (string.IsNullOrEmpty(text) || knownSpellings is null || knownSpellings.Count == 0)
+        {
+            return [];
+        }
+
+        var ranges = new List<TextSpan>();
+        var distinct = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var spelling in knownSpellings)
+        {
+            if (string.IsNullOrEmpty(spelling) || !distinct.Add(spelling))
+            {
+                continue;
+            }
+
+            var searchStart = 0;
+            while (searchStart < text.Length)
+            {
+                var found = text.IndexOf(spelling, searchStart, StringComparison.Ordinal);
+                if (found < 0)
+                {
+                    break;
+                }
+
+                if (IsWholeWord(text, found, spelling.Length, allowPossessive: true))
+                {
+                    ranges.Add(new TextSpan(found, spelling.Length));
+                }
+
+                searchStart = NextScalarIndex(text, found);
+            }
+        }
+
+        return ranges;
+    }
+
+    private static bool TryGetLeftBoundary(string text, int start, out char? pairedClosingQuote, out bool requiresClosingQuote)
+    {
+        pairedClosingQuote = null;
+        requiresClosingQuote = false;
+        if (start == 0)
+        {
+            return true;
+        }
+
+        var prevChar = text[start - 1];
+        if (prevChar is '\'' or '\u2018')
+        {
+            var leftIndex = start - 1;
+            if (leftIndex == 0 ||
+                (TryDecodeLastRune(text.AsSpan(0, leftIndex), out var beforeQuote) && !IsWordScalar(beforeQuote)))
+            {
+                pairedClosingQuote = prevChar == '\'' ? '\'' : '\u2019';
+                requiresClosingQuote = prevChar == '\'';
+                return true;
+            }
+        }
+
+        return TryDecodeLastRune(text.AsSpan(0, start), out var prevRune) && !IsWordScalar(prevRune);
+    }
+
+    private static bool HasRightBoundary(
+        string text,
+        int end,
+        bool allowPossessive,
+        char? pairedClosingQuote,
+        bool requiresClosingQuote)
+    {
+        if (pairedClosingQuote is { } close)
+        {
+            if (MatchesClosingQuoteAfterOptionalPunctuation(text, end, close))
+            {
+                return true;
+            }
+
+            if (allowPossessive && EndsBeforePossessive(text, end, pairedClosingQuote, requiresClosingQuote))
+            {
+                return true;
+            }
+
+            if (requiresClosingQuote)
+            {
+                return false;
+            }
+        }
+
+        if (end == text.Length)
+        {
+            return true;
+        }
+
+        if (TryDecodeFirstRune(text.AsSpan(end), out var nextRune) && !IsWordScalar(nextRune))
+        {
+            return true;
+        }
+
+        if (IsSentencePeriod(text, end))
+        {
+            return true;
+        }
+
+        return allowPossessive && EndsBeforePossessive(text, end, pairedClosingQuote, requireClosingQuote: false);
+    }
+
+    private static bool MatchesClosingQuoteAfterOptionalPunctuation(string text, int index, char closeQuote)
+    {
+        if (index >= text.Length)
+        {
+            return false;
+        }
+
+        var closeIndex = index;
+        if (text[closeIndex] == '.')
+        {
+            if (!IsSentencePeriod(text, closeIndex))
+            {
+                return false;
+            }
+
+            closeIndex++;
+        }
+        else if (text[closeIndex] is ',' or '!' or '?' or ';' or ':')
+        {
+            closeIndex++;
+        }
+
+        return closeIndex < text.Length &&
+            text[closeIndex] == closeQuote &&
+            HasUnquotedTerminalBoundary(text, closeIndex + 1);
+    }
+
+    private static bool HasUnquotedTerminalBoundary(string text, int index)
+    {
+        if (index == text.Length)
+        {
+            return true;
+        }
+
+        return (TryDecodeFirstRune(text.AsSpan(index), out var nextRune) && !IsWordScalar(nextRune)) ||
+            IsSentencePeriod(text, index);
+    }
+
+    private static bool EndsBeforePossessive(
+        string text,
+        int index,
+        char? expectedClosingQuote,
+        bool requireClosingQuote)
+    {
+        if (index + 1 >= text.Length)
+        {
+            return false;
+        }
+
+        var apos = text[index];
+        var s = text[index + 1];
+        if ((apos != '\'' && apos != '\u2019') || (s != 's' && s != 'S'))
+        {
+            return false;
+        }
+
+        var after = index + 2;
+        if (expectedClosingQuote is { } close && MatchesClosingQuoteAfterOptionalPunctuation(text, after, close))
+        {
+            return true;
+        }
+
+        if (requireClosingQuote)
+        {
+            return false;
+        }
+
+        return HasUnquotedTerminalBoundary(text, after);
+    }
+
+    internal static bool IsWordScalar(Rune scalar) =>
+        Rune.IsLetterOrDigit(scalar) || scalar.Value is '\'' or '\u2019' or '.' or '-';
+
+    internal static bool IsSentencePeriod(string text, int index)
+    {
+        if (index < 0 || index >= text.Length || text[index] != '.')
+        {
+            return false;
+        }
+
+        if (index >= 2 &&
+            TryDecodeLastRune(text.AsSpan(0, index), out var letterRune) &&
+            Rune.IsUpper(letterRune))
+        {
+            var beforeLetter = index - letterRune.Utf16SequenceLength;
+            if (beforeLetter > 0 && text[beforeLetter - 1] == '.')
+            {
+                return false;
+            }
+        }
+
+        var next = index + 1;
+        while (next < text.Length && IsClosingSentenceWrapper(text[next]))
+        {
+            next++;
+        }
+
+        return next == text.Length ||
+            (TryDecodeFirstRune(text.AsSpan(next), out var nextRune) && Rune.IsWhiteSpace(nextRune));
+    }
+
+    private static bool IsClosingSentenceWrapper(char c) =>
+        c is '"' or '\'' or '\u201D' or '\u2019' or ')' or ']' or '}' or '\u00BB';
+
+    private static string SurfaceBodyPattern(string surface) =>
+        string.Join(@"[\s,.!?\u2014\u2013-]+", surface.Split(' ').Select(Regex.Escape));
+
+    private static int NextScalarIndex(string text, int index) =>
+        index + 1 < text.Length && char.IsHighSurrogate(text[index]) && char.IsLowSurrogate(text[index + 1])
+            ? index + 2
+            : index + 1;
+
+    private static bool TryDecodeFirstRune(ReadOnlySpan<char> span, out Rune rune) =>
+        Rune.DecodeFromUtf16(span, out rune, out _) == OperationStatus.Done;
+
+    private static bool TryDecodeLastRune(ReadOnlySpan<char> span, out Rune rune) =>
+        Rune.DecodeLastFromUtf16(span, out rune, out _) == OperationStatus.Done;
+
+    private static bool OverlapsSpan(
+        int start,
+        int length,
+        IReadOnlyList<TextSpan>? spans)
+    {
+        if (spans is null || spans.Count == 0 || length <= 0)
+        {
+            return false;
+        }
+
+        foreach (var span in spans)
         {
             if (span.Overlaps(start, length))
             {
