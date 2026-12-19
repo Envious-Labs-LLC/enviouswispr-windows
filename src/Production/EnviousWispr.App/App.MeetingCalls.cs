@@ -1,5 +1,6 @@
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Services.Meetings;
 using EnviousWispr.Services.Runtime;
@@ -200,6 +201,34 @@ public partial class App
         {
             _pendingCallAppName = "Zoom";
             PostToLiveWindow(window => window.TryShowMeetingCallAskCard("Zoom"));
+        }
+        else if (string.Equals(requested, "calling-site-ask", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(requested, "google-voice-ask", StringComparison.OrdinalIgnoreCase))
+        {
+            _pendingCallAppName = "Google Voice";
+            PostToLiveWindow(window => window.TryShowMeetingCallAskCard("Google Voice"));
+        }
+        else if (string.Equals(requested, "hubspot-ask", StringComparison.OrdinalIgnoreCase))
+        {
+            _pendingCallAppName = "HubSpot";
+            PostToLiveWindow(window => window.TryShowMeetingCallAskCard("HubSpot"));
+        }
+        else if (string.Equals(requested, "google-voice-autostart", StringComparison.OrdinalIgnoreCase))
+        {
+            var signal = CallAppCatalog.MatchActiveCall(
+                [new ActiveCaptureProcess(99999, "chrome", HasAudioSignal: true)],
+                [new OpenWindowInfo(99999, "chrome", "Calls - Google Voice", "https://voice.google.com/u/0/calls")]);
+            var uatDecision = new CallDetectionPolicy().Evaluate(
+                DateTimeOffset.UtcNow,
+                MeetingCallDetectionMode.AutoStart,
+                signal,
+                isMeetingRecording: false,
+                isDictationActive: false);
+            if (uatDecision.Action == CallDetectionActionKind.ShowAskPrompt)
+            {
+                _pendingCallAppName = uatDecision.AppName;
+                PostToLiveWindow(window => window.TryShowMeetingCallAskCard(uatDecision.AppName));
+            }
         }
         else if (string.Equals(requested, "end-countdown", StringComparison.OrdinalIgnoreCase))
         {

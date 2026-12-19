@@ -34,6 +34,7 @@ public sealed class CallDetectionPolicy
     public static readonly TimeSpan QuietBackstop = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan EndCountdownDuration = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan StartupGraceWindow = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan AlwaysAsksRepeatCooldown = TimeSpan.FromMinutes(2);
 
     private bool _detectorOwnedRecording;
     private bool _endFollowingReleased;
@@ -43,7 +44,11 @@ public sealed class CallDetectionPolicy
     private DetectedCallSignal? _trackedCall;
     private string? _activeCallKey;
     private string? _lastObservedCallKey;
+    private string? _offeredCallKey;
     private string? _dismissedCallKey;
+    private DateTimeOffset _lastEvaluationNowUtc;
+    private DateTimeOffset? _lastAlwaysAsksDeclinedAtUtc;
+    private string? _lastAlwaysAsksDeclinedRoomKey;
     private bool _askPromptVisible;
     private DateTimeOffset? _micReleasedAtUtc;
     private DateTimeOffset? _quietStartedAtUtc;
@@ -80,6 +85,7 @@ public sealed class CallDetectionPolicy
         _trackedAppName = NormalizeAppName(appName, _trackedAppName);
         _activeCallKey = _lastObservedCallKey ?? _activeCallKey;
         _askPromptVisible = false;
+        _offeredCallKey = null;
         _dismissedCallKey = null;
         _micReleasedAtUtc = null;
         _quietStartedAtUtc = null;
@@ -88,12 +94,18 @@ public sealed class CallDetectionPolicy
         _lastCountdownSeconds = -1;
     }
 
-    public void NotifyAskDismissed(DetectedCallSignal? activeCall)
+    public void NotifyAskDismissed(DetectedCallSignal? activeCall, DateTimeOffset? dismissedAtUtc = null)
     {
         _askPromptVisible = false;
+        _offeredCallKey = null;
         if (activeCall is not null)
         {
             _dismissedCallKey = BuildCallKey(activeCall);
+            if (activeCall.IsAlwaysAsks)
+            {
+                _lastAlwaysAsksDeclinedAtUtc = dismissedAtUtc ?? _lastEvaluationNowUtc;
+                _lastAlwaysAsksDeclinedRoomKey = BuildAlwaysAsksRoomIdentity(activeCall);
+            }
         }
         else if (!string.IsNullOrEmpty(_lastObservedCallKey))
         {
@@ -109,6 +121,7 @@ public sealed class CallDetectionPolicy
     public void NotifyAskPromptDeferred()
     {
         _askPromptVisible = false;
+        _offeredCallKey = null;
     }
 
     public void NotifyEndCountdownShown(DateTimeOffset nowUtc)
@@ -144,6 +157,7 @@ public sealed class CallDetectionPolicy
         DateTimeOffset nowUtc)
     {
         _askPromptVisible = false;
+        _offeredCallKey = null;
         _pendingStartUntilUtc = null;
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
@@ -187,6 +201,7 @@ public sealed class CallDetectionPolicy
         _trackedAppName = null;
         _trackedCall = null;
         _activeCallKey = null;
+        _offeredCallKey = null;
         _micReleasedAtUtc = null;
         _quietStartedAtUtc = null;
         _countdownStartedAtUtc = null;
@@ -202,6 +217,7 @@ public sealed class CallDetectionPolicy
         bool isDictationActive,
         bool hasRecentCaptureAudio = true)
     {
+        _lastEvaluationNowUtc = nowUtc;
         if (activeCall is null)
         {
             _dismissedCallKey = null;
@@ -258,21 +274,40 @@ public sealed class CallDetectionPolicy
             if (_askPromptVisible)
             {
                 _askPromptVisible = false;
+                _offeredCallKey = null;
                 return new CallDetectionDecision(CallDetectionActionKind.DismissAskPrompt);
             }
 
             return CallDetectionDecision.None;
         }
 
+        var callKey = BuildCallKey(activeCall);
+
+        // Moving to a different calling-site service/room or call withdraws an obsolete Ask card cleanly (#5458).
+        if (_askPromptVisible && !string.Equals(_offeredCallKey, callKey, StringComparison.Ordinal))
+        {
+            _askPromptVisible = false;
+            _offeredCallKey = null;
+            return new CallDetectionDecision(CallDetectionActionKind.DismissAskPrompt);
+        }
+
         // Never interrupt active dictation; if an Ask prompt was visible, mark it displaced so it can re-surface.
         if (isDictationActive)
         {
             _askPromptVisible = false;
+            _offeredCallKey = null;
             return CallDetectionDecision.None;
         }
 
-        var callKey = BuildCallKey(activeCall);
         if (string.Equals(_dismissedCallKey, callKey, StringComparison.Ordinal))
+        {
+            return CallDetectionDecision.None;
+        }
+
+        if (activeCall.IsAlwaysAsks &&
+            _lastAlwaysAsksDeclinedAtUtc.HasValue &&
+            string.Equals(_lastAlwaysAsksDeclinedRoomKey, BuildAlwaysAsksRoomIdentity(activeCall), StringComparison.OrdinalIgnoreCase) &&
+            nowUtc - _lastAlwaysAsksDeclinedAtUtc.Value < AlwaysAsksRepeatCooldown)
         {
             return CallDetectionDecision.None;
         }
@@ -281,8 +316,8 @@ public sealed class CallDetectionPolicy
         _trackedCall = activeCall;
         _activeCallKey = callKey;
 
-        // Downgrade cross-window / non-call-specific browser ambiguity to Ask rather than AutoStart.
-        var shouldAsk = mode == MeetingCallDetectionMode.Ask || activeCall.HasCrossWindowAmbiguity;
+        // Downgrade cross-window / non-call-specific ambiguity and alwaysAsks calling sites to Ask rather than AutoStart.
+        var shouldAsk = mode == MeetingCallDetectionMode.Ask || activeCall.HasCrossWindowAmbiguity || activeCall.IsAlwaysAsks;
 
         if (shouldAsk)
         {
@@ -292,10 +327,12 @@ public sealed class CallDetectionPolicy
             }
 
             _askPromptVisible = true;
+            _offeredCallKey = callKey;
             return new CallDetectionDecision(CallDetectionActionKind.ShowAskPrompt, activeCall.AppName);
         }
 
         _askPromptVisible = false;
+        _offeredCallKey = null;
         _detectorOwnedRecording = true;
         _endFollowingReleased = false;
         _recordingStartedAtUtc = nowUtc;
@@ -317,6 +354,7 @@ public sealed class CallDetectionPolicy
         if (_askPromptVisible)
         {
             _askPromptVisible = false;
+            _offeredCallKey = null;
             return new CallDetectionDecision(CallDetectionActionKind.DismissAskPrompt);
         }
 
@@ -333,17 +371,26 @@ public sealed class CallDetectionPolicy
             return CallDetectionDecision.None;
         }
 
-        if (activeCall is not null)
+        // AlwaysAsks calling sites offer only while idle: an unrelated AlwaysAsks tab during another recording
+        // never steals tracking or cancels/resets its end countdown (#5458).
+        var effectiveCall = activeCall;
+        if (effectiveCall is { IsAlwaysAsks: true } &&
+            !string.Equals(BuildCallKey(effectiveCall), _activeCallKey, StringComparison.Ordinal))
         {
-            _trackedAppName = activeCall.AppName;
-            _trackedCall = activeCall;
-            _activeCallKey = BuildCallKey(activeCall);
+            effectiveCall = null;
+        }
+
+        if (effectiveCall is not null)
+        {
+            _trackedAppName = effectiveCall.AppName;
+            _trackedCall = effectiveCall;
+            _activeCallKey = BuildCallKey(effectiveCall);
             _micReleasedAtUtc = null;
         }
 
         if (_countdownStartedAtUtc.HasValue)
         {
-            if (activeCall is not null && (_countdownStartedByMicRelease || hasRecentCaptureAudio))
+            if (effectiveCall is not null && (_countdownStartedByMicRelease || hasRecentCaptureAudio))
             {
                 _countdownStartedAtUtc = null;
                 _countdownDisplayed = false;
@@ -390,7 +437,7 @@ public sealed class CallDetectionPolicy
 
         var shouldTriggerEnd = false;
         var triggeredByMicRelease = false;
-        if (activeCall is null)
+        if (effectiveCall is null)
         {
             _micReleasedAtUtc ??= nowUtc;
             if (nowUtc - _micReleasedAtUtc.Value >= ReleaseDebounce)
@@ -442,6 +489,7 @@ public sealed class CallDetectionPolicy
         _trackedAppName = null;
         _trackedCall = null;
         _activeCallKey = null;
+        _offeredCallKey = null;
         _micReleasedAtUtc = null;
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
@@ -449,6 +497,7 @@ public sealed class CallDetectionPolicy
         if (_askPromptVisible)
         {
             _askPromptVisible = false;
+            _offeredCallKey = null;
             return new CallDetectionDecision(CallDetectionActionKind.DismissAskPrompt);
         }
 
@@ -464,7 +513,14 @@ public sealed class CallDetectionPolicy
     }
 
     private static string BuildCallKey(DetectedCallSignal signal) =>
-        $"{signal.ProcessId}:{signal.ProcessName}:{signal.AppName}";
+        string.IsNullOrWhiteSpace(signal.CallingRoomKey)
+            ? $"{signal.ProcessId}:{signal.ProcessName}:{signal.AppName}"
+            : $"{signal.ProcessId}:{signal.ProcessName}:{signal.AppName}:{signal.CallingRoomKey}";
+
+    private static string BuildAlwaysAsksRoomIdentity(DetectedCallSignal signal) =>
+        string.IsNullOrWhiteSpace(signal.CallingRoomKey)
+            ? signal.AppName
+            : $"{signal.AppName}:{signal.CallingRoomKey}";
 
     private static string? NormalizeAppName(string? candidate, string? fallback) =>
         string.IsNullOrWhiteSpace(candidate) ? fallback : candidate.Trim();

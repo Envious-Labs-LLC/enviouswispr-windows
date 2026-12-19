@@ -1,27 +1,58 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Windows.Automation;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Services.Input;
 
 namespace EnviousWispr.Services.Meetings;
 
 public interface IOpenWindowSource
 {
     IReadOnlyList<OpenWindowInfo> GetVisibleWindows();
+
+    IReadOnlyList<OpenWindowInfo> GetVisibleWindows(
+        IReadOnlyCollection<ActiveCaptureProcess> captureProcesses,
+        CancellationToken cancellationToken) =>
+        GetVisibleWindows();
 }
 
-/// <summary>Enumerates visible top-level Windows titles for matching browser-based call tabs.</summary>
+/// <summary>Enumerates visible top-level Windows titles and bounded browser tab URLs for matching call tabs.</summary>
 public sealed class WindowsVisibleWindowSource : IOpenWindowSource
 {
-    public IReadOnlyList<OpenWindowInfo> GetVisibleWindows()
+    private const int TotalUrlProbeBudgetMs = 200;
+    private const int PerWindowUrlProbeBudgetMs = 90;
+    private const int MaxUiaNodesVisited = 120;
+    private const int MaxUiaDepth = 6;
+
+    public IReadOnlyList<OpenWindowInfo> GetVisibleWindows() =>
+        GetVisibleWindows([], CancellationToken.None);
+
+    public IReadOnlyList<OpenWindowInfo> GetVisibleWindows(
+        IReadOnlyCollection<ActiveCaptureProcess> captureProcesses,
+        CancellationToken cancellationToken)
     {
         if (!OperatingSystem.IsWindows())
         {
             return [];
         }
 
-        var windows = new List<OpenWindowInfo>();
+        var browserCapturePids = new HashSet<int>();
+        var browserCaptureNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (captureProcesses is not null)
+        {
+            foreach (var capture in captureProcesses)
+            {
+                if (CallAppCatalog.ClassifyProcess(capture.ProcessName, out _) == CallAppRole.Browser)
+                {
+                    browserCapturePids.Add(capture.ProcessId);
+                    browserCaptureNames.Add(CallAppCatalog.NormalizeProcessName(capture.ProcessName));
+                }
+            }
+        }
+
+        var candidates = new List<(IntPtr Hwnd, int Pid, string ProcessName, string Title)>();
         var currentProcessId = Environment.ProcessId;
         var processNames = new Dictionary<int, string>();
 
@@ -62,13 +93,202 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
             var processName = ResolveProcessName(pid, processNames);
             if (!string.IsNullOrEmpty(processName))
             {
-                windows.Add(new OpenWindowInfo(pid, processName, title));
+                candidates.Add((hwnd, pid, processName, title));
             }
 
             return true;
         }, IntPtr.Zero);
 
+        var windows = new List<OpenWindowInfo>(candidates.Count);
+        var overallDeadlineTicks = browserCaptureNames.Count > 0
+            ? Stopwatch.GetTimestamp() + (Stopwatch.Frequency * TotalUrlProbeBudgetMs / 1000)
+            : 0L;
+
+        foreach (var candidate in candidates)
+        {
+            string? url = null;
+            if (browserCaptureNames.Count > 0 &&
+                !cancellationToken.IsCancellationRequested &&
+                ShouldInspectBrowserWindowUrl(candidate.Pid, candidate.ProcessName, candidate.Title, browserCapturePids, browserCaptureNames) &&
+                Stopwatch.GetTimestamp() < overallDeadlineTicks &&
+                !NativeMethods.IsHungAppWindow(candidate.Hwnd))
+            {
+                var windowDeadlineTicks = Math.Min(
+                    overallDeadlineTicks,
+                    Stopwatch.GetTimestamp() + (Stopwatch.Frequency * PerWindowUrlProbeBudgetMs / 1000));
+                url = TryExtractBrowserUrlBounded(candidate.Hwnd, windowDeadlineTicks, cancellationToken);
+            }
+
+            windows.Add(new OpenWindowInfo(candidate.Pid, candidate.ProcessName, candidate.Title, url));
+        }
+
         return windows;
+    }
+
+    internal static string? TryNormalizeAddressBarText(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Any(char.IsWhiteSpace))
+        {
+            return null;
+        }
+
+        if (trimmed.Contains("://", StringComparison.Ordinal))
+        {
+            return trimmed;
+        }
+
+        var colonIndex = trimmed.IndexOf(':');
+        if (colonIndex > 0)
+        {
+            var beforeColon = trimmed[..colonIndex];
+            if (!beforeColon.Contains('.', StringComparison.Ordinal))
+            {
+                // Explicit scheme such as about:, edge:, chrome:, javascript:, data:.
+                return trimmed;
+            }
+        }
+
+        var hostCandidate = trimmed;
+        var slashIndex = trimmed.IndexOf('/');
+        if (slashIndex >= 0)
+        {
+            hostCandidate = trimmed[..slashIndex];
+        }
+
+        return hostCandidate.Contains('.', StringComparison.Ordinal)
+            ? $"https://{trimmed}"
+            : null;
+    }
+
+    private static bool ShouldInspectBrowserWindowUrl(
+        int pid,
+        string processName,
+        string title,
+        HashSet<int> browserCapturePids,
+        HashSet<string> browserCaptureNames)
+    {
+        var normalized = CallAppCatalog.NormalizeProcessName(processName);
+        if (!browserCapturePids.Contains(pid) && !browserCaptureNames.Contains(normalized))
+        {
+            return false;
+        }
+
+        // Only query UIA URL when title alone did not match an unambiguous conference call.
+        var fromTitle = CallAppCatalog.ClassifyBrowserWindow(new OpenWindowInfo(pid, processName, title));
+        return fromTitle is null;
+    }
+
+    private static string? TryExtractBrowserUrlBounded(
+        IntPtr hwnd,
+        long deadlineTicks,
+        CancellationToken cancellationToken)
+    {
+        AutomationElement? root;
+        try
+        {
+            root = AutomationElement.FromHandle(hwnd);
+        }
+        catch (Exception exception) when (exception is ElementNotAvailableException or InvalidOperationException or COMException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (root is null)
+        {
+            return null;
+        }
+
+        var walker = TreeWalker.ControlViewWalker;
+        var queue = new Queue<(AutomationElement Element, int Depth)>();
+        queue.Enqueue((root, 0));
+        var visited = 0;
+
+        while (queue.Count > 0 && visited < MaxUiaNodesVisited)
+        {
+            if (cancellationToken.IsCancellationRequested ||
+                ((visited & 15) == 0 && Stopwatch.GetTimestamp() >= deadlineTicks))
+            {
+                return null;
+            }
+
+            var (current, depth) = queue.Dequeue();
+            visited++;
+
+            try
+            {
+                var props = current.Current;
+                var controlType = props.ControlType;
+
+                if (controlType == ControlType.Edit && IsAddressBarEditControl(props))
+                {
+                    if (current.TryGetCurrentPattern(ValuePattern.Pattern, out var patternObj) &&
+                        patternObj is ValuePattern valuePattern)
+                    {
+                        var normalized = TryNormalizeAddressBarText(valuePattern.Current.Value);
+                        if (normalized is not null)
+                        {
+                            return normalized;
+                        }
+                    }
+                }
+                else if (controlType == ControlType.Document)
+                {
+                    if (current.TryGetCurrentPattern(ValuePattern.Pattern, out var docPatternObj) &&
+                        docPatternObj is ValuePattern docValuePattern)
+                    {
+                        var normalized = TryNormalizeAddressBarText(docValuePattern.Current.Value);
+                        if (normalized is not null)
+                        {
+                            return normalized;
+                        }
+                    }
+
+                    // Never walk inside web DOM content nodes to prevent page content spoofing and UIA stalls.
+                    continue;
+                }
+
+                if (depth >= MaxUiaDepth)
+                {
+                    continue;
+                }
+
+                var child = walker.GetFirstChild(current);
+                while (child is not null && visited + queue.Count < MaxUiaNodesVisited)
+                {
+                    queue.Enqueue((child, depth + 1));
+                    child = walker.GetNextSibling(child);
+                }
+            }
+            catch (Exception exception) when (exception is ElementNotAvailableException or InvalidOperationException or COMException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsAddressBarEditControl(AutomationElement.AutomationElementInformation props)
+    {
+        var className = props.ClassName ?? string.Empty;
+        if (className.EndsWith(WindowsBrowserAddressBarDetector.ChromiumOmniboxClassSuffix, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (string.Equals(props.AutomationId, "urlbar-input", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var name = props.Name ?? string.Empty;
+        return name.Contains("address", StringComparison.OrdinalIgnoreCase) &&
+               !name.Contains("email", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ResolveProcessName(int processId, Dictionary<int, string> cache)
@@ -117,6 +337,11 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [DllImport("user32.dll")]
         public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint lpdwProcessId);
+
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool IsHungAppWindow(IntPtr hwnd);
     }
 }
 
@@ -195,8 +420,32 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             trackedBrowser = _policy.ActiveTrackedBrowserCall;
         }
 
-        var openWindows = _windowSource.GetVisibleWindows();
+        var openWindows = _windowSource.GetVisibleWindows(captureProcesses, cancellationToken);
         return CallAppCatalog.MatchActiveCall(captureProcesses, openWindows, trackedBrowser);
+    }
+
+    /// <summary>Evaluates an explicit signal through the policy gate, used by synthetic UI UAT hooks.</summary>
+    internal CallDetectionDecision EvaluateSignalForUat(MeetingCallDetectionMode mode, DetectedCallSignal? signal)
+    {
+        CallDetectionDecision decision;
+        lock (_gate)
+        {
+            _latestSignal = signal;
+            decision = _policy.Evaluate(
+                _timeProvider.GetUtcNow(),
+                mode,
+                signal,
+                _isMeetingRecording(),
+                _isDictationActive(),
+                hasRecentCaptureAudio: signal?.HasAudioSignal ?? false);
+        }
+
+        if (decision.Action != CallDetectionActionKind.None)
+        {
+            DecisionRaised?.Invoke(decision);
+        }
+
+        return decision;
     }
 
     public void NotifyRecordingStartedFromAsk(string? appName)
@@ -211,7 +460,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     {
         lock (_gate)
         {
-            _policy.NotifyAskDismissed(_latestSignal);
+            _policy.NotifyAskDismissed(_latestSignal, _timeProvider.GetUtcNow());
         }
     }
 
