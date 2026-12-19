@@ -492,6 +492,7 @@ public sealed partial class MainWindow
                     PolishProviderChooserPanel.Visibility = Visibility.Visible;
                 }
 
+                UpdateActivePolishProviderSummaryCardVisual();
                 PolishProviderComboBox?.Focus(FocusState.Programmatic);
                 break;
         }

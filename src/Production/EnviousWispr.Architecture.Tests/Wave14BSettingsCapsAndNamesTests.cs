@@ -1,0 +1,237 @@
+using System.Xml.Linq;
+using EnviousWispr.Core.Polish;
+using EnviousWispr.Core.Presentation;
+using EnviousWispr.Presentation;
+
+namespace EnviousWispr.Architecture.Tests;
+
+public sealed class Wave14BSettingsCapsAndNamesTests
+{
+    private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    [Fact]
+    public void DictionaryLanguageDialogAndSectionEyebrowsEnforceUppercaseAcrossPages()
+    {
+        var root = FindRepositoryRoot();
+        var pagesCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Pages.cs"));
+        var shellCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Shell.cs"));
+        var dictionaryCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));
+        var languageDialogCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "LanguagePickerDialog.xaml.cs"));
+        var languageDialogDoc = LoadAppXaml(root, "LanguagePickerDialog.xaml");
+
+        Assert.Contains("UppercaseEyebrowsIn(DictionaryPage);", pagesCode, StringComparison.Ordinal);
+        Assert.Contains("UppercaseEyebrowsIn(SnippetsPage);", pagesCode, StringComparison.Ordinal);
+        Assert.Contains("UppercaseSectionEyebrows();", pagesCode, StringComparison.Ordinal);
+        Assert.Contains("UppercaseEyebrowsIn(SettingsPage);", shellCode, StringComparison.Ordinal);
+        Assert.Contains("UppercaseEyebrowsIn(HistoryPage);", shellCode, StringComparison.Ordinal);
+
+        Assert.Contains("SHOWING {rows.Length} OF {totalCount} {wordUnit}", dictionaryCode, StringComparison.Ordinal);
+
+        var eyebrowTexts = languageDialogDoc.Descendants()
+            .Where(el => el.Name.LocalName == "TextBlock"
+                && (string?)el.Attribute("Style") == "{StaticResource BrandSubsectionEyebrowStyle}")
+            .Select(el => (string?)el.Attribute("Text"))
+            .ToArray();
+        Assert.Equal(new[] { "RECENT", "ALL LANGUAGES" }, eyebrowTexts);
+        Assert.Contains("\"MATCHING LANGUAGES\"", languageDialogCode, StringComparison.Ordinal);
+        Assert.Contains("\"EUROPEAN LANGUAGES (25)\"", languageDialogCode, StringComparison.Ordinal);
+        Assert.Contains("\"ALL LANGUAGES\"", languageDialogCode, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConciseSettingsCopyAndSearchCatalogMatchAcrossXamlAndCore()
+    {
+        var root = FindRepositoryRoot();
+        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var settingsText = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml"));
+        var dictionaryDoc = LoadAppXaml(root, "Pages", "DictionaryPageView.xaml");
+        var languageDialogDoc = LoadAppXaml(root, "LanguagePickerDialog.xaml");
+        var languageDialogText = string.Concat(
+            languageDialogDoc.Descendants()
+                .Where(el => el.Name.LocalName == "TextBlock")
+                .Select(el => (string?)el.Attribute("Text") ?? string.Empty));
+
+        Assert.Contains("Choose spoken language", languageDialogText, StringComparison.Ordinal);
+
+        var settingsTextValues = settingsDoc.Descendants()
+            .Where(el => el.Name.LocalName == "TextBlock")
+            .Select(el => (string?)el.Attribute("Text"))
+            .OfType<string>()
+            .ToArray();
+        Assert.Contains("Remove filler words", settingsTextValues);
+        Assert.Contains("Drops um, uh and hmm from your text.", settingsTextValues);
+        Assert.Contains("Spoken emoji", settingsTextValues);
+        Assert.Contains("Say \"thumbs up emoji\" to type \U0001F44D.", settingsTextValues);
+        Assert.Contains("Spoken language", settingsTextValues);
+
+        Assert.DoesNotContain("Format spoken emoji", settingsText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dictation language", settingsText, StringComparison.Ordinal);
+
+        var languageButton = FindNamed(settingsDoc, "WhisperLanguageButton");
+        Assert.Equal(
+            "Spoken language",
+            (string?)languageButton.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
+
+        var forgetButton = FindNamed(dictionaryDoc, "ForgetLearnMemoryButton");
+        Assert.Equal("Reset learning memory...", (string?)forgetButton.Attribute("Content"));
+
+        var fillerEntry = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "dictation.cleanup.filler");
+        var emojiEntry = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "dictation.cleanup.emoji");
+        var languageEntry = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "dictation.engine.language");
+
+        Assert.Equal("Remove filler words", fillerEntry.DisplayName);
+        Assert.Equal("Spoken emoji", emojiEntry.DisplayName);
+        Assert.Equal("Spoken language", languageEntry.DisplayName);
+
+        Assert.Equal("dictation.engine.language", SettingsSearchCatalog.Search("spoken language")[0].Entry.Id);
+        Assert.Equal("dictation.engine.language", SettingsSearchCatalog.Search("dictation language")[0].Entry.Id);
+        Assert.Equal("dictation.cleanup.filler", SettingsSearchCatalog.Search("filler word removal")[0].Entry.Id);
+        Assert.Equal("dictation.cleanup.emoji", SettingsSearchCatalog.Search("spoken emoji")[0].Entry.Id);
+        Assert.Equal("dictation.cleanup.emoji", SettingsSearchCatalog.Search("emoji formatting")[0].Entry.Id);
+    }
+
+    [Fact]
+    public void EgOneMiniTaglineAndMoreButtonsAreUnifiedAcrossSettingsAndOnboarding()
+    {
+        var root = FindRepositoryRoot();
+        var miniFacts = EnginePolishPresentation.DescribeEgOneTier(EgOneModelCatalog.MiniId);
+        Assert.Equal("Balanced speed and quality", miniFacts.Tagline);
+
+        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var settingsRaw = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml"));
+        var onboardingDoc = LoadAppXaml(root, "Pages", "OnboardingPageView.xaml");
+        var onboardingRaw = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "OnboardingPageView.xaml"));
+        var presentationRaw = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.Presentation", "EnginePolishPresentation.cs"));
+
+        Assert.DoesNotContain("Fast all-rounder", settingsRaw, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fast all-rounder", onboardingRaw, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fast all-rounder", presentationRaw, StringComparison.Ordinal);
+
+        Assert.Equal(
+            "Balanced speed and quality",
+            (string?)FindNamed(settingsDoc, "EgOneMiniTaglineText").Attribute("Text"));
+        Assert.Equal(
+            "EG-1 Mini. Balanced speed and quality.",
+            (string?)FindNamed(settingsDoc, "EgOneSizeMiniCard").Attributes()
+                .FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
+        Assert.Equal(
+            "Balanced speed and quality",
+            (string?)FindNamed(onboardingDoc, "OnboardingSeeAllMiniTaglineText").Attribute("Text"));
+
+        foreach (var buttonName in new[]
+        {
+            "EgOneFullMoreButton",
+            "EgOneMiniMoreButton",
+            "EgOneMicroMoreButton",
+            "LivePreviewWhisperMoreButton",
+        })
+        {
+            var button = FindNamed(settingsDoc, buttonName);
+            Assert.Equal("{StaticResource BrandQuietButtonStyle}", (string?)button.Attribute("Style"));
+            Assert.Equal(
+                "More actions",
+                (string?)button.Attributes().FirstOrDefault(a => a.Name.LocalName == "ToolTipService.ToolTip"));
+            var glyphIcon = button.Elements().FirstOrDefault(el => el.Name.LocalName == "FontIcon");
+            Assert.NotNull(glyphIcon);
+            Assert.Equal("\uE712", (string?)glyphIcon!.Attribute("Glyph"));
+        }
+    }
+
+    [Fact]
+    public void ChatGptWhyUseOpenAiStartsOpenAndHidesPrivacyDetailsButtonWhileOpen()
+    {
+        var root = FindRepositoryRoot();
+        var authCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.OpenAiAuth.cs"));
+        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+
+        Assert.Contains("private bool _chatGptPrivacyExpanded = true;", authCode, StringComparison.Ordinal);
+        Assert.Contains("ChatGptPrivacyDetailsButton.Visibility = model.ShowPrivacyBlock && !_chatGptPrivacyExpanded", authCode, StringComparison.Ordinal);
+        Assert.Contains("ChatGptPrivacyHideButton_Click", authCode, StringComparison.Ordinal);
+
+        var detailsText = FindNamed(settingsDoc, "ChatGptPrivacyDetailsText");
+        var detailsButton = FindNamed(settingsDoc, "ChatGptPrivacyDetailsButton");
+        var hideButton = FindNamed(settingsDoc, "ChatGptPrivacyHideButton");
+
+        Assert.Equal("Visible", (string?)detailsText.Attribute("Visibility"));
+        Assert.Equal("Collapsed", (string?)detailsButton.Attribute("Visibility"));
+        Assert.Equal("Privacy details", (string?)detailsButton.Attribute("Content"));
+        Assert.Equal("Visible", (string?)hideButton.Attribute("Visibility"));
+        Assert.Equal("Hide privacy details", (string?)hideButton.Attribute("Content"));
+    }
+
+    [Fact]
+    public void SummaryCardsSupportWholeCardClickHoverAndLanguageDialogScrollsToSelected()
+    {
+        var root = FindRepositoryRoot();
+        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var shellCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Shell.cs"));
+        var speechCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.SpeechEngine.cs"));
+        var polishCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.AiPolish.cs"));
+        var languageDialogCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "LanguagePickerDialog.xaml.cs"));
+
+        foreach (var cardName in new[] { "ActiveEngineSummaryCard", "ActivePolishProviderSummaryCard" })
+        {
+            var card = FindNamed(settingsDoc, cardName);
+            Assert.Equal("{StaticResource BrandSettingsCardStyle}", (string?)card.Attribute("Style"));
+            Assert.Equal($"{cardName}_Tapped", (string?)card.Attribute("Tapped"));
+            Assert.Equal($"{cardName}_PointerEntered", (string?)card.Attribute("PointerEntered"));
+            Assert.Equal($"{cardName}_PointerExited", (string?)card.Attribute("PointerExited"));
+            Assert.Equal($"{cardName}_PointerCaptureLost", (string?)card.Attribute("PointerCaptureLost"));
+        }
+
+        Assert.Equal("Collapsed", (string?)FindNamed(settingsDoc, "EngineChooserPanel").Attribute("Visibility"));
+        Assert.Equal("Collapsed", (string?)FindNamed(settingsDoc, "PolishProviderChooserPanel").Attribute("Visibility"));
+        Assert.Equal("Change \u21C5", (string?)FindNamed(settingsDoc, "ChangeEngineButton").Attribute("Content"));
+        Assert.Equal("Change \u21C5", (string?)FindNamed(settingsDoc, "ChangePolishProviderButton").Attribute("Content"));
+
+        Assert.Contains("ApplyDisclosureSummaryCardVisual", shellCode, StringComparison.Ordinal);
+        Assert.Contains("TryOpenDisclosureSummaryCard", shellCode, StringComparison.Ordinal);
+        Assert.Contains("IsTapFromNestedActionButton", shellCode, StringComparison.Ordinal);
+        Assert.Contains("if (!isOpen && isPointerOver)", shellCode, StringComparison.Ordinal);
+
+        Assert.Contains("ActiveEngineSummaryCard_Tapped", speechCode, StringComparison.Ordinal);
+        Assert.Contains("ChangeEngineButton_Click", speechCode, StringComparison.Ordinal);
+        Assert.Contains("ActivePolishProviderSummaryCard_Tapped", polishCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("private static bool IsTapFromNestedActionButton", speechCode, StringComparison.Ordinal);
+
+        Assert.Contains("AllLanguagesListView.ScrollIntoView", languageDialogCode, StringComparison.Ordinal);
+
+        foreach (var id in new[] { "dictation.engine", "dictation.engine.parakeet", "dictation.engine.whisper" })
+        {
+            var entry = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == id);
+            Assert.Equal("ChangeEngineButton", entry.FallbackElementName);
+        }
+    }
+
+    private static XDocument LoadAppXaml(string root, params string[] parts)
+    {
+        var fullParts = new string[parts.Length + 4];
+        fullParts[0] = root;
+        fullParts[1] = "src";
+        fullParts[2] = "Production";
+        fullParts[3] = "EnviousWispr.App";
+        Array.Copy(parts, 0, fullParts, 4, parts.Length);
+        return XDocument.Load(Path.Combine(fullParts));
+    }
+
+    private static XElement FindNamed(XDocument document, string name)
+    {
+        var element = document.Descendants()
+            .FirstOrDefault(node => (string?)node.Attribute(XamlNs + "Name") == name);
+        Assert.True(element is not null, $"Expected element '{name}'.");
+        return element!;
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null &&
+               !File.Exists(Path.Combine(directory.FullName, "EnviousWispr.Windows.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        return directory!.FullName;
+    }
+}

@@ -31,6 +31,22 @@ public sealed partial class SettingsPageView : UserControl
         }
     }
 
+    private void ActiveEngineSummaryCard_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => Host.ActiveEngineSummaryCard_PointerCaptureLost(sender, e);
+
+    private void ActiveEngineSummaryCard_PointerEntered(object sender, PointerRoutedEventArgs e) => Host.ActiveEngineSummaryCard_PointerEntered(sender, e);
+
+    private void ActiveEngineSummaryCard_PointerExited(object sender, PointerRoutedEventArgs e) => Host.ActiveEngineSummaryCard_PointerExited(sender, e);
+
+    private void ActiveEngineSummaryCard_Tapped(object sender, TappedRoutedEventArgs e) => Host.ActiveEngineSummaryCard_Tapped(sender, e);
+
+    private void ActivePolishProviderSummaryCard_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => Host.ActivePolishProviderSummaryCard_PointerCaptureLost(sender, e);
+
+    private void ActivePolishProviderSummaryCard_PointerEntered(object sender, PointerRoutedEventArgs e) => Host.ActivePolishProviderSummaryCard_PointerEntered(sender, e);
+
+    private void ActivePolishProviderSummaryCard_PointerExited(object sender, PointerRoutedEventArgs e) => Host.ActivePolishProviderSummaryCard_PointerExited(sender, e);
+
+    private void ActivePolishProviderSummaryCard_Tapped(object sender, TappedRoutedEventArgs e) => Host.ActivePolishProviderSummaryCard_Tapped(sender, e);
+
     private void AppTab_Click(object sender, RoutedEventArgs e) => Host.AppTab_Click(sender, e);
 
     private void ApplyUpdateButton_Click(object sender, RoutedEventArgs e) => Host.ApplyUpdateButton_Click(sender, e);
@@ -46,6 +62,8 @@ public sealed partial class SettingsPageView : UserControl
     private void CancelLivePreviewWhisperDownloadButton_Click(object sender, RoutedEventArgs e) => Host.CancelLivePreviewWhisperDownloadButton_Click(sender, e);
 
     private void CancelModelDownloadButton_Click(object sender, RoutedEventArgs e) => Host.CancelModelDownloadButton_Click(sender, e);
+
+    private void ChangeEngineButton_Click(object sender, RoutedEventArgs e) => Host.ChangeEngineButton_Click(sender, e);
 
     private void ChangeHotkeyButton_Click(object sender, RoutedEventArgs e) => Host.ChangeHotkeyButton_Click(sender, e);
 
@@ -66,6 +84,8 @@ public sealed partial class SettingsPageView : UserControl
     private void ChatGptOpenSettingsLinkButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptOpenSettingsLinkButton_Click(sender, e);
 
     private void ChatGptPrivacyDetailsButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptPrivacyDetailsButton_Click(sender, e);
+
+    private void ChatGptPrivacyHideButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptPrivacyHideButton_Click(sender, e);
 
     private void ChatGptRetryButton_Click(object sender, RoutedEventArgs e) => Host.ChatGptRetryButton_Click(sender, e);
 

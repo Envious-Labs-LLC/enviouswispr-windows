@@ -50,6 +50,7 @@ public sealed partial class MainWindow
     private SpeechEngineModelState _parakeetModelState = SpeechEngineModelState.Unknown(EnginePolishPresentation.ParakeetBundleSizeLabel);
     private SpeechEngineModelState _whisperModelState = SpeechEngineModelState.Unknown(EnginePolishPresentation.WhisperBundleSizeLabel);
     private FinalAsrEngine? _activeSpeechDownloadEngine;
+    private bool _activeEngineCardPointerOver;
 
     /// <summary>The person asked for the 190 MB Whisper Live Preview model to be downloaded (#127).</summary>
     public event Action? PreviewModelDownloadRequested;
@@ -581,21 +582,52 @@ public sealed partial class MainWindow
         ApplySelectedEngineCard(selectedEngine);
     }
 
-    private static bool IsTapFromNestedActionButton(object? originalSource)
+    internal void ChangeEngineButton_Click(object sender, RoutedEventArgs e)
     {
-        var current = originalSource as DependencyObject;
-        while (current is not null)
+        if (EngineChooserPanel is not null)
         {
-            if (current is Button)
-            {
-                return true;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
+            EngineChooserPanel.Visibility =
+                EngineChooserPanel.Visibility == Visibility.Visible
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
         }
 
-        return false;
+        UpdateActiveEngineSummaryCardVisual();
     }
+
+    internal void ActiveEngineSummaryCard_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (TryOpenDisclosureSummaryCard(e.OriginalSource, EngineChooserPanel))
+        {
+            e.Handled = true;
+            UpdateActiveEngineSummaryCardVisual();
+        }
+    }
+
+    internal void ActiveEngineSummaryCard_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _activeEngineCardPointerOver = true;
+        UpdateActiveEngineSummaryCardVisual();
+    }
+
+    internal void ActiveEngineSummaryCard_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _activeEngineCardPointerOver = false;
+        UpdateActiveEngineSummaryCardVisual();
+    }
+
+    internal void ActiveEngineSummaryCard_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        _activeEngineCardPointerOver = false;
+        UpdateActiveEngineSummaryCardVisual();
+    }
+
+    private void UpdateActiveEngineSummaryCardVisual() =>
+        ApplyDisclosureSummaryCardVisual(
+            ActiveEngineSummaryCard,
+            EngineChooserPanel,
+            ChangeEngineButton,
+            _activeEngineCardPointerOver);
 
     internal void ParakeetEngineCardContainer_Tapped(object sender, TappedRoutedEventArgs e)
     {
@@ -987,6 +1019,7 @@ public sealed partial class MainWindow
 
         RefreshLanguageControls(engine);
         UpdateSpeechEngineOptionsCardVisibility();
+        UpdateActiveEngineSummaryCardVisual();
     }
 
     private EnglishSpelling SelectedEnglishSpelling() =>

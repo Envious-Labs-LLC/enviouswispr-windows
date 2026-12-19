@@ -928,7 +928,7 @@ public sealed partial class DictionaryPageView : UserControl
             var wordUnit = totalCount == 1 ? "WORD" : "WORDS";
             WordCountText.Text = rows.Length == totalCount
                 ? $"{totalCount} {wordUnit}"
-                : $"Showing {rows.Length} of {totalCount} {wordUnit}";
+                : $"SHOWING {rows.Length} OF {totalCount} {wordUnit}";
         }
 
         UpdateSelectionUi(totalCount);

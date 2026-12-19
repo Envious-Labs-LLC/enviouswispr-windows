@@ -61,7 +61,24 @@ public sealed partial class LanguagePickerDialog : ContentDialog
 
     private void LanguagePickerDialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
+        ScrollSelectedLanguageIntoView();
+        _ = DispatcherQueue?.TryEnqueue(ScrollSelectedLanguageIntoView);
         SearchBox.Focus(FocusState.Programmatic);
+    }
+
+    private void ScrollSelectedLanguageIntoView()
+    {
+        if (_isAutomaticSelected || string.IsNullOrEmpty(_selectedEntryCode))
+        {
+            return;
+        }
+
+        var selected = _visibleOptions.FirstOrDefault(option =>
+            string.Equals(option.Code, _selectedEntryCode, StringComparison.Ordinal));
+        if (selected is not null)
+        {
+            AllLanguagesListView.ScrollIntoView(selected);
+        }
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -144,10 +161,10 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         _visibleOptions = matches;
 
         CatalogHeaderText.Text = isSearching
-            ? "Matching languages"
+            ? "MATCHING LANGUAGES"
             : _engine == FinalAsrEngine.Parakeet
-                ? "European languages (25)"
-                : "All languages";
+                ? "EUROPEAN LANGUAGES (25)"
+                : "ALL LANGUAGES";
 
         AllLanguagesListView.ItemsSource = matches;
         if (matches.Length == 0)

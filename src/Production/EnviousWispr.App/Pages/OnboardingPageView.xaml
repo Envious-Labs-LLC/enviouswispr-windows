@@ -580,7 +580,7 @@
                                             <Border x:Name="OnboardingSeeAllMiniRecBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Visibility="Collapsed"><TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" /></Border>
                                             <Border x:Name="OnboardingSeeAllMiniStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}"><TextBlock x:Name="OnboardingSeeAllMiniStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="1.4 GB" /></Border>
                                         </StackPanel>
-                                        <TextBlock x:Name="OnboardingSeeAllMiniTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Fast all-rounder" />
+                                        <TextBlock x:Name="OnboardingSeeAllMiniTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Balanced speed and quality" />
                                         <TextBlock x:Name="OnboardingSeeAllMiniDescText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="High accuracy at roughly half the size of EG-1." TextWrapping="Wrap" />
                                         <TextBlock x:Name="OnboardingSeeAllMiniSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="High accuracy · Fast · 1.6 GB memory" TextWrapping="Wrap" />
                                     </StackPanel>

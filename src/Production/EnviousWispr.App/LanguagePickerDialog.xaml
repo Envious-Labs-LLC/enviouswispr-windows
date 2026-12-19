@@ -59,7 +59,7 @@
             </Border>
             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                 <TextBlock
-                    Text="Choose dictation language"
+                    Text="Choose spoken language"
                     Style="{StaticResource BrandRowTitleStyle}" />
                 <TextBlock
                     x:Name="ScopeText"
@@ -120,7 +120,7 @@
             Visibility="Collapsed">
             <TextBlock
                 Style="{StaticResource BrandSubsectionEyebrowStyle}"
-                Text="Recent" />
+                Text="RECENT" />
             <Border
                 BorderBrush="{ThemeResource BrandDividerBrush}"
                 BorderThickness="1"
@@ -148,7 +148,7 @@
             <TextBlock
                 x:Name="CatalogHeaderText"
                 Style="{StaticResource BrandSubsectionEyebrowStyle}"
-                Text="All languages" />
+                Text="ALL LANGUAGES" />
             <Border
                 BorderBrush="{ThemeResource BrandDividerBrush}"
                 BorderThickness="1"

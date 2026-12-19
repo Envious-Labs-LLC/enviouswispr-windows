@@ -324,12 +324,15 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock MicrophoneTestResultText => _settingsPageView?.MicrophoneTestResultText;
     private global::Microsoft.UI.Xaml.Controls.Button MicrophoneTestButton => _settingsPageView?.MicrophoneTestButton;
     private global::Microsoft.UI.Xaml.Controls.Border TranscriptionEngineSection => _settingsPageView?.TranscriptionEngineSection;
+    private global::Microsoft.UI.Xaml.Controls.Border ActiveEngineSummaryCard => _settingsPageView?.ActiveEngineSummaryCard;
     private global::Microsoft.UI.Xaml.Controls.FontIcon ActiveEngineIcon => _settingsPageView?.ActiveEngineIcon;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActiveEngineNameText => _settingsPageView?.ActiveEngineNameText;
     private global::Microsoft.UI.Xaml.Controls.Border ActiveEngineBadge => _settingsPageView?.ActiveEngineBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActiveEngineBadgeText => _settingsPageView?.ActiveEngineBadgeText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActiveEngineDescriptionText => _settingsPageView?.ActiveEngineDescriptionText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActiveEngineStatusText => _settingsPageView?.ActiveEngineStatusText;
+    private global::Microsoft.UI.Xaml.Controls.Button ChangeEngineButton => _settingsPageView?.ChangeEngineButton;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel EngineChooserPanel => _settingsPageView?.EngineChooserPanel;
     private global::Microsoft.UI.Xaml.Controls.Grid EngineCardsGrid => _settingsPageView?.EngineCardsGrid;
     private global::Microsoft.UI.Xaml.Controls.ColumnDefinition ParakeetCardColumn => _settingsPageView?.ParakeetCardColumn;
     private global::Microsoft.UI.Xaml.Controls.ColumnDefinition WhisperCardColumn => _settingsPageView?.WhisperCardColumn;
@@ -470,6 +473,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border AiPolishSection => _settingsPageView?.AiPolishSection;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch EnableAiPolishToggle => _settingsPageView?.EnableAiPolishToggle;
     private global::Microsoft.UI.Xaml.Controls.StackPanel AiPolishEnabledContent => _settingsPageView?.AiPolishEnabledContent;
+    private global::Microsoft.UI.Xaml.Controls.Border ActivePolishProviderSummaryCard => _settingsPageView?.ActivePolishProviderSummaryCard;
     private global::Microsoft.UI.Xaml.Controls.FontIcon ActivePolishProviderIcon => _settingsPageView?.ActivePolishProviderIcon;
     private global::Microsoft.UI.Xaml.Controls.Grid ActivePolishProviderHeaderGrid => _settingsPageView?.ActivePolishProviderHeaderGrid;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActivePolishProviderNameText => _settingsPageView?.ActivePolishProviderNameText;
@@ -478,6 +482,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border ActivePolishProviderBadge => _settingsPageView?.ActivePolishProviderBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActivePolishProviderBadgeText => _settingsPageView?.ActivePolishProviderBadgeText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActivePolishProviderStatusText => _settingsPageView?.ActivePolishProviderStatusText;
+    private global::Microsoft.UI.Xaml.Controls.Button ChangePolishProviderButton => _settingsPageView?.ChangePolishProviderButton;
     private global::Microsoft.UI.Xaml.Controls.StackPanel PolishProviderChooserPanel => _settingsPageView?.PolishProviderChooserPanel;
     private global::Microsoft.UI.Xaml.Controls.ItemsControl PolishProviderComboBox => _settingsPageView?.PolishProviderComboBox;
     private global::Microsoft.UI.Xaml.Controls.StackPanel EgOneSettingsPanel => _settingsPageView?.EgOneSettingsPanel;
@@ -648,6 +653,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.StackPanel ChatGptPrivacyPanel => _settingsPageView?.ChatGptPrivacyPanel;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ChatGptPrivacyLineText => _settingsPageView?.ChatGptPrivacyLineText;
     private global::Microsoft.UI.Xaml.Controls.HyperlinkButton ChatGptPrivacyDetailsButton => _settingsPageView?.ChatGptPrivacyDetailsButton;
+    private global::Microsoft.UI.Xaml.Controls.HyperlinkButton ChatGptPrivacyHideButton => _settingsPageView?.ChatGptPrivacyHideButton;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ChatGptPrivacyDetailsText => _settingsPageView?.ChatGptPrivacyDetailsText;
     private global::Microsoft.UI.Xaml.Controls.Border ChatGptPlanDivider => _settingsPageView?.ChatGptPlanDivider;
     private global::Microsoft.UI.Xaml.Controls.Grid ApiKeyPasswordBoxRow => _settingsPageView?.ApiKeyPasswordBoxRow;

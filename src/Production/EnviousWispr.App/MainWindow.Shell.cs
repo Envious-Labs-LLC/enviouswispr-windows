@@ -96,6 +96,71 @@ public sealed partial class MainWindow
         }
     }
 
+    internal static void ApplyDisclosureSummaryCardVisual(
+        Border? card,
+        FrameworkElement? chooserPanel,
+        Button? toggleButton,
+        bool isPointerOver,
+        string closedToggleLabel = "Change ⇅",
+        string openToggleLabel = "Close")
+    {
+        var isOpen = chooserPanel?.Visibility == Visibility.Visible;
+        if (toggleButton is not null)
+        {
+            toggleButton.Content = isOpen ? openToggleLabel : closedToggleLabel;
+        }
+
+        if (card is null)
+        {
+            return;
+        }
+
+        if (!isOpen && isPointerOver)
+        {
+            card.BorderBrush = Application.Current.Resources["BrandAccentBrush"] as Brush;
+            card.Background = Application.Current.Resources["BrandAccentLightBrush"] as Brush;
+        }
+        else
+        {
+            card.ClearValue(Border.BorderBrushProperty);
+            card.ClearValue(Border.BackgroundProperty);
+        }
+    }
+
+    internal static bool IsTapFromNestedActionButton(object? originalSource)
+    {
+        var current = originalSource as DependencyObject;
+        while (current is not null)
+        {
+            if (current is Button)
+            {
+                return true;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+
+    internal static bool TryOpenDisclosureSummaryCard(
+        object? originalSource,
+        FrameworkElement? chooserPanel)
+    {
+        if (chooserPanel is null || chooserPanel.Visibility == Visibility.Visible)
+        {
+            return false;
+        }
+
+        if (IsTapFromNestedActionButton(originalSource))
+        {
+            return false;
+        }
+
+        chooserPanel.Visibility = Visibility.Visible;
+        return true;
+    }
+
     internal void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (sender is Grid stripGrid)

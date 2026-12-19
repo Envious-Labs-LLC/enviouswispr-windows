@@ -183,6 +183,7 @@ public sealed partial class MainWindow
     private string? _cloudPolishNotice;
     private string? _ollamaPolishNotice;
     private string? _lastOllamaModelsNotice;
+    private bool _activePolishProviderCardPointerOver;
 
     public void SetCloudPolishNotice(string? notice)
     {
@@ -255,7 +256,43 @@ public sealed partial class MainWindow
                     ? Visibility.Collapsed
                     : Visibility.Visible;
         }
+
+        UpdateActivePolishProviderSummaryCardVisual();
     }
+
+    internal void ActivePolishProviderSummaryCard_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (TryOpenDisclosureSummaryCard(e.OriginalSource, PolishProviderChooserPanel))
+        {
+            e.Handled = true;
+            UpdateActivePolishProviderSummaryCardVisual();
+        }
+    }
+
+    internal void ActivePolishProviderSummaryCard_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _activePolishProviderCardPointerOver = true;
+        UpdateActivePolishProviderSummaryCardVisual();
+    }
+
+    internal void ActivePolishProviderSummaryCard_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _activePolishProviderCardPointerOver = false;
+        UpdateActivePolishProviderSummaryCardVisual();
+    }
+
+    internal void ActivePolishProviderSummaryCard_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        _activePolishProviderCardPointerOver = false;
+        UpdateActivePolishProviderSummaryCardVisual();
+    }
+
+    internal void UpdateActivePolishProviderSummaryCardVisual() =>
+        ApplyDisclosureSummaryCardVisual(
+            ActivePolishProviderSummaryCard,
+            PolishProviderChooserPanel,
+            ChangePolishProviderButton,
+            _activePolishProviderCardPointerOver);
 
     internal void EgOneChooseProviderButton_Click(object sender, RoutedEventArgs e)
     {
@@ -264,6 +301,7 @@ public sealed partial class MainWindow
             PolishProviderChooserPanel.Visibility = Visibility.Visible;
         }
 
+        UpdateActivePolishProviderSummaryCardVisual();
         PolishProviderComboBox?.Focus(FocusState.Programmatic);
     }
 
@@ -389,6 +427,7 @@ public sealed partial class MainWindow
         }
         UpdateOllamaLivePollTimer();
         UpdateHistoryPolishState();
+        UpdateActivePolishProviderSummaryCardVisual();
     }
 
     public void SetEgOneModels(
@@ -1565,6 +1604,8 @@ public sealed partial class MainWindow
             PolishProviderChooserPanel.Visibility = Visibility.Collapsed;
         }
 
+        UpdateActivePolishProviderSummaryCardVisual();
+
         ApiKeyPasswordBox.Password = string.Empty;
         _cloudKeyRejectedProvider = null;
         _cloudUnavailableModel = null;
@@ -1615,6 +1656,7 @@ public sealed partial class MainWindow
                 PolishProviderChooserPanel.Visibility = Visibility.Collapsed;
             }
 
+            UpdateActivePolishProviderSummaryCardVisual();
             return;
         }
 

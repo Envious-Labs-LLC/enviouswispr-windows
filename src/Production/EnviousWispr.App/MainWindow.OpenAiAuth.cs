@@ -13,7 +13,7 @@ public sealed partial class MainWindow
 {
     private OpenAiAuthMode _openAiAuthMode = OpenAiAuthMode.ChatGptPlan;
     private bool _chatGptPlanNoticeAcknowledged;
-    private bool _chatGptPrivacyExpanded;
+    private bool _chatGptPrivacyExpanded = true;
     private bool _isUpdatingOpenAiAuthCards;
 
     public Func<(ChatGptSessionSnapshot Snapshot, ChatGptSignInUiPhase Phase, bool StorageUnreadable)>? QueryChatGptAuthState { get; set; }
@@ -192,17 +192,28 @@ public sealed partial class MainWindow
             ChatGptPrivacyLineText.Text = model.PrivacyLineText;
         }
 
+        var showPrivacyDetails = model.ShowPrivacyBlock && _chatGptPrivacyExpanded;
         if (ChatGptPrivacyDetailsText is not null)
         {
             ChatGptPrivacyDetailsText.Text = model.PrivacyDetailsText;
-            ChatGptPrivacyDetailsText.Visibility = model.ShowPrivacyBlock && _chatGptPrivacyExpanded
+            ChatGptPrivacyDetailsText.Visibility = showPrivacyDetails
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }
 
         if (ChatGptPrivacyDetailsButton is not null)
         {
-            ChatGptPrivacyDetailsButton.Content = _chatGptPrivacyExpanded ? "Hide privacy details" : "Privacy details";
+            ChatGptPrivacyDetailsButton.Content = "Privacy details";
+            ChatGptPrivacyDetailsButton.Visibility = model.ShowPrivacyBlock && !_chatGptPrivacyExpanded
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        if (ChatGptPrivacyHideButton is not null)
+        {
+            ChatGptPrivacyHideButton.Visibility = showPrivacyDetails
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
     }
 
@@ -382,7 +393,13 @@ public sealed partial class MainWindow
 
     internal void ChatGptPrivacyDetailsButton_Click(object sender, RoutedEventArgs e)
     {
-        _chatGptPrivacyExpanded = !_chatGptPrivacyExpanded;
+        _chatGptPrivacyExpanded = true;
+        UpdateOpenAiAuthModeUi();
+    }
+
+    internal void ChatGptPrivacyHideButton_Click(object sender, RoutedEventArgs e)
+    {
+        _chatGptPrivacyExpanded = false;
         UpdateOpenAiAuthModeUi();
     }
 
