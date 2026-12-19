@@ -406,7 +406,8 @@ public static class SubtitleExporter
             return SubtitleOutcome.Fail<List<TimedUnit>>(SubtitleUnavailableReason.CleanedTimingUnavailable);
         }
 
-        var rawTokens = Tokenize(rawText);
+        var rawTokens = SubdivideSpaceFreeRuns(Tokenize(rawText), rawText);
+        cleanedTokens = SubdivideSpaceFreeRuns(cleanedTokens, cleanedText);
         if (rawTokens.Count == 0 || cleanedTokens.Count == 0)
         {
             return SubtitleOutcome.Fail<List<TimedUnit>>(SubtitleUnavailableReason.EmptyTranscript);
@@ -1815,6 +1816,116 @@ public static class SubtitleExporter
         }
 
         return result;
+    }
+
+    private static List<TextToken> SubdivideSpaceFreeRuns(List<TextToken> tokens, string sourceText)
+    {
+        if (tokens.Count == 0)
+        {
+            return tokens;
+        }
+
+        var result = new List<TextToken>(tokens.Count);
+        foreach (var token in tokens)
+        {
+            if (!IsSpaceFreeScriptCluster(token.Text))
+            {
+                result.Add(token);
+                continue;
+            }
+
+            AppendSpaceFreeSubTokens(sourceText, token, result);
+        }
+
+        return result;
+    }
+
+    private static void AppendSpaceFreeSubTokens(
+        string sourceText,
+        TextToken token,
+        List<TextToken> output)
+    {
+        var slice = token.Text;
+        var baseOffset = token.Utf16Start;
+        var elementIndices = StringInfo.ParseCombiningCharacters(slice);
+        if (elementIndices.Length <= 1)
+        {
+            output.Add(token);
+            return;
+        }
+
+        var emittedCount = 0;
+        var i = 0;
+        while (i < elementIndices.Length)
+        {
+            var segStart = elementIndices[i];
+            var nextElemIdx = i + 1;
+            var elemEnd = nextElemIdx < elementIndices.Length ? elementIndices[nextElemIdx] : slice.Length;
+            var firstCluster = slice[segStart..elemEnd];
+
+            if (!IsSpaceFreeScriptCluster(firstCluster) && !IsInlineClosingCluster(firstCluster))
+            {
+                while (nextElemIdx < elementIndices.Length)
+                {
+                    var probeStart = elementIndices[nextElemIdx];
+                    var probeEnd = nextElemIdx + 1 < elementIndices.Length
+                        ? elementIndices[nextElemIdx + 1]
+                        : slice.Length;
+                    var probe = slice[probeStart..probeEnd];
+                    if (IsSpaceFreeScriptCluster(probe) || IsInlineClosingCluster(probe))
+                    {
+                        break;
+                    }
+
+                    elemEnd = probeEnd;
+                    nextElemIdx++;
+                }
+            }
+
+            while (nextElemIdx < elementIndices.Length)
+            {
+                var punctStart = elementIndices[nextElemIdx];
+                var punctEnd = nextElemIdx + 1 < elementIndices.Length
+                    ? elementIndices[nextElemIdx + 1]
+                    : slice.Length;
+                if (!IsInlineClosingCluster(slice[punctStart..punctEnd]))
+                {
+                    break;
+                }
+
+                elemEnd = punctEnd;
+                nextElemIdx++;
+            }
+
+            AppendToken(
+                sourceText,
+                baseOffset + segStart,
+                baseOffset + elemEnd,
+                attachedToPrevious: emittedCount > 0 || token.AttachedToPrevious,
+                output);
+            emittedCount++;
+            i = nextElemIdx;
+        }
+    }
+
+    private static bool IsInlineClosingCluster(string cluster)
+    {
+        if (string.IsNullOrEmpty(cluster) || ContainsSpeechCharacter(cluster))
+        {
+            return false;
+        }
+
+        foreach (var ch in cluster)
+        {
+            if (!SentenceTerminators.Contains(ch)
+                && !ClauseTerminators.Contains(ch)
+                && !ClosingWrappers.Contains(ch))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static int AlignToTextElementBoundary(string text, int utf16Offset)

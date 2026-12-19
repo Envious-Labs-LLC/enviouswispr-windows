@@ -309,6 +309,13 @@ public sealed partial class SqliteHistoryStore
                 return Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable);
             }
 
+            var timingStageError = _timingStore.TryStageDeleteAll(out var stagedTimings);
+            if (timingStageError is { } timingErr)
+            {
+                LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                return Failure(timingErr, canRetry: timingErr == AppErrorCode.StorageUnavailable);
+            }
+
             if (connection is not null)
             {
                 try
@@ -330,6 +337,7 @@ public sealed partial class SqliteHistoryStore
                 catch
                 {
                     LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                    _timingStore.RollbackStagedDeletes(stagedTimings);
                     throw;
                 }
             }
@@ -338,7 +346,7 @@ public sealed partial class SqliteHistoryStore
                 _recordingsDirectory,
                 stagedDeletes,
                 cleanRemainingTempFiles: true);
-            _timingStore.DeleteAll();
+            var timingCommitError = _timingStore.CommitStagedDeletes(stagedTimings);
             _audioJournal.DeletePendingDeletesManifest();
             if (_legacyJsonPath is not null)
             {
@@ -356,6 +364,11 @@ public sealed partial class SqliteHistoryStore
                 catch (SqliteException)
                 {
                 }
+            }
+
+            if (timingCommitError is { } commitErr)
+            {
+                return Failure(commitErr, canRetry: commitErr == AppErrorCode.StorageUnavailable);
             }
 
             return new HistoryOperationResult(true);

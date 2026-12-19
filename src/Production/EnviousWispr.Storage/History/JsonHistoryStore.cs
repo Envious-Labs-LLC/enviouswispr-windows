@@ -71,6 +71,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 }
 
                 DrainPendingAudioDeletes([]);
+                _timingStore.DrainPendingDeletes();
                 return loaded;
             }
 
@@ -88,6 +89,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
             else
             {
                 DrainPendingAudioDeletes([]);
+                _timingStore.DrainPendingDeletes();
             }
 
             return loaded with { Entries = retained };
@@ -132,10 +134,11 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 _recordingsDirectory,
                 HistoryAudioDeleteJournal.BuildReferencedAudioSet(loaded.Entries));
 
-            var entries = Retain(loaded.Entries, retentionDays, now)
+            var candidateEntries = loaded.Entries
                 .Where(existing => existing.Id != entry.Id)
                 .Prepend(entry)
-                .OrderByDescending(existing => existing.CreatedAt)
+                .ToArray();
+            var entries = Retain(candidateEntries, retentionDays, now)
                 .Take(MaximumEntries)
                 .ToArray();
             await WriteAsync(entries, cancellationToken).ConfigureAwait(false);
@@ -350,6 +353,17 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                     return Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable);
                 }
 
+                List<TranscriptTimingStore.StagedTimingDelete> stagedTimings = [];
+                if (clearAllAudio)
+                {
+                    var timingStageError = _timingStore.TryStageDeleteAll(out stagedTimings);
+                    if (timingStageError is { } timingErr)
+                    {
+                        LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                        return Failure(timingErr, canRetry: timingErr == AppErrorCode.StorageUnavailable);
+                    }
+                }
+
                 try
                 {
                     await WriteAsync(updated, cancellationToken).ConfigureAwait(false);
@@ -357,6 +371,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 catch
                 {
                     LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                    _timingStore.RollbackStagedDeletes(stagedTimings);
                     throw;
                 }
 
@@ -366,8 +381,12 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                     cleanRemainingTempFiles: clearAllAudio);
                 if (clearAllAudio)
                 {
-                    _timingStore.DeleteAll();
+                    var timingCommitError = _timingStore.CommitStagedDeletes(stagedTimings);
                     DeletePendingDeletesManifest();
+                    if (timingCommitError is { } commitErr)
+                    {
+                        return Failure(commitErr, canRetry: commitErr == AppErrorCode.StorageUnavailable);
+                    }
                 }
                 else
                 {
@@ -383,8 +402,12 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
             if (clearAllAudio)
             {
                 _ = ClearAllAudioFiles();
-                _timingStore.DeleteAll();
+                var timingError = _timingStore.DeleteAllWithOutcome();
                 DeletePendingDeletesManifest();
+                if (timingError is { } err)
+                {
+                    return Failure(err, canRetry: err == AppErrorCode.StorageUnavailable);
+                }
             }
             else
             {
@@ -526,6 +549,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
     {
         if (before.Count == 0)
         {
+            _timingStore.DrainPendingDeletes();
             return;
         }
 
@@ -544,10 +568,7 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
             }
         }
 
-        if (removed.Count > 0)
-        {
-            _timingStore.DeleteBatch(removed);
-        }
+        _timingStore.DeleteBatch(removed);
     }
 
     private sealed record HistoryDocument(

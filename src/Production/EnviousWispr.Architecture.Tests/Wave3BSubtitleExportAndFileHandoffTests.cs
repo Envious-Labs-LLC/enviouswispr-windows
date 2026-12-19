@@ -561,10 +561,10 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
         Assert.NotNull(sidecar);
         Assert.NotNull(sidecar!.ValidatedForText(raw));
         Assert.Equal(4, sidecar.Spans.Count);
-        Assert.Equal("\u4ECA\u65E5\u306F", raw[sidecar.Spans[0].StartOffset..sidecar.Spans[0].EndOffset]);
-        Assert.Equal("\u826F\u3044", raw[sidecar.Spans[1].StartOffset..sidecar.Spans[1].EndOffset]);
-        Assert.Equal("\u5929\u6C17", raw[sidecar.Spans[2].StartOffset..sidecar.Spans[2].EndOffset]);
-        Assert.Equal("\u3067\u3059\u3002", raw[sidecar.Spans[3].StartOffset..sidecar.Spans[3].EndOffset]);
+        Assert.Equal("\u4ECA\u65E5\u306F", raw[sidecar.Spans[0].Utf16Start..sidecar.Spans[0].Utf16End]);
+        Assert.Equal("\u826F\u3044", raw[sidecar.Spans[1].Utf16Start..sidecar.Spans[1].Utf16End]);
+        Assert.Equal("\u5929\u6C17", raw[sidecar.Spans[2].Utf16Start..sidecar.Spans[2].Utf16End]);
+        Assert.Equal("\u3067\u3059\u3002", raw[sidecar.Spans[3].Utf16Start..sidecar.Spans[3].Utf16End]);
         Assert.Equal(800, sidecar.Spans[1].StartMs);
         Assert.Equal(1600, sidecar.Spans[2].StartMs);
         Assert.Equal(2400, sidecar.Spans[3].StartMs);
@@ -628,7 +628,7 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
         var cleanedText = string.Join(' ', cleanWords);
         var sidecar = new TranscriptTimingSidecar(
             TranscriptTimingSidecar.CurrentVersion,
-            TranscriptTimingSidecar.ComputeRawTextHash(rawText),
+            TranscriptTimingSidecar.ComputeTextSha256(rawText),
             420_000,
             spans);
 
@@ -641,7 +641,8 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
 
         Assert.True(exported.Succeeded);
         Assert.NotNull(exported.Value);
-        var targetCue = exported.Value!.Cues.Single(cue => cue.Text.Contains("targetword", StringComparison.Ordinal));
+        var targetCue = exported.Value!.Cues.Single(
+            cue => cue.Lines.Any(line => line.Contains("targetword", StringComparison.Ordinal)));
         Assert.True(targetCue.StartMs >= 60_000, $"Expected cue to align to 'the targetword' at >= 60000ms, got {targetCue.StartMs}ms.");
     }
 
@@ -693,6 +694,100 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
         Assert.True(jsonTimingStore.HasSidecar(liveJson.Id));
         Assert.True((await jsonStore.ClearAsync()).Succeeded);
         Assert.False(jsonTimingStore.HasSidecar(liveJson.Id));
+    }
+
+    [Fact]
+    public void CleanedMultiSentenceJapaneseTranscriptPreservesUneditedSentenceTiming()
+    {
+        var raw = "\u4ECA\u65E5\u306F\u826F\u3044\u5929\u6C17\u3067\u3059\u3002\u660E\u65E5\u306F\u96E8\u3067\u3059\u3002";
+        var cleaned = "\u4ECA\u65E5\u306F\u3068\u3066\u3082\u826F\u3044\u5929\u6C17\u3067\u3059\u3002\u660E\u65E5\u306F\u96E8\u3067\u3059\u3002";
+        var sidecar = new TranscriptTimingSidecar(
+            TranscriptTimingSidecar.CurrentVersion,
+            TranscriptTimingSidecar.ComputeTextSha256(raw),
+            12_000,
+            [
+                new TranscriptTimingSpan(0, 3, 0, 800, TranscriptTimingProvenance.Word),
+                new TranscriptTimingSpan(3, 5, 800, 1500, TranscriptTimingProvenance.Word),
+                new TranscriptTimingSpan(5, 7, 1500, 2200, TranscriptTimingProvenance.Word),
+                new TranscriptTimingSpan(7, 10, 2200, 3000, TranscriptTimingProvenance.Word),
+                new TranscriptTimingSpan(10, 13, 10_000, 10_700, TranscriptTimingProvenance.Word),
+                new TranscriptTimingSpan(13, 14, 10_700, 11_100, TranscriptTimingProvenance.Word),
+                new TranscriptTimingSpan(14, 17, 11_100, 12_000, TranscriptTimingProvenance.Word),
+            ]);
+
+        var exported = SubtitleExporter.Export(raw, cleaned, sidecar, SubtitleTextMode.Cleaned, SubtitleFormat.Srt);
+        Assert.True(exported.Succeeded);
+        Assert.NotNull(exported.Value);
+        Assert.Equal(2, exported.Value!.Cues.Count);
+        var secondCue = exported.Value.Cues[1];
+        Assert.Contains("\u660E\u65E5\u306F\u96E8\u3067\u3059\u3002", string.Concat(secondCue.Lines), StringComparison.Ordinal);
+        Assert.True(secondCue.StartMs >= 9900, $"Expected second sentence cue to stay anchored near 10000ms, got {secondCue.StartMs}ms.");
+    }
+
+    [Fact]
+    public void SegmentOnlyWhisperTimingPreservesSegmentSpanAndCueDurations()
+    {
+        var raw = "Alpha bravo charlie delta echo foxtrot golf hotel india juliet.";
+        var sidecar = TranscriptTimingSidecarBuilder.BuildFromTokenTimings(
+            raw,
+            [new TranscriptTokenTiming(raw, TimeSpan.Zero, TimeSpan.FromSeconds(6))],
+            6000);
+
+        Assert.NotNull(sidecar);
+        var span = Assert.Single(sidecar!.Spans);
+        Assert.Equal(TranscriptTimingProvenance.Segment, span.Provenance);
+        Assert.Equal(0, span.Utf16Start);
+        Assert.Equal(raw.Length, span.Utf16End);
+
+        var exported = SubtitleExporter.Export(raw, cleanedText: null, sidecar, SubtitleTextMode.Original, SubtitleFormat.Srt);
+        Assert.True(exported.Succeeded);
+        Assert.NotNull(exported.Value);
+        Assert.True(exported.Value!.Cues.Count >= 2);
+        Assert.All(exported.Value.Cues, cue => Assert.True(cue.EndMs - cue.StartMs >= 500));
+    }
+
+    [Fact]
+    public async Task LockedTimingSidecarPreventsCleanClearAndRetriesPendingDeletes()
+    {
+        Directory.CreateDirectory(_tempDir);
+        var sqliteDb = Path.Combine(_tempDir, "locked.db");
+        var sqliteTimings = Path.Combine(_tempDir, "locked-timings");
+        var timingStore = new TranscriptTimingStore(sqliteTimings);
+        using var sqliteStore = new SqliteHistoryStore(
+            sqliteDb,
+            recordingsDirectory: Path.Combine(_tempDir, "locked-rec"),
+            timingsDirectory: sqliteTimings);
+
+        var now = DateTimeOffset.UtcNow;
+        var text = "Locked timing entry.";
+        var sidecar = TranscriptTimingSidecarBuilder.BuildFromTokenTimings(
+            text,
+            [new TranscriptTokenTiming(text, TimeSpan.Zero, TimeSpan.FromSeconds(2))],
+            2000)!;
+        var entry = DictationHistoryEntry.Create(now, text, "parakeet", wasPolished: false, wasDelivered: true);
+        Assert.True((await sqliteStore.AddAsync(entry, retentionDays: 90, now, sidecar)).Succeeded);
+
+        var sidecarPath = Path.Combine(sqliteTimings, $"{entry.Id:D}.json");
+        Assert.True(File.Exists(sidecarPath));
+
+        if (OperatingSystem.IsWindows())
+        {
+            using (var lockStream = new FileStream(sidecarPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var blockedClear = await sqliteStore.ClearAsync();
+                Assert.False(blockedClear.Succeeded);
+                Assert.True(File.Exists(sidecarPath));
+                Assert.NotNull(await sqliteStore.GetAsync(entry.Id));
+
+                timingStore.Delete(entry.Id);
+                Assert.True(File.Exists(sidecarPath));
+            }
+
+            _ = await sqliteStore.LoadAsync(90, now);
+            Assert.False(File.Exists(sidecarPath));
+            Assert.True((await sqliteStore.ClearAsync()).Succeeded);
+            Assert.Empty(Directory.EnumerateFiles(sqliteTimings, "*.json"));
+        }
     }
 
     private static string FindRepositoryRoot()

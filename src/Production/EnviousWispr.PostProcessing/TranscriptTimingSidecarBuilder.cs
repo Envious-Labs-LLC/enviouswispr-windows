@@ -475,7 +475,34 @@ public static class TranscriptTimingSidecarBuilder
 
             if (overlapping.Count == 1)
             {
-                AddWordSpan(spans, baseUtf16Offset + word.Start, baseUtf16Offset + word.End, pieceStartMs, pieceEndMs, overlapping[0]);
+                var anchor = overlapping[0];
+                var nextAnchorStart = anchorIdx + 1 < anchors.Count ? anchors[anchorIdx + 1].Start : int.MaxValue;
+                var endWord = w;
+                while (endWord + 1 < words.Count
+                    && words[endWord + 1].Start < anchor.End
+                    && words[endWord + 1].End <= nextAnchorStart)
+                {
+                    endWord++;
+                }
+
+                if (endWord > w)
+                {
+                    var s = Math.Clamp(anchor.StartMs, pieceStartMs, pieceEndMs - 1);
+                    var e = Math.Clamp(Math.Max(s + 1, anchor.EndMs), s + 1, pieceEndMs);
+                    spans.Add(new TranscriptTimingSpan(
+                        baseUtf16Offset + words[w].Start,
+                        baseUtf16Offset + words[endWord].End,
+                        s,
+                        e,
+                        TranscriptTimingProvenance.Segment,
+                        TrackId: 0));
+                    w = endWord;
+                }
+                else
+                {
+                    AddWordSpan(spans, baseUtf16Offset + word.Start, baseUtf16Offset + word.End, pieceStartMs, pieceEndMs, anchor);
+                }
+
                 continue;
             }
 

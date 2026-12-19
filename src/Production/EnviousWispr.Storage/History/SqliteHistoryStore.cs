@@ -333,10 +333,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private void DrainPrunedCompanions((List<string> RemovedAudio, List<Guid> RemovedEntryIds) pruned)
     {
         _audioJournal.DrainPendingAudioDeletes(pruned.RemovedAudio);
-        if (pruned.RemovedEntryIds.Count > 0)
-        {
-            _timingStore.DeleteBatch(pruned.RemovedEntryIds);
-        }
+        _timingStore.DeleteBatch(pruned.RemovedEntryIds);
     }
 
     private void CloseConnection()
