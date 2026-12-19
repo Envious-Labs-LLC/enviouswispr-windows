@@ -129,6 +129,27 @@
                 <GradientStop Offset="0.0" Color="#00F8F5FF" />
                 <GradientStop Offset="1.0" Color="#F8F5FF" />
             </LinearGradientBrush>
+            <!-- Sunlit Light Theme (#5454): calm warm-lavender base plus subtle sunrise radial glows -->
+            <LinearGradientBrush x:Key="BrandSunlitPageBaseBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Offset="0.0" Color="#F4EEFD" />
+                <GradientStop Offset="0.55" Color="#F8F5FF" />
+                <GradientStop Offset="1.0" Color="#FBF2F1" />
+            </LinearGradientBrush>
+            <RadialGradientBrush x:Key="BrandSunlitSunriseGlowBrush" Center="0.88,0.06" GradientOrigin="0.88,0.06" RadiusX="0.72" RadiusY="0.68" MappingMode="RelativeToBoundingBox">
+                <GradientStop Offset="0.0" Color="#78FCDAD2" />
+                <GradientStop Offset="0.50" Color="#26FCDAD2" />
+                <GradientStop Offset="1.0" Color="#00F8F5FF" />
+            </RadialGradientBrush>
+            <RadialGradientBrush x:Key="BrandSunlitShadeGlowBrush" Center="0.14,0.92" GradientOrigin="0.14,0.92" RadiusX="0.72" RadiusY="0.62" MappingMode="RelativeToBoundingBox">
+                <GradientStop Offset="0.0" Color="#4CDCD5F0" />
+                <GradientStop Offset="0.55" Color="#1CDCD5F0" />
+                <GradientStop Offset="1.0" Color="#00F8F5FF" />
+            </RadialGradientBrush>
+            <LinearGradientBrush x:Key="BrandSunlitQuietSurfaceBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Offset="0.0" Color="#FAF8FF" />
+                <GradientStop Offset="0.60" Color="#FFFFFF" />
+                <GradientStop Offset="1.0" Color="#FFF6F4" />
+            </LinearGradientBrush>
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
@@ -257,6 +278,10 @@
                 <GradientStop Offset="0.0" Color="#00131019" />
                 <GradientStop Offset="1.0" Color="#131019" />
             </LinearGradientBrush>
+            <SolidColorBrush x:Key="BrandSunlitPageBaseBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BrandSunlitSunriseGlowBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BrandSunlitShadeGlowBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BrandSunlitQuietSurfaceBrush" Color="Transparent" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
@@ -371,6 +396,10 @@
             <Color x:Key="BrandOnboardingFilmMistakeBgColor">Transparent</Color>
             <SolidColorBrush x:Key="BrandOnboardingFilmMistakeBgBrush" Color="Transparent" />
             <SolidColorBrush x:Key="BrandFilmBottomFadeBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BrandSunlitPageBaseBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BrandSunlitSunriseGlowBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BrandSunlitShadeGlowBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BrandSunlitQuietSurfaceBrush" Color="Transparent" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

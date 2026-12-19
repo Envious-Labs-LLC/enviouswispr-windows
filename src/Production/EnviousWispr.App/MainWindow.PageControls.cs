@@ -16,6 +16,7 @@ public sealed partial class MainWindow
 
     // OnboardingPageView
     private global::Microsoft.UI.Xaml.Controls.Grid OnboardingView => _onboardingPageView?.OnboardingView;
+    private global::Microsoft.UI.Xaml.Controls.Grid OnboardingSunlitQuietLayer => _onboardingPageView?.OnboardingSunlitQuietLayer;
     private global::Microsoft.UI.Xaml.Controls.Border OnboardingChromeBar => _onboardingPageView?.OnboardingChromeBar;
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingBackButton => _onboardingPageView?.OnboardingBackButton;
     private global::Microsoft.UI.Xaml.Controls.Grid OnboardingProgressGrid => _onboardingPageView?.OnboardingProgressGrid;
@@ -760,6 +761,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border PermissionsSection => _settingsPageView?.PermissionsSection;
     private global::Microsoft.UI.Xaml.Controls.TextBlock PermissionsMicrophoneText => _settingsPageView?.PermissionsMicrophoneText;
     private global::Microsoft.UI.Xaml.Controls.Border PermissionsMicrophoneAllowedBadge => _settingsPageView?.PermissionsMicrophoneAllowedBadge;
+    private global::Microsoft.UI.Xaml.Controls.Button PermissionsOpenMicrophoneSettingsButton => _settingsPageView?.PermissionsOpenMicrophoneSettingsButton;
     private global::Microsoft.UI.Xaml.Controls.Border PermissionsMicrophoneAttentionBadge => _settingsPageView?.PermissionsMicrophoneAttentionBadge;
     private global::Microsoft.UI.Xaml.Controls.Border UpdatesSection => _settingsPageView?.UpdatesSection;
     private global::Microsoft.UI.Xaml.Controls.TextBlock UpdateStatusText => _settingsPageView?.UpdateStatusText;

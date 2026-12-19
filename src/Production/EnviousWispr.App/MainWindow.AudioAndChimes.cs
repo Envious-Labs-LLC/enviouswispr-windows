@@ -5,6 +5,7 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -829,15 +830,24 @@ public sealed partial class MainWindow
     {
         if (PermissionsMicrophoneText is null
             || PermissionsMicrophoneAllowedBadge is null
+            || PermissionsOpenMicrophoneSettingsButton is null
             || PermissionsMicrophoneAttentionBadge is null)
         {
             return;
         }
 
-        SetLiveText(PermissionsMicrophoneText, readiness.Sentence);
-        var allowed = consent == MicrophoneConsent.Allowed;
-        PermissionsMicrophoneAllowedBadge.Visibility = allowed ? Visibility.Visible : Visibility.Collapsed;
-        PermissionsMicrophoneAttentionBadge.Visibility = allowed ? Visibility.Collapsed : Visibility.Visible;
+        var rowState = PermissionRowPresentation.ForSettingsMicrophone(readiness, consent);
+        SetLiveText(PermissionsMicrophoneText, rowState.StatusText);
+        PermissionsMicrophoneAllowedBadge.Visibility = rowState.ShowAllowedBadge
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        PermissionsOpenMicrophoneSettingsButton.Content = rowState.ActionLabel;
+        PermissionsOpenMicrophoneSettingsButton.Visibility = rowState.ShowActionButton
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        AutomationProperties.SetName(PermissionsMicrophoneAllowedBadge, rowState.AllowedAccessibleName);
+        AutomationProperties.SetName(PermissionsOpenMicrophoneSettingsButton, rowState.ActionAccessibleName);
+        PermissionsMicrophoneAttentionBadge.Visibility = Visibility.Collapsed;
     }
 
     private void OnAudioDevicesChanged(object? sender, AudioDeviceChange change)

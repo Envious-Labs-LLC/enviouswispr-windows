@@ -52,6 +52,7 @@ public sealed partial class MainWindow
             _onboardingClosingSegmentFills[i].Background = fillBrush;
         }
 
+        ApplySunlitBackdrop();
         if (OnboardingView.Visibility == Visibility.Visible)
         {
             RenderOnboarding();

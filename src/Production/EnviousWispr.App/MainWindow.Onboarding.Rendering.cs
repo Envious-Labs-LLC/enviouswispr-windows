@@ -12,6 +12,7 @@ using EnviousWispr.ModelDelivery;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Diagnostics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace EnviousWispr.App;
@@ -752,19 +753,25 @@ public sealed partial class MainWindow
     {
         var consent = WindowsMicrophoneConsent.Read();
         _onboardingMicConsent = consent;
-        var allowed = consent != MicrophoneConsent.Blocked;
+        var rowState = PermissionRowPresentation.ForOnboardingMicrophone(_onboardingMicrophone, consent);
+        var allowed = rowState.ShowAllowedBadge;
         if (allowed && !_drawnMicAllowed)
         {
             OnboardingRainbowLips?.TriggerBurst();
         }
 
         _drawnMicAllowed = allowed;
-        OnboardingMicAllowedBadge.Visibility = allowed ? Visibility.Visible : Visibility.Collapsed;
-        OnboardingMicNeedsAttentionBadge.Visibility = allowed ? Visibility.Collapsed : Visibility.Visible;
-        var detail = _onboardingMicrophone?.Sentence ?? (allowed
-            ? "Windows microphone access is allowed and ready for dictation."
-            : "Microphone access is turned off for desktop apps in Windows Privacy Settings.");
-        SetLiveText(OnboardingMicStatusText, detail);
+        OnboardingMicAllowedBadge.Visibility = rowState.ShowAllowedBadge
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        OnboardingOpenMicSettingsButton.Content = rowState.ActionLabel;
+        OnboardingOpenMicSettingsButton.Visibility = rowState.ShowActionButton
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        AutomationProperties.SetName(OnboardingMicAllowedBadge, rowState.AllowedAccessibleName);
+        AutomationProperties.SetName(OnboardingOpenMicSettingsButton, rowState.ActionAccessibleName);
+        OnboardingMicNeedsAttentionBadge.Visibility = Visibility.Collapsed;
+        SetLiveText(OnboardingMicStatusText, rowState.StatusText);
     }
 
     private void DrawOnboardingKey()

@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.System;
+using Windows.UI.ViewManagement;
 
 namespace EnviousWispr.App;
 
@@ -564,6 +565,122 @@ public sealed partial class MainWindow
         storyboard.Children.Add(fade);
         storyboard.Children.Add(settle);
         storyboard.Begin();
+    }
+
+    private AccessibilitySettings? _accessibilitySettings;
+    private UISettings? _backdropUiSettings;
+    private bool _sunlitObserverAttached;
+
+    private void InitializeSunlitThemeObserver()
+    {
+        if (_sunlitObserverAttached)
+        {
+            return;
+        }
+
+        _accessibilitySettings ??= new AccessibilitySettings();
+        _backdropUiSettings ??= new UISettings();
+        _accessibilitySettings.HighContrastChanged += OnAccessibilityHighContrastChanged;
+        _backdropUiSettings.AdvancedEffectsEnabledChanged += OnUiSettingsBackdropChanged;
+        _backdropUiSettings.ColorValuesChanged += OnUiSettingsBackdropChanged;
+        _sunlitObserverAttached = true;
+    }
+
+    private void DisposeSunlitThemeObserver()
+    {
+        if (!_sunlitObserverAttached)
+        {
+            return;
+        }
+
+        if (_accessibilitySettings is not null)
+        {
+            _accessibilitySettings.HighContrastChanged -= OnAccessibilityHighContrastChanged;
+        }
+
+        if (_backdropUiSettings is not null)
+        {
+            _backdropUiSettings.AdvancedEffectsEnabledChanged -= OnUiSettingsBackdropChanged;
+            _backdropUiSettings.ColorValuesChanged -= OnUiSettingsBackdropChanged;
+        }
+
+        _sunlitObserverAttached = false;
+    }
+
+    private void OnAccessibilityHighContrastChanged(AccessibilitySettings sender, object args) =>
+        EnqueueApplySunlitBackdrop();
+
+    private void OnUiSettingsBackdropChanged(UISettings sender, object args) =>
+        EnqueueApplySunlitBackdrop();
+
+    private void EnqueueApplySunlitBackdrop()
+    {
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            if (!_shuttingDownProductWindows)
+            {
+                ApplySunlitBackdrop();
+            }
+        });
+    }
+
+    /// <summary>
+    /// Applies the Sunlit Light Theme gradient wash behind pages strictly in Light mode when transparency
+    /// and standard contrast are active, falling back cleanly to solid Light or untouched Dark/HighContrast.
+    /// </summary>
+    private void ApplySunlitBackdrop()
+    {
+        if (WindowRoot is null)
+        {
+            return;
+        }
+
+        var isLightTheme = WindowRoot.ActualTheme == ElementTheme.Light;
+        var advancedEffectsEnabled = (_backdropUiSettings ??= new UISettings()).AdvancedEffectsEnabled;
+        var highContrastEnabled = (_accessibilitySettings ??= new AccessibilitySettings()).HighContrast
+            || SunlitThemePresentation.ParseFlagEnvironmentVariable(
+                Environment.GetEnvironmentVariable(SunlitThemePresentation.HighContrastEnvVar));
+        var forceReduceTransparency = SunlitThemePresentation.ParseFlagEnvironmentVariable(
+            Environment.GetEnvironmentVariable(SunlitThemePresentation.ReduceTransparencyEnvVar));
+
+        var plan = SunlitThemePresentation.Resolve(
+            isLightTheme: isLightTheme,
+            advancedEffectsEnabled: advancedEffectsEnabled,
+            highContrastEnabled: highContrastEnabled,
+            forceReduceTransparency: forceReduceTransparency);
+
+        if (SunlitBackdropLayer is not null)
+        {
+            SunlitBackdropLayer.Visibility = plan.ShowSunlitBackdropLayer
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        if (HistoryPage is not null)
+        {
+            HistoryPage.Background = plan.UseTransparentHistoryPageBackground
+                ? null
+                : ResolveWindowThemeBrush("BrandPageBgBrush");
+        }
+
+        if (IsOnboardingLoaded && OnboardingSunlitQuietLayer is not null)
+        {
+            OnboardingSunlitQuietLayer.Visibility = plan.SuppressOnboardingQuietSunlit
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
+
+        if (IsOnboardingLoaded && OnboardingFooter is not null)
+        {
+            OnboardingFooter.Background = plan.SuppressOnboardingQuietSunlit
+                ? ResolveWindowThemeBrush("BrandOnboardingCanvasBgBrush")
+                : null;
+        }
     }
 
     private static string? NullIfBlank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
