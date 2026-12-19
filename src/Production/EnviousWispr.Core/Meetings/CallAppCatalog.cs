@@ -15,7 +15,8 @@ public sealed record ActiveCaptureProcess(
 public sealed record OpenWindowInfo(
     int ProcessId,
     string ProcessName,
-    string Title);
+    string Title,
+    string? Url = null);
 
 public sealed record DetectedCallSignal(
     string AppName,
@@ -24,7 +25,15 @@ public sealed record DetectedCallSignal(
     int ProcessId,
     bool HasAudioSignal = true,
     bool IsExactProcessMatch = true,
-    bool HasCrossWindowAmbiguity = false);
+    bool HasCrossWindowAmbiguity = false,
+    bool IsAlwaysAsks = false,
+    string? CallingRoomKey = null);
+
+public sealed record BrowserCallMatch(
+    string AppName,
+    bool IsAlwaysAsks = false,
+    string? RoomKey = null,
+    bool IsDefiniteInCallView = false);
 
 public interface ICaptureSessionSource
 {
@@ -59,6 +68,39 @@ public static class CallAppCatalog
         ["discordcanary"] = "Discord",
     };
 
+    private static readonly Dictionary<string, string> CallingSiteHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["voice.google.com"] = "Google Voice",
+        ["app.hubspot.com"] = "HubSpot",
+        ["app-eu1.hubspot.com"] = "HubSpot",
+        ["app-na2.hubspot.com"] = "HubSpot",
+        ["app-ap1.hubspot.com"] = "HubSpot",
+        ["app-na3.hubspot.com"] = "HubSpot",
+        ["web.outreach.io"] = "Outreach",
+        ["sidebar.outreach.io"] = "Outreach",
+        ["app.trellus.ai"] = "Trellus",
+        ["app.nooks.in"] = "Nooks",
+        ["app2.nooks.in"] = "Nooks",
+        ["app.gohighlevel.com"] = "HighLevel",
+        ["my.quo.com"] = "Quo",
+        ["app.apollo.io"] = "Apollo",
+        ["app.salesloft.com"] = "Salesloft",
+        ["video.simplepractice.com"] = "SimplePractice",
+        ["app.amplemarket.com"] = "Amplemarket",
+        ["app.lemlist.com"] = "lemlist",
+        ["telemost.yandex.ru"] = "Yandex Telemost",
+        ["doxy.me"] = "doxy.me",
+        ["app.justcall.io"] = "JustCall",
+        ["salesdialer.justcall.io"] = "JustCall",
+        ["dialpad.com"] = "Dialpad",
+        ["workspace.aircall.io"] = "Aircall",
+        ["app.intercom.com"] = "Intercom",
+        ["app.ringover.com"] = "Ringover",
+        ["orum.com"] = "Orum",
+        ["app.close.com"] = "Close",
+        ["pexip.me"] = "Pexip",
+    };
+
     private static readonly HashSet<string> BrowserProcessNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "chrome",
@@ -71,6 +113,8 @@ public static class CallAppCatalog
         "chromium",
         "waterfox",
     };
+
+    public static IReadOnlyDictionary<string, string> CallingSiteHostsByDomain => CallingSiteHosts;
 
     public static CallAppRole ClassifyProcess(string? processName, out string? friendlyAppName)
     {
@@ -95,7 +139,52 @@ public static class CallAppCatalog
         return CallAppRole.Ignore;
     }
 
-    public static string? ClassifyBrowserWindowTitle(string? title)
+    public static string? ClassifyBrowserWindowTitle(string? title) =>
+        ClassifyBrowserWindowTitleCore(title)?.AppName;
+
+    public static BrowserCallMatch? ClassifyCallingSiteUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) ||
+            !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return null;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        return CallingSiteHosts.TryGetValue(host, out var serviceName)
+            ? new BrowserCallMatch(serviceName, IsAlwaysAsks: true, RoomKey: host, IsDefiniteInCallView: false)
+            : null;
+    }
+
+    public static BrowserCallMatch? ClassifyBrowserWindow(OpenWindowInfo window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (!string.IsNullOrWhiteSpace(window.Url))
+        {
+            if (ClassifyCallingSiteUrl(window.Url) is { } callingSiteMatch)
+            {
+                return callingSiteMatch;
+            }
+
+            if (TryClassifyConferencingUrl(window.Url, window.Title, out var conferenceMatch))
+            {
+                return conferenceMatch;
+            }
+
+            // When a browser exposes a concrete URL that is neither a calling site nor a conference page,
+            // do not fall back to generic window titles (e.g. www.hubspot.com/pricing).
+            if (Uri.TryCreate(window.Url.Trim(), UriKind.Absolute, out _))
+            {
+                return null;
+            }
+        }
+
+        return ClassifyBrowserWindowTitleCore(window.Title);
+    }
+
+    private static BrowserCallMatch? ClassifyBrowserWindowTitleCore(string? title)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -105,12 +194,12 @@ public static class CallAppCatalog
         var trimmed = title.Trim();
         if (IsActiveGoogleMeetTitle(trimmed))
         {
-            return "Google Meet";
+            return new BrowserCallMatch("Google Meet", IsDefiniteInCallView: IsDefiniteInCallWindowTitle(trimmed));
         }
 
         if (IsActiveTeamsTitle(trimmed))
         {
-            return "Microsoft Teams";
+            return new BrowserCallMatch("Microsoft Teams", IsDefiniteInCallView: IsDefiniteInCallWindowTitle(trimmed));
         }
 
         if (ContainsIgnoreCase(trimmed, "zoom.us/wc") ||
@@ -118,22 +207,255 @@ public static class CallAppCatalog
             ContainsIgnoreCase(trimmed, "zoom meeting") ||
             ContainsIgnoreCase(trimmed, "zoom workplace"))
         {
-            return "Zoom";
+            return new BrowserCallMatch("Zoom", IsDefiniteInCallView: IsDefiniteInCallWindowTitle(trimmed));
         }
 
         if (ContainsIgnoreCase(trimmed, "webex.com") ||
             ContainsIgnoreCase(trimmed, "cisco webex meeting") ||
             ContainsIgnoreCase(trimmed, "webex meeting"))
         {
-            return "Webex";
+            return new BrowserCallMatch("Webex", IsDefiniteInCallView: IsDefiniteInCallWindowTitle(trimmed));
         }
 
         if (ContainsIgnoreCase(trimmed, "slack") && ContainsIgnoreCase(trimmed, "huddle"))
         {
-            return "Slack";
+            return new BrowserCallMatch("Slack", IsDefiniteInCallView: IsDefiniteInCallWindowTitle(trimmed));
+        }
+
+        return TryClassifyCallingSiteTitle(trimmed);
+    }
+
+    private static bool TryClassifyConferencingUrl(string url, string? title, out BrowserCallMatch? match)
+    {
+        match = null;
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return false;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        var path = uri.AbsolutePath;
+        var lowerPath = path.ToLowerInvariant();
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        if (host == "meet.google.com")
+        {
+            var code = segments.Length == 1
+                ? segments[0]
+                : segments.Length == 2 && string.Equals(segments[0], "meet", StringComparison.OrdinalIgnoreCase)
+                    ? segments[1]
+                    : null;
+            if (code is not null && IsGoogleMeetCode(code))
+            {
+                match = new BrowserCallMatch("Google Meet", RoomKey: code.ToLowerInvariant(), IsDefiniteInCallView: true);
+                return true;
+            }
+
+            return false;
+        }
+
+        if (HostMatchesDomain(host, "zoom.us") || HostMatchesDomain(host, "zoomgov.com"))
+        {
+            if (segments.Length >= 2 &&
+                (string.Equals(segments[0], "j", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(segments[0], "s", StringComparison.OrdinalIgnoreCase)) &&
+                segments[1].All(char.IsAsciiDigit))
+            {
+                // Pre-join /j/<id> and /s/<id> launch pages are not proof an audio call has joined yet (#5458):
+                // stay inconclusive unless an explicit in-call web view title is already shown.
+                var definiteFromTitle = !string.IsNullOrWhiteSpace(title) &&
+                    (ContainsIgnoreCase(title, "zoom.us/wc") ||
+                     ContainsIgnoreCase(title, "zoom meeting") ||
+                     ContainsIgnoreCase(title, "zoom workplace"));
+                match = new BrowserCallMatch("Zoom", RoomKey: segments[1], IsDefiniteInCallView: definiteFromTitle);
+                return true;
+            }
+
+            if (segments.Length >= 3 && string.Equals(segments[0], "wc", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(segments[1], "join", StringComparison.OrdinalIgnoreCase) && segments[2].All(char.IsAsciiDigit))
+                {
+                    match = new BrowserCallMatch("Zoom", RoomKey: segments[2], IsDefiniteInCallView: true);
+                    return true;
+                }
+
+                if (segments[1].All(char.IsAsciiDigit) &&
+                    (string.Equals(segments[2], "join", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(segments[2], "start", StringComparison.OrdinalIgnoreCase)))
+                {
+                    match = new BrowserCallMatch("Zoom", RoomKey: segments[1], IsDefiniteInCallView: true);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (host is "teams.live.com" or "teams.microsoft.com" or "teams.cloud.microsoft" or "gov.teams.microsoft.us" or "dod.teams.microsoft.us")
+        {
+            if (lowerPath.StartsWith("/l/meetup-join/", StringComparison.Ordinal) ||
+                (lowerPath.StartsWith("/meet/", StringComparison.Ordinal) && segments.Length >= 2) ||
+                (host == "teams.live.com" &&
+                 string.Equals(lowerPath, "/light-meetings/launch", StringComparison.Ordinal) &&
+                 ContainsIgnoreCase(uri.Query, "p=")))
+            {
+                match = new BrowserCallMatch("Microsoft Teams", RoomKey: host + lowerPath, IsDefiniteInCallView: true);
+                return true;
+            }
+
+            return false;
+        }
+
+        if (HostMatchesDomain(host, "webex.com"))
+        {
+            var isMeeting = (lowerPath.StartsWith("/meet/", StringComparison.Ordinal) && segments.Length >= 2) ||
+                            lowerPath.EndsWith("/j.php", StringComparison.Ordinal) ||
+                            lowerPath.Contains("/wbxmjs/joinservice/", StringComparison.Ordinal) ||
+                            lowerPath.Contains("/webappng/sites/", StringComparison.Ordinal);
+            if (isMeeting)
+            {
+                match = new BrowserCallMatch("Webex", RoomKey: host + lowerPath, IsDefiniteInCallView: true);
+                return true;
+            }
+
+            return false;
+        }
+
+        if (HostMatchesDomain(host, "slack.com") && lowerPath.Contains("/huddle/", StringComparison.Ordinal))
+        {
+            match = new BrowserCallMatch("Slack", RoomKey: lowerPath, IsDefiniteInCallView: true);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static BrowserCallMatch? TryClassifyCallingSiteTitle(string trimmed)
+    {
+        if (IsLikelyMarketingOrNonCallTitle(trimmed))
+        {
+            return null;
+        }
+
+        foreach (var entry in CallingSiteHosts)
+        {
+            if (ContainsHostToken(trimmed, entry.Key))
+            {
+                return new BrowserCallMatch(
+                    entry.Value,
+                    IsAlwaysAsks: true,
+                    RoomKey: entry.Key,
+                    IsDefiniteInCallView: false);
+            }
+        }
+
+        if (ContainsIgnoreCase(trimmed, " - Google Voice") ||
+            ContainsIgnoreCase(trimmed, " | Google Voice") ||
+            string.Equals(trimmed, "Google Voice", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Google Voice -", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Google Voice |", StringComparison.OrdinalIgnoreCase))
+        {
+            return new BrowserCallMatch("Google Voice", IsAlwaysAsks: true, RoomKey: "voice.google.com");
+        }
+
+        if (ContainsIgnoreCase(trimmed, "Yandex Telemost"))
+        {
+            return new BrowserCallMatch("Yandex Telemost", IsAlwaysAsks: true, RoomKey: "telemost.yandex.ru");
+        }
+
+        if (ContainsIgnoreCase(trimmed, "doxy.me"))
+        {
+            return new BrowserCallMatch("doxy.me", IsAlwaysAsks: true, RoomKey: "doxy.me");
+        }
+
+        if (ContainsIgnoreCase(trimmed, "Aircall Workspace"))
+        {
+            return new BrowserCallMatch("Aircall", IsAlwaysAsks: true, RoomKey: "workspace.aircall.io");
+        }
+
+        if (ContainsIgnoreCase(trimmed, "HubSpot Calling") ||
+            ContainsIgnoreCase(trimmed, "Calling | HubSpot"))
+        {
+            return new BrowserCallMatch("HubSpot", IsAlwaysAsks: true, RoomKey: "app.hubspot.com");
         }
 
         return null;
+    }
+
+    private static bool IsLikelyMarketingOrNonCallTitle(string trimmed) =>
+        ContainsIgnoreCase(trimmed, "pricing") ||
+        ContainsIgnoreCase(trimmed, "sign in") ||
+        ContainsIgnoreCase(trimmed, "sign-in") ||
+        ContainsIgnoreCase(trimmed, "sign up") ||
+        ContainsIgnoreCase(trimmed, "log in") ||
+        ContainsIgnoreCase(trimmed, "log-in") ||
+        ContainsIgnoreCase(trimmed, "login") ||
+        ContainsIgnoreCase(trimmed, "create account") ||
+        ContainsIgnoreCase(trimmed, "documentation") ||
+        ContainsIgnoreCase(trimmed, "help center") ||
+        ContainsIgnoreCase(trimmed, "about ") ||
+        ContainsIgnoreCase(trimmed, "blog") ||
+        ContainsIgnoreCase(trimmed, "download ") ||
+        ContainsIgnoreCase(trimmed, " - Google Search") ||
+        ContainsIgnoreCase(trimmed, " - Search") ||
+        ContainsIgnoreCase(trimmed, " - Bing") ||
+        ContainsIgnoreCase(trimmed, " - DuckDuckGo");
+
+    private static bool ContainsHostToken(string title, string host)
+    {
+        var searchFrom = 0;
+        while (searchFrom < title.Length)
+        {
+            var idx = title.IndexOf(host, searchFrom, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+            {
+                return false;
+            }
+
+            var startOk = idx == 0 || !IsHostChar(title[idx - 1]);
+            var endIdx = idx + host.Length;
+            var endOk = endIdx == title.Length || !IsHostChar(title[endIdx]);
+            if (startOk && endOk)
+            {
+                return true;
+            }
+
+            searchFrom = idx + 1;
+        }
+
+        return false;
+    }
+
+    private static bool IsHostChar(char ch) =>
+        char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-';
+
+    private static bool HostMatchesDomain(string host, string domain) =>
+        string.Equals(host, domain, StringComparison.Ordinal) ||
+        host.EndsWith("." + domain, StringComparison.Ordinal);
+
+    private static bool IsGoogleMeetCode(string segment)
+    {
+        if (segment.Length != 12 || segment[3] != '-' || segment[8] != '-')
+        {
+            return false;
+        }
+
+        for (var i = 0; i < segment.Length; i++)
+        {
+            if (i is 3 or 8)
+            {
+                continue;
+            }
+
+            if (segment[i] is < 'a' or > 'z')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -183,6 +505,8 @@ public static class CallAppCatalog
         }
 
         // First pass: prefer exact-PID match between capture session and call window.
+        // Do not let an unrelated AlwaysAsks calling site in the same process preempt an active tracked browser call.
+        DetectedCallSignal? exactPidAlwaysAsksCandidate = null;
         foreach (var (capture, normalized) in browserCaptures)
         {
             var sameBrowserWindows = openWindows.Where(w =>
@@ -190,26 +514,39 @@ public static class CallAppCatalog
             var samePidWindows = openWindows.Where(w => w.ProcessId == capture.ProcessId).ToList();
             foreach (var window in samePidWindows)
             {
-                var webCallApp = ClassifyBrowserWindowTitle(window.Title);
-                if (webCallApp is not null)
+                var webCall = ClassifyBrowserWindow(window);
+                if (webCall is null)
                 {
-                    var ambiguous = samePidWindows.Count > 1 ||
-                                    sameBrowserWindows.Count > 1 ||
-                                    !IsDefiniteInCallWindowTitle(window.Title);
-                    return new DetectedCallSignal(
-                        webCallApp,
-                        normalized,
-                        IsBrowser: true,
-                        capture.ProcessId,
-                        capture.HasAudioSignal,
-                        IsExactProcessMatch: true,
-                        HasCrossWindowAmbiguity: ambiguous);
+                    continue;
                 }
+
+                var ambiguous = samePidWindows.Count > 1 ||
+                                sameBrowserWindows.Count > 1 ||
+                                (!webCall.IsAlwaysAsks && !webCall.IsDefiniteInCallView);
+                var signal = new DetectedCallSignal(
+                    webCall.AppName,
+                    normalized,
+                    IsBrowser: true,
+                    capture.ProcessId,
+                    capture.HasAudioSignal,
+                    IsExactProcessMatch: true,
+                    HasCrossWindowAmbiguity: ambiguous,
+                    IsAlwaysAsks: webCall.IsAlwaysAsks,
+                    CallingRoomKey: webCall.RoomKey);
+
+                var matchesTracked = activeTrackedBrowserCall is { IsBrowser: true } tracked &&
+                    MatchesTrackedBrowserCall(tracked, signal);
+                if (!webCall.IsAlwaysAsks || matchesTracked)
+                {
+                    return signal;
+                }
+
+                exactPidAlwaysAsksCandidate ??= signal;
             }
         }
 
-        // Second pass: if tracking an active browser call, preserve it across tab switches as long as
-        // that browser capture PID (or sole matching browser capture) still holds the microphone.
+        // Second pass: if tracking an active browser call, preserve it across tab switches or unrelated AlwaysAsks tabs
+        // as long as that browser capture PID (or sole matching browser capture) still holds the microphone.
         if (activeTrackedBrowserCall is { IsBrowser: true })
         {
             foreach (var (capture, normalized) in browserCaptures)
@@ -227,6 +564,11 @@ public static class CallAppCatalog
             }
         }
 
+        if (exactPidAlwaysAsksCandidate is not null)
+        {
+            return exactPidAlwaysAsksCandidate;
+        }
+
         // Third pass: multi-process browsers (Chrome/Edge audio service utility child PID != browser window PID).
         foreach (var (capture, normalized) in browserCaptures)
         {
@@ -234,39 +576,49 @@ public static class CallAppCatalog
                 string.Equals(c.Normalized, normalized, StringComparison.OrdinalIgnoreCase));
             var sameBrowserWindows = openWindows.Where(w =>
                 string.Equals(NormalizeProcessName(w.ProcessName), normalized, StringComparison.OrdinalIgnoreCase)).ToList();
-            var matchingApps = new List<string>();
+            var matchingCalls = new List<BrowserCallMatch>();
             foreach (var window in sameBrowserWindows)
             {
-                var webCallApp = ClassifyBrowserWindowTitle(window.Title);
-                if (webCallApp is not null)
+                var webCall = ClassifyBrowserWindow(window);
+                if (webCall is not null)
                 {
-                    matchingApps.Add(webCallApp);
+                    matchingCalls.Add(webCall);
                 }
             }
 
-            if (matchingApps.Count == 0)
+            if (matchingCalls.Count == 0)
             {
                 continue;
             }
 
             // Ambiguous if multiple browser capture PIDs exist, multiple browser windows are open,
             // different call apps match simultaneously, or the title isn't an explicit live call view.
+            var first = matchingCalls[0];
+            var allAlwaysAsks = matchingCalls.All(m => m.IsAlwaysAsks);
+            var distinctApps = matchingCalls.Select(m => m.AppName).Distinct(StringComparer.Ordinal).Count();
             var ambiguous = sameBrowserCaptures > 1 ||
                             sameBrowserWindows.Count > 1 ||
-                            matchingApps.Distinct(StringComparer.Ordinal).Count() > 1 ||
-                            !sameBrowserWindows.Any(w => ClassifyBrowserWindowTitle(w.Title) is not null && IsDefiniteInCallWindowTitle(w.Title));
+                            distinctApps > 1 ||
+                            (!first.IsAlwaysAsks && !matchingCalls.Any(m => m.IsDefiniteInCallView));
             return new DetectedCallSignal(
-                matchingApps[0],
+                first.AppName,
                 normalized,
                 IsBrowser: true,
                 capture.ProcessId,
                 capture.HasAudioSignal,
                 IsExactProcessMatch: false,
-                HasCrossWindowAmbiguity: ambiguous);
+                HasCrossWindowAmbiguity: ambiguous,
+                IsAlwaysAsks: allAlwaysAsks || distinctApps > 1 && matchingCalls.Any(m => m.IsAlwaysAsks),
+                CallingRoomKey: distinctApps == 1 ? first.RoomKey : null);
         }
 
         return null;
     }
+
+    private static bool MatchesTrackedBrowserCall(DetectedCallSignal tracked, DetectedCallSignal candidate) =>
+        string.Equals(tracked.AppName, candidate.AppName, StringComparison.Ordinal) &&
+        (string.IsNullOrWhiteSpace(tracked.CallingRoomKey) ||
+         string.Equals(tracked.CallingRoomKey, candidate.CallingRoomKey, StringComparison.OrdinalIgnoreCase));
 
     public static string NormalizeProcessName(string? processName)
     {
