@@ -59,6 +59,7 @@ public sealed partial class MainWindow
         }
 
         CommitNavigationRouteState(targetRoute);
+        ClearPendingSettingsSearchNavigation();
         SelectDictationTab(tabKey);
     }
 
@@ -294,6 +295,7 @@ public sealed partial class MainWindow
         }
         catch (COMException)
         {
+            ClearPendingSettingsSearchNavigation();
             return;
         }
         finally
@@ -304,6 +306,7 @@ public sealed partial class MainWindow
         if (!CanGuardLeave)
         {
             _pendingSupersededRoute = null;
+            ClearPendingSettingsSearchNavigation();
             return;
         }
 
@@ -402,6 +405,7 @@ public sealed partial class MainWindow
         switch (outcome.Kind)
         {
             case SpeechSetupLeaveOutcomeKind.SetUp when outcome.Engine is { } engine:
+                ClearPendingSettingsSearchNavigation();
                 ShowSpeechEngineNotice(string.Empty);
                 if (IsSpeechEngineBusy?.Invoke() == true)
                 {
@@ -422,6 +426,10 @@ public sealed partial class MainWindow
             case SpeechSetupLeaveOutcomeKind.Navigate when outcome.Target is { } navigateTarget:
                 NavigateCommittedRoute(navigateTarget);
                 break;
+
+            default:
+                ClearPendingSettingsSearchNavigation();
+                break;
         }
 
         return Task.CompletedTask;
@@ -441,6 +449,7 @@ public sealed partial class MainWindow
         switch (outcome.Kind)
         {
             case PolishSetupLeaveOutcomeKind.Stay:
+                ClearPendingSettingsSearchNavigation();
                 FocusIncompletePolishControl(request.Problem);
                 break;
 
@@ -454,6 +463,10 @@ public sealed partial class MainWindow
 
             case PolishSetupLeaveOutcomeKind.Navigate when outcome.Target is { } navigateTarget:
                 NavigateCommittedRoute(navigateTarget);
+                break;
+
+            default:
+                ClearPendingSettingsSearchNavigation();
                 break;
         }
     }
@@ -519,6 +532,7 @@ public sealed partial class MainWindow
 
             CommitNavigationRouteState(route);
             ShowPage("whats-new");
+            CompletePendingSettingsSearchNavigation(route);
             return;
         }
 
@@ -531,6 +545,7 @@ public sealed partial class MainWindow
 
         if (row is null)
         {
+            ClearPendingSettingsSearchNavigation();
             return;
         }
 
@@ -549,5 +564,6 @@ public sealed partial class MainWindow
 
         CommitNavigationRouteState(route);
         ShowPage(route.PageTag, route.TabKey);
+        CompletePendingSettingsSearchNavigation(route);
     }
 }

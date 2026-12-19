@@ -142,7 +142,7 @@
                     <Thickness x:Key="NavigationViewPaneContentGridMargin">0</Thickness>
                 </NavigationView.Resources>
                 <NavigationView.PaneHeader>
-                    <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" ToolTipService.ToolTip="Search settings (Ctrl+F)" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" SuggestionChosen="SidebarSearchBox_SuggestionChosen" QuerySubmitted="SidebarSearchBox_QuerySubmitted" KeyDown="SidebarSearchBox_KeyDown" Margin="0,8,0,8" />
+                    <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" ToolTipService.ToolTip="Search settings (Ctrl+F)" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" QuerySubmitted="SidebarSearchBox_QuerySubmitted" Margin="0,8,0,8" />
                 </NavigationView.PaneHeader>
                 <NavigationView.MenuItems>
                     <NavigationViewItem x:Name="HistoryNavItem" x:Uid="HistoryNavItem" AccessKey="Y" Content="History" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="history">

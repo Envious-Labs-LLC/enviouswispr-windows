@@ -190,6 +190,7 @@ public sealed class Wave8BSettingsSearchTests
         var mainXamlPath = Path.Combine(appRoot, "MainWindow.xaml");
         var mainCsPath = Path.Combine(appRoot, "MainWindow.xaml.cs");
         var searchCsPath = Path.Combine(appRoot, "MainWindow.SettingsSearch.cs");
+        var leaveGuardsCsPath = Path.Combine(appRoot, "MainWindow.SetupLeaveGuards.cs");
         var catalogCsPath = Path.Combine(root, "src", "Production", "EnviousWispr.Core", "Presentation", "SettingsSearchCatalog.cs");
 
         var xamlText = File.ReadAllText(mainXamlPath);
@@ -200,9 +201,9 @@ public sealed class Wave8BSettingsSearchTests
 
         var searchBox = paneHeader!.Descendants().Single(e => (string?)e.Attribute(XamlNamespace + "Name") == "SidebarSearchBox");
         Assert.Equal("SidebarSearchBox_TextChanged", (string?)searchBox.Attribute("TextChanged"));
-        Assert.Equal("SidebarSearchBox_SuggestionChosen", (string?)searchBox.Attribute("SuggestionChosen"));
         Assert.Equal("SidebarSearchBox_QuerySubmitted", (string?)searchBox.Attribute("QuerySubmitted"));
-        Assert.Equal("SidebarSearchBox_KeyDown", (string?)searchBox.Attribute("KeyDown"));
+        Assert.Null(searchBox.Attribute("SuggestionChosen"));
+        Assert.Null(searchBox.Attribute("KeyDown"));
         Assert.Equal("{StaticResource SettingsSearchSuggestionTemplate}", (string?)searchBox.Attribute("ItemTemplate"));
         Assert.Equal("DisplayName", (string?)searchBox.Attribute("TextMemberPath"));
 
@@ -219,15 +220,25 @@ public sealed class Wave8BSettingsSearchTests
 
         var mainCs = File.ReadAllText(mainCsPath);
         Assert.DoesNotContain("SearchableSettings", mainCs, StringComparison.Ordinal);
+        Assert.Contains("InitializeSettingsSearch();", mainCs, StringComparison.Ordinal);
+        Assert.Contains("ClearPendingSettingsSearchNavigation();", mainCs, StringComparison.Ordinal);
         Assert.Contains("StopSettingsSearchHighlight();", mainCs, StringComparison.Ordinal);
 
         var searchCs = File.ReadAllText(searchCsPath);
         var lineCount = File.ReadAllLines(searchCsPath).Length;
         Assert.True(lineCount < 950, $"MainWindow.SettingsSearch.cs has {lineCount} lines.");
+        Assert.DoesNotContain("SidebarSearchBox_SuggestionChosen", searchCs, StringComparison.Ordinal);
+        Assert.Contains("args.ChosenSuggestion is SearchSuggestionRow", searchCs, StringComparison.Ordinal);
+        Assert.Contains("handledEventsToo: true", searchCs, StringComparison.Ordinal);
+        Assert.Contains("CompletePendingSettingsSearchNavigation", searchCs, StringComparison.Ordinal);
         Assert.Contains("SettingsSearchCatalog.Search", searchCs, StringComparison.Ordinal);
         Assert.Contains("ShouldYieldSearchShortcutToFocusedElement", searchCs, StringComparison.Ordinal);
         Assert.Contains("StartBringIntoView", searchCs, StringComparison.Ordinal);
         Assert.Contains("_animationsEnabled", searchCs, StringComparison.Ordinal);
+
+        var leaveGuardsCs = File.ReadAllText(leaveGuardsCsPath);
+        Assert.Contains("CompletePendingSettingsSearchNavigation(route);", leaveGuardsCs, StringComparison.Ordinal);
+        Assert.Contains("ClearPendingSettingsSearchNavigation();", leaveGuardsCs, StringComparison.Ordinal);
 
         var catalogCs = File.ReadAllText(catalogCsPath);
         Assert.DoesNotContain('\u2014', catalogCs);

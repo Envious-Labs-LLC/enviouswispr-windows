@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using EnviousWispr.App.Pages;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -18,11 +19,31 @@ public sealed partial class MainWindow
     private const int SearchHighlightFadeStartTick = 24;
     private const int SearchHighlightTotalTicks = 32;
 
+    private sealed record PendingSettingsSearchNavigation(
+        SettingsRoute Route,
+        SettingsSearchEntry Entry,
+        long Token);
+
     private long _settingsSearchToken;
+    private PendingSettingsSearchNavigation? _pendingSettingsSearch;
+    private KeyEventHandler? _settingsSearchKeyDownHandler;
     private DispatcherTimer? _settingsSearchHighlightTimer;
     private FrameworkElement? _highlightedSearchTarget;
     private ScrollViewer? _highlightedSearchScrollViewer;
     private int _settingsSearchHighlightTick;
+
+    private void InitializeSettingsSearch()
+    {
+        if (SidebarSearchBox is null || _settingsSearchKeyDownHandler is not null)
+        {
+            return;
+        }
+
+        // WinUI AutoSuggestBox handles VirtualKey.Escape internally to close its popup without
+        // clearing query text, so handledEventsToo ensures our Escape clear/unfocus runs reliably.
+        _settingsSearchKeyDownHandler = SidebarSearchBox_KeyDown;
+        SidebarSearchBox.AddHandler(UIElement.KeyDownEvent, _settingsSearchKeyDownHandler, handledEventsToo: true);
+    }
 
     private sealed record SearchSuggestionRow(
         string DisplayName,
@@ -64,41 +85,37 @@ public sealed partial class MainWindow
             : [new SearchSuggestionRow("No matching settings found", string.Empty, Entry: null)];
     }
 
-    private void SidebarSearchBox_SuggestionChosen(
+    private void SidebarSearchBox_QuerySubmitted(
         AutoSuggestBox sender,
-        AutoSuggestBoxSuggestionChosenEventArgs args)
+        AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        if (args.SelectedItem is SearchSuggestionRow row)
+        if (args.ChosenSuggestion is SearchSuggestionRow chosenRow)
         {
-            if (row.Entry is { } entry)
+            if (chosenRow.Entry is { } entry)
             {
                 CommitSettingsSearchNavigation(sender, entry);
             }
             else
             {
-                sender.Text = string.Empty;
-                sender.ItemsSource = null;
-                sender.IsSuggestionListOpen = false;
+                ClearSettingsSearchBox(sender);
             }
-        }
-        else if (args.SelectedItem is string)
-        {
-            sender.Text = string.Empty;
-            sender.ItemsSource = null;
-            sender.IsSuggestionListOpen = false;
-        }
-    }
 
-    private void SidebarSearchBox_QuerySubmitted(
-        AutoSuggestBox sender,
-        AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
+            return;
+        }
+
         if (args.ChosenSuggestion is not null)
+        {
+            ClearSettingsSearchBox(sender);
+            return;
+        }
+
+        var query = args.QueryText.Trim();
+        if (string.IsNullOrWhiteSpace(query))
         {
             return;
         }
 
-        var topMatch = SettingsSearchCatalog.Search(args.QueryText, maxResults: 1);
+        var topMatch = SettingsSearchCatalog.Search(query, maxResults: 1);
         if (topMatch.Count > 0)
         {
             CommitSettingsSearchNavigation(sender, topMatch[0].Entry);
@@ -112,20 +129,25 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (!string.IsNullOrEmpty(box.Text) || box.IsSuggestionListOpen)
+        if (!string.IsNullOrEmpty(box.Text) || box.IsSuggestionListOpen || box.ItemsSource is not null)
         {
-            box.Text = string.Empty;
-            box.ItemsSource = null;
-            box.IsSuggestionListOpen = false;
+            ClearSettingsSearchBox(box);
             e.Handled = true;
             return;
         }
 
-        if (ProductNavigation is not null)
+        if ((ProductNavigation?.SelectedItem as Control ?? HistoryNavItem)?.Focus(FocusState.Programmatic) == true ||
+            ProductNavigation?.Focus(FocusState.Programmatic) == true)
         {
-            ProductNavigation.Focus(FocusState.Programmatic);
             e.Handled = true;
         }
+    }
+
+    private static void ClearSettingsSearchBox(AutoSuggestBox box)
+    {
+        box.Text = string.Empty;
+        box.ItemsSource = null;
+        box.IsSuggestionListOpen = false;
     }
 
     private void SettingsSearchAccelerator_Invoked(
@@ -158,20 +180,39 @@ public sealed partial class MainWindow
     {
         var token = ++_settingsSearchToken;
         StopSettingsSearchHighlight();
+        ClearSettingsSearchBox(sender);
 
-        sender.Text = string.Empty;
-        sender.ItemsSource = null;
-        sender.IsSuggestionListOpen = false;
-
+        // Defer scroll + highlight until NavigateCommittedRoute confirms the route change, so an
+        // incomplete setup leave-guard dialog neither fires on the old page nor runs if canceled.
+        _pendingSettingsSearch = new PendingSettingsSearchNavigation(
+            SettingsRoute.Normalize(entry.PageTag, entry.TabKey),
+            entry,
+            token);
         OpenPage(entry.PageTag, entry.TabKey);
+    }
+
+    private void ClearPendingSettingsSearchNavigation() => _pendingSettingsSearch = null;
+
+    private void CompletePendingSettingsSearchNavigation(SettingsRoute committedRoute)
+    {
+        var pending = _pendingSettingsSearch;
+        _pendingSettingsSearch = null;
+        if (pending is null ||
+            pending.Route != committedRoute ||
+            pending.Token != _settingsSearchToken ||
+            _shuttingDownProductWindows)
+        {
+            return;
+        }
+
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (_shuttingDownProductWindows || token != _settingsSearchToken)
+            if (_shuttingDownProductWindows || pending.Token != _settingsSearchToken)
             {
                 return;
             }
 
-            NavigateToSearchTarget(entry, token);
+            NavigateToSearchTarget(pending.Entry, pending.Token);
         });
     }
 

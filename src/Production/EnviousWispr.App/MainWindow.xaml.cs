@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         InitializeComponent();
         InitializePageRegistry();
+        InitializeSettingsSearch();
         PlaceSidebarResizeHandle();
 
         _recordingSoundPlayer = new RecordingSoundCuePlayer(
@@ -706,6 +707,7 @@ public sealed partial class MainWindow : Window, IDisposable
         StopOllamaLivePollTimer();
         StopEgOneMemoryTimer();
         StopOnboardingTimers();
+        ClearPendingSettingsSearchNavigation();
         StopSettingsSearchHighlight();
         // THE WRITER IS NOT DISPOSED HERE, AND THAT IS DELIBERATE. Shutdown is synchronous and a
         // save may still be inside it; disposing its gate makes the release throw. The session that
