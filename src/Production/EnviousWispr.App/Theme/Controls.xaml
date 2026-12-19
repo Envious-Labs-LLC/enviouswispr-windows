@@ -1370,6 +1370,12 @@
         <Setter Property="CornerRadius" Value="{ThemeResource BrandSectionRadius}" />
         <Setter Property="Padding" Value="{StaticResource BrandHelpFlyoutPadding}" />
         <Setter Property="MaxWidth" Value="{StaticResource BrandHelpFlyoutMaxWidth}" />
+        <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style x:Key="BrandGuideFlyoutPresenterStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource BrandHelpFlyoutPresenterStyle}">
+        <Setter Property="MaxWidth" Value="{StaticResource BrandGuideFlyoutMaxWidth}" />
+        <Setter Property="MinWidth" Value="{StaticResource BrandHelpFlyoutMaxWidth}" />
     </Style>
     <!-- Circular 28x28 solid accent play/pause control for inline History playback strips -->
     <Style x:Key="BrandPlaybackCircleButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">

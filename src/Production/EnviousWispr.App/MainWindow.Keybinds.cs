@@ -127,6 +127,7 @@ public sealed partial class MainWindow
         var pttSelected = _recordingModeIndex == 0;
         ApplySegmentButtonState(PushToTalkSegmentButton, pttSelected);
         ApplySegmentButtonState(ToggleSegmentButton, !pttSelected);
+        UpdateRecordingShortcutSummary();
     }
 
     internal void ChangeHotkeyButton_Click(object sender, RoutedEventArgs e)
@@ -512,16 +513,7 @@ public sealed partial class MainWindow
         // callers are a change event and the Save button, both of which run after it. Settings
         // load fills the three fields one at a time, which is harmless - a field still holding
         // its empty starting value does not collide with anything.
-        var fields = KeybindFields();
-        var roleBindings = fields.Select(field => (field.Role, field.Box.Text)).ToArray();
-        var clashes = HotkeyConflictDetector.Find(roleBindings);
-        var systemConflicts = HotkeyConflictDetector.FindSystemConflicts(roleBindings);
-        var guilty = clashes
-            .SelectMany(clash => new[] { clash.FirstRole, clash.SecondRole })
-            .Concat(systemConflicts
-                .Where(conflict => conflict.Severity == SystemShortcutConflictSeverity.Blocked)
-                .Select(conflict => conflict.Role))
-            .ToHashSet(StringComparer.Ordinal);
+        var (fields, clashes, systemConflicts, guilty) = EvaluateKeybindConflicts();
 
         foreach (var field in fields)
         {
@@ -558,6 +550,62 @@ public sealed partial class MainWindow
             StringComparison.OrdinalIgnoreCase)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
+        UpdateRecordingShortcutSummary(guilty.Contains(fields[0].Role));
+    }
+
+    private void UpdateRecordingShortcutSummary(bool? hasRecordingConflictOverride = null)
+    {
+        if (!IsSettingsPageLoaded || RecordingShortcutSummaryText is null || HotkeyTextBox is null)
+        {
+            return;
+        }
+
+        var hasConflict = hasRecordingConflictOverride ?? IsRecordingShortcutConflicted();
+        if (hasConflict)
+        {
+            RecordingShortcutSummaryText.Text = RecordingGuideCopy.ConflictShortcutPrompt;
+            return;
+        }
+
+        var mode = _recordingModeIndex == 1
+            ? DictationRecordingMode.Toggle
+            : DictationRecordingMode.PushToTalk;
+        RecordingShortcutSummaryText.Text = RecordingGuideCopy.DescribeRecordingShortcut(mode, HotkeyTextBox.Text);
+    }
+
+    private bool IsRecordingShortcutConflicted()
+    {
+        if (RecordUnpolishedHotkeyTextBox is null
+            || RecordTranslateHotkeyTextBox is null
+            || CancelHotkeyTextBox is null
+            || QuickAddHotkeyTextBox is null
+            || PasteLastHotkeyTextBox is null
+            || CopyLastHotkeyTextBox is null)
+        {
+            return false;
+        }
+
+        var (fields, _, _, guilty) = EvaluateKeybindConflicts();
+        return guilty.Contains(fields[0].Role);
+    }
+
+    private (
+        (TextBox Box, string Role)[] Fields,
+        IReadOnlyList<HotkeyConflictDetector.Clash> Clashes,
+        IReadOnlyList<SystemConflict> SystemConflicts,
+        HashSet<string> Guilty) EvaluateKeybindConflicts()
+    {
+        var fields = KeybindFields();
+        var roleBindings = fields.Select(field => (field.Role, field.Box.Text)).ToArray();
+        var clashes = HotkeyConflictDetector.Find(roleBindings);
+        var systemConflicts = HotkeyConflictDetector.FindSystemConflicts(roleBindings);
+        var guilty = clashes
+            .SelectMany(clash => new[] { clash.FirstRole, clash.SecondRole })
+            .Concat(systemConflicts
+                .Where(conflict => conflict.Severity == SystemShortcutConflictSeverity.Blocked)
+                .Select(conflict => conflict.Role))
+            .ToHashSet(StringComparer.Ordinal);
+        return (fields, clashes, systemConflicts, guilty);
     }
 
     internal void HotkeyBoxKeyDown(object sender, KeyRoutedEventArgs e)

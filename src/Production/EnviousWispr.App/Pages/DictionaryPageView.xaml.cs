@@ -155,6 +155,21 @@ public sealed partial class DictionaryPageView : UserControl
         }
     }
 
+    private void ClearDictionaryFiltersButton_Click(object sender, RoutedEventArgs e)
+    {
+        SelectWordFilterCategory("all", refreshList: false);
+        if (DictionarySearchBox is not null && !string.IsNullOrEmpty(DictionarySearchBox.Text))
+        {
+            DictionarySearchBox.Text = string.Empty;
+        }
+        else
+        {
+            ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
+        }
+
+        DictionarySearchBox?.Focus(FocusState.Programmatic);
+    }
+
     private void DictionaryTab_Click(object sender, RoutedEventArgs e) => Host.DictionaryTab_Click(sender, e);
 
     private void EditWordRowButton_Click(object sender, RoutedEventArgs e) => Host.EditWordRowButton_Click(sender, e);
@@ -345,16 +360,24 @@ public sealed partial class DictionaryPageView : UserControl
     {
         if (sender is Button btn && btn.Tag is string tag)
         {
-            _wordFilterCategory = tag;
-            var active = (Style)Application.Current.Resources["BrandTabStripActiveButtonStyle"];
-            var normal = (Style)Application.Current.Resources["BrandTabStripButtonStyle"];
-            WordFilterAllChip.Style = tag == "all" ? active : normal;
-            WordFilterGeneralChip.Style = tag == "general" ? active : normal;
-            WordFilterPersonChip.Style = tag == "person" ? active : normal;
-            WordFilterBrandChip.Style = tag == "brand" ? active : normal;
-            WordFilterAcronymChip.Style = tag == "acronym" ? active : normal;
-            WordFilterDomainChip.Style = tag == "domain" ? active : normal;
-            WordFilterAutoLearnedChip.Style = tag == "auto-learned" ? active : normal;
+            SelectWordFilterCategory(tag, refreshList: true);
+        }
+    }
+
+    private void SelectWordFilterCategory(string tag, bool refreshList)
+    {
+        _wordFilterCategory = tag;
+        var active = (Style)Application.Current.Resources["BrandTabStripActiveButtonStyle"];
+        var normal = (Style)Application.Current.Resources["BrandTabStripButtonStyle"];
+        WordFilterAllChip.Style = tag == "all" ? active : normal;
+        WordFilterGeneralChip.Style = tag == "general" ? active : normal;
+        WordFilterPersonChip.Style = tag == "person" ? active : normal;
+        WordFilterBrandChip.Style = tag == "brand" ? active : normal;
+        WordFilterAcronymChip.Style = tag == "acronym" ? active : normal;
+        WordFilterDomainChip.Style = tag == "domain" ? active : normal;
+        WordFilterAutoLearnedChip.Style = tag == "auto-learned" ? active : normal;
+        if (refreshList)
+        {
             ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
         }
     }
@@ -583,7 +606,17 @@ public sealed partial class DictionaryPageView : UserControl
         if (DictionaryList is not null)
         {
             _dictionaryRows.Reconcile(rows, static (left, right) => ReferenceEquals(left, right) || Equals(left.Entry, right.Entry));
-            MainWindow.UpdateListAndEmptyStateVisibility(DictionaryList, DictionaryEmptyState, rows.Length);
+            var hasRows = rows.Length > 0;
+            var noMatch = !hasRows && totalCount > 0;
+            DictionaryList.Visibility = hasRows ? Visibility.Visible : Visibility.Collapsed;
+            if (DictionaryEmptyState is not null)
+            {
+                DictionaryEmptyState.Visibility = !hasRows && !noMatch ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (DictionaryNoMatchState is not null)
+            {
+                DictionaryNoMatchState.Visibility = noMatch ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         if (WordCountText is not null)

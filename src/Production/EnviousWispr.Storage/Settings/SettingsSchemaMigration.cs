@@ -167,6 +167,12 @@ internal static class SettingsSchemaMigration
                 : preferences.ShowTrayUpdateAlert,
         };
 
+    internal static UserPreferences ApplyWave6ABluetoothTipsDefault(UserPreferences preferences) =>
+        preferences with
+        {
+            ShowBluetoothTips = UserPreferences.Default.ShowBluetoothTips,
+        };
+
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences)
     {
         var polish = preferences?.Polish;

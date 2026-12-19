@@ -131,7 +131,10 @@ public sealed partial class MainWindow
                 : prefs.ExcludeDictationsFromClipboardHistory,
             ShowTrayUpdateAlert: IsSettingsPageLoaded && ShowTrayUpdateAlertToggle is not null
                 ? ShowTrayUpdateAlertToggle.IsOn
-                : prefs.ShowTrayUpdateAlert);
+                : prefs.ShowTrayUpdateAlert,
+            ShowBluetoothTips: IsSettingsPageLoaded && ShowBluetoothTipsToggle is not null
+                ? ShowBluetoothTipsToggle.IsOn
+                : prefs.ShowBluetoothTips);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
@@ -282,6 +285,10 @@ public sealed partial class MainWindow
         if (ShowTrayUpdateAlertToggle is not null)
         {
             ShowTrayUpdateAlertToggle.Toggled += (s, args) => _ = TriggerAutoSaveAsync();
+        }
+        if (ShowBluetoothTipsToggle is not null)
+        {
+            ShowBluetoothTipsToggle.Toggled += (s, args) => _ = SaveShowBluetoothTipsAsync();
         }
         LocalDiagnosticsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         ShareUsageMetricsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
@@ -708,6 +715,48 @@ public sealed partial class MainWindow
         return true;
     }
 
+    private async Task SaveShowBluetoothTipsAsync()
+    {
+        if (_isApplyingSettings || ShowBluetoothTipsToggle is null)
+        {
+            return;
+        }
+
+        var showBluetoothTips = ShowBluetoothTipsToggle.IsOn;
+        var result = await _session.Settings.SaveAsync(current => current with
+        {
+            Preferences = current.Preferences with
+            {
+                ShowBluetoothTips = showBluetoothTips,
+            },
+        }).ConfigureAwait(true);
+
+        if (!result.Saved)
+        {
+            _isApplyingSettings = true;
+            try
+            {
+                if (ShowBluetoothTipsToggle is not null)
+                {
+                    ShowBluetoothTipsToggle.IsOn = _settings.Preferences.ShowBluetoothTips;
+                }
+            }
+            finally
+            {
+                _isApplyingSettings = false;
+            }
+
+            if (result.Refusal is { } refusal)
+            {
+                ShowSettingsRefusal(refusal);
+            }
+
+            return;
+        }
+
+        PublishSettings();
+    }
+
     /// <summary>A write the user asked for: applied through the presenter, and answered either way.</summary>
     private async Task<bool> TrySaveAsync(
         Func<AppSettings, AppSettings> change,
@@ -960,6 +1009,10 @@ public sealed partial class MainWindow
         if (ShowTrayUpdateAlertToggle is not null)
         {
             ShowTrayUpdateAlertToggle.IsOn = preferences.ShowTrayUpdateAlert;
+        }
+        if (ShowBluetoothTipsToggle is not null)
+        {
+            ShowBluetoothTipsToggle.IsOn = preferences.ShowBluetoothTips;
         }
         SelectChimePairing(preferences.RecordingSoundPairing, triggerSave: false);
         UpdatePillDesignControls();

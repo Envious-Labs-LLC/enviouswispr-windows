@@ -379,6 +379,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border AutoStopSecondsDivider => _settingsPageView?.AutoStopSecondsDivider;
     private global::Microsoft.UI.Xaml.Controls.Grid AutoStopSecondsRow => _settingsPageView?.AutoStopSecondsRow;
     private global::Microsoft.UI.Xaml.Controls.NumberBox AutoStopSecondsBox => _settingsPageView?.AutoStopSecondsBox;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock RecordingShortcutSummaryText => _settingsPageView?.RecordingShortcutSummaryText;
     private global::Microsoft.UI.Xaml.Controls.Button HandsFreeGestureButton => _settingsPageView?.HandsFreeGestureButton;
     private global::Microsoft.UI.Xaml.Controls.TextBox HotkeyTextBox => _settingsPageView?.HotkeyTextBox;
     private global::Microsoft.UI.Xaml.Controls.Button ChangeHotkeyButton => _settingsPageView?.ChangeHotkeyButton;
@@ -675,6 +676,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch StartAtLoginToggle => _settingsPageView?.StartAtLoginToggle;
     private global::Microsoft.UI.Xaml.Controls.Button OpenStartupSettingsButton => _settingsPageView?.OpenStartupSettingsButton;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ShowTrayUpdateAlertToggle => _settingsPageView?.ShowTrayUpdateAlertToggle;
+    private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ShowBluetoothTipsToggle => _settingsPageView?.ShowBluetoothTipsToggle;
     private global::Microsoft.UI.Xaml.Controls.Border LivePreviewSection => _settingsPageView?.LivePreviewSection;
     private global::Microsoft.UI.Xaml.Controls.TextBlock LivePreviewStatusDetailText => _settingsPageView?.LivePreviewStatusDetailText;
     private global::Microsoft.UI.Xaml.Controls.Border LivePreviewReadyBadge => _settingsPageView?.LivePreviewReadyBadge;

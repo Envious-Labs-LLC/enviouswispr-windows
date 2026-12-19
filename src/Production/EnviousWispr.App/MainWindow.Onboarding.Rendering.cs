@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         {
             StopOnboardingTimers();
             OnboardingKeyRehearsalActiveChanged?.Invoke(false);
+            OnboardingPracticeLanguageOverrideChanged?.Invoke(null);
             return;
         }
 
@@ -53,6 +54,10 @@ public sealed partial class MainWindow
 
         OnboardingKeyRehearsalActiveChanged?.Invoke(
             step == OnboardingStep.Key && _onboardingKeyCaptureSession is null);
+        OnboardingPracticeLanguageOverrideChanged?.Invoke(
+            step == OnboardingStep.Practice
+                ? LanguageCatalog.NormalizeOrDefault(_onboarding.Choices.LanguageCode)
+                : null);
 
         if (screenChanged && step == OnboardingStep.Practice && _dictationActive && !_onboarding.TakeInFlight)
         {
@@ -233,7 +238,10 @@ public sealed partial class MainWindow
                     _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win",
                     _onboarding.Choices.RecordingMode,
                     _onboarding.MissedTo,
-                    polishDeferred)),
+                    polishDeferred,
+                    SetupLanguageMetadata.GetPracticeLine(
+                        _onboarding.Choices.LanguageCode,
+                        CultureInfo.CurrentUICulture))),
             _ => ("Setup", string.Empty),
         };
         OnboardingTitle.Text = title;
@@ -898,7 +906,9 @@ public sealed partial class MainWindow
         OnboardingPracticeKeyChipText.Text = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle
             ? $"Press: {activeKey}"
             : $"Hold: {activeKey}";
-        OnboardingPracticePromptText.Text = OnboardingCopy.PracticePrompt;
+        OnboardingPracticePromptText.Text = SetupLanguageMetadata.GetPracticeLine(
+            _onboarding.Choices.LanguageCode,
+            CultureInfo.CurrentUICulture);
 
         OnboardingPracticeBoxFrame.BorderBrush = ResolveWindowThemeBrush(
             _onboarding.PracticeSucceeded

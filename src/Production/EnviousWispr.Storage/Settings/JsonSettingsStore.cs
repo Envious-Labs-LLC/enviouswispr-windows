@@ -18,6 +18,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int PowerShortcutsDefaultSchema = 34;
     private const int OpenAiAuthModeDefaultSchema = 35;
     private const int Wave5ADefaultsSchema = 36;
+    private const int Wave6ABluetoothTipsSchema = 38;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -263,6 +264,20 @@ public sealed class JsonSettingsStore : ISettingsStore
                             settings.Preferences,
                             setExcludeClipboardHistory,
                             setShowTrayUpdateAlert),
+                    };
+                }
+            }
+
+            if (settings.Preferences is not null && schemaVersion < Wave6ABluetoothTipsSchema)
+            {
+                var hasWave6APrefs =
+                    document.RootElement.TryGetProperty("preferences", out var wave6APrefsElement) &&
+                    wave6APrefsElement.ValueKind == JsonValueKind.Object;
+                if (!hasWave6APrefs || !wave6APrefsElement.TryGetProperty("showBluetoothTips", out _))
+                {
+                    settings = settings with
+                    {
+                        Preferences = SettingsSchemaMigration.ApplyWave6ABluetoothTipsDefault(settings.Preferences),
                     };
                 }
             }

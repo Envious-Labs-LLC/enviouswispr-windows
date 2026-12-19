@@ -118,7 +118,7 @@ public static class OnboardingCopy
     public const string GatePolishFailedNotice =
         "The AI polish model could not be downloaded just now. You can retry, or continue without AI polish for now.";
 
-    public const string PracticePrompt = "Um, I think we should, uh, meet tomorrow morning.";
+    public const string PracticePrompt = SetupLanguageMetadata.EnglishPracticeLine;
 
     public const string PracticeWorkedWithoutPolishHeadline = "Dictation worked";
 
@@ -268,11 +268,13 @@ public static class OnboardingCopy
         string shortcut,
         DictationRecordingMode mode,
         OnboardingTakeDelivery missedTo,
-        bool polishSkippedOrFailed = false)
+        bool polishSkippedOrFailed = false,
+        string? practicePrompt = null)
     {
         const string worked = "Those are your words, typed for you.\nIn any other app, click into a text box first.";
         var workedMessage = polishSkippedOrFailed ? PracticeWorkedWithoutPolishSubhead(shortcut, mode) : worked;
         var toggle = mode == DictationRecordingMode.Toggle;
+        var promptLine = string.IsNullOrWhiteSpace(practicePrompt) ? PracticePrompt : practicePrompt;
         return state switch
         {
             OnboardingPracticeState.CannotHear =>
@@ -286,7 +288,7 @@ public static class OnboardingCopy
                 ? $"We heard you. The box was not selected, so your words went to another window.\nClick inside the box, then {(toggle ? "press" : "hold")} {shortcut} again."
                 : $"We heard you. The box was not selected, so your words went to the clipboard.\nClick inside the box, then {(toggle ? "press" : "hold")} {shortcut} again.",
             OnboardingPracticeState.SaidNothing =>
-                $"Your microphone is working. We just did not hear anything.\nTry {(toggle ? "pressing" : "holding")} {shortcut} and saying: {PracticePrompt}",
+                $"Your microphone is working. We just did not hear anything.\nTry {(toggle ? "pressing" : "holding")} {shortcut} and saying: {promptLine}",
             OnboardingPracticeState.Worked => workedMessage,
             _ => succeeded
                 ? workedMessage
