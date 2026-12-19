@@ -1,6 +1,5 @@
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Meetings;
-using EnviousWispr.Core.Preview;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Services.Meetings;
 using EnviousWispr.Services.Runtime;
@@ -10,12 +9,17 @@ namespace EnviousWispr.App;
 /// <summary>EnviousMeet call-detection coordinator, Live Words runtime streaming, and UAT call hooks.</summary>
 public partial class App
 {
+    private const float MeetingAudioActivityThreshold = 0.002f;
+    private static readonly TimeSpan RecentMeetingAudioWindow = TimeSpan.FromSeconds(10);
+
     private MeetingLiveWordsController? _meetingLiveWordsController;
     private WindowsCallDetector? _callDetector;
     private string? _pendingCallAppName;
     private bool _wasMeetingRecording;
     private bool _nextMeetingStartOwnedByCallDetector;
+    private bool _hasUatLiveWordsSeed;
     private int _callDecisionHandlingInProgress;
+    private long _lastMeetingAudioActivityUtcTicks;
 
     private void InitializeCallDetectionAndLiveWords()
     {
@@ -36,17 +40,48 @@ public partial class App
             isDictationActive: () =>
                 _sessionController?.CurrentSession is not null ||
                 _sessionCoordinator?.IsProcessing == true,
+            hasRecentMeetingAudio: HasRecentMeetingAudioActivity,
             timeProvider: TimeProvider.System);
         _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
         _callDetector.Start();
     }
 
-    private ILivePreviewEngine? CreateMeetingLiveWordsEngine()
+    private RuntimeWorkerLivePreviewEngine? CreateMeetingLiveWordsEngine()
     {
         var options = _livePreviewOptions;
         return options is null
             ? null
             : new RuntimeWorkerLivePreviewEngine(options, _resourceArbiter);
+    }
+
+    private void OnMeetingLiveSamples(MeetingTrackKind track, ReadOnlyMemory<float> samples, long elapsedMs)
+    {
+        RecordMeetingAudioActivity(samples.Span);
+        _meetingLiveWordsController?.PushSamples(track, samples, elapsedMs);
+    }
+
+    private void RecordMeetingAudioActivity(ReadOnlySpan<float> samples)
+    {
+        for (var i = 0; i < samples.Length; i += 8)
+        {
+            if (Math.Abs(samples[i]) >= MeetingAudioActivityThreshold)
+            {
+                Interlocked.Exchange(ref _lastMeetingAudioActivityUtcTicks, DateTimeOffset.UtcNow.UtcTicks);
+                return;
+            }
+        }
+    }
+
+    private bool HasRecentMeetingAudioActivity()
+    {
+        var ticks = Volatile.Read(ref _lastMeetingAudioActivityUtcTicks);
+        if (ticks <= 0)
+        {
+            return false;
+        }
+
+        var lastUtc = new DateTimeOffset(ticks, TimeSpan.Zero);
+        return DateTimeOffset.UtcNow - lastUtc <= RecentMeetingAudioWindow;
     }
 
     private void OnMeetingStateChangedForCallsAndLiveWords()
@@ -58,6 +93,7 @@ public partial class App
         if (isRecording && !_wasMeetingRecording)
         {
             _wasMeetingRecording = true;
+            Interlocked.Exchange(ref _lastMeetingAudioActivityUtcTicks, DateTimeOffset.UtcNow.UtcTicks);
             if (activeId.HasValue)
             {
                 _meetingLiveWordsController?.BeginSession(activeId.Value);
@@ -80,6 +116,7 @@ public partial class App
         {
             _wasMeetingRecording = false;
             _nextMeetingStartOwnedByCallDetector = false;
+            _hasUatLiveWordsSeed = false;
             _callDetector?.NotifyRecordingStopped();
             _ = _meetingLiveWordsController?.StopSessionAsync();
             PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
@@ -92,6 +129,7 @@ public partial class App
             "[00:08] Call audio: Let's double check that EnviousMeet captures both tracks cleanly.\n" +
             "[00:17] You: Call detection and live words are streaming locally while yielding to dictation.\n" +
             "[00:29] Call audio: Sounds great. Let's review the release checklist next.";
+        _hasUatLiveWordsSeed = true;
         _meetingLiveWordsController?.SeedTranscriptForUat(meetingId, sampleLiveWords);
     }
 
@@ -125,7 +163,17 @@ public partial class App
         {
             case CallDetectionActionKind.ShowAskPrompt:
                 _pendingCallAppName = decision.AppName;
-                PostToLiveWindow(window => window.TryShowMeetingCallAskCard(decision.AppName));
+                PostToLiveWindow(window =>
+                {
+                    if (window.TryShowMeetingCallAskCard(decision.AppName))
+                    {
+                        _callDetector?.NotifyAskPromptShown();
+                    }
+                    else
+                    {
+                        _callDetector?.NotifyAskPromptDeferred();
+                    }
+                });
                 break;
 
             case CallDetectionActionKind.DismissAskPrompt:
@@ -143,7 +191,19 @@ public partial class App
             case CallDetectionActionKind.ShowEndCountdown:
             case CallDetectionActionKind.UpdateEndCountdown:
                 PostToLiveWindow(window =>
-                    window.TryShowMeetingCallEndCountdownCard(decision.AppName, decision.RemainingSeconds));
+                {
+                    if (window.TryShowMeetingCallEndCountdownCard(decision.AppName, decision.RemainingSeconds))
+                    {
+                        if (decision.Action == CallDetectionActionKind.ShowEndCountdown)
+                        {
+                            _callDetector?.NotifyEndCountdownShown();
+                        }
+                    }
+                    else
+                    {
+                        _callDetector?.NotifyEndCountdownDeferred();
+                    }
+                });
                 break;
 
             case CallDetectionActionKind.DismissEndCountdown:
@@ -233,10 +293,12 @@ public partial class App
         catch (OperationCanceledException)
         {
             _nextMeetingStartOwnedByCallDetector = false;
+            _callDetector?.NotifyRecordingStopped();
         }
         catch
         {
             _nextMeetingStartOwnedByCallDetector = false;
+            _callDetector?.NotifyRecordingStopped();
         }
         finally
         {

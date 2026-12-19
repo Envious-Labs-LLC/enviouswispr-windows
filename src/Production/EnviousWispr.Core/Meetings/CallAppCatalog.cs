@@ -22,7 +22,9 @@ public sealed record DetectedCallSignal(
     string ProcessName,
     bool IsBrowser,
     int ProcessId,
-    bool HasAudioSignal = true);
+    bool HasAudioSignal = true,
+    bool IsExactProcessMatch = true,
+    bool HasCrossWindowAmbiguity = false);
 
 public interface ICaptureSessionSource
 {
@@ -38,7 +40,7 @@ public interface ICallSignalSource
 
 /// <summary>
 /// Pure catalog recognizing Windows native conferencing apps and active browser call tabs.
-/// Standalone audio tools, screen recorders, and EnviousWispr itself never count as calls.
+/// Standalone audio tools, screen recorders, bare landing pages, and EnviousWispr itself never count as calls.
 /// </summary>
 public static class CallAppCatalog
 {
@@ -101,22 +103,18 @@ public static class CallAppCatalog
         }
 
         var trimmed = title.Trim();
-        if (ContainsIgnoreCase(trimmed, "meet.google.com") ||
-            ContainsIgnoreCase(trimmed, "google meet") ||
-            trimmed.StartsWith("Meet - ", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.StartsWith("Meet: ", StringComparison.OrdinalIgnoreCase))
+        if (IsActiveGoogleMeetTitle(trimmed))
         {
             return "Google Meet";
         }
 
-        if (ContainsIgnoreCase(trimmed, "teams.microsoft.com") ||
-            ContainsIgnoreCase(trimmed, "teams.live.com") ||
-            ContainsIgnoreCase(trimmed, "microsoft teams"))
+        if (IsActiveTeamsTitle(trimmed))
         {
             return "Microsoft Teams";
         }
 
-        if (ContainsIgnoreCase(trimmed, "zoom.us") ||
+        if (ContainsIgnoreCase(trimmed, "zoom.us/wc") ||
+            ContainsIgnoreCase(trimmed, "zoom.us/j") ||
             ContainsIgnoreCase(trimmed, "zoom meeting") ||
             ContainsIgnoreCase(trimmed, "zoom workplace"))
         {
@@ -124,7 +122,8 @@ public static class CallAppCatalog
         }
 
         if (ContainsIgnoreCase(trimmed, "webex.com") ||
-            ContainsIgnoreCase(trimmed, "cisco webex"))
+            ContainsIgnoreCase(trimmed, "cisco webex meeting") ||
+            ContainsIgnoreCase(trimmed, "webex meeting"))
         {
             return "Webex";
         }
@@ -140,15 +139,17 @@ public static class CallAppCatalog
     /// <summary>
     /// Selects the highest-confidence active call from WASAPI capture sessions and visible browser windows.
     /// Native call apps win over browser tabs when both are open, matching macOS call-detection priority.
+    /// Preserves an ongoing tracked browser call across transient tab switches while that browser still holds the mic.
     /// </summary>
     public static DetectedCallSignal? MatchActiveCall(
         IReadOnlyList<ActiveCaptureProcess> captureProcesses,
-        IReadOnlyList<OpenWindowInfo> openWindows)
+        IReadOnlyList<OpenWindowInfo> openWindows,
+        DetectedCallSignal? activeTrackedBrowserCall = null)
     {
         ArgumentNullException.ThrowIfNull(captureProcesses);
         ArgumentNullException.ThrowIfNull(openWindows);
 
-        DetectedCallSignal? browserMatch = null;
+        var browserCaptures = new List<(ActiveCaptureProcess Capture, string Normalized)>();
         foreach (var capture in captureProcesses)
         {
             var normalized = NormalizeProcessName(capture.ProcessName);
@@ -165,18 +166,28 @@ public static class CallAppCatalog
                     normalized,
                     IsBrowser: false,
                     capture.ProcessId,
-                    capture.HasAudioSignal);
+                    capture.HasAudioSignal,
+                    IsExactProcessMatch: true,
+                    HasCrossWindowAmbiguity: false);
             }
 
-            if (role != CallAppRole.Browser || browserMatch is not null)
+            if (role == CallAppRole.Browser)
             {
-                continue;
+                browserCaptures.Add((capture, normalized));
             }
+        }
 
+        if (browserCaptures.Count == 0)
+        {
+            return null;
+        }
+
+        // First pass: prefer exact-PID match between capture session and call window.
+        foreach (var (capture, normalized) in browserCaptures)
+        {
             foreach (var window in openWindows)
             {
-                if (window.ProcessId != capture.ProcessId &&
-                    !string.Equals(NormalizeProcessName(window.ProcessName), normalized, StringComparison.OrdinalIgnoreCase))
+                if (window.ProcessId != capture.ProcessId)
                 {
                     continue;
                 }
@@ -184,18 +195,74 @@ public static class CallAppCatalog
                 var webCallApp = ClassifyBrowserWindowTitle(window.Title);
                 if (webCallApp is not null)
                 {
-                    browserMatch = new DetectedCallSignal(
+                    return new DetectedCallSignal(
                         webCallApp,
                         normalized,
                         IsBrowser: true,
                         capture.ProcessId,
-                        capture.HasAudioSignal);
-                    break;
+                        capture.HasAudioSignal,
+                        IsExactProcessMatch: true,
+                        HasCrossWindowAmbiguity: false);
                 }
             }
         }
 
-        return browserMatch;
+        // Second pass: if tracking an active browser call, preserve it across tab switches as long as
+        // that browser capture PID (or sole matching browser capture) still holds the microphone.
+        if (activeTrackedBrowserCall is { IsBrowser: true })
+        {
+            foreach (var (capture, normalized) in browserCaptures)
+            {
+                if (capture.ProcessId == activeTrackedBrowserCall.ProcessId ||
+                    (string.Equals(normalized, activeTrackedBrowserCall.ProcessName, StringComparison.OrdinalIgnoreCase) &&
+                     browserCaptures.Count(c => string.Equals(c.Normalized, normalized, StringComparison.OrdinalIgnoreCase)) == 1))
+                {
+                    return activeTrackedBrowserCall with
+                    {
+                        ProcessId = capture.ProcessId,
+                        HasAudioSignal = capture.HasAudioSignal,
+                    };
+                }
+            }
+        }
+
+        // Third pass: multi-process browsers (Chrome/Edge audio service utility child PID != browser window PID).
+        foreach (var (capture, normalized) in browserCaptures)
+        {
+            var sameBrowserCaptures = browserCaptures.Count(c =>
+                string.Equals(c.Normalized, normalized, StringComparison.OrdinalIgnoreCase));
+            var sameBrowserWindows = openWindows.Where(w =>
+                string.Equals(NormalizeProcessName(w.ProcessName), normalized, StringComparison.OrdinalIgnoreCase)).ToList();
+            var matchingApps = new List<string>();
+            foreach (var window in sameBrowserWindows)
+            {
+                var webCallApp = ClassifyBrowserWindowTitle(window.Title);
+                if (webCallApp is not null)
+                {
+                    matchingApps.Add(webCallApp);
+                }
+            }
+
+            if (matchingApps.Count == 0)
+            {
+                continue;
+            }
+
+            // Ambiguous if multiple browser capture PIDs exist or multiple browser windows compete for different calls.
+            var ambiguous = sameBrowserCaptures > 1 ||
+                            sameBrowserWindows.Count > 1 ||
+                            matchingApps.Distinct(StringComparer.Ordinal).Count() > 1;
+            return new DetectedCallSignal(
+                matchingApps[0],
+                normalized,
+                IsBrowser: true,
+                capture.ProcessId,
+                capture.HasAudioSignal,
+                IsExactProcessMatch: false,
+                HasCrossWindowAmbiguity: ambiguous);
+        }
+
+        return null;
     }
 
     public static string NormalizeProcessName(string? processName)
@@ -209,6 +276,45 @@ public static class CallAppCatalog
         return trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             ? trimmed[..^4]
             : trimmed;
+    }
+
+    private static bool IsActiveGoogleMeetTitle(string trimmed)
+    {
+        if (trimmed.StartsWith("Meet - ", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Meet: ", StringComparison.OrdinalIgnoreCase) ||
+            ContainsIgnoreCase(trimmed, "- meet.google.com") ||
+            ContainsIgnoreCase(trimmed, " - Google Meet") ||
+            ContainsIgnoreCase(trimmed, "| Google Meet"))
+        {
+            return true;
+        }
+
+        const string host = "meet.google.com/";
+        var idx = trimmed.IndexOf(host, StringComparison.OrdinalIgnoreCase);
+        if (idx >= 0)
+        {
+            var after = trimmed[(idx + host.Length)..].Trim();
+            if (after.Length >= 3 && !after.StartsWith("landing", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsActiveTeamsTitle(string trimmed)
+    {
+        if (ContainsIgnoreCase(trimmed, "teams.microsoft.com") ||
+            ContainsIgnoreCase(trimmed, "teams.live.com") ||
+            ContainsIgnoreCase(trimmed, "| Microsoft Teams") ||
+            ContainsIgnoreCase(trimmed, " - Microsoft Teams"))
+        {
+            return true;
+        }
+
+        return ContainsIgnoreCase(trimmed, "microsoft teams") &&
+               (ContainsIgnoreCase(trimmed, "call") || ContainsIgnoreCase(trimmed, "meeting"));
     }
 
     private static bool ContainsIgnoreCase(string haystack, string needle) =>

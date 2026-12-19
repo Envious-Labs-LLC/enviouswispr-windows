@@ -25,7 +25,7 @@ public sealed record CallDetectionDecision(
 /// <summary>
 /// Pure policy state machine governing EnviousMeet automatic call prompts, auto-start,
 /// 1.5s mic-release debounce, 15s minimum recording age, 10-minute quiet backstop,
-/// single-call manual-start follow, and end-of-call countdowns.
+/// single-call manual-start follow, unseen-card deferrals, and end-of-call countdowns.
 /// </summary>
 public sealed class CallDetectionPolicy
 {
@@ -33,16 +33,22 @@ public sealed class CallDetectionPolicy
     public static readonly TimeSpan MinimumRecordingAge = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan QuietBackstop = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan EndCountdownDuration = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan StartupGraceWindow = TimeSpan.FromSeconds(15);
 
     private bool _detectorOwnedRecording;
     private bool _endFollowingReleased;
     private DateTimeOffset? _recordingStartedAtUtc;
+    private DateTimeOffset? _pendingStartUntilUtc;
     private string? _trackedAppName;
+    private DetectedCallSignal? _trackedCall;
+    private string? _activeCallKey;
+    private string? _lastObservedCallKey;
     private string? _dismissedCallKey;
     private bool _askPromptVisible;
     private DateTimeOffset? _micReleasedAtUtc;
     private DateTimeOffset? _quietStartedAtUtc;
     private DateTimeOffset? _countdownStartedAtUtc;
+    private bool _countdownDisplayed;
     private int _lastCountdownSeconds = -1;
 
     public bool IsAskPromptVisible => _askPromptVisible;
@@ -51,17 +57,35 @@ public sealed class CallDetectionPolicy
 
     public bool IsDetectorFollowingCall => _detectorOwnedRecording && !_endFollowingReleased;
 
+    public DetectedCallSignal? ActiveTrackedBrowserCall =>
+        _detectorOwnedRecording && !_endFollowingReleased && _trackedCall is { IsBrowser: true }
+            ? _trackedCall
+            : null;
+
+    public bool RequiresActivePolling(MeetingCallDetectionMode mode, bool isMeetingRecording)
+    {
+        _ = isMeetingRecording;
+        return mode != MeetingCallDetectionMode.Off ||
+               _detectorOwnedRecording ||
+               _askPromptVisible ||
+               _countdownStartedAtUtc.HasValue ||
+               _pendingStartUntilUtc.HasValue;
+    }
+
     public void NotifyRecordingStartedFromAsk(string? appName, DateTimeOffset nowUtc)
     {
         _detectorOwnedRecording = true;
         _endFollowingReleased = false;
         _recordingStartedAtUtc = nowUtc;
+        _pendingStartUntilUtc = nowUtc + StartupGraceWindow;
         _trackedAppName = NormalizeAppName(appName, _trackedAppName);
+        _activeCallKey = _lastObservedCallKey ?? _activeCallKey;
         _askPromptVisible = false;
         _dismissedCallKey = null;
         _micReleasedAtUtc = null;
         _quietStartedAtUtc = null;
         _countdownStartedAtUtc = null;
+        _countdownDisplayed = false;
         _lastCountdownSeconds = -1;
     }
 
@@ -72,12 +96,44 @@ public sealed class CallDetectionPolicy
         {
             _dismissedCallKey = BuildCallKey(activeCall);
         }
+        else if (!string.IsNullOrEmpty(_lastObservedCallKey))
+        {
+            _dismissedCallKey = _lastObservedCallKey;
+        }
+    }
+
+    public void NotifyAskPromptShown()
+    {
+        _askPromptVisible = true;
+    }
+
+    public void NotifyAskPromptDeferred()
+    {
+        _askPromptVisible = false;
+    }
+
+    public void NotifyEndCountdownShown(DateTimeOffset nowUtc)
+    {
+        if (_countdownStartedAtUtc.HasValue && !_countdownDisplayed)
+        {
+            _countdownStartedAtUtc = nowUtc;
+        }
+
+        _countdownDisplayed = true;
+    }
+
+    public void NotifyEndCountdownDeferred()
+    {
+        _countdownStartedAtUtc = null;
+        _countdownDisplayed = false;
+        _lastCountdownSeconds = -1;
     }
 
     public void NotifyKeepRecording()
     {
         _endFollowingReleased = true;
         _countdownStartedAtUtc = null;
+        _countdownDisplayed = false;
         _micReleasedAtUtc = null;
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
@@ -89,7 +145,9 @@ public sealed class CallDetectionPolicy
         DateTimeOffset nowUtc)
     {
         _askPromptVisible = false;
+        _pendingStartUntilUtc = null;
         _countdownStartedAtUtc = null;
+        _countdownDisplayed = false;
         _micReleasedAtUtc = null;
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
@@ -100,6 +158,9 @@ public sealed class CallDetectionPolicy
             _endFollowingReleased = false;
             _recordingStartedAtUtc = nowUtc;
             _trackedAppName = activeCall.AppName;
+            _trackedCall = activeCall;
+            _activeCallKey = BuildCallKey(activeCall);
+            _lastObservedCallKey = _activeCallKey;
             return;
         }
 
@@ -107,17 +168,30 @@ public sealed class CallDetectionPolicy
         _endFollowingReleased = true;
         _recordingStartedAtUtc = null;
         _trackedAppName = null;
+        _trackedCall = null;
+        _activeCallKey = null;
     }
 
     public void NotifyRecordingStopped()
     {
+        // Suppress immediate re-ask / auto-restart if user stopped manually while the call still holds the mic.
+        var stoppedCallKey = _activeCallKey ?? _lastObservedCallKey;
+        if (!string.IsNullOrEmpty(stoppedCallKey))
+        {
+            _dismissedCallKey = stoppedCallKey;
+        }
+
         _detectorOwnedRecording = false;
         _endFollowingReleased = false;
         _recordingStartedAtUtc = null;
+        _pendingStartUntilUtc = null;
         _trackedAppName = null;
+        _trackedCall = null;
+        _activeCallKey = null;
         _micReleasedAtUtc = null;
         _quietStartedAtUtc = null;
         _countdownStartedAtUtc = null;
+        _countdownDisplayed = false;
         _lastCountdownSeconds = -1;
     }
 
@@ -132,18 +206,32 @@ public sealed class CallDetectionPolicy
         if (activeCall is null)
         {
             _dismissedCallKey = null;
+            _lastObservedCallKey = null;
+        }
+        else
+        {
+            _lastObservedCallKey = BuildCallKey(activeCall);
         }
 
-        if (mode == MeetingCallDetectionMode.Off && !_detectorOwnedRecording && !_askPromptVisible)
+        if (!RequiresActivePolling(mode, isMeetingRecording))
         {
             return CallDetectionDecision.None;
         }
 
         if (!isMeetingRecording)
         {
+            // While awaiting asynchronous recorder startup after Ask/AutoStart, do not wipe state.
+            if (_detectorOwnedRecording &&
+                _pendingStartUntilUtc.HasValue &&
+                nowUtc < _pendingStartUntilUtc.Value)
+            {
+                return CallDetectionDecision.None;
+            }
+
             return EvaluateWhileIdle(mode, activeCall, nowUtc, isDictationActive);
         }
 
+        _pendingStartUntilUtc = null;
         return EvaluateWhileRecording(mode, activeCall, nowUtc, hasRecentCaptureAudio);
     }
 
@@ -161,6 +249,7 @@ public sealed class CallDetectionPolicy
         if (_countdownStartedAtUtc.HasValue)
         {
             _countdownStartedAtUtc = null;
+            _countdownDisplayed = false;
             _lastCountdownSeconds = -1;
             return new CallDetectionDecision(CallDetectionActionKind.DismissEndCountdown);
         }
@@ -189,8 +278,14 @@ public sealed class CallDetectionPolicy
         }
 
         _trackedAppName = activeCall.AppName;
+        _trackedCall = activeCall;
+        _activeCallKey = callKey;
 
-        if (mode == MeetingCallDetectionMode.Ask)
+        // Downgrade ambiguous cross-window browser matches to an Ask prompt rather than AutoStart.
+        var shouldAsk = mode == MeetingCallDetectionMode.Ask ||
+                      (activeCall.IsBrowser && !activeCall.IsExactProcessMatch && activeCall.HasCrossWindowAmbiguity);
+
+        if (shouldAsk)
         {
             if (_askPromptVisible)
             {
@@ -205,9 +300,11 @@ public sealed class CallDetectionPolicy
         _detectorOwnedRecording = true;
         _endFollowingReleased = false;
         _recordingStartedAtUtc = nowUtc;
+        _pendingStartUntilUtc = nowUtc + StartupGraceWindow;
         _micReleasedAtUtc = null;
         _quietStartedAtUtc = null;
         _countdownStartedAtUtc = null;
+        _countdownDisplayed = false;
         _lastCountdownSeconds = -1;
         return new CallDetectionDecision(CallDetectionActionKind.StartAutoRecording, activeCall.AppName);
     }
@@ -229,6 +326,7 @@ public sealed class CallDetectionPolicy
             if (_countdownStartedAtUtc.HasValue)
             {
                 _countdownStartedAtUtc = null;
+                _countdownDisplayed = false;
                 _lastCountdownSeconds = -1;
                 return new CallDetectionDecision(CallDetectionActionKind.DismissEndCountdown);
             }
@@ -239,6 +337,8 @@ public sealed class CallDetectionPolicy
         if (activeCall is not null)
         {
             _trackedAppName = activeCall.AppName;
+            _trackedCall = activeCall;
+            _activeCallKey = BuildCallKey(activeCall);
             _micReleasedAtUtc = null;
         }
 
@@ -247,15 +347,23 @@ public sealed class CallDetectionPolicy
             if (activeCall is not null && hasRecentCaptureAudio)
             {
                 _countdownStartedAtUtc = null;
+                _countdownDisplayed = false;
                 _quietStartedAtUtc = null;
                 _lastCountdownSeconds = -1;
                 return new CallDetectionDecision(CallDetectionActionKind.DismissEndCountdown);
+            }
+
+            // Do not advance countdown or auto-stop unless the UI confirmed the countdown card appeared.
+            if (!_countdownDisplayed)
+            {
+                return CallDetectionDecision.None;
             }
 
             var elapsedCountdown = nowUtc - _countdownStartedAtUtc.Value;
             if (elapsedCountdown >= EndCountdownDuration)
             {
                 _countdownStartedAtUtc = null;
+                _countdownDisplayed = false;
                 _lastCountdownSeconds = -1;
                 return new CallDetectionDecision(CallDetectionActionKind.AutoStopRecording, _trackedAppName, 0);
             }
@@ -311,6 +419,7 @@ public sealed class CallDetectionPolicy
         }
 
         _countdownStartedAtUtc = nowUtc;
+        _countdownDisplayed = false;
         var initialRemaining = (int)EndCountdownDuration.TotalSeconds;
         _lastCountdownSeconds = initialRemaining;
         return new CallDetectionDecision(

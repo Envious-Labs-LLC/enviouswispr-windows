@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Preview;
@@ -136,14 +137,17 @@ public sealed class Wave6BEnviousMeetPhase2Tests
         Assert.Equal("Webex", prioritized?.AppName);
         Assert.False(prioritized?.IsBrowser ?? true);
 
-        // Non-call recorders and ordinary browser tabs stay ignored.
+        // Bare Google Meet landing page and non-call recorders stay ignored.
         Assert.Null(CallAppCatalog.MatchActiveCall(
             [
                 new ActiveCaptureProcess(401, "obs64"),
                 new ActiveCaptureProcess(402, "audacity"),
                 new ActiveCaptureProcess(201, "chrome"),
             ],
-            [new OpenWindowInfo(201, "chrome", "YouTube - Music Mix")]));
+            [
+                new OpenWindowInfo(201, "chrome", "YouTube - Music Mix"),
+                new OpenWindowInfo(201, "chrome", "Google Meet - Google Chrome"),
+            ]));
     }
 
     [Fact]
@@ -205,6 +209,13 @@ public sealed class Wave6BEnviousMeetPhase2Tests
         Assert.Equal(CallDetectionActionKind.ShowEndCountdown, showEnd.Action);
         Assert.Equal(10, showEnd.RemainingSeconds);
 
+        // Unseen countdown cannot advance or auto-stop until the UI confirms it displayed.
+        Assert.Equal(
+            CallDetectionActionKind.None,
+            policy.Evaluate(recStart.AddSeconds(29.0), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false).Action);
+
+        policy.NotifyEndCountdownShown(recStart.AddSeconds(17.6));
+
         var tick = policy.Evaluate(recStart.AddSeconds(20.6), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false);
         Assert.Equal(CallDetectionActionKind.UpdateEndCountdown, tick.Action);
         Assert.Equal(7, tick.RemainingSeconds);
@@ -212,6 +223,67 @@ public sealed class Wave6BEnviousMeetPhase2Tests
         // At 10s countdown expiry, triggers AutoStopRecording.
         var autoStop = policy.Evaluate(recStart.AddSeconds(27.6), MeetingCallDetectionMode.Ask, null, isMeetingRecording: true, isDictationActive: false);
         Assert.Equal(CallDetectionActionKind.AutoStopRecording, autoStop.Action);
+    }
+
+    [Fact]
+    public void CallDetectionHandlesManualStopSuppressionBrowserTabSwitchesAndDeferredCards()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 19, 10, 30, 0, TimeSpan.Zero);
+        var meetTab = new DetectedCallSignal("Google Meet", "chrome", IsBrowser: true, ProcessId: 601);
+        var policy = new CallDetectionPolicy();
+
+        // Start in AutoStart mode -> starts recording, then user manually stops while call keeps mic.
+        var auto = policy.Evaluate(t0, MeetingCallDetectionMode.AutoStart, meetTab, isMeetingRecording: false, isDictationActive: false);
+        Assert.Equal(CallDetectionActionKind.StartAutoRecording, auto.Action);
+        policy.NotifyRecordingStopped();
+
+        // Next polls while same call still holds mic must NOT auto-restart or prompt.
+        Assert.Equal(
+            CallDetectionActionKind.None,
+            policy.Evaluate(t0.AddSeconds(1), MeetingCallDetectionMode.AutoStart, meetTab, isMeetingRecording: false, isDictationActive: false).Action);
+
+        // Once the call actually ends and a new call starts, AutoStart resumes.
+        policy.Evaluate(t0.AddSeconds(3), MeetingCallDetectionMode.AutoStart, null, isMeetingRecording: false, isDictationActive: false);
+        var nextMeet = meetTab with { ProcessId = 602 };
+        var restart = policy.Evaluate(t0.AddSeconds(4), MeetingCallDetectionMode.AutoStart, nextMeet, isMeetingRecording: false, isDictationActive: false);
+        Assert.Equal(CallDetectionActionKind.StartAutoRecording, restart.Action);
+
+        // Startup > 1s poll before recorder finishes starting does not wipe _detectorOwnedRecording.
+        Assert.Equal(
+            CallDetectionActionKind.None,
+            policy.Evaluate(t0.AddSeconds(5), MeetingCallDetectionMode.AutoStart, nextMeet, isMeetingRecording: false, isDictationActive: false).Action);
+        Assert.True(policy.IsDetectorFollowingCall);
+
+        // Tracked browser tab switch (Meet -> Google Docs) stays alive while chrome capture PID holds mic.
+        var preserved = CallAppCatalog.MatchActiveCall(
+            [new ActiveCaptureProcess(602, "chrome")],
+            [new OpenWindowInfo(602, "chrome", "Sprint Notes - Google Docs")],
+            policy.ActiveTrackedBrowserCall);
+        Assert.NotNull(preserved);
+        Assert.Equal("Google Meet", preserved!.AppName);
+
+        // Cross-PID ambiguous browser capture downgrades AutoStart to Ask prompt; deferred Ask retries later.
+        var ambiguousPolicy = new CallDetectionPolicy();
+        var ambiguousSignal = CallAppCatalog.MatchActiveCall(
+            [
+                new ActiveCaptureProcess(701, "chrome"),
+                new ActiveCaptureProcess(702, "chrome"),
+            ],
+            [
+                new OpenWindowInfo(703, "chrome", "Meet - xyz-abcd-efg"),
+                new OpenWindowInfo(704, "chrome", "YouTube"),
+            ]);
+        Assert.NotNull(ambiguousSignal);
+        var downgraded = ambiguousPolicy.Evaluate(t0, MeetingCallDetectionMode.AutoStart, ambiguousSignal, isMeetingRecording: false, isDictationActive: false);
+        Assert.Equal(CallDetectionActionKind.ShowAskPrompt, downgraded.Action);
+        ambiguousPolicy.NotifyAskPromptDeferred();
+        var retried = ambiguousPolicy.Evaluate(t0.AddSeconds(1), MeetingCallDetectionMode.AutoStart, ambiguousSignal, isMeetingRecording: false, isDictationActive: false);
+        Assert.Equal(CallDetectionActionKind.ShowAskPrompt, retried.Action);
+
+        // Off mode with idle or manual recording never requires WASAPI polling.
+        var offPolicy = new CallDetectionPolicy();
+        Assert.False(offPolicy.RequiresActivePolling(MeetingCallDetectionMode.Off, isMeetingRecording: true));
+        Assert.False(offPolicy.RequiresActivePolling(MeetingCallDetectionMode.Off, isMeetingRecording: false));
     }
 
     [Fact]
@@ -349,6 +421,11 @@ public sealed class Wave6BEnviousMeetPhase2Tests
         controller.PushSamples(MeetingTrackKind.System, speechChunk, elapsedMs: 5_000);
         await WaitUntilAsync(() => controller.CurrentTranscript.Contains("Call audio:", StringComparison.Ordinal));
         Assert.Contains("Call audio:", controller.CurrentTranscript, StringComparison.Ordinal);
+
+        // Force-commit (>6s buffer) preserves trailing tail samples without wiping subsequent chunks.
+        var longSpeech = CreateSineSamples((MeetingAudioFormat.SampleRate * 7) + (MeetingAudioFormat.SampleRate * 3 / 2), amplitude: 0.1f);
+        controller.PushSamples(MeetingTrackKind.Microphone, longSpeech, elapsedMs: 13_500);
+        await WaitUntilAsync(() => controller.CurrentTranscript.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length >= 3);
 
         // Preemption + active dictation must abort/stop active live words engine cleanly.
         dictationActive = true;
@@ -550,7 +627,7 @@ public sealed class Wave6BEnviousMeetPhase2Tests
         public Task<RuntimeWorkerAbortResult> AbortAsync(TimeSpan deadline)
         {
             AbortCount++;
-            return Task.FromResult(new RuntimeWorkerAbortResult(RuntimeWorkerAbortOutcome.Exited));
+            return Task.FromResult(new RuntimeWorkerAbortResult(RuntimeWorkerAbortOutcome.Exited, WorkerProcessId: null));
         }
 
         public ValueTask DisposeAsync()

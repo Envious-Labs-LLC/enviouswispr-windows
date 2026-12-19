@@ -72,7 +72,9 @@ public sealed partial class MainWindow
 
         var liveText = _meetingHost.GetLiveWordsText();
         view.MeetingsLiveWordsText.Text = string.IsNullOrWhiteSpace(liveText)
-            ? "Listening for speech from your mic and call audio..."
+            ? (current.IsLiveWordsAvailable
+                ? "Listening for speech from your mic and call audio..."
+                : "Live words require a local Live Preview model in Speech Engine settings. Audio is still saved and transcribed when you stop.")
             : liveText;
         if (view.MeetingsLiveWordsScroll.XamlRoot is not null)
         {

@@ -15,7 +15,8 @@ public sealed record MeetingRuntimeSnapshot(
     TimeSpan Elapsed,
     bool UsedMicOnlyFallback,
     MeetingPreferences Preferences,
-    string LiveWordsText = "");
+    string LiveWordsText = "",
+    bool IsLiveWordsAvailable = true);
 
 /// <summary>Headless bridge connecting MainWindow EnviousMeet views with App-owned coordinators and stores.</summary>
 public interface IMeetingUiHost

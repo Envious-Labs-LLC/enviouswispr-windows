@@ -261,7 +261,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
 
             FlushQuietTracks(meetingId);
 
-            if (!TryDequeueWork(meetingId, out var workTrack, out var pcm, out var forceCommit))
+            if (!TryDequeueWork(meetingId, out var workTrack, out var pcm, out var submittedCount, out var forceCommit))
             {
                 if (_timeProvider.GetUtcNow() - lastWorkUtc > TimeSpan.FromMilliseconds(IdleEngineTimeoutMs))
                 {
@@ -305,13 +305,13 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
 
                 if (forceCommit)
                 {
-                    if (CommitPartialLocked(track))
+                    if (CommitPartialLocked(track, submittedCount))
                     {
                         changed = true;
                     }
                     else
                     {
-                        track.Reset();
+                        track.ConsumePrefix(submittedCount, SampleRate);
                     }
                 }
             }
@@ -364,10 +364,12 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         Guid meetingId,
         out MeetingTrackKind trackKind,
         out float[] samples,
+        out int submittedCount,
         out bool forceCommit)
     {
         trackKind = MeetingTrackKind.Microphone;
         samples = [];
+        submittedCount = 0;
         forceCommit = false;
 
         lock (_gate)
@@ -385,6 +387,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
 
             trackKind = candidate.Kind;
             samples = candidate.TakeRecognitionWindow(out forceCommit);
+            submittedCount = samples.Length;
             return samples.Length >= MinimumChunkSamples;
         }
     }
@@ -543,11 +546,19 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         }
     }
 
-    private bool CommitPartialLocked(TrackAccumulator track)
+    private bool CommitPartialLocked(TrackAccumulator track, int consumedSampleCount = int.MaxValue)
     {
         var text = track.PartialText.Trim();
         var timestampMs = track.ChunkStartElapsedMs;
-        track.Reset();
+        if (consumedSampleCount == int.MaxValue)
+        {
+            track.Reset();
+        }
+        else
+        {
+            track.ConsumePrefix(consumedSampleCount, SampleRate);
+        }
+
         if (string.IsNullOrEmpty(text))
         {
             return false;
@@ -681,6 +692,31 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             reachesMaxWindow = count >= MaxChunkSamples;
             PendingNewSamples = 0;
             return _buffer.Take(count).ToArray();
+        }
+
+        public void ConsumePrefix(int sampleCount, int sampleRate)
+        {
+            if (sampleCount <= 0 || _buffer.Count == 0)
+            {
+                PartialText = string.Empty;
+                return;
+            }
+
+            var removeCount = Math.Min(sampleCount, _buffer.Count);
+            _buffer.RemoveRange(0, removeCount);
+            PartialText = string.Empty;
+            if (_buffer.Count == 0)
+            {
+                ChunkStartElapsedMs = 0;
+                LatestElapsedMs = 0;
+                LastVoiceElapsedMs = 0;
+                PendingNewSamples = 0;
+                return;
+            }
+
+            var consumedMs = sampleRate > 0 ? (long)(removeCount * 1000.0 / sampleRate) : 0L;
+            ChunkStartElapsedMs += consumedMs;
+            PendingNewSamples = Math.Max(PendingNewSamples, _buffer.Count);
         }
 
         public void Reset()

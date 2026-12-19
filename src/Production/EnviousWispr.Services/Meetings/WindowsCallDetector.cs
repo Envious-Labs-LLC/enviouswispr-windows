@@ -132,6 +132,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     private readonly Func<MeetingCallDetectionMode> _getMode;
     private readonly Func<bool> _isMeetingRecording;
     private readonly Func<bool> _isDictationActive;
+    private readonly Func<bool>? _hasRecentMeetingAudio;
     private readonly TimeProvider _timeProvider;
     private readonly CallDetectionPolicy _policy = new();
     private readonly object _gate = new();
@@ -149,7 +150,8 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         Func<MeetingCallDetectionMode> getMode,
         Func<bool> isMeetingRecording,
         Func<bool> isDictationActive,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Func<bool>? hasRecentMeetingAudio = null)
     {
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _windowSource = windowSource ?? throw new ArgumentNullException(nameof(windowSource));
@@ -157,6 +159,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         _isMeetingRecording = isMeetingRecording ?? throw new ArgumentNullException(nameof(isMeetingRecording));
         _isDictationActive = isDictationActive ?? throw new ArgumentNullException(nameof(isDictationActive));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _hasRecentMeetingAudio = hasRecentMeetingAudio;
     }
 
     public event Action<CallDetectionDecision>? DecisionRaised;
@@ -186,8 +189,14 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             return null;
         }
 
+        DetectedCallSignal? trackedBrowser;
+        lock (_gate)
+        {
+            trackedBrowser = _policy.ActiveTrackedBrowserCall;
+        }
+
         var openWindows = _windowSource.GetVisibleWindows();
-        return CallAppCatalog.MatchActiveCall(captureProcesses, openWindows);
+        return CallAppCatalog.MatchActiveCall(captureProcesses, openWindows, trackedBrowser);
     }
 
     public void NotifyRecordingStartedFromAsk(string? appName)
@@ -203,6 +212,38 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         lock (_gate)
         {
             _policy.NotifyAskDismissed(_latestSignal);
+        }
+    }
+
+    public void NotifyAskPromptShown()
+    {
+        lock (_gate)
+        {
+            _policy.NotifyAskPromptShown();
+        }
+    }
+
+    public void NotifyAskPromptDeferred()
+    {
+        lock (_gate)
+        {
+            _policy.NotifyAskPromptDeferred();
+        }
+    }
+
+    public void NotifyEndCountdownShown()
+    {
+        lock (_gate)
+        {
+            _policy.NotifyEndCountdownShown(_timeProvider.GetUtcNow());
+        }
+    }
+
+    public void NotifyEndCountdownDeferred()
+    {
+        lock (_gate)
+        {
+            _policy.NotifyEndCountdownDeferred();
         }
     }
 
@@ -241,17 +282,17 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         {
             var mode = _getMode();
             var isRecording = _isMeetingRecording();
-            if (mode == MeetingCallDetectionMode.Off && !isRecording && !_policy.IsAskPromptVisible)
+            lock (_gate)
             {
-                lock (_gate)
+                if (!_policy.RequiresActivePolling(mode, isRecording))
                 {
                     _latestSignal = null;
+                    return;
                 }
-
-                return;
             }
 
             var signal = await ProbeActiveCallAsync(cancellationToken).ConfigureAwait(false);
+            var hasRecentAudio = (signal?.HasAudioSignal ?? false) || (_hasRecentMeetingAudio?.Invoke() ?? false);
             CallDetectionDecision decision;
             lock (_gate)
             {
@@ -262,7 +303,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
                     signal,
                     isRecording,
                     _isDictationActive(),
-                    signal?.HasAudioSignal ?? true);
+                    hasRecentAudio);
             }
 
             if (decision.Action != CallDetectionActionKind.None)

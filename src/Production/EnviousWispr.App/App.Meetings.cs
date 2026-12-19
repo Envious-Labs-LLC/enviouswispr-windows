@@ -48,8 +48,7 @@ public partial class App
             GetBackgroundPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken,
             GetHistoryRetentionDays: () => _settings.Preferences.History.RetentionDays,
             TimeProvider.System,
-            OnLiveSamples: (track, samples, elapsedMs) =>
-                _meetingLiveWordsController?.PushSamples(track, samples, elapsedMs)));
+            OnLiveSamples: OnMeetingLiveSamples));
 
         InitializeCallDetectionAndLiveWords();
 
@@ -450,7 +449,8 @@ public partial class App
                 coordinator?.ActiveElapsed ?? TimeSpan.Zero,
                 coordinator?.ActiveUsedMicOnlyFallback ?? false,
                 _app._settings.Preferences.EffectiveMeetings,
-                _app._meetingLiveWordsController?.CurrentTranscript ?? string.Empty);
+                _app._meetingLiveWordsController?.CurrentTranscript ?? string.Empty,
+                IsLiveWordsAvailable: _app._livePreviewOptions is not null || _app._hasUatLiveWordsSeed);
         }
 
         public Task<MeetingStartResult> StartMeetingAsync(CancellationToken cancellationToken = default) =>
