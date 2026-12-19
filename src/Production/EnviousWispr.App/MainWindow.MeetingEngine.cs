@@ -115,21 +115,29 @@ public sealed partial class MainWindow
         }
 
         var basePrefs = _meetingHost?.GetRuntimeSnapshot().Preferences ?? _settings.Preferences.EffectiveMeetings;
-        ApplyMeetingSummarySettingsCard(ApplySummaryFieldsFromView(basePrefs, view));
+        var applyFields = CaptureSummaryFieldsFromView(view);
+        ApplyMeetingSummarySettingsCard(applyFields(basePrefs));
     }
 
-    private static MeetingPreferences ApplySummaryFieldsFromView(
-        MeetingPreferences preferences,
-        MeetingsPageView view) =>
-        preferences with
+    private static Func<MeetingPreferences, MeetingPreferences> CaptureSummaryFieldsFromView(
+        MeetingsPageView view)
+    {
+        var provider = MeetingSummaryEngineCatalog.ProviderForIndex(
+            view.MeetingSummaryProviderComboBox.SelectedIndex);
+        var modelId = NormalizeOptional(view.MeetingSummaryModelBox.Text);
+        var endpoint = NormalizeOptional(view.MeetingSummaryOllamaEndpointBox.Text);
+        var userName = NormalizeOptional(view.MeetingSummaryUserNameBox.Text);
+        var userContext = NormalizeOptional(view.MeetingSummaryUserContextBox.Text);
+
+        return preferences => preferences with
         {
-            SummaryProvider = MeetingSummaryEngineCatalog.ProviderForIndex(
-                view.MeetingSummaryProviderComboBox.SelectedIndex),
-            SummaryModelId = NormalizeOptional(view.MeetingSummaryModelBox.Text),
-            SummaryOllamaEndpoint = NormalizeOptional(view.MeetingSummaryOllamaEndpointBox.Text),
-            SummaryUserName = NormalizeOptional(view.MeetingSummaryUserNameBox.Text),
-            SummaryUserContext = NormalizeOptional(view.MeetingSummaryUserContextBox.Text),
+            SummaryProvider = provider,
+            SummaryModelId = modelId,
+            SummaryOllamaEndpoint = endpoint,
+            SummaryUserName = userName,
+            SummaryUserContext = userContext,
         };
+    }
 
     internal void ResetMeetingSummaryChoicesDisclosure()
     {

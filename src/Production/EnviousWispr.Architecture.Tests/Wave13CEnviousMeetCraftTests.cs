@@ -408,7 +408,13 @@ public sealed class Wave13CEnviousMeetCraftTests
 
         var mainMeetingsCs = File.ReadAllText(mainMeetingsCsPath);
         Assert.Contains("RefreshActiveMeetingDetailSummaryCard()", mainMeetingsCs, StringComparison.Ordinal);
-        Assert.Contains("ApplySummaryFieldsFromView", mainMeetingsCs, StringComparison.Ordinal);
+        var captureCallIndex = mainMeetingsCs.IndexOf(
+            "var applyFields = CaptureSummaryFieldsFromView(view);",
+            StringComparison.Ordinal);
+        var saveCallIndex = mainMeetingsCs.IndexOf(
+            "SaveMeetingPreferencesAsync(applyFields)",
+            StringComparison.Ordinal);
+        Assert.True(captureCallIndex >= 0 && saveCallIndex > captureCallIndex);
         Assert.DoesNotContain("MeetingGenerateSummaryButton.IsEnabled = true", mainMeetingsCs, StringComparison.Ordinal);
 
         var engineCs = File.ReadAllText(mainEngineCsPath);
@@ -417,6 +423,14 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.Contains("OpenPage(\"meetings\")", engineCs, StringComparison.Ordinal);
         Assert.Contains("OpenPage(\"settings-ai-polish\")", engineCs, StringComparison.Ordinal);
         Assert.Contains("detail.Record.Id != _activeDetailMeetingId", engineCs, StringComparison.Ordinal);
+        var mutatorStart = engineCs.IndexOf("return preferences => preferences with", StringComparison.Ordinal);
+        Assert.True(mutatorStart >= 0);
+        var mutatorEnd = engineCs.IndexOf("};", mutatorStart, StringComparison.Ordinal);
+        Assert.True(mutatorEnd > mutatorStart);
+        var mutatorBody = engineCs[mutatorStart..mutatorEnd];
+        Assert.Contains("SummaryProvider = provider", mutatorBody, StringComparison.Ordinal);
+        Assert.Contains("SummaryUserContext = userContext", mutatorBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("view.", mutatorBody, StringComparison.Ordinal);
         Assert.DoesNotContain("_pendingMeetingSummaryScroll", engineCs, StringComparison.Ordinal);
         Assert.DoesNotContain("COMException", engineCs, StringComparison.Ordinal);
 

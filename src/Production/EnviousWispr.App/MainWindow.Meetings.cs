@@ -440,8 +440,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        await _meetingHost.SaveMeetingPreferencesAsync(p => ApplySummaryFieldsFromView(p, view))
-            .ConfigureAwait(true);
+        var applyFields = CaptureSummaryFieldsFromView(view);
+        await _meetingHost.SaveMeetingPreferencesAsync(applyFields).ConfigureAwait(true);
     }
 
     private async Task LoadMeetingDetailAsync(Guid meetingId)
