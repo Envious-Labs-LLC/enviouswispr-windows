@@ -539,7 +539,8 @@ public sealed record UserPreferences(
     RemoteDesktopPasteMode RemoteDesktopPasteMode = RemoteDesktopPasteMode.Off,
     bool ExcludeDictationsFromClipboardHistory = true,
     bool ShowTrayUpdateAlert = true,
-    MeetingPreferences? Meetings = null)
+    MeetingPreferences? Meetings = null,
+    bool ShowBluetoothTips = true)
 {
     [JsonIgnore]
     public MeetingPreferences EffectiveMeetings => Meetings ?? MeetingPreferences.Default;
@@ -564,5 +565,6 @@ public sealed record UserPreferences(
         RemoteDesktopPasteMode: RemoteDesktopPasteMode.Off,
         ExcludeDictationsFromClipboardHistory: true,
         ShowTrayUpdateAlert: true,
-        Meetings: null);
+        Meetings: null,
+        ShowBluetoothTips: true);
 }

@@ -113,6 +113,9 @@ public sealed partial class MainWindow
     /// <summary>Raised true while onboarding Screen 10 is actively listening for key rehearsal gestures.</summary>
     public event Action<bool>? OnboardingKeyRehearsalActiveChanged;
 
+    /// <summary>Raised with the onboarding language selection while onboarding Practice is active, or null otherwise.</summary>
+    public event Action<string?>? OnboardingPracticeLanguageOverrideChanged;
+
     /// <summary>Validates, persists, and rebinds the global recording key immediately during setup.</summary>
     public Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey { get; set; }
 
@@ -929,6 +932,7 @@ public sealed partial class MainWindow
             StopOnboardingTimers();
             CancelOnboardingKeyCapture();
             OnboardingKeyRehearsalActiveChanged?.Invoke(false);
+            OnboardingPracticeLanguageOverrideChanged?.Invoke(null);
 
             var choices = _onboarding.Choices;
             var (whisperLanguage, englishSpelling) = LanguageCatalog.ApplyPickerSelection(

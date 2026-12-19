@@ -49,6 +49,7 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.ManualDictationToggleRequested += h, _dictation.ManualDictationToggleRequested);
             Subscribe(h => _window.KeybindCaptureActiveChanged += h, _dictation.KeybindCaptureActiveChanged);
             Subscribe(h => _window.OnboardingKeyRehearsalActiveChanged += h, _dictation.OnboardingKeyRehearsalActiveChanged);
+            Subscribe(h => _window.OnboardingPracticeLanguageOverrideChanged += h, _dictation.OnboardingPracticeLanguageOverrideChanged);
             _window.ApplyOnboardingRecordingKey = _dictation.ApplyOnboardingRecordingKey;
             _window.TranscribeFile = _dictation.TranscribeFile;
             Subscribe(h => _window.OverlayStatusChanged += h, _dictation.OverlayStatusChanged);
@@ -165,6 +166,7 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.ManualDictationToggleRequested -= h, _dictation.ManualDictationToggleRequested);
             Unsubscribe(h => _window.KeybindCaptureActiveChanged -= h, _dictation.KeybindCaptureActiveChanged);
             Unsubscribe(h => _window.OnboardingKeyRehearsalActiveChanged -= h, _dictation.OnboardingKeyRehearsalActiveChanged);
+            Unsubscribe(h => _window.OnboardingPracticeLanguageOverrideChanged -= h, _dictation.OnboardingPracticeLanguageOverrideChanged);
             _window.ApplyOnboardingRecordingKey = null;
             _window.TranscribeFile = null;
             Unsubscribe(h => _window.OverlayStatusChanged -= h, _dictation.OverlayStatusChanged);

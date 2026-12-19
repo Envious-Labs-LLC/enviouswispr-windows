@@ -195,6 +195,14 @@
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
+                                <Border x:Name="DictionaryNoMatchState" x:FieldModifier="internal" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="No matching words" Padding="24" Style="{StaticResource BrandSectionCardStyle}" Visibility="Collapsed">
+                                    <StackPanel MaxWidth="{StaticResource BrandInlineContentMaxWidth}" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
+                                        <Border Width="56" Height="56" HorizontalAlignment="Center" Style="{StaticResource BrandIconTileStyle}"><FontIcon Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE721;" /></Border>
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="No matching words" TextAlignment="Center" />
+                                        <TextBlock x:Name="DictionaryNoMatchText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="No custom words match your current search or category filter." TextAlignment="Center" TextWrapping="Wrap" />
+                                        <Button x:Name="ClearDictionaryFiltersButton" x:FieldModifier="internal" HorizontalAlignment="Center" Click="ClearDictionaryFiltersButton_Click" Content="Clear filters" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="DictionaryEmptyState" x:FieldModifier="internal" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="No custom words yet" Padding="24" Style="{StaticResource BrandSectionCardStyle}" Visibility="Collapsed">
                                     <StackPanel MaxWidth="{StaticResource BrandInlineContentMaxWidth}" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                                         <Border Width="56" Height="56" HorizontalAlignment="Center" Style="{StaticResource BrandIconTileStyle}"><FontIcon Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" /></Border>

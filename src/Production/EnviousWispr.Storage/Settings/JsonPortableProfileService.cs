@@ -131,6 +131,12 @@ public sealed class JsonPortableProfileService : IPortableProfileService
                             setShowTrayUpdateAlert);
                     }
 
+                    if (!hasPreferencesObject ||
+                        !preferencesElement.TryGetProperty("showBluetoothTips", out _))
+                    {
+                        updatedPreferences = SettingsSchemaMigration.ApplyWave6ABluetoothTipsDefault(updatedPreferences);
+                    }
+
                     if (updatedPreferences.Dictation is not null)
                     {
                         JsonElement dictationElement = default;

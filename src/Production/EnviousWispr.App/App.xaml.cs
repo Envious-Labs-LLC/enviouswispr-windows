@@ -628,6 +628,7 @@ public partial class App : Application, IAsyncDisposable
                 ManualDictationToggleRequested: OnManualDictationToggleRequested,
                 KeybindCaptureActiveChanged: OnKeybindCaptureActiveChanged,
                 OnboardingKeyRehearsalActiveChanged: OnOnboardingKeyRehearsalActiveChanged,
+                OnboardingPracticeLanguageOverrideChanged: SetOnboardingPracticeLanguageOverride,
                 ApplyOnboardingRecordingKey: TryApplyOnboardingRecordingKeyAsync,
                 TranscribeFile: TranscribeFileAsync,
                 OverlayStatusChanged: OnOverlayStatusChanged,
@@ -699,6 +700,7 @@ public partial class App : Application, IAsyncDisposable
 
     private async void OnWindowClosed(object sender, WindowEventArgs args)
     {
+        SetOnboardingPracticeLanguageOverride(null);
         _windowHostBinding?.Dispose();
         _windowHostBinding = null;
 

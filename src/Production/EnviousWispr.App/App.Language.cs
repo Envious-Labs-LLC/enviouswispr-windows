@@ -15,14 +15,21 @@ namespace EnviousWispr.App;
 public partial class App
 {
     private string? _recoveryReplayLanguageOverride;
+    private string? _onboardingPracticeLanguageOverride;
+
+    internal void SetOnboardingPracticeLanguageOverride(string? languageCode) =>
+        Volatile.Write(ref _onboardingPracticeLanguageOverride, languageCode);
 
     private string CurrentWhisperLanguage()
     {
-        var configured = Volatile.Read(ref _recoveryReplayLanguageOverride) is { } replayLanguage &&
-            !string.IsNullOrWhiteSpace(replayLanguage) &&
-            _sessionController?.CurrentSession is null
-            ? replayLanguage
-            : _settings.Preferences.Dictation.WhisperLanguage;
+        var configured = Volatile.Read(ref _onboardingPracticeLanguageOverride) is { } practiceLanguage &&
+            !string.IsNullOrWhiteSpace(practiceLanguage)
+            ? practiceLanguage
+            : Volatile.Read(ref _recoveryReplayLanguageOverride) is { } replayLanguage &&
+              !string.IsNullOrWhiteSpace(replayLanguage) &&
+              _sessionController?.CurrentSession is null
+                ? replayLanguage
+                : _settings.Preferences.Dictation.WhisperLanguage;
         return WhisperLanguageCodes.Current(
             configured,
             Environment.GetEnvironmentVariable("ENVIOUSWISPR_ASR_LANGUAGE"));

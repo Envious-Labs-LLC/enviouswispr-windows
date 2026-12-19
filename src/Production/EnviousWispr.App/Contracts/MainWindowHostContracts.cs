@@ -27,6 +27,7 @@ internal sealed record WindowDictationHost(
     Action? ManualDictationToggleRequested = null,
     Action<bool>? KeybindCaptureActiveChanged = null,
     Action<bool>? OnboardingKeyRehearsalActiveChanged = null,
+    Action<string?>? OnboardingPracticeLanguageOverrideChanged = null,
     Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey = null,
     Func<string, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
     Action<DictationStatus?>? OverlayStatusChanged = null,

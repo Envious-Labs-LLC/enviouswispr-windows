@@ -25,8 +25,8 @@ public sealed class Wave5BEnviousMeetPhase1Tests
     [Fact]
     public async Task SettingsSchemaV36MigratesCleanlyToV37AndValidatorAcceptsMeetingPreferences()
     {
-        Assert.Equal(37, AppSettings.CurrentSchemaVersion);
-        Assert.Equal(30, PortableProfile.CurrentSchemaVersion);
+        Assert.True(AppSettings.CurrentSchemaVersion >= 37);
+        Assert.True(PortableProfile.CurrentSchemaVersion >= 30);
         Assert.False(MeetingPreferences.Default.PauseDictationDuringMeetings);
         Assert.Equal(PolishProvider.None, MeetingPreferences.Default.SummaryProvider);
         Assert.Equal(MeetingPreferences.Default, UserPreferences.Default.EffectiveMeetings);
@@ -41,7 +41,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
             var migrated = await store.LoadAsync();
             Assert.Equal(SettingsLoadStatus.Migrated, migrated.Status);
             Assert.Equal(36, migrated.SourceSchemaVersion);
-            Assert.Equal(37, migrated.Settings.SchemaVersion);
+            Assert.Equal(AppSettings.CurrentSchemaVersion, migrated.Settings.SchemaVersion);
             Assert.Equal(MeetingPreferences.Default, migrated.Settings.Preferences.EffectiveMeetings);
             Assert.Equal(RemoteDesktopPasteMode.Off, migrated.Settings.Preferences.RemoteDesktopPasteMode);
 
@@ -50,7 +50,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
             await File.WriteAllTextAsync(profilePath, JsonSerializer.Serialize(v29Profile, JsonSettingsStore.SerializerOptions));
             var importedProfile = await new JsonPortableProfileService().ImportAsync(profilePath);
             Assert.Equal(PortableProfileImportStatus.Imported, importedProfile.Status);
-            Assert.Equal(30, importedProfile.Profile?.SchemaVersion);
+            Assert.Equal(PortableProfile.CurrentSchemaVersion, importedProfile.Profile?.SchemaVersion);
             Assert.Equal(MeetingPreferences.Default, importedProfile.Profile?.Preferences.EffectiveMeetings);
 
             var withMeetings = migrated.Settings with

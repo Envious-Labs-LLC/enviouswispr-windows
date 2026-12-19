@@ -337,6 +337,7 @@ public partial class App
             if (status.State == DictationOverlayState.Hidden &&
                 _bluetoothMicDetectedPending &&
                 !_bluetoothAwarenessShownThisLaunch &&
+                _settings.Preferences.ShowBluetoothTips &&
                 string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_OVERLAY_STATE")))
             {
                 PostToLiveWindow(window =>
@@ -639,11 +640,10 @@ public partial class App
                 .GetCaptureDevicesAsync(cancellationToken)
                 .ConfigureAwait(false);
             var resolution = InputDeviceResolver.Resolve(devices, preferredId);
-            if (resolution.SelectedDevice?.Transport == AudioDeviceTransport.Bluetooth &&
-                !_bluetoothAwarenessShownThisLaunch)
-            {
-                _bluetoothMicDetectedPending = true;
-            }
+            _bluetoothMicDetectedPending =
+                resolution.SelectedDevice?.Transport == AudioDeviceTransport.Bluetooth &&
+                _settings.Preferences.ShowBluetoothTips &&
+                !_bluetoothAwarenessShownThisLaunch;
             return resolution.SelectedDeviceId ?? fallback;
         }
         catch (OperationCanceledException)
