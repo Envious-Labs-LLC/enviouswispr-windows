@@ -830,7 +830,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             return _buffer.Take(count).ToArray();
         }
 
-        public IReadOnlyList<LiveWordsUnit> GetCommittedAnchorUnits()
+        public LiveWordsUnit[] GetCommittedAnchorUnits()
         {
             if (_committedInWindow.Count == 0)
             {
@@ -843,7 +843,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
                 units.AddRange(segment.Units);
             }
 
-            return units;
+            return units.ToArray();
         }
 
         public void AddCommittedSegment(IReadOnlyList<LiveWordsUnit> units, int windowEndOffsetSamples)
