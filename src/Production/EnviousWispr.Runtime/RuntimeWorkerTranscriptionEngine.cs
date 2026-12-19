@@ -411,6 +411,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             response = await _supervisor.TranscribeAsync(
                 request,
                 requestTimeout,
+                allowInternalRestart,
                 effectiveCancellationToken).ConfigureAwait(false);
             if (response is null && !allowInternalRestart)
             {

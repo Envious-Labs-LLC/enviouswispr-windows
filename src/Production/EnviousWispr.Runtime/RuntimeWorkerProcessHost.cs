@@ -288,6 +288,8 @@ public sealed partial class RuntimeWorkerSupervisor
 
         public bool IsExpectedShutdown => Volatile.Read(ref _expectedShutdown) != 0;
 
+        public bool HasUnexpectedExit => Volatile.Read(ref _unexpectedExitNotified) != 0;
+
         public bool IsReady => Volatile.Read(ref _ready) != 0;
 
         public void MarkExpectedShutdown() => Interlocked.Exchange(ref _expectedShutdown, 1);

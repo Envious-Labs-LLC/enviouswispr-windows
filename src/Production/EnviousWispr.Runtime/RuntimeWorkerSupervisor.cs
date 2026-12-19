@@ -150,9 +150,16 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         }
     }
 
+    internal Task<RuntimeWorkerResponse?> TranscribeAsync(
+        RuntimeWorkerTranscriptionRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default) =>
+        TranscribeAsync(request, timeout, allowRestartBeforeRequest: true, cancellationToken);
+
     internal async Task<RuntimeWorkerResponse?> TranscribeAsync(
         RuntimeWorkerTranscriptionRequest request,
         TimeSpan timeout,
+        bool allowRestartBeforeRequest,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -168,6 +175,16 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
 
             if (LiveProcess() is null || State is not RuntimeWorkerState.Ready)
             {
+                var currentGeneration = Volatile.Read(ref _generation);
+                if (!allowRestartBeforeRequest &&
+                    (State == RuntimeWorkerState.Faulted ||
+                     currentGeneration?.HasUnexpectedExit == true ||
+                     (LiveProcess() is null && currentGeneration is { IsExpectedShutdown: false })))
+                {
+                    State = RuntimeWorkerState.Faulted;
+                    return null;
+                }
+
                 var start = await RestartCoreAsync(timeout, cancellationToken).ConfigureAwait(false);
                 if (!start.Succeeded)
                 {
