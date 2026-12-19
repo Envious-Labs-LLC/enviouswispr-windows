@@ -12,11 +12,61 @@ using EnviousWispr.ModelDelivery;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Diagnostics;
+using EnviousWispr.Services.Onboarding;
 
 namespace EnviousWispr.App;
 
 public partial class App
 {
+    private SetupRulesRefreshService? _setupRulesRefreshService;
+
+    private void InitializeSetupRules()
+    {
+        try
+        {
+            _setupRulesRefreshService = new SetupRulesRefreshService(_dataDirectory);
+            _ = _setupRulesRefreshService.LoadTrustedLocalSnapshot();
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+            // Fail open silently to embedded/built-in rules.
+        }
+    }
+
+    private void StartSetupRulesRefresh()
+    {
+        if (Leaving || _startupCancellation.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var service = _setupRulesRefreshService ??= new SetupRulesRefreshService(_dataDirectory);
+        var cancellationToken = _startupCancellation.Token;
+        _ = Task.Run(() => RefreshSetupRulesInBackgroundAsync(service, cancellationToken), cancellationToken);
+    }
+
+    private async Task RefreshSetupRulesInBackgroundAsync(
+        SetupRulesRefreshService service,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (Leaving || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _ = await service.RefreshIfDueAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || Leaving)
+        {
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+            // Background setup-rules refresh must never throw or slow startup.
+        }
+    }
+
     private void OnOnboardingDualDownloadRequested(string speechModelId, string? polishModelId, bool parallelDownloads)
     {
         if (Leaving)
@@ -378,6 +428,7 @@ public partial class App
         FinalAsrEngine speechEngine,
         string? egOneModelId)
     {
+        StartSetupRulesRefresh();
         await PresentModelDeliveryAsync().ConfigureAwait(true);
         var speechState = await ProbeSpeechEngineModelAsync(speechEngine).ConfigureAwait(true);
         var polishInstalled = true;
