@@ -186,7 +186,25 @@ public sealed partial class MainWindow
         var snapshot = _meetingHost.GetRuntimeSnapshot();
         if (snapshot.IsRecording)
         {
-            var stopResult = await _meetingHost.StopMeetingAsync().ConfigureAwait(true);
+            MeetingStopResult stopResult;
+            try
+            {
+                stopResult = await _meetingHost.StopMeetingAsync().ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch
+            {
+                stopResult = new MeetingStopResult(false, ErrorMessage: "Check your audio and storage settings.");
+            }
+
+            if (_shuttingDownProductWindows)
+            {
+                return;
+            }
+
             UpdateHistoryMeetingToolbarState();
             RefreshMeetingsPage();
             if (!stopResult.Succeeded)
@@ -217,7 +235,27 @@ public sealed partial class MainWindow
             return;
         }
 
-        var startResult = await _meetingHost.StartMeetingAsync().ConfigureAwait(true);
+        MeetingStartResult startResult;
+        try
+        {
+            startResult = await _meetingHost.StartMeetingAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch
+        {
+            startResult = new MeetingStartResult(
+                false,
+                ErrorMessage: "Check that your microphone is connected and allowed in Windows Privacy settings.");
+        }
+
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
         UpdateHistoryMeetingToolbarState();
         RefreshMeetingsPage();
         if (!startResult.Succeeded)

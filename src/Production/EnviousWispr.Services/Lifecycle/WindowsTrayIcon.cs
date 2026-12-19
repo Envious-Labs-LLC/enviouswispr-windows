@@ -694,6 +694,19 @@ public sealed class WindowsTrayIcon : IDisposable
         "Use the tray icon to reopen settings. Push-to-talk keeps working in the background.",
         ToolTipIcon.Info);
 
+    /// <summary>Displays a warning balloon tip when a tray-initiated action could not complete.</summary>
+    public void ShowWarningNotice(string title, string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        if (_disposed)
+        {
+            return;
+        }
+
+        _notifyIcon.ShowBalloonTip(3500, title, message, ToolTipIcon.Warning);
+    }
+
     public void Dispose()
     {
         if (_disposed)

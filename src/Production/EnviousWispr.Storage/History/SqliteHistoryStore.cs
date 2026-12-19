@@ -101,17 +101,24 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(query.RetentionDays);
         ThrowIfDisposed();
 
+        HistoryPageResult result;
+        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => QueryPageCore(query, cancellationToken), cancellationToken)
+            (result, removedMeetings) = await Task.Run(
+                    () => QueryPageCore(query, cancellationToken),
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+
+        NotifyMeetingsRemoved(removedMeetings);
+        return result;
     }
 
     public async Task<IReadOnlyList<Guid>> QueryMatchingIdsAsync(
@@ -122,17 +129,24 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(query.RetentionDays);
         ThrowIfDisposed();
 
+        List<Guid> ids;
+        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => QueryMatchingIdsCore(query, cancellationToken), cancellationToken)
+            (ids, removedMeetings) = await Task.Run(
+                    () => QueryMatchingIdsCore(query, cancellationToken),
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+
+        NotifyMeetingsRemoved(removedMeetings);
+        return ids;
     }
 
     public async Task<DictationHistoryEntry?> GetAsync(

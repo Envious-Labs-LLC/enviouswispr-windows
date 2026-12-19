@@ -819,6 +819,134 @@ public sealed class Wave5BEnviousMeetPhase1Tests
         });
     }
 
+    [Fact]
+    public async Task SqliteHistoryQueryPageAndMatchingIdsPastRetentionCleanLinkedMeetingDirectories()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            using var arbiter = new RuntimeResourceArbiter();
+            var recorder = new WasapiMeetingRecorder(new FakeTrackCaptureFactory(), TimeProvider.System);
+
+            await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                recorder,
+                store,
+                historyStore,
+                arbiter,
+                () => new FakeMeetingTranscriptionEngine(),
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30));
+
+            var deletions = new List<Task>();
+            historyStore.MeetingIdsRemoved += ids =>
+            {
+                foreach (var id in ids)
+                {
+                    deletions.Add(coordinator.DeleteMeetingFromHistoryRemovalAsync(id));
+                }
+            };
+
+            var now = DateTimeOffset.UtcNow;
+            var expiredForPage = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), now.AddDays(-45), FinalAsrEngine.Parakeet, "Page Expired")
+                with { State = MeetingLifecycleState.Ready };
+            var expiredForIds = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), now.AddDays(-12), FinalAsrEngine.Parakeet, "Ids Expired")
+                with { State = MeetingLifecycleState.Ready };
+            var recent = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), now.AddHours(-2), FinalAsrEngine.Parakeet, "Recent")
+                with { State = MeetingLifecycleState.Ready };
+
+            foreach (var m in new[] { expiredForPage, expiredForIds, recent })
+            {
+                await store.SaveRecordAsync(m);
+                await historyStore.AddAsync(
+                    new DictationHistoryEntry(m.HistoryEntryId, m.CreatedAtUtc, $"Transcript {m.Title}", "parakeet", false, false, TargetAppName: m.Title, MeetingId: m.Id),
+                    retentionDays: 365,
+                    now: now);
+            }
+
+            // QueryPageAsync (opening History view) at 30-day retention prunes expiredForPage (45d old) & cleans folder.
+            var page = await historyStore.QueryPageAsync(new HistoryPageQuery(30, now, 20, "", HistoryEntryKindFilter.Meeting));
+            await Task.WhenAll(deletions);
+            deletions.Clear();
+            Assert.Equal(2, page.Entries.Count);
+            Assert.False(Directory.Exists(store.GetMeetingDirectory(expiredForPage.Id)));
+            Assert.True(Directory.Exists(store.GetMeetingDirectory(expiredForIds.Id)));
+
+            // QueryMatchingIdsAsync at 7-day retention prunes expiredForIds (12d old) & cleans folder.
+            var remainingIds = await historyStore.QueryMatchingIdsAsync(new HistoryPageQuery(7, now, 20, "", HistoryEntryKindFilter.Meeting));
+            await Task.WhenAll(deletions);
+            Assert.Equal([recent.HistoryEntryId], remainingIds);
+            Assert.False(Directory.Exists(store.GetMeetingDirectory(expiredForIds.Id)));
+            Assert.True(Directory.Exists(store.GetMeetingDirectory(recent.Id)));
+        });
+    }
+
+    [Fact]
+    public async Task StartAndStopMeetingHandleStorageFailuresWithoutLeakingCaptureOrThrowing()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var realStore = new MeetingStore(Path.Combine(dir, "Meetings"));
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            using var arbiter = new RuntimeResourceArbiter();
+
+            var failingStartStore = new InterceptingSaveMeetingStore(realStore, failSavePredicate: _ => true);
+            await using var startFailCoordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                new WasapiMeetingRecorder(new FakeTrackCaptureFactory(), TimeProvider.System),
+                failingStartStore,
+                historyStore,
+                arbiter,
+                () => new FakeMeetingTranscriptionEngine(),
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30));
+
+            var failedStart = await startFailCoordinator.StartMeetingAsync("Unwritable Start");
+            Assert.False(failedStart.Succeeded);
+            Assert.False(string.IsNullOrWhiteSpace(failedStart.ErrorMessage));
+            Assert.False(startFailCoordinator.IsRecording);
+
+            var captureFactory = new FakeTrackCaptureFactory();
+            var failingFinalStopStore = new InterceptingSaveMeetingStore(
+                realStore,
+                failSavePredicate: r => r.State is MeetingLifecycleState.Queued or MeetingLifecycleState.Ready);
+            await using var stopFailCoordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                new WasapiMeetingRecorder(captureFactory, TimeProvider.System),
+                failingFinalStopStore,
+                historyStore,
+                arbiter,
+                () => new FakeMeetingTranscriptionEngine(),
+                () => FinalAsrEngine.Parakeet,
+                () => null,
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30));
+
+            var started = await stopFailCoordinator.StartMeetingAsync("Disk Full Stop");
+            Assert.True(started.Succeeded);
+            captureFactory.Mic!.EmitTone(16_000, amplitude: 0.35f);
+
+            var failedStop = await stopFailCoordinator.StopMeetingAsync();
+            Assert.False(failedStop.Succeeded);
+            Assert.False(string.IsNullOrWhiteSpace(failedStop.ErrorMessage));
+            Assert.False(stopFailCoordinator.IsRecording);
+            Assert.True(captureFactory.Mic!.WasStopped);
+            Assert.True(captureFactory.Mic.WasDisposed);
+            Assert.NotEmpty(Directory.GetFiles(realStore.GetMeetingDirectory(started.Record!.Id), "*.wav"));
+        });
+    }
+
     private static void WriteUnfinalizedPartialWav(string path, int sampleCount)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -898,6 +1026,10 @@ public sealed class Wave5BEnviousMeetPhase1Tests
 
     private sealed class FakeTrackCapture : IMeetingTrackCapture
     {
+        public bool WasStopped { get; private set; }
+
+        public bool WasDisposed { get; private set; }
+
         public event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
 
         public event EventHandler<Exception?>? Stopped;
@@ -906,7 +1038,11 @@ public sealed class Wave5BEnviousMeetPhase1Tests
         {
         }
 
-        public void Stop() => Stopped?.Invoke(this, null);
+        public void Stop()
+        {
+            WasStopped = true;
+            Stopped?.Invoke(this, null);
+        }
 
         public void EmitTone(int sampleCount, float amplitude)
         {
@@ -919,7 +1055,11 @@ public sealed class Wave5BEnviousMeetPhase1Tests
             SamplesAvailable?.Invoke(this, data);
         }
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public ValueTask DisposeAsync()
+        {
+            WasDisposed = true;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class FakeMeetingTranscriptionEngine : ITranscriptionEngine
@@ -1063,5 +1203,52 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 Route: request.Options.CopyInsteadOfPaste ? TextDeliveryRoute.ClipboardOnly : TextDeliveryRoute.ClipboardPaste,
                 DeliveredText: request.Text.Text));
         }
+    }
+
+    private sealed class InterceptingSaveMeetingStore(
+        IMeetingStore inner,
+        Func<MeetingRecord, bool> failSavePredicate) : IMeetingStore
+    {
+        public string MeetingsRootDirectory => inner.MeetingsRootDirectory;
+
+        public string GetMeetingDirectory(Guid meetingId) => inner.GetMeetingDirectory(meetingId);
+
+        public Task<IReadOnlyList<MeetingRecord>> LoadAllAsync(CancellationToken cancellationToken = default) =>
+            inner.LoadAllAsync(cancellationToken);
+
+        public Task<MeetingRecord?> TryGetAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.TryGetAsync(meetingId, cancellationToken);
+
+        public Task SaveRecordAsync(MeetingRecord record, CancellationToken cancellationToken = default) =>
+            failSavePredicate(record)
+                ? throw new IOException("Simulated disk write failure.")
+                : inner.SaveRecordAsync(record, cancellationToken);
+
+        public Task<string> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.LoadNotesAsync(meetingId, cancellationToken);
+
+        public Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default) =>
+            inner.SaveNotesAsync(meetingId, notes, cancellationToken);
+
+        public Task<string> LoadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.LoadSummaryAsync(meetingId, cancellationToken);
+
+        public Task SaveSummaryAsync(Guid meetingId, string summary, CancellationToken cancellationToken = default) =>
+            inner.SaveSummaryAsync(meetingId, summary, cancellationToken);
+
+        public Task<MeetingSummaryCandidate?> LoadSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.LoadSummaryCandidateAsync(meetingId, cancellationToken);
+
+        public Task SaveSummaryCandidateAsync(Guid meetingId, MeetingSummaryCandidate candidate, CancellationToken cancellationToken = default) =>
+            inner.SaveSummaryCandidateAsync(meetingId, candidate, cancellationToken);
+
+        public Task ClearSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.ClearSummaryCandidateAsync(meetingId, cancellationToken);
+
+        public Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.DeleteAudioAsync(meetingId, cancellationToken);
+
+        public Task DeleteMeetingAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.DeleteMeetingAsync(meetingId, cancellationToken);
     }
 }

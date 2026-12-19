@@ -10,34 +10,41 @@ namespace EnviousWispr.Services.History;
 
 public sealed partial class SqliteHistoryStore
 {
-    private HistoryPageResult QueryPageCore(HistoryPageQuery query, CancellationToken cancellationToken)
+    private (HistoryPageResult Result, List<Guid> RemovedMeetingIds) QueryPageCore(
+        HistoryPageQuery query,
+        CancellationToken cancellationToken)
     {
         var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
         if (openStatus is not null)
         {
-            return new HistoryPageResult(
-                [],
-                openStatus.Status,
-                0,
-                0,
-                EmptyDayCounts,
-                openStatus.Error);
+            return (
+                new HistoryPageResult(
+                    [],
+                    openStatus.Status,
+                    0,
+                    0,
+                    EmptyDayCounts,
+                    openStatus.Error),
+                []);
         }
 
         if (connection is null)
         {
-            return new HistoryPageResult(
-                [],
-                HistoryLoadStatus.Missing,
-                0,
-                0,
-                EmptyDayCounts);
+            return (
+                new HistoryPageResult(
+                    [],
+                    HistoryLoadStatus.Missing,
+                    0,
+                    0,
+                    EmptyDayCounts),
+                []);
         }
 
         try
         {
             RecoverStagedDeletesIfNeeded(connection);
-            DrainPrunedCompanions(PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now));
+            var pruned = PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now);
+            DrainPrunedCompanions(pruned);
 
             var totalStoredCount = ScalarInt(connection, "SELECT COUNT(*) FROM history_entries");
 
@@ -82,31 +89,36 @@ public sealed partial class SqliteHistoryStore
                 }
             }
 
-            return new HistoryPageResult(
-                entries,
-                HistoryLoadStatus.Loaded,
-                totalStoredCount,
-                totalMatchingCount,
-                dayCounts);
+            return (
+                new HistoryPageResult(
+                    entries,
+                    HistoryLoadStatus.Loaded,
+                    totalStoredCount,
+                    totalMatchingCount,
+                    dayCounts),
+                pruned.RemovedMeetingIds);
         }
         catch (Exception exception)
         {
             var mapped = MapLoadException(exception);
-            return new HistoryPageResult([], mapped.Status, 0, 0, EmptyDayCounts, mapped.Error);
+            return (new HistoryPageResult([], mapped.Status, 0, 0, EmptyDayCounts, mapped.Error), []);
         }
     }
 
-    private List<Guid> QueryMatchingIdsCore(HistoryPageQuery query, CancellationToken cancellationToken)
+    private (List<Guid> Ids, List<Guid> RemovedMeetingIds) QueryMatchingIdsCore(
+        HistoryPageQuery query,
+        CancellationToken cancellationToken)
     {
         var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
         if (openStatus is not null || connection is null)
         {
-            return [];
+            return ([], []);
         }
 
         try
         {
-            DrainPrunedCompanions(PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now));
+            var pruned = PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now);
+            DrainPrunedCompanions(pruned);
             var whereSql = BuildFilterWhereClause(query, out var parameters);
             var ids = new List<Guid>();
             using var cmd = connection.CreateCommand();
@@ -127,11 +139,11 @@ public sealed partial class SqliteHistoryStore
                 }
             }
 
-            return ids;
+            return (ids, pruned.RemovedMeetingIds);
         }
         catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException or SecurityException)
         {
-            return [];
+            return ([], []);
         }
     }
 

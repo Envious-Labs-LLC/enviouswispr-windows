@@ -58,10 +58,8 @@ public static class MeetingSummaryProviderFactory
                     SummaryRequestTimeout)),
             PolishProvider.Gemini => new GeminiPolishProvider(
                 apiKeyStore,
-                new CloudPolishOptions(
-                    PolishProvider.Gemini,
-                    ResolveCloudModel(PolishProvider.Gemini, meetingPreferences.SummaryModelId, OpenAiAuthMode.ApiKey),
-                    SummaryRequestTimeout)),
+                ResolveCloudModel(PolishProvider.Gemini, meetingPreferences.SummaryModelId, OpenAiAuthMode.ApiKey),
+                SummaryRequestTimeout),
             PolishProvider.Ollama => new OllamaPolishProvider(
                 new OllamaPolishOptions(
                     string.IsNullOrWhiteSpace(meetingPreferences.SummaryOllamaEndpoint)

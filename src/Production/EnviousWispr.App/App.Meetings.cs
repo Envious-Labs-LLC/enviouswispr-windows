@@ -129,14 +129,68 @@ public partial class App
             return;
         }
 
-        if (_meetingCoordinator.IsRecording)
+        try
         {
-            _ = await _meetingCoordinator.StopMeetingAsync().ConfigureAwait(false);
+            if (_meetingCoordinator.IsRecording)
+            {
+                var stopResult = await _meetingCoordinator.StopMeetingAsync().ConfigureAwait(false);
+                if (!stopResult.Succeeded)
+                {
+                    NotifyMeetingActionNotice(
+                        "Meeting recording could not stop cleanly",
+                        stopResult.ErrorMessage ?? "Check your audio and storage settings.",
+                        isError: true);
+                    return;
+                }
+
+                if (stopResult.UsedMicOnlyFallback)
+                {
+                    NotifyMeetingActionNotice(
+                        "Recorded microphone only",
+                        "Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed.",
+                        isError: false);
+                }
+
+                return;
+            }
+
+            var startResult = await _meetingCoordinator.StartMeetingAsync().ConfigureAwait(false);
+            if (!startResult.Succeeded)
+            {
+                NotifyMeetingActionNotice(
+                    "Meeting recording could not start",
+                    startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
+                    isError: true);
+            }
         }
-        else
+        catch (OperationCanceledException)
         {
-            _ = await _meetingCoordinator.StartMeetingAsync().ConfigureAwait(false);
         }
+        catch
+        {
+            NotifyMeetingActionNotice(
+                "Meeting action failed",
+                "Could not change the meeting recording state cleanly. Check your audio and storage settings.",
+                isError: true);
+        }
+    }
+
+    private void NotifyMeetingActionNotice(string title, string message, bool isError)
+    {
+        if (Leaving)
+        {
+            return;
+        }
+
+        try
+        {
+            _trayIcon?.ShowWarningNotice(title, message);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        PostToLiveWindow(window => window.SetReliabilityNotice(title, message, isError));
     }
 
     private void OnAppMeetingStateChanged()

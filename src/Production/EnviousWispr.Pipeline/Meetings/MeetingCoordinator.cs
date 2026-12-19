@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
@@ -146,7 +147,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 now,
                 engine,
                 string.IsNullOrWhiteSpace(initialTitle) ? null : initialTitle.Trim());
-            await _env.Store.SaveRecordAsync(record, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _env.Store.SaveRecordAsync(record, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                return new MeetingStartResult(false, ErrorMessage: "Could not create local storage for this meeting.");
+            }
 
             IMeetingRecordingSession session;
             try
@@ -161,7 +169,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                await _env.Store.DeleteMeetingAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    await _env.Store.DeleteMeetingAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+
                 return new MeetingStartResult(false, ErrorMessage: "Could not start microphone capture for the meeting.");
             }
 
@@ -170,7 +185,38 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 MicStatus = session.MicStatus,
                 SystemStatus = session.SystemStatus,
             };
-            await _env.Store.SaveRecordAsync(record, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _env.Store.SaveRecordAsync(record, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                try
+                {
+                    await session.StopAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+
+                try
+                {
+                    await session.DisposeAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+
+                try
+                {
+                    await _env.Store.DeleteMeetingAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+
+                return new MeetingStartResult(false, ErrorMessage: "Could not save local meeting state.");
+            }
 
             _activeSession = session;
             _activeRecord = record;
@@ -245,16 +291,37 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 MicSegments = stopResult.MicSegments,
                 SystemSegments = stopResult.SystemSegments,
                 TotalDurationMs = stopResult.TotalDurationMs,
-                TranscriptText = hasAudio ? string.Empty : string.Empty,
+                TranscriptText = string.Empty,
             };
-            await _env.Store.SaveRecordAsync(finalRecord, cancellationToken).ConfigureAwait(false);
-            await UpsertHistoryEntryAsync(finalRecord, cancellationToken).ConfigureAwait(false);
-            MeetingUpdated?.Invoke(finalRecord.Id);
+
+            try
+            {
+                await _env.Store.SaveRecordAsync(finalRecord, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                // Audio WAV segments remain finalized in the meeting directory for launch recovery.
+                return new MeetingStopResult(
+                    false,
+                    finalRecord,
+                    usedMicOnlyFallback,
+                    "Could not save meeting metadata to disk. Captured audio segments were preserved for recovery.");
+            }
 
             if (hasAudio)
             {
                 EnqueueFinalPassLocked(finalRecord.Id);
             }
+
+            try
+            {
+                await UpsertHistoryEntryAsync(finalRecord, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            {
+            }
+
+            MeetingUpdated?.Invoke(finalRecord.Id);
         }
         finally
         {
