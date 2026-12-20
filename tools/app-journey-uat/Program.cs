@@ -2527,8 +2527,7 @@ static bool ReadEscapeRecoveryHistory(string profileDirectory)
                 return false;
             }
 
-            if (wasDelivered ||
-                string.IsNullOrEmpty(createdIso) ||
+            if (string.IsNullOrEmpty(createdIso) ||
                 string.IsNullOrEmpty(expiresIso) ||
                 !DateTimeOffset.TryParse(createdIso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var createdAt) ||
                 !DateTimeOffset.TryParse(expiresIso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expiresAt))
@@ -2536,8 +2535,7 @@ static bool ReadEscapeRecoveryHistory(string profileDirectory)
                 return false;
             }
 
-            var ttl = expiresAt - createdAt;
-            return ttl >= TimeSpan.FromHours(23.9) && ttl <= TimeSpan.FromHours(24.1);
+            return IsSinglePending24HourEscapeEntry(createdAt, expiresAt, wasDelivered);
         }
         catch (Exception exception) when (exception is IOException or SqliteException or InvalidOperationException)
         {
@@ -2563,15 +2561,24 @@ static bool ReadEscapeRecoveryHistory(string profileDirectory)
         var entry = entries[0];
         var createdAt = entry.GetProperty("createdAt").GetDateTimeOffset();
         var expiresAt = entry.GetProperty("expiresAt").GetDateTimeOffset();
-        return !entry.GetProperty("wasDelivered").GetBoolean() &&
-            expiresAt - createdAt >= TimeSpan.FromHours(23.9) &&
-            expiresAt - createdAt <= TimeSpan.FromHours(24.1);
+        return IsSinglePending24HourEscapeEntry(
+            createdAt,
+            expiresAt,
+            entry.GetProperty("wasDelivered").GetBoolean());
     }
     catch (Exception exception) when (exception is IOException or JsonException or InvalidOperationException)
     {
         return false;
     }
 }
+
+static bool IsSinglePending24HourEscapeEntry(
+    DateTimeOffset createdAt,
+    DateTimeOffset expiresAt,
+    bool wasDelivered) =>
+    !wasDelivered &&
+    expiresAt - createdAt >= TimeSpan.FromHours(23.9) &&
+    expiresAt - createdAt <= TimeSpan.FromHours(24.1);
 
 static IReadOnlyList<int> ChildProcessIds(int parentProcessId, string processName)
 {
@@ -3818,7 +3825,7 @@ static void RemoveCleanUserArtifacts(string productRoot)
     DeleteRegularFileIfPresent(Path.Combine(productRoot, "settings.json"));
     DeleteRegularFileIfPresent(Path.Combine(productRoot, "user-data.json"));
     DeleteRegularFileIfPresent(Path.Combine(productRoot, "user-data.json.split"));
-    DeleteRegularFileIfPresent(Path.Combine(productRoot, "history.json"));
+    RemoveHistoryArtifacts(productRoot);
     DeleteRegularFileIfPresent(Path.Combine(productRoot, "run-state.json"));
     DeleteRegularFileIfPresent(Path.Combine(productRoot, "recovery.json"));
     DeleteRegularFileIfPresent(Path.Combine(productRoot, "diagnostics", "app.jsonl"));
@@ -3922,7 +3929,7 @@ static void RemovePackagedUatProfileDirectory(string path, string unvirtualizedR
     DeleteRegularFileIfPresent(Path.Combine(fullPath, "settings.json"));
     DeleteRegularFileIfPresent(Path.Combine(fullPath, "user-data.json"));
     DeleteRegularFileIfPresent(Path.Combine(fullPath, "user-data.json.split"));
-    DeleteRegularFileIfPresent(Path.Combine(fullPath, "history.json"));
+    RemoveHistoryArtifacts(fullPath);
     DeleteRegularFileIfPresent(Path.Combine(fullPath, "run-state.json"));
     DeleteRegularFileIfPresent(Path.Combine(fullPath, "recovery.json"));
     DeleteRegularFileIfPresent(Path.Combine(fullPath, "diagnostics", "app.jsonl"));
@@ -3937,6 +3944,23 @@ static void RemovePackagedUatProfileDirectory(string path, string unvirtualizedR
 
 static bool IsReparsePoint(string path) =>
     (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+
+static void RemoveHistoryArtifacts(string directory)
+{
+    string[] historyFiles =
+    [
+        "history.json",
+        "history.db",
+        "history.db-wal",
+        "history.db-shm",
+        "history.db-journal",
+        ".history.db.pending-audio-deletes.json",
+    ];
+    foreach (var fileName in historyFiles)
+    {
+        DeleteRegularFileIfPresent(Path.Combine(directory, fileName));
+    }
+}
 
 static void DeleteRegularFileIfPresent(string filePath)
 {
