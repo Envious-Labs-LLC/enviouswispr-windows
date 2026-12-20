@@ -200,6 +200,51 @@ public sealed class UatRegressionGuardsTests
         Assert.Empty(collisions);
     }
 
+    [Fact]
+    public void AllTopTabButtonsDeclareAccessibleNameAndHideInnerLabelText()
+    {
+        var pagesDir = Path.Combine(AppXamlSources.AppDirectory(RepositoryRoot()), "Pages");
+        string[] xamlFiles =
+        [
+            Path.Combine(pagesDir, "SettingsPageView.xaml"),
+            Path.Combine(pagesDir, "DictionaryPageView.xaml"),
+        ];
+
+        var tabButtons = xamlFiles
+            .SelectMany(path => XDocument.Load(path).Descendants())
+            .Where(element => element.Name.LocalName == "Button")
+            .Where(element =>
+            {
+                var style = (string?)element.Attribute("Style") ?? string.Empty;
+                return style.Contains("BrandTopTabButtonStyle", StringComparison.Ordinal) ||
+                    style.Contains("BrandTopTabActiveButtonStyle", StringComparison.Ordinal);
+            })
+            .ToArray();
+
+        Assert.Equal(16, tabButtons.Length);
+
+        foreach (var button in tabButtons)
+        {
+            var xName = (string?)button.Attribute(XName.Get("Name", XamlNamespace)) ?? "<unnamed>";
+            var labelText = button.Descendants()
+                .Where(el => el.Name.LocalName == "TextBlock")
+                .Select(el => (string?)el.Attribute("Text"))
+                .SingleOrDefault(text => !string.IsNullOrWhiteSpace(text));
+
+            Assert.False(string.IsNullOrWhiteSpace(labelText), $"Top-tab button {xName} must contain a label TextBlock.");
+            Assert.Equal(
+                $"{labelText} tab",
+                (string?)button.Attribute("AutomationProperties.Name"));
+
+            foreach (var inner in button.Descendants().Where(el => el.Name.LocalName is "FontIcon" or "TextBlock"))
+            {
+                Assert.Equal(
+                    "Raw",
+                    (string?)inner.Attribute("AutomationProperties.AccessibilityView"));
+            }
+        }
+    }
+
     private static IEnumerable<string> EnumerateProjectFiles(string rootDir, string searchPattern) =>
         Directory.EnumerateFiles(rootDir, searchPattern, SearchOption.AllDirectories)
             .Where(path =>

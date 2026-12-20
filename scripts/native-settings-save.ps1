@@ -115,7 +115,7 @@ try {
     # THE WINDOW, THEN DICTATION SETTINGS > CLIPBOARD TAB: auto-save commits toggles immediately.
     $null = Find-Element -Name 'EnviousWispr navigation' -TimeoutSeconds 30
     Select-Element (Find-Element -Name 'Dictation Settings')
-    Invoke-Element (Find-Element -Name 'Clipboard')
+    Invoke-Element (Find-Element -Name 'Clipboard tab')
     $toggle = Find-Element -Name 'Copy to the clipboard instead of pasting'
     $before = Get-ToggleState $toggle
     if ($before -ne 'Off') { throw "The fresh profile's toggle should start Off; it reads $before." }

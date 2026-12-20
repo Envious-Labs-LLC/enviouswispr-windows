@@ -26,74 +26,74 @@
             <Border x:Name="SettingsTabStrip" x:FieldModifier="internal" Style="{StaticResource BrandTabStripContainerStyle}" Visibility="Collapsed">
                 <Grid>
                     <Grid x:Name="DictationTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged" Visibility="Collapsed">
-                        <Button x:Name="DictationTabEngine" x:FieldModifier="internal" Click="DictationTab_Click" Tag="engine" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                        <Button x:Name="DictationTabEngine" x:FieldModifier="internal" AutomationProperties.Name="Engine tab" Click="DictationTab_Click" Tag="engine" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="SettingsTranscriptionNavGlyph" x:FieldModifier="internal" Glyph="&#xE8BD;" FontSize="14" />
-                                <TextBlock Text="Engine" />
+                                <FontIcon x:Name="SettingsTranscriptionNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8BD;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Engine" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DictationTabMicrophone" x:FieldModifier="internal" Click="DictationTab_Click" Tag="microphone" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="DictationTabMicrophone" x:FieldModifier="internal" AutomationProperties.Name="Microphone tab" Click="DictationTab_Click" Tag="microphone" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="SettingsMicrophoneNavGlyph" x:FieldModifier="internal" Glyph="&#xE720;" FontSize="14" />
-                                <TextBlock Text="Microphone" />
+                                <FontIcon x:Name="SettingsMicrophoneNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE720;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Microphone" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DictationTabLivePreview" x:FieldModifier="internal" Click="DictationTab_Click" Tag="live-preview" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="DictationTabLivePreview" x:FieldModifier="internal" AutomationProperties.Name="Live Preview tab" Click="DictationTab_Click" Tag="live-preview" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="SettingsLivePreviewNavGlyph" x:FieldModifier="internal" Glyph="&#xE890;" FontSize="14" />
-                                <TextBlock Text="Live Preview" />
+                                <FontIcon x:Name="SettingsLivePreviewNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE890;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Live Preview" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DictationTabPill" x:FieldModifier="internal" Click="DictationTab_Click" Tag="pill" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="DictationTabPill" x:FieldModifier="internal" AutomationProperties.Name="Recording Pill tab" Click="DictationTab_Click" Tag="pill" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="SettingsPillNavGlyph" x:FieldModifier="internal" Glyph="&#xE790;" FontSize="14" />
-                                <TextBlock Text="Recording Pill" />
+                                <FontIcon x:Name="SettingsPillNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE790;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Recording Pill" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DictationTabSounds" x:FieldModifier="internal" Click="DictationTab_Click" Tag="sounds" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="DictationTabSounds" x:FieldModifier="internal" AutomationProperties.Name="Sounds tab" Click="DictationTab_Click" Tag="sounds" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="SettingsSoundsNavGlyph" x:FieldModifier="internal" Glyph="&#xE767;" FontSize="14" />
-                                <TextBlock Text="Sounds" />
+                                <FontIcon x:Name="SettingsSoundsNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE767;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Sounds" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DictationTabClipboard" x:FieldModifier="internal" Click="DictationTab_Click" Tag="clipboard" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="DictationTabClipboard" x:FieldModifier="internal" AutomationProperties.Name="Clipboard tab" Click="DictationTab_Click" Tag="clipboard" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="SettingsClipboardNavGlyph" x:FieldModifier="internal" Glyph="&#xE8C8;" FontSize="14" />
-                                <TextBlock Text="Clipboard" />
+                                <FontIcon x:Name="SettingsClipboardNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8C8;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Clipboard" />
                             </StackPanel>
                         </Button>
                     </Grid>
                     <Grid x:Name="AppTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged" Visibility="Collapsed">
-                        <Button x:Name="AppTabAppearance" x:FieldModifier="internal" Click="AppTab_Click" Tag="appearance" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                        <Button x:Name="AppTabAppearance" x:FieldModifier="internal" AutomationProperties.Name="Appearance tab" Click="AppTab_Click" Tag="appearance" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="SettingsAppearanceNavGlyph" x:FieldModifier="internal" Glyph="&#xE790;" FontSize="14" />
-                                <TextBlock Text="Appearance" />
+                                <FontIcon x:Name="SettingsAppearanceNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE790;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Appearance" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="AppTabPermissions" x:FieldModifier="internal" Click="AppTab_Click" Tag="permissions" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="AppTabPermissions" x:FieldModifier="internal" AutomationProperties.Name="Permissions tab" Click="AppTab_Click" Tag="permissions" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="HelpPermissionsNavGlyph" x:FieldModifier="internal" Glyph="&#xE72E;" FontSize="14" />
-                                <TextBlock Text="Permissions" />
+                                <FontIcon x:Name="HelpPermissionsNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE72E;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Permissions" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="AppTabPrivacy" x:FieldModifier="internal" Click="AppTab_Click" Tag="privacy" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="AppTabPrivacy" x:FieldModifier="internal" AutomationProperties.Name="Privacy tab" Click="AppTab_Click" Tag="privacy" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="HelpPrivacyNavGlyph" x:FieldModifier="internal" Glyph="&#xE897;" FontSize="14" />
-                                <TextBlock Text="Privacy" />
+                                <FontIcon x:Name="HelpPrivacyNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE897;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Privacy" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="AppTabBackup" x:FieldModifier="internal" Click="AppTab_Click" Tag="backup" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="AppTabBackup" x:FieldModifier="internal" AutomationProperties.Name="Backup tab" Click="AppTab_Click" Tag="backup" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="SettingsProfileNavGlyph" x:FieldModifier="internal" Glyph="&#xE78C;" FontSize="14" />
-                                <TextBlock Text="Backup" />
+                                <FontIcon x:Name="SettingsProfileNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE78C;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Backup" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="AppTabUpdatesLicenses" x:FieldModifier="internal" Click="AppTab_Click" Tag="updates-licenses" Style="{StaticResource BrandTopTabButtonStyle}">
+                        <Button x:Name="AppTabUpdatesLicenses" x:FieldModifier="internal" AutomationProperties.Name="Updates &amp; Licenses tab" Click="AppTab_Click" Tag="updates-licenses" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                <FontIcon x:Name="HelpUpdatesNavGlyph" x:FieldModifier="internal" Glyph="&#xE895;" FontSize="14" />
-                                <FontIcon x:Name="HelpLicensesNavGlyph" x:FieldModifier="internal" Glyph="&#xEB95;" Visibility="Collapsed" />
-                                <FontIcon x:Name="SettingsHistoryNavGlyph" x:FieldModifier="internal" Glyph="&#xE81C;" Visibility="Collapsed" />
-                                <TextBlock Text="Updates &amp; Licenses" />
+                                <FontIcon x:Name="HelpUpdatesNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE895;" FontSize="14" />
+                                <FontIcon x:Name="HelpLicensesNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xEB95;" Visibility="Collapsed" />
+                                <FontIcon x:Name="SettingsHistoryNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE81C;" Visibility="Collapsed" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Updates &amp; Licenses" />
                             </StackPanel>
                         </Button>
                     </Grid>

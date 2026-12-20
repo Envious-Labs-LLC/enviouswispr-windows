@@ -35,34 +35,34 @@
                     </Grid>
                     <Border Style="{StaticResource BrandTabStripContainerStyle}">
                         <Grid x:Name="DictionaryTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged">
-                            <Button x:Name="DictTabYourWords" x:FieldModifier="internal" Click="DictionaryTab_Click" Tag="your-words" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                            <Button x:Name="DictTabYourWords" x:FieldModifier="internal" AutomationProperties.Name="Your Words tab" Click="DictionaryTab_Click" Tag="your-words" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                    <FontIcon Glyph="&#xE8F1;" FontSize="14" />
-                                    <TextBlock Text="Your Words" />
+                                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8F1;" FontSize="14" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Your Words" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictTabPacks" x:FieldModifier="internal" Click="DictionaryTab_Click" Tag="packs" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictTabPacks" x:FieldModifier="internal" AutomationProperties.Name="Vocabulary Packs tab" Click="DictionaryTab_Click" Tag="packs" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                    <FontIcon x:Name="DictTabPacksIcon" Glyph="&#xE74C;" FontSize="14" />
-                                    <TextBlock Text="Vocabulary Packs" />
+                                    <FontIcon x:Name="DictTabPacksIcon" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE74C;" FontSize="14" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Vocabulary Packs" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictTabLearnFrom" x:FieldModifier="internal" Click="DictionaryTab_Click" Tag="learn-from" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictTabLearnFrom" x:FieldModifier="internal" AutomationProperties.Name="Learn From tab" Click="DictionaryTab_Click" Tag="learn-from" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                    <FontIcon Glyph="&#xE82D;" FontSize="14" />
-                                    <TextBlock Text="Learn From" />
+                                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE82D;" FontSize="14" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Learn From" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictTabQuickAdd" x:FieldModifier="internal" Click="DictionaryTab_Click" Tag="quick-add" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictTabQuickAdd" x:FieldModifier="internal" AutomationProperties.Name="Quick Add tab" Click="DictionaryTab_Click" Tag="quick-add" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                    <FontIcon Glyph="&#xE710;" FontSize="14" />
-                                    <TextBlock Text="Quick Add" />
+                                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE710;" FontSize="14" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Quick Add" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictTabHelp" x:FieldModifier="internal" Click="DictionaryTab_Click" Tag="help" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictTabHelp" x:FieldModifier="internal" AutomationProperties.Name="Help tab" Click="DictionaryTab_Click" Tag="help" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                    <FontIcon Glyph="&#xE897;" FontSize="14" />
-                                    <TextBlock Text="Help" />
+                                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE897;" FontSize="14" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Help" />
                                 </StackPanel>
                             </Button>
                         </Grid>
