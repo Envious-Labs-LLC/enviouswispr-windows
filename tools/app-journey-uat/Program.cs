@@ -10,12 +10,14 @@ using EnviousWispr.ModelDelivery;
 using EnviousWispr.Services.Input;
 using EnviousWispr.Services.Runtime;
 using EnviousWispr.Services.Settings;
+using Microsoft.Data.Sqlite;
 using NAudio.Codecs;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.Management;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -1181,7 +1183,7 @@ try
                         target,
                         diagnosticPath,
                         targetResultPath,
-                        Path.Combine(profileDirectory, "history.json"));
+                        profileDirectory);
                 }
                 finally
                 {
@@ -1336,7 +1338,7 @@ try
     }
     var productionStagesObserved = failureMode is JourneyFailureMode.None or JourneyFailureMode.TargetUnavailable;
     var recoveryHistoryObserved = escapeRecovery &&
-        ReadEscapeRecoveryHistory(Path.Combine(profileDirectory, "history.json"));
+        ReadEscapeRecoveryHistory(profileDirectory);
     if (escapeRecovery && (!recoveryHistoryObserved || targetObserved))
     {
         throw new JourneyExpectationException(
@@ -2363,9 +2365,9 @@ static EscapeActionEvidence DriveEscapeRecoveryAction(
     Process target,
     string diagnosticPath,
     string targetResultPath,
-    string historyPath)
+    string profileDirectory)
 {
-    if (!ReadEscapeRecoveryHistory(historyPath))
+    if (!ReadEscapeRecoveryHistory(profileDirectory))
     {
         throw new JourneyExpectationException("Before the action: no single 24-hour Escape Recovery entry in History.");
     }
@@ -2430,7 +2432,7 @@ static EscapeActionEvidence DriveEscapeRecoveryAction(
     }
 
     // THE ENTRY IS STILL THE 24-HOUR ESCAPE RECOVERY: neither door consumes, promotes or extends it.
-    var entryStillPending = ReadEscapeRecoveryHistory(historyPath);
+    var entryStillPending = ReadEscapeRecoveryHistory(profileDirectory);
 
     // HOME STOPS HOLDING THE WORDS ONCE THEY ARE BACK, and its one-shot Undo has gone with them.
     var homeCardGone = JourneyUi.WaitForAbsence(window, "Recovered dictation text", TimeSpan.FromSeconds(5));
@@ -2484,11 +2486,74 @@ static void RequireEscapeRecoveryJourneyEvents(IReadOnlyList<string> events)
     }
 }
 
-static bool ReadEscapeRecoveryHistory(string path)
+static bool ReadEscapeRecoveryHistory(string profileDirectory)
 {
+    var dbPath = Path.Combine(profileDirectory, "history.db");
+    if (File.Exists(dbPath))
+    {
+        try
+        {
+            var connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Cache = SqliteCacheMode.Private,
+                Pooling = false,
+            }.ConnectionString;
+
+            using var connection = new SqliteConnection(connectionString);
+            connection.Open();
+            using (var pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA busy_timeout=5000; PRAGMA query_only=ON;";
+                pragma.ExecuteNonQuery();
+            }
+
+            using var query = connection.CreateCommand();
+            query.CommandText = "SELECT created_at_iso, expires_at_iso, was_delivered FROM history_entries LIMIT 2;";
+            using var reader = query.ExecuteReader();
+            if (!reader.Read())
+            {
+                return false;
+            }
+
+            var createdIso = reader.IsDBNull(0) ? null : reader.GetString(0);
+            var expiresIso = reader.IsDBNull(1) ? null : reader.GetString(1);
+            var wasDelivered = reader.GetInt64(2) != 0;
+
+            // Expect a single 24-hour undelivered Escape Recovery entry.
+            if (reader.Read())
+            {
+                return false;
+            }
+
+            if (wasDelivered ||
+                string.IsNullOrEmpty(createdIso) ||
+                string.IsNullOrEmpty(expiresIso) ||
+                !DateTimeOffset.TryParse(createdIso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var createdAt) ||
+                !DateTimeOffset.TryParse(expiresIso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expiresAt))
+            {
+                return false;
+            }
+
+            var ttl = expiresAt - createdAt;
+            return ttl >= TimeSpan.FromHours(23.9) && ttl <= TimeSpan.FromHours(24.1);
+        }
+        catch (Exception exception) when (exception is IOException or SqliteException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    var jsonPath = Path.Combine(profileDirectory, "history.json");
+    if (!File.Exists(jsonPath))
+    {
+        return false;
+    }
+
     try
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        using var document = JsonDocument.Parse(File.ReadAllText(jsonPath));
         var entries = document.RootElement.GetProperty("entries");
         if (entries.GetArrayLength() != 1)
         {
