@@ -586,7 +586,7 @@ public sealed partial class MainWindow
         ContentDialogResult result;
         try
         {
-            result = await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+            result = await TryShowContentDialogAsync(dialog).ConfigureAwait(true) ?? ContentDialogResult.None;
         }
         finally
         {
@@ -881,7 +881,7 @@ public sealed partial class MainWindow
             }
         };
 
-        var result = await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        var result = await TryShowContentDialogAsync(dialog).ConfigureAwait(true) ?? ContentDialogResult.None;
         if (result == ContentDialogResult.Secondary && existing is not null)
         {
             await CommitVocabularyAsync(

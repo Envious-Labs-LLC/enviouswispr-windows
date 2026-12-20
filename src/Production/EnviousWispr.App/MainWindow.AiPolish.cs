@@ -1486,7 +1486,7 @@ public sealed partial class MainWindow
                 DefaultButton = ContentDialogButton.Close,
             };
 
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || _session.Closing)
+            if (await TryShowContentDialogAsync(dialog) != ContentDialogResult.Primary || _session.Closing)
             {
                 return;
             }
@@ -1784,7 +1784,7 @@ public sealed partial class MainWindow
             CloseButtonText = ProviderKeyRemovalCopy.CancelButtonText,
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await TryShowContentDialogAsync(dialog) != ContentDialogResult.Primary)
         {
             return;
         }
@@ -1861,7 +1861,9 @@ public sealed partial class MainWindow
 
         var isCloudProvider = IsCloudProvider(provider);
         var isPlanMode = provider == PolishProvider.OpenAI && _openAiAuthMode == OpenAiAuthMode.ChatGptPlan;
-        var apiKeyFound = _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
+        var apiKeyFound = isCloudProvider &&
+            !isPlanMode &&
+            _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
         var hasSavedCloudKey = !isCloudProvider ||
             (isPlanMode ? IsChatGptPlanReadyForModelListing() : apiKeyFound);
         var usesAModel = ProviderSettingsPresenter.UsesAModel(provider);
@@ -1949,9 +1951,10 @@ public sealed partial class MainWindow
             return;
         }
 
-        var stillHasCloudCredential = isPlanMode
-            ? IsChatGptPlanReadyForModelListing()
-            : _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
+        var stillHasCloudCredential = !isCloudProvider ||
+            (isPlanMode
+                ? IsChatGptPlanReadyForModelListing()
+                : _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found);
         if (isCloudProvider && !stillHasCloudCredential)
         {
             RefreshApiKeyStatus();
@@ -2166,7 +2169,7 @@ public sealed partial class MainWindow
         RefreshPolishModelsButtonRow.Visibility = state.ShowRefreshRow ? Visibility.Visible : Visibility.Collapsed;
         RefreshPolishModelsButton.IsEnabled = state.RefreshEnabled;
         RefreshPolishModelsButton.Content = state.RefreshButtonText;
-        var styleKey = state.UsePrimaryRefreshButton ? "BrandAccentButtonStyle" : "BrandQuietButtonStyle";
+        var styleKey = state.UsePrimaryRefreshButton ? "BrandPrimaryButtonStyle" : "BrandQuietButtonStyle";
         if (Application.Current.Resources[styleKey] is Style buttonStyle)
         {
             RefreshPolishModelsButton.Style = buttonStyle;

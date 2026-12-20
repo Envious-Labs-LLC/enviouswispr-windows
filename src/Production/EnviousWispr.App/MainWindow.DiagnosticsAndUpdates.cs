@@ -389,7 +389,7 @@ public sealed partial class MainWindow
                 XamlRoot = WindowRoot.XamlRoot,
                 RequestedTheme = WindowRoot.ActualTheme,
             };
-            await dialog.ShowAsync();
+            await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
         }
         finally
         {

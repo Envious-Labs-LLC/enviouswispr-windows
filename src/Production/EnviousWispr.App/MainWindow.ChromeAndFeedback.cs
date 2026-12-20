@@ -51,6 +51,36 @@ public sealed partial class MainWindow
             selected ? "Selected" : string.Empty);
     }
 
+    private bool _isContentDialogOpen;
+
+    /// <summary>Shows a modal ContentDialog sequentially so rapid clicks or hotkeys never collide with COMException.</summary>
+    internal async Task<ContentDialogResult?> TryShowContentDialogAsync(ContentDialog dialog)
+    {
+        ArgumentNullException.ThrowIfNull(dialog);
+        if (_session.Closing || _shuttingDownProductWindows || _isContentDialogOpen)
+        {
+            return null;
+        }
+
+        _isContentDialogOpen = true;
+        try
+        {
+            return await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        finally
+        {
+            _isContentDialogOpen = false;
+        }
+    }
+
     /// <summary>Asks before something that cannot be undone.</summary>
     private async Task<bool> ConfirmAsync(string title, string body, string confirmLabel)
     {
@@ -64,7 +94,7 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Close,
         };
 
-        return await dialog.ShowAsync().AsTask().ConfigureAwait(true) == ContentDialogResult.Primary;
+        return await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary;
     }
 
     /// <summary>

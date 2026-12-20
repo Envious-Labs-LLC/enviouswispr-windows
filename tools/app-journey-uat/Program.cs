@@ -2016,6 +2016,26 @@ static void RequirePolishJourneyEvidence(
 {
     if (IsCloudPolishProvider(provider))
     {
+        if (provider == PolishProvider.OpenAI)
+        {
+            if (evidence.RuntimeReady ||
+                evidence.RuntimeDegraded ||
+                !evidence.Started ||
+                evidence.Completed ||
+                !evidence.Degraded ||
+                evidence.ErrorCode is not ("PolishCredentialMissing" or "PolishChatGptPlanSessionExpired"))
+            {
+                throw new JourneyExpectationException(
+                    $"The {PolishProviderName(provider)} journey did not preserve deterministic text " +
+                    $"through the expected isolated missing-credential fallback " +
+                    $"(runtimeReady={evidence.RuntimeReady}, runtimeDegraded={evidence.RuntimeDegraded}, " +
+                    $"started={evidence.Started}, completed={evidence.Completed}, degraded={evidence.Degraded}, " +
+                    $"errorCode={evidence.ErrorCode ?? "none"}).");
+            }
+
+            return;
+        }
+
         if (evidence.RuntimeReady ||
             evidence.RuntimeDegraded ||
             !evidence.Started ||

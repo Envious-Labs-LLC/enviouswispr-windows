@@ -861,7 +861,7 @@ public sealed partial class MainWindow
                 CloseButtonText = FileTranscriptionSaveGuard.DiscardDialogCancelLabel,
                 DefaultButton = ContentDialogButton.Close,
             };
-            return await dialog.ShowAsync().AsTask().ConfigureAwait(true) == ContentDialogResult.Primary;
+            return await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary;
         }
         finally
         {

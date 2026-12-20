@@ -149,7 +149,8 @@ public sealed class ProviderSettingsPresenter
         provider is PolishProvider.Ollama or PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini;
 
     /// <summary>Whether a key is stored for the provider, without revealing it.</summary>
-    public ApiKeyReadStatus KeyStatus(PolishProvider provider) => _keys.GetStatus(provider);
+    public ApiKeyReadStatus KeyStatus(PolishProvider provider) =>
+        IsCloudProvider(provider) ? _keys.GetStatus(provider) : ApiKeyReadStatus.Missing;
 
     /// <summary>Returns the provider's curated default model identifier, when defined.</summary>
     public string? RecommendedModel(PolishProvider provider) => _models.RecommendedModel(provider);

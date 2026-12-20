@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
@@ -292,12 +291,11 @@ public sealed partial class MainWindow
         try
         {
             var dialog = BuildSetupLeaveContentDialog(xamlRoot, content, action => chosenAction = action);
-            await dialog.ShowAsync().AsTask().ConfigureAwait(true);
-        }
-        catch (COMException)
-        {
-            ClearPendingSettingsSearchNavigation();
-            return;
+            if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) is null)
+            {
+                ClearPendingSettingsSearchNavigation();
+                return;
+            }
         }
         finally
         {

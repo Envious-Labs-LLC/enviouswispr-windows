@@ -231,7 +231,8 @@ public sealed partial class MainWindow
                     _spokenPunctuationStartWords = CloneStartWordOverrides(editor.CurrentOverrides);
                     _englishPeriodWordEnabled = editor.EnglishPeriodWordEnabled;
                     _ = TriggerAutoSaveAsync();
-                }).ConfigureAwait(true);
+                },
+                TryShowContentDialogAsync).ConfigureAwait(true);
         }
         finally
         {

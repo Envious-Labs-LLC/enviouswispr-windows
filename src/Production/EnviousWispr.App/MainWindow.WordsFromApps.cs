@@ -59,7 +59,7 @@ public sealed partial class MainWindow
         }
 
         panel.Children.Add(Text(WordImportMessages.CarriesSpellings, "BrandHelperStyle"));
-        await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
         if (chosen is { } source)
         {
             await LoadAndReviewWordsAsync(source).ConfigureAwait(true);
@@ -202,6 +202,6 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Primary,
             Content = content,
         };
-        return await dialog.ShowAsync().AsTask().ConfigureAwait(true) == ContentDialogResult.Primary;
+        return await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary;
     }
 }
