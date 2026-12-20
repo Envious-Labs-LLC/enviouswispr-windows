@@ -21,11 +21,13 @@ internal static class SpokenPunctuationConfigureDialog
     public static async Task ShowAsync(
         XamlRoot xamlRoot,
         SpokenPunctuationEditorPresentation editor,
-        Action saveChanges)
+        Action saveChanges,
+        Func<ContentDialog, Task<ContentDialogResult?>> showDialogAsync)
     {
         ArgumentNullException.ThrowIfNull(xamlRoot);
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(saveChanges);
+        ArgumentNullException.ThrowIfNull(showDialogAsync);
 
         var isUpdatingControls = false;
 
@@ -289,7 +291,7 @@ internal static class SpokenPunctuationConfigureDialog
             }
         };
 
-        await dialog.ShowAsync();
+        await showDialogAsync(dialog).ConfigureAwait(true);
     }
 
     private static Border BuildStartWordCard(

@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Lifecycle;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -199,7 +200,7 @@ public sealed partial class MainWindow
             }
         }
 
-        var wrapTwoRows = width > 0 && width < 680 && buttons.Length >= 4;
+        var wrapTwoRows = TabStripLayoutCalculator.ShouldWrapTwoRows(width, buttons.Length);
         stripGrid.ColumnDefinitions.Clear();
         stripGrid.RowDefinitions.Clear();
 
@@ -208,10 +209,12 @@ public sealed partial class MainWindow
 
         if (!wrapTwoRows)
         {
+            var labels = buttons.Select(ExtractTabLabelText).ToArray();
+            var weights = TabStripLayoutCalculator.ComputeSingleRowStarWeights(labels);
             stripGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             for (var i = 0; i < buttons.Length; i++)
             {
-                stripGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                stripGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(weights[i], GridUnitType.Star) });
                 Grid.SetRow(buttons[i], 0);
                 Grid.SetColumn(buttons[i], i);
                 Grid.SetColumnSpan(buttons[i], 1);
@@ -304,6 +307,27 @@ public sealed partial class MainWindow
         Grid.SetColumn(divider, 0);
         Grid.SetColumnSpan(divider, cols);
         stripGrid.Children.Add(divider);
+    }
+
+    private static string ExtractTabLabelText(Button button)
+    {
+        if (button.Content is string text)
+        {
+            return text;
+        }
+
+        if (button.Content is Panel panel)
+        {
+            foreach (var child in panel.Children)
+            {
+                if (child is TextBlock textBlock && !string.IsNullOrWhiteSpace(textBlock.Text))
+                {
+                    return textBlock.Text;
+                }
+            }
+        }
+
+        return string.Empty;
     }
 
     private static void ApplyResponsiveThreeCardGridLayout(

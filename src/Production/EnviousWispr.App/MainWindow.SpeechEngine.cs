@@ -297,7 +297,7 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Close,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _session.Closing)
+        if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || _session.Closing)
         {
             return;
         }
@@ -748,7 +748,7 @@ public sealed partial class MainWindow
                 DefaultButton = ContentDialogButton.Close,
             };
 
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || _session.Closing)
+            if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || _session.Closing)
             {
                 return;
             }
@@ -1057,8 +1057,8 @@ public sealed partial class MainWindow
             RequestedTheme = WindowRoot.ActualTheme,
         };
 
-        await dialog.ShowAsync();
-        if (!string.IsNullOrWhiteSpace(dialog.SelectedPickerCode))
+        if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) is not null &&
+            !string.IsNullOrWhiteSpace(dialog.SelectedPickerCode))
         {
             await ApplyPickedLanguageAsync(dialog.SelectedPickerCode).ConfigureAwait(true);
         }
@@ -1174,7 +1174,7 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Close,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _session.Closing)
+        if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || _session.Closing)
         {
             return;
         }

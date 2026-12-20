@@ -112,17 +112,16 @@ function Wait-ToggleState {
 
 $verdict = [ordered]@{ case = 'GeneralSavePersistsAndRendersCommittedValues'; passed = $false }
 try {
-    # THE WINDOW, THEN THE CLIPBOARD PAGE: the navigation item is selected through its own pattern.
+    # THE WINDOW, THEN DICTATION SETTINGS > CLIPBOARD TAB: auto-save commits toggles immediately.
     $null = Find-Element -Name 'EnviousWispr navigation' -TimeoutSeconds 30
-    Select-Element (Find-Element -Name 'Clipboard')
+    Select-Element (Find-Element -Name 'Dictation Settings')
+    Invoke-Element (Find-Element -Name 'Clipboard')
     $toggle = Find-Element -Name 'Copy to the clipboard instead of pasting'
     $before = Get-ToggleState $toggle
     if ($before -ne 'Off') { throw "The fresh profile's toggle should start Off; it reads $before." }
     ($toggle.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)).Toggle()
     $flipped = Wait-ToggleState $toggle 'On'
     if ($flipped -ne 'On') { throw "The toggle did not flip to On within 10 seconds; it reads $flipped." }
-
-    Invoke-Element (Find-Element -Name 'Save settings')
 
     # PERSISTED: the file a launch would read.
     $deadline = (Get-Date).AddSeconds(10)
@@ -134,18 +133,14 @@ try {
         }
         if (-not $persisted) { Start-Sleep -Milliseconds 250 }
     }
-    if (-not $persisted) { throw 'settings.json did not record copyInsteadOfPaste = true within 10 seconds of Save.' }
+    if (-not $persisted) { throw 'settings.json did not record copyInsteadOfPaste = true within 10 seconds of toggle.' }
 
-    # RENDERED, IN THIS ORDER: the operation bar says the save is done, and only then is the toggle
-    # read - the window re-applies the stored settings to its controls after a save, and a toggle read
-    # before the message could be the one flipped by hand, not the one the save rendered.
-    $null = Find-Element -Name 'Settings saved' -TimeoutSeconds 10
     $rendered = Wait-ToggleState (Find-Element -Name 'Copy to the clipboard instead of pasting') 'On'
-    if ($rendered -ne 'On') { throw "After the save the toggle renders as $rendered, not On." }
+    if ($rendered -ne 'On') { throw "After auto-save the toggle renders as $rendered, not On." }
 
     $verdict.persisted = $true
     $verdict.rendered = $rendered
-    $verdict.message = 'Settings saved'
+    $verdict.message = 'Auto-saved'
 }
 finally {
     $exited = $process.WaitForExit(45000)

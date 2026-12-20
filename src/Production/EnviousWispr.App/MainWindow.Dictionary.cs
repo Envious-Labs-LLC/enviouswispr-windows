@@ -1343,7 +1343,7 @@ public sealed partial class MainWindow
             Content = dialogContent,
         };
 
-        await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
     }
 
     internal async void ForgetLearnMemoryButton_Click(object sender, RoutedEventArgs e)

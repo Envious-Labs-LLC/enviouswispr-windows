@@ -412,7 +412,7 @@ public sealed partial class MainWindow
         box.TextChanged += (_, _) => Recount();
         readAs.SelectionChanged += (_, _) => Recount();
 
-        if (await dialog.ShowAsync().AsTask().ConfigureAwait(true) != ContentDialogResult.Primary || ready is null)
+        if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || ready is null)
         {
             return;
         }
@@ -509,7 +509,7 @@ public sealed partial class MainWindow
         }
 
         panel.Children.Add(Text("Snippets you already have are left as they are.", "BrandHelperStyle"));
-        await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
         if (chosen is { } source)
         {
             await LoadAndReviewAsync(DiagnosticSnippetImport.SourceFor(source.Id), () => source.Load().Validated()).ConfigureAwait(true);
@@ -651,7 +651,7 @@ public sealed partial class MainWindow
         dialog.Content = content;
         UpdateConfirm();
 
-        if (await dialog.ShowAsync().AsTask().ConfigureAwait(true) != ContentDialogResult.Primary)
+        if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary)
         {
             return null;
         }
