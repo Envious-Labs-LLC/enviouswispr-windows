@@ -139,11 +139,14 @@ public partial class App
 
     private void OnKeybindCaptureActiveChanged(bool active)
     {
-        _keybindCaptureActive = active;
-        var preserveActiveRecording = _sessionController?.CurrentSession is
+        if (_keybindCaptureActive == active)
         {
-            State: EnviousWispr.Core.Sessions.DictationSessionState.Recording,
-        };
+            return;
+        }
+
+        _keybindCaptureActive = active;
+        var preserveActiveRecording = _sessionController?.IsStartingOrRecording == true ||
+            _sessionCoordinator?.IsStartingOrRecording == true;
         _pushToTalkHook?.ResetHeldKeys(preserveActiveRecording);
         _pushToTalkHook?.SetCapturingKeybind(active);
     }
@@ -426,12 +429,12 @@ public partial class App
         {
             _globalHotkeyLock?.Dispose();
             _globalHotkeyLock = null;
+            _pushToTalkHook = null;
             _window?.SetHotkeyUnavailable(HotkeyFailureStatus(error));
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
                 AppEventCode.HotkeyFailed,
                 FailureFor(error)));
-            return;
         }
 
         _audioCapture = TryCreateJourneyAudioFailure(out var failureCapture) &&
@@ -601,6 +604,7 @@ public partial class App
         _sessionCoordinator.HoldReleased += () =>
             PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
         _sessionCoordinator.BecameIdle += OnSessionBecameIdleForIdleUpdate;
+        _sessionCoordinator.CommandBusy += OnSessionCommandBusy;
         if (_pushToTalkHook is not null)
         {
             _pushToTalkHook.Signalled += OnPushToTalkSignalled;
@@ -621,6 +625,8 @@ public partial class App
             PostToLiveWindow(_ => _trayIcon?.SetRecordingShortcut(recordingShortcut));
             PostToLiveWindow(_ => _trayIcon?.SetLastDictationShortcuts(pasteShortcut, copyShortcut));
         }
+
+        PostToLiveWindow(window => window.SetDictationReady(_runtime is not null));
     }
 
     private async Task<AudioDeviceId?> ResolveCaptureAudioDeviceAsync(CancellationToken cancellationToken)
@@ -726,9 +732,20 @@ public partial class App
             }
             : EnviousWispr.Core.Dictation.DictationPolishIntent.Configured;
 
-        _ = polishIntent == EnviousWispr.Core.Dictation.DictationPolishIntent.Configured
+        if (_runtime is null)
+        {
+            return;
+        }
+
+        _ = args.HoldDurationOffset == TimeSpan.Zero &&
+                polishIntent == EnviousWispr.Core.Dictation.DictationPolishIntent.Configured
             ? _runtime.SubmitAsync(args.Signal, args.IsHandsFree)
-            : _runtime.SubmitAsync(args.Signal, args.IsHandsFree, polishIntent);
+            : _runtime.Queue.HandAsync(
+                args.Signal,
+                forSession: null,
+                args.IsHandsFree,
+                polishIntent,
+                args.HoldDurationOffset);
     }
 
     private bool? ResolveOllamaRemoteStatusForEligibility()
@@ -846,9 +863,16 @@ public partial class App
                     currentDictation.RecordTranslateGesture,
                     eligible,
                     out var nextHook,
-                    out _) ||
+                    out var error) ||
                 nextHook is null)
             {
+                var failureStatus = HotkeyFailureStatus(error);
+                _window?.SetHotkeyUnavailable(failureStatus);
+                PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Warning(failureStatus)));
+                _logger.Write(new AppLogEntry(
+                    DateTimeOffset.UtcNow,
+                    AppEventCode.HotkeyFailed,
+                    FailureFor(error)));
                 return;
             }
 
@@ -928,23 +952,93 @@ public partial class App
     {
         try
         {
-            var isRecording = _sessionController?.CurrentSession?.State ==
-                EnviousWispr.Core.Sessions.DictationSessionState.Recording;
+            if (Leaving)
+            {
+                return;
+            }
+
+            var isRecording = _sessionController?.IsStartingOrRecording == true ||
+                _sessionCoordinator?.IsStartingOrRecording == true;
             var signal = isRecording ? PushToTalkSignal.Released : PushToTalkSignal.Pressed;
             if (TryRefuseDictationDuringMeeting(signal))
             {
                 return;
             }
 
-            if (signal == PushToTalkSignal.Pressed)
+            if (_runtime is null || _sessionCoordinator is null || _sessionController is null)
             {
-                _recoveryReplayCoordinator?.RequestYieldBetweenItems();
+                if (signal == PushToTalkSignal.Pressed)
+                {
+                    PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Warning(
+                        "Dictation is still starting up. Try again in a moment")));
+                }
+
+                return;
             }
 
-            if (_runtime is not null)
+            var priorExternalTarget = signal == PushToTalkSignal.Pressed &&
+                _foregroundHistory?.LastTarget is { IsValid: true } last &&
+                last.ProcessId != (uint)Environment.ProcessId
+                ? last
+                : (TargetWindowId?)null;
+
+            await Task.Run(async () =>
             {
-                await _runtime.SubmitAsync(signal, isHandsFree: !isRecording).ConfigureAwait(false);
-            }
+                if (Leaving)
+                {
+                    return;
+                }
+
+                if (signal == PushToTalkSignal.Pressed)
+                {
+                    if (_recoveryReplayCoordinator is { } replay)
+                    {
+                        await replay.YieldForLiveDictationAsync().ConfigureAwait(false);
+                    }
+
+                    if (Leaving)
+                    {
+                        return;
+                    }
+                }
+
+                RecordingStartContext? startContext = null;
+                if (signal == PushToTalkSignal.Pressed)
+                {
+                    startContext = priorExternalTarget is { IsValid: true } externalTarget
+                        ? _sessionController.CaptureStartContext(externalTarget)
+                        : _sessionController.CaptureStartContext();
+                    if (startContext.Target is { ProcessId: var pid } && pid == (uint)Environment.ProcessId)
+                    {
+                        // Dictate was clicked in our own window with no prior external app: keep text on the
+                        // clipboard instead of firing Ctrl+V back at RecordToolbarButton.
+                        startContext = startContext with
+                        {
+                            DeliveryOptions = startContext.DeliveryOptions with { CopyInsteadOfPaste = true },
+                        };
+                    }
+                }
+
+                var result = await _sessionCoordinator.SubmitAsync(
+                    signal,
+                    forSession: null,
+                    isHandsFree: !isRecording,
+                    EnviousWispr.Core.Dictation.DictationPolishIntent.Configured,
+                    translationTarget: null,
+                    holdDurationOffset: TimeSpan.Zero,
+                    startContext: startContext).ConfigureAwait(false);
+
+                if (result is { Disposition: SessionCommandDisposition.Busy, BusyHolder: { } holder } &&
+                    signal == PushToTalkSignal.Pressed)
+                {
+                    ShowSessionBusy(holder);
+                }
+
+                if (result.WasQueued)
+                {
+                    _logger?.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.DictationSignalQueued));
+                }
+            }).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
@@ -953,6 +1047,28 @@ public partial class App
                 AppEventCode.UnhandledFailure,
                 Failure: AppFailureCategory.Unknown));
         }
+    }
+
+    private void OnSessionCommandBusy(PushToTalkSignal signal, SessionHolder? holder)
+    {
+        if (signal != PushToTalkSignal.Pressed || holder is not null)
+        {
+            return;
+        }
+
+        if (_sessionController?.CurrentSession?.State == EnviousWispr.Core.Sessions.DictationSessionState.Recording)
+        {
+            return;
+        }
+
+        PostToLiveWindow(window =>
+        {
+            if (_sessionController?.CurrentSession?.State != EnviousWispr.Core.Sessions.DictationSessionState.Recording)
+            {
+                window.SetSessionStatus(DictationStatus.Warning(
+                    "EnviousWispr is busy with a dictation. Try again in a moment"));
+            }
+        });
     }
 
     /// <summary>Paste or copy the last dictation, from the tray. Ref: #206.</summary>

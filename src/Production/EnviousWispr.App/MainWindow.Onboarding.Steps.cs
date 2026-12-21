@@ -826,12 +826,11 @@ public sealed partial class MainWindow
 
     private void CancelOnboardingKeyCapture()
     {
-        if (_onboardingKeyCaptureSession is null)
+        if (_onboardingKeyCaptureSession is not null)
         {
-            return;
+            StopOnboardingKeyCaptureSession();
         }
 
-        StopOnboardingKeyCaptureSession();
         KeybindCaptureActiveChanged?.Invoke(false);
     }
 

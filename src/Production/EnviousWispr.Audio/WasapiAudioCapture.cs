@@ -37,6 +37,8 @@ public sealed class WasapiAudioCapture :
 
     private readonly object _bufferGate = new();
     private readonly SemaphoreSlim _transitionGate = new(1, 1);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, Task> _pendingWarmTeardowns = new();
+    private int _nextWarmTeardownId;
     private readonly MemoryStream _capturedBytes = new();
     private readonly float[] _preRollRing = new float[PreRollCapacitySamples];
     private readonly IAudioRecorderFactory _recorderFactory;
@@ -212,6 +214,7 @@ public sealed class WasapiAudioCapture :
             throw new ArgumentOutOfRangeException(nameof(policy));
         }
 
+        DetachedWarmCapture? detached = null;
         await _transitionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -226,7 +229,7 @@ public sealed class WasapiAudioCapture :
             switch (policy)
             {
                 case MicrophoneWarmPolicy.Off:
-                    await TearDownWarmCoreLockedAsync().ConfigureAwait(false);
+                    detached = DetachWarmForTeardownLocked();
                     break;
                 case MicrophoneWarmPolicy.Always:
                     break;
@@ -237,7 +240,7 @@ public sealed class WasapiAudioCapture :
                     var elapsed = _timeProvider.GetElapsedTime(_warmIdleSinceTimestamp);
                     if (elapsed >= timeout)
                     {
-                        await TearDownWarmCoreLockedAsync().ConfigureAwait(false);
+                        detached = DetachWarmForTeardownLocked();
                     }
                     else
                     {
@@ -251,6 +254,11 @@ public sealed class WasapiAudioCapture :
         {
             _transitionGate.Release();
         }
+
+        if (detached is not null)
+        {
+            await CompleteDetachedWarmTeardownAsync(detached).ConfigureAwait(false);
+        }
     }
 
     public async Task RefreshWarmAsync(
@@ -258,6 +266,7 @@ public sealed class WasapiAudioCapture :
         bool isBluetooth = false,
         CancellationToken cancellationToken = default)
     {
+        DetachedWarmCapture? detached;
         await _transitionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -271,9 +280,29 @@ public sealed class WasapiAudioCapture :
                 return;
             }
 
-            await TearDownWarmCoreLockedAsync().ConfigureAwait(false);
-            var warmPolicy = WarmPolicy;
-            if (_disposed || warmPolicy == MicrophoneWarmPolicy.Off)
+            detached = DetachWarmForTeardownLocked();
+        }
+        finally
+        {
+            _transitionGate.Release();
+        }
+
+        if (detached is not null)
+        {
+            await CompleteDetachedWarmTeardownAsync(detached).ConfigureAwait(false);
+        }
+
+        var warmPolicy = WarmPolicy;
+        if (_disposed || warmPolicy == MicrophoneWarmPolicy.Off)
+        {
+            return;
+        }
+
+        await _transitionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            warmPolicy = WarmPolicy;
+            if (_disposed || _state != CaptureState.Cold || warmPolicy == MicrophoneWarmPolicy.Off)
             {
                 return;
             }
@@ -336,6 +365,7 @@ public sealed class WasapiAudioCapture :
 
     public async Task TearDownWarmAsync(CancellationToken cancellationToken = default)
     {
+        DetachedWarmCapture? detached;
         await _transitionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -344,11 +374,16 @@ public sealed class WasapiAudioCapture :
                 return;
             }
 
-            await TearDownWarmCoreLockedAsync().ConfigureAwait(false);
+            detached = DetachWarmForTeardownLocked();
         }
         finally
         {
             _transitionGate.Release();
+        }
+
+        if (detached is not null)
+        {
+            await CompleteDetachedWarmTeardownAsync(detached).ConfigureAwait(false);
         }
     }
 
@@ -518,7 +553,8 @@ public sealed class WasapiAudioCapture :
                     return new AudioOperationResult(Succeeded: true);
                 }
 
-                await TearDownWarmCoreLockedAsync().ConfigureAwait(false);
+                var staleWarm = DetachWarmForTeardownLocked();
+                TrackDetachedWarmTeardown(staleWarm);
             }
             else if (_recorder is not null)
             {
@@ -907,6 +943,7 @@ public sealed class WasapiAudioCapture :
             _transitionGate.Release();
         }
 
+        await DrainPendingWarmTeardownsAsync().ConfigureAwait(false);
         _capturedBytes.Dispose();
         _transitionGate.Dispose();
     }
@@ -968,57 +1005,107 @@ public sealed class WasapiAudioCapture :
             : Failure(AppErrorCode.AudioDeviceLost, canRetry: true);
     }
 
-    private async Task TearDownWarmCoreLockedAsync()
+    private sealed record DetachedWarmCapture(
+        IAudioRecorderSession Recorder,
+        TaskCompletionSource<Exception?>? Stopped,
+        bool AlreadyStopped,
+        EventHandler<AudioRecorderStopped> DetachedStopHandler);
+
+    private DetachedWarmCapture? DetachWarmForTeardownLocked()
     {
         CancelWarmTeardownTimer();
         CancelFirstPacketWatchdogTimer();
         var recorder = _recorder;
         var stopped = _recordingStopped;
         var alreadyStopped = _backendStopped;
-        lock (_bufferGate)
-        {
-            _warmGeneration++;
-            _state = CaptureState.Cold;
-            _isCapturing = false;
-            _warmDeviceId = null;
-            _drainedPreRollSampleCount = 0;
-            _pendingWarmPreRollSpoolPacket = null;
-            ClearPreRollRingLocked();
-            _capturedBytes.SetLength(0);
-            _capturedBytes.Capacity = 0;
-            if (recorder is not null && !alreadyStopped)
-            {
-                _clientRequestedStop = true;
-            }
-        }
-
+        DetachedWarmCapture? detached = null;
         if (recorder is not null)
         {
+            EventHandler<AudioRecorderStopped> detachedStopHandler = (_, args) => stopped?.TrySetResult(args.Exception);
+            recorder.DataAvailable -= OnDataAvailable;
+            recorder.Stopped -= OnRecordingStopped;
             if (stopped is not null && !alreadyStopped)
             {
-                try
-                {
-                    recorder.Stop();
-                    await stopped.Task
-                        .WaitAsync(_stopTimeout, CancellationToken.None)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception exception) when (
-                    exception is InvalidOperationException or COMException or TimeoutException)
-                {
-                }
+                recorder.Stopped += detachedStopHandler;
             }
 
-            try
-            {
-                await ReleaseRecorderAsync(recorder).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or COMException)
-            {
-            }
+            detached = new DetachedWarmCapture(recorder, stopped, alreadyStopped, detachedStopHandler);
         }
 
         ClearSession();
+        return detached;
+    }
+
+    private async Task CompleteDetachedWarmTeardownAsync(DetachedWarmCapture detached)
+    {
+        if (detached.Stopped is not null && !detached.AlreadyStopped)
+        {
+            try
+            {
+                detached.Recorder.Stop();
+                await detached.Stopped.Task
+                    .WaitAsync(_stopTimeout, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (
+                exception is InvalidOperationException or COMException or TimeoutException)
+            {
+            }
+        }
+
+        detached.Recorder.Stopped -= detached.DetachedStopHandler;
+        try
+        {
+            await detached.Recorder.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or COMException)
+        {
+        }
+    }
+
+    private void TrackDetachedWarmTeardown(DetachedWarmCapture? detached)
+    {
+        if (detached is null)
+        {
+            return;
+        }
+
+        var id = Interlocked.Increment(ref _nextWarmTeardownId);
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Register before invoking the teardown task so synchronous or immediate completion cannot
+        // run TryRemove ahead of dictionary insertion.
+        _pendingWarmTeardowns[id] = completion.Task;
+        _ = RunTrackedWarmTeardownAsync(id, detached, completion);
+    }
+
+    private async Task RunTrackedWarmTeardownAsync(
+        int id,
+        DetachedWarmCapture detached,
+        TaskCompletionSource completion)
+    {
+        try
+        {
+            await CompleteDetachedWarmTeardownAsync(detached).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pendingWarmTeardowns.TryRemove(id, out _);
+            completion.TrySetResult();
+        }
+    }
+
+    private async Task DrainPendingWarmTeardownsAsync()
+    {
+        while (!_pendingWarmTeardowns.IsEmpty)
+        {
+            var pending = _pendingWarmTeardowns.Values.ToArray();
+            if (pending.Length == 0)
+            {
+                break;
+            }
+
+            await Task.WhenAll(pending).ConfigureAwait(false);
+        }
     }
 
     private void ScheduleWarmTeardownForPolicyLocked(MicrophoneWarmPolicy policy)
@@ -1055,6 +1142,7 @@ public sealed class WasapiAudioCapture :
 
     private async Task TearDownWarmIfGenerationMatchesAsync(long generation)
     {
+        DetachedWarmCapture? detached = null;
         try
         {
             await _transitionGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -1071,7 +1159,7 @@ public sealed class WasapiAudioCapture :
                 return;
             }
 
-            await TearDownWarmCoreLockedAsync().ConfigureAwait(false);
+            detached = DetachWarmForTeardownLocked();
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
@@ -1085,6 +1173,11 @@ public sealed class WasapiAudioCapture :
             catch (ObjectDisposedException)
             {
             }
+        }
+
+        if (detached is not null)
+        {
+            await CompleteDetachedWarmTeardownAsync(detached).ConfigureAwait(false);
         }
     }
 
@@ -1126,6 +1219,11 @@ public sealed class WasapiAudioCapture :
         bool enteredDuringCapture;
         lock (_bufferGate)
         {
+            if (!ReferenceEquals(sender, _recorder))
+            {
+                return;
+            }
+
             if (_state == CaptureState.Capturing)
             {
                 _inFlightCaptureCallbacks++;
@@ -1149,7 +1247,7 @@ public sealed class WasapiAudioCapture :
                 BeforeDataConversionForTesting?.Invoke();
             }
 
-            var format = _recorder?.Format ?? CaptureFormat;
+            var format = (sender as IAudioRecorderSession)?.Format ?? CaptureFormat;
             var hitBackstop = false;
             var wroteAudio = false;
             float[]? spoolPacket = null;
@@ -1171,6 +1269,11 @@ public sealed class WasapiAudioCapture :
                 {
                     lock (_bufferGate)
                     {
+                        if (!ReferenceEquals(sender, _recorder))
+                        {
+                            return;
+                        }
+
                         if (!enteredDuringCapture)
                         {
                             if (_state is CaptureState.WarmIdle or CaptureState.DrainingToWarm)
@@ -1252,6 +1355,11 @@ public sealed class WasapiAudioCapture :
 
                     lock (_bufferGate)
                     {
+                        if (!ReferenceEquals(sender, _recorder))
+                        {
+                            return;
+                        }
+
                         if (!enteredDuringCapture)
                         {
                             if (_state is CaptureState.WarmIdle or CaptureState.DrainingToWarm)
@@ -1357,6 +1465,11 @@ public sealed class WasapiAudioCapture :
                 levelRms = converted.RootMeanSquare;
                 lock (_bufferGate)
                 {
+                    if (!ReferenceEquals(sender, _recorder))
+                    {
+                        return;
+                    }
+
                     if (!enteredDuringCapture)
                     {
                         if (_state is CaptureState.WarmIdle or CaptureState.DrainingToWarm)
@@ -1495,6 +1608,11 @@ public sealed class WasapiAudioCapture :
             TaskCompletionSource<Exception?>? stoppedTcs;
             lock (_bufferGate)
             {
+                if (!ReferenceEquals(sender, _recorder))
+                {
+                    return;
+                }
+
                 _unexpectedStop = true;
                 _isCapturing = false;
                 stoppedTcs = _recordingStopped;
@@ -1509,14 +1627,17 @@ public sealed class WasapiAudioCapture :
                 TaskCompletionSource? drainToSignal = null;
                 lock (_bufferGate)
                 {
-                    if (_inFlightCaptureCallbacks > 0)
+                    if (ReferenceEquals(sender, _recorder))
                     {
-                        _inFlightCaptureCallbacks--;
-                    }
+                        if (_inFlightCaptureCallbacks > 0)
+                        {
+                            _inFlightCaptureCallbacks--;
+                        }
 
-                    if (_inFlightCaptureCallbacks == 0)
-                    {
-                        drainToSignal = _warmDrainTcs;
+                        if (_inFlightCaptureCallbacks == 0)
+                        {
+                            drainToSignal = _warmDrainTcs;
+                        }
                     }
                 }
 
@@ -1527,7 +1648,6 @@ public sealed class WasapiAudioCapture :
 
     private void OnRecordingStopped(object? sender, AudioRecorderStopped args)
     {
-        CancelFirstPacketWatchdogTimer();
         var scheduleWarmCleanup = false;
         long warmGeneration = 0;
         DictationSessionId? unexpectedSessionId = null;
@@ -1535,6 +1655,11 @@ public sealed class WasapiAudioCapture :
         TaskCompletionSource? drainToSignal = null;
         lock (_bufferGate)
         {
+            if (!ReferenceEquals(sender, _recorder))
+            {
+                return;
+            }
+
             _backendStopped = true;
             stoppedTcs = _recordingStopped;
             if (_state is CaptureState.Capturing or CaptureState.DrainingToWarm && !_clientRequestedStop)
@@ -1556,6 +1681,7 @@ public sealed class WasapiAudioCapture :
             }
         }
 
+        CancelFirstPacketWatchdogTimer();
         drainToSignal?.TrySetResult();
         stoppedTcs?.TrySetResult(args.Exception);
         if (unexpectedSessionId is { } faultedSession)

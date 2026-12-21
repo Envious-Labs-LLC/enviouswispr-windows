@@ -142,10 +142,13 @@ public sealed class HeldModifierKeys
 
     private HotkeyModifiers BuildFlagsLocked(uint? movingKey, bool isKeyDown, Func<uint, bool> stateSaysDown)
     {
+        var allowGrace = movingKey is null || IsModifier(movingKey.Value);
         var held = HotkeyModifiers.None;
         foreach (var (sided, flag) in Sided)
         {
-            var down = movingKey == sided ? isKeyDown : _down.Contains(sided) && stateSaysDown(sided);
+            var down = movingKey == sided
+                ? isKeyDown
+                : _down.Contains(sided) && (stateSaysDown(sided) || (allowGrace && IsWithinGraceLocked(sided)));
             if (down)
             {
                 held |= flag;
@@ -154,6 +157,10 @@ public sealed class HeldModifierKeys
 
         return held;
     }
+
+    private bool IsWithinGraceLocked(uint key) =>
+        _downTimestamps.TryGetValue(key, out var downAt) &&
+        _timeProvider.GetElapsedTime(downAt) < ReconcileGracePeriod;
 
     private static bool IsModifier(uint key) => Array.Exists(Sided, entry => entry.Key == key);
 

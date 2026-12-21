@@ -314,7 +314,8 @@ public sealed record PushToTalkSignalEvent(
     PushToTalkSignal Signal,
     bool IsHandsFree = false,
     TargetWindowId? TargetWindow = null,
-    DictationRecordRole RecordRole = DictationRecordRole.Primary);
+    DictationRecordRole RecordRole = DictationRecordRole.Primary,
+    TimeSpan HoldDurationOffset = default);
 
 public interface IGlobalPushToTalk : IAsyncDisposable
 {

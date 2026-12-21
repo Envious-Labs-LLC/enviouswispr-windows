@@ -57,6 +57,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private TextDeliveryOptions? _inFlightPressOptions;
     private (DictationSessionId SessionId, DateTimeOffset StartedAt)? _admittedHoldStart;
+    private int _startingCount;
     private bool _disposed;
 
     public PushToTalkSessionController(
@@ -94,6 +95,11 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
 
     public DictationSessionSnapshot? CurrentSession { get; private set; }
 
+    /// <summary>True while a press is starting capture or a session is actively recording.</summary>
+    public bool IsStartingOrRecording =>
+        Volatile.Read(ref _startingCount) > 0 ||
+        CurrentSession?.State == DictationSessionState.Recording;
+
     /// <summary>
     /// Takes the window under the caret and the delivery choice in force, right now, with no await
     /// in between. The thing that starts the recording later is handed this rather than asking again.
@@ -101,7 +107,16 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
     public RecordingStartContext CaptureStartContext() =>
         new(_targetProvider.CaptureForegroundTarget(), _deliveryOptions());
 
+    /// <summary>Builds a start context for an already-captured target window using current delivery options.</summary>
+    public RecordingStartContext CaptureStartContext(TargetWindowId? targetWindowOverride) =>
+        new(targetWindowOverride ?? _targetProvider.CaptureForegroundTarget(), _deliveryOptions());
+
+    public Task<SessionTransitionResult> PressAsync(
+        CancellationToken cancellationToken = default) =>
+        PressAsync(TimeSpan.Zero, cancellationToken);
+
     public async Task<SessionTransitionResult> PressAsync(
+        TimeSpan holdDurationOffset,
         CancellationToken cancellationToken = default)
     {
         // BEFORE THE GATE, WHICH IS THE FIRST AWAIT AND THEREFORE THE FIRST PLACE TIME CAN PASS.
@@ -125,6 +140,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                     deliveryOptions,
                     DictationPolishIntent.Configured,
                     translationTarget: null,
+                    holdDurationOffset,
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -144,8 +160,14 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
     /// recording would then go where the caret was a moment later. So the press captures, and this
     /// overload consumes what it captured without looking again.
     /// </remarks>
+    public Task<SessionTransitionResult> PressAsync(
+        RecordingStartContext context,
+        CancellationToken cancellationToken = default) =>
+        PressAsync(context, TimeSpan.Zero, cancellationToken);
+
     public async Task<SessionTransitionResult> PressAsync(
         RecordingStartContext context,
+        TimeSpan holdDurationOffset,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -157,6 +179,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                     context.DeliveryOptions,
                     context.PolishIntent,
                     context.TranslationTarget,
+                    holdDurationOffset,
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -171,6 +194,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
         TextDeliveryOptions deliveryOptions,
         DictationPolishIntent polishIntent,
         DictationTranslationTarget? translationTarget,
+        TimeSpan holdDurationOffset,
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -187,10 +211,12 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                 CanRetry: true));
         }
 
-        var admittedStartedAt = _timeProvider.GetUtcNow();
+        var now = _timeProvider.GetUtcNow();
+        var admittedStartedAt = holdDurationOffset > TimeSpan.Zero ? now - holdDurationOffset : now;
         var sessionId = DictationSessionId.Create();
         // Hold the press's frozen delivery options across audio startup so an early release sees them
         // even before CurrentSession exists.
+        Interlocked.Increment(ref _startingCount);
         Volatile.Write(ref _inFlightPressOptions, deliveryOptions);
         try
         {
@@ -235,6 +261,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
         }
         finally
         {
+            Interlocked.Decrement(ref _startingCount);
             Volatile.Write(ref _inFlightPressOptions, null);
         }
     }

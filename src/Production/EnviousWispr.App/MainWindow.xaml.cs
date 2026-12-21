@@ -80,6 +80,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private bool _isApplyingSettings;
     private bool _initialFocusAssigned;
+    private bool _isDictationReady;
     private DictationOverlayState _currentOverlayState = DictationOverlayState.Hidden;
 
     public MainWindow(
@@ -105,6 +106,11 @@ public sealed partial class MainWindow : Window, IDisposable
         _dataDirectory = launch.DataDirectory;
 
         InitializeComponent();
+        if (RecordToolbarButton is not null)
+        {
+            RecordToolbarButton.Loaded += (_, _) => UpdateRecordToolbarButton(_currentOverlayState);
+            UpdateRecordToolbarButton(_currentOverlayState);
+        }
         InitializePageRegistry();
         InitializeSettingsSearch();
         PlaceSidebarResizeHandle();
@@ -160,7 +166,11 @@ public sealed partial class MainWindow : Window, IDisposable
             "EnviousWispr.ico"));
         Activated += OnWindowActivated;
         AppWindow.Changed += OnMainAppWindowChanged;
-        Closed += (_, _) => CancelKeybindCapture();
+        Closed += (_, _) =>
+        {
+            CancelKeybindCapture();
+            CancelOnboardingKeyCapture();
+        };
 
         // Preserve persisted language offer history across restarts.
         var assemblyVersion = Assembly.GetExecutingAssembly().GetName().Version;
@@ -322,6 +332,12 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         if (args.DidVisibilityChange || args.DidPresenterChange)
         {
+            if (args.DidVisibilityChange && !sender.IsVisible)
+            {
+                CancelKeybindCapture();
+                CancelOnboardingKeyCapture();
+            }
+
             UpdateEgOneMemoryTimer(tickImmediately: true);
             UpdateTranscribeFileJourneyScreenVisibility();
         }
@@ -334,6 +350,7 @@ public sealed partial class MainWindow : Window, IDisposable
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
             CancelKeybindCapture();
+            CancelOnboardingKeyCapture();
             ForgetKeybindChord();
             OnWindowActivationChangedForOllama(active: false);
             return;
@@ -379,29 +396,11 @@ public sealed partial class MainWindow : Window, IDisposable
             // dictate, and a test or capture hook still active would interfere with their recording.
             CancelMicrophoneTest();
             CancelKeybindCapture();
+            CancelOnboardingKeyCapture();
         }
 
         _currentOverlayState = overlayState;
-        if (RecordToolbarButton is not null)
-        {
-            var isRecording = overlayState == DictationOverlayState.Recording;
-            RecordToolbarButton.Style = (Style)Application.Current.Resources[
-                isRecording ? "BrandStopToolbarButtonStyle" : "BrandRecordToolbarButtonStyle"];
-            AutomationProperties.SetName(
-                RecordToolbarButton,
-                RecordToolbarButtonPresentation.AutomationNameFor(overlayState));
-            ToolTipService.SetToolTip(
-                RecordToolbarButton,
-                RecordToolbarButtonPresentation.TooltipFor(overlayState));
-        }
-        if (RecordToolbarButtonText is not null)
-        {
-            RecordToolbarButtonText.Text = RecordToolbarButtonPresentation.LabelFor(overlayState);
-        }
-        if (RecordToolbarButtonIcon is not null)
-        {
-            RecordToolbarButtonIcon.Glyph = overlayState == DictationOverlayState.Recording ? "\uE71A" : "\uE720";
-        }
+        UpdateRecordToolbarButton(overlayState);
         foreach (var button in _chimePlayButtons.Values)
         {
             button.IsEnabled = overlayState != DictationOverlayState.Recording;
@@ -421,6 +420,45 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         ObserveStatusForOnboarding(status);
+    }
+
+    internal void SetDictationReady(bool isReady)
+    {
+        _isDictationReady = isReady;
+        UpdateRecordToolbarButton(_currentOverlayState);
+    }
+
+    private void UpdateRecordToolbarButton(DictationOverlayState overlayState)
+    {
+        var isRecording = overlayState == DictationOverlayState.Recording;
+        if (RecordToolbarButton is not null)
+        {
+            VisualStateManager.GoToState(
+                RecordToolbarButton,
+                isRecording ? "Recording" : "Idle",
+                useTransitions: false);
+            RecordToolbarButton.IsEnabled = RecordToolbarButtonPresentation.IsInteractive(
+                overlayState,
+                _isDictationReady);
+            AutomationProperties.SetName(
+                RecordToolbarButton,
+                RecordToolbarButtonPresentation.AutomationNameFor(overlayState));
+            ToolTipService.SetToolTip(
+                RecordToolbarButton,
+                !_isDictationReady && !isRecording
+                    ? RecordToolbarButtonPresentation.TooltipFor(overlayState, isReadyToDictate: false)
+                    : RecordToolbarButtonPresentation.TooltipFor(overlayState));
+        }
+
+        if (RecordToolbarButtonText is not null)
+        {
+            RecordToolbarButtonText.Text = RecordToolbarButtonPresentation.LabelFor(overlayState);
+        }
+
+        if (RecordToolbarButtonIcon is not null)
+        {
+            RecordToolbarButtonIcon.Glyph = isRecording ? "\uE71A" : "\uE720";
+        }
     }
 
     public void SetLivePreview(string? text) =>

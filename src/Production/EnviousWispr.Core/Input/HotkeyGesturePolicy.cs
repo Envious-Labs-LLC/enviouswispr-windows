@@ -120,6 +120,8 @@ public sealed class HotkeyGesturePolicy
     private TimeSpan? _pressedAt;
     private TimeSpan? _lastOtherKeyDownAt;
     private bool _deferredStartWhileTyping;
+    private bool _deferredToggleTap;
+    private TimeSpan _deferredHoldElapsed;
     private bool _pressDisqualified;
     private bool _holding;
     private bool _holdConfirmed;
@@ -158,6 +160,16 @@ public sealed class HotkeyGesturePolicy
 
     /// <summary>True when the current hands-free take was locked by pressing Space while holding the record key.</summary>
     public bool IsLockedWhileHeld => _lockedWhileHeld;
+
+    /// <summary>
+    /// Returns and clears how long a deferred typing-guarded hold was already held before activation.
+    /// </summary>
+    public TimeSpan ConsumeDeferredHoldElapsed()
+    {
+        var elapsed = _deferredHoldElapsed;
+        _deferredHoldElapsed = TimeSpan.Zero;
+        return elapsed;
+    }
 
     /// <summary>
     /// Promotes an active push-to-talk hold into a hands-free lock when Space is pressed alongside the
@@ -261,13 +273,14 @@ public sealed class HotkeyGesturePolicy
 
                 var holdConfirmed = _holdConfirmed ||
                     (_pressedAt is { } heldSince && now - heldSince >= _holdThreshold);
-                if (_toggleMode && _pressedAt is null && _tentativeRecording)
+                if (_toggleMode && _pressedAt is null && (_tentativeRecording || _deferredToggleTap))
                 {
                     // The user already released the toggle key after a brief tap and immediately resumed
                     // typing inside MultiTapWindow: promote the completed tap instead of discarding it.
                     _holding = false;
                     _holdConfirmed = false;
                     _tentativeRecording = false;
+                    _deferredToggleTap = false;
                     _tapCount = 0;
                     _lastTapAt = null;
                     _toggleRecording = true;
@@ -313,6 +326,7 @@ public sealed class HotkeyGesturePolicy
         {
             if (!_holdConfirmed && !_pressDisqualified && now - pressed >= _holdThreshold)
             {
+                var wasDeferredStart = _deferredStartWhileTyping;
                 _deferredStartWhileTyping = false;
                 _holdConfirmed = true;
                 _tapCount = 0;
@@ -325,6 +339,7 @@ public sealed class HotkeyGesturePolicy
 
                 var wasTentative = _tentativeRecording;
                 _tentativeRecording = false;
+                _deferredToggleTap = false;
                 if (_toggleMode)
                 {
                     _holding = false;
@@ -334,6 +349,11 @@ public sealed class HotkeyGesturePolicy
                 }
 
                 _holding = true;
+                if (!wasTentative && wasDeferredStart)
+                {
+                    _deferredHoldElapsed = now - pressed;
+                }
+
                 return wasTentative ? HotkeyGestureOutcome.Nothing : HotkeyGestureOutcome.HoldStarted;
             }
 
@@ -366,6 +386,8 @@ public sealed class HotkeyGesturePolicy
         _pressedAt = null;
         _pressDisqualified = false;
         _deferredStartWhileTyping = false;
+        _deferredToggleTap = false;
+        _deferredHoldElapsed = TimeSpan.Zero;
         _holding = false;
         _holdConfirmed = false;
         _tentativeRecording = false;
@@ -400,6 +422,7 @@ public sealed class HotkeyGesturePolicy
 
         _pressDisqualified = false;
         _deferredStartWhileTyping = false;
+        _deferredHoldElapsed = TimeSpan.Zero;
 
         // An ordinary key has no shortcut to be confused with, so it holds immediately and the
         // common path pays nothing for a feature it does not use.
@@ -470,8 +493,40 @@ public sealed class HotkeyGesturePolicy
         _holdConfirmed = false;
         _startedToggleOnPress = false;
 
-        if (disqualified || deferredStartWhileTyping)
+        if (disqualified)
         {
+            return HotkeyGestureOutcome.Nothing;
+        }
+
+        if (deferredStartWhileTyping)
+        {
+            if (_toggleMode && (wasHoldConfirmed || _holdThreshold == TimeSpan.Zero))
+            {
+                _toggleRecording = true;
+                _tentativeRecording = false;
+                _deferredToggleTap = false;
+                _tapCount = 0;
+                _lastTapAt = null;
+                return HotkeyGestureOutcome.ToggleStarted;
+            }
+
+            if (!wasHoldConfirmed ||
+                _holdThreshold == TimeSpan.Zero ||
+                now - pressed < MultiTapWindow)
+            {
+                _tapCount++;
+                _lastTapAt = now;
+                if (_toggleMode && _tapCount == 1)
+                {
+                    _deferredToggleTap = true;
+                }
+
+                return HotkeyGestureOutcome.Nothing;
+            }
+
+            // In push-to-talk mode past MultiTapWindow without Elapsed ever activating HoldStarted,
+            // no capture session was opened and the key is now released, so return Nothing cleanly
+            // rather than emitting an unmatched HoldEnded or latching hands-free on release.
             return HotkeyGestureOutcome.Nothing;
         }
 
@@ -555,10 +610,11 @@ public sealed class HotkeyGesturePolicy
             return HotkeyGestureOutcome.ToggleStopped;
         }
 
-        if (taps == 1 && _toggleMode && _tentativeRecording)
+        if (taps == 1 && _toggleMode && (_tentativeRecording || _deferredToggleTap))
         {
             _toggleRecording = true;
             _tentativeRecording = false;
+            _deferredToggleTap = false;
             return HotkeyGestureOutcome.ToggleStarted;
         }
 
