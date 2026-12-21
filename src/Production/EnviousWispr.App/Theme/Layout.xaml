@@ -140,6 +140,16 @@
     <x:Double x:Key="BrandOnboardingKeycapFontSize">22</x:Double>
     <x:Double x:Key="BrandOnboardingGreetingFontSize">24</x:Double>
     <x:Double x:Key="BrandTitleBarLogoSize">20</x:Double>
+    <x:Double x:Key="BrandTitleBarCompactLogoSize">16</x:Double>
+    <x:Double x:Key="BrandSidebarLogoSize">30</x:Double>
+    <x:Double x:Key="BrandSearchPopupWidth">420</x:Double>
+    <x:Double x:Key="BrandSearchPopupMaxWidth">460</x:Double>
+    <x:Double x:Key="BrandPopoverFlyoutWidth">440</x:Double>
+    <x:Double x:Key="BrandPopoverFlyoutMaxHeight">560</x:Double>
+    <Thickness x:Key="BrandNavBetaPadding">6,1,6,1</Thickness>
+    <Thickness x:Key="BrandNavSetupPadding">7,1,7,1</Thickness>
+    <Thickness x:Key="BrandStatusBadgePadding">10,4,10,4</Thickness>
+    <Thickness x:Key="BrandPopoverFlyoutPadding">16</Thickness>
     <x:Double x:Key="BrandHelpGlyphSize">15</x:Double>
     <x:Double x:Key="BrandHelpButtonHitSize">24</x:Double>
     <x:Double x:Key="BrandHelpFlyoutMaxWidth">300</x:Double>

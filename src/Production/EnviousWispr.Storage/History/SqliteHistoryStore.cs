@@ -157,6 +157,35 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         return ids;
     }
 
+    public async Task<IReadOnlyList<string>> QueryDistinctTargetAppsAsync(
+        HistoryEntryKindFilter kindFilter,
+        int retentionDays,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateRetention(retentionDays);
+        ThrowIfDisposed();
+
+        List<string> apps;
+        List<Guid> removedMeetings;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            (apps, removedMeetings) = await Task.Run(
+                    () => QueryDistinctTargetAppsCore(kindFilter, retentionDays, now, cancellationToken),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        NotifyMeetingsRemoved(removedMeetings);
+        return apps;
+    }
+
     public async Task<DictationHistoryEntry?> GetAsync(
         Guid id,
         CancellationToken cancellationToken = default)

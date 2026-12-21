@@ -64,17 +64,24 @@ public sealed class HistoryDiaryLayoutTests
                 "HistoryFilterAllButton",
                 StringComparison.Ordinal));
         Assert.Equal(
+            "{StaticResource BrandTabStripContainerStyle}",
+            (string?)FindNamed(document, "HistoryFilterTabsContainer").Attribute("Style"));
+        Assert.Equal(
             "{StaticResource BrandTabStripActiveButtonStyle}",
             (string?)FindNamed(document, "HistoryFilterDictationButton").Attribute("Style"));
         Assert.Equal(
             "{StaticResource BrandTabStripButtonStyle}",
             (string?)FindNamed(document, "HistoryFilterTranscribeButton").Attribute("Style"));
 
-        Assert.NotNull(FindNamed(document, "HistoryEngineStatusText"));
-        Assert.NotNull(FindNamed(document, "HistoryPolishStatusText"));
+        Assert.DoesNotContain(
+            historyPage.Descendants(),
+            element => (string?)element.Attribute(XName.Get("Name", XamlNamespace)) is "HistoryEngineStatusText" or "HistoryPolishStatusText");
         Assert.NotNull(FindNamed(document, "HistoryCountText"));
+        Assert.Equal("Collapsed", (string?)FindNamed(document, "HistoryRecordMeetingButton").Attribute("Visibility"));
         Assert.NotNull(FindNamed(document, "HistorySearchBox"));
         Assert.NotNull(FindNamed(document, "InlineClearHistorySearchButton"));
+        Assert.NotNull(FindNamed(document, "HistoryAppFilterButton"));
+        Assert.NotNull(FindNamed(document, "HistoryAppFilterFlyout"));
 
         var dateFlyout = FindNamed(document, "HistoryDateFilterFlyout");
         var dateTags = dateFlyout
@@ -145,6 +152,9 @@ public sealed class HistoryDiaryLayoutTests
         Assert.DoesNotContain("ComparisonOtherText", templateMarkup, StringComparison.Ordinal);
 
         Assert.Contains("BrandPlaybackCircleButtonStyle", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("CollapsedPlaybackToggleVisibility", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("ExpandedPlaybackRowVisibility", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("CardToggleWaveformButton_Click", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("CardPlayPauseButton_Click", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("CardWaveform_SeekRequested", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("PlaybackCurrentClockText", templateMarkup, StringComparison.Ordinal);
@@ -212,20 +222,20 @@ public sealed class HistoryDiaryLayoutTests
 
         var footerActionButtonCount = template
             .Descendants(XName.Get("Button", PresentationNamespace))
-            .Count(button => (string?)button.Attribute("Click") is "CardPasteButton_Click"
-                or "CardCopyButton_Click"
+            .Count(button => (string?)button.Attribute("Click") is "CardCopyButton_Click"
                 or "CardKeepButton_Click");
-        Assert.Equal(3, footerActionButtonCount);
+        Assert.Equal(2, footerActionButtonCount);
 
         var flyoutActionCount = template
             .Descendants(XName.Get("MenuFlyoutItem", PresentationNamespace))
-            .Count(item => (string?)item.Attribute("Click") is "CardRepolishButton_Click"
+            .Count(item => (string?)item.Attribute("Click") is "CardPasteButton_Click"
+                or "CardRepolishButton_Click"
                 or "CardCopyOriginalMenuItem_Click"
                 or "CardSaveAsTextMenuItem_Click"
                 or "CardSaveAudioMenuItem_Click"
                 or "CardShowInExplorerMenuItem_Click"
                 or "CardDeleteButton_Click");
-        Assert.Equal(6, flyoutActionCount);
+        Assert.Equal(7, flyoutActionCount);
 
         var historyCode = AppXamlSources.ReadMainWindowHistoryCodeText(repositoryRoot);
         Assert.Contains("package.SetText(card.DisplayedCopyText);", historyCode, StringComparison.Ordinal);

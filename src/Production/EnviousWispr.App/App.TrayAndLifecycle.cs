@@ -31,6 +31,9 @@ public partial class App
     private WindowsSystemLifecycleMonitor? _lifecycleMonitor;
     private WindowsTrayIcon? _trayIcon;
     private WindowsForegroundHistory? _foregroundHistory;
+    private IReadOnlyList<TrayMicrophoneItem>? _cachedTrayMicrophones;
+    private string? _cachedTraySelectedMicId;
+    private long _trayMicRefreshVersion;
     private ApplicationLifetime? _lifetime;
     private bool _backgroundNoticeShown;
     private CancellationTokenSource? _heartbeatCancellation;
@@ -630,7 +633,6 @@ public partial class App
         _trayIcon.SetShowUpdateAlert(_settings.Preferences.ShowTrayUpdateAlert);
         _trayIcon.SetUpdateAvailability(_storeUpdateAvailable, _storeUpdateVersion);
         _trayIcon.ShowWindowRequested += () => ShowMainWindow(openSettings: false);
-        _trayIcon.OpenSettingsRequested += () => ShowMainWindow(openSettings: true);
         _trayIcon.ExitRequested += ExitFromTray;
         // THE WINDOW BEFORE THE TRAY CLICK. Clicking the notification area makes the taskbar the
         // foreground, so "Paste last dictation" pastes into the last window that was really in use.
@@ -638,10 +640,10 @@ public partial class App
         _trayIcon.ToggleRecordingRequested += () => _ = ToggleRecordingFromTrayAsync();
         _trayIcon.ToggleMeetingRecordingRequested += () => _ = ToggleMeetingRecordingFromTrayAsync();
         _trayIcon.PasteLastRequested += () => _ = ReuseLastDictationAsync(LastDictationAction.Paste);
-        _trayIcon.CopyLastRequested += () => _ = ReuseLastDictationAsync(LastDictationAction.Copy);
         _trayIcon.TranscribeFileRequested += () => ShowWindowOnPage("settings-transcribe-file");
-        _trayIcon.AddToDictionaryRequested += () => ShowWindowOnPage("dictionary", "your-words");
+        _trayIcon.AddToDictionaryRequested += () => _ = QuickAddFromTrayAsync();
         _trayIcon.CheckForUpdatesRequested += () => ShowWindowOnPage("settings-app", "updates-licenses");
+        _trayIcon.HelpCenterRequested += () => _ = OpenHelpCenterFromTrayAsync();
         _trayIcon.OverlayCardActionRequested += kind =>
             PostToLiveWindow(window => window.InvokeOverlayCardActionFromTray(kind));
         _trayIcon.LastDictationPreviewRequested += RefreshLastDictationPreview;
@@ -649,6 +651,8 @@ public partial class App
         _trayIcon.MicrophoneSelected += deviceId => _ = SelectMicrophoneFromTrayAsync(deviceId);
         _trayIcon.AppearanceSelected += theme => _ = SelectAppearanceFromTrayAsync(theme);
         _trayIcon.SetStatus("ready");
+        RefreshLastDictationPreview();
+        _ = RefreshTrayMicrophonesAsync();
     }
 
     private void ShowWindowOnPage(string pageTag, string? tabKey = null)
@@ -668,28 +672,148 @@ public partial class App
 
     private void RefreshTrayMicrophones()
     {
+        if (Leaving || _disposed || _trayIcon is not { } tray)
+        {
+            return;
+        }
+
+        if (_cachedTrayMicrophones is { } cached)
+        {
+            var selectedId = _settings.PreferredMicrophoneId;
+            if (!string.Equals(_cachedTraySelectedMicId, selectedId, StringComparison.Ordinal))
+            {
+                _cachedTraySelectedMicId = selectedId;
+                tray.SetMicrophones(cached, selectedId);
+            }
+        }
+
+        _ = RefreshTrayMicrophonesAsync();
+    }
+
+    private async Task RefreshTrayMicrophonesAsync()
+    {
         if (Leaving || _disposed || _trayIcon is not { } tray ||
-            _presentation is not { } presentation || presentation.Closing)
+            _presentation is not { } presentation ||
+            !presentation.TryEnter(out var lease))
+        {
+            return;
+        }
+
+        var version = Interlocked.Increment(ref _trayMicRefreshVersion);
+        IReadOnlyList<TrayMicrophoneItem> items;
+        var selectedDeviceId = _settings.PreferredMicrophoneId;
+        using (lease)
+        {
+            try
+            {
+                var devices = await presentation.DeviceCatalog()
+                    .GetCaptureDevicesAsync(lease.Closing)
+                    .ConfigureAwait(false);
+                items = devices
+                    .Select(device => new TrayMicrophoneItem(
+                        device.Id.Value,
+                        EnviousWispr.Core.Audio.InputDeviceResolver.FormatDeviceDisplayName(device)))
+                    .ToArray();
+                selectedDeviceId = presentation.Settings.Current.PreferredMicrophoneId;
+            }
+            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+            {
+                items = _cachedTrayMicrophones ?? [];
+            }
+        }
+
+        if (Leaving || _disposed || version != Volatile.Read(ref _trayMicRefreshVersion))
+        {
+            return;
+        }
+
+        if (_cachedTrayMicrophones is { } previous &&
+            string.Equals(_cachedTraySelectedMicId, selectedDeviceId, StringComparison.Ordinal) &&
+            AreTrayMicrophonesEqual(previous, items))
+        {
+            return;
+        }
+
+        _cachedTrayMicrophones = items;
+        _cachedTraySelectedMicId = selectedDeviceId;
+        tray.SetMicrophonesAsyncSafe(items, selectedDeviceId);
+    }
+
+    private static bool AreTrayMicrophonesEqual(
+        IReadOnlyList<TrayMicrophoneItem> left,
+        IReadOnlyList<TrayMicrophoneItem> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!string.Equals(left[i].Id, right[i].Id, StringComparison.Ordinal) ||
+                !string.Equals(left[i].DisplayName, right[i].DisplayName, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private async Task QuickAddFromTrayAsync()
+    {
+        if (Leaving || _disposed)
         {
             return;
         }
 
         try
         {
-            var devices = presentation.DeviceCatalog()
-                .GetCaptureDevicesAsync()
-                .GetAwaiter()
-                .GetResult();
-            var items = devices
-                .Select(device => new TrayMicrophoneItem(
-                    device.Id.Value,
-                    EnviousWispr.Core.Audio.InputDeviceResolver.FormatDeviceDisplayName(device)))
-                .ToArray();
-            tray.SetMicrophones(items, _settings.PreferredMicrophoneId);
+            if (_foregroundHistory?.LastTarget is { IsValid: true } target)
+            {
+                _ = await Task.Run(() => WindowsForegroundTargetProvider.ReacquireAsync(
+                    target,
+                    TimeSpan.FromMilliseconds(500),
+                    CancellationToken.None)).ConfigureAwait(false);
+            }
+
+            if (!Leaving && !_disposed)
+            {
+                await HandleQuickAddAsync().ConfigureAwait(false);
+            }
         }
-        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
-            tray.SetMicrophones([], _settings.PreferredMicrophoneId);
+            _logger?.Write(new AppLogEntry(
+                DateTimeOffset.UtcNow,
+                AppEventCode.UnhandledFailure,
+                Failure: AppFailureCategory.Unknown));
+        }
+    }
+
+    private static async Task OpenHelpCenterFromTrayAsync()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(TrayMenuFormatting.HelpCenterUrl)
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch
+        {
+            try
+            {
+                _ = await Windows.System.Launcher.LaunchUriAsync(new Uri(TrayMenuFormatting.HelpCenterUrl));
+            }
+            catch
+            {
+                // Best-effort external browser launch.
+            }
         }
     }
 

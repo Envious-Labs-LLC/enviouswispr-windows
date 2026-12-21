@@ -466,4 +466,89 @@ public static class HistoryDiaryPresentation
                 "Choose Select, tick the cards you want or use Select all matching, then delete them together."),
         ];
     }
+
+    /// <summary>
+    /// Incrementally reconciles observable history rows by stable identity using O(1) prefix inserts,
+    /// replacements, and stale removals so prepending new dictations does not reset or rebuild existing tail cards.
+    /// </summary>
+    public static void ReconcileRows<TKey>(
+        IList<object> currentRows,
+        IReadOnlyList<object> nextRows,
+        Func<object, TKey> keySelector,
+        Func<object, object, bool> areItemsEquivalent)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(currentRows);
+        ArgumentNullException.ThrowIfNull(nextRows);
+        ArgumentNullException.ThrowIfNull(keySelector);
+        ArgumentNullException.ThrowIfNull(areItemsEquivalent);
+
+        if (nextRows.Count == 0)
+        {
+            currentRows.Clear();
+            return;
+        }
+
+        var remainingTargetKeys = new HashSet<TKey>(nextRows.Select(keySelector));
+
+        for (var targetIdx = 0; targetIdx < nextRows.Count; targetIdx++)
+        {
+            var next = nextRows[targetIdx];
+            var nextKey = keySelector(next);
+            remainingTargetKeys.Remove(nextKey);
+
+            if (targetIdx < currentRows.Count)
+            {
+                var current = currentRows[targetIdx];
+                if (EqualityComparer<TKey>.Default.Equals(keySelector(current), nextKey))
+                {
+                    if (!ReferenceEquals(current, next) && !areItemsEquivalent(current, next))
+                    {
+                        currentRows[targetIdx] = next;
+                    }
+
+                    continue;
+                }
+
+                // Prune any leading stale rows at targetIdx that no longer appear later in nextRows.
+                while (targetIdx < currentRows.Count && !remainingTargetKeys.Contains(keySelector(currentRows[targetIdx])))
+                {
+                    currentRows.RemoveAt(targetIdx);
+                }
+
+                if (targetIdx < currentRows.Count
+                    && EqualityComparer<TKey>.Default.Equals(keySelector(currentRows[targetIdx]), nextKey))
+                {
+                    if (!ReferenceEquals(currentRows[targetIdx], next) && !areItemsEquivalent(currentRows[targetIdx], next))
+                    {
+                        currentRows[targetIdx] = next;
+                    }
+
+                    continue;
+                }
+            }
+
+            var existingMatchIndex = -1;
+            for (var scan = targetIdx + 1; scan < currentRows.Count; scan++)
+            {
+                if (EqualityComparer<TKey>.Default.Equals(keySelector(currentRows[scan]), nextKey))
+                {
+                    existingMatchIndex = scan;
+                    break;
+                }
+            }
+
+            if (existingMatchIndex > targetIdx)
+            {
+                currentRows.RemoveAt(existingMatchIndex);
+            }
+
+            currentRows.Insert(targetIdx, next);
+        }
+
+        while (currentRows.Count > nextRows.Count)
+        {
+            currentRows.RemoveAt(currentRows.Count - 1);
+        }
+    }
 }

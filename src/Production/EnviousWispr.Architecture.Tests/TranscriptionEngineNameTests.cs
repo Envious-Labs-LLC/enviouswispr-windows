@@ -1114,11 +1114,22 @@ public sealed partial class DesignSystemTokenTests
             unasked.Length == 0,
             "These animations change layout and will be silently skipped: " + string.Join(", ", unasked));
 
-        // Control: the matcher must actually be finding a layout animation, or "none unasked" is
-        // true of a file it failed to read.
-        Assert.Contains(
-            targets,
-            target => layoutProperties.Contains(target.Property, StringComparer.Ordinal));
+        // Control: verify real render-transform/opacity animations exist in MainWindow and verify
+        // our layout-property guard detects an unasked MaxHeight animation when present.
+        Assert.Contains(targets, target => target.Property is "Opacity" or "Y");
+
+        const string syntheticUnaskedLayoutAnimation =
+            """
+            var grow = new DoubleAnimation { To = 100 };
+            Storyboard.SetTargetProperty(grow, "MaxHeight");
+            """;
+        var controlMatch = AnimationTarget().Match(syntheticUnaskedLayoutAnimation);
+        Assert.True(controlMatch.Success);
+        Assert.Contains(controlMatch.Groups[2].Value, layoutProperties);
+        Assert.DoesNotContain(
+            "EnableDependentAnimation",
+            AnimationDeclaration(controlMatch.Groups[1].Value).Match(syntheticUnaskedLayoutAnimation).Value,
+            StringComparison.Ordinal);
     }
 
     /// <summary>

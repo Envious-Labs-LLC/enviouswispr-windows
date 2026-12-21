@@ -12,7 +12,7 @@ public sealed class FluentShellTests
     private const string PresentationNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 
     [Fact]
-    public void MainWindowDeclaresMicaBackdropFlushShellAndAnnouncementGlyph()
+    public void MainWindowDeclaresTwoCardFloatingFrameSidebarBrandHeaderAndAnnouncementGlyph()
     {
         var document = LoadMainWindow();
         var root = document.Root!;
@@ -21,6 +21,12 @@ public sealed class FluentShellTests
             .Element(XName.Get("MicaBackdrop", PresentationNamespace));
         Assert.NotNull(backdrop);
         Assert.Equal("Base", (string?)backdrop!.Attribute("Kind"));
+
+        var twoCardGrid = FindNamed(document, "TwoCardShellGrid");
+        Assert.Equal("{StaticResource BrandWindowFrameInset}", (string?)twoCardGrid.Attribute("Margin"));
+
+        var sidebarCard = FindNamed(document, "SidebarFloatingCard");
+        Assert.Equal("{StaticResource BrandWindowCardStyle}", (string?)sidebarCard.Attribute("Style"));
 
         var navigation = FindNamed(document, "ProductNavigation");
         Assert.Null(navigation.Attribute("Margin"));
@@ -32,9 +38,9 @@ public sealed class FluentShellTests
                 element => element,
                 StringComparer.Ordinal);
 
-        Assert.Equal("8,0,0,0", navResources["NavigationViewContentGridCornerRadius"].Value.Trim());
-        Assert.Equal("1,1,0,0", navResources["NavigationViewContentGridBorderThickness"].Value.Trim());
-        Assert.Equal("0", navResources["NavigationViewContentMargin"].Value.Trim());
+        Assert.Equal("18", navResources["NavigationViewContentGridCornerRadius"].Value.Trim());
+        Assert.Equal("1", navResources["NavigationViewContentGridBorderThickness"].Value.Trim());
+        Assert.Equal("14,0,0,0", navResources["NavigationViewContentMargin"].Value.Trim());
 
         foreach (var paneKey in new[]
                  {
@@ -44,10 +50,11 @@ public sealed class FluentShellTests
         {
             var brush = navResources[paneKey];
             Assert.Equal("{ThemeResource BrandSidebarBgColor}", (string?)brush.Attribute("Color"));
-            Assert.True(
-                double.TryParse((string?)brush.Attribute("Opacity"), out var opacity) && opacity is > 0 and < 1,
-                $"{paneKey} must tint Mica subtly (0 < Opacity < 1).");
+            Assert.Equal("0", (string?)brush.Attribute("Opacity"));
         }
+
+        Assert.Equal("{ThemeResource BrandAccentSolidColor}", (string?)navResources["NavigationViewItemBackgroundSelected"].Attribute("Color"));
+        Assert.Equal("{ThemeResource BrandOnAccentColor}", (string?)navResources["NavigationViewItemForegroundSelected"].Attribute("Color"));
 
         var whatsNewButton = FindNamed(document, "WhatsNewToolbarButton");
         var icon = whatsNewButton.Descendants(XName.Get("FontIcon", PresentationNamespace)).Single();
@@ -66,19 +73,20 @@ public sealed class FluentShellTests
         var feedbackIcon = feedbackButton.Descendants(XName.Get("FontIcon", PresentationNamespace)).Single();
         Assert.Equal("\uED15", (string?)feedbackIcon.Attribute("Glyph"));
         Assert.Empty(feedbackButton.Descendants(XName.Get("TextBlock", PresentationNamespace)));
+        Assert.NotNull(FindNamed(titleBar, "ToolbarStatusBadge"));
 
         var paneHeader = navigation.Element(XName.Get("NavigationView.PaneHeader", PresentationNamespace));
         Assert.NotNull(paneHeader);
         Assert.Contains(paneHeader!.Descendants(), e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "SidebarSearchBox");
-        Assert.DoesNotContain(
+        Assert.Contains(
             paneHeader.Descendants(XName.Get("Image", PresentationNamespace)),
             image => string.Equals((string?)image.Attribute("Source"), "Assets/Brand/EnviousWisprMark.svg", StringComparison.Ordinal));
-        Assert.DoesNotContain(
+        Assert.Contains(
             paneHeader.Descendants(XName.Get("TextBlock", PresentationNamespace)),
             text => string.Equals((string?)text.Attribute("Text"), "EnviousWispr", StringComparison.Ordinal));
-        Assert.DoesNotContain(
+        Assert.Contains(
             paneHeader.Descendants(),
-            e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) is "SidebarVersionText" or "TitleBarVersionText");
+            e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "SidebarVersionText");
     }
 
     [Fact]
@@ -96,17 +104,17 @@ public sealed class FluentShellTests
         Assert.DoesNotContain("v2.6.0", codeBehind, StringComparison.Ordinal);
 
         var document = AppXamlSources.LoadMainWindowAndPagesDocument(root);
-        var titleBar = FindNamed(document, "AppTitleBar");
-        var versionBadge = FindNamed(document, "TitleBarVersionBadge");
-        Assert.Contains(titleBar, versionBadge.Ancestors());
-        Assert.Equal("{StaticResource BrandAccentChipStyle}", (string?)versionBadge.Attribute("Style"));
+        var navigation = FindNamed(document, "ProductNavigation");
+        var versionBadge = FindNamed(document, "SidebarVersionBadge");
+        Assert.Contains(navigation, versionBadge.Ancestors());
+        Assert.Equal("{StaticResource BrandNeutralChipStyle}", (string?)versionBadge.Attribute("Style"));
 
-        var badgeText = FindNamed(document, "TitleBarVersionText");
+        var badgeText = FindNamed(document, "SidebarVersionText");
         Assert.Equal("TextBlock", badgeText.Name.LocalName);
         Assert.Equal(string.Empty, (string?)badgeText.Attribute("Text") ?? string.Empty);
-        Assert.Contains(titleBar, badgeText.Ancestors());
+        Assert.Contains(navigation, badgeText.Ancestors());
 
-        Assert.Contains("TitleBarVersionText.Text = FormatTitleBarVersion(", codeBehind, StringComparison.Ordinal);
+        Assert.Contains("SidebarVersionText.Text = FormatTitleBarVersion(", codeBehind, StringComparison.Ordinal);
     }
 
     [Fact]

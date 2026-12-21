@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Lifecycle;
 using Microsoft.UI.Windowing;
@@ -175,9 +176,25 @@ public sealed partial class MainWindow
         return true;
     }
 
+    private sealed class TabStripLayoutMemo(bool wrapTwoRows, int buttonCount, string labelsKey)
+    {
+        public bool WrapTwoRows { get; } = wrapTwoRows;
+        public int ButtonCount { get; } = buttonCount;
+        public string LabelsKey { get; } = labelsKey;
+    }
+
+    private sealed class TwoClusterLayoutMemo(bool stacked, Visibility primaryVisibility)
+    {
+        public bool Stacked { get; } = stacked;
+        public Visibility PrimaryVisibility { get; } = primaryVisibility;
+    }
+
+    private static readonly ConditionalWeakTable<Grid, TabStripLayoutMemo> TabStripLayoutCache = new();
+    private static readonly ConditionalWeakTable<Grid, TwoClusterLayoutMemo> TwoClusterLayoutCache = new();
+
     internal void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (sender is Grid stripGrid)
+        if (sender is Grid stripGrid && Math.Abs(e.NewSize.Width - e.PreviousSize.Width) >= 1.0)
         {
             ApplyResponsiveTabStripLayout(stripGrid, e.NewSize.Width);
         }
@@ -192,6 +209,19 @@ public sealed partial class MainWindow
             return;
         }
 
+        var wrapTwoRows = TabStripLayoutCalculator.ShouldWrapTwoRows(width, buttons.Length);
+        var labels = buttons.Select(ExtractTabLabelText).ToArray();
+        var labelsKey = string.Join("|", labels);
+        if (TabStripLayoutCache.TryGetValue(stripGrid, out var memo) &&
+            memo.WrapTwoRows == wrapTwoRows &&
+            memo.ButtonCount == buttons.Length &&
+            string.Equals(memo.LabelsKey, labelsKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        TabStripLayoutCache.AddOrUpdate(stripGrid, new TabStripLayoutMemo(wrapTwoRows, buttons.Length, labelsKey));
+
         for (var i = stripGrid.Children.Count - 1; i >= 0; i--)
         {
             if (stripGrid.Children[i] is Border)
@@ -200,7 +230,6 @@ public sealed partial class MainWindow
             }
         }
 
-        var wrapTwoRows = TabStripLayoutCalculator.ShouldWrapTwoRows(width, buttons.Length);
         stripGrid.ColumnDefinitions.Clear();
         stripGrid.RowDefinitions.Clear();
 
@@ -209,7 +238,6 @@ public sealed partial class MainWindow
 
         if (!wrapTwoRows)
         {
-            var labels = buttons.Select(ExtractTabLabelText).ToArray();
             var weights = TabStripLayoutCalculator.ComputeSingleRowStarWeights(labels);
             stripGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             for (var i = 0; i < buttons.Length; i++)
@@ -368,6 +396,14 @@ public sealed partial class MainWindow
         var stack = availableWidth > 0
             && availableWidth < stackThreshold
             && primary.Visibility == Visibility.Visible;
+        if (TwoClusterLayoutCache.TryGetValue(grid, out var memo) &&
+            memo.Stacked == stack &&
+            memo.PrimaryVisibility == primary.Visibility)
+        {
+            return;
+        }
+
+        TwoClusterLayoutCache.AddOrUpdate(grid, new TwoClusterLayoutMemo(stack, primary.Visibility));
         if (stack)
         {
             grid.RowSpacing = LayoutDouble("BrandSpacingS");
@@ -435,10 +471,13 @@ public sealed partial class MainWindow
         PlaceSidebarResizeHandle();
     }
 
-    /// <summary>Centres the handle on the seam between the sidebar and the page.</summary>
-    private void PlaceSidebarResizeHandle() =>
-        SidebarResizeHandle.Margin = new Thickness(
-            ProductNavigation.OpenPaneLength - (SidebarResizeHandle.Width / 2), 0, 0, 0);
+    /// <summary>Centres the handle in the gutter between the floating sidebar card and content card.</summary>
+    private void PlaceSidebarResizeHandle()
+    {
+        var frameInset = ((Thickness)Application.Current.Resources["BrandWindowFrameInset"]).Left;
+        var offsetX = ProductNavigation.OpenPaneLength + ((frameInset - SidebarResizeHandle.Width) / 2.0);
+        SidebarResizeHandle.Margin = new Thickness(offsetX, 0, 0, 0);
+    }
 
     /// <summary>A finished resize moves the window's minimum width with the sidebar, as the shell arithmetic requires.</summary>
     private void FinishSidebarResize()
@@ -483,8 +522,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        // The sidebar starts at the shell's left edge, so the pointer's position there IS the new width.
-        SetSidebarWidth(e.GetCurrentPoint(ShellContentGrid).Position.X);
+        // The sidebar card starts at TwoCardShellGrid's left edge, so pointer X there IS the new width.
+        SetSidebarWidth(e.GetCurrentPoint(TwoCardShellGrid ?? ShellContentGrid).Position.X);
         e.Handled = true;
     }
 
@@ -546,4 +585,161 @@ public sealed partial class MainWindow
     /// <summary>Opens AI Polish settings when clicking the link below the greyed Record and translate row.</summary>
     internal void OpenAiPolishFromKeybindsLink_Click(object sender, RoutedEventArgs e) =>
         OpenPage("settings-ai-polish");
+
+    private Flyout? _whatsNewFlyout;
+
+    private void InitializeNavigationChrome()
+    {
+#if !DEBUG
+        if (DiagnosticsNavItem is not null)
+        {
+            DiagnosticsNavItem.Visibility = Visibility.Collapsed;
+        }
+#endif
+        if (MeetingsNavItem is not null)
+        {
+            MeetingsNavItem.Loaded += (_, _) => UpdateSidebarNavigationVisuals();
+        }
+        if (AiPolishNavItem is not null)
+        {
+            AiPolishNavItem.Loaded += (_, _) => UpdateSidebarNavigationVisuals();
+        }
+    }
+
+    private void ShutdownToolbarPopovers()
+    {
+        if (_whatsNewFlyout is { } whatsNew)
+        {
+            _whatsNewFlyout = null;
+            whatsNew.Hide();
+            whatsNew.Content = null;
+        }
+
+        DisposeFeedbackPopover();
+    }
+
+    private void WhatsNewToolbarButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (WhatsNewToolbarButton is null || WindowRoot.XamlRoot is null)
+        {
+            return;
+        }
+
+        _ = MarkReleaseNotesSeenAsync();
+
+        if (_whatsNewFlyout is { IsOpen: true })
+        {
+            _whatsNewFlyout.Hide();
+            return;
+        }
+
+        var content = new Controls.WhatsNewPopoverView(_buildInfoText);
+        var flyout = new Flyout
+        {
+            Content = content,
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight,
+            FlyoutPresenterStyle = Application.Current.Resources["BrandPopoverFlyoutPresenterStyle"] as Style,
+        };
+        content.CloseRequested += () => flyout.Hide();
+        content.OpenUpdatesRequested += () =>
+        {
+            flyout.Hide();
+            OpenPage("settings-app", "updates-licenses");
+        };
+        flyout.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_whatsNewFlyout, flyout))
+            {
+                _whatsNewFlyout = null;
+            }
+            flyout.Content = null;
+        };
+        _whatsNewFlyout = flyout;
+        flyout.ShowAt(WhatsNewToolbarButton);
+    }
+
+    internal void UpdateSidebarNavigationVisuals()
+    {
+        if (_shuttingDownProductWindows || ProductNavigation is null || WindowRoot is null)
+        {
+            return;
+        }
+
+        var highContrast = ThemeResourceLookup.IsHighContrastActive();
+        var selectedItem = ProductNavigation.SelectedItem;
+        var accentBrush = ResolveWindowThemeBrush("BrandAccentBrush");
+        var onAccentBrush = ResolveWindowThemeBrush("BrandOnAccentBrush");
+        var subtleOnAccent = ResolveWindowThemeBrush("BrandOnAccentSubtleBrush");
+
+        foreach (var row in NavigationRows())
+        {
+            var isSelected = ReferenceEquals(row, selectedItem);
+            if (row.Icon is FontIcon glyph)
+            {
+                if (highContrast)
+                {
+                    glyph.ClearValue(Control.ForegroundProperty);
+                }
+                else
+                {
+                    glyph.Foreground = isSelected ? onAccentBrush : accentBrush;
+                }
+            }
+        }
+
+        if (MeetingsNavItem is not null &&
+            FindDescendantByTag<Border>(MeetingsNavItem, "BetaBadge") is { } betaBorder &&
+            FindDescendant<TextBlock>(betaBorder) is { } betaText)
+        {
+            var meetingsSelected = ReferenceEquals(selectedItem, MeetingsNavItem);
+            betaBorder.Background = meetingsSelected
+                ? subtleOnAccent
+                : ResolveWindowThemeBrush("BrandBetaChipBgBrush");
+            betaText.Foreground = meetingsSelected
+                ? onAccentBrush
+                : ResolveWindowThemeBrush("BrandBetaChipFgBrush");
+        }
+
+        if (AiPolishNavItem is not null &&
+            FindDescendantByTag<Border>(AiPolishNavItem, "SetupBadge") is { } setupBorder &&
+            FindDescendant<TextBlock>(setupBorder) is { } setupText)
+        {
+            var readiness = GetCurrentPolishReadiness();
+            var showSetup = _settings?.Preferences.Polish.Provider is { } provider &&
+                provider != Core.Settings.PolishProvider.None &&
+                !readiness.IsReady;
+            setupBorder.Visibility = showSetup ? Visibility.Visible : Visibility.Collapsed;
+            var polishSelected = ReferenceEquals(selectedItem, AiPolishNavItem);
+            setupBorder.Background = polishSelected
+                ? subtleOnAccent
+                : ResolveWindowThemeBrush("BrandWarningSoftBrush");
+            setupText.Foreground = polishSelected
+                ? onAccentBrush
+                : ResolveWindowThemeBrush("BrandWarningBrush");
+        }
+    }
+
+    private static T? FindDescendantByTag<T>(DependencyObject? root, string tag) where T : FrameworkElement
+    {
+        if (root is null)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match && string.Equals(match.Tag as string, tag, StringComparison.Ordinal))
+            {
+                return match;
+            }
+
+            if (FindDescendantByTag<T>(child, tag) is { } deeper)
+            {
+                return deeper;
+            }
+        }
+
+        return null;
+    }
 }

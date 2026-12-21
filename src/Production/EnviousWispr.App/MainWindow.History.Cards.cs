@@ -336,7 +336,30 @@ public sealed partial class MainWindow
 
         _activeHistoryCardId = card.Id;
         ClearCardInlineNotice(card.Id);
+        _expandedWaveformIds.Add(card.Id);
+        card.SetWaveformExpanded(true);
         _audioPlayback.TogglePlayPause(card.Id, path, card.AudioDurationMs);
+    }
+
+    private void CardToggleWaveformButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ResolveCardDataContext(sender) is not { } card || !card.HasAudioRecording)
+        {
+            return;
+        }
+
+        if (_expandedWaveformIds.Remove(card.Id))
+        {
+            if (!card.IsPlaybackActive)
+            {
+                card.SetWaveformExpanded(false);
+            }
+        }
+        else
+        {
+            _expandedWaveformIds.Add(card.Id);
+            card.SetWaveformExpanded(true);
+        }
     }
 
     private void CardWaveform_SeekRequested(HistoryWaveformScrubber sender, double fraction)
@@ -659,28 +682,11 @@ public sealed partial class MainWindow
     {
         UpdateHistoryStatusCards();
         UpdateTranscribeFilePolishToggleUi();
+        UpdateSidebarNavigationVisuals();
         var readiness = GetCurrentPolishReadiness();
         foreach (var item in _renderedHistoryItems)
         {
             item.SetPolishReadiness(readiness);
-        }
-    }
-
-    private void UpdateHistoryStatusCards()
-    {
-        if (HistoryEngineStatusText is not null && _settings is not null)
-        {
-            HistoryEngineStatusText.Text = EnginePolishPresentation
-                .DescribeEngine(_settings.Preferences.Dictation.FinalEngine)
-                .Name;
-        }
-        if (HistoryPolishStatusText is not null)
-        {
-            HistoryPolishStatusText.Text = GetCurrentPolishReadiness().StatusText;
-        }
-        if (HistoryDetailReadyHotkeyText is not null && _settings is not null)
-        {
-            HistoryDetailReadyHotkeyText.Text = $"Keybind: {_settings.Preferences.Dictation.PushToTalkGesture}";
         }
     }
 
@@ -689,7 +695,9 @@ public sealed partial class MainWindow
         var hasItems = itemCount > 0;
         var hasQuery = !string.IsNullOrWhiteSpace(query);
         var hasDateFilter = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
+        var hasAppFilter = !string.IsNullOrWhiteSpace(_historyAppFilter);
         var hasFilters = hasQuery || hasDateFilter;
+        hasFilters |= hasAppFilter;
         var showFilteredEmpty = !hasItems && (_historyTotalStoredCount > 0 && hasFilters || hasQuery);
         var historyUnavailable = _historyLoadStatus is HistoryLoadStatus.Invalid or HistoryLoadStatus.Unavailable;
         ShowCard(HistoryLoadingState, _isHistoryLoading);
@@ -719,7 +727,7 @@ public sealed partial class MainWindow
         }
 
         var normalisedQuery = query.Trim().ToLowerInvariant();
-        var filterKey = $"{(int)_historyKindFilter}:{(int)_historyDateRangeFilter}";
+        var filterKey = $"{(int)_historyKindFilter}:{(int)_historyDateRangeFilter}:{_historyAppFilter ?? string.Empty}";
         var terminal = _isHistoryLoading
             ? null
             : historyUnavailable ? "unavailable"
@@ -883,27 +891,6 @@ public sealed partial class MainWindow
                 });
             }
         }, token);
-    }
-
-    private void CleanupEntryUiState(Guid entryId)
-    {
-        _selectedHistoryIds.Remove(entryId);
-        _expandedTranscriptIds.Remove(entryId);
-        _showingEditsIds.Remove(entryId);
-        _editsViewModes.Remove(entryId);
-        _copyPrimaryResetVersions.Remove(entryId);
-        _cardInlineNotices.Remove(entryId);
-        _inlineNoticeVersions.Remove(entryId);
-        _waveformCache.Remove(entryId);
-        _waveformLoadInFlight.Remove(entryId);
-        if (_activeHistoryCardId == entryId)
-        {
-            _activeHistoryCardId = null;
-        }
-        if (_lastPasteRequestedEntryId == entryId)
-        {
-            _lastPasteRequestedEntryId = null;
-        }
     }
 
     private void UpdateHistorySearchScopeUi()

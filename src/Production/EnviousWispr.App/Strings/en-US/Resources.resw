@@ -22,7 +22,7 @@
   <data name="HomeNavItem.AccessKey" xml:space="preserve"><value>M</value></data>
   <data name="HistoryNavItem.Content" xml:space="preserve"><value>History</value></data>
   <data name="HistoryNavItem.AccessKey" xml:space="preserve"><value>Y</value></data>
-  <data name="DictionaryNavItem.Content" xml:space="preserve"><value>Your Words</value></data>
+  <data name="DictionaryNavItem.Content" xml:space="preserve"><value>Dictionary</value></data>
   <data name="DictionaryNavItem.AccessKey" xml:space="preserve"><value>D</value></data>
   <data name="SnippetsNavItem.Content" xml:space="preserve"><value>Snippets</value></data>
   <data name="SnippetsNavItem.AccessKey" xml:space="preserve"><value>S</value></data>

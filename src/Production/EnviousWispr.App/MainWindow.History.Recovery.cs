@@ -11,6 +11,7 @@ using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
+using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -422,6 +423,167 @@ public sealed partial class MainWindow
                 "Windows left the encrypted recovery file untouched.",
                 InfoBarSeverity.Error);
         }
+    }
+
+    private void UpdateHistoryStatusCards()
+    {
+        if (HistoryDetailReadyHotkeyText is not null && _settings is not null)
+        {
+            HistoryDetailReadyHotkeyText.Text = $"Keybind: {_settings.Preferences.Dictation.PushToTalkGesture}";
+        }
+    }
+
+    private void CleanupEntryUiState(Guid entryId)
+    {
+        _selectedHistoryIds.Remove(entryId);
+        _expandedTranscriptIds.Remove(entryId);
+        _showingEditsIds.Remove(entryId);
+        _editsViewModes.Remove(entryId);
+        _copyPrimaryResetVersions.Remove(entryId);
+        _cardInlineNotices.Remove(entryId);
+        _inlineNoticeVersions.Remove(entryId);
+        _waveformCache.Remove(entryId);
+        _waveformLoadInFlight.Remove(entryId);
+        if (_activeHistoryCardId == entryId)
+        {
+            _activeHistoryCardId = null;
+        }
+        if (_lastPasteRequestedEntryId == entryId)
+        {
+            _lastPasteRequestedEntryId = null;
+        }
+    }
+
+    private async void HistoryAppFilterFlyout_Opening(object sender, object e)
+    {
+        if (_shuttingDownProductWindows || _session.Closing || HistoryAppFilterFlyout is null)
+        {
+            return;
+        }
+
+        var kindAtOpen = _historyKindFilter;
+        var apps = await _session.History.QueryDistinctTargetAppsAsync(kindAtOpen).ConfigureAwait(true);
+        if (_shuttingDownProductWindows || _session.Closing || kindAtOpen != _historyKindFilter)
+        {
+            return;
+        }
+
+        HistoryAppFilterFlyout.Items.Clear();
+        var anyItem = new MenuFlyoutItem { Text = "Any app", Tag = string.Empty };
+        if (string.IsNullOrWhiteSpace(_historyAppFilter))
+        {
+            anyItem.Icon = new FontIcon { Glyph = "\uE73E" };
+        }
+
+        anyItem.Click += HistoryAppFilterItem_Click;
+        HistoryAppFilterFlyout.Items.Add(anyItem);
+
+        if (apps.Count > 0)
+        {
+            HistoryAppFilterFlyout.Items.Add(new MenuFlyoutSeparator());
+            foreach (var appName in apps)
+            {
+                var item = new MenuFlyoutItem
+                {
+                    Text = appName,
+                    Tag = appName,
+                };
+                if (string.Equals(_historyAppFilter, appName, StringComparison.OrdinalIgnoreCase))
+                {
+                    item.Icon = new FontIcon { Glyph = "\uE73E" };
+                }
+
+                item.Click += HistoryAppFilterItem_Click;
+                HistoryAppFilterFlyout.Items.Add(item);
+            }
+        }
+    }
+
+    private void HistoryAppFilterItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem item)
+        {
+            return;
+        }
+
+        var tag = item.Tag as string;
+        _historyAppFilter = string.IsNullOrWhiteSpace(tag) ? null : tag.Trim();
+        _allMatchingSelected = false;
+        _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
+        if (HistoryAppFilterText is not null)
+        {
+            HistoryAppFilterText.Text = _historyAppFilter ?? "Any app";
+        }
+
+        UpdateHistoryFilterSegmentButtons();
+        _ = RefreshHistoryAsync(showLoadingState: false);
+    }
+
+    private async Task ExportCardSubtitlesAsync(object sender, SubtitleFormat format)
+    {
+        if (_isRepolishing || _isBulkDeletingHistory
+            || ResolveCardDataContext(sender) is not { } card
+            || !card.HasTimingSidecar
+            || !_subtitleExportWorkflow.TryBeginExport(card.Id, out var exportClaim) || exportClaim is null)
+        {
+            return;
+        }
+
+        try
+        {
+            UpdateHistorySelectionDependentButtons();
+            var result = await WindowsHistoryExportService.ExportCardSubtitlesWithPickerAsync(
+                this, card.Entry, TranscriptTimingStore, format, (id, ct) => _session.History.GetEntryAsync(id, ct), exportClaim.Token)
+                .ConfigureAwait(true);
+
+            if (result.Outcome == SubtitleSaveOutcome.Unavailable
+                && result.UnavailableReason == SubtitleUnavailableReason.MissingOrInvalidTiming)
+            {
+                card.MarkTimingUnavailable();
+            }
+
+            if (result.Outcome == SubtitleSaveOutcome.Succeeded)
+            {
+                SetCardInlineNotice(card.Id, "Saved subtitles.");
+            }
+            else if (result.Outcome != SubtitleSaveOutcome.Cancelled)
+            {
+                var message = result.ErrorMessage ?? "Windows could not save the subtitle file. Choose another folder and try again.";
+                ShowMessage(result.ErrorTitle ?? "Subtitles could not be saved", message, result.Outcome == SubtitleSaveOutcome.Unavailable ? InfoBarSeverity.Warning : InfoBarSeverity.Error);
+                SetCardInlineNotice(card.Id, message);
+            }
+        }
+        finally
+        {
+            exportClaim.Dispose();
+            UpdateHistorySelectionDependentButtons();
+        }
+    }
+
+    private void ReconcileHistoryRows(List<object> nextRows)
+    {
+        ReconcileHistoryRows(_historyRows, nextRows);
+    }
+
+    /// <summary>
+    /// Incrementally reconciles history rows by stable identity (<see cref="HistoryItemViewModel.Id"/> or
+    /// <see cref="HistoryDayHeaderViewModel.Day"/>) using O(1) prefix inserts/removals instead of rebuilding tail items.
+    /// </summary>
+    internal static void ReconcileHistoryRows(IList<object> currentRows, IReadOnlyList<object> nextRows)
+    {
+        HistoryDiaryPresentation.ReconcileRows(
+            currentRows,
+            nextRows,
+            static row => row switch
+            {
+                HistoryItemViewModel item => (object)item.Id,
+                HistoryDayHeaderViewModel header => header.Day,
+                _ => row,
+            },
+            static (current, next) =>
+                current is HistoryDayHeaderViewModel currentHeader
+                && next is HistoryDayHeaderViewModel nextHeader
+                && string.Equals(currentHeader.AccessibilityLabel, nextHeader.AccessibilityLabel, StringComparison.Ordinal));
     }
 
 }

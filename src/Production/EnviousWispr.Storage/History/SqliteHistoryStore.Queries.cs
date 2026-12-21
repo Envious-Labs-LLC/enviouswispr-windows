@@ -167,6 +167,63 @@ public sealed partial class SqliteHistoryStore
         }
     }
 
+    private (List<string> Apps, List<Guid> RemovedMeetingIds) QueryDistinctTargetAppsCore(
+        HistoryEntryKindFilter kindFilter,
+        int retentionDays,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
+        if (openStatus is not null || connection is null)
+        {
+            return ([], []);
+        }
+
+        try
+        {
+            EnsureQueryStagedRecoveryOnce(connection);
+            var pruned = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now);
+            DrainPrunedCompanions(pruned);
+            var kindClause = kindFilter switch
+            {
+                HistoryEntryKindFilter.Dictation => "AND is_file_transcription = 0 AND meeting_id IS NULL",
+                HistoryEntryKindFilter.TranscribeFile => "AND is_file_transcription = 1 AND meeting_id IS NULL",
+                HistoryEntryKindFilter.Meeting => "AND meeting_id IS NOT NULL",
+                _ => string.Empty,
+            };
+
+            var apps = new List<string>();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText =
+                $"""
+                SELECT DISTINCT TRIM(target_app_name) AS app_name
+                FROM history_entries
+                WHERE target_app_name IS NOT NULL
+                  AND LENGTH(TRIM(target_app_name)) > 0
+                  {kindClause}
+                ORDER BY app_name COLLATE NOCASE ASC;
+                """;
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (!reader.IsDBNull(0))
+                {
+                    var name = reader.GetString(0).Trim();
+                    if (name.Length > 0)
+                    {
+                        apps.Add(name);
+                    }
+                }
+            }
+
+            return (apps, pruned.RemovedMeetingIds);
+        }
+        catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return ([], []);
+        }
+    }
+
     private DictationHistoryEntry? GetCore(Guid id, CancellationToken cancellationToken)
     {
         var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
@@ -249,6 +306,13 @@ public sealed partial class SqliteHistoryStore
         else if (query.KindFilter == HistoryEntryKindFilter.Meeting)
         {
             clauses.Add("e.meeting_id IS NOT NULL");
+        }
+
+        var trimmedApp = (query.AppName ?? string.Empty).Trim();
+        if (trimmedApp.Length > 0)
+        {
+            clauses.Add("TRIM(COALESCE(e.target_app_name, '')) = $appName COLLATE NOCASE");
+            parameters.Add(("$appName", trimmedApp));
         }
 
         if (query.CreatedFromUtc is { } fromUtc)

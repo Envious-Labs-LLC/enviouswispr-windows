@@ -4,6 +4,7 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -57,10 +58,72 @@ public sealed partial class MainWindow
         // clearing query text, so handledEventsToo ensures our Escape clear/unfocus runs reliably.
         _settingsSearchKeyDownHandler = SidebarSearchBox_KeyDown;
         SidebarSearchBox.AddHandler(UIElement.KeyDownEvent, _settingsSearchKeyDownHandler, handledEventsToo: true);
+        SidebarSearchBox.Loaded += SidebarSearchBox_Loaded;
         if (ProductNavigation is not null)
         {
             ProductNavigation.SelectionChanged += OnSettingsSearchNavigationSelectionChanged;
         }
+    }
+
+    private bool _searchPopupSizedHooked;
+
+    private void SidebarSearchBox_Loaded(object sender, RoutedEventArgs e)
+    {
+        EnsureSearchPopupSized();
+    }
+
+    private void EnsureSearchPopupSized()
+    {
+        if (SidebarSearchBox is null || _searchPopupSizedHooked)
+        {
+            return;
+        }
+
+        if (FindDescendantByName<Popup>(SidebarSearchBox, "SuggestionsPopup") is not { } popup)
+        {
+            return;
+        }
+
+        _searchPopupSizedHooked = true;
+        ApplySearchPopupDimensions(popup);
+        popup.Opened += (_, _) => ApplySearchPopupDimensions(popup);
+    }
+
+    private void ApplySearchPopupDimensions(Popup popup)
+    {
+        if (popup.Child is not FrameworkElement container)
+        {
+            return;
+        }
+
+        var desiredWidth = Math.Max(LayoutDouble("BrandSearchPopupWidth"), SidebarSearchBox.ActualWidth);
+        container.MinWidth = desiredWidth;
+        container.Width = desiredWidth;
+        container.MaxWidth = LayoutDouble("BrandSearchPopupMaxWidth");
+    }
+
+    private static T? FindDescendantByName<T>(DependencyObject? root, string elementName) where T : FrameworkElement
+    {
+        if (root is null)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match && string.Equals(match.Name, elementName, StringComparison.Ordinal))
+            {
+                return match;
+            }
+
+            if (FindDescendantByName<T>(child, elementName) is { } deeper)
+            {
+                return deeper;
+            }
+        }
+
+        return null;
     }
 
     private void OnSettingsSearchNavigationSelectionChanged(
@@ -98,6 +161,7 @@ public sealed partial class MainWindow
         }
 
         var query = sender.Text.Trim();
+        EnsureSearchPopupSized();
         if (string.IsNullOrWhiteSpace(query))
         {
             sender.ItemsSource = null;
