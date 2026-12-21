@@ -27,10 +27,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EnviousWispr.Architecture.Tests;
 
-[CollectionDefinition("FastPathStaticState", DisableParallelization = true)]
-public sealed class FastPathStaticStateDefinition;
-
-[Collection("FastPathStaticState")]
+[Collection("SystemClipboard")]
 public sealed class PerformanceAndDeliveryFastPathTests
 {
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
