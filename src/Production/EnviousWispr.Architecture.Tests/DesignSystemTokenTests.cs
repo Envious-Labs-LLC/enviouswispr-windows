@@ -83,6 +83,11 @@ public sealed partial class DesignSystemTokenTests
         ["BrandError"] = new("#C0392B", "#EF7C89"),
         ["BrandToggleOn"] = new("#00A366", "#5CC99A"),
         ["BrandToggleOff"] = new("#9B8EB8", "#4A4360"),
+        ["BrandCardBorder"] = new("#DDD6EC", "#3A334A"),
+        ["BrandInputBg"] = new("#F6F4FB", "#2A2536"),
+        ["BrandRowHover"] = new("#0F7C3AED", "#14A78BFA"),
+        ["BrandOnAccentSubtle"] = new("#2EFFFFFF", "#2EFFFFFF"),
+        ["BrandBetaChipFg"] = new("#1A0F33", "#1A0F33"),
         ["BrandDivider"] = new("#148A2BE2", "#24B8AAD6"),
         ["BrandSpectrumRed"] = new("#FF2A40", "#FF2A40"),
         ["BrandSpectrumOrange"] = new("#FF8C00", "#FF8C00"),
@@ -556,7 +561,7 @@ public sealed partial class DesignSystemTokenTests
             "keybinds" => tags.Contains("settings-keybinds") || contents.Contains("Keybinds"),
             "transcribeFile" => tags.Contains("settings-transcribe-file") || contents.Contains("Transcribe a File"),
             "aiPolish" => tags.Contains("settings-ai-polish") || contents.Contains("AI Polish"),
-            "dictionary" => tags.Contains("dictionary") || contents.Contains("Your Words"),
+            "dictionary" => tags.Contains("dictionary") || contents.Contains("Dictionary") || contents.Contains("Your Words"),
             "snippets" => tags.Contains("snippets") || contents.Contains("Snippets"),
             "appSettings" => tags.Contains("settings-app") || contents.Contains("App Settings"),
             "diagnostics" => tags.Contains("settings-diagnostics") || contents.Contains("Diagnostics"),
@@ -3955,7 +3960,7 @@ public sealed partial class DesignSystemTokenTests
         var showBody = navigation[showStart..Math.Min(navigation.Length, showStart + 2_200)];
 
         Assert.Contains("AppTitleBarRightActions.Visibility = Visibility.Collapsed", showBody, StringComparison.Ordinal);
-        Assert.Contains("TitleBarVersionBadge.Visibility = Visibility.Collapsed", showBody, StringComparison.Ordinal);
+        Assert.Contains("SidebarVersionBadge.Visibility = Visibility.Collapsed", showBody, StringComparison.Ordinal);
         Assert.Contains("AppTitleBarTitleText.Text = \"EnviousWispr Setup\"", showBody, StringComparison.Ordinal);
         Assert.Contains("ApplyOnboardingWindowGeometry(onboarding: true)", showBody, StringComparison.Ordinal);
         Assert.Contains("ApplyOnboardingWindowGeometry(onboarding: false)", showBody, StringComparison.Ordinal);

@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using EnviousWispr.Core.Presentation;
@@ -191,6 +192,40 @@ internal sealed class FluentTrayMenuRenderer(TrayMenuColors colors)
             new PointF(cx + halfW, cy),
             new PointF(cx - halfW, cy + halfH),
         ]);
+    }
+
+    protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+    {
+        if (e.Image is null)
+        {
+            return;
+        }
+
+        var rect = e.ImageRectangle;
+        var dest = new Rectangle(
+            rect.X + Math.Max(0, (rect.Width - e.Image.Width) / 2),
+            rect.Y + Math.Max(0, (rect.Height - e.Image.Height) / 2),
+            e.Image.Width,
+            e.Image.Height);
+
+        if (e.Item is { Enabled: false })
+        {
+            using var attributes = new ImageAttributes();
+            var matrix = new ColorMatrix { Matrix33 = 0.42f };
+            attributes.SetColorMatrix(matrix, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
+            e.Graphics.DrawImage(
+                e.Image,
+                dest,
+                0,
+                0,
+                e.Image.Width,
+                e.Image.Height,
+                GraphicsUnit.Pixel,
+                attributes);
+            return;
+        }
+
+        e.Graphics.DrawImage(e.Image, dest);
     }
 
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)

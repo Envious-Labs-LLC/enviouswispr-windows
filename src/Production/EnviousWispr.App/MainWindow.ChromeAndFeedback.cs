@@ -401,84 +401,186 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Opens the notification bar by growing it, instead of shoving the page down in one frame.
+    /// Animates notification arrival across the banner and visible Row-1 page using GPU render
+    /// transforms and opacity so Row-0 expansion glides smoothly without one-frame page jumps or
+    /// per-frame dependent layout passes.
     /// </summary>
-    /// <remarks>
-    /// Measured on the running app: the bar arrived in a single frame and the page content below
-    /// jumped down 76 pixels with it. The bar lives in an Auto row above the pages - which is
-    /// deliberate, and fixed a worse defect where it painted OVER the page title - so its arrival
-    /// is a layout change and a layout change is what has to be animated.
-    ///
-    /// MaxHeight IS THE PROPERTY TO ANIMATE, and the choice is not arbitrary. An Auto row takes the
-    /// smaller of its content's natural height and any maximum, so growing the maximum from zero
-    /// grows the row smoothly without anyone needing to know how tall the bar will be. Measuring
-    /// its natural height first would need a layout pass, and a forced layout pass inside a queued
-    /// callback is what crashed this app earlier in this branch.
-    ///
-    /// AND BECAUSE IT IS A LAYOUT PROPERTY IT NEEDS EnableDependentAnimation. The first version of
-    /// this method did not set it, so the grow was silently skipped while everything around it
-    /// worked - see the comment at the animation itself. The reasoning above was correct about
-    /// WHICH property and silent about what animating it requires, which is the more dangerous
-    /// shape: a justification that reads as settled and is only half the story.
-    ///
-    /// The ceiling is deliberately far above any real bar. The row stops at the content's natural
-    /// height and the animation runs on past it with no visible effect, so a long message is not
-    /// clipped by a number someone guessed. MaxHeight is released entirely when the animation ends,
-    /// so nothing is left capped - a bar whose message grows later must still be able to grow.
-    ///
-    /// Only the OPEN is animated. Closing is driven by navigation and by the bar's own dismiss
-    /// button, and a page that has already changed underneath a shrinking bar reads as a glitch
-    /// rather than as motion. Stated rather than left as an omission someone will read as a bug.
-    /// </remarks>
+    private const double NotificationEntranceOffsetPixels = -10;
+    private const int NotificationEntranceMilliseconds = 180;
+    private bool _pendingNotificationEntrance;
+    private Storyboard? _notificationEntranceStoryboard;
+    private FrameworkElement? _notificationAnimatedPage;
+    private TranslateTransform? _notificationAnimatedPageTransform;
+
+    private void InitializeNotificationEntrance()
+    {
+        if (OperationInfoBar is not null)
+        {
+            OperationInfoBar.SizeChanged += OperationInfoBar_SizeChanged;
+            OperationInfoBar.CloseButtonClick += (_, _) => CancelNotificationEntrance();
+        }
+    }
+
     private void PlayNotificationEntrance()
     {
-        if (!_animationsEnabled)
+        CancelNotificationEntrance();
+
+        if (!_animationsEnabled || !AppWindow.IsVisible || OperationInfoBar is null)
+        {
+            _pendingNotificationEntrance = false;
+            if (OperationInfoBar is not null)
+            {
+                OperationInfoBar.Opacity = 1;
+                OperationInfoBar.RenderTransform = null;
+            }
+
+            return;
+        }
+
+        if (OperationInfoBar.ActualHeight > 0)
+        {
+            BeginNotificationEntranceStoryboard(OperationInfoBar.ActualHeight + OperationInfoBar.Margin.Bottom);
+            return;
+        }
+
+        _pendingNotificationEntrance = true;
+        OperationInfoBar.Opacity = 0;
+    }
+
+    private void OperationInfoBar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!_pendingNotificationEntrance || e.NewSize.Height <= 0 || _shuttingDownProductWindows)
         {
             return;
         }
 
-        OperationInfoBar.MaxHeight = 0;
-        OperationInfoBar.Opacity = 0;
+        _pendingNotificationEntrance = false;
+        if (!_animationsEnabled || OperationInfoBar is null || !OperationInfoBar.IsOpen)
+        {
+            if (OperationInfoBar is not null)
+            {
+                OperationInfoBar.Opacity = 1;
+            }
+
+            return;
+        }
+
+        BeginNotificationEntranceStoryboard(e.NewSize.Height + OperationInfoBar.Margin.Bottom);
+    }
+
+    private void BeginNotificationEntranceStoryboard(double rowDisplacement)
+    {
+        if (OperationInfoBar is null)
+        {
+            return;
+        }
 
         var duration = new Duration(TimeSpan.FromMilliseconds(NotificationEntranceMilliseconds));
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
 
-        var grow = new DoubleAnimation
+        var barOffset = new TranslateTransform { Y = NotificationEntranceOffsetPixels };
+        OperationInfoBar.RenderTransform = barOffset;
+        OperationInfoBar.Opacity = 0;
+
+        var slideBar = new DoubleAnimation
         {
-            To = NotificationEntranceCeilingPixels,
+            To = 0,
             Duration = duration,
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            // WITHOUT THIS THE ANIMATION IS SILENTLY SKIPPED AND THE FIRST VERSION WAS.
-            // MaxHeight is a LAYOUT property, which makes this a dependent animation, and WinUI
-            // refuses to run those unless asked - with no error, no exception and no log line.
-            // Measured on the running app: MaxHeight was set to 0, the grow never ran, the fade
-            // animated opacity on an element clamped to zero height, and 220ms later the Completed
-            // handler released MaxHeight and the bar appeared in ONE frame. A dead pause followed
-            // by the exact snap the animation existed to remove.
-            //
-            // The same build animated a page entrance correctly through the same guard, the same
-            // API and the same file, which is what ruled out every other suspect: that one targets
-            // Opacity and a transform, both independent.
-            //
-            // A ScaleTransform would stay off the layout path and is the usual advice, and it is
-            // WRONG HERE: scaling the bar would not move the page below it, because the page's
-            // position comes from this row's height. The bar would grow smoothly while the page
-            // still jumped - worse than either, and it would pass a check on the bar alone.
-            // So the layout animation is the point rather than an oversight, and its cost is one
-            // property for 220ms.
-            EnableDependentAnimation = true,
+            EasingFunction = easing,
         };
-        Storyboard.SetTarget(grow, OperationInfoBar);
-        Storyboard.SetTargetProperty(grow, "MaxHeight");
+        Storyboard.SetTarget(slideBar, barOffset);
+        Storyboard.SetTargetProperty(slideBar, "Y");
 
-        var fade = new DoubleAnimation { To = 1, Duration = duration };
-        Storyboard.SetTarget(fade, OperationInfoBar);
-        Storyboard.SetTargetProperty(fade, "Opacity");
+        var fadeBar = new DoubleAnimation { To = 1, Duration = duration };
+        Storyboard.SetTarget(fadeBar, OperationInfoBar);
+        Storyboard.SetTargetProperty(fadeBar, "Opacity");
 
         var storyboard = new Storyboard();
-        storyboard.Children.Add(grow);
-        storyboard.Children.Add(fade);
-        storyboard.Completed += (_, _) => OperationInfoBar.MaxHeight = double.PositiveInfinity;
+        storyboard.Children.Add(slideBar);
+        storyboard.Children.Add(fadeBar);
+
+        var activePage = FindVisibleContentRowPage();
+        if (activePage is not null && rowDisplacement > 0)
+        {
+            var pageOffset = new TranslateTransform { Y = -rowDisplacement };
+            activePage.RenderTransform = pageOffset;
+            _notificationAnimatedPage = activePage;
+            _notificationAnimatedPageTransform = pageOffset;
+
+            var slidePage = new DoubleAnimation
+            {
+                To = 0,
+                Duration = duration,
+                EasingFunction = easing,
+            };
+            Storyboard.SetTarget(slidePage, pageOffset);
+            Storyboard.SetTargetProperty(slidePage, "Y");
+            storyboard.Children.Add(slidePage);
+        }
+
+        storyboard.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(_notificationEntranceStoryboard, storyboard))
+            {
+                _notificationEntranceStoryboard = null;
+            }
+
+            ResetNotificationEntranceVisuals();
+        };
+
+        _notificationEntranceStoryboard = storyboard;
         storyboard.Begin();
+    }
+
+    private void CancelNotificationEntrance()
+    {
+        _pendingNotificationEntrance = false;
+        if (_notificationEntranceStoryboard is { } activeStoryboard)
+        {
+            _notificationEntranceStoryboard = null;
+            activeStoryboard.Stop();
+        }
+
+        ResetNotificationEntranceVisuals();
+    }
+
+    private void ResetNotificationEntranceVisuals()
+    {
+        if (OperationInfoBar is not null)
+        {
+            OperationInfoBar.Opacity = 1;
+            OperationInfoBar.RenderTransform = null;
+        }
+
+        var page = _notificationAnimatedPage;
+        var expectedTransform = _notificationAnimatedPageTransform;
+        _notificationAnimatedPage = null;
+        _notificationAnimatedPageTransform = null;
+        if (page is not null && ReferenceEquals(page.RenderTransform, expectedTransform))
+        {
+            page.RenderTransform = null;
+        }
+    }
+
+    private FrameworkElement? FindVisibleContentRowPage()
+    {
+        if (MainContentGrid is null)
+        {
+            return null;
+        }
+
+        foreach (var child in MainContentGrid.Children)
+        {
+            if (child is FrameworkElement element
+                && !ReferenceEquals(element, OperationInfoBar)
+                && Grid.GetRow(element) == 1
+                && element.Visibility == Visibility.Visible)
+            {
+                return element;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -550,8 +652,6 @@ public sealed partial class MainWindow
         {
             SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
         }
-
-        WindowRoot.Background = null;
     }
 
     /// <summary>
@@ -734,9 +834,25 @@ public sealed partial class MainWindow
             forceReduceTransparency: forceReduceTransparency);
 
         var isSunlit = plan.IsSunlitActive;
+        WindowRoot.Background = isSunlit
+            ? ResolveWindowThemeBrush("BrandSunlitPageBaseBrush")
+            : ResolveWindowThemeBrush("BrandWindowBgBrush");
         if (SunlitBackdropLayer is not null)
         {
             SunlitBackdropLayer.Visibility = isSunlit ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (SidebarFloatingCard is not null)
+        {
+            SidebarFloatingCard.Background = ResolveWindowThemeBrush("BrandSidebarBgBrush");
+            SidebarFloatingCard.Opacity = isSunlit ? 0.56 : 1.0;
+        }
+
+        if (ProductNavigation is not null &&
+            ProductNavigation.Resources.TryGetValue("NavigationViewContentBackground", out var navContentBg) &&
+            navContentBg is SolidColorBrush contentBrush)
+        {
+            contentBrush.Opacity = isSunlit ? 0.42 : 1.0;
         }
 
         if (HistoryPage is not null)

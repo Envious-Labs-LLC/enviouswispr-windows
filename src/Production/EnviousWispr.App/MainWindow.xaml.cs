@@ -41,13 +41,6 @@ public sealed partial class MainWindow : Window, IDisposable
     /// <summary>Fluent's short-duration band. Long enough to read as motion, short enough to feel instant.</summary>
     private const double PageEntranceMilliseconds = 180;
 
-    /// <summary>The notification bar grows over slightly longer, because it also moves the page.</summary>
-    private const double NotificationEntranceMilliseconds = 220;
-
-    /// <summary>A ceiling far above any real notification. The Auto row stops at the bar's natural height,
-    /// so this is not a guess at how tall a bar is - it only has to be larger than one.</summary>
-    private const double NotificationEntranceCeilingPixels = 400;
-
     /// <summary>Every settings write this window makes, and the answer when one is refused.</summary>
     /// <remarks>
     /// THE RULES LIVE OUTSIDE THE WINDOW SO THEY CAN BE PROVEN. Two saves overlapping, a storage
@@ -153,6 +146,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             ApplyCaptionButtonColors();
             ApplySunlitBackdrop();
+            UpdateSidebarNavigationVisuals();
             _pageRegistry.NotifyThemeChanged();
         };
         InitializeSunlitThemeObserver();
@@ -175,15 +169,17 @@ public sealed partial class MainWindow : Window, IDisposable
         // Preserve persisted language offer history across restarts.
         var assemblyVersion = Assembly.GetExecutingAssembly().GetName().Version;
         _installedVersionDisplay = installedVersion ?? string.Empty;
-        TitleBarVersionText.Text = FormatTitleBarVersion(installedVersion, assemblyVersion);
+        SidebarVersionText.Text = FormatTitleBarVersion(installedVersion, assemblyVersion);
         _buildInfoText = $"{releaseIdentity.DisplayName} {assemblyVersion} · {releaseIdentity.ChannelName}";
         _releaseNotesIdentity = _buildInfoText;
 
         _languageSuggestions = new LanguageLockSuggester(settings.LanguageOfferHistory);
+        InitializeNavigationChrome();
         ApplyTheme(settings.Preferences.Theme);
         ApplySettingsToControls();
         ShowOnboarding(!settings.HasCompletedOnboarding);
         ProductNavigation.SelectedItem = HistoryNavItem;
+        UpdateSidebarNavigationVisuals();
 
         // Keep release notes unread mark active until What's New is opened on this build.
         ShowReleaseNotesMark(
@@ -291,9 +287,12 @@ public sealed partial class MainWindow : Window, IDisposable
         return "v0.0.0";
     }
 
+    private const double WindowFrameHorizontalInsetCount = 3;
+
     private void ConfigureMinimumWindowWidth()
     {
         var contentCardMinimumWidth = (double)Application.Current.Resources["BrandContentCardMinimumWidth"];
+        var frameInset = ((Thickness)Application.Current.Resources["BrandWindowFrameInset"]).Left;
 
         // Microsoft.UI.Xaml.Window.MinWidth does not exist in the Windows App SDK this project
         // builds against, so the minimum is set on the window's presenter instead. The
@@ -307,7 +306,9 @@ public sealed partial class MainWindow : Window, IDisposable
             // thirds of the width the shell arithmetic says it needs, which is precisely the
             // case this floor exists to prevent.
             presenter.PreferredMinimumWidth = (int)Math.Ceiling(
-                (ProductNavigation.OpenPaneLength + contentCardMinimumWidth)
+                (ProductNavigation.OpenPaneLength
+                 + contentCardMinimumWidth
+                 + (WindowFrameHorizontalInsetCount * frameInset))
                 * DisplayScale());
         }
     }
@@ -401,6 +402,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _currentOverlayState = overlayState;
         UpdateRecordToolbarButton(overlayState);
+        UpdateToolbarStatusBadge(overlayState);
         foreach (var button in _chimePlayButtons.Values)
         {
             button.IsEnabled = overlayState != DictationOverlayState.Recording;
@@ -458,6 +460,58 @@ public sealed partial class MainWindow : Window, IDisposable
         if (RecordToolbarButtonIcon is not null)
         {
             RecordToolbarButtonIcon.Glyph = isRecording ? "\uE71A" : "\uE720";
+        }
+    }
+
+    private void UpdateToolbarStatusBadge(DictationOverlayState overlayState)
+    {
+        if (ToolbarStatusBadge is null || ToolbarStatusBadgeText is null ||
+            ToolbarStatusRing is null || ToolbarStatusIcon is null)
+        {
+            return;
+        }
+
+        switch (overlayState)
+        {
+            case DictationOverlayState.Recording:
+                ToolbarStatusBadge.Visibility = Visibility.Visible;
+                ToolbarStatusIcon.Visibility = Visibility.Visible;
+                ToolbarStatusRing.IsActive = false;
+                ToolbarStatusRing.Visibility = Visibility.Collapsed;
+                ToolbarStatusBadgeText.Text = "Listening";
+                break;
+
+            case DictationOverlayState.Processing:
+                ToolbarStatusBadge.Visibility = Visibility.Visible;
+                ToolbarStatusIcon.Visibility = Visibility.Collapsed;
+                ToolbarStatusRing.Visibility = Visibility.Visible;
+                ToolbarStatusRing.IsActive = true;
+                ToolbarStatusBadgeText.Text = "Transcribing";
+                break;
+
+            case DictationOverlayState.ColdStart:
+                ToolbarStatusBadge.Visibility = Visibility.Visible;
+                ToolbarStatusIcon.Visibility = Visibility.Collapsed;
+                ToolbarStatusRing.Visibility = Visibility.Visible;
+                ToolbarStatusRing.IsActive = true;
+                ToolbarStatusBadgeText.Text = "Warming up";
+                break;
+
+            case DictationOverlayState.Recovering:
+                ToolbarStatusBadge.Visibility = Visibility.Visible;
+                ToolbarStatusIcon.Visibility = Visibility.Collapsed;
+                ToolbarStatusRing.Visibility = Visibility.Visible;
+                ToolbarStatusRing.IsActive = true;
+                ToolbarStatusBadgeText.Text = "Recovering";
+                break;
+
+            default:
+                ToolbarStatusBadge.Visibility = Visibility.Collapsed;
+                ToolbarStatusRing.IsActive = false;
+                ToolbarStatusRing.Visibility = Visibility.Collapsed;
+                ToolbarStatusIcon.Visibility = Visibility.Collapsed;
+                ToolbarStatusBadgeText.Text = string.Empty;
+                break;
         }
     }
 
@@ -771,6 +825,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _overlayWindow.ActiveStatusChanged -= OnOverlayActiveStatusChanged;
         _overlayWindow.PreviewActionPressed -= OnOverlayPreviewActionPressed;
         _overlayWindow.Shutdown();
+        ShutdownToolbarPopovers();
     }
 
     public void Dispose() => ShutdownProductWindows();

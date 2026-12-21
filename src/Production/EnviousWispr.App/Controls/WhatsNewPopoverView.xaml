@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Controls.WhatsNewPopoverView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Width="{StaticResource BrandPopoverFlyoutWidth}" MaxHeight="{StaticResource BrandPopoverFlyoutMaxHeight}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            Grid.Row="0"
+            ColumnDefinitions="Auto,*,Auto"
+            ColumnSpacing="{StaticResource BrandSpacingM}"
+            Padding="16,16,16,12"
+            BorderBrush="{ThemeResource BrandDividerBrush}"
+            BorderThickness="0,0,0,1">
+            <Border Grid.Column="0" Width="36" Height="36" Style="{StaticResource BrandIconTileStyle}">
+                <FontIcon Glyph="&#xE789;" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                    <TextBlock x:Name="ReleaseVersionText" Style="{StaticResource BrandRowTitleStyle}" Text="Version 0.19.0" VerticalAlignment="Center" />
+                    <Border Style="{StaticResource BrandAccentChipStyle}" Padding="6,2">
+                        <TextBlock x:Name="ReleaseChipText" Style="{StaticResource BrandAccentChipTextStyle}" />
+                    </Border>
+                </StackPanel>
+                <TextBlock x:Name="ReleaseSummaryText" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button
+                x:Name="CloseButton"
+                Grid.Column="2"
+                Style="{StaticResource BrandToolbarIconButtonStyle}"
+                Width="28"
+                Height="28"
+                Padding="0"
+                VerticalAlignment="Top"
+                AutomationProperties.Name="Close What's New popover"
+                ToolTipService.ToolTip="Close"
+                Click="CloseButton_Click">
+                <FontIcon Glyph="&#xE711;" FontSize="12" />
+            </Button>
+        </Grid>
+
+        <ScrollViewer
+            Grid.Row="1"
+            VerticalScrollBarVisibility="Auto"
+            HorizontalScrollBarVisibility="Disabled"
+            Padding="16,12">
+            <StackPanel x:Name="HighlightsStackPanel" Spacing="{StaticResource BrandSpacingL}" />
+        </ScrollViewer>
+
+        <Grid
+            Grid.Row="2"
+            ColumnDefinitions="*,Auto"
+            ColumnSpacing="{StaticResource BrandSpacingS}"
+            Padding="16,12"
+            BorderBrush="{ThemeResource BrandDividerBrush}"
+            BorderThickness="0,1,0,0">
+            <TextBlock
+                x:Name="BuildInfoText"
+                Grid.Column="0"
+                Style="{StaticResource BrandHelperStyle}"
+                Foreground="{ThemeResource BrandTextSecondaryBrush}"
+                VerticalAlignment="Center"
+                TextTrimming="CharacterEllipsis" />
+            <Button
+                x:Name="OpenUpdatesButton"
+                Grid.Column="1"
+                Content="Open Updates &amp; Licenses"
+                Style="{StaticResource BrandQuietButtonStyle}"
+                Click="OpenUpdatesButton_Click" />
+        </Grid>
+    </Grid>
+</UserControl>

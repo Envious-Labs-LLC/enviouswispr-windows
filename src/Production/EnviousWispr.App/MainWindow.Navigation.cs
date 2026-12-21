@@ -23,9 +23,6 @@ public sealed partial class MainWindow
     private void RecordToolbarButton_Click(object sender, RoutedEventArgs e) =>
         ManualDictationToggleRequested?.Invoke();
 
-    private void WhatsNewToolbarButton_Click(object sender, RoutedEventArgs e) =>
-        OpenPage("whats-new");
-
     private static (string PageTag, string? TabKey) ResolvePageAndTab(string tag) => tag switch
     {
         "home" => ("history", null),
@@ -159,9 +156,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        CommitNavigationRouteState(targetRoute);
-        ClearPendingSettingsSearchNavigation();
-        ShowPage(targetRoute.PageTag, targetRoute.TabKey);
+        NavigateCommittedRoute(targetRoute);
+        UpdateSidebarNavigationVisuals();
     }
 
     /// <summary>What this build's release notes are called, for the unread mark.</summary>
@@ -237,9 +233,9 @@ public sealed partial class MainWindow
             {
                 AppTitleBarRightActions.Visibility = Visibility.Collapsed;
             }
-            if (TitleBarVersionBadge is not null)
+            if (SidebarVersionBadge is not null)
             {
-                TitleBarVersionBadge.Visibility = Visibility.Collapsed;
+                SidebarVersionBadge.Visibility = Visibility.Collapsed;
             }
             if (AppTitleBarTitleText is not null)
             {
@@ -266,9 +262,9 @@ public sealed partial class MainWindow
             {
                 AppTitleBarRightActions.Visibility = Visibility.Visible;
             }
-            if (TitleBarVersionBadge is not null)
+            if (SidebarVersionBadge is not null)
             {
-                TitleBarVersionBadge.Visibility = Visibility.Visible;
+                SidebarVersionBadge.Visibility = Visibility.Visible;
             }
             if (AppTitleBarTitleText is not null)
             {
@@ -281,6 +277,7 @@ public sealed partial class MainWindow
 
         UpdateTranscribeFileJourneyScreenVisibility();
         UpdateEgOneMemoryTimer(tickImmediately: !show);
+        UpdateSidebarNavigationVisuals();
     }
 
     /// <summary>

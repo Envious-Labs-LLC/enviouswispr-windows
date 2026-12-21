@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Feedback;
@@ -59,7 +60,8 @@ public sealed partial class MainWindow
 
     public Func<CancellationToken, Task<bool>>? CheckUndeliverableFeedback { get; set; }
 
-    private bool _isFeedbackDialogOpen;
+    private Flyout? _feedbackFlyout;
+    private Controls.FeedbackPopoverView? _feedbackPopoverView;
 
     private bool _isUpdatingStartupRegistration;
     private bool _startupOperationInProgress;
@@ -356,45 +358,81 @@ public sealed partial class MainWindow
         RefreshUpdateUrgencyBanner(_latestUpdateResult?.Status ?? UpdateOperationStatus.UpdateAvailable);
     }
 
-    private async void FeedbackToolbarButton_Click(object sender, RoutedEventArgs e)
+    private void DisposeFeedbackPopover()
     {
-        if (_isFeedbackDialogOpen || WindowRoot.XamlRoot is null)
+        if (_feedbackFlyout is { } flyout)
+        {
+            _feedbackFlyout = null;
+            flyout.Hide();
+            flyout.Content = null;
+        }
+
+        if (_feedbackPopoverView is { } popover)
+        {
+            _feedbackPopoverView = null;
+            popover.Dispose();
+        }
+    }
+
+    private void FeedbackToolbarButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (FeedbackToolbarButton is null || WindowRoot.XamlRoot is null)
         {
             return;
         }
 
-        _isFeedbackDialogOpen = true;
-        try
+        if (_feedbackFlyout is { IsOpen: true })
         {
-            if (FlushFeedbackOutbox is { } flushOutbox)
+            _feedbackFlyout.Hide();
+            return;
+        }
+
+        if (FlushFeedbackOutbox is { } flushOutbox)
+        {
+            _ = FlushFeedbackOutboxBestEffortAsync(flushOutbox);
+        }
+
+        var draftStore = ResolveFeedbackDraftStore();
+        var snapshotBuilder = BuildFeedbackDiagnosticsSnapshot ?? BuildFallbackFeedbackDiagnosticsSnapshot;
+        var submitter = SubmitFeedback ?? ((submission, _) => Task.FromResult(new FeedbackSendResult(
+            FeedbackSendOutcome.Unavailable,
+            submission.SubmissionId,
+            "Feedback delivery is not configured.")));
+
+        var defaultIncludeDiagnostics = _settings.Observability?.ShareAnonymousTelemetry ?? true;
+        var popover = new Controls.FeedbackPopoverView(
+            draftStore,
+            snapshotBuilder,
+            submitter,
+            defaultIncludeDiagnostics,
+            CheckUndeliverableFeedback);
+        var flyout = new Flyout
+        {
+            Content = popover,
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom,
+            FlyoutPresenterStyle = Application.Current.Resources["BrandPopoverFlyoutPresenterStyle"] as Style,
+        };
+
+        popover.CloseRequested += () => flyout.Hide();
+        flyout.Opened += (_, _) => popover.FocusInitialInput();
+        flyout.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_feedbackFlyout, flyout))
             {
-                _ = FlushFeedbackOutboxBestEffortAsync(flushOutbox);
+                _feedbackFlyout = null;
+            }
+            if (ReferenceEquals(_feedbackPopoverView, popover))
+            {
+                _feedbackPopoverView = null;
             }
 
-            var draftStore = ResolveFeedbackDraftStore();
-            var snapshotBuilder = BuildFeedbackDiagnosticsSnapshot ?? BuildFallbackFeedbackDiagnosticsSnapshot;
-            var submitter = SubmitFeedback ?? ((submission, _) => Task.FromResult(new FeedbackSendResult(
-                FeedbackSendOutcome.Unavailable,
-                submission.SubmissionId,
-                "Feedback delivery is not configured.")));
+            flyout.Content = null;
+            popover.Dispose();
+        };
 
-            var defaultIncludeDiagnostics = _settings.Observability?.ShareAnonymousTelemetry ?? true;
-            using var dialog = new FeedbackDialog(
-                draftStore,
-                snapshotBuilder,
-                submitter,
-                defaultIncludeDiagnostics,
-                CheckUndeliverableFeedback)
-            {
-                XamlRoot = WindowRoot.XamlRoot,
-                RequestedTheme = WindowRoot.ActualTheme,
-            };
-            await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
-        }
-        finally
-        {
-            _isFeedbackDialogOpen = false;
-        }
+        _feedbackPopoverView = popover;
+        _feedbackFlyout = flyout;
+        flyout.ShowAt(FeedbackToolbarButton);
     }
 
     private FeedbackDraftStore? ResolveFeedbackDraftStore()

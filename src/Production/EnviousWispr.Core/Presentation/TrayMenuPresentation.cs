@@ -47,6 +47,9 @@ public static class TrayMenuThemeResolver
 /// <summary>Pure formatting helpers shared between the tray menu and its unit tests.</summary>
 public static class TrayMenuFormatting
 {
+    /// <summary>Official EnviousWispr Help Center destination opened from the tray menu.</summary>
+    public const string HelpCenterUrl = "https://enviouswispr.com/help/";
+
     /// <summary>Formats the disabled top status line (e.g. <c>Parakeet · AI Polish Off</c> or <c>Parakeet · EG-1</c>).</summary>
     public static string FormatStatusHeader(FinalAsrEngine engine, PolishProvider polish)
     {

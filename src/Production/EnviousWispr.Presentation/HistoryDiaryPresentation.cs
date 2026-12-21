@@ -466,4 +466,116 @@ public static class HistoryDiaryPresentation
                 "Choose Select, tick the cards you want or use Select all matching, then delete them together."),
         ];
     }
+
+    /// <summary>
+    /// Incrementally reconciles observable history rows by stable identity using O(1) prefix inserts,
+    /// replacements, and stale removals so prepending new dictations does not reset or rebuild existing tail cards.
+    /// </summary>
+    public static void ReconcileRows<TKey>(
+        IList<object> currentRows,
+        IReadOnlyList<object> nextRows,
+        Func<object, TKey> keySelector,
+        Func<object, object, bool> areItemsEquivalent)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(currentRows);
+        ArgumentNullException.ThrowIfNull(nextRows);
+        ArgumentNullException.ThrowIfNull(keySelector);
+        ArgumentNullException.ThrowIfNull(areItemsEquivalent);
+
+        if (nextRows.Count == 0)
+        {
+            currentRows.Clear();
+            return;
+        }
+
+        var remainingTargetCounts = new Dictionary<TKey, int>();
+        foreach (var row in nextRows)
+        {
+            var key = keySelector(row);
+            remainingTargetCounts[key] = remainingTargetCounts.TryGetValue(key, out var count) ? count + 1 : 1;
+        }
+
+        for (var targetIdx = 0; targetIdx < nextRows.Count; targetIdx++)
+        {
+            var next = nextRows[targetIdx];
+            var nextKey = keySelector(next);
+
+            if (targetIdx < currentRows.Count)
+            {
+                var current = currentRows[targetIdx];
+                if (EqualityComparer<TKey>.Default.Equals(keySelector(current), nextKey))
+                {
+                    if (!ReferenceEquals(current, next) && !areItemsEquivalent(current, next))
+                    {
+                        currentRows[targetIdx] = next;
+                    }
+
+                    DecrementTargetCount(remainingTargetCounts, nextKey);
+                    continue;
+                }
+
+                // Prune any leading stale rows at targetIdx that do not appear in the remaining target suffix;
+                // keeping nextKey in remainingTargetCounts stops pruning cleanly once the matching row is reached.
+                while (targetIdx < currentRows.Count
+                    && !remainingTargetCounts.ContainsKey(keySelector(currentRows[targetIdx])))
+                {
+                    currentRows.RemoveAt(targetIdx);
+                }
+
+                if (targetIdx < currentRows.Count
+                    && EqualityComparer<TKey>.Default.Equals(keySelector(currentRows[targetIdx]), nextKey))
+                {
+                    if (!ReferenceEquals(currentRows[targetIdx], next) && !areItemsEquivalent(currentRows[targetIdx], next))
+                    {
+                        currentRows[targetIdx] = next;
+                    }
+
+                    DecrementTargetCount(remainingTargetCounts, nextKey);
+                    continue;
+                }
+            }
+
+            DecrementTargetCount(remainingTargetCounts, nextKey);
+
+            var existingMatchIndex = -1;
+            for (var scan = targetIdx + 1; scan < currentRows.Count; scan++)
+            {
+                if (EqualityComparer<TKey>.Default.Equals(keySelector(currentRows[scan]), nextKey))
+                {
+                    existingMatchIndex = scan;
+                    break;
+                }
+            }
+
+            if (existingMatchIndex > targetIdx)
+            {
+                currentRows.RemoveAt(existingMatchIndex);
+            }
+
+            currentRows.Insert(targetIdx, next);
+        }
+
+        while (currentRows.Count > nextRows.Count)
+        {
+            currentRows.RemoveAt(currentRows.Count - 1);
+        }
+
+        static void DecrementTargetCount(Dictionary<TKey, int> counts, TKey key)
+        {
+            if (!counts.TryGetValue(key, out var remaining))
+            {
+                return;
+            }
+
+            if (remaining <= 1)
+            {
+                counts.Remove(key);
+            }
+            else
+            {
+                counts[key] = remaining - 1;
+            }
+        }
+    }
 }

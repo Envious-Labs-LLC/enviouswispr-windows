@@ -9,6 +9,10 @@ namespace EnviousWispr.Services.Lifecycle;
 
 public sealed class WindowsTrayIcon : IDisposable
 {
+    private const int SweepFrameCount = 12;
+    private const double SweepStepDegrees = 360.0 / SweepFrameCount;
+    private const int SweepIntervalMs = 200; // 5 FPS processing sweep backed by cached Icon frames.
+
     private readonly NotifyIcon _notifyIcon;
     private readonly Icon _icon;
     private readonly SynchronizationContext _ui;
@@ -20,7 +24,6 @@ public sealed class WindowsTrayIcon : IDisposable
     private readonly ToolStripMenuItem _recordItem;
     private readonly ToolStripMenuItem _recordMeetingItem;
     private readonly ToolStripMenuItem _pasteLast;
-    private readonly ToolStripMenuItem _copyLast;
     private readonly ToolStripMenuItem _lastPreview;
     private readonly ToolStripMenuItem _microphoneMenu;
     private readonly ToolStripMenuItem _appearanceMenu;
@@ -28,13 +31,16 @@ public sealed class WindowsTrayIcon : IDisposable
     private readonly ToolStripMenuItem _appearanceLightItem;
     private readonly ToolStripMenuItem _appearanceDarkItem;
     private readonly ToolStripMenuItem _updateAvailableItem;
+    private readonly ToolStripSeparator _updateAvailableSeparator;
+    private readonly Dictionary<ToolStripMenuItem, TrayMenuGlyphKind> _itemGlyphs = [];
+    private readonly Dictionary<(TrayIconState State, int SweepStep, bool ShowBadge), Icon> _iconCache = [];
     private readonly List<ToolStripItem> _overlayCardItems = [];
     private OverlayCardMenu? _overlayCardMenu;
     private bool _updateAvailable;
     private string? _availableUpdateVersion;
     private bool _showUpdateAlert = true;
+    private bool _hasLastDictation;
     private TrayIconState _state = TrayIconState.Idle;
-    private Icon? _renderedIcon;
     private TrayIconPalette _palette = TrayIconPalette.Brand;
     private AppTheme _appTheme = AppTheme.System;
     private TrayMenuColors _menuColors = TrayMenuColors.Dark;
@@ -59,13 +65,23 @@ public sealed class WindowsTrayIcon : IDisposable
         _menuFont = new Font("Segoe UI", 10.5f, FontStyle.Regular, GraphicsUnit.Point);
         _menu = new ContextMenuStrip
         {
-            ShowImageMargin = false,
+            ShowImageMargin = true,
             ShowCheckMargin = false,
+            ImageScalingSize = new Size(16, 16),
             Font = _menuFont,
             Padding = new Padding(2, 6, 2, 6),
         };
 
-        // 1. Disabled status header: active engine & polish + version.
+        // 1. Optional update prompt + disabled status header (engine, polish, version).
+        _updateAvailableItem = CreateActionItem(
+            TrayMenuFormatting.EscapeMnemonic(TrayMenuFormatting.FormatUpdateAvailableItemText(null)),
+            () => CheckForUpdatesRequested?.Invoke(),
+            TrayMenuGlyphKind.UpdateAvailable);
+        _updateAvailableItem.Visible = false;
+        _updateAvailableSeparator = new ToolStripSeparator { Visible = false };
+        _menu.Items.Add(_updateAvailableItem);
+        _menu.Items.Add(_updateAvailableSeparator);
+
         _statusHeaderItem = CreateInfoItem(
             TrayMenuFormatting.FormatStatusHeader(FinalAsrEngine.Parakeet, PolishProvider.None));
         _versionItem = CreateInfoItem(TrayMenuFormatting.FormatVersionLine(version: null));
@@ -73,41 +89,53 @@ public sealed class WindowsTrayIcon : IDisposable
         _menu.Items.Add(_versionItem);
         _menu.Items.Add(new ToolStripSeparator());
 
-        // 2. Dictation controls & last-dictation reuse.
-        _recordItem = CreateActionItem(
-            TrayMenuFormatting.FormatRecordingItemText(_state),
-            () => ToggleRecordingRequested?.Invoke());
-        _pasteLast = CreateActionItem(
-            "Paste last dictation",
-            () => PasteLastRequested?.Invoke(),
-            enabled: false);
-        _copyLast = CreateActionItem(
-            "Copy last dictation",
-            () => CopyLastRequested?.Invoke(),
-            enabled: false);
-        _lastPreview = CreateInfoItem("No dictation yet");
-        var transcribeFile = CreateActionItem(
-            "Transcribe a file...",
-            () => TranscribeFileRequested?.Invoke());
-        _recordMeetingItem = CreateActionItem(
-            "Record a meeting",
-            () => ToggleMeetingRecordingRequested?.Invoke());
-        var addToDictionary = CreateActionItem(
-            "Add to Dictionary...",
-            () => AddToDictionaryRequested?.Invoke());
-
-        _menu.Items.Add(_recordItem);
-        _menu.Items.Add(_recordMeetingItem);
-        _menu.Items.Add(_pasteLast);
-        _menu.Items.Add(_copyLast);
-        _menu.Items.Add(_lastPreview);
-        _menu.Items.Add(transcribeFile);
-        _menu.Items.Add(addToDictionary);
+        // 2. Open EnviousWispr alone at top of interactive actions, matching Mac hierarchy.
+        _menu.Items.Add(CreateActionItem(
+            "Open EnviousWispr",
+            () => ShowWindowRequested?.Invoke(),
+            TrayMenuGlyphKind.OpenWindow));
         _menu.Items.Add(new ToolStripSeparator());
 
-        // 3. Microphone & Appearance submenus.
-        _microphoneMenu = CreateSubmenuHost("Microphone");
-        _appearanceMenu = CreateSubmenuHost("Appearance");
+        // 3. Dictation & Input actions.
+        _recordItem = CreateActionItem(
+            TrayMenuFormatting.FormatRecordingItemText(_state),
+            () => ToggleRecordingRequested?.Invoke(),
+            TrayMenuGlyphKind.Microphone);
+        var transcribeFile = CreateActionItem(
+            "Transcribe a File...",
+            () => TranscribeFileRequested?.Invoke(),
+            TrayMenuGlyphKind.TranscribeFile);
+        _recordMeetingItem = CreateActionItem(
+            "Record a meeting",
+            () => ToggleMeetingRecordingRequested?.Invoke(),
+            TrayMenuGlyphKind.Meeting);
+
+        _menu.Items.Add(_recordItem);
+        _menu.Items.Add(transcribeFile);
+        _menu.Items.Add(_recordMeetingItem);
+        _menu.Items.Add(new ToolStripSeparator());
+
+        // 4. Quick helpers + conditional last dictation reuse (hidden until non-empty).
+        var addToDictionary = CreateActionItem(
+            "Add to Dictionary...",
+            () => AddToDictionaryRequested?.Invoke(),
+            TrayMenuGlyphKind.AddToDictionary);
+        _pasteLast = CreateActionItem(
+            "Paste Last Dictation",
+            () => PasteLastRequested?.Invoke(),
+            TrayMenuGlyphKind.PasteLast,
+            enabled: false);
+        _lastPreview = CreateInfoItem(string.Empty);
+        _lastPreview.Visible = false;
+
+        _menu.Items.Add(addToDictionary);
+        _menu.Items.Add(_pasteLast);
+        _menu.Items.Add(_lastPreview);
+        _menu.Items.Add(new ToolStripSeparator());
+
+        // 5. Input device & appearance submenus.
+        _microphoneMenu = CreateSubmenuHost("Microphone", TrayMenuGlyphKind.Microphone);
+        _appearanceMenu = CreateSubmenuHost("Appearance", TrayMenuGlyphKind.Appearance);
         _appearanceSystemItem = CreateCheckableItem("System", () => AppearanceSelected?.Invoke(AppTheme.System));
         _appearanceLightItem = CreateCheckableItem("Light", () => AppearanceSelected?.Invoke(AppTheme.Light));
         _appearanceDarkItem = CreateCheckableItem("Dark", () => AppearanceSelected?.Invoke(AppTheme.Dark));
@@ -122,24 +150,26 @@ public sealed class WindowsTrayIcon : IDisposable
         _menu.Items.Add(_appearanceMenu);
         _menu.Items.Add(new ToolStripSeparator());
 
-        // 4. App surfaces & exit.
-        _menu.Items.Add(CreateActionItem("Open EnviousWispr", () => ShowWindowRequested?.Invoke()));
-        _menu.Items.Add(CreateActionItem("Settings", () => OpenSettingsRequested?.Invoke()));
-        _updateAvailableItem = CreateActionItem(
-            TrayMenuFormatting.EscapeMnemonic(TrayMenuFormatting.FormatUpdateAvailableItemText(null)),
-            () => CheckForUpdatesRequested?.Invoke());
-        _updateAvailableItem.Visible = false;
-        _menu.Items.Add(_updateAvailableItem);
-        _menu.Items.Add(CreateActionItem("Check for Updates...", () => CheckForUpdatesRequested?.Invoke()));
+        // 6. Updates, Help Center & Quit.
+        _menu.Items.Add(CreateActionItem(
+            "Check for Updates...",
+            () => CheckForUpdatesRequested?.Invoke(),
+            TrayMenuGlyphKind.Updates));
+        _menu.Items.Add(CreateActionItem(
+            "Help Center",
+            () => HelpCenterRequested?.Invoke(),
+            TrayMenuGlyphKind.Help));
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(CreateActionItem("Exit EnviousWispr", () => ExitRequested?.Invoke()));
+        _menu.Items.Add(CreateActionItem(
+            "Quit EnviousWispr",
+            () => ExitRequested?.Invoke(),
+            TrayMenuGlyphKind.Quit));
 
         AttachPopupLifecycle(_menu);
         AttachPopupLifecycle(_microphoneMenu.DropDown);
         AttachPopupLifecycle(_appearanceMenu.DropDown);
 
-        // READ AGAIN EVERY TIME THE MENU OPENS. History and connected microphones change from places
-        // that never tell the tray, and theme preferences may have drifted.
+        // Refresh asynchronous state when opening without blocking the menu thread.
         _menu.Opening += (_, _) => HandleMenuOpening();
 
         _icon = LoadIcon(iconPath);
@@ -152,8 +182,7 @@ public sealed class WindowsTrayIcon : IDisposable
         };
         _notifyIcon.DoubleClick += (_, _) => ShowWindowRequested?.Invoke();
 
-        // 15 frames a second, which is what macOS uses for the same sweep. Faster buys nothing at
-        // this size and wakes the machine more often during a transcription.
+        // 5 FPS cached sweep ring saves GDI+ bitmap allocations during transcription.
         _sweepTimer = new System.Threading.Timer(_ => OnUiThread(AdvanceSweep), null,
             Timeout.Infinite, Timeout.Infinite);
 
@@ -164,18 +193,14 @@ public sealed class WindowsTrayIcon : IDisposable
 
     public event Action? ShowWindowRequested;
 
-    public event Action? OpenSettingsRequested;
-
     public event Action? ExitRequested;
 
     public event Action? PasteLastRequested;
 
-    public event Action? CopyLastRequested;
-
-    /// <summary>Open the Transcribe a File page - with the other ways to get words in, as on macOS. Ref: #211.</summary>
+    /// <summary>Open the Transcribe a File page from the tray menu.</summary>
     public event Action? TranscribeFileRequested;
 
-    /// <summary>The menu is opening; the app reads the history and answers with <see cref="SetLastDictationPreview"/>.</summary>
+    /// <summary>The menu is opening; the app refreshes the last dictation preview asynchronously.</summary>
     public event Action? LastDictationPreviewRequested;
 
     /// <summary>The user clicked Start Recording or Stop Recording in the tray menu.</summary>
@@ -187,7 +212,7 @@ public sealed class WindowsTrayIcon : IDisposable
     /// <summary>The user clicked Add to Dictionary... in the tray menu.</summary>
     public event Action? AddToDictionaryRequested;
 
-    /// <summary>The tray menu is opening and wants the latest capture device list via <see cref="SetMicrophones"/>.</summary>
+    /// <summary>The tray menu is opening and wants an updated capture device snapshot.</summary>
     public event Action? MicrophoneMenuOpeningRequested;
 
     /// <summary>The user selected a microphone (or <see langword="null"/> for System Default) from the Microphone submenu.</summary>
@@ -198,6 +223,9 @@ public sealed class WindowsTrayIcon : IDisposable
 
     /// <summary>The user clicked Check for Updates... in the tray menu.</summary>
     public event Action? CheckForUpdatesRequested;
+
+    /// <summary>The user clicked Help Center in the tray menu.</summary>
+    public event Action? HelpCenterRequested;
 
     /// <summary>The user selected an active persistent overlay card action from the top of the tray menu.</summary>
     public event Action<PillActionKind>? OverlayCardActionRequested;
@@ -226,6 +254,7 @@ public sealed class WindowsTrayIcon : IDisposable
         _updateAvailableItem.Text = TrayMenuFormatting.EscapeMnemonic(
             TrayMenuFormatting.FormatUpdateAvailableItemText(normalizedVersion));
         _updateAvailableItem.Visible = updateAvailable;
+        _updateAvailableSeparator.Visible = updateAvailable;
         PaintState();
     }
 
@@ -289,26 +318,26 @@ public sealed class WindowsTrayIcon : IDisposable
         _recordItem.ShowShortcutKeys = !string.IsNullOrEmpty(shortcut);
     }
 
-    /// <summary>Shows each item's shortcut beside it, or nothing for one that is unset or not listening. Ref: #206.</summary>
-    public void SetLastDictationShortcuts(string? pasteShortcut, string? copyShortcut)
+    /// <summary>Shows the active Paste Last Dictation shortcut beside its item when configured.</summary>
+    public void SetLastDictationShortcuts(string? pasteShortcut, string? copyShortcut = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _ = copyShortcut;
         _pasteLast.ShortcutKeyDisplayString = pasteShortcut ?? string.Empty;
-        _copyLast.ShortcutKeyDisplayString = copyShortcut ?? string.Empty;
         _pasteLast.ShowShortcutKeys = !string.IsNullOrEmpty(pasteShortcut);
-        _copyLast.ShowShortcutKeys = !string.IsNullOrEmpty(copyShortcut);
     }
 
-    /// <summary>Names the dictation the two items would reuse, or disables them when there is none.</summary>
+    /// <summary>Shows the latest dictation preview only when non-empty, hiding the row otherwise.</summary>
     public void SetLastDictationPreview(string? preview)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var available = !string.IsNullOrEmpty(preview);
+        _hasLastDictation = available;
         _pasteLast.Enabled = available;
-        _copyLast.Enabled = available;
+        _lastPreview.Visible = available;
         _lastPreview.Text = available
-            ? $"“{TrayMenuFormatting.EscapeMnemonic(preview!)}”"
-            : "No dictation yet";
+            ? $"  “{TrayMenuFormatting.EscapeMnemonic(preview!)}”"
+            : string.Empty;
     }
 
     /// <summary>Updates the Appearance submenu checkmark and re-themes the tray popup menu.</summary>
@@ -318,6 +347,23 @@ public sealed class WindowsTrayIcon : IDisposable
         _appTheme = theme;
         UpdateAppearanceChecks();
         ApplyMenuTheme();
+    }
+
+    /// <summary>Marshals an updated microphone list safely onto the tray's UI thread.</summary>
+    public void SetMicrophonesAsyncSafe(IReadOnlyList<TrayMicrophoneItem> devices, string? selectedDeviceId)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        OnUiThread(() =>
+        {
+            if (!_disposed)
+            {
+                SetMicrophones(devices, selectedDeviceId);
+            }
+        });
     }
 
     /// <summary>Rebuilds the Microphone submenu with System Default followed by each capture device.</summary>
@@ -377,6 +423,10 @@ public sealed class WindowsTrayIcon : IDisposable
         _state = state;
         _recordItem.Text = TrayMenuFormatting.FormatRecordingItemText(_state);
         _recordItem.Enabled = _state != TrayIconState.Processing;
+        _itemGlyphs[_recordItem] = _state == TrayIconState.Recording
+            ? TrayMenuGlyphKind.StopRecording
+            : TrayMenuGlyphKind.Microphone;
+        RefreshItemIcon(_recordItem, _itemGlyphs[_recordItem]);
         _sweepAngle = 0;
         ReconcileSweep();
         PaintState();
@@ -399,6 +449,16 @@ public sealed class WindowsTrayIcon : IDisposable
     internal bool IsUpdateAvailableMenuItemVisible => _updateAvailableItem.Available;
 
     internal string UpdateAvailableMenuItemText => _updateAvailableItem.Text ?? string.Empty;
+
+    internal bool IsLastPreviewVisible => _lastPreview.Available;
+
+    internal string LastPreviewText => _lastPreview.Text ?? string.Empty;
+
+    internal bool PasteLastEnabled => _pasteLast.Enabled;
+
+    internal int CachedIconCount => _iconCache.Count;
+
+    internal static int SweepTimerIntervalMs => SweepIntervalMs;
 
     internal IReadOnlyList<string> VisibleMenuItemTexts =>
         _menu.Items
@@ -445,8 +505,8 @@ public sealed class WindowsTrayIcon : IDisposable
             return;
         }
 
-        _pasteLast.Enabled = false;
-        _copyLast.Enabled = false;
+        _pasteLast.Enabled = _hasLastDictation;
+        _lastPreview.Visible = _hasLastDictation;
         ApplyMenuTheme();
         LastDictationPreviewRequested?.Invoke();
         MicrophoneMenuOpeningRequested?.Invoke();
@@ -473,6 +533,21 @@ public sealed class WindowsTrayIcon : IDisposable
         ApplyThemeToDropDown(_menu, renderer);
         ApplyThemeToDropDown(_microphoneMenu.DropDown, renderer);
         ApplyThemeToDropDown(_appearanceMenu.DropDown, renderer);
+
+        foreach (var (item, kind) in _itemGlyphs)
+        {
+            RefreshItemIcon(item, kind);
+        }
+    }
+
+    private void RefreshItemIcon(ToolStripMenuItem item, TrayMenuGlyphKind kind)
+    {
+        var color = kind == TrayMenuGlyphKind.UpdateAvailable
+            ? _palette.ResolveUpdateBadgeColor()
+            : _menuColors.TextSecondary;
+        var previous = item.Image;
+        item.Image = FluentTrayMenuIcons.CreateIcon(kind, color);
+        previous?.Dispose();
     }
 
     private void ApplyThemeToDropDown(ToolStripDropDown dropDown, FluentTrayMenuRenderer renderer)
@@ -511,13 +586,21 @@ public sealed class WindowsTrayIcon : IDisposable
         Margin = new Padding(0, 1, 0, 1),
     };
 
-    private static ToolStripMenuItem CreateActionItem(string text, Action onClick, bool enabled = true) =>
-        new(text, image: null, (_, _) => onClick())
+    private ToolStripMenuItem CreateActionItem(
+        string text,
+        Action onClick,
+        TrayMenuGlyphKind glyph,
+        bool enabled = true)
+    {
+        var item = new ToolStripMenuItem(text, image: null, (_, _) => onClick())
         {
             Enabled = enabled,
             Padding = new Padding(8, 5, 8, 5),
             Margin = new Padding(0, 1, 0, 1),
         };
+        _itemGlyphs[item] = glyph;
+        return item;
+    }
 
     private static ToolStripMenuItem CreateCheckableItem(string text, Action onClick) =>
         new(text, image: null, (_, _) => onClick())
@@ -526,13 +609,14 @@ public sealed class WindowsTrayIcon : IDisposable
             Margin = new Padding(0, 1, 0, 1),
         };
 
-    private ToolStripMenuItem CreateSubmenuHost(string text)
+    private ToolStripMenuItem CreateSubmenuHost(string text, TrayMenuGlyphKind glyph)
     {
         var item = new ToolStripMenuItem(text)
         {
             Padding = new Padding(8, 5, 8, 5),
             Margin = new Padding(0, 1, 0, 1),
         };
+        _itemGlyphs[item] = glyph;
         if (item.DropDown is ToolStripDropDownMenu dropDownMenu)
         {
             dropDownMenu.ShowImageMargin = false;
@@ -553,6 +637,7 @@ public sealed class WindowsTrayIcon : IDisposable
             ? TrayIconPalette.ForSystem(SystemColors.WindowText)
             : TrayIconPalette.ForTaskbar(systemUsesLight ?? false);
         _iconSize = Math.Max(16, GetSystemMetricsForDpi(SmallIconWidth, GetDpiForSystem()));
+        InvalidateIconCache();
         ApplyMenuTheme();
         ReconcileSweep();
         PaintState();
@@ -590,8 +675,8 @@ public sealed class WindowsTrayIcon : IDisposable
     {
         var running = _state == TrayIconState.Processing && _animationsAllowed;
         _sweepTimer.Change(
-            running ? TimeSpan.FromMilliseconds(1000 / 15) : Timeout.InfiniteTimeSpan,
-            running ? TimeSpan.FromMilliseconds(1000 / 15) : Timeout.InfiniteTimeSpan);
+            running ? TimeSpan.FromMilliseconds(SweepIntervalMs) : Timeout.InfiniteTimeSpan,
+            running ? TimeSpan.FromMilliseconds(SweepIntervalMs) : Timeout.InfiniteTimeSpan);
     }
 
     private void AdvanceSweep()
@@ -601,7 +686,7 @@ public sealed class WindowsTrayIcon : IDisposable
             return;
         }
 
-        _sweepAngle = (_sweepAngle + 24) % 360;
+        _sweepAngle = (_sweepAngle + SweepStepDegrees) % 360.0;
         PaintState();
     }
 
@@ -646,9 +731,14 @@ public sealed class WindowsTrayIcon : IDisposable
         foreach (var choice in card.Choices)
         {
             var capturedAction = choice.Action;
-            var item = CreateActionItem(
+            var item = new ToolStripMenuItem(
                 TrayMenuFormatting.EscapeMnemonic(choice.Title),
-                () => OverlayCardActionRequested?.Invoke(capturedAction));
+                image: null,
+                (_, _) => OverlayCardActionRequested?.Invoke(capturedAction))
+            {
+                Padding = new Padding(8, 5, 8, 5),
+                Margin = new Padding(0, 1, 0, 1),
+            };
             _overlayCardItems.Add(item);
             _menu.Items.Insert(insertionIndex++, item);
         }
@@ -661,25 +751,47 @@ public sealed class WindowsTrayIcon : IDisposable
 
     private void PaintState()
     {
-        using var frame = TrayIconRenderer.Render(
-            _state,
-            _iconSize,
-            _palette,
-            _sweepAngle,
-            showUpdateBadge: _updateAvailable && _showUpdateAlert);
-        var handle = frame.GetHicon();
-        try
+        var step = _state == TrayIconState.Processing
+            ? ((int)Math.Round(_sweepAngle / SweepStepDegrees) % SweepFrameCount + SweepFrameCount) % SweepFrameCount
+            : 0;
+        var showBadge = _updateAvailable && _showUpdateAlert;
+        var key = (_state, step, showBadge);
+
+        if (!_iconCache.TryGetValue(key, out var icon))
         {
-            using var fresh = Icon.FromHandle(handle);
-            var previous = _renderedIcon;
-            _renderedIcon = (Icon)fresh.Clone();
-            _notifyIcon.Icon = _renderedIcon;
-            previous?.Dispose();
+            var angle = step * SweepStepDegrees;
+            using var frame = TrayIconRenderer.Render(
+                _state,
+                _iconSize,
+                _palette,
+                angle,
+                showUpdateBadge: showBadge);
+            var handle = frame.GetHicon();
+            try
+            {
+                using var fresh = Icon.FromHandle(handle);
+                icon = (Icon)fresh.Clone();
+            }
+            finally
+            {
+                DestroyIcon(handle);
+            }
+
+            _iconCache[key] = icon;
         }
-        finally
+
+        _notifyIcon.Icon = icon;
+    }
+
+    private void InvalidateIconCache()
+    {
+        _notifyIcon.Icon = _icon;
+        foreach (var cached in _iconCache.Values)
         {
-            DestroyIcon(handle);
+            cached.Dispose();
         }
+
+        _iconCache.Clear();
     }
 
     private static bool SystemAnimationsAreOn()
@@ -720,10 +832,24 @@ public sealed class WindowsTrayIcon : IDisposable
         _sweepTimer.Dispose();
         _overlayCardItems.Clear();
         _notifyIcon.Visible = false;
+        _notifyIcon.Icon = null;
         _notifyIcon.Dispose();
+        foreach (var item in _itemGlyphs.Keys)
+        {
+            var img = item.Image;
+            item.Image = null;
+            img?.Dispose();
+        }
+
+        _itemGlyphs.Clear();
+        foreach (var cached in _iconCache.Values)
+        {
+            cached.Dispose();
+        }
+
+        _iconCache.Clear();
         _menu.Dispose();
         _menuFont.Dispose();
-        _renderedIcon?.Dispose();
         _icon.Dispose();
     }
 

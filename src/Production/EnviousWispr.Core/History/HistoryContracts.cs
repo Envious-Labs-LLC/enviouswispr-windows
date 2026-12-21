@@ -256,7 +256,8 @@ public sealed record HistoryPageQuery(
     HistoryEntryKindFilter KindFilter = HistoryEntryKindFilter.All,
     DateTimeOffset? CreatedFromUtc = null,
     DateTimeOffset? CreatedToUtcExclusive = null,
-    TimeZoneInfo? LocalTimeZone = null);
+    TimeZoneInfo? LocalTimeZone = null,
+    string? AppName = null);
 
 public sealed record HistoryPageResult(
     IReadOnlyList<DictationHistoryEntry> Entries,
@@ -275,6 +276,13 @@ public interface IHistoryQueryStore
     Task<IReadOnlyList<Guid>> QueryMatchingIdsAsync(
         HistoryPageQuery query,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<string>> QueryDistinctTargetAppsAsync(
+        HistoryEntryKindFilter kindFilter,
+        int retentionDays,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>([]);
 }
 
 public interface IHistoryStore

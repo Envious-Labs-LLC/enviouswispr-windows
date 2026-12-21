@@ -121,10 +121,15 @@ public sealed partial class MainWindow
         _allMatchingSelected = false;
         HistorySearchBox.Text = string.Empty;
         _historyDateRangeFilter = HistoryDateRangeFilter.AnyTime;
+        _historyAppFilter = null;
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
         if (HistoryDateFilterText is not null)
         {
             HistoryDateFilterText.Text = HistoryDiaryPresentation.DateRangeLabel(_historyDateRangeFilter);
+        }
+        if (HistoryAppFilterText is not null)
+        {
+            HistoryAppFilterText.Text = "Any app";
         }
 
         UpdateHistoryFilterSegmentButtons();
@@ -220,19 +225,22 @@ public sealed partial class MainWindow
         var expectedQuery = HistorySearchBox.Text.Trim();
         var expectedKind = _historyKindFilter;
         var expectedDateRange = _historyDateRangeFilter;
+        var expectedApp = _historyAppFilter;
         var expectedQueryVersion = Volatile.Read(ref _historyQueryVersion);
         var matchingIds = await _session.History.QueryMatchingIdsAsync(
             expectedQuery,
             expectedKind,
             expectedDateRange,
             DateTimeOffset.Now,
-            TimeZoneInfo.Local).ConfigureAwait(true);
+            TimeZoneInfo.Local,
+            expectedApp).ConfigureAwait(true);
         if (_session.Closing
             || _shuttingDownProductWindows
             || matchingIds.Count == 0
             || !string.Equals(expectedQuery, HistorySearchBox?.Text.Trim() ?? string.Empty, StringComparison.Ordinal)
             || expectedKind != _historyKindFilter
             || expectedDateRange != _historyDateRangeFilter
+            || !string.Equals(expectedApp, _historyAppFilter, StringComparison.Ordinal)
             || expectedQueryVersion != Volatile.Read(ref _historyQueryVersion))
         {
             return;
@@ -396,6 +404,7 @@ public sealed partial class MainWindow
         {
             CancelWaveformLoads();
             _expandedTranscriptIds.Clear();
+            _expandedWaveformIds.Clear();
             _showingEditsIds.Clear();
             _editsViewModes.Clear();
             _copyPrimaryResetVersions.Clear();
@@ -435,12 +444,14 @@ public sealed partial class MainWindow
         }
 
         var query = HistorySearchBox?.Text.Trim() ?? string.Empty;
+        var expectedKind = _historyKindFilter;
         var localNow = DateTimeOffset.Now;
 
         HistoryPageView pageView;
         Dictionary<Guid, string?> resolvedPaths;
         Dictionary<Guid, bool> resolvedTimingPresence;
         IReadOnlyList<Guid>? existingIdsForSelection = null;
+        IReadOnlyList<string>? distinctApps = null;
         try
         {
             pageView = await _session.History
@@ -451,6 +462,7 @@ public sealed partial class MainWindow
                     _historyVisibleLimit,
                     localNow,
                     TimeZoneInfo.Local,
+                    _historyAppFilter,
                     cts.Token)
                 .ConfigureAwait(true);
 
@@ -473,6 +485,20 @@ public sealed partial class MainWindow
                         localNow,
                         TimeZoneInfo.Local,
                         cts.Token)
+                    .ConfigureAwait(true);
+                if (_session.Closing
+                    || _shuttingDownProductWindows
+                    || cts.IsCancellationRequested
+                    || version != _historyQueryVersion)
+                {
+                    return;
+                }
+            }
+
+            if (expectedKind != HistoryKindFilter.TranscribeFile)
+            {
+                distinctApps = await _session.History
+                    .QueryDistinctTargetAppsAsync(expectedKind, cts.Token)
                     .ConfigureAwait(true);
                 if (_session.Closing
                     || _shuttingDownProductWindows
@@ -507,6 +533,11 @@ public sealed partial class MainWindow
             || version != _historyQueryVersion)
         {
             return;
+        }
+
+        if (distinctApps is not null)
+        {
+            _cachedHistoryAppsByKind[expectedKind] = distinctApps;
         }
 
         ApplyHistoryPageView(pageView, query, localNow, resolvedPaths, resolvedTimingPresence, existingIdsForSelection);
@@ -626,6 +657,8 @@ public sealed partial class MainWindow
 
     private HistoryKindFilter _historyKindFilter = HistoryKindFilter.Dictation;
     private HistoryDateRangeFilter _historyDateRangeFilter = HistoryDateRangeFilter.AnyTime;
+    private string? _historyAppFilter;
+    private readonly Dictionary<HistoryKindFilter, IReadOnlyList<string>> _cachedHistoryAppsByKind = [];
     private bool _isHistorySelectionMode;
     private bool _allMatchingSelected;
     private bool _isBulkDeletingHistory;
@@ -649,6 +682,7 @@ public sealed partial class MainWindow
     private readonly DispatcherTimer _historySearchDebounce = new();
     private readonly HashSet<Guid> _selectedHistoryIds = [];
     private readonly HashSet<Guid> _expandedTranscriptIds = [];
+    private readonly HashSet<Guid> _expandedWaveformIds = [];
     private readonly HashSet<Guid> _showingEditsIds = [];
     private readonly Dictionary<Guid, HistoryEditsViewMode> _editsViewModes = [];
     private readonly HistoryDiffCache _historyDiffCache = new();
@@ -670,12 +704,21 @@ public sealed partial class MainWindow
 
         _historySearchDebounce.Stop();
         _allMatchingSelected = false;
-        _historyKindFilter = tag switch
+        var newKind = tag switch
         {
             "TranscribeFile" => HistoryKindFilter.TranscribeFile,
             "Meeting" => HistoryKindFilter.Meeting,
             _ => HistoryKindFilter.Dictation,
         };
+        if (_historyKindFilter != newKind)
+        {
+            _historyKindFilter = newKind;
+            _historyAppFilter = null;
+            if (HistoryAppFilterText is not null)
+            {
+                HistoryAppFilterText.Text = "Any app";
+            }
+        }
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
 
         UpdateHistoryFilterSegmentButtons();
@@ -697,6 +740,22 @@ public sealed partial class MainWindow
             }
         }
 
+        if (HistoryRecordMeetingButton is not null)
+        {
+            HistoryRecordMeetingButton.Visibility = _historyKindFilter == HistoryKindFilter.Meeting
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        UpdateHistoryHeaderBarLayout();
+
+        if (HistoryAppFilterButton is not null)
+        {
+            HistoryAppFilterButton.Visibility = _historyKindFilter != HistoryKindFilter.TranscribeFile
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
         var activeQuiet = Application.Current.Resources["BrandQuietActiveButtonStyle"] as Style;
         var normalQuiet = Application.Current.Resources["BrandQuietButtonStyle"] as Style;
         if (activeQuiet is not null && normalQuiet is not null)
@@ -704,6 +763,10 @@ public sealed partial class MainWindow
             if (HistoryDateFilterButton is not null)
             {
                 HistoryDateFilterButton.Style = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime ? activeQuiet : normalQuiet;
+            }
+            if (HistoryAppFilterButton is not null)
+            {
+                HistoryAppFilterButton.Style = !string.IsNullOrWhiteSpace(_historyAppFilter) ? activeQuiet : normalQuiet;
             }
             if (HistorySelectToggleButton is not null)
             {
@@ -767,6 +830,7 @@ public sealed partial class MainWindow
                 var editsViewMode = _editsViewModes.GetValueOrDefault(entry.Id, HistoryEditsViewMode.MarkedUp);
                 var isSelected = _selectedHistoryIds.Contains(entry.Id);
                 var isExpanded = _expandedTranscriptIds.Contains(entry.Id);
+                var isWaveformExpanded = _expandedWaveformIds.Contains(entry.Id);
                 var isCopied = _copyPrimaryResetVersions.ContainsKey(entry.Id);
                 var inlineNotice = _cardInlineNotices.GetValueOrDefault(entry.Id);
 
@@ -779,6 +843,7 @@ public sealed partial class MainWindow
                     vm = existing;
                     vm.SetSelectionState(_isHistorySelectionMode, isSelected);
                     vm.SetTranscriptExpanded(isExpanded);
+                    vm.SetWaveformExpanded(isWaveformExpanded);
                     vm.SetShowingEdits(isShowingEdits, editsViewMode, diffResult);
                     vm.SetOperationState(
                         busy,
@@ -817,7 +882,8 @@ public sealed partial class MainWindow
                         inlineNotice: inlineNotice,
                         isExportingAudio: _audioExportWorkflow.IsExporting(entry.Id),
                         hasTimingSidecar: hasTimingSidecar,
-                        isExportingSubtitles: _subtitleExportWorkflow.IsExporting(entry.Id));
+                        isExportingSubtitles: _subtitleExportWorkflow.IsExporting(entry.Id),
+                        isWaveformExpanded: isWaveformExpanded);
                 }
 
                 renderedCards.Add(vm);
@@ -850,7 +916,8 @@ public sealed partial class MainWindow
         {
             var hasAnyFilter = !string.IsNullOrWhiteSpace(query)
                 || _historyKindFilter != HistoryKindFilter.Dictation
-                || _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
+                || _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime
+                || !string.IsNullOrWhiteSpace(_historyAppFilter);
             ResetHistoryFiltersBarButton.Visibility = hasAnyFilter ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -858,79 +925,6 @@ public sealed partial class MainWindow
         UpdateHistorySelectionDependentButtons();
         UpdateHistoryStatusCards();
         ScheduleMissingWaveformLoads(missingWaveforms);
-    }
-
-    private async Task ExportCardSubtitlesAsync(object sender, SubtitleFormat format)
-    {
-        if (_isRepolishing || _isBulkDeletingHistory
-            || ResolveCardDataContext(sender) is not { } card
-            || !card.HasTimingSidecar
-            || !_subtitleExportWorkflow.TryBeginExport(card.Id, out var exportClaim) || exportClaim is null)
-        {
-            return;
-        }
-
-        try
-        {
-            UpdateHistorySelectionDependentButtons();
-            var result = await WindowsHistoryExportService.ExportCardSubtitlesWithPickerAsync(
-                this, card.Entry, TranscriptTimingStore, format, (id, ct) => _session.History.GetEntryAsync(id, ct), exportClaim.Token)
-                .ConfigureAwait(true);
-
-            if (result.Outcome == SubtitleSaveOutcome.Unavailable && result.UnavailableReason == SubtitleUnavailableReason.MissingOrInvalidTiming)
-            {
-                card.MarkTimingUnavailable();
-            }
-
-            if (result.Outcome == SubtitleSaveOutcome.Succeeded)
-            {
-                SetCardInlineNotice(card.Id, "Saved subtitles.");
-            }
-            else if (result.Outcome != SubtitleSaveOutcome.Cancelled)
-            {
-                var message = result.ErrorMessage ?? "Windows could not save the subtitle file. Choose another folder and try again.";
-                ShowMessage(result.ErrorTitle ?? "Subtitles could not be saved", message, result.Outcome == SubtitleSaveOutcome.Unavailable ? InfoBarSeverity.Warning : InfoBarSeverity.Error);
-                SetCardInlineNotice(card.Id, message);
-            }
-        }
-        finally
-        {
-            exportClaim.Dispose();
-            UpdateHistorySelectionDependentButtons();
-        }
-    }
-
-    private void ReconcileHistoryRows(List<object> nextRows)
-    {
-        var common = Math.Min(_historyRows.Count, nextRows.Count);
-        for (var i = 0; i < common; i++)
-        {
-            var current = _historyRows[i];
-            var next = nextRows[i];
-            if (ReferenceEquals(current, next))
-            {
-                continue;
-            }
-
-            if (current is HistoryDayHeaderViewModel currentHeader
-                && next is HistoryDayHeaderViewModel nextHeader
-                && string.Equals(currentHeader.AccessibilityLabel, nextHeader.AccessibilityLabel, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            _historyRows[i] = next;
-        }
-
-        while (_historyRows.Count > nextRows.Count)
-        {
-            _historyRows.RemoveAt(_historyRows.Count - 1);
-        }
-
-        for (var i = _historyRows.Count; i < nextRows.Count; i++)
-        {
-            _historyRows.Add(nextRows[i]);
-        }
     }
 
 }

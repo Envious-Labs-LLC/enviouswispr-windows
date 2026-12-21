@@ -20,24 +20,26 @@
             free.
         -->
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Grid x:Name="SunlitBackdropLayer" Grid.RowSpan="2" IsHitTestVisible="False" Visibility="Collapsed">
+            <Border Background="{ThemeResource BrandSunlitPageBaseBrush}" />
+            <Border Background="{ThemeResource BrandSunlitShadeGlowBrush}" />
+            <Border Background="{ThemeResource BrandSunlitSunriseGlowBrush}" />
+        </Grid>
         <Border x:Name="ThemeColorProbe" Width="0" Height="0" IsHitTestVisible="False" Background="{ThemeResource BrandTextPrimaryBrush}" />
         <Border x:Name="KeybindErrorProbe" Width="0" Height="0" IsHitTestVisible="False" Background="{ThemeResource BrandErrorBrush}" />
         <Border x:Name="KeybindListeningProbe" Width="0" Height="0" IsHitTestVisible="False" Background="{ThemeResource BrandAccentBrush}" BorderBrush="{ThemeResource BrandAccentLightBrush}" />
         <Border x:Name="KeybindDefaultBgProbe" Width="0" Height="0" IsHitTestVisible="False" Background="{ThemeResource BrandPageBgBrush}" />
         <!--
-            The top bar carries the EnviousWispr brand identity and real app version on the left, and the
-            streamlined release notes, feedback, and record actions on the right.
+            The top bar keeps a crisp centered 16px brand mark in the drag region alongside right-aligned
+            What's New popover, Feedback popover, active StatusBadge, and Dictate controls.
         -->
         <TitleBar x:Name="AppTitleBar" AutomationProperties.Name="EnviousWispr window title" IsTabStop="False">
-            <TitleBar.LeftHeader>
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center" Margin="16,0,0,0">
-                    <Image Width="{StaticResource BrandTitleBarLogoSize}" Height="{StaticResource BrandTitleBarLogoSize}" AutomationProperties.AccessibilityView="Raw" Source="Assets/Brand/EnviousWisprMark.svg" VerticalAlignment="Center" />
-                    <TextBlock x:Name="AppTitleBarTitleText" Style="{StaticResource BrandRowTitleStyle}" Text="EnviousWispr" VerticalAlignment="Center" />
-                    <Border x:Name="TitleBarVersionBadge" Style="{StaticResource BrandAccentChipStyle}" Padding="6,2" VerticalAlignment="Center">
-                        <TextBlock x:Name="TitleBarVersionText" Text="" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandAccentBrush}" />
-                    </Border>
+            <TitleBar.Content>
+                <StackPanel x:Name="AppTitleBarBrandCenter" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image Width="{StaticResource BrandTitleBarCompactLogoSize}" Height="{StaticResource BrandTitleBarCompactLogoSize}" AutomationProperties.AccessibilityView="Raw" Source="Assets/Brand/EnviousWisprMark.svg" VerticalAlignment="Center" />
+                    <TextBlock x:Name="AppTitleBarTitleText" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="EnviousWispr" VerticalAlignment="Center" />
                 </StackPanel>
-            </TitleBar.LeftHeader>
+            </TitleBar.Content>
             <TitleBar.RightHeader>
                 <StackPanel x:Name="AppTitleBarRightActions" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center" Margin="0,0,12,0">
                     <Button x:Name="WhatsNewToolbarButton" AutomationProperties.Name="What’s New" ToolTipService.ToolTip="What’s New" Click="WhatsNewToolbarButton_Click" Style="{StaticResource BrandToolbarIconButtonStyle}">
@@ -49,6 +51,13 @@
                     <Button x:Name="FeedbackToolbarButton" AutomationProperties.Name="Feedback" ToolTipService.ToolTip="Send Feedback" Click="FeedbackToolbarButton_Click" Style="{StaticResource BrandToolbarIconButtonStyle}">
                         <FontIcon Glyph="&#xED15;" FontSize="15" />
                     </Button>
+                    <Border x:Name="ToolbarStatusBadge" Style="{StaticResource BrandToolbarStatusBadgeStyle}" Visibility="Collapsed" AutomationProperties.Name="Dictation status">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <ProgressRing x:Name="ToolbarStatusRing" Width="12" Height="12" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
+                            <FontIcon x:Name="ToolbarStatusIcon" Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource BrandErrorBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
+                            <TextBlock x:Name="ToolbarStatusBadgeText" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
                     <Button x:Name="RecordToolbarButton" AutomationProperties.Name="Dictate" ToolTipService.ToolTip="Start dictation recording" Click="RecordToolbarButton_Click" Style="{StaticResource BrandRecordToolbarButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                             <FontIcon x:Name="RecordToolbarButtonIcon" Glyph="&#xE720;" FontSize="14" />
@@ -72,62 +81,75 @@
                 short screen the content is what has to give. Pinning the action means what gives is
                 the reading matter above it, which is the right way round.
             -->
+            <Grid x:Name="TwoCardShellGrid" Margin="{StaticResource BrandWindowFrameInset}">
+            <Border x:Name="SidebarFloatingCard" Style="{StaticResource BrandWindowCardStyle}" Background="{ThemeResource BrandSidebarBgBrush}" HorizontalAlignment="Left" Width="{Binding OpenPaneLength, ElementName=ProductNavigation}" Visibility="{x:Bind ProductNavigation.Visibility, Mode=OneWay}" IsHitTestVisible="False" />
 
-            <NavigationView x:Name="ProductNavigation" AutomationProperties.Name="EnviousWispr navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="240" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged">
+            <NavigationView x:Name="ProductNavigation" AutomationProperties.Name="EnviousWispr navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="220" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged">
                 <NavigationView.KeyboardAccelerators>
                     <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SettingsSearchAccelerator_Invoked" />
                 </NavigationView.KeyboardAccelerators>
                 <NavigationView.Resources>
-                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource BrandSidebarBgColor}" Opacity="0.6" />
-                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource BrandSidebarBgColor}" Opacity="0.6" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource BrandSidebarBgColor}" Opacity="0" />
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource BrandSidebarBgColor}" Opacity="0" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="{ThemeResource BrandPageBgColor}" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource BrandDividerColor}" />
                     <SolidColorBrush x:Key="NavigationViewItemBackground" Color="{ThemeResource BrandSidebarBgColor}" Opacity="0" />
-                    <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="{ThemeResource BrandAccentColor}" Opacity="0.12" />
-                    <SolidColorBrush x:Key="NavigationViewItemBackgroundPressed" Color="{ThemeResource BrandAccentColor}" Opacity="0.20" />
-                    <!--
-                        THE SELECTED ROW IS A SUBTLE RAISE, AND THE ACCENT LIVES IN THE PILL. This
-                        used to be a fully filled accent bar with white text, which is a list-view or
-                        web pattern rather than a Windows one - and it is also why the selection
-                        appeared to teleport between rows. Windows animates the little accent
-                        indicator from the old row to the new one; a filled row has no indicator to
-                        move, so there was nothing to animate and the change read as a jump.
-                        Using the card colour here means the selected row reads as lifted off the
-                        sidebar the same way every card in the window reads as lifted off the page.
-                    -->
-                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="{ThemeResource BrandCardBgColor}" />
-                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="{ThemeResource BrandCardBgColor}" />
-                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="{ThemeResource BrandCardBgColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="{ThemeResource BrandRowHoverColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundPressed" Color="{ThemeResource BrandAccentLightColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="{ThemeResource BrandAccentSolidColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="{ThemeResource BrandAccentSolidColor}" Opacity="0.92" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="{ThemeResource BrandAccentSolidColor}" Opacity="0.85" />
                     <SolidColorBrush x:Key="NavigationViewItemForeground" Color="{ThemeResource BrandTextBodyColor}" />
-                    <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="{ThemeResource BrandTextBodyColor}" />
-                    <SolidColorBrush x:Key="NavigationViewItemForegroundPressed" Color="{ThemeResource BrandTextBodyColor}" />
-                    <!--
-                        A selected label stays the ordinary text colour and is distinguished by the
-                        pill and the raise, not by being repainted. White-on-accent only worked
-                        because the row behind it was filled.
-                    -->
-                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="{ThemeResource BrandTextPrimaryColor}" />
-                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="{ThemeResource BrandTextPrimaryColor}" />
-                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPressed" Color="{ThemeResource BrandTextPrimaryColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="{ThemeResource BrandTextPrimaryColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundPressed" Color="{ThemeResource BrandTextPrimaryColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="{ThemeResource BrandOnAccentColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="{ThemeResource BrandOnAccentColor}" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPressed" Color="{ThemeResource BrandOnAccentColor}" />
                     <SolidColorBrush x:Key="NavigationViewItemHeaderForeground" Color="{ThemeResource BrandTextSecondaryColor}" />
-                    <!--
-                        THE PILL, AND IT IS THE ONLY ACCENT-COLOURED THING IN THE SIDEBAR NOW. It was
-                        white, which is invisible against a filled accent row - the indicator was
-                        there the whole time and could not be seen, which is the other half of why
-                        the selection looked like it snapped.
-                    -->
-                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource BrandAccentColor}" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource BrandOnAccentColor}" Opacity="0" />
+                    <CornerRadius x:Key="ControlCornerRadius">9</CornerRadius>
+                    <x:Double x:Key="NavigationViewItemOnLeftMinHeight">32</x:Double>
+                    <Thickness x:Key="NavigationViewItemMargin">4,1,4,1</Thickness>
                     <Style TargetType="NavigationViewItem">
                         <Setter Property="Height" Value="{StaticResource BrandNavRowHeight}" />
                         <Setter Property="MinHeight" Value="{StaticResource BrandNavRowHeight}" />
                     </Style>
                     <Style TargetType="NavigationViewItemHeader">
-                        <!-- No Height. The heading is sized by its own text; the block is made
-                             shorter with margin. A fixed height here clipped the glyphs. -->
+                        <!-- No fixed Height. The heading sizes to its text so text-scaling never clips;
+                             MinHeight + tight Padding/Margin keep all sidebar groups visible on 820px. -->
+                        <Setter Property="MinHeight" Value="26" />
+                        <Setter Property="Padding" Value="12,2,12,0" />
                         <Setter Property="Margin" Value="{StaticResource BrandNavGroupHeaderMargin}" />
                     </Style>
                     <DataTemplate x:Key="BrandNavigationGroupHeaderTemplate">
-                        <TextBlock Style="{StaticResource BrandNavGroupLabelStyle}" Text="{Binding}" />
+                        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" Margin="0,0,0,2" IsHitTestVisible="False" />
+                            <TextBlock Style="{StaticResource BrandNavGroupLabelStyle}" Text="{Binding}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate x:Key="MeetingsNavItemTemplate">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="1" Tag="BetaBadge" Background="{ThemeResource BrandBetaChipBgBrush}" CornerRadius="6" Padding="{StaticResource BrandNavBetaPadding}" VerticalAlignment="Center">
+                                <TextBlock FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandBetaChipFgBrush}" Text="BETA" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:Key="AiPolishNavItemTemplate">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="1" Tag="SetupBadge" Background="{ThemeResource BrandWarningSoftBrush}" CornerRadius="6" Padding="{StaticResource BrandNavSetupPadding}" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource BrandWarningBrush}" Text="Set up" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
                     </DataTemplate>
                     <DataTemplate x:Key="SettingsSearchSuggestionTemplate">
                         <StackPanel Spacing="{StaticResource BrandSpacingXs}" AutomationProperties.Name="{Binding AccessibleLabel}">
@@ -136,19 +158,31 @@
                         </StackPanel>
                     </DataTemplate>
                     <Thickness x:Key="NavigationViewBorderThickness">0</Thickness>
-                    <Thickness x:Key="NavigationViewContentGridBorderThickness">1,1,0,0</Thickness>
-                    <CornerRadius x:Key="NavigationViewContentGridCornerRadius">8,0,0,0</CornerRadius>
-                    <Thickness x:Key="NavigationViewContentMargin">0</Thickness>
+                    <Thickness x:Key="NavigationViewContentGridBorderThickness">1</Thickness>
+                    <CornerRadius x:Key="NavigationViewContentGridCornerRadius">18</CornerRadius>
+                    <Thickness x:Key="NavigationViewContentMargin">14,0,0,0</Thickness>
                     <Thickness x:Key="NavigationViewPaneContentGridMargin">0</Thickness>
                 </NavigationView.Resources>
                 <NavigationView.PaneHeader>
-                    <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" ToolTipService.ToolTip="Search settings (Ctrl+F)" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" QuerySubmitted="SidebarSearchBox_QuerySubmitted" Margin="0,8,0,8" />
+                    <StackPanel x:Name="SidebarPaneHeaderPanel" Margin="10,8,10,4">
+                        <StackPanel x:Name="SidebarBrandHeader" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" Padding="4,0,4,6" VerticalAlignment="Center">
+                            <Image Width="{StaticResource BrandSidebarLogoSize}" Height="{StaticResource BrandSidebarLogoSize}" AutomationProperties.AccessibilityView="Raw" Source="Assets/Brand/EnviousWisprMark.svg" VerticalAlignment="Center" />
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <TextBlock x:Name="SidebarBrandTitleText" Style="{StaticResource BrandRowTitleStyle}" Text="EnviousWispr" />
+                                <Border x:Name="SidebarVersionBadge" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left" Padding="6,1" CornerRadius="5">
+                                    <TextBlock x:Name="SidebarVersionText" Text="" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" />
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                        <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" ToolTipService.ToolTip="Search settings (Ctrl+F)" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" QuerySubmitted="SidebarSearchBox_QuerySubmitted" Margin="0,2,0,4" />
+                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" Margin="2,0,2,2" IsHitTestVisible="False" />
+                    </StackPanel>
                 </NavigationView.PaneHeader>
                 <NavigationView.MenuItems>
                     <NavigationViewItem x:Name="HistoryNavItem" x:Uid="HistoryNavItem" AccessKey="Y" Content="History" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="history">
                         <NavigationViewItem.Icon><FontIcon x:Name="HistoryNavGlyph" Glyph="&#xE81C;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItemHeader Content="Record" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
+                    <NavigationViewItemHeader Content="RECORD" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
                     <NavigationViewItem x:Name="DictationSettingsNavItem" Content="Dictation Settings" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-dictation">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsDictationNavGlyph" Glyph="&#xE8BD;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
@@ -161,17 +195,17 @@
                     <NavigationViewItem x:Name="MeetingsNavItem" AccessKey="M" Content="EnviousMeet" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="meetings">
                         <NavigationViewItem.Icon><FontIcon x:Name="MeetingsNavGlyph" x:FieldModifier="internal" Glyph="&#xE716;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItemHeader Content="Process" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
+                    <NavigationViewItemHeader Content="PROCESS" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
                     <NavigationViewItem x:Name="AiPolishNavItem" Content="AI Polish" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-ai-polish">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsAiPolishNavGlyph" x:FieldModifier="internal" Glyph="&#xE70F;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItem x:Name="DictionaryNavItem" x:Uid="DictionaryNavItem" AccessKey="D" Content="Your Words" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="dictionary">
+                    <NavigationViewItem x:Name="DictionaryNavItem" x:Uid="DictionaryNavItem" AccessKey="D" Content="Dictionary" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="dictionary">
                         <NavigationViewItem.Icon><FontIcon x:Name="DictionaryNavGlyph" Glyph="&#xE736;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem x:Name="SnippetsNavItem" x:Uid="SnippetsNavItem" AccessKey="S" Content="Snippets" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="snippets">
                         <NavigationViewItem.Icon><FontIcon x:Name="SnippetsNavGlyph" Glyph="&#xE70B;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItemHeader Content="System" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
+                    <NavigationViewItemHeader Content="SYSTEM" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
                     <NavigationViewItem x:Name="AppSettingsNavItem" Content="App Settings" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-app">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsAppNavGlyph" Glyph="&#xE713;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
@@ -180,11 +214,6 @@
                     </NavigationViewItem>
                 </NavigationView.MenuItems>
                 <Grid x:Name="ProductNavigationContentHost">
-                    <Grid x:Name="SunlitBackdropLayer" IsHitTestVisible="False" Visibility="Collapsed">
-                        <Border Background="{ThemeResource BrandSunlitPageBaseBrush}" />
-                        <Border Background="{ThemeResource BrandSunlitShadeGlowBrush}" />
-                        <Border Background="{ThemeResource BrandSunlitSunriseGlowBrush}" />
-                    </Grid>
                     <Grid x:Name="MainContentGrid" Padding="28,18,28,32">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <InfoBar Grid.Row="0" x:Name="OperationInfoBar" Margin="0,0,0,12" IsOpen="False" IsClosable="True" VerticalAlignment="Top" />
@@ -234,7 +263,7 @@
                                     </Grid>
                                 </Border>
 
-                                <!-- Tab strip + active engine / polish summary + matching item count badge -->
+                                <!-- Tab strip + matching item count badge (contextual Record a meeting on Meetings tab) -->
                                 <Grid x:Name="HistoryHeaderBarGrid" ColumnSpacing="{StaticResource BrandSpacingM}" SizeChanged="HistoryHeaderBarGrid_SizeChanged">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
@@ -244,29 +273,25 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel x:Name="HistoryFilterButtonsPanel" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                        <Button x:Name="HistoryFilterDictationButton" Content="Dictations" ToolTipService.ToolTip="Dictations (D)" Click="HistoryFilterButton_Click" Tag="Dictation" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="12,6" />
-                                        <Button x:Name="HistoryFilterTranscribeButton" Content="Transcribed Files" ToolTipService.ToolTip="Transcribed files (T)" Click="HistoryFilterButton_Click" Tag="TranscribeFile" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
-                                        <Button x:Name="HistoryFilterMeetingButton" Content="Meetings" ToolTipService.ToolTip="Meetings (M)" Click="HistoryFilterButton_Click" Tag="Meeting" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
-                                    </StackPanel>
+                                    <Border x:Name="HistoryFilterTabsContainer" Style="{StaticResource BrandTabStripContainerStyle}" Padding="3" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <StackPanel x:Name="HistoryFilterButtonsPanel" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                            <Button x:Name="HistoryFilterDictationButton" Content="Dictations" ToolTipService.ToolTip="Dictations (D)" Click="HistoryFilterButton_Click" Tag="Dictation" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="12,6" />
+                                            <Button x:Name="HistoryFilterTranscribeButton" Content="Transcribed Files" ToolTipService.ToolTip="Transcribed files (T)" Click="HistoryFilterButton_Click" Tag="TranscribeFile" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
+                                            <Button x:Name="HistoryFilterMeetingButton" Content="Meetings" ToolTipService.ToolTip="Meetings (M)" Click="HistoryFilterButton_Click" Tag="Meeting" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
+                                        </StackPanel>
+                                    </Border>
                                     <StackPanel x:Name="HistoryStatusChipsPanel" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                        <Border Style="{StaticResource BrandNeutralChipStyle}" ToolTipService.ToolTip="Active speech engine and AI polish provider">
-                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                                <TextBlock x:Name="HistoryEngineStatusText" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Parakeet" />
-                                                <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="·" />
-                                                <TextBlock x:Name="HistoryPolishStatusText" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Off" />
-                                            </StackPanel>
-                                        </Border>
                                         <Border Style="{StaticResource BrandNeutralChipStyle}">
                                             <TextBlock x:Name="HistoryCountText" Style="{StaticResource BrandNeutralChipTextStyle}" Text="0 items" AutomationProperties.Name="Matching history count" />
                                         </Border>
-                                        <Button x:Name="HistoryRecordMeetingButton" Content="Record a meeting" Click="HistoryRecordMeetingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" AutomationProperties.Name="Record a meeting" />
+                                        <Button x:Name="HistoryRecordMeetingButton" Content="Record a meeting" Click="HistoryRecordMeetingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" Visibility="Collapsed" AutomationProperties.Name="Record a meeting" />
                                     </StackPanel>
                                 </Grid>
 
                                 <!-- Search row -->
                                 <Grid>
-                                    <TextBox x:Name="HistorySearchBox" AutomationProperties.Name="Search history" PlaceholderText="Search history" Padding="12,8,44,8" TextChanged="HistorySearchBox_TextChanged" />
+                                    <FontIcon Glyph="&#xE721;" FontSize="14" Foreground="{ThemeResource BrandTextTertiaryBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" Canvas.ZIndex="1" AutomationProperties.AccessibilityView="Raw" />
+                                    <TextBox x:Name="HistorySearchBox" AutomationProperties.Name="Search history" PlaceholderText="Search history" Padding="36,8,44,8" TextChanged="HistorySearchBox_TextChanged" />
                                     <Button x:Name="InlineClearHistorySearchButton" HorizontalAlignment="Right" VerticalAlignment="Center" Width="32" Height="28" Margin="0,0,6,0" Padding="4" Opacity="0" IsEnabled="False" IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" Click="ClearHistorySearchButton_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="Clear search" ToolTipService.ToolTip="Clear search">
                                         <FontIcon FontSize="14" Glyph="&#xE711;" />
                                     </Button>
@@ -293,6 +318,16 @@
                                                     <MenuFlyoutItem Text="Last 7 days" Tag="Last7Days" Click="HistoryDateFilterItem_Click" />
                                                     <MenuFlyoutItem Text="Last 30 days" Tag="Last30Days" Click="HistoryDateFilterItem_Click" />
                                                 </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                        <Button x:Name="HistoryAppFilterButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" AutomationProperties.Name="Filter by app">
+                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                                <FontIcon FontSize="14" Glyph="&#xE737;" />
+                                                <TextBlock x:Name="HistoryAppFilterText" Text="Any app" VerticalAlignment="Center" />
+                                                <FontIcon FontSize="14" Glyph="&#xE70D;" />
+                                            </StackPanel>
+                                            <Button.Flyout>
+                                                <MenuFlyout x:Name="HistoryAppFilterFlyout" Placement="BottomEdgeAlignedLeft" Opening="HistoryAppFilterFlyout_Opening" />
                                             </Button.Flyout>
                                         </Button>
                                         <Button x:Name="ResetHistoryFiltersBarButton" Content="Clear filters" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" Click="ClearHistoryFiltersButton_Click" Visibility="Collapsed" />
@@ -491,12 +526,23 @@
                                                                     <HyperlinkButton Visibility="{Binding ShowMoreToggleVisibility}" Content="{Binding ShowMoreButtonText}" Click="CardShowMoreToggle_Click" Style="{StaticResource BrandHyperlinkButtonStyle}" HorizontalAlignment="Left" Padding="0,2" />
                                                                 </StackPanel>
 
-                                                                <!-- Single-Line Inline Playback & Scrubbable Waveform -->
-                                                                <Grid Visibility="{Binding PlaybackRowVisibility}" MinHeight="28" ColumnSpacing="{StaticResource BrandSpacingS}" Margin="0,2,0,0">
+                                                                <!-- Compact audio trigger at rest; expands inline waveform scrubber when played or toggled -->
+                                                                <StackPanel Visibility="{Binding CollapsedPlaybackToggleVisibility}" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" Margin="0,2,0,0" VerticalAlignment="Center">
+                                                                    <Button Style="{StaticResource BrandPlaybackCircleButtonStyle}" Click="CardPlayPauseButton_Click" IsEnabled="{Binding CanTogglePlayback}" AutomationProperties.Name="{Binding PlaybackButtonAutomationName}" ToolTipService.ToolTip="{Binding PlaybackButtonAutomationName}">
+                                                                        <FontIcon FontSize="12" Glyph="{Binding PlaybackButtonGlyph}" />
+                                                                    </Button>
+                                                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding PlaybackTotalClockText}" VerticalAlignment="Center" />
+                                                                    <Button Style="{StaticResource BrandQuietButtonStyle}" Padding="8,3" Click="CardToggleWaveformButton_Click" IsEnabled="{Binding CanRunCardActions}" AutomationProperties.Name="Show audio waveform" ToolTipService.ToolTip="Show audio waveform">
+                                                                        <FontIcon FontSize="12" Glyph="&#xE70D;" />
+                                                                    </Button>
+                                                                </StackPanel>
+
+                                                                <Grid Visibility="{Binding ExpandedPlaybackRowVisibility}" MinHeight="28" ColumnSpacing="{StaticResource BrandSpacingS}" Margin="0,2,0,0">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="Auto" />
                                                                         <ColumnDefinition Width="Auto" />
                                                                         <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
                                                                         <ColumnDefinition Width="Auto" />
                                                                     </Grid.ColumnDefinitions>
                                                                     <Button Grid.Column="0" Style="{StaticResource BrandPlaybackCircleButtonStyle}" Click="CardPlayPauseButton_Click" IsEnabled="{Binding CanTogglePlayback}" AutomationProperties.Name="{Binding PlaybackButtonAutomationName}" ToolTipService.ToolTip="{Binding PlaybackButtonAutomationName}">
@@ -505,6 +551,9 @@
                                                                     <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding PlaybackCurrentClockText}" VerticalAlignment="Center" />
                                                                     <controls:HistoryWaveformScrubber Grid.Column="2" Height="24" MinWidth="100" VerticalAlignment="Center" Peaks="{Binding WaveformPeaks}" ProgressFraction="{Binding PlaybackProgress}" IsPlaybackActive="{Binding IsPlaybackActive}" PlayedBrush="{ThemeResource BrandAccentBrush}" UnplayedBrush="{ThemeResource BrandTextTertiaryBrush}" NeedleBrush="{ThemeResource BrandAccentSolidBrush}" SeekRequested="CardWaveform_SeekRequested" AutomationProperties.Name="{Binding PlaybackScrubberLabel}" ToolTipService.ToolTip="Click or drag to jump in recording" />
                                                                     <TextBlock Grid.Column="3" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource BrandTextTertiaryBrush}" Text="{Binding PlaybackTotalClockText}" VerticalAlignment="Center" />
+                                                                    <Button Grid.Column="4" Style="{StaticResource BrandQuietButtonStyle}" Padding="6,3" Click="CardToggleWaveformButton_Click" IsEnabled="{Binding CanTogglePlaybackCollapse}" Visibility="{Binding WaveformCollapseButtonVisibility}" AutomationProperties.Name="Hide audio waveform" ToolTipService.ToolTip="Hide audio waveform">
+                                                                        <FontIcon FontSize="12" Glyph="&#xE70E;" />
+                                                                    </Button>
                                                                 </Grid>
 
                                                                 <!-- Inline Paste or Playback Notice -->
@@ -516,7 +565,6 @@
                                                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center" HorizontalAlignment="Right">
                                                                         <ProgressRing Width="16" Height="16" IsActive="{Binding IsRepolishing}" Visibility="{Binding RepolishingVisibility}" VerticalAlignment="Center" />
                                                                         <Button Content="Open meeting" Click="CardOpenMeetingButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding MeetingOpenButtonVisibility}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.Name="Open meeting details" />
-                                                                        <Button Content="Paste" Click="CardPasteButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding NonMeetingCardActionVisibility}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.AutomationId="{Binding PasteButtonAutomationId}" AutomationProperties.Name="Paste saved dictation" AutomationProperties.HelpText="Pastes the saved dictation into the app you were using before EnviousWispr." />
                                                                         <Button Click="CardCopyButton_Click" IsEnabled="{Binding CanRunCardActions}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" AutomationProperties.Name="Copy saved dictation">
                                                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                                                 <FontIcon FontSize="14" Glyph="{Binding CopyButtonGlyph}" />
@@ -528,6 +576,11 @@
                                                                             <FontIcon FontSize="14" Glyph="&#xE712;" />
                                                                             <Button.Flyout>
                                                                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                                                    <MenuFlyoutItem Text="Paste" Tag="{Binding}" Visibility="{Binding NonMeetingCardActionVisibility}" AutomationProperties.AutomationId="{Binding PasteButtonAutomationId}" Click="CardPasteButton_Click">
+                                                                                        <MenuFlyoutItem.Icon>
+                                                                                            <FontIcon Glyph="&#xE77F;" />
+                                                                                        </MenuFlyoutItem.Icon>
+                                                                                    </MenuFlyoutItem>
                                                                                     <MenuFlyoutItem Text="Re-polish" Tag="{Binding}" Visibility="{Binding RepolishButtonVisibility}" IsEnabled="{Binding CanRepolish}" Click="CardRepolishButton_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE945;" />
@@ -643,6 +696,7 @@
                     <Border x:Name="SidebarResizeGrip" Width="2" HorizontalAlignment="Center" Background="{ThemeResource BrandAccentBrush}" Opacity="0" />
                 </Border>
             </local:SidebarResizeHandle>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

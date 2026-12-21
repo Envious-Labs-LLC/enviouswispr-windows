@@ -27,6 +27,7 @@ public sealed partial class MainWindow
     {
         public HistoryDayHeaderViewModel(HistoryDayHeader header, int dayEntryCount)
         {
+            Day = header.Day;
             DayHeaderTitle = !string.IsNullOrWhiteSpace(header.SecondaryDateLabel)
                 ? header.SecondaryDateLabel
                 : header.PrimaryTitle;
@@ -39,6 +40,8 @@ public sealed partial class MainWindow
             DayCountText = HistoryDiaryPresentation.FormatItemCount(dayEntryCount);
             AccessibilityLabel = $"{header.AccessibilityLabel}, {DayCountText}";
         }
+
+        public DateOnly Day { get; }
 
         public string DayHeaderTitle { get; }
 
@@ -77,6 +80,7 @@ public sealed partial class MainWindow
         private bool _isExportingAudio;
         private bool _hasTimingSidecar;
         private bool _isExportingSubtitles;
+        private bool _isWaveformExpanded;
         private string? _inlineNotice;
 
         public HistoryItemViewModel(
@@ -99,7 +103,8 @@ public sealed partial class MainWindow
             string? inlineNotice,
             bool isExportingAudio = false,
             bool hasTimingSidecar = false,
-            bool isExportingSubtitles = false)
+            bool isExportingSubtitles = false,
+            bool isWaveformExpanded = false)
         {
             _entry = entry;
             _diffResult = diffResult ?? HistoryDiffResult.Empty;
@@ -119,6 +124,7 @@ public sealed partial class MainWindow
             _isExportingAudio = isExportingAudio;
             _hasTimingSidecar = hasTimingSidecar;
             _isExportingSubtitles = isExportingSubtitles;
+            _isWaveformExpanded = isWaveformExpanded;
             _inlineNotice = inlineNotice;
 
             Id = entry.Id;
@@ -268,6 +274,40 @@ public sealed partial class MainWindow
 
         public Visibility PlaybackRowVisibility => _hasAudioRecording ? Visibility.Visible : Visibility.Collapsed;
 
+        public Visibility CollapsedPlaybackToggleVisibility =>
+            _hasAudioRecording && !(_isPlaybackActive || _isWaveformExpanded)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        public Visibility ExpandedPlaybackRowVisibility =>
+            _hasAudioRecording && (_isPlaybackActive || _isWaveformExpanded)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        public Visibility WaveformCollapseButtonVisibility =>
+            _hasAudioRecording && !_isPlaybackActive && _isWaveformExpanded
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        public bool CanTogglePlaybackCollapse => !_isGlobalBusy && !_isPlaybackActive;
+
+        public bool IsWaveformExpanded => _isWaveformExpanded;
+
+        public void SetWaveformExpanded(bool expanded)
+        {
+            if (_isWaveformExpanded == expanded)
+            {
+                return;
+            }
+
+            _isWaveformExpanded = expanded;
+            Notify(
+                nameof(IsWaveformExpanded),
+                nameof(CollapsedPlaybackToggleVisibility),
+                nameof(ExpandedPlaybackRowVisibility),
+                nameof(WaveformCollapseButtonVisibility));
+        }
+
         public bool CanTogglePlayback =>
             HistoryPlaybackPresentation.CanTogglePlayback(_hasAudioRecording, _isGlobalBusy, _isPlaying);
 
@@ -416,9 +456,13 @@ public sealed partial class MainWindow
             _hasAudioRecording = false;
             _isPlaybackActive = false;
             _isPlaying = false;
+            _isWaveformExpanded = false;
             _playbackPositionMs = 0;
             Notify(
                 nameof(PlaybackRowVisibility),
+                nameof(CollapsedPlaybackToggleVisibility),
+                nameof(ExpandedPlaybackRowVisibility),
+                nameof(WaveformCollapseButtonVisibility),
                 nameof(CanTogglePlayback),
                 nameof(SaveAudioVisibility),
                 nameof(CanSaveAudio),
@@ -464,7 +508,12 @@ public sealed partial class MainWindow
 
             if (wasActive != _isPlaybackActive)
             {
-                Notify(nameof(IsPlaybackActive));
+                Notify(
+                    nameof(IsPlaybackActive),
+                    nameof(CollapsedPlaybackToggleVisibility),
+                    nameof(ExpandedPlaybackRowVisibility),
+                    nameof(WaveformCollapseButtonVisibility),
+                    nameof(CanTogglePlaybackCollapse));
             }
 
             if (wasPlaying != _isPlaying)
@@ -625,6 +674,7 @@ public sealed partial class MainWindow
                 nameof(RepolishingVisibility),
                 nameof(CanRunCardActions),
                 nameof(CanTogglePlayback),
+                nameof(CanTogglePlaybackCollapse),
                 nameof(RepolishButtonVisibility),
                 nameof(CanRepolish),
                 nameof(SaveAudioMenuText),
@@ -786,6 +836,8 @@ public sealed partial class MainWindow
         }
 
         var hasDateFilter = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
+        var hasAppFilter = !string.IsNullOrWhiteSpace(_historyAppFilter);
+        var hasAnyFilter = hasDateFilter || hasAppFilter;
         if (HistoryEmptyClearSearchButton is not null)
         {
             HistoryEmptyClearSearchButton.Visibility = Visibility.Collapsed;
@@ -793,12 +845,12 @@ public sealed partial class MainWindow
 
         if (HistoryEmptyClearFiltersButton is not null)
         {
-            HistoryEmptyClearFiltersButton.Content = hasQuery && hasDateFilter
+            HistoryEmptyClearFiltersButton.Content = hasQuery && hasAnyFilter
                 ? "Clear search and filters"
                 : hasQuery
                     ? "Clear search"
                     : "Clear filters";
-            HistoryEmptyClearFiltersButton.Visibility = hasQuery || hasDateFilter
+            HistoryEmptyClearFiltersButton.Visibility = hasQuery || hasAnyFilter
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }

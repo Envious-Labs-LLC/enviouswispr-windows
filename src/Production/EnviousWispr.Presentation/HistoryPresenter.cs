@@ -191,13 +191,25 @@ public sealed class HistoryPresenter
     };
 
     /// <summary>Queries one filtered page and full day counts without keeping the entire history in memory.</summary>
-    public async Task<HistoryPageView> QueryPageAsync(
+    public Task<HistoryPageView> QueryPageAsync(
         string query,
         HistoryKindFilter kind,
         HistoryDateRangeFilter dateRange,
         int limit,
         DateTimeOffset localNow,
         TimeZoneInfo? localTimeZone = null,
+        CancellationToken cancellationToken = default) =>
+        QueryPageAsync(query, kind, dateRange, limit, localNow, localTimeZone, appName: null, cancellationToken);
+
+    /// <summary>Queries one filtered page with optional target-app scoping and full day counts.</summary>
+    public async Task<HistoryPageView> QueryPageAsync(
+        string query,
+        HistoryKindFilter kind,
+        HistoryDateRangeFilter dateRange,
+        int limit,
+        DateTimeOffset localNow,
+        TimeZoneInfo? localTimeZone,
+        string? appName,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -213,6 +225,7 @@ public sealed class HistoryPresenter
             {
                 var preferences = _preferences();
                 var boundedLimit = Math.Max(0, limit);
+                var normalizedApp = string.IsNullOrWhiteSpace(appName) ? null : appName.Trim();
                 if (_history is IHistoryQueryStore queryStore)
                 {
                     var (fromUtc, toUtc) = HistoryDiaryPresentation.GetDateRangeUtcBounds(dateRange, localNow, localTimeZone);
@@ -224,7 +237,8 @@ public sealed class HistoryPresenter
                         MapKind(kind),
                         fromUtc,
                         toUtc,
-                        localTimeZone);
+                        localTimeZone,
+                        normalizedApp);
                     var pageResult = await queryStore.QueryPageAsync(pageQuery, stop.Token).ConfigureAwait(false);
                     var remaining = Math.Max(0, pageResult.TotalMatchingCount - pageResult.Entries.Count);
                     return new HistoryPageView(
@@ -241,7 +255,7 @@ public sealed class HistoryPresenter
                 var loaded = await _history
                     .LoadAsync(preferences.RetentionDays, _clock.GetUtcNow(), stop.Token)
                     .ConfigureAwait(false);
-                var matching = Filter(loaded.Entries, query, kind, dateRange, localNow, localTimeZone);
+                var matching = Filter(loaded.Entries, query, kind, dateRange, localNow, localTimeZone, normalizedApp);
                 var paged = HistoryDiaryPresentation.TakePage(matching, boundedLimit);
                 var dayCounts = HistoryDiaryPresentation.CountByDay(matching, localTimeZone);
                 return new HistoryPageView(
@@ -262,12 +276,23 @@ public sealed class HistoryPresenter
     }
 
     /// <summary>Queries all matching entry IDs across the store without loading full entry payloads.</summary>
-    public async Task<IReadOnlyList<Guid>> QueryMatchingIdsAsync(
+    public Task<IReadOnlyList<Guid>> QueryMatchingIdsAsync(
         string query,
         HistoryKindFilter kind,
         HistoryDateRangeFilter dateRange,
         DateTimeOffset localNow,
         TimeZoneInfo? localTimeZone = null,
+        CancellationToken cancellationToken = default) =>
+        QueryMatchingIdsAsync(query, kind, dateRange, localNow, localTimeZone, appName: null, cancellationToken);
+
+    /// <summary>Queries all matching entry IDs across the store with optional target-app scoping.</summary>
+    public async Task<IReadOnlyList<Guid>> QueryMatchingIdsAsync(
+        string query,
+        HistoryKindFilter kind,
+        HistoryDateRangeFilter dateRange,
+        DateTimeOffset localNow,
+        TimeZoneInfo? localTimeZone,
+        string? appName,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -282,6 +307,7 @@ public sealed class HistoryPresenter
             try
             {
                 var preferences = _preferences();
+                var normalizedApp = string.IsNullOrWhiteSpace(appName) ? null : appName.Trim();
                 if (_history is IHistoryQueryStore queryStore)
                 {
                     var (fromUtc, toUtc) = HistoryDiaryPresentation.GetDateRangeUtcBounds(dateRange, localNow, localTimeZone);
@@ -293,16 +319,57 @@ public sealed class HistoryPresenter
                         MapKind(kind),
                         fromUtc,
                         toUtc,
-                        localTimeZone);
+                        localTimeZone,
+                        normalizedApp);
                     return await queryStore.QueryMatchingIdsAsync(pageQuery, stop.Token).ConfigureAwait(false);
                 }
 
                 var loaded = await _history
                     .LoadAsync(preferences.RetentionDays, _clock.GetUtcNow(), stop.Token)
                     .ConfigureAwait(false);
-                return Filter(loaded.Entries, query, kind, dateRange, localNow, localTimeZone)
+                return Filter(loaded.Entries, query, kind, dateRange, localNow, localTimeZone, normalizedApp)
                     .Select(entry => entry.Id)
                     .ToArray();
+            }
+            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
+            {
+                return [];
+            }
+        }
+    }
+
+    /// <summary>Lists distinct non-empty target application names recorded under the selected History tab.</summary>
+    public async Task<IReadOnlyList<string>> QueryDistinctTargetAppsAsync(
+        HistoryKindFilter kind,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_admission.TryEnter(out var lease))
+        {
+            return [];
+        }
+
+        using (lease)
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
+            try
+            {
+                var preferences = _preferences();
+                if (_history is IHistoryQueryStore queryStore)
+                {
+                    return await queryStore
+                        .QueryDistinctTargetAppsAsync(MapKind(kind), preferences.RetentionDays, _clock.GetUtcNow(), stop.Token)
+                        .ConfigureAwait(false);
+                }
+
+                var loaded = await _history
+                    .LoadAsync(preferences.RetentionDays, _clock.GetUtcNow(), stop.Token)
+                    .ConfigureAwait(false);
+                return Filter(loaded.Entries, string.Empty, kind)
+                    .Select(entry => entry.TargetAppName?.Trim())
+                    .Where(name => !string.IsNullOrWhiteSpace(name))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+                    .ToArray()!;
             }
             catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
             {
@@ -330,14 +397,15 @@ public sealed class HistoryPresenter
         HistoryKindFilter kind) =>
         Filter(entries, query, kind, HistoryDateRangeFilter.AnyTime, DateTimeOffset.Now);
 
-    /// <summary>The rows matching the text query, kind filter, and local calendar date range.</summary>
+    /// <summary>The rows matching the text query, kind filter, local calendar date range, and optional app name.</summary>
     public static IReadOnlyList<DictationHistoryEntry> Filter(
         IReadOnlyList<DictationHistoryEntry> entries,
         string query,
         HistoryKindFilter kind,
         HistoryDateRangeFilter dateRange,
         DateTimeOffset localNow,
-        TimeZoneInfo? localTimeZone = null)
+        TimeZoneInfo? localTimeZone = null,
+        string? appName = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(query);
@@ -349,9 +417,14 @@ public sealed class HistoryPresenter
             _ => entries,
         };
 
-        var matchingDate = dateRange == HistoryDateRangeFilter.AnyTime
+        var matchingApp = string.IsNullOrWhiteSpace(appName)
             ? matchingKind
             : matchingKind.Where(entry =>
+                string.Equals(entry.TargetAppName?.Trim(), appName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        var matchingDate = dateRange == HistoryDateRangeFilter.AnyTime
+            ? matchingApp
+            : matchingApp.Where(entry =>
                 HistoryDiaryPresentation.MatchesDateRange(entry, dateRange, localNow, localTimeZone));
 
         var trimmed = query.Trim();

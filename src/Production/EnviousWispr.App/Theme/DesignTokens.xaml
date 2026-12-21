@@ -74,6 +74,20 @@
             -->
             <Color x:Key="BrandControlBorderColor">#847BA0</Color>
             <SolidColorBrush x:Key="BrandControlBorderBrush" Color="#847BA0" />
+            <Color x:Key="BrandCardBorderColor">#DDD6EC</Color>
+            <SolidColorBrush x:Key="BrandCardBorderBrush" Color="#DDD6EC" />
+            <Color x:Key="BrandInputBgColor">#F6F4FB</Color>
+            <SolidColorBrush x:Key="BrandInputBgBrush" Color="#F6F4FB" />
+            <Color x:Key="BrandRowHoverColor">#0F7C3AED</Color>
+            <SolidColorBrush x:Key="BrandRowHoverBrush" Color="#0F7C3AED" />
+            <Color x:Key="BrandOnAccentSubtleColor">#2EFFFFFF</Color>
+            <SolidColorBrush x:Key="BrandOnAccentSubtleBrush" Color="#2EFFFFFF" />
+            <Color x:Key="BrandBetaChipFgColor">#1A0F33</Color>
+            <SolidColorBrush x:Key="BrandBetaChipFgBrush" Color="#1A0F33" />
+            <LinearGradientBrush x:Key="BrandBetaChipBgBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+                <GradientStop Color="#FDE68A" Offset="0" />
+                <GradientStop Color="#F9A8D4" Offset="1" />
+            </LinearGradientBrush>
             <Color x:Key="BrandDividerColor">#148A2BE2</Color>
             <!--
                 A BRUSH THAT EXISTS TO BE HIT-TESTED, NOT TO BE SEEN. WinUI does not hit-test space
@@ -223,6 +237,20 @@
             <!-- 3.55:1 on the card, 3.99:1 on the field fill. See the light block. -->
             <Color x:Key="BrandControlBorderColor">#75708C</Color>
             <SolidColorBrush x:Key="BrandControlBorderBrush" Color="#75708C" />
+            <Color x:Key="BrandCardBorderColor">#3A334A</Color>
+            <SolidColorBrush x:Key="BrandCardBorderBrush" Color="#3A334A" />
+            <Color x:Key="BrandInputBgColor">#2A2536</Color>
+            <SolidColorBrush x:Key="BrandInputBgBrush" Color="#2A2536" />
+            <Color x:Key="BrandRowHoverColor">#14A78BFA</Color>
+            <SolidColorBrush x:Key="BrandRowHoverBrush" Color="#14A78BFA" />
+            <Color x:Key="BrandOnAccentSubtleColor">#2EFFFFFF</Color>
+            <SolidColorBrush x:Key="BrandOnAccentSubtleBrush" Color="#2EFFFFFF" />
+            <Color x:Key="BrandBetaChipFgColor">#1A0F33</Color>
+            <SolidColorBrush x:Key="BrandBetaChipFgBrush" Color="#1A0F33" />
+            <LinearGradientBrush x:Key="BrandBetaChipBgBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+                <GradientStop Color="#FDE68A" Offset="0" />
+                <GradientStop Color="#F9A8D4" Offset="1" />
+            </LinearGradientBrush>
             <Color x:Key="BrandDividerColor">#24B8AAD6</Color>
             <!--
                 A BRUSH THAT EXISTS TO BE HIT-TESTED, NOT TO BE SEEN. WinUI does not hit-test space
@@ -344,6 +372,17 @@
             <SolidColorBrush x:Key="BrandToggleOffBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <StaticResource x:Key="BrandControlBorderColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="BrandControlBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="BrandCardBorderColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="BrandCardBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="BrandInputBgColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="BrandInputBgBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="BrandRowHoverColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="BrandRowHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="BrandOnAccentSubtleColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="BrandOnAccentSubtleBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="BrandBetaChipFgColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="BrandBetaChipFgBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="BrandBetaChipBgBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="BrandDividerColor" ResourceKey="SystemColorWindowTextColor" />
             <!--
                 A BRUSH THAT EXISTS TO BE HIT-TESTED, NOT TO BE SEEN. WinUI does not hit-test space

@@ -5,9 +5,9 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace EnviousWispr.App;
+namespace EnviousWispr.App.Controls;
 
-public sealed partial class FeedbackDialog : ContentDialog, IDisposable
+public sealed partial class FeedbackPopoverView : UserControl, IDisposable
 {
     public const string GitHubIssuesUrl = "https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues";
 
@@ -18,11 +18,13 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
     private readonly FeedbackDiagnosticsSnapshot _diagnosticsSnapshot;
 
     private CancellationTokenSource? _submitCts;
+    private DispatcherTimer? _autoCloseTimer;
     private FeedbackKind _selectedKind = FeedbackKind.Bug;
     private bool _isSubmitting;
     private bool _isRestoringDraft;
+    private bool _disposed;
 
-    public FeedbackDialog(
+    public FeedbackPopoverView(
         FeedbackDraftStore? draftStore,
         Func<FeedbackDiagnosticsSnapshot> buildDiagnosticsSnapshot,
         Func<FeedbackSubmission, CancellationToken, Task<FeedbackSendResult>> submitFeedback,
@@ -45,7 +47,42 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
         UpdateDiagnosticsPreview();
         UpdateCharacterCount();
         UpdateValidationAndSubmitState();
-        Opened += FeedbackDialog_Opened;
+        Loaded += FeedbackPopoverView_Loaded;
+    }
+
+    public event Action? CloseRequested;
+
+    public void FocusInitialInput()
+    {
+        MessageTextBox?.Focus(FocusState.Programmatic);
+    }
+
+    private async void FeedbackPopoverView_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_checkUndeliverableFeedback is null || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            var hasUndeliverable = await _checkUndeliverableFeedback(CancellationToken.None).ConfigureAwait(true);
+            if (!_disposed &&
+                hasUndeliverable &&
+                !_isSubmitting &&
+                FeedbackStatusBorder.Visibility != Visibility.Visible)
+            {
+                ShowStatusBanner(
+                    "Some previously saved feedback could not be sent and remains on this PC.",
+                    isProgress: false,
+                    backgroundKey: "BrandWarningSoftBrush",
+                    borderKey: "BrandWarningBrush");
+            }
+        }
+        catch
+        {
+            // Best-effort status check.
+        }
     }
 
     private void RestoreDraft(bool defaultIncludeDiagnostics)
@@ -64,36 +101,13 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
             MessageTextBox.Text = draft.Message;
             EmailTextBox.Text = draft.ContactEmail ?? string.Empty;
         }
+        catch
+        {
+            // Draft loading is best-effort; fallback cleanly to empty draft.
+        }
         finally
         {
             _isRestoringDraft = false;
-        }
-    }
-
-    private async void FeedbackDialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
-    {
-        if (_checkUndeliverableFeedback is null)
-        {
-            return;
-        }
-
-        try
-        {
-            var hasUndeliverable = await _checkUndeliverableFeedback(CancellationToken.None).ConfigureAwait(true);
-            if (hasUndeliverable &&
-                !_isSubmitting &&
-                FeedbackStatusBorder.Visibility != Visibility.Visible)
-            {
-                ShowStatusBanner(
-                    "Some previously saved feedback could not be sent and remains on this PC.",
-                    isProgress: false,
-                    backgroundKey: "BrandWarningSoftBrush",
-                    borderKey: "BrandWarningBrush");
-            }
-        }
-        catch
-        {
-            // Best-effort status check.
         }
     }
 
@@ -138,11 +152,10 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
     private void UpdateCategoryVisuals(bool announceSelection)
     {
         var activeStyle = ResolveStyle("BrandSegmentedActiveButtonStyle");
-        var inactiveStyle = ResolveStyle("BrandSegmentedButtonStyle");
-
-        ApplyCategoryButtonState(BugCategoryButton, _selectedKind == FeedbackKind.Bug, activeStyle, inactiveStyle);
-        ApplyCategoryButtonState(FeatureCategoryButton, _selectedKind == FeedbackKind.Feature, activeStyle, inactiveStyle);
-        ApplyCategoryButtonState(GeneralCategoryButton, _selectedKind == FeedbackKind.General, activeStyle, inactiveStyle);
+        var normalStyle = ResolveStyle("BrandSegmentedButtonStyle");
+        SetCategoryButtonState(BugCategoryButton, _selectedKind == FeedbackKind.Bug, activeStyle, normalStyle);
+        SetCategoryButtonState(FeatureCategoryButton, _selectedKind == FeedbackKind.Feature, activeStyle, normalStyle);
+        SetCategoryButtonState(GeneralCategoryButton, _selectedKind == FeedbackKind.General, activeStyle, normalStyle);
 
         if (announceSelection)
         {
@@ -152,28 +165,19 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
                 FeedbackKind.General => GeneralCategoryButton,
                 _ => BugCategoryButton,
             };
-            var peer = FrameworkElementAutomationPeer.FromElement(selectedButton);
-            peer?.RaiseNotificationEvent(
-                AutomationNotificationKind.Other,
-                AutomationNotificationProcessing.CurrentThenMostRecent,
-                $"{FeedbackKinds.ToDisplayName(_selectedKind)} selected",
-                "FeedbackCategorySelected");
+            FrameworkElementAutomationPeer.FromElement(selectedButton)
+                ?.RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
         }
     }
 
-    private static void ApplyCategoryButtonState(
+    private static void SetCategoryButtonState(
         Button button,
         bool isSelected,
         Style? activeStyle,
-        Style? inactiveStyle)
+        Style? normalStyle)
     {
-        var style = isSelected ? activeStyle : inactiveStyle;
-        if (style is not null)
-        {
-            button.Style = style;
-        }
-
-        AutomationProperties.SetItemStatus(button, isSelected ? "Selected" : "Not selected");
+        button.Style = isSelected ? activeStyle : normalStyle;
+        AutomationProperties.SetItemStatus(button, isSelected ? "Selected" : string.Empty);
     }
 
     private void MessageTextBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -202,9 +206,17 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
 
     private void UpdateDiagnosticsPreview()
     {
-        DiagnosticsPreviewTextBlock.Text = IncludeDiagnosticsToggle.IsOn
-            ? _diagnosticsSnapshot.FormatPreviewText()
-            : "Diagnostics will not be included with this feedback.";
+        if (IncludeDiagnosticsToggle.IsOn)
+        {
+            DiagnosticsPreviewTextBlock.Text = _diagnosticsSnapshot.FormatPreviewText();
+            DiagnosticsPreviewExpander.IsEnabled = true;
+            return;
+        }
+
+        DiagnosticsPreviewExpander.IsExpanded = false;
+        DiagnosticsPreviewExpander.IsEnabled = false;
+        DiagnosticsPreviewTextBlock.Text =
+            "Diagnostics are disabled for this report. Only your category, message, optional email, and app version will be included.";
     }
 
     private void UpdateCharacterCount()
@@ -229,15 +241,12 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
 
         var messageTrimmedLength = MessageTextBox.Text?.Trim().Length ?? 0;
         var messageValid = messageTrimmedLength > 0 && messageTrimmedLength <= FeedbackSubmission.MaxMessageLength;
-        IsPrimaryButtonEnabled = !_isSubmitting && messageValid && emailValid;
+        SendFeedbackButton.IsEnabled = !_isSubmitting && messageValid && emailValid;
     }
 
-    private async void FeedbackDialog_PrimaryButtonClick(
-        ContentDialog sender,
-        ContentDialogButtonClickEventArgs args)
+    private async void SendFeedbackButton_Click(object sender, RoutedEventArgs e)
     {
-        args.Cancel = true;
-        if (_isSubmitting)
+        if (_isSubmitting || _disposed)
         {
             return;
         }
@@ -282,29 +291,41 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
         try
         {
             var result = await _submitFeedback(submission, _submitCts.Token).ConfigureAwait(true);
-            HandleSubmitResult(result);
+            if (!_disposed)
+            {
+                HandleSubmitResult(result);
+            }
         }
         catch (OperationCanceledException)
         {
-            ShowStatusBanner(
-                "Sending cancelled. Your draft is still saved.",
-                isProgress: false,
-                backgroundKey: "BrandWarningSoftBrush",
-                borderKey: "BrandWarningBrush");
+            if (!_disposed)
+            {
+                ShowStatusBanner(
+                    "Sending cancelled. Your draft is still saved.",
+                    isProgress: false,
+                    backgroundKey: "BrandWarningSoftBrush",
+                    borderKey: "BrandWarningBrush");
+            }
         }
         catch
         {
-            ShowStatusBanner(
-                "Could not send feedback right now. Your draft is still saved.",
-                isProgress: false,
-                backgroundKey: "BrandErrorSoftBrush",
-                borderKey: "BrandErrorBrush");
+            if (!_disposed)
+            {
+                ShowStatusBanner(
+                    "Could not send feedback right now. Your draft is still saved.",
+                    isProgress: false,
+                    backgroundKey: "BrandErrorSoftBrush",
+                    borderKey: "BrandErrorBrush");
+            }
         }
         finally
         {
             _isSubmitting = false;
-            SetInputsEnabled(true);
-            UpdateValidationAndSubmitState();
+            if (!_disposed)
+            {
+                SetInputsEnabled(true);
+                UpdateValidationAndSubmitState();
+            }
         }
     }
 
@@ -319,6 +340,7 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
                     isProgress: false,
                     backgroundKey: "BrandSuccessSoftBrush",
                     borderKey: "BrandSuccessBrush");
+                ScheduleAutoClose();
                 break;
 
             case FeedbackSendOutcome.QueuedOffline:
@@ -328,6 +350,7 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
                     isProgress: false,
                     backgroundKey: "BrandAccentLightBrush",
                     borderKey: "BrandAccentBrush");
+                ScheduleAutoClose();
                 break;
 
             case FeedbackSendOutcome.Unavailable:
@@ -355,6 +378,22 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
                     borderKey: "BrandErrorBrush");
                 break;
         }
+    }
+
+    private void ScheduleAutoClose()
+    {
+        _autoCloseTimer?.Stop();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1400) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (!_disposed)
+            {
+                CloseRequested?.Invoke();
+            }
+        };
+        _autoCloseTimer = timer;
+        timer.Start();
     }
 
     private void ClearFormAfterAccepted()
@@ -402,15 +441,23 @@ public sealed partial class FeedbackDialog : ContentDialog, IDisposable
         FrameworkElementAutomationPeer.FromElement(target)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private void FeedbackDialog_CloseButtonClick(
-        ContentDialog sender,
-        ContentDialogButtonClickEventArgs args)
+    private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
         CancelAndDisposeSubmitCts();
+        CloseRequested?.Invoke();
     }
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Loaded -= FeedbackPopoverView_Loaded;
+        _autoCloseTimer?.Stop();
+        _autoCloseTimer = null;
         CancelAndDisposeSubmitCts();
     }
 

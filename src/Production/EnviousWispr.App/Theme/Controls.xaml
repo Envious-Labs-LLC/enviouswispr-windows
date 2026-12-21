@@ -78,15 +78,18 @@
         <Setter Property="Foreground" Value="{ThemeResource BrandOnAccentBrush}" />
     </Style>
     <Style x:Key="BrandQuietButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="Background" Value="{ThemeResource BrandAccentLightBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource BrandDividerBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandCardBgBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandCardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{ThemeResource BrandButtonRadius}" />
         <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandAccentBrush}" />
         <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource BrandCardBgBrush}" />
-        <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandTextPrimaryBrush}" />
     </Style>
     <Style x:Key="BrandQuietActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource BrandQuietButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource BrandAccentLightBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource BrandAccentBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style x:Key="BrandOnboardingPresetKeyStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -1920,5 +1923,22 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <Style x:Key="BrandToolbarStatusBadgeStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource BrandSidebarBgBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandDividerBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource BrandPillRadius}" />
+        <Setter Property="Padding" Value="{StaticResource BrandStatusBadgePadding}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="BrandPopoverFlyoutPresenterStyle" TargetType="FlyoutPresenter">
+        <Setter Property="Background" Value="{ThemeResource BrandCardBgBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandDividerBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource BrandSectionRadius}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MaxWidth" Value="{StaticResource BrandPopoverFlyoutWidth}" />
+        <Setter Property="MaxHeight" Value="{StaticResource BrandPopoverFlyoutMaxHeight}" />
     </Style>
 </ResourceDictionary>

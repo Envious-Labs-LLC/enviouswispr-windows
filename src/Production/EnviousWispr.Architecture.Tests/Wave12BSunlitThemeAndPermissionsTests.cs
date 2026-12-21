@@ -140,8 +140,8 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
 
         var host = sunlitLayer.Parent;
         Assert.NotNull(host);
-        Assert.Equal("ProductNavigationContentHost", (string?)host!.Attribute(XName.Get("Name", XamlNamespace)));
-        Assert.Contains(host.Elements(), e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "MainContentGrid");
+        Assert.Equal("WindowRoot", (string?)host!.Attribute(XName.Get("Name", XamlNamespace)));
+        Assert.Contains(host.Elements(), e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "ShellContentGrid");
 
         var quietLayer = FindNamed(onboardingDoc, "OnboardingSunlitQuietLayer");
         Assert.Equal("False", (string?)quietLayer.Attribute("IsHitTestVisible"));

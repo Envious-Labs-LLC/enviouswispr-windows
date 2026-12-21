@@ -77,8 +77,8 @@
          than its box and the box is what sets the pitch. The heading takes NO height at all: it
          is sized by its own text and the block is made shorter with MARGIN instead. Shorten the
          BLOCK, never the text box. -->
-    <x:Double x:Key="BrandNavRowHeight">36</x:Double>
-    <Thickness x:Key="BrandNavGroupHeaderMargin">0,10,0,2</Thickness>
+    <x:Double x:Key="BrandNavRowHeight">30</x:Double>
+    <Thickness x:Key="BrandNavGroupHeaderMargin">0,2,0,0</Thickness>
     <x:Double x:Key="BrandOnboardingContentMaxWidth">1040</x:Double>
     <x:Double x:Key="BrandOnboardingWindowWidth">580</x:Double>
     <x:Double x:Key="BrandOnboardingWindowHeight">780</x:Double>
@@ -140,6 +140,16 @@
     <x:Double x:Key="BrandOnboardingKeycapFontSize">22</x:Double>
     <x:Double x:Key="BrandOnboardingGreetingFontSize">24</x:Double>
     <x:Double x:Key="BrandTitleBarLogoSize">20</x:Double>
+    <x:Double x:Key="BrandTitleBarCompactLogoSize">16</x:Double>
+    <x:Double x:Key="BrandSidebarLogoSize">26</x:Double>
+    <x:Double x:Key="BrandSearchPopupWidth">420</x:Double>
+    <x:Double x:Key="BrandSearchPopupMaxWidth">460</x:Double>
+    <x:Double x:Key="BrandPopoverFlyoutWidth">400</x:Double>
+    <x:Double x:Key="BrandPopoverFlyoutMaxHeight">560</x:Double>
+    <Thickness x:Key="BrandNavBetaPadding">6,1,6,1</Thickness>
+    <Thickness x:Key="BrandNavSetupPadding">7,1,7,1</Thickness>
+    <Thickness x:Key="BrandStatusBadgePadding">10,4,10,4</Thickness>
+    <Thickness x:Key="BrandPopoverFlyoutPadding">16</Thickness>
     <x:Double x:Key="BrandHelpGlyphSize">15</x:Double>
     <x:Double x:Key="BrandHelpButtonHitSize">24</x:Double>
     <x:Double x:Key="BrandHelpFlyoutMaxWidth">300</x:Double>

@@ -136,25 +136,34 @@ public sealed partial class WindowMinimumSizeTests
     }
 
     [Fact]
-    public void ShellIsFlushWithoutFloatingFrameGutters()
+    public void TwoCardFloatingFrameUsesConsistentInsetGuttersAndDerivesMinimumWidth()
     {
         var root = FindRepositoryRoot();
         var mainWindow = XDocument.Load(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.xaml"));
+        var twoCardGrid = mainWindow.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Name", XamlNamespace)) == "TwoCardShellGrid");
+        Assert.Equal("{StaticResource BrandWindowFrameInset}", (string?)twoCardGrid.Attribute("Margin"));
+
         var navigation = mainWindow.Descendants()
             .Single(element =>
                 (string?)element.Attribute(XName.Get("Name", XamlNamespace)) == "ProductNavigation");
-
         Assert.Null(navigation.Attribute("Margin"));
 
         var floatingSidebarCard = mainWindow.Descendants()
             .FirstOrDefault(element =>
                 element.Name.LocalName == "Border"
                 && string.Equals(
+                    (string?)element.Attribute(XName.Get("Name", XamlNamespace)),
+                    "SidebarFloatingCard",
+                    StringComparison.Ordinal)
+                && string.Equals(
                     (string?)element.Attribute("Width"),
                     "{Binding OpenPaneLength, ElementName=ProductNavigation}",
                     StringComparison.Ordinal));
-        Assert.Null(floatingSidebarCard);
+        Assert.NotNull(floatingSidebarCard);
+        Assert.Equal("{StaticResource BrandWindowCardStyle}", (string?)floatingSidebarCard!.Attribute("Style"));
 
         var navResources = navigation.Descendants()
             .Where(element => element.Attribute(XName.Get("Key", XamlNamespace)) is not null)
@@ -162,9 +171,9 @@ public sealed partial class WindowMinimumSizeTests
                 element => (string)element.Attribute(XName.Get("Key", XamlNamespace))!,
                 element => element.Value.Trim(),
                 StringComparer.Ordinal);
-        Assert.Equal("0", navResources.GetValueOrDefault("NavigationViewContentMargin"));
-        Assert.Equal("8,0,0,0", navResources.GetValueOrDefault("NavigationViewContentGridCornerRadius"));
-        Assert.Equal("1,1,0,0", navResources.GetValueOrDefault("NavigationViewContentGridBorderThickness"));
+        Assert.Equal("14,0,0,0", navResources.GetValueOrDefault("NavigationViewContentMargin"));
+        Assert.Equal("18", navResources.GetValueOrDefault("NavigationViewContentGridCornerRadius"));
+        Assert.Equal("1", navResources.GetValueOrDefault("NavigationViewContentGridBorderThickness"));
 
         var codeBehind = string.Join(
             "\n",
@@ -177,7 +186,7 @@ public sealed partial class WindowMinimumSizeTests
         Assert.True(
             method.Success,
             "ConfigureMinimumWindowWidth was not found.");
-        Assert.DoesNotContain("NavigationViewContentMargin", method.Groups["body"].Value, StringComparison.Ordinal);
+        Assert.Contains("BrandWindowFrameInset", method.Groups["body"].Value, StringComparison.Ordinal);
     }
 
     private static double ReadLayoutDouble(XDocument layout, string key)
