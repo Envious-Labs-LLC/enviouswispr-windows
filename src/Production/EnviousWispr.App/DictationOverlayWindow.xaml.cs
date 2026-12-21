@@ -82,6 +82,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private bool _cleanedUp;
     private bool _closed;
     private float _latestLevel;
+    private float _smoothedLatestPeak;
 
     public DictationOverlayWindow()
     {
@@ -129,7 +130,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _elapsedTimer.Interval = TimeSpan.FromMilliseconds(250);
         _elapsedTimer.Tick += OnElapsedTimerTick;
 
-        _levelTimer.Interval = RecordingLevelHistory.SampleInterval / 2;
+        _levelTimer.Interval = TimeSpan.FromMilliseconds(16);
         _levelTimer.Tick += OnLevelTimerTick;
     }
 
@@ -178,7 +179,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _preWarmed = true;
         _win32Host.MoveOffscreenForPreWarm();
         _win32Host.ShowUnactivated();
-        OverlayRoot.UpdateLayout();
         _win32Host.Hide();
     }
 
@@ -556,7 +556,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StateTitle, spokenName);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ProcessingLabel, spokenName);
-        _win32Host.PositionOnForegroundMonitor(_position);
         _win32Host.ShowUnactivated();
 
         if (state == DictationOverlayState.Recording)
@@ -631,7 +630,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _preWarmed = true;
 
         var view = RenderLearnedPill(model, announceNow: false);
-        _win32Host.PositionOnForegroundMonitor(_position);
         _win32Host.ShowUnactivated();
         view.AnnounceTitle();
         NotifyActiveStatusChanged(null);
@@ -684,7 +682,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _chrome.ApplySeverity(DictationOverlayState.Error, _activeDesign, StateIcon);
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StateTitle, message);
-        _win32Host.PositionOnForegroundMonitor(_position);
         _win32Host.ShowUnactivated();
         AnnounceStateChange(StateTitle, DictationOverlayState.Error);
         NotifyActiveStatusChanged(null);
@@ -841,36 +838,33 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 OverlayRoot.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
                 if (_recordingNotice == RecordingNoticeKind.None)
                 {
-                    Resize(CapsulePillWidth(), ClassicCapsuleHeight);
+                    MoveAndResize(CapsulePillWidth(), ClassicCapsuleHeight);
                 }
                 else
                 {
-                    Resize(
+                    MoveAndResize(
                         Math.Max(CapsulePillWidth(), InPanelNoticeMinimumWidth()),
                         ClassicCapsuleHeight + InPanelNoticeExtraHeight());
                 }
 
-                OverlayRoot.UpdateLayout();
                 break;
             case RecordingPillDesign.LevelRail:
                 PreviewWell.Visibility = Visibility.Collapsed;
                 OverlayRoot.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
                 if (_recordingNotice == RecordingNoticeKind.None)
                 {
-                    Resize(LevelRailPillWidth(), RecordingCapsuleHeight);
+                    MoveAndResize(LevelRailPillWidth(), RecordingCapsuleHeight);
                 }
                 else
                 {
-                    Resize(
+                    MoveAndResize(
                         Math.Max(LevelRailPillWidth(), InPanelNoticeMinimumWidth()),
                         RecordingCapsuleHeight + InPanelNoticeExtraHeight());
                 }
 
-                OverlayRoot.UpdateLayout();
                 break;
             case RecordingPillDesign.ReadingWell:
                 ResizeReadingWell();
-                OverlayRoot.UpdateLayout();
                 break;
             default:
                 throw new ArgumentOutOfRangeException();
@@ -1006,8 +1000,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         var width = FloatingCardWidth + (int)(FrameBorderThickness * 2);
         var height = (int)Math.Ceiling(measuredH + FrameBorderThickness * 2 + (isBluetooth ? 2 : 0));
 
-        Resize(width, height);
-        OverlayRoot.UpdateLayout();
+        MoveAndResize(width, height);
     }
 
     private void ConfigureNotice(DictationStatus status, string title, bool isSaveError)
@@ -1051,7 +1044,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 0);
             _chrome.ApplySurface("PillCapsuleSurfaceStyle", RecordingCapsuleRadius);
             _chrome.ApplyHairline(visible: true, breathes: true, distress: false);
-            Resize(ProcessingPillWidth(), RecordingCapsuleHeight);
+            MoveAndResize(ProcessingPillWidth(), RecordingCapsuleHeight);
             _chrome.SetSpectrumWheelSpinning(true);
             return;
         }
@@ -1224,13 +1217,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             breathes: state == DictationOverlayState.Success || state == DictationOverlayState.ColdStart,
             distress: state == DictationOverlayState.Distress);
 
-        Resize(width, height);
+        MoveAndResize(width, height);
         if (isEscapeRecovery)
         {
             EscapeCountdownRail.Width = TrackWidthForLogicalWidth(width);
         }
-
-        OverlayRoot.UpdateLayout();
     }
 
     private LearnedCorrectionPillView RenderLearnedPill(LearnedCorrectionPillModel model, bool announceNow)
@@ -1249,12 +1240,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         var (showRail, width) = view.Render(model, titleStyle, announceNow);
         var height = (int)Math.Ceiling(LearnedPillHeight);
-        Resize(width, height);
+        MoveAndResize(width, height);
 
         LearnedCountdownRail.Visibility = showRail ? Visibility.Visible : Visibility.Collapsed;
         LearnedCountdownRail.Width = TrackWidthForLogicalWidth(width);
         UpdateLearnedRailScale(0);
-        OverlayRoot.UpdateLayout();
         return view;
     }
 
@@ -1363,15 +1353,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private void ResizeReadingWell()
     {
         var (width, height) = _recordingSurface.ComputeReadingWellSize(_previewText, InPanelNoticeExtraHeight());
-        Resize(width, height);
-        if (_state == DictationOverlayState.Recording)
-        {
-            _win32Host.PositionOnForegroundMonitor(_position);
-        }
+        MoveAndResize(width, height);
     }
 
-    private void Resize(int width, int height) =>
-        _win32Host.Resize(width, height, FrameBorder.CornerRadius.TopLeft);
+    private void MoveAndResize(int width, int height) =>
+        _win32Host.MoveAndResize(width, height, FrameBorder.CornerRadius.TopLeft, _position);
 
     private static double TrackWidthForLogicalWidth(int logicalWidth) =>
         Math.Max(0, logicalWidth - 40 - FrameBorderThickness * 2);
@@ -1463,7 +1449,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     }
 
     private double ElapsedTextFallbackWidth() =>
-        Math.Max(31.0, (string.IsNullOrEmpty(ElapsedText.Text) ? 4 : ElapsedText.Text.Length) * 8.0);
+        Math.Max(38.0, (string.IsNullOrEmpty(ElapsedText.Text) ? 5 : ElapsedText.Text.Length) * 8.0);
 
     private int CapsulePillWidth()
     {
@@ -1676,18 +1662,12 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             root.Changed += OnXamlRootChanged;
         }
 
-        if (_win32Host.ApplyScale(root.RasterizationScale, FrameBorder.CornerRadius.TopLeft))
-        {
-            _win32Host.PositionOnForegroundMonitor(_position);
-        }
+        _win32Host.ApplyScale(root.RasterizationScale, FrameBorder.CornerRadius.TopLeft, _position);
     }
 
     private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
     {
-        if (_win32Host.ApplyScale(sender.RasterizationScale, FrameBorder.CornerRadius.TopLeft))
-        {
-            _win32Host.PositionOnForegroundMonitor(_position);
-        }
+        _win32Host.ApplyScale(sender.RasterizationScale, FrameBorder.CornerRadius.TopLeft, _position);
     }
 
     public void ShowApproachingCapNotice()
@@ -1734,7 +1714,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         _recordingNotice = next;
         ConfigureRecordingDesign();
-        _win32Host.PositionOnForegroundMonitor(_position);
         if (next != RecordingNoticeKind.None)
         {
             var noticeText = OverlayPillCatalog.FormatRecordingNoticeText(next);
@@ -1757,7 +1736,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _autoCapNoticeShown = true;
         _recordingNotice = RecordingNoticeKind.ApproachingCap;
         ConfigureRecordingDesign();
-        _win32Host.PositionOnForegroundMonitor(_position);
         var noticeText = OverlayPillCatalog.FormatRecordingNoticeText(RecordingNoticeKind.ApproachingCap);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(InPanelNoticeText, noticeText);
         AnnounceStateChange(InPanelNoticeText, DictationOverlayState.Warning);
@@ -1789,8 +1767,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 : RecordingCapsuleHeight + InPanelNoticeExtraHeight();
             if (width != _win32Host.LogicalWidth)
             {
-                Resize(width, height);
-                _win32Host.PositionOnForegroundMonitor(_position);
+                MoveAndResize(width, height);
             }
         }
     }
@@ -1805,30 +1782,31 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         var framePeak = Interlocked.Exchange(ref _latestLevel, 0f);
         var now = _levelClock.Elapsed;
         var silentMic = IsSilentMicNotice(_recordingNotice);
-        if (!_levelHistory.Sample(framePeak, now))
+        if (_levelHistory.Sample(framePeak, now))
+        {
+            _smoothedLatestPeak = framePeak;
+        }
+        else
         {
             AccumulatePeak(framePeak);
             if (!silentMic)
             {
-                _recordingSurface.AdvanceMeterDrainIfStalled(_activeDesign, _levelHistory, now);
+                _ = _levelHistory.AdvanceDrainIfStalled(now);
             }
 
-            return;
+            if (framePeak > _smoothedLatestPeak)
+            {
+                _smoothedLatestPeak = framePeak;
+            }
         }
 
-        if (LipsMark.Visibility == Visibility.Visible)
-        {
-            _recordingSurface.DrawLips(silentMic ? 0f : framePeak);
-        }
-
-        if (silentMic)
-        {
-            _recordingSurface.FlattenMetersForSilence();
-        }
-        else
-        {
-            _recordingSurface.DrawLevelHistory(_activeDesign, _levelHistory, now);
-        }
+        _recordingSurface.AdvanceFrame60Fps(
+            _activeDesign,
+            _levelHistory,
+            now,
+            _smoothedLatestPeak,
+            silentMic,
+            drawLips: LipsMark.Visibility == Visibility.Visible);
     }
 
     private void OnExpiryRailProgressChanged(OverlayExpiryMode mode, double fraction)

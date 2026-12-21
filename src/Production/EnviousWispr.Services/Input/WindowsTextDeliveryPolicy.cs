@@ -246,7 +246,8 @@ internal static class WindowsTextDeliveryPolicy
         bool isExplicitHistoryPaste,
         Func<string?, bool, WindowsPasteRule> resolvePolicy,
         bool allowSameWindowEditableReplacement = true,
-        bool? focusProcessMatchesTarget = null)
+        bool? focusProcessMatchesTarget = null,
+        uint? ownProcessId = null)
     {
         ArgumentNullException.ThrowIfNull(resolvePolicy);
         if (focus is null)
@@ -257,6 +258,24 @@ internal static class WindowsTextDeliveryPolicy
                     RefusalReason: TextDeliveryRefusalReason.AccessibilityUnavailable),
                 WindowFallbackOnly: false,
                 EffectiveFocusId: string.Empty,
+                Rule: null);
+        }
+
+        // Own-process non-editable guard (mirrors macOS PasteCascadeExecutor nonText check):
+        // never send synthetic Ctrl+V into EnviousWispr's own non-editable UI (e.g., buttons);
+        // editable self-surfaces (Practice Box TextBox/RichEditBox) keep pasting normally.
+        if (ownProcessId is { } selfPid &&
+            focus.ProcessId == selfPid &&
+            !focus.IsControlEdit &&
+            !focus.IsControlDocument)
+        {
+            return new WindowsTextTargetAdapter.FocusEvaluationResult(
+                new TargetContextResult(
+                    TargetContextStatus.AccessibilityUnavailable,
+                    EmptyContext(target, focus.RuntimeId, TextTargetKind.Unknown),
+                    TextDeliveryRefusalReason.UnsupportedTarget),
+                WindowFallbackOnly: false,
+                EffectiveFocusId: focus.RuntimeId,
                 Rule: null);
         }
 

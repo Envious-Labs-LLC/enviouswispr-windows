@@ -66,6 +66,7 @@ internal static class MainWindowHostBinder
             _window.DictationAudioArchive = _history.DictationAudioArchive;
             _window.TranscriptTimingStore = _history.TranscriptTimingStore;
             _window.QueryDictationAudioStorage = _history.QueryDictationAudioStorage;
+            _window.QueryDictationAudioStorageAsync = _history.QueryDictationAudioStorageAsync;
             _window.DeleteAllDictationAudio = _history.DeleteAllDictationAudio;
             _window.ReadHistoryEntryText = _history.ReadHistoryEntryText;
         }
@@ -184,6 +185,7 @@ internal static class MainWindowHostBinder
             _window.DictationAudioArchive = null;
             _window.TranscriptTimingStore = null;
             _window.QueryDictationAudioStorage = null;
+            _window.QueryDictationAudioStorageAsync = null;
             _window.DeleteAllDictationAudio = null;
             _window.ReadHistoryEntryText = null;
         }

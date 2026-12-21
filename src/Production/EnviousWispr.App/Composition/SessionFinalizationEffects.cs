@@ -25,6 +25,11 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 
     public ITranscriptionEngine? Engine => parts.Shell.Engine();
 
+    public Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) =>
+        parts.Runtime.WaitForColdStartEngineAsync is { } wait
+            ? wait(cancellationToken)
+            : Task.CompletedTask;
+
     public ITextDelivery? Delivery => parts.Shell.Delivery();
 
     public FinalizationOptions CurrentOptions() => parts.Shell.Options();

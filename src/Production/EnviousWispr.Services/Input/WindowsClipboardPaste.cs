@@ -935,39 +935,279 @@ internal static partial class WindowsClipboardPaste
     private static Task<T> RunStaAsync<T>(
         Func<T> operation,
         Func<Exception, T>? onUnexpectedFailure,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        ClipboardStaWorker.Enqueue(operation, onUnexpectedFailure, cancellationToken);
+
+    internal static void ShutdownStaWorker() => ClipboardStaWorker.Shutdown();
+
+    internal static int StaWorkerStartCount => ClipboardStaWorker.StartCount;
+
+    internal static int StaWorkerThreadId => ClipboardStaWorker.CurrentThreadId;
+
+    internal static Task<T> RunOnStaForTestingAsync<T>(
+        Func<T> operation,
+        CancellationToken cancellationToken = default) =>
+        RunStaAsync(operation, onUnexpectedFailure: null, cancellationToken);
+
+    private static class ClipboardStaWorker
     {
-        var completion = new TaskCompletionSource<T>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        private const uint QsAllInput = 0x04FF;
+        private const uint MwmoInputAvailable = 0x0004;
+        private const uint PmRemove = 0x0001;
+        private const uint InfiniteTimeout = 0xFFFFFFFF;
+        private const uint WaitFailed = 0xFFFFFFFF;
+
+        private sealed class WorkItem(Action execute)
+        {
+            public void Execute() => execute();
+        }
+
+        private static readonly object LifecycleGate = new();
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<WorkItem> Queue = new();
+        private static AutoResetEvent? _workAvailable;
+        private static Thread? _thread;
+        private static int _workerThreadId = -1;
+        private static int _startCount;
+        private static bool _stopping;
+
+        static ClipboardStaWorker()
+        {
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => Shutdown();
+        }
+
+        public static int StartCount => Volatile.Read(ref _startCount);
+
+        public static int CurrentThreadId => Volatile.Read(ref _workerThreadId);
+
+        public static Task<T> Enqueue<T>(
+            Func<T> operation,
+            Func<Exception, T>? onUnexpectedFailure,
+            CancellationToken cancellationToken)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return Task.FromCanceled<T>(cancellationToken);
+            }
+
+            if (Environment.CurrentManagedThreadId == Volatile.Read(ref _workerThreadId))
+            {
+                return ExecuteInline(operation, onUnexpectedFailure, cancellationToken);
+            }
+
+            var completion = new TaskCompletionSource<T>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var item = new WorkItem(() =>
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    completion.TrySetCanceled(cancellationToken);
+                    return;
+                }
+
+                try
+                {
+                    completion.TrySetResult(operation());
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    completion.TrySetCanceled(cancellationToken);
+                }
+                catch (Exception exception) when (
+                    exception is not (StackOverflowException or OutOfMemoryException))
+                {
+                    if (onUnexpectedFailure is null)
+                    {
+                        completion.TrySetException(exception);
+                    }
+                    else
+                    {
+                        completion.TrySetResult(onUnexpectedFailure(exception));
+                    }
+                }
+            });
+
+            EnsureStartedAndPost(item);
+            return completion.Task;
+        }
+
+        private static Task<T> ExecuteInline<T>(
+            Func<T> operation,
+            Func<Exception, T>? onUnexpectedFailure,
+            CancellationToken cancellationToken)
         {
             try
             {
-                completion.TrySetResult(operation());
+                return Task.FromResult(operation());
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                completion.TrySetCanceled(cancellationToken);
+                return Task.FromCanceled<T>(cancellationToken);
             }
             catch (Exception exception) when (
                 exception is not (StackOverflowException or OutOfMemoryException))
             {
-                if (onUnexpectedFailure is null)
+                return onUnexpectedFailure is null
+                    ? Task.FromException<T>(exception)
+                    : Task.FromResult(onUnexpectedFailure(exception));
+            }
+        }
+
+        private static void EnsureStartedAndPost(WorkItem item)
+        {
+            AutoResetEvent signal;
+            lock (LifecycleGate)
+            {
+                if (_thread is null || !_thread.IsAlive)
                 {
-                    completion.TrySetException(exception);
+                    _stopping = false;
+                    _workAvailable?.Dispose();
+                    _workAvailable = new AutoResetEvent(false);
+                    var started = new ManualResetEventSlim(false);
+                    var localSignal = _workAvailable;
+                    var worker = new Thread(() => RunLoop(localSignal, started))
+                    {
+                        IsBackground = true,
+                        Name = "EnviousWispr clipboard delivery",
+                    };
+                    worker.SetApartmentState(ApartmentState.STA);
+                    _thread = worker;
+                    Interlocked.Increment(ref _startCount);
+                    worker.Start();
+                    started.Wait();
+                    started.Dispose();
                 }
-                else
+
+                signal = _workAvailable!;
+                Queue.Enqueue(item);
+                signal.Set();
+            }
+        }
+
+        public static void Shutdown()
+        {
+            Thread? threadToJoin;
+            lock (LifecycleGate)
+            {
+                _stopping = true;
+                _workAvailable?.Set();
+                threadToJoin = _thread;
+                _thread = null;
+            }
+
+            if (threadToJoin is not null &&
+                threadToJoin.IsAlive &&
+                threadToJoin.ManagedThreadId != Environment.CurrentManagedThreadId)
+            {
+                _ = threadToJoin.Join(TimeSpan.FromSeconds(2));
+            }
+
+            lock (LifecycleGate)
+            {
+                if (_thread is null)
                 {
-                    completion.TrySetResult(onUnexpectedFailure(exception));
+                    _workAvailable?.Dispose();
+                    _workAvailable = null;
                 }
             }
-        })
+        }
+
+        private static void RunLoop(AutoResetEvent signal, ManualResetEventSlim started)
         {
-            IsBackground = true,
-            Name = "EnviousWispr clipboard delivery",
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return completion.Task;
+            Volatile.Write(ref _workerThreadId, Environment.CurrentManagedThreadId);
+            var safeHandle = signal.SafeWaitHandle;
+            var addedRef = false;
+            try
+            {
+                safeHandle.DangerousAddRef(ref addedRef);
+                var waitHandle = safeHandle.DangerousGetHandle();
+                started.Set();
+                while (!Volatile.Read(ref _stopping))
+                {
+                    DrainQueue();
+                    PumpMessages();
+                    if (Volatile.Read(ref _stopping) || !Queue.IsEmpty)
+                    {
+                        continue;
+                    }
+
+                    var result = MsgWaitForMultipleObjectsEx(
+                        1,
+                        ref waitHandle,
+                        InfiniteTimeout,
+                        QsAllInput,
+                        MwmoInputAvailable);
+                    if (result == WaitFailed)
+                    {
+                        Thread.Sleep(10);
+                    }
+
+                    PumpMessages();
+                }
+
+                DrainQueue();
+                PumpMessages();
+            }
+            finally
+            {
+                Volatile.Write(ref _workerThreadId, -1);
+                if (addedRef)
+                {
+                    safeHandle.DangerousRelease();
+                }
+            }
+        }
+
+        private static void DrainQueue()
+        {
+            while (Queue.TryDequeue(out var item))
+            {
+                item.Execute();
+            }
+        }
+
+        private static void PumpMessages()
+        {
+            while (PeekMessage(out var msg, IntPtr.Zero, 0, 0, PmRemove))
+            {
+                TranslateMessage(ref msg);
+                DispatchMessage(ref msg);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeMsg
+        {
+            public IntPtr hwnd;
+            public uint message;
+            public IntPtr wParam;
+            public IntPtr lParam;
+            public uint time;
+            public int ptX;
+            public int ptY;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern uint MsgWaitForMultipleObjectsEx(
+            uint nCount,
+            ref IntPtr pHandles,
+            uint dwMilliseconds,
+            uint dwWakeMask,
+            uint dwFlags);
+
+        [DllImport("user32.dll", SetLastError = false)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PeekMessage(
+            out NativeMsg lpMsg,
+            IntPtr hWnd,
+            uint wMsgFilterMin,
+            uint wMsgFilterMax,
+            uint wRemoveMsg);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TranslateMessage(ref NativeMsg lpMsg);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr DispatchMessage(ref NativeMsg lpMsg);
     }
 }

@@ -32,7 +32,14 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SqliteConnection? _connection;
     private bool _recoveredStagedOnInstance;
+    private bool _pruneWatermarkValid;
+    private long _earliestCreatedUtcTicks = long.MaxValue;
+    private long _earliestExpiryUtcTicks = long.MaxValue;
+    private int _knownEntryCount;
+    private int _prunePassCount;
     private bool _disposed;
+
+    internal int PrunePassCountForTesting => Volatile.Read(ref _prunePassCount);
 
     /// <summary>
     /// Raised after history deletion, clear, or retention/overflow pruning removes rows linked
@@ -366,7 +373,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         try
         {
             RecoverStagedDeletesIfNeeded(connection);
-            var pruned = PruneExpiredAndOverflowCore(connection, retentionDays, now);
+            var pruned = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now, forcePruneCheck: true);
             var entries = ReadAllEntriesCore(connection);
             DrainPrunedCompanions(pruned);
             return (new HistoryLoadResult(entries, HistoryLoadStatus.Loaded), pruned.RemovedMeetingIds);
@@ -394,8 +401,63 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         _timingStore.DeleteBatch(pruned.RemovedEntryIds);
     }
 
+    private void InvalidatePruneWatermark() => _pruneWatermarkValid = false;
+
+    private (List<string> RemovedAudio, List<Guid> RemovedEntryIds, List<Guid> RemovedMeetingIds) EnsurePrunedAndRefreshWatermark(
+        SqliteConnection connection,
+        int retentionDays,
+        DateTimeOffset now,
+        bool forcePruneCheck = false)
+    {
+        var nowTicks = now.UtcTicks;
+        var cutoffTicks = retentionDays > 0
+            ? (now - TimeSpan.FromDays(retentionDays)).UtcTicks
+            : long.MinValue;
+        if (!forcePruneCheck &&
+            _pruneWatermarkValid &&
+            _knownEntryCount <= MaximumEntries &&
+            (retentionDays <= 0 || _earliestCreatedUtcTicks >= cutoffTicks) &&
+            _earliestExpiryUtcTicks > nowTicks)
+        {
+            return ([], [], []);
+        }
+
+        Interlocked.Increment(ref _prunePassCount);
+        var pruned = PruneExpiredAndOverflowCore(connection, retentionDays, now);
+        RefreshPruneWatermark(connection);
+        return pruned;
+    }
+
+    private void RefreshPruneWatermark(SqliteConnection connection)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT COUNT(*),
+                   MIN(created_at_utc_ticks),
+                   MIN(expires_at_utc_ticks)
+            FROM history_entries;
+            """;
+        using var reader = cmd.ExecuteReader();
+        if (reader.Read())
+        {
+            _knownEntryCount = reader.GetInt32(0);
+            _earliestCreatedUtcTicks = reader.IsDBNull(1) ? long.MaxValue : reader.GetInt64(1);
+            _earliestExpiryUtcTicks = reader.IsDBNull(2) ? long.MaxValue : reader.GetInt64(2);
+            _pruneWatermarkValid = true;
+        }
+        else
+        {
+            _knownEntryCount = 0;
+            _earliestCreatedUtcTicks = long.MaxValue;
+            _earliestExpiryUtcTicks = long.MaxValue;
+            _pruneWatermarkValid = true;
+        }
+    }
+
     private void CloseConnection()
     {
+        InvalidatePruneWatermark();
         if (_connection is not null)
         {
             try

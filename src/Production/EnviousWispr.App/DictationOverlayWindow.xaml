@@ -272,7 +272,7 @@
 
                             <FontIcon x:Name="StateIcon" AutomationProperties.AccessibilityView="Raw" FontSize="18" Glyph="&#xE720;" Visibility="Collapsed" />
 
-                            <TextBlock x:Name="ElapsedText" FontFamily="Consolas" FontSize="13" Style="{StaticResource PillCapsuleTimerTextStyle}" Text="0:00" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <TextBlock x:Name="ElapsedText" MinWidth="38" FontFamily="Consolas" FontSize="13" Style="{StaticResource PillCapsuleTimerTextStyle}" Text="0:00" VerticalAlignment="Center" Visibility="Collapsed" />
 
                             <FontIcon x:Name="CapsuleHandsFreeLock" AutomationProperties.AccessibilityView="Raw" FontSize="12" Foreground="{ThemeResource PillCapsuleTextBrush}" Glyph="&#xE72E;" VerticalAlignment="Center" Visibility="Collapsed" />
 

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Windows.Automation;
 
 namespace EnviousWispr.Services.Input;
 
@@ -9,6 +10,28 @@ internal static class WindowsWindowIdentity
 {
     private const int SwRestore = 9;
     internal const string Win32FocusPrefix = "win32:";
+
+    private static readonly CacheRequest FocusFactsCacheRequest = CreateFocusFactsCacheRequest();
+
+    private static CacheRequest CreateFocusFactsCacheRequest()
+    {
+        var cache = new CacheRequest
+        {
+            TreeScope = TreeScope.Element,
+            AutomationElementMode = AutomationElementMode.Full,
+        };
+        cache.Add(AutomationElement.ProcessIdProperty);
+        cache.Add(AutomationElement.RuntimeIdProperty);
+        cache.Add(AutomationElement.HasKeyboardFocusProperty);
+        cache.Add(AutomationElement.IsPasswordProperty);
+        cache.Add(AutomationElement.IsEnabledProperty);
+        cache.Add(AutomationElement.IsKeyboardFocusableProperty);
+        cache.Add(AutomationElement.ControlTypeProperty);
+        cache.Add(AutomationElement.ClassNameProperty);
+        return cache;
+    }
+
+    internal static IDisposable ActivateFocusCache() => FocusFactsCacheRequest.Activate();
 
     private static readonly HashSet<string> ProtectedForegroundProcesses = new(StringComparer.OrdinalIgnoreCase)
     {

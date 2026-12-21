@@ -20,8 +20,10 @@ internal sealed class OverlayRecordingSurface
     private const double PreviewLineHeight = 21;
     private const int PreviewMaxLines = 5;
     private const double PreviewFadeFraction = 0.22;
-    private const double HeightDeltaEpsilon = 0.05;
+    private const double ScaleDeltaEpsilon = 0.002;
+    private const double TransformDeltaEpsilon = 0.05;
     private const float LevelDeltaEpsilon = 0.002f;
+    private const double SmoothingResponsePerSecond = 24.0;
 
     private static readonly Thickness ReadingWellInsets = new(16, 12, 16, 15);
     private static readonly int[] LipsSpectrumColorIndices =
@@ -39,14 +41,20 @@ internal sealed class OverlayRecordingSurface
     private readonly StackPanel _lipsSpectrumPalette;
 
     private readonly Border?[] _lipsBars;
+    private readonly ScaleTransform?[] _lipsScaleTransforms;
+    private readonly TranslateTransform?[] _lipsTranslateTransforms;
     private readonly Border?[] _levelBarElements;
     private readonly Border?[] _wellMeterElements;
+    private readonly ScaleTransform?[] _levelBarScales;
+    private readonly ScaleTransform?[] _wellMeterScales;
     private readonly SolidColorBrush?[] _levelBarBrushes;
     private readonly SolidColorBrush?[] _wellMeterBrushes;
-    private readonly double[] _lastLevelBarHeights;
-    private readonly double[] _lastWellMeterHeights;
+    private readonly double[] _displayedLevelBarScales;
+    private readonly double[] _displayedWellMeterScales;
+    private readonly double[] _lastLevelBarScales;
+    private readonly double[] _lastWellMeterScales;
     private readonly double[] _lipsLastTop;
-    private readonly double[] _lipsLastHeight;
+    private readonly double[] _lipsLastScale;
     private readonly RectangleGeometry _previewClipGeometry = new();
     private readonly Windows.UI.Color[] _sweepStops = new Windows.UI.Color[RecordingPillGeometry.SpectrumStops];
 
@@ -54,6 +62,8 @@ internal sealed class OverlayRecordingSurface
     private double _lastClipWidth = -1;
     private double _lastClipHeight = -1;
     private float _lastDrawnLevel = -1f;
+    private float _displayedLipsLevel;
+    private TimeSpan? _lastSmoothingTimestamp;
 
     public OverlayRecordingSurface(
         Canvas lipsMark,
@@ -80,17 +90,33 @@ internal sealed class OverlayRecordingSurface
 
         var lipsCount = Math.Min(_lipsMark.Children.Count, RecordingPillGeometry.LipsBarCount);
         _lipsBars = new Border?[lipsCount];
+        _lipsScaleTransforms = new ScaleTransform?[lipsCount];
+        _lipsTranslateTransforms = new TranslateTransform?[lipsCount];
         _lipsLastTop = new double[lipsCount];
-        _lipsLastHeight = new double[lipsCount];
+        _lipsLastScale = new double[lipsCount];
         for (var i = 0; i < lipsCount; i++)
         {
-            _lipsBars[i] = _lipsMark.Children[i] as Border;
             _lipsLastTop[i] = double.NaN;
-            _lipsLastHeight[i] = double.NaN;
+            _lipsLastScale[i] = double.NaN;
+            if (_lipsMark.Children[i] is Border lipsBar)
+            {
+                _lipsBars[i] = lipsBar;
+                var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
+                var translate = new TranslateTransform { X = 0, Y = 0 };
+                var group = new TransformGroup();
+                group.Children.Add(scale);
+                group.Children.Add(translate);
+                lipsBar.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.0);
+                lipsBar.RenderTransform = group;
+                _lipsScaleTransforms[i] = scale;
+                _lipsTranslateTransforms[i] = translate;
+            }
         }
 
-        (_levelBarElements, _levelBarBrushes, _lastLevelBarHeights) = InitializeMeter(_levelBars);
-        (_wellMeterElements, _wellMeterBrushes, _lastWellMeterHeights) = InitializeMeter(_wellMeter);
+        (_levelBarElements, _levelBarScales, _levelBarBrushes, _lastLevelBarScales, _displayedLevelBarScales) =
+            InitializeMeter(_levelBars);
+        (_wellMeterElements, _wellMeterScales, _wellMeterBrushes, _lastWellMeterScales, _displayedWellMeterScales) =
+            InitializeMeter(_wellMeter);
 
         _previewViewport.Clip = _previewClipGeometry;
         ApplySpectrumSweep();
@@ -111,12 +137,19 @@ internal sealed class OverlayRecordingSurface
 
         var sizeChanged = Math.Abs(size - _lipsLastSize) >= 0.01;
         var corner = sizeChanged ? new CornerRadius(RecordingPillGeometry.LipsCornerRadius(size)) : default;
+        var baseHeight = Math.Max(1.0, size);
         _lipsLastSize = size;
         _lastDrawnLevel = level;
+        if (force)
+        {
+            _displayedLipsLevel = level;
+        }
 
         for (var index = 0; index < _lipsBars.Length; index++)
         {
-            if (_lipsBars[index] is not { } bar)
+            if (_lipsBars[index] is not { } bar
+                || _lipsScaleTransforms[index] is not { } scale
+                || _lipsTranslateTransforms[index] is not { } translate)
             {
                 continue;
             }
@@ -125,20 +158,23 @@ internal sealed class OverlayRecordingSurface
             if (sizeChanged)
             {
                 Canvas.SetLeft(bar, rect.X);
+                Canvas.SetTop(bar, 0);
                 bar.Width = rect.Width;
+                bar.Height = baseHeight;
                 bar.CornerRadius = corner;
             }
 
-            if (sizeChanged || double.IsNaN(_lipsLastTop[index]) || Math.Abs(rect.Y - _lipsLastTop[index]) >= HeightDeltaEpsilon)
+            if (sizeChanged || double.IsNaN(_lipsLastTop[index]) || Math.Abs(rect.Y - _lipsLastTop[index]) >= TransformDeltaEpsilon)
             {
-                Canvas.SetTop(bar, rect.Y);
+                translate.Y = rect.Y;
                 _lipsLastTop[index] = rect.Y;
             }
 
-            if (sizeChanged || double.IsNaN(_lipsLastHeight[index]) || Math.Abs(rect.Height - _lipsLastHeight[index]) >= HeightDeltaEpsilon)
+            var targetScaleY = rect.Height / baseHeight;
+            if (sizeChanged || double.IsNaN(_lipsLastScale[index]) || Math.Abs(targetScaleY - _lipsLastScale[index]) >= ScaleDeltaEpsilon)
             {
-                bar.Height = rect.Height;
-                _lipsLastHeight[index] = rect.Height;
+                scale.ScaleY = targetScaleY;
+                _lipsLastScale[index] = targetScaleY;
             }
         }
     }
@@ -203,26 +239,27 @@ internal sealed class OverlayRecordingSurface
 
     public void FlattenMetersForSilence()
     {
-        DrawFlatMeter(_levelBarElements, _lastLevelBarHeights, _levelBars.Height);
-        DrawFlatMeter(_wellMeterElements, _lastWellMeterHeights, _wellMeter.Height);
+        _lastSmoothingTimestamp = null;
+        DrawFlatMeter(_levelBarScales, _lastLevelBarScales, _displayedLevelBarScales);
+        DrawFlatMeter(_wellMeterScales, _lastWellMeterScales, _displayedWellMeterScales);
     }
 
     public void DrawSampleLevelRailForPreview()
     {
-        var stripHeight = _levelBars.Height;
-        for (var index = 0; index < _levelBarElements.Length; index++)
+        for (var index = 0; index < _levelBarScales.Length; index++)
         {
-            if (_levelBarElements[index] is not { } bar)
+            if (_levelBarScales[index] is not { } scale)
             {
                 continue;
             }
 
             var wave = (float)(0.25 + 0.55 * Math.Abs(Math.Sin(index * 0.45)));
-            var nextHeight = RecordingPillGeometry.MeterBarHeight(wave, stripHeight);
-            if (Math.Abs(nextHeight - _lastLevelBarHeights[index]) >= HeightDeltaEpsilon)
+            var nextScale = MeterBarScale(wave);
+            if (double.IsNaN(_lastLevelBarScales[index]) || Math.Abs(nextScale - _lastLevelBarScales[index]) >= ScaleDeltaEpsilon)
             {
-                bar.Height = nextHeight;
-                _lastLevelBarHeights[index] = nextHeight;
+                scale.ScaleY = nextScale;
+                _lastLevelBarScales[index] = nextScale;
+                _displayedLevelBarScales[index] = nextScale;
             }
         }
     }
@@ -232,10 +269,10 @@ internal sealed class OverlayRecordingSurface
         switch (activeDesign)
         {
             case RecordingPillDesign.LevelRail:
-                DrawMeter(_levelBarElements, _lastLevelBarHeights, _levelBars.Height, history.Levels);
+                DrawMeter(_levelBarScales, _lastLevelBarScales, _displayedLevelBarScales, history.Levels);
                 break;
             case RecordingPillDesign.ReadingWell:
-                DrawMeter(_wellMeterElements, _lastWellMeterHeights, _wellMeter.Height, history.Levels);
+                DrawMeter(_wellMeterScales, _lastWellMeterScales, _displayedWellMeterScales, history.Levels);
                 break;
         }
     }
@@ -260,13 +297,53 @@ internal sealed class OverlayRecordingSurface
         }
     }
 
+    public void AdvanceFrame60Fps(
+        RecordingPillDesign activeDesign,
+        RecordingLevelHistory history,
+        TimeSpan monotonicTimestamp,
+        float currentLevel,
+        bool silentMic,
+        bool drawLips)
+    {
+        var dtSeconds = _lastSmoothingTimestamp is { } prev
+            ? Math.Clamp((monotonicTimestamp - prev).TotalSeconds, 0.0, 0.1)
+            : 1.0 / 60.0;
+        _lastSmoothingTimestamp = monotonicTimestamp;
+        var alpha = 1.0 - Math.Exp(-SmoothingResponsePerSecond * dtSeconds);
+
+        if (drawLips)
+        {
+            var targetLips = silentMic ? 0f : currentLevel;
+            _displayedLipsLevel = (float)SmoothStep(_displayedLipsLevel, targetLips, alpha);
+            DrawLips(_displayedLipsLevel);
+        }
+
+        if (silentMic)
+        {
+            FlattenMetersForSilence();
+            return;
+        }
+
+        switch (activeDesign)
+        {
+            case RecordingPillDesign.LevelRail:
+                DrawSmoothedMeter(_levelBarScales, _lastLevelBarScales, _displayedLevelBarScales, history.Levels, alpha);
+                break;
+            case RecordingPillDesign.ReadingWell:
+                DrawSmoothedMeter(_wellMeterScales, _lastWellMeterScales, _displayedWellMeterScales, history.Levels, alpha);
+                break;
+        }
+    }
+
     public void ResetLevelVisuals(RecordingLevelHistory history)
     {
+        _lastSmoothingTimestamp = null;
+        _displayedLipsLevel = 0f;
         ApplyLipsColoring(distress: false, silentMic: false);
         ApplySpectrumSweep(silentMic: false);
         DrawLips(0f, force: true);
-        DrawMeter(_levelBarElements, _lastLevelBarHeights, _levelBars.Height, history.Levels);
-        DrawMeter(_wellMeterElements, _lastWellMeterHeights, _wellMeter.Height, history.Levels);
+        DrawMeter(_levelBarScales, _lastLevelBarScales, _displayedLevelBarScales, history.Levels);
+        DrawMeter(_wellMeterScales, _lastWellMeterScales, _displayedWellMeterScales, history.Levels);
     }
 
     public (int Width, int Height) ComputeReadingWellSize(string? previewText, int noticeExtraHeight)
@@ -311,18 +388,30 @@ internal sealed class OverlayRecordingSurface
         return (ReadingWellWidth, totalHeight);
     }
 
-    private static (Border?[] Elements, SolidColorBrush?[] Brushes, double[] LastHeights) InitializeMeter(StackPanel strip)
+    private static (Border?[] Elements, ScaleTransform?[] Scales, SolidColorBrush?[] Brushes, double[] LastScales, double[] DisplayedScales)
+        InitializeMeter(StackPanel strip)
     {
         var count = strip.Children.Count;
+        var stripHeight = Math.Max(1.0, strip.Height);
+        var flatScale = MeterBarScale(0f);
         var elements = new Border?[count];
+        var scales = new ScaleTransform?[count];
         var brushes = new SolidColorBrush?[count];
-        var heights = new double[count];
+        var lastScales = new double[count];
+        var displayedScales = new double[count];
         for (var index = 0; index < count; index++)
         {
-            heights[index] = double.NaN;
+            lastScales[index] = double.NaN;
+            displayedScales[index] = flatScale;
             if (strip.Children[index] is Border bar)
             {
                 elements[index] = bar;
+                bar.Height = stripHeight;
+                bar.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+                var scale = new ScaleTransform { ScaleX = 1.0, ScaleY = flatScale };
+                bar.RenderTransform = scale;
+                scales[index] = scale;
+
                 var initialColor = (bar.Background as SolidColorBrush)?.Color
                     ?? Windows.UI.Color.FromArgb(255, 255, 255, 255);
                 var persistentBrush = new SolidColorBrush(initialColor);
@@ -331,8 +420,17 @@ internal sealed class OverlayRecordingSurface
             }
         }
 
-        return (elements, brushes, heights);
+        return (elements, scales, brushes, lastScales, displayedScales);
     }
+
+    internal static double MeterBarScale(float level)
+    {
+        var clamped = float.IsNaN(level) ? 0d : Math.Clamp(level, 0f, 1f);
+        return RecordingPillGeometry.MeterSilenceFraction + RecordingPillGeometry.MeterPeakFraction * clamped;
+    }
+
+    internal static double SmoothStep(double current, double target, double alpha) =>
+        Math.Abs(target - current) < 0.0005 ? target : current + (target - current) * Math.Clamp(alpha, 0.0, 1.0);
 
     private static void UpdateSweepColors(SolidColorBrush?[] brushes, Windows.UI.Color[] stops)
     {
@@ -360,43 +458,74 @@ internal sealed class OverlayRecordingSurface
         }
     }
 
-    private static void DrawFlatMeter(Border?[] bars, double[] lastHeights, double stripHeight)
+    private static void DrawFlatMeter(
+        ScaleTransform?[] scales,
+        double[] lastScales,
+        double[] displayedScales)
     {
-        var flatHeight = RecordingPillGeometry.MeterBarHeight(0f, stripHeight);
-        for (var index = 0; index < bars.Length; index++)
+        var flatScale = MeterBarScale(0f);
+        for (var index = 0; index < scales.Length; index++)
         {
-            if (bars[index] is not { } bar)
+            displayedScales[index] = flatScale;
+            if (scales[index] is not { } scale)
             {
                 continue;
             }
 
-            if (double.IsNaN(lastHeights[index]) || Math.Abs(flatHeight - lastHeights[index]) >= HeightDeltaEpsilon)
+            if (double.IsNaN(lastScales[index]) || Math.Abs(flatScale - lastScales[index]) >= ScaleDeltaEpsilon)
             {
-                bar.Height = flatHeight;
-                lastHeights[index] = flatHeight;
+                scale.ScaleY = flatScale;
+                lastScales[index] = flatScale;
             }
         }
     }
 
     private static void DrawMeter(
-        Border?[] bars,
-        double[] lastHeights,
-        double stripHeight,
+        ScaleTransform?[] scales,
+        double[] lastScales,
+        double[] displayedScales,
         IReadOnlyList<float> levels)
     {
-        for (var index = 0; index < bars.Length; index++)
+        for (var index = 0; index < scales.Length; index++)
         {
-            if (bars[index] is not { } bar)
+            var sample = index < levels.Count ? levels[index] : 0f;
+            var nextScale = MeterBarScale(sample);
+            displayedScales[index] = nextScale;
+            if (scales[index] is not { } scale)
             {
                 continue;
             }
 
-            var sample = index < levels.Count ? levels[index] : 0f;
-            var nextHeight = RecordingPillGeometry.MeterBarHeight(sample, stripHeight);
-            if (double.IsNaN(lastHeights[index]) || Math.Abs(nextHeight - lastHeights[index]) >= HeightDeltaEpsilon)
+            if (double.IsNaN(lastScales[index]) || Math.Abs(nextScale - lastScales[index]) >= ScaleDeltaEpsilon)
             {
-                bar.Height = nextHeight;
-                lastHeights[index] = nextHeight;
+                scale.ScaleY = nextScale;
+                lastScales[index] = nextScale;
+            }
+        }
+    }
+
+    private static void DrawSmoothedMeter(
+        ScaleTransform?[] scales,
+        double[] lastScales,
+        double[] displayedScales,
+        IReadOnlyList<float> levels,
+        double alpha)
+    {
+        for (var index = 0; index < scales.Length; index++)
+        {
+            var sample = index < levels.Count ? levels[index] : 0f;
+            var targetScale = MeterBarScale(sample);
+            var smoothed = SmoothStep(displayedScales[index], targetScale, alpha);
+            displayedScales[index] = smoothed;
+            if (scales[index] is not { } scale)
+            {
+                continue;
+            }
+
+            if (double.IsNaN(lastScales[index]) || Math.Abs(smoothed - lastScales[index]) >= ScaleDeltaEpsilon)
+            {
+                scale.ScaleY = smoothed;
+                lastScales[index] = smoothed;
             }
         }
     }

@@ -76,7 +76,8 @@ public sealed record RuntimeShell(
     Func<CancellationToken, Task<string?>> ClipboardText,
     Func<DictationPreferences>? Dictation = null,
     Func<IReadOnlyList<string>>? EnabledVocabularyPackIds = null,
-    Func<IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>>? VocabularyPackOverrides = null);
+    Func<IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>>? VocabularyPackOverrides = null,
+    Func<CancellationToken, Task>? WaitForColdStartEngineAsync = null);
 
 /// <summary>Everything the long-lived session owners are built from.</summary>
 public sealed record RuntimeCompositionParts(
@@ -188,7 +189,8 @@ public sealed class SessionRuntime
         AutoStopMonitor autoStop,
         SilentMicMonitor silentMic,
         InSessionAudioSalvageBuffer salvageAudio,
-        TimeProvider clock)
+        TimeProvider clock,
+        Func<CancellationToken, Task>? waitForColdStartEngineAsync = null)
     {
         _queue = queue;
         Persistence = persistence;
@@ -201,6 +203,7 @@ public sealed class SessionRuntime
         SilentMic = silentMic;
         SalvageAudio = salvageAudio;
         _clock = clock;
+        WaitForColdStartEngineAsync = waitForColdStartEngineAsync;
     }
 
     public SessionPersistence Persistence { get; }
@@ -220,6 +223,9 @@ public sealed class SessionRuntime
     public SilentMicMonitor SilentMic { get; }
 
     public InSessionAudioSalvageBuffer SalvageAudio { get; }
+
+    /// <summary>Optional cold-start gate awaited when finalization arrives while startup ASR warmup is still in flight.</summary>
+    public Func<CancellationToken, Task>? WaitForColdStartEngineAsync { get; }
 
     /// <summary>The order around a recording, for the session the executor is about to own.</summary>
     public SessionBackgroundWork Background() => new(Watchdog, Preview, AutoStop, Streaming, _clock, silentMic: SilentMic);
@@ -308,7 +314,8 @@ public static class RuntimeComposition
             new AutoStopMonitor(timers, parts.Logger, parts.Clock),
             silentMic,
             salvageAudio,
-            parts.Clock);
+            parts.Clock,
+            parts.Shell.WaitForColdStartEngineAsync);
     }
 
     private sealed class SilentMicNoticeEffects(RuntimeShell shell) : ISilentMicNoticeEffects

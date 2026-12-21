@@ -36,8 +36,59 @@ public partial class App
     /// kept here and reported at the moment somebody actually turns Live Preview on.
     /// </remarks>
     private AppErrorCode? _previewUnavailableReason;
+    private readonly Lock _coldStartTranscriptionGate = new();
+    private TaskCompletionSource? _coldStartTranscriptionReady;
+
+    private void BeginColdStartTranscriptionTracking()
+    {
+        lock (_coldStartTranscriptionGate)
+        {
+            if (_coldStartTranscriptionReady is { Task.IsCompleted: false })
+            {
+                return;
+            }
+
+            _coldStartTranscriptionReady = new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    private void CompleteColdStartTranscriptionTracking()
+    {
+        lock (_coldStartTranscriptionGate)
+        {
+            _coldStartTranscriptionReady?.TrySetResult();
+            _coldStartTranscriptionReady = null;
+        }
+    }
+
+    internal Task WaitForColdStartTranscriptionAsync(CancellationToken cancellationToken)
+    {
+        TaskCompletionSource? current;
+        lock (_coldStartTranscriptionGate)
+        {
+            current = _coldStartTranscriptionReady;
+        }
+
+        return current is null || current.Task.IsCompleted
+            ? Task.CompletedTask
+            : current.Task.WaitAsync(cancellationToken);
+    }
 
     private async Task ConfigureTranscriptionAsync(FinalAsrEngine configuredEngine)
+    {
+        BeginColdStartTranscriptionTracking();
+        try
+        {
+            await ConfigureTranscriptionCoreAsync(configuredEngine).ConfigureAwait(true);
+        }
+        finally
+        {
+            CompleteColdStartTranscriptionTracking();
+        }
+    }
+
+    private async Task ConfigureTranscriptionCoreAsync(FinalAsrEngine configuredEngine)
     {
         EnviousWispr.Audio.AudioInputChannelRegistry.Configure(_settings.Preferences.InputChannelByDeviceId);
         // WHAT THE GRAPHICS RUNTIME OFFER READS, reset first so a configuration that stops early offers nothing.
@@ -67,24 +118,39 @@ public partial class App
         // THE LANGUAGE TO LOAD WITH ONLY: every take reads it again (CurrentWhisperLanguage), #241.
         var whisperLanguage = CurrentWhisperLanguage();
 
-        var modelDirectory = await ResolveModelDirectoryAsync(engine == FinalAsrEngine.Whisper
+        var targetModelId = engine == FinalAsrEngine.Whisper
             ? WhisperTranscriptionEngine.ModelId
-            : ParakeetTranscriptionEngine.ModelId).ConfigureAwait(true);
-        var parakeetPreviewDirectory = engine == FinalAsrEngine.Whisper
-            ? await ResolveModelDirectoryAsync(ParakeetTranscriptionEngine.ModelId).ConfigureAwait(true)
-            : modelDirectory;
-        var whisperFinalDirectory = engine == FinalAsrEngine.Whisper
-            ? modelDirectory
-            : await ResolveModelDirectoryAsync(WhisperTranscriptionEngine.ModelId).ConfigureAwait(true);
-        var previewModelDirectory = await ResolveModelDirectoryAsync(
+            : ParakeetTranscriptionEngine.ModelId;
+        var modelDirectoryTask = ResolveModelDirectoryAsync(targetModelId);
+        var parakeetDirectoryTask = engine == FinalAsrEngine.Whisper
+            ? ResolveModelDirectoryAsync(ParakeetTranscriptionEngine.ModelId)
+            : modelDirectoryTask;
+        var whisperDirectoryTask = engine == FinalAsrEngine.Whisper
+            ? modelDirectoryTask
+            : ResolveModelDirectoryAsync(WhisperTranscriptionEngine.ModelId);
+        var previewDirectoryTask = ResolveModelDirectoryAsync(
             WhisperTranscriptionEngine.PreviewModelId,
-            "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY").ConfigureAwait(true);
+            "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY");
+        var cudaDirectoryTask = ResolveCudaRuntimeDirectoryAsync();
+
+        await Task.WhenAll(
+                modelDirectoryTask,
+                parakeetDirectoryTask,
+                whisperDirectoryTask,
+                previewDirectoryTask,
+                cudaDirectoryTask)
+            .ConfigureAwait(true);
+
+        var modelDirectory = modelDirectoryTask.Result;
+        var parakeetPreviewDirectory = parakeetDirectoryTask.Result;
+        var whisperFinalDirectory = whisperDirectoryTask.Result;
+        var previewModelDirectory = previewDirectoryTask.Result;
         var hasParakeet = parakeetPreviewDirectory is not null;
         var hasWhisper = whisperFinalDirectory is not null || previewModelDirectory is not null;
         _hasInstalledParakeetFinal = parakeetPreviewDirectory is not null;
         _hasInstalledWhisperFinal = whisperFinalDirectory is not null;
         _meetingUiHost?.NotifyStateChanged();
-        _cudaRuntimeDirectory = await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(true);
+        _cudaRuntimeDirectory = cudaDirectoryTask.Result;
         if (modelDirectory is null)
         {
             RecordAppLaunchedOnce(hardware: null, hasParakeet: hasParakeet, hasWhisper: hasWhisper);
@@ -298,9 +364,18 @@ public partial class App
                 hardware,
                 language,
                 CurrentWhisperLanguage);
+        options = options with
+        {
+            ResourceProbe = options.ResourceProbe ?? _resourceProbe,
+            IsSessionActive = options.IsSessionActive ?? (() => _sessionController?.CurrentSession is not null),
+        };
+        var sharesFinalAccelerator = _transcriptionEngine?.Provider is { } finalProvider &&
+            finalProvider != RuntimeProviderKind.Cpu &&
+            options.Provider != RuntimeProviderKind.Cpu;
         _previewEngine = new RuntimeWorkerLivePreviewEngine(
             options,
-            _resourceArbiter);
+            _resourceArbiter,
+            sharesAcceleratorWithFinalAsr: sharesFinalAccelerator);
         _livePreviewOptions = options;
     }
 

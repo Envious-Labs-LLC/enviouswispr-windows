@@ -8,6 +8,12 @@ namespace EnviousWispr.App;
 /// </summary>
 internal static class ThemeResourceLookup
 {
+    private static readonly Lock HighContrastLock = new();
+    private static AccessibilitySettings? _accessibilitySettings;
+    private static int _cachedHighContrast = -1;
+
+    internal static event Action? HighContrastChanged;
+
     internal static string? ResolveThemeDictionaryKey(
         ElementTheme actualTheme,
         bool isHighContrast,
@@ -33,13 +39,57 @@ internal static class ThemeResourceLookup
 
     internal static bool IsHighContrastActive()
     {
+        var cached = Volatile.Read(ref _cachedHighContrast);
+        return cached >= 0 ? cached == 1 : RefreshHighContrastCache();
+    }
+
+    private static bool RefreshHighContrastCache()
+    {
+        lock (HighContrastLock)
+        {
+            var cached = Volatile.Read(ref _cachedHighContrast);
+            if (cached >= 0)
+            {
+                return cached == 1;
+            }
+
+            try
+            {
+                if (_accessibilitySettings is null)
+                {
+                    var settings = new AccessibilitySettings();
+                    settings.HighContrastChanged += OnHighContrastChanged;
+                    _accessibilitySettings = settings;
+                }
+
+                var current = _accessibilitySettings.HighContrast;
+                Volatile.Write(ref _cachedHighContrast, current ? 1 : 0);
+                return current;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    internal static void SetHighContrastCacheForTesting(bool? value) =>
+        Volatile.Write(ref _cachedHighContrast, value switch
+        {
+            true => 1,
+            false => 0,
+            null => -1,
+        });
+
+    private static void OnHighContrastChanged(AccessibilitySettings sender, object args)
+    {
         try
         {
-            return new AccessibilitySettings().HighContrast;
+            Volatile.Write(ref _cachedHighContrast, sender.HighContrast ? 1 : 0);
+            HighContrastChanged?.Invoke();
         }
         catch
         {
-            return false;
         }
     }
 

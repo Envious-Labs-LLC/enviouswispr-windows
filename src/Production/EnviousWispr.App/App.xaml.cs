@@ -190,7 +190,8 @@ public partial class App : Application, IAsyncDisposable
                 Coordinator: () => _sessionCoordinator,
                 Leaving: () => _exitRequested || _disposed,
                 ClipboardText: WindowsClipboardText.TryReadAsync,
-                Dictation: () => _settings.Preferences.Dictation),
+                Dictation: () => _settings.Preferences.Dictation,
+                WaitForColdStartEngineAsync: WaitForColdStartTranscriptionAsync),
             TimeProvider.System,
             _dictationAudioArchive,
             EnsureLearnedWordCheckStep(),
@@ -500,8 +501,37 @@ public partial class App : Application, IAsyncDisposable
         }
         finally
         {
+            await AwaitTrackedStartupTasksAsync().ConfigureAwait(true);
             await cleanupWarmUp.ConfigureAwait(true);
             await importScratchSweep.ConfigureAwait(true);
+        }
+    }
+
+    private readonly List<Task> _trackedStartupTasks = [];
+
+    private void TrackStartupTasks(params Task[] tasks)
+    {
+        foreach (var task in tasks)
+        {
+            _trackedStartupTasks.Add(task);
+        }
+    }
+
+    private async Task AwaitTrackedStartupTasksAsync()
+    {
+        if (_trackedStartupTasks.Count == 0)
+        {
+            return;
+        }
+
+        var snapshot = _trackedStartupTasks.ToArray();
+        _trackedStartupTasks.Clear();
+        try
+        {
+            await Task.WhenAll(snapshot).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (_startupCancellation.IsCancellationRequested)
+        {
         }
     }
 
@@ -530,13 +560,27 @@ public partial class App : Application, IAsyncDisposable
 
     private async Task CompleteStartupCoreAsync(AppSettings settings, ApplicationRunStartResult runStart, MainWindow window)
     {
-        await window.InitializeProductDataAsync().ConfigureAwait(true);
-        if (Leaving)
-        {
-            return;
-        }
+        // Register hotkeys and runtime right after settings load so push-to-talk responds immediately
+        // instead of blocking behind WMI/model/data initialization, while ASR warms asynchronously.
+        ConfigurePushToTalk(settings.Preferences.Dictation);
+        ConfigureSystemLifecycleMonitor();
+        window.FocusInitialControl();
+        window.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
+        window.SetOllamaPolishNotice(_localPolishNotice);
+        window.SetSessionStatus(DictationStatus.Quiet("Preparing local transcription..."));
 
-        var recovery = await LoadStartupRecoveryAsync(_startupCancellation.Token).ConfigureAwait(true);
+        StartPolishWarmup();
+        StartMeetingStartupInitialization();
+        StartCloudKeyLaunchCheck(settings);
+        StartSetupRulesRefresh();
+
+        var productDataTask = window.InitializeProductDataAsync();
+        var recoveryTask = LoadStartupRecoveryAsync(_startupCancellation.Token);
+        var orphanHoldsTask = _otherAudioHoldCoordinator.ReplayOrphanHoldsAsync(_startupCancellation.Token);
+        var transcriptionTask = ConfigureTranscriptionAsync(settings.Preferences.Dictation.FinalEngine);
+        TrackStartupTasks(productDataTask, recoveryTask, orphanHoldsTask, transcriptionTask);
+
+        var recovery = await recoveryTask.ConfigureAwait(true);
         if (Leaving)
         {
             return;
@@ -552,43 +596,38 @@ public partial class App : Application, IAsyncDisposable
             window.SetPossiblyLostDictationNotice();
         }
 
-        ConfigureSystemLifecycleMonitor();
-        await _otherAudioHoldCoordinator.ReplayOrphanHoldsAsync(_startupCancellation.Token).ConfigureAwait(true);
+        await orphanHoldsTask.ConfigureAwait(true);
         if (Leaving)
         {
             return;
         }
 
-        window.FocusInitialControl();
-        window.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
-        window.SetOllamaPolishNotice(_localPolishNotice);
-        window.SetSessionStatus(DictationStatus.Quiet("Preparing local transcription..."));
-        await ConfigureTranscriptionAsync(settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true);
+        await productDataTask.ConfigureAwait(true);
+        if (Leaving)
+        {
+            return;
+        }
+
+        await transcriptionTask.ConfigureAwait(true);
         if (Leaving)
         {
             return;
         }
 
         PresentGraphicsRuntime();
+        StartStartupRecoveryReplay();
         await PresentModelDeliveryAsync().ConfigureAwait(true);
         if (Leaving)
         {
             return;
         }
 
-        ConfigurePushToTalk(settings.Preferences.Dictation);
-        StartPolishWarmup();
-        StartStartupRecoveryReplay();
-        StartMeetingStartupInitialization();
-
         ApplyOverlayUatState();
         ApplyMeetingCallUatEventIfConfigured();
         StartSyntheticLevelRampIfRequested();
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ShellShown));
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);
-        StartCloudKeyLaunchCheck(settings);
         _ = CheckForStoreUpdatesAtLaunchAsync();
-        StartSetupRulesRefresh();
         SignalPerformanceUatReady();
         StartPublicFixtureJourneyUat();
         ApplyReliabilityUatExit();
@@ -646,6 +685,7 @@ public partial class App : Application, IAsyncDisposable
                 DictationAudioArchive: _dictationAudioArchive,
                 TranscriptTimingStore: _transcriptTimingStore,
                 QueryDictationAudioStorage: QueryDictationAudioStorage,
+                QueryDictationAudioStorageAsync: QueryDictationAudioStorageAsync,
                 DeleteAllDictationAudio: DeleteAllDictationAudioAsync,
                 ReadHistoryEntryText: ReadHistoryEntryTextAsync),
             Vocabulary: BuildVocabularyHostContract(),

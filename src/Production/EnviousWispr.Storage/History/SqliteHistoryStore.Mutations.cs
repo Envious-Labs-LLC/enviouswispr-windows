@@ -61,7 +61,7 @@ public sealed partial class SqliteHistoryStore
                 _timingStore.SaveSynchronously(entry.Id, timingSidecar);
             }
 
-            var (prunedAudio, prunedEntryIds, prunedMeetingIds) = PruneExpiredAndOverflowCore(connection, retentionDays, now);
+            var (prunedAudio, prunedEntryIds, prunedMeetingIds) = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now, forcePruneCheck: true);
             removedAudio.AddRange(prunedAudio);
             DrainPrunedCompanions((removedAudio, prunedEntryIds, prunedMeetingIds));
             return (new HistoryOperationResult(true), prunedMeetingIds);
@@ -236,6 +236,7 @@ public sealed partial class SqliteHistoryStore
                 cleanRemainingTempFiles: false);
             _audioJournal.DrainPendingAudioDeletes([]);
             _timingStore.DeleteBatch(ids);
+            InvalidatePruneWatermark();
             return (new HistoryOperationResult(true), removedMeetingIds);
         }
         catch (Exception exception)
@@ -276,6 +277,7 @@ public sealed partial class SqliteHistoryStore
             }
 
             tx.Commit();
+            InvalidatePruneWatermark();
             return new HistoryOperationResult(true);
         }
         catch (Exception exception)
@@ -354,6 +356,7 @@ public sealed partial class SqliteHistoryStore
                 cleanRemainingTempFiles: true);
             var timingCommitError = _timingStore.CommitStagedDeletes(stagedTimings);
             _audioJournal.DeletePendingDeletesManifest();
+            InvalidatePruneWatermark();
             if (_legacyJsonPath is not null)
             {
                 TryDeleteFileQuietly(_legacyJsonPath);

@@ -13,8 +13,10 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
     private readonly RuntimeResourceArbiter _resourceArbiter;
     private readonly RuntimeResourceKind _resource;
     private readonly TimeSpan _resourceTimeout;
+    private readonly bool _keepWarmBetweenTakes;
     private IWorkerTranscriptionRuntime _engine;
     private IAsyncDisposable? _resourceLease;
+    private bool _startSucceeded;
     private bool _retired;
     private bool _disposed;
 
@@ -23,7 +25,8 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
     public RuntimeWorkerLivePreviewEngine(
         RuntimeWorkerTranscriptionOptions options,
         RuntimeResourceArbiter resourceArbiter,
-        TimeSpan? resourceTimeout = null)
+        TimeSpan? resourceTimeout = null,
+        bool sharesAcceleratorWithFinalAsr = false)
         : this(
             CreateRuntime(options),
             resourceArbiter,
@@ -31,17 +34,20 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
                 ? RuntimeResourceKind.Cpu
                 : RuntimeResourceKind.Accelerator,
             resourceTimeout,
-            () => CreateRuntime(options))
+            () => CreateRuntime(options),
+            keepWarmBetweenTakes: !(sharesAcceleratorWithFinalAsr && options.Provider != RuntimeProviderKind.Cpu))
     {
     }
 
     /// <param name="replacement">Builds a fresh runtime after an abort retired the one in use; null leaves the engine unable to start again after an abort.</param>
+    /// <param name="keepWarmBetweenTakes">Keeps the underlying worker resident across takes while releasing the resource arbiter lease cleanly before Final ASR; respects ModelUnloadPolicy idle/pressure unload.</param>
     internal RuntimeWorkerLivePreviewEngine(
         IWorkerTranscriptionRuntime engine,
         RuntimeResourceArbiter resourceArbiter,
         RuntimeResourceKind resource,
         TimeSpan? resourceTimeout = null,
-        Func<IWorkerTranscriptionRuntime>? replacement = null)
+        Func<IWorkerTranscriptionRuntime>? replacement = null,
+        bool keepWarmBetweenTakes = false)
     {
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(resourceArbiter);
@@ -50,7 +56,10 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
         _resourceArbiter = resourceArbiter;
         _resource = resource;
         _resourceTimeout = resourceTimeout ?? TimeSpan.Zero;
+        _keepWarmBetweenTakes = keepWarmBetweenTakes;
     }
+
+    internal bool KeepsWarmBetweenTakes => _keepWarmBetweenTakes;
 
     /// <summary>The runtime in use; after an observed abort, the replacement the next start built.</summary>
     internal IWorkerTranscriptionRuntime Runtime => _engine;
@@ -100,6 +109,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
                 acquired.Error);
         }
 
+        _startSucceeded = false;
         _resourceLease = acquired.Lease;
         try
         {
@@ -107,6 +117,10 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
             if (!started.Succeeded)
             {
                 await ReleaseResourceIfWorkerGoneAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                _startSucceeded = true;
             }
 
             return started;
@@ -180,11 +194,25 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
             return new RuntimeWorkerResult(true, RuntimeWorkerState.Disposed);
         }
 
+        // Keep the live preview worker warm between dictations when idle/not sharing Accelerator
+        // hardware so release drops the ~200ms worker teardown and next take avoids cold spawn.
+        // Always release the arbiter lease before Final ASR; idle/memory-pressure unload is handled
+        // via ModelUnloadPolicy inside the runtime engine.
+        if (_keepWarmBetweenTakes &&
+            _startSucceeded &&
+            !_retired &&
+            _engine.WorkerProcessId is not null)
+        {
+            await ReleaseResourceAsync().ConfigureAwait(false);
+            return new RuntimeWorkerResult(true, RuntimeWorkerState.Ready);
+        }
+
         // THE RESOURCE FOLLOWS THE WORKER. A stop that could not see the worker go reports so, and
         // the lease stays with the preview until one that does - or an abort - sees it.
         var stopped = await _engine.StopAsync(cancellationToken).ConfigureAwait(false);
         if (stopped.Succeeded || _engine.WorkerProcessId is null)
         {
+            _startSucceeded = false;
             await ReleaseResourceAsync().ConfigureAwait(false);
         }
 
@@ -203,6 +231,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(deadline, TimeSpan.Zero);
         var result = await _engine.AbortAsync(deadline).ConfigureAwait(false);
         _retired = true;
+        _startSucceeded = false;
         if (result.Outcome is RuntimeWorkerAbortOutcome.Exited or RuntimeWorkerAbortOutcome.NoWorker)
         {
             await ReleaseResourceAsync().ConfigureAwait(false);

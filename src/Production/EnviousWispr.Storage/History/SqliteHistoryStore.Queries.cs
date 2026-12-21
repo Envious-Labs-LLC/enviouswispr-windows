@@ -42,52 +42,70 @@ public sealed partial class SqliteHistoryStore
 
         try
         {
-            RecoverStagedDeletesIfNeeded(connection);
-            var pruned = PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now);
+            var pruned = EnsurePrunedAndRefreshWatermark(connection, query.RetentionDays, query.Now);
             DrainPrunedCompanions(pruned);
 
-            var totalStoredCount = ScalarInt(connection, "SELECT COUNT(*) FROM history_entries");
-
             var whereSql = BuildFilterWhereClause(query, out var parameters);
-            var matchingTicks = new List<long>();
-            using (var ticksCmd = connection.CreateCommand())
-            {
-                ticksCmd.CommandText = $"SELECT e.created_at_utc_ticks FROM history_entries e {whereSql}";
-                AddParameters(ticksCmd, parameters);
-                using var reader = ticksCmd.ExecuteReader();
-                while (reader.Read())
-                {
-                    matchingTicks.Add(reader.GetInt64(0));
-                }
-            }
-
-            var totalMatchingCount = matchingTicks.Count;
-            var dayCounts = CountDaysFromUtcTicks(matchingTicks, query.LocalTimeZone ?? TimeZoneInfo.Local);
-
             var limit = Math.Max(0, query.Limit);
-            var entries = new List<DictationHistoryEntry>(Math.Min(limit, totalMatchingCount));
-            if (limit > 0 && totalMatchingCount > 0)
+            var matchingTicks = new List<long>();
+            var entries = new List<DictationHistoryEntry>(limit);
+
+            // Single-pass query: evaluate WHERE + FTS/ew_contains UDF once across matched rows,
+            // collecting every matching timestamp for DayCounts while materializing full entry
+            // columns only for the leading LIMIT rows.
+            using (var pageCmd = connection.CreateCommand())
             {
-                using var pageCmd = connection.CreateCommand();
                 pageCmd.CommandText =
                     $"""
-                    SELECT e.id, e.created_at_iso, e.text, e.engine_id, e.was_polished, e.was_delivered,
-                           e.expires_at_iso, e.original_text, e.language_code, e.polish_provider_id,
-                           e.polish_model_id, e.audio_file_name, e.audio_duration_ms, e.target_app_name,
-                           e.source_file_path, e.meeting_id, e.search_keywords
-                    FROM history_entries e
-                    {whereSql}
-                    ORDER BY e.created_at_utc_ticks DESC, e.rowid DESC
-                    LIMIT $limit;
+                    WITH matched AS (
+                        SELECT e.rowid AS rid,
+                               e.created_at_utc_ticks AS ticks,
+                               row_number() OVER (ORDER BY e.created_at_utc_ticks DESC, e.rowid DESC) AS rn
+                        FROM history_entries e
+                        {whereSql}
+                    )
+                    SELECT m.ticks,
+                           CASE WHEN m.rn <= $limit THEN e.id ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.created_at_iso ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.text ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.engine_id ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.was_polished ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.was_delivered ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.expires_at_iso ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.original_text ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.language_code ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.polish_provider_id ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.polish_model_id ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.audio_file_name ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.audio_duration_ms ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.target_app_name ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.source_file_path ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.meeting_id ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.search_keywords ELSE NULL END
+                    FROM matched m
+                    LEFT JOIN history_entries e ON m.rn <= $limit AND e.rowid = m.rid
+                    ORDER BY m.rn;
                     """;
                 AddParameters(pageCmd, parameters);
                 pageCmd.Parameters.AddWithValue("$limit", limit);
                 using var reader = pageCmd.ExecuteReader();
                 while (reader.Read())
                 {
-                    entries.Add(ReadEntry(reader));
+                    matchingTicks.Add(reader.GetInt64(0));
+                    if (!reader.IsDBNull(1))
+                    {
+                        entries.Add(ReadEntry(reader, offset: 1));
+                    }
                 }
             }
+
+            var totalMatchingCount = matchingTicks.Count;
+            var totalStoredCount = string.IsNullOrEmpty(whereSql)
+                ? totalMatchingCount
+                : _pruneWatermarkValid
+                    ? _knownEntryCount
+                    : ScalarInt(connection, "SELECT COUNT(*) FROM history_entries");
+            var dayCounts = CountDaysFromUtcTicks(matchingTicks, query.LocalTimeZone ?? TimeZoneInfo.Local);
 
             return (
                 new HistoryPageResult(
@@ -117,7 +135,7 @@ public sealed partial class SqliteHistoryStore
 
         try
         {
-            var pruned = PruneExpiredAndOverflowCore(connection, query.RetentionDays, query.Now);
+            var pruned = EnsurePrunedAndRefreshWatermark(connection, query.RetentionDays, query.Now);
             DrainPrunedCompanions(pruned);
             var whereSql = BuildFilterWhereClause(query, out var parameters);
             var ids = new List<Guid>();
@@ -277,31 +295,31 @@ public sealed partial class SqliteHistoryStore
         return counts;
     }
 
-    private static DictationHistoryEntry ReadEntry(SqliteDataReader reader)
+    private static DictationHistoryEntry ReadEntry(SqliteDataReader reader, int offset = 0)
     {
-        var id = Guid.Parse(reader.GetString(0));
-        var createdAt = DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-        var text = reader.GetString(2);
-        var engineId = reader.GetString(3);
-        var wasPolished = reader.GetInt64(4) != 0;
-        var wasDelivered = reader.GetInt64(5) != 0;
-        DateTimeOffset? expiresAt = reader.IsDBNull(6)
+        var id = Guid.Parse(reader.GetString(offset + 0));
+        var createdAt = DateTimeOffset.Parse(reader.GetString(offset + 1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        var text = reader.GetString(offset + 2);
+        var engineId = reader.GetString(offset + 3);
+        var wasPolished = reader.GetInt64(offset + 4) != 0;
+        var wasDelivered = reader.GetInt64(offset + 5) != 0;
+        DateTimeOffset? expiresAt = reader.IsDBNull(offset + 6)
             ? null
-            : DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-        var originalText = reader.IsDBNull(7) ? null : reader.GetString(7);
-        var languageCode = reader.IsDBNull(8) ? null : reader.GetString(8);
-        var providerId = reader.IsDBNull(9) ? null : reader.GetString(9);
-        var modelId = reader.IsDBNull(10) ? null : reader.GetString(10);
-        var audioFileName = reader.IsDBNull(11) ? null : reader.GetString(11);
-        long? audioDurationMs = reader.IsDBNull(12) ? null : reader.GetInt64(12);
-        var targetAppName = reader.IsDBNull(13) ? null : reader.GetString(13);
-        var sourceFilePath = reader.IsDBNull(14) ? null : reader.GetString(14);
-        Guid? meetingId = reader.IsDBNull(15)
+            : DateTimeOffset.Parse(reader.GetString(offset + 6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        var originalText = reader.IsDBNull(offset + 7) ? null : reader.GetString(offset + 7);
+        var languageCode = reader.IsDBNull(offset + 8) ? null : reader.GetString(offset + 8);
+        var providerId = reader.IsDBNull(offset + 9) ? null : reader.GetString(offset + 9);
+        var modelId = reader.IsDBNull(offset + 10) ? null : reader.GetString(offset + 10);
+        var audioFileName = reader.IsDBNull(offset + 11) ? null : reader.GetString(offset + 11);
+        long? audioDurationMs = reader.IsDBNull(offset + 12) ? null : reader.GetInt64(offset + 12);
+        var targetAppName = reader.IsDBNull(offset + 13) ? null : reader.GetString(offset + 13);
+        var sourceFilePath = reader.IsDBNull(offset + 14) ? null : reader.GetString(offset + 14);
+        Guid? meetingId = reader.IsDBNull(offset + 15)
             ? null
-            : Guid.TryParse(reader.GetString(15), out var parsedMeetingId) && parsedMeetingId != Guid.Empty
+            : Guid.TryParse(reader.GetString(offset + 15), out var parsedMeetingId) && parsedMeetingId != Guid.Empty
                 ? parsedMeetingId
                 : null;
-        var searchKeywords = reader.IsDBNull(16) ? null : reader.GetString(16);
+        var searchKeywords = reader.IsDBNull(offset + 16) ? null : reader.GetString(offset + 16);
 
         return new DictationHistoryEntry(
             id,

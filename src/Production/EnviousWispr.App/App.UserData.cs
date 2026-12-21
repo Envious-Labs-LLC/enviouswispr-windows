@@ -191,6 +191,9 @@ public partial class App
     private DictationAudioStorageSnapshot QueryDictationAudioStorage() =>
         _dictationAudioArchive.GetStorageSnapshot();
 
+    private Task<DictationAudioStorageSnapshot> QueryDictationAudioStorageAsync(CancellationToken cancellationToken) =>
+        _dictationAudioArchive.GetStorageSnapshotAsync(cancellationToken);
+
     private async Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)> DeleteAllDictationAudioAsync()
     {
         if (Leaving)
