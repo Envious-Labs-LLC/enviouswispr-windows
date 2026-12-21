@@ -14,6 +14,11 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
     private const int MaximumCredentialBlobBytes = 2_560;
 
     private readonly string _targetPrefix;
+    private readonly Lock _statusCacheLock = new();
+    private readonly Dictionary<PolishProvider, ApiKeyReadStatus> _statusCache = [];
+    private int _systemStatusReadCount;
+
+    internal int SystemStatusReadCount => Volatile.Read(ref _systemStatusReadCount);
 
     public WindowsCredentialApiKeyStore()
         : this(ProductionTargetPrefix)
@@ -72,24 +77,46 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
     public ApiKeyReadStatus GetStatus(PolishProvider provider)
     {
         var targetName = TargetName(provider);
+        lock (_statusCacheLock)
+        {
+            if (_statusCache.TryGetValue(provider, out var cached))
+            {
+                return cached;
+            }
+        }
+
+        Interlocked.Increment(ref _systemStatusReadCount);
+        ApiKeyReadStatus status;
         if (!CredRead(targetName, CredTypeGeneric, 0, out var nativeCredential))
         {
-            return Marshal.GetLastWin32Error() == ErrorNotFound
+            status = Marshal.GetLastWin32Error() == ErrorNotFound
                 ? ApiKeyReadStatus.Missing
                 : ApiKeyReadStatus.Unavailable;
         }
+        else
+        {
+            try
+            {
+                var credential = Marshal.PtrToStructure<Credential>(nativeCredential);
+                status = credential.CredentialBlob != IntPtr.Zero && credential.CredentialBlobSize > 0
+                    ? ApiKeyReadStatus.Found
+                    : ApiKeyReadStatus.Unavailable;
+            }
+            finally
+            {
+                CredFree(nativeCredential);
+            }
+        }
 
-        try
+        if (status is ApiKeyReadStatus.Found or ApiKeyReadStatus.Missing)
         {
-            var credential = Marshal.PtrToStructure<Credential>(nativeCredential);
-            return credential.CredentialBlob != IntPtr.Zero && credential.CredentialBlobSize > 0
-                ? ApiKeyReadStatus.Found
-                : ApiKeyReadStatus.Unavailable;
+            lock (_statusCacheLock)
+            {
+                _statusCache[provider] = status;
+            }
         }
-        finally
-        {
-            CredFree(nativeCredential);
-        }
+
+        return status;
     }
 
     public void Store(PolishProvider provider, string value)
@@ -120,6 +147,11 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Credential Manager write failed.");
             }
+
+            lock (_statusCacheLock)
+            {
+                _statusCache[provider] = ApiKeyReadStatus.Found;
+            }
         }
         finally
         {
@@ -135,14 +167,24 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
     {
         if (CredDelete(TargetName(provider), CredTypeGeneric, 0))
         {
+            lock (_statusCacheLock)
+            {
+                _statusCache[provider] = ApiKeyReadStatus.Missing;
+            }
             return;
         }
 
         var error = Marshal.GetLastWin32Error();
-        if (error != ErrorNotFound)
+        if (error == ErrorNotFound)
         {
-            throw new Win32Exception(error, "Credential Manager delete failed.");
+            lock (_statusCacheLock)
+            {
+                _statusCache[provider] = ApiKeyReadStatus.Missing;
+            }
+            return;
         }
+
+        throw new Win32Exception(error, "Credential Manager delete failed.");
     }
 
     /// <summary>
@@ -169,6 +211,11 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
             {
                 failed++;
             }
+        }
+
+        lock (_statusCacheLock)
+        {
+            _statusCache.Clear();
         }
 
         return failed;

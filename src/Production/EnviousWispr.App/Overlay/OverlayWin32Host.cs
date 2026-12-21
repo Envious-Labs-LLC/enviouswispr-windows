@@ -44,6 +44,14 @@ internal sealed class OverlayWin32Host : IDisposable
     private double _lastClipCornerRadius = -1;
     private double _lastClipScale = -1;
     private bool _hasClipped;
+    private int _lastWindowX = int.MinValue;
+    private int _lastWindowY = int.MinValue;
+    private bool _hasWindowPosition;
+
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
 
     private uint? _dragPointer;
     private PointInt32 _dragFromWindow;
@@ -92,38 +100,90 @@ internal sealed class OverlayWin32Host : IDisposable
     public void ResetDrag()
     {
         DraggedThisPresentation = false;
+        _hasWindowPosition = false;
         _dragPointer = null;
     }
 
-    public void Resize(int width, int height, double frameCornerRadius)
+    public void Resize(int width, int height, double frameCornerRadius) =>
+        MoveAndResize(width, height, frameCornerRadius, position: null);
+
+    public void MoveAndResize(int width, int height, double frameCornerRadius, OverlayPillPosition? position)
     {
         var scaleChanged = Math.Abs(_rasterScale - _lastClipScale) >= 0.001;
         var sizeChanged = width != _logicalWidth || height != _logicalHeight;
         var radiusChanged = Math.Abs(frameCornerRadius - _lastClipCornerRadius) >= 0.01;
-        if (_hasClipped && !sizeChanged && !scaleChanged && !radiusChanged)
+        var targetPhysicalW = Math.Max(1, (int)Math.Ceiling((width + WindowBleed * 2) * _rasterScale));
+        var targetPhysicalH = Math.Max(1, (int)Math.Ceiling((height + WindowBleed * 2) * _rasterScale));
+        var physicalSizeChanged = !_hasClipped || targetPhysicalW != _overlayWidth || targetPhysicalH != _overlayHeight;
+
+        int targetX = _lastWindowX;
+        int targetY = _lastWindowY;
+        var moveRequested = false;
+        if (position is { } targetPosition &&
+            !DraggedThisPresentation &&
+            TryComputeTargetOrigin(targetPosition, targetPhysicalW, targetPhysicalH, out var computedX, out var computedY))
+        {
+            targetX = computedX;
+            targetY = computedY;
+            moveRequested = !_hasWindowPosition || targetX != _lastWindowX || targetY != _lastWindowY;
+        }
+
+        if (!NeedsWindowGeometryUpdate(sizeChanged, scaleChanged, radiusChanged, physicalSizeChanged, moveRequested))
         {
             return;
         }
 
         _logicalWidth = width;
         _logicalHeight = height;
-        _overlayWidth = Math.Max(1, (int)Math.Ceiling((width + WindowBleed * 2) * _rasterScale));
-        _overlayHeight = Math.Max(1, (int)Math.Ceiling((height + WindowBleed * 2) * _rasterScale));
-        _appWindow.Resize(new SizeInt32(_overlayWidth, _overlayHeight));
-        var actualSize = _appWindow.Size;
-        if (actualSize.Width > 0 && actualSize.Height > 0)
+        _overlayWidth = targetPhysicalW;
+        _overlayHeight = targetPhysicalH;
+
+        if (physicalSizeChanged || moveRequested)
         {
-            _overlayWidth = actualSize.Width;
-            _overlayHeight = actualSize.Height;
+            var flags = SwpNoActivate | SwpNoZOrder |
+                (moveRequested ? 0u : SwpNoMove) |
+                (physicalSizeChanged ? 0u : SwpNoSize);
+            _ = SetWindowPos(_windowHandle, nint.Zero, targetX, targetY, targetPhysicalW, targetPhysicalH, flags);
+            if (moveRequested)
+            {
+                _lastWindowX = targetX;
+                _lastWindowY = targetY;
+                _hasWindowPosition = true;
+            }
         }
 
-        ClipToPillShape(frameCornerRadius);
-        _lastClipCornerRadius = frameCornerRadius;
-        _lastClipScale = _rasterScale;
-        _hasClipped = true;
+        if (NeedsRegionClipUpdate(_hasClipped, physicalSizeChanged, scaleChanged, radiusChanged))
+        {
+            var actualSize = _appWindow.Size;
+            if (actualSize.Width > 0 && actualSize.Height > 0)
+            {
+                _overlayWidth = actualSize.Width;
+                _overlayHeight = actualSize.Height;
+            }
+
+            ClipToPillShape(frameCornerRadius);
+            _lastClipCornerRadius = frameCornerRadius;
+            _lastClipScale = _rasterScale;
+            _hasClipped = true;
+        }
     }
 
-    public bool ApplyScale(double scale, double frameCornerRadius)
+    internal static bool NeedsWindowGeometryUpdate(
+        bool logicalSizeChanged,
+        bool scaleChanged,
+        bool radiusChanged,
+        bool physicalSizeChanged,
+        bool positionChanged) =>
+        logicalSizeChanged || scaleChanged || radiusChanged || physicalSizeChanged || positionChanged;
+
+    internal static bool NeedsRegionClipUpdate(
+        bool hasClipped,
+        bool physicalSizeChanged,
+        bool scaleChanged,
+        bool radiusChanged) =>
+        !hasClipped || physicalSizeChanged || scaleChanged || radiusChanged;
+
+    public bool ApplyScale(double scale, double frameCornerRadius, OverlayPillPosition? position = null)
     {
         if (scale <= 0 || Math.Abs(scale - _rasterScale) < 0.001)
         {
@@ -133,7 +193,7 @@ internal sealed class OverlayWin32Host : IDisposable
         _rasterScale = scale;
         if (_logicalWidth > 0 && _logicalHeight > 0)
         {
-            Resize(_logicalWidth, _logicalHeight, frameCornerRadius);
+            MoveAndResize(_logicalWidth, _logicalHeight, frameCornerRadius, position);
         }
 
         return true;
@@ -146,12 +206,37 @@ internal sealed class OverlayWin32Host : IDisposable
             return;
         }
 
+        if (!TryComputeTargetOrigin(position, _overlayWidth, _overlayHeight, out var targetX, out var targetY))
+        {
+            return;
+        }
+
+        if (_hasWindowPosition && targetX == _lastWindowX && targetY == _lastWindowY)
+        {
+            return;
+        }
+
+        _ = SetWindowPos(_windowHandle, nint.Zero, targetX, targetY, 0, 0, SwpNoActivate | SwpNoZOrder | SwpNoSize);
+        _lastWindowX = targetX;
+        _lastWindowY = targetY;
+        _hasWindowPosition = true;
+    }
+
+    private bool TryComputeTargetOrigin(
+        OverlayPillPosition position,
+        int physicalWidth,
+        int physicalHeight,
+        out int targetX,
+        out int targetY)
+    {
         var foreground = GetForegroundWindow();
         var monitor = MonitorFromWindow(foreground, MonitorDefaultToNearest);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (monitor == nint.Zero || !GetMonitorInfo(monitor, ref info))
         {
-            return;
+            targetX = 0;
+            targetY = 0;
+            return false;
         }
 
         var workArea = new DisplayWorkArea(
@@ -161,12 +246,18 @@ internal sealed class OverlayWin32Host : IDisposable
             info.WorkArea.Bottom);
         var physicalMargin = Math.Max(1, (int)Math.Ceiling(WorkAreaMargin * _rasterScale));
         var target = position == OverlayPillPosition.Bottom
-            ? OverlayPlacement.BottomCenter(workArea, _overlayWidth, _overlayHeight, physicalMargin)
-            : OverlayPlacement.TopCenter(workArea, _overlayWidth, _overlayHeight, physicalMargin);
-        _appWindow.Move(new PointInt32(target.X, target.Y));
+            ? OverlayPlacement.BottomCenter(workArea, physicalWidth, physicalHeight, physicalMargin)
+            : OverlayPlacement.TopCenter(workArea, physicalWidth, physicalHeight, physicalMargin);
+        targetX = target.X;
+        targetY = target.Y;
+        return true;
     }
 
-    public void MoveOffscreenForPreWarm() => _appWindow.Move(new PointInt32(-32000, -32000));
+    public void MoveOffscreenForPreWarm()
+    {
+        _hasWindowPosition = false;
+        _ = SetWindowPos(_windowHandle, nint.Zero, -32000, -32000, 0, 0, SwpNoActivate | SwpNoZOrder | SwpNoSize);
+    }
 
     public void ShowUnactivated() => _appWindow.Show(activateWindow: false);
 
@@ -196,6 +287,7 @@ internal sealed class OverlayWin32Host : IDisposable
         }
 
         DraggedThisPresentation = true;
+        _hasWindowPosition = false;
         _appWindow.Move(new PointInt32(_dragFromWindow.X + moveX, _dragFromWindow.Y + moveY));
     }
 
@@ -245,7 +337,7 @@ internal sealed class OverlayWin32Host : IDisposable
             return;
         }
 
-        if (SetWindowRgn(_windowHandle, region, bRedraw: true) == 0)
+        if (SetWindowRgn(_windowHandle, region, bRedraw: false) == 0)
         {
             DeleteObject(region);
         }
@@ -331,6 +423,11 @@ internal sealed class OverlayWin32Host : IDisposable
 
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(nint windowHandle, nint region, bool bRedraw);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(
+        nint hWnd, nint hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

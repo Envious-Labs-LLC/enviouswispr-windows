@@ -30,9 +30,14 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
     private readonly MMDeviceNotificationClient _notifications;
     private readonly AudioDeviceChangeTracker _changeTracker = new();
     private readonly object _cacheGate = new();
+    private readonly HashSet<string> _knownCaptureIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _knownRenderIds = new(StringComparer.Ordinal);
     private IReadOnlyList<AudioDeviceInfo>? _cachedDevices;
+    private Task<IReadOnlyList<AudioDeviceInfo>>? _inflightEnumeration;
+    private long _inflightGeneration;
     private long _cacheGeneration;
     private bool _disposed;
+    private static AudioDeviceInfo[]? _latestCaptureSnapshot;
 
     public WasapiDeviceCatalog()
     {
@@ -53,15 +58,38 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
 
-        long generation;
+        Task<IReadOnlyList<AudioDeviceInfo>> enumerationTask;
         lock (_cacheGate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_cachedDevices is { } cached)
             {
                 return Task.FromResult(cached);
             }
 
-            generation = _cacheGeneration;
+            if (_inflightEnumeration is { IsCompleted: false } existing && _inflightGeneration == _cacheGeneration)
+            {
+                enumerationTask = existing;
+            }
+            else
+            {
+                var generation = _cacheGeneration;
+                enumerationTask = Task.Run<IReadOnlyList<AudioDeviceInfo>>(() => EnumerateCaptureDevices(generation));
+                _inflightEnumeration = enumerationTask;
+                _inflightGeneration = generation;
+            }
+        }
+
+        return enumerationTask.IsCompleted
+            ? enumerationTask
+            : enumerationTask.WaitAsync(cancellationToken);
+    }
+
+    private System.Collections.ObjectModel.ReadOnlyCollection<AudioDeviceInfo> EnumerateCaptureDevices(long generation)
+    {
+        if (_disposed)
+        {
+            return Array.AsReadOnly(Array.Empty<AudioDeviceInfo>());
         }
 
         string? defaultDeviceId = null;
@@ -76,38 +104,61 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
         }
 
         var result = new List<AudioDeviceInfo>();
-        using var devices = _enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
-        foreach (var device in devices)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            using (device)
+            using var devices = _enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
+            foreach (var device in devices)
             {
-                var transport = ClassifyEndpoint(device);
-                var isMuted = TryReadEndpointMute(device);
-                var channels = TryReadNativeChannelCount(device);
-                result.Add(new AudioDeviceInfo(
-                    new AudioDeviceId(device.ID),
-                    device.FriendlyName,
-                    string.Equals(device.ID, defaultDeviceId, StringComparison.Ordinal),
-                    IsActive: true,
-                    Transport: transport,
-                    IsMuted: isMuted,
-                    Channels: channels));
+                if (_disposed)
+                {
+                    device.Dispose();
+                    return Array.AsReadOnly(Array.Empty<AudioDeviceInfo>());
+                }
+
+                using (device)
+                {
+                    var transport = ClassifyEndpoint(device);
+                    var isMuted = TryReadEndpointMute(device);
+                    var channels = TryReadNativeChannelCount(device);
+                    result.Add(new AudioDeviceInfo(
+                        new AudioDeviceId(device.ID),
+                        device.FriendlyName,
+                        string.Equals(device.ID, defaultDeviceId, StringComparison.Ordinal),
+                        IsActive: true,
+                        Transport: transport,
+                        IsMuted: isMuted,
+                        Channels: channels));
+                }
             }
+        }
+        catch (ObjectDisposedException)
+        {
+            return Array.AsReadOnly(Array.Empty<AudioDeviceInfo>());
         }
 
         var snapshot = result.AsReadOnly();
         _changeTracker.ReplaceKnownCaptureDevices(snapshot.Select(device => device.Id));
+        var snapshotCopy = result.ToArray();
 
         lock (_cacheGate)
         {
             if (!_disposed && _cacheGeneration == generation)
             {
                 _cachedDevices = snapshot;
+                _knownCaptureIds.Clear();
+                foreach (var info in snapshot)
+                {
+                    _knownCaptureIds.Add(info.Id.Value);
+                }
+                Volatile.Write(ref _latestCaptureSnapshot, snapshotCopy);
+            }
+            if (_inflightGeneration == generation)
+            {
+                _inflightEnumeration = null;
             }
         }
 
-        return Task.FromResult<IReadOnlyList<AudioDeviceInfo>>(snapshot);
+        return snapshot;
     }
 
     /// <summary>
@@ -218,6 +269,11 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
     /// <summary>Returns true when the resolved active or default capture endpoint is classified as Bluetooth.</summary>
     public static bool IsBluetoothDevice(AudioDeviceId? deviceId)
     {
+        if (TryResolveIsBluetoothFromSnapshot(Volatile.Read(ref _latestCaptureSnapshot), deviceId, out var cachedResult))
+        {
+            return cachedResult;
+        }
+
         try
         {
             using var enumerator = new MMDeviceEnumerator();
@@ -231,6 +287,48 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
             return false;
         }
     }
+
+    internal static bool TryResolveIsBluetoothFromSnapshot(
+        AudioDeviceInfo[]? snapshot,
+        AudioDeviceId? deviceId,
+        out bool isBluetooth)
+    {
+        if (snapshot is null || snapshot.Length == 0)
+        {
+            isBluetooth = false;
+            return false;
+        }
+
+        if (deviceId is { } id)
+        {
+            foreach (var info in snapshot)
+            {
+                if (string.Equals(info.Id.Value, id.Value, StringComparison.Ordinal))
+                {
+                    isBluetooth = info.Transport == AudioDeviceTransport.Bluetooth;
+                    return true;
+                }
+            }
+
+            isBluetooth = false;
+            return false;
+        }
+
+        foreach (var info in snapshot)
+        {
+            if (info.IsDefault)
+            {
+                isBluetooth = info.Transport == AudioDeviceTransport.Bluetooth;
+                return true;
+            }
+        }
+
+        isBluetooth = false;
+        return false;
+    }
+
+    internal static void SeedLatestSnapshotForTesting(AudioDeviceInfo[]? snapshot) =>
+        Volatile.Write(ref _latestCaptureSnapshot, snapshot);
 
     private static bool TryReadEndpointMute(MMDevice device)
     {
@@ -400,21 +498,36 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
 
     private void OnDeviceAdded(object? sender, DeviceNotificationEventArgs args)
     {
-        InvalidateCache();
         var affectsCapture = TryIsCaptureDevice(args.DeviceId);
+        if (affectsCapture)
+        {
+            InvalidateCache(clearKnownEndpoints: true);
+        }
+        else
+        {
+            lock (_cacheGate)
+            {
+                _knownRenderIds.Add(args.DeviceId);
+            }
+        }
+
         Raise(_changeTracker.Added(args.DeviceId, affectsCapture));
     }
 
     private void OnDeviceRemoved(object? sender, DeviceNotificationEventArgs args)
     {
-        InvalidateCache();
+        InvalidateCache(clearKnownEndpoints: true);
         Raise(_changeTracker.Removed(args.DeviceId));
     }
 
     private void OnDeviceStateChanged(object? sender, DeviceStateChangedEventArgs args)
     {
-        InvalidateCache();
         var affectsCapture = TryIsCaptureDevice(args.DeviceId);
+        if (affectsCapture)
+        {
+            InvalidateCache(clearKnownEndpoints: true);
+        }
+
         Raise(_changeTracker.StateChanged(
             args.DeviceId,
             affectsCapture,
@@ -423,22 +536,107 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
 
     private void OnDefaultDeviceChanged(object? sender, DefaultDeviceChangedEventArgs args)
     {
-        InvalidateCache();
         var affectsCapture = args.Flow is DataFlow.Capture or DataFlow.All;
+        if (affectsCapture)
+        {
+            InvalidateCache(clearKnownEndpoints: false);
+        }
+
         Raise(AudioDeviceChangeTracker.DefaultChanged(args.DeviceId, affectsCapture));
     }
 
     private void OnPropertyValueChanged(object? sender, DevicePropertyChangedEventArgs args)
     {
-        InvalidateCache();
+        if (!ShouldInvalidateForPropertyChange(args.DeviceId))
+        {
+            return;
+        }
+
+        InvalidateCache(clearKnownEndpoints: false);
     }
 
-    private void InvalidateCache()
+    internal bool ShouldInvalidateForPropertyChange(string? deviceId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(deviceId))
+        {
+            return false;
+        }
+
+        lock (_cacheGate)
+        {
+            if (_knownCaptureIds.Contains(deviceId))
+            {
+                return true;
+            }
+
+            if (_knownRenderIds.Contains(deviceId))
+            {
+                return false;
+            }
+        }
+
+        var isCapture = TryIsCaptureDevice(deviceId);
+        lock (_cacheGate)
+        {
+            if (isCapture)
+            {
+                _knownCaptureIds.Add(deviceId);
+            }
+            else
+            {
+                _knownRenderIds.Add(deviceId);
+            }
+        }
+
+        return isCapture;
+    }
+
+    internal void SeedCacheForTesting(IReadOnlyList<AudioDeviceInfo> captureDevices, IEnumerable<string>? renderDeviceIds = null)
+    {
+        lock (_cacheGate)
+        {
+            _cachedDevices = captureDevices;
+            _knownCaptureIds.Clear();
+            foreach (var device in captureDevices)
+            {
+                _knownCaptureIds.Add(device.Id.Value);
+            }
+
+            _knownRenderIds.Clear();
+            if (renderDeviceIds is not null)
+            {
+                foreach (var renderId in renderDeviceIds)
+                {
+                    _knownRenderIds.Add(renderId);
+                }
+            }
+        }
+    }
+
+    internal bool HasCachedDevices
+    {
+        get
+        {
+            lock (_cacheGate)
+            {
+                return _cachedDevices is not null;
+            }
+        }
+    }
+
+    private void InvalidateCache(bool clearKnownEndpoints = false)
     {
         lock (_cacheGate)
         {
             _cachedDevices = null;
+            _inflightEnumeration = null;
             _cacheGeneration++;
+            if (clearKnownEndpoints)
+            {
+                _knownCaptureIds.Clear();
+                _knownRenderIds.Clear();
+            }
+            Volatile.Write(ref _latestCaptureSnapshot, null);
         }
     }
 

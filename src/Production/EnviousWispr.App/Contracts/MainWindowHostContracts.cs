@@ -42,6 +42,7 @@ internal sealed record WindowHistoryHost(
     IDictationAudioArchive? DictationAudioArchive = null,
     ITranscriptTimingStore? TranscriptTimingStore = null,
     Func<DictationAudioStorageSnapshot>? QueryDictationAudioStorage = null,
+    Func<CancellationToken, Task<DictationAudioStorageSnapshot>>? QueryDictationAudioStorageAsync = null,
     Func<Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio = null,
     Func<Guid, CancellationToken, Task<string?>>? ReadHistoryEntryText = null);
 

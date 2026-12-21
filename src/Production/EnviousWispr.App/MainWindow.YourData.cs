@@ -33,6 +33,11 @@ public sealed partial class MainWindow
     /// <summary>Reads current local dictation audio storage count and byte usage.</summary>
     public Func<DictationAudioStorageSnapshot>? QueryDictationAudioStorage { get; set; }
 
+    /// <summary>Reads current local dictation audio storage count and byte usage off the UI thread.</summary>
+    public Func<CancellationToken, Task<DictationAudioStorageSnapshot>>? QueryDictationAudioStorageAsync { get; set; }
+
+    private int _recordingsStorageRefreshVersion;
+
     /// <summary>Deletes all saved local dictation WAV files while preserving text history.</summary>
     public Func<Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio { get; set; }
 
@@ -173,18 +178,46 @@ public sealed partial class MainWindow
         SetOnboardingReliabilityNotice(title, message);
     }
 
-    internal void RefreshRecordingsStorageUi()
+    internal void RefreshRecordingsStorageUi() => _ = RefreshRecordingsStorageUiAsync();
+
+    private async Task RefreshRecordingsStorageUiAsync()
     {
+        if (_session.Closing || RecordingsStorageSummaryText is null || RecordingsStorageProgressBar is null || FreeUpRecordingsSpaceButton is null)
+        {
+            return;
+        }
+
+        var version = Interlocked.Increment(ref _recordingsStorageRefreshVersion);
+        var snapshot = await ReadRecordingsStorageSnapshotAsync().ConfigureAwait(true);
+        if (_session.Closing || version != Volatile.Read(ref _recordingsStorageRefreshVersion))
+        {
+            return;
+        }
+
         if (RecordingsStorageSummaryText is null || RecordingsStorageProgressBar is null || FreeUpRecordingsSpaceButton is null)
         {
             return;
         }
 
-        var snapshot = QueryDictationAudioStorage?.Invoke() ?? new DictationAudioStorageSnapshot(0, 0);
         var presentation = AudioStoragePresentation.Present(snapshot, CultureInfo.CurrentCulture);
         RecordingsStorageSummaryText.Text = presentation.SummaryText;
         RecordingsStorageProgressBar.Value = presentation.UsagePercent;
         FreeUpRecordingsSpaceButton.IsEnabled = presentation.HasRecordings && DeleteAllDictationAudio is not null;
+    }
+
+    private async Task<DictationAudioStorageSnapshot> ReadRecordingsStorageSnapshotAsync()
+    {
+        if (QueryDictationAudioStorageAsync is { } asyncQuery)
+        {
+            return await asyncQuery(CancellationToken.None).ConfigureAwait(true);
+        }
+
+        if (QueryDictationAudioStorage is { } syncQuery)
+        {
+            return await Task.Run(syncQuery).ConfigureAwait(true);
+        }
+
+        return new DictationAudioStorageSnapshot(0, 0);
     }
 
     internal async void FreeUpRecordingsSpaceButton_Click(object sender, RoutedEventArgs e)
@@ -194,7 +227,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        var snapshot = QueryDictationAudioStorage?.Invoke() ?? new DictationAudioStorageSnapshot(0, 0);
+        var snapshot = await ReadRecordingsStorageSnapshotAsync().ConfigureAwait(true);
+        if (_session.Closing)
+        {
+            return;
+        }
+
         var presentation = AudioStoragePresentation.Present(snapshot, CultureInfo.CurrentCulture);
         if (!presentation.HasRecordings)
         {

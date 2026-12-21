@@ -17,9 +17,9 @@ public sealed class WindowsHardwareDiscovery : IHardwareDiscovery
     }
 
     public Task<HardwareSnapshot> ProbeAsync(CancellationToken cancellationToken = default) =>
-        Task.Run(() => Probe(cancellationToken), cancellationToken);
+        ProbeParallelAsync(cancellationToken);
 
-    private HardwareSnapshot Probe(CancellationToken cancellationToken)
+    private async Task<HardwareSnapshot> ProbeParallelAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var status = HardwareProbeStatus.Complete;
@@ -28,24 +28,10 @@ public sealed class WindowsHardwareDiscovery : IHardwareDiscovery
         var logicalProcessors = Environment.ProcessorCount;
         IReadOnlyList<GraphicsAdapterCapability> graphicsAdapters = [];
 
-        try
-        {
-            (processorVendor, physicalCores, logicalProcessors) = ProbeProcessors(cancellationToken);
-        }
-        catch (Exception exception) when (IsRecoverableProbeFailure(exception))
-        {
-            status = HardwareProbeStatus.Partial;
-            physicalCores = Math.Max(1, logicalProcessors / 2);
-        }
-
-        try
-        {
-            graphicsAdapters = ProbeGraphicsAdapters(cancellationToken);
-        }
-        catch (Exception exception) when (IsRecoverableProbeFailure(exception))
-        {
-            status = HardwareProbeStatus.Partial;
-        }
+        // Run WMI processor & GPU queries concurrently off the caller thread; serial WMI
+        // round-trips previously added ~1-2s on cold launch.
+        var processorTask = Task.Run(() => ProbeProcessors(cancellationToken), cancellationToken);
+        var graphicsTask = Task.Run(() => ProbeGraphicsAdapters(cancellationToken), cancellationToken);
 
         var memoryBytes = ProbePhysicalMemory();
         if (memoryBytes == 0)
@@ -60,6 +46,26 @@ public sealed class WindowsHardwareDiscovery : IHardwareDiscovery
         // that the resolver had refused decide what this machine could do.
         var onnxRuntimeCudaDependencies = CudaRuntimeDependencyProbe.IsComplete(_cudaRuntimeDirectory);
         var whisperCudaDependencies = CudaRuntimeDependencyProbe.IsWhisperComplete(_cudaRuntimeDirectory);
+
+        try
+        {
+            (processorVendor, physicalCores, logicalProcessors) = await processorTask.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsRecoverableProbeFailure(exception))
+        {
+            status = HardwareProbeStatus.Partial;
+            physicalCores = Math.Max(1, logicalProcessors / 2);
+        }
+
+        try
+        {
+            graphicsAdapters = await graphicsTask.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsRecoverableProbeFailure(exception))
+        {
+            status = HardwareProbeStatus.Partial;
+        }
+
         return new HardwareSnapshot(
             status,
             CurrentArchitecture(),

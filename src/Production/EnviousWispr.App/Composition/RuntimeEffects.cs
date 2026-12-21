@@ -44,6 +44,11 @@ internal sealed class StreamingTranscriptionEffects(RuntimeShell shell) : IStrea
     public ITranscriptionEngine? Engine => shell.Engine();
 
     public IAudioSnapshotSource? Audio => shell.Audio();
+
+    public bool IsEngineInitializing => shell.IsColdStartEngineInitializing?.Invoke() ?? false;
+
+    public Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) =>
+        shell.WaitForColdStartEngineAsync?.Invoke(cancellationToken) ?? Task.CompletedTask;
 }
 
 /// <summary>The shell's half of live preview: what it built, what it can sample, and the surface.</summary>
@@ -58,6 +63,11 @@ internal sealed class LivePreviewEffects(
     public AppErrorCode? EngineUnavailableReason => shell.PreviewUnavailableReason();
 
     public IAudioSnapshotSource? Audio => shell.Audio();
+
+    public bool IsEngineInitializing => shell.IsColdStartEngineInitializing?.Invoke() ?? false;
+
+    public Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) =>
+        shell.WaitForColdStartEngineAsync?.Invoke(cancellationToken) ?? Task.CompletedTask;
 
     public DictationSessionId? RecordingSessionId => shell.RecordingSessionId();
 

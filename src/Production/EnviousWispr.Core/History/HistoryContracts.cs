@@ -100,6 +100,9 @@ public interface IDictationAudioArchive
 
     DictationAudioStorageSnapshot GetStorageSnapshot() => new(0, 0);
 
+    Task<DictationAudioStorageSnapshot> GetStorageSnapshotAsync(CancellationToken cancellationToken = default) =>
+        Task.Run(GetStorageSnapshot, cancellationToken);
+
     bool TryClearAllRespectingExports(out bool exportInProgress, out AppErrorCode? errorCode)
     {
         ClearAll();

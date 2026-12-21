@@ -264,7 +264,9 @@ public sealed record CaretContext(
     bool DirectValueWriteAtEnd = false,
     bool IsScreenDerived = false,
     bool IsUrlBarField = false,
-    string? BaselineValue = null);
+    string? BaselineValue = null,
+    string? ElementClassName = null,
+    bool? IsControlEdit = null);
 
 public sealed record TargetContextResult(
     TargetContextStatus Status,

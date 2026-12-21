@@ -175,14 +175,16 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 _boardOwnership).ConfigureAwait(false);
         }
 
+        var currentContext = current.Context;
+
         var commitRule = ResolveTargetPolicy(
             request.Target,
-            elementClassName: focus?.ClassName,
-            isControlEdit: focus?.IsControlEdit ?? (current.Context.TargetKind == TextTargetKind.StandardEdit));
+            elementClassName: focus?.ClassName ?? currentContext.ElementClassName,
+            isControlEdit: focus?.IsControlEdit ?? currentContext.IsControlEdit ?? (currentContext.TargetKind == TextTargetKind.StandardEdit));
 
-        if (CanUseDirectValueWrite(current.Context, request, commitRule))
+        if (CanUseDirectValueWrite(currentContext, request, commitRule))
         {
-            var direct = TryDirectValueWrite(request, current.Context);
+            var direct = TryDirectValueWrite(request, currentContext);
             if (direct is not null)
             {
                 if (direct.Delivered)
@@ -213,7 +215,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(processName);
         var keystroke = isRemoteDesktopSend
             ? PasteKeystrokeKind.CtrlV
-            : ResolveCommitKeystroke(current.Context, commitRule);
+            : ResolveCommitKeystroke(currentContext, commitRule);
         var restoreClipboard = !isRemoteDesktopSend && request.Options.RestoreClipboardAfterPaste;
         var settleFloor = TimeSpan.FromMilliseconds(commitRule.MinimumPasteSettleMilliseconds);
         var settleDelay = _revealPatience.GetSettleDelay(processName, settleFloor);
@@ -759,6 +761,13 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         }
 
         var win32ChildFocusId = WindowsWindowIdentity.TryCaptureDistinctWin32ChildFocusId(target.Value, target.ProcessId);
+        if (target.ProcessId == (uint)Environment.ProcessId &&
+            win32ChildFocusId is null &&
+            !options.CopyInsteadOfPaste)
+        {
+            // Also resolve UIA focus on own process so non-editable UI elements refuse Ctrl+V safely.
+        }
+
         if (!options.CopyInsteadOfPaste &&
             options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.SendCtrlV &&
             RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(processName))
@@ -768,7 +777,13 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             {
                 try
                 {
-                    var focusedElement = Automation(static () => AutomationElement.FocusedElement);
+                    var focusedElement = Automation(static () =>
+                    {
+                        using (WindowsWindowIdentity.ActivateFocusCache())
+                        {
+                            return AutomationElement.FocusedElement;
+                        }
+                    });
                     remoteFocus = ReadFocusedElementFacts(focusedElement);
                 }
                 catch (AutomationRefusalException)
@@ -836,7 +851,13 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         string? win32ChildFocusId,
         bool allowColdChromiumRetry)
     {
-        var element = Automation(static () => AutomationElement.FocusedElement);
+        var element = Automation(static () =>
+        {
+            using (WindowsWindowIdentity.ActivateFocusCache())
+            {
+                return AutomationElement.FocusedElement;
+            }
+        });
         var focus = ReadFocusedElementFacts(element);
         if (allowColdChromiumRetry)
         {
@@ -847,7 +868,13 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             {
                 WakeColdChromiumAccessibilityTree(target.Value);
                 Thread.Sleep(15);
-                var retriedElement = Automation(static () => AutomationElement.FocusedElement);
+                var retriedElement = Automation(static () =>
+                {
+                    using (WindowsWindowIdentity.ActivateFocusCache())
+                    {
+                        return AutomationElement.FocusedElement;
+                    }
+                });
                 var retriedFocus = ReadFocusedElementFacts(retriedElement);
                 return CaptureFromFocusedElement(
                     target,
@@ -909,7 +936,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             options.IsExplicitHistoryPaste || options.TargetMode == Core.Settings.PasteTargetMode.WhereCursorIsAtRelease,
             (className, isControlEdit) => ResolveTargetPolicy(target, className, isControlEdit),
             allowSameWindowEditableReplacement: options.TargetMode == Core.Settings.PasteTargetMode.WhereDictationStarted,
-            focusProcessMatchesTarget: focusMatchesProcess);
+            focusProcessMatchesTarget: focusMatchesProcess,
+            ownProcessId: (uint)Environment.ProcessId);
         if (evaluation.Failure is not null)
         {
             return (evaluation.Failure, focus);
@@ -923,7 +951,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             return (
                 new TargetContextResult(
                     TargetContextStatus.Available,
-                    EmptyContext(target, focusedId, targetKind)),
+                    EmptyContext(target, focusedId, targetKind) with
+                    {
+                        ElementClassName = focus.ClassName,
+                        IsControlEdit = focus.IsControlEdit,
+                    }),
                 focus);
         }
 
@@ -949,7 +981,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             return (
                 new TargetContextResult(
                     TargetContextStatus.Available,
-                    EmptyContext(target, focusedId, targetKind, baselineValue)),
+                    EmptyContext(target, focusedId, targetKind, baselineValue) with
+                    {
+                        ElementClassName = focus.ClassName,
+                        IsControlEdit = focus.IsControlEdit,
+                    }),
                 focus);
         }
 
@@ -1021,7 +1057,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 target,
                 focusedId,
                 focus.ProcessId,
-                terminalUi);
+                terminalUi) with
+            {
+                ElementClassName = focus.ClassName,
+                IsControlEdit = focus.IsControlEdit,
+            };
             return (
                 new TargetContextResult(
                     TargetContextStatus.Available,
@@ -1034,7 +1074,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             return (
                 new TargetContextResult(
                     TargetContextStatus.Available,
-                    EmptyContext(target, focusedId, targetKind)),
+                    EmptyContext(target, focusedId, targetKind) with
+                    {
+                        ElementClassName = focus.ClassName,
+                        IsControlEdit = focus.IsControlEdit,
+                    }),
                 focus);
         }
 
@@ -1064,7 +1108,9 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     SupportsDirectValueWrite: supportsValue,
                     DirectValueWriteAtEnd: caret.RightAtEnd && caret.Right.Length == 0,
                     IsScreenDerived: false,
-                    IsUrlBarField: urlBar)),
+                    IsUrlBarField: urlBar,
+                    ElementClassName: focus.ClassName,
+                    IsControlEdit: focus.IsControlEdit)),
             focus);
     }
 
@@ -1081,16 +1127,21 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
     private static FocusedElementFacts? ReadFocusedElementFacts(AutomationElement? element) =>
         element is null
             ? null
-            : Automation(() => new FocusedElementFacts(
-                checked((uint)element.Current.ProcessId),
-                RuntimeId(element),
-                element.Current.HasKeyboardFocus,
-                element.Current.IsPassword,
-                element.Current.IsEnabled,
-                element.Current.IsKeyboardFocusable,
-                element.Current.ControlType == ControlType.Edit,
-                element.Current.ClassName ?? string.Empty,
-                element.Current.ControlType == ControlType.Document));
+            : Automation(() =>
+            {
+                var cached = element.Cached;
+                var controlType = cached.ControlType;
+                return new FocusedElementFacts(
+                    checked((uint)cached.ProcessId),
+                    RuntimeId(element),
+                    cached.HasKeyboardFocus,
+                    cached.IsPassword,
+                    cached.IsEnabled,
+                    cached.IsKeyboardFocusable,
+                    controlType == ControlType.Edit,
+                    cached.ClassName ?? string.Empty,
+                    controlType == ControlType.Document);
+            });
 
     internal static FocusEvaluationResult EvaluateFocusedElement(
         TargetWindowId target,
@@ -1099,7 +1150,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         bool isExplicitHistoryPaste,
         Func<string?, bool, WindowsPasteRule> resolvePolicy,
         bool allowSameWindowEditableReplacement = true,
-        bool? focusProcessMatchesTarget = null) =>
+        bool? focusProcessMatchesTarget = null,
+        uint? ownProcessId = null) =>
         WindowsTextDeliveryPolicy.EvaluateFocusedElement(
             target,
             focus,
@@ -1107,7 +1159,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             isExplicitHistoryPaste,
             resolvePolicy,
             allowSameWindowEditableReplacement,
-            focusProcessMatchesTarget);
+            focusProcessMatchesTarget,
+            ownProcessId);
 
     internal sealed record FocusEvaluationResult(
         TargetContextResult? Failure,

@@ -140,7 +140,17 @@ public sealed class LocalDictationAudioArchive : IDictationAudioArchive
 
     public void ClearAll() => DeleteAllFiles(RecordingsDirectory);
 
-    public DictationAudioStorageSnapshot GetStorageSnapshot()
+    public DictationAudioStorageSnapshot GetStorageSnapshot() =>
+        GetStorageSnapshotCore(CancellationToken.None);
+
+    public Task<DictationAudioStorageSnapshot> GetStorageSnapshotAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.Run(() => GetStorageSnapshotCore(cancellationToken), cancellationToken);
+    }
+
+    private DictationAudioStorageSnapshot GetStorageSnapshotCore(CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(RecordingsDirectory) || !Directory.Exists(RecordingsDirectory))
         {
@@ -153,6 +163,7 @@ public sealed class LocalDictationAudioArchive : IDictationAudioArchive
         {
             foreach (var path in Directory.EnumerateFiles(RecordingsDirectory, "*.wav"))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
                     var info = new FileInfo(path);

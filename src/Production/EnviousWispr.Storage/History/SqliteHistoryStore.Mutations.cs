@@ -61,13 +61,14 @@ public sealed partial class SqliteHistoryStore
                 _timingStore.SaveSynchronously(entry.Id, timingSidecar);
             }
 
-            var (prunedAudio, prunedEntryIds, prunedMeetingIds) = PruneExpiredAndOverflowCore(connection, retentionDays, now);
+            var (prunedAudio, prunedEntryIds, prunedMeetingIds) = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now, forcePruneCheck: true);
             removedAudio.AddRange(prunedAudio);
             DrainPrunedCompanions((removedAudio, prunedEntryIds, prunedMeetingIds));
             return (new HistoryOperationResult(true), prunedMeetingIds);
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return (MapSaveException(exception), []);
         }
     }
@@ -203,6 +204,7 @@ public sealed partial class SqliteHistoryStore
                 out var stagedDeletes);
             if (deleteError is { } errorCode)
             {
+                InvalidateQueryStagedRecovery();
                 return (Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable), []);
             }
 
@@ -227,6 +229,7 @@ public sealed partial class SqliteHistoryStore
             catch
             {
                 LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                InvalidateQueryStagedRecovery();
                 throw;
             }
 
@@ -236,10 +239,12 @@ public sealed partial class SqliteHistoryStore
                 cleanRemainingTempFiles: false);
             _audioJournal.DrainPendingAudioDeletes([]);
             _timingStore.DeleteBatch(ids);
+            InvalidatePruneWatermark();
             return (new HistoryOperationResult(true), removedMeetingIds);
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return (MapSaveException(exception), []);
         }
     }
@@ -276,10 +281,12 @@ public sealed partial class SqliteHistoryStore
             }
 
             tx.Commit();
+            InvalidatePruneWatermark();
             return new HistoryOperationResult(true);
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return MapSaveException(exception);
         }
     }
@@ -312,6 +319,7 @@ public sealed partial class SqliteHistoryStore
                 out var stagedDeletes);
             if (deleteError is { } errorCode)
             {
+                InvalidateQueryStagedRecovery();
                 return (Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable), []);
             }
 
@@ -319,6 +327,7 @@ public sealed partial class SqliteHistoryStore
             if (timingStageError is { } timingErr)
             {
                 LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                InvalidateQueryStagedRecovery();
                 return (Failure(timingErr, canRetry: timingErr == AppErrorCode.StorageUnavailable), []);
             }
 
@@ -344,6 +353,7 @@ public sealed partial class SqliteHistoryStore
                 {
                     LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
                     TranscriptTimingStore.RollbackStagedDeletes(stagedTimings);
+                    InvalidateQueryStagedRecovery();
                     throw;
                 }
             }
@@ -354,6 +364,7 @@ public sealed partial class SqliteHistoryStore
                 cleanRemainingTempFiles: true);
             var timingCommitError = _timingStore.CommitStagedDeletes(stagedTimings);
             _audioJournal.DeletePendingDeletesManifest();
+            InvalidatePruneWatermark();
             if (_legacyJsonPath is not null)
             {
                 TryDeleteFileQuietly(_legacyJsonPath);
@@ -381,6 +392,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return (MapSaveException(exception), []);
         }
     }

@@ -244,14 +244,17 @@ public sealed partial class RainbowLipsControl : UserControl
         }
     }
 
+    private readonly List<(UIElement Element, long Token)> _ancestorVisibilityCallbacks = [];
+    private bool _isEffectivelyVisible;
+    private bool _isHighContrastCached;
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _isLoaded = true;
         _moodStartSeconds = _clock.Elapsed.TotalSeconds;
-        if (_visibilityCallbackToken == 0)
-        {
-            _visibilityCallbackToken = RegisterPropertyChangedCallback(VisibilityProperty, OnVisibilityChanged);
-        }
+        AttachVisibilityWatchers();
+        _isHighContrastCached = ThemeResourceLookup.IsHighContrastActive();
+        ThemeResourceLookup.HighContrastChanged += OnHighContrastChanged;
 
         RefreshThemeBrushes();
         SyncRenderingSubscription();
@@ -262,32 +265,84 @@ public sealed partial class RainbowLipsControl : UserControl
     {
         _isLoaded = false;
         _burstTracker.ClearActiveBurst();
+        ThemeResourceLookup.HighContrastChanged -= OnHighContrastChanged;
+        DetachVisibilityWatchers();
+
+        StopRendering();
+    }
+
+    private void AttachVisibilityWatchers()
+    {
+        DetachVisibilityWatchers();
+        if (_visibilityCallbackToken == 0)
+        {
+            _visibilityCallbackToken = RegisterPropertyChangedCallback(VisibilityProperty, OnVisibilityChanged);
+        }
+
+        for (DependencyObject? current = VisualTreeHelper.GetParent(this);
+             current is not null;
+             current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is UIElement element)
+            {
+                var token = element.RegisterPropertyChangedCallback(VisibilityProperty, OnVisibilityChanged);
+                _ancestorVisibilityCallbacks.Add((element, token));
+            }
+        }
+
+        RecomputeEffectivelyVisible();
+    }
+
+    private void DetachVisibilityWatchers()
+    {
         if (_visibilityCallbackToken != 0)
         {
             UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityCallbackToken);
             _visibilityCallbackToken = 0;
         }
 
-        StopRendering();
+        foreach (var (element, token) in _ancestorVisibilityCallbacks)
+        {
+            element.UnregisterPropertyChangedCallback(VisibilityProperty, token);
+        }
+
+        _ancestorVisibilityCallbacks.Clear();
+        _isEffectivelyVisible = false;
     }
 
-    private bool IsEffectivelyVisible()
+    private void RecomputeEffectivelyVisible()
     {
-        for (DependencyObject? current = this; current is not null; current = VisualTreeHelper.GetParent(current))
+        if (Visibility != Visibility.Visible)
         {
-            if (current is UIElement element && element.Visibility != Visibility.Visible)
+            _isEffectivelyVisible = false;
+            return;
+        }
+
+        foreach (var (element, _) in _ancestorVisibilityCallbacks)
+        {
+            if (element.Visibility != Visibility.Visible)
             {
-                return false;
+                _isEffectivelyVisible = false;
+                return;
             }
         }
 
-        return true;
+        _isEffectivelyVisible = true;
+    }
+
+    private bool IsEffectivelyVisible() => _isEffectivelyVisible;
+
+    private void OnHighContrastChanged()
+    {
+        _isHighContrastCached = ThemeResourceLookup.IsHighContrastActive();
+        _ = DispatcherQueue.TryEnqueue(RenderCurrentFrame);
     }
 
     private void OnVisibilityChanged(DependencyObject sender, DependencyProperty dp)
     {
+        RecomputeEffectivelyVisible();
         SyncRenderingSubscription();
-        if (IsEffectivelyVisible())
+        if (_isEffectivelyVisible)
         {
             RenderCurrentFrame();
         }
@@ -412,7 +467,7 @@ public sealed partial class RainbowLipsControl : UserControl
             burstMood: burstMood,
             burstDurationSeconds: burstDurationSeconds);
 
-        var isHighContrast = ThemeResourceLookup.IsHighContrastActive();
+        var isHighContrast = _isHighContrastCached;
         var globalOpacityDim = frame.GlobalModifiers.Saturation < 0.99 ? 0.58 : 1.0;
 
         for (var i = 0; i < _bars.Length; i++)

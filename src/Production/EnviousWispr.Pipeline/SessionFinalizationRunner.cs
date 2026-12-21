@@ -51,6 +51,9 @@ public interface ISessionFinalizationEffects
     /// <summary>The speech engine in force, or null when none is loaded.</summary>
     ITranscriptionEngine? Engine { get; }
 
+    /// <summary>Awaits in-flight cold-start engine initialization if an engine has not settled yet.</summary>
+    Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>The delivery route, or null when the shell has none.</summary>
     ITextDelivery? Delivery { get; }
 
@@ -450,7 +453,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         ArgumentNullException.ThrowIfNull(audio);
         using var dictation = DictationScope.Begin(sessionId.Value);
         var effectiveFence = takeFence ?? new PublicationFence();
+        await _effects.WaitUntilEngineReadyAsync(cancellationToken).ConfigureAwait(false);
         var engine = _effects.Engine;
+
         if (engine is null)
         {
             _salvageBuffer?.Clear(sessionId);

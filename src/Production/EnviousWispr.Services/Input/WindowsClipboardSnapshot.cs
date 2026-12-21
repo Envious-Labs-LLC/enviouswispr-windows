@@ -22,18 +22,26 @@ internal static partial class WindowsClipboardPaste
         "OleClipboardPersistOnFlush",
     };
 
+    internal const int DefaultMaximumSnapshotBytes = 256 * 1024 * 1024;
+
     /// <summary>
     /// Captures all user clipboard formats via native Win32 clipboard APIs with bounded STA pumping
     /// retries on transient clipboard lock contention. Preserves custom binary Electron/Chromium
     /// HGLOBAL blobs byte-for-byte, omits only explicit OLE wrapper artifacts and OS-synthesized
-    /// companions, and fails closed (returns null) if any user format cannot be captured intact.
+    /// companions, and fails closed (returns null) if any user format cannot be captured intact
+    /// or exceeds the snapshot memory budget.
     /// </summary>
     internal static ClipboardSnapshot? TrySnapshotClipboard() =>
         TrySnapshotClipboard(CancellationToken.None);
 
     internal static ClipboardSnapshot? TrySnapshotClipboard(CancellationToken cancellationToken) =>
+        TrySnapshotClipboard(DefaultMaximumSnapshotBytes, cancellationToken);
+
+    internal static ClipboardSnapshot? TrySnapshotClipboard(
+        int maximumBytes,
+        CancellationToken cancellationToken = default) =>
         TrySnapshotClipboardWithRetry(
-            TrySnapshotClipboardWin32Once,
+            () => TrySnapshotClipboardWin32Once(maximumBytes),
             PumpingWait,
             cancellationToken);
 
@@ -80,9 +88,9 @@ internal static partial class WindowsClipboardPaste
     internal static bool IsOleWrapperFormat(string? formatName) =>
         !string.IsNullOrWhiteSpace(formatName) && OleWrapperFormats.Contains(formatName.Trim());
 
-    private static ClipboardSnapshot? TrySnapshotClipboardWin32Once()
+    private static ClipboardSnapshot? TrySnapshotClipboardWin32Once(int maximumBytes = DefaultMaximumSnapshotBytes)
     {
-        var capture = TryCaptureNativeSnapshotInOpenClipboard();
+        var capture = TryCaptureNativeSnapshotInOpenClipboard(maximumBytes);
         if (!capture.RequiresManagedFallback)
         {
             return capture.Snapshot;
@@ -92,19 +100,24 @@ internal static partial class WindowsClipboardPaste
         // return NULL from GetClipboardData and must be read through OleGetClipboard / IDataObject.
         lock (ProcessClipboardGate)
         {
-            return TrySnapshotRegisteredFallback(static () => Clipboard.GetDataObject());
+            return TrySnapshotRegisteredFallback(static () => Clipboard.GetDataObject(), maximumBytes);
         }
     }
 
-    internal static ClipboardSnapshot? TrySnapshotRegisteredFallback(Func<System.Windows.Forms.IDataObject?> getDataObject)
+    internal static ClipboardSnapshot? TrySnapshotRegisteredFallback(Func<System.Windows.Forms.IDataObject?> getDataObject) =>
+        TrySnapshotRegisteredFallback(getDataObject, DefaultMaximumSnapshotBytes);
+
+    internal static ClipboardSnapshot? TrySnapshotRegisteredFallback(
+        Func<System.Windows.Forms.IDataObject?> getDataObject,
+        int maximumBytes)
     {
         ArgumentNullException.ThrowIfNull(getDataObject);
-        return TrySnapshotDataObject(getDataObject());
+        return TrySnapshotDataObject(getDataObject(), maximumBytes);
     }
 
     private readonly record struct NativeCaptureAttempt(ClipboardSnapshot? Snapshot, bool RequiresManagedFallback);
 
-    private static NativeCaptureAttempt TryCaptureNativeSnapshotInOpenClipboard()
+    private static NativeCaptureAttempt TryCaptureNativeSnapshotInOpenClipboard(int maximumBytes = DefaultMaximumSnapshotBytes)
     {
         lock (ProcessClipboardGate)
         {
@@ -129,6 +142,7 @@ internal static partial class WindowsClipboardPaste
                 }
 
                 var hasDib = formatIds.Contains(CfDib) || formatIds.Contains(CfDibV5);
+                long remainingBudget = Math.Max(0, maximumBytes);
 
                 var entries = new List<NativeClipboardEntry>(formatIds.Count);
                 foreach (var formatId in formatIds)
@@ -152,7 +166,7 @@ internal static partial class WindowsClipboardPaste
                         continue;
                     }
 
-                    var result = TryCaptureNativeEntryCore(formatId, formatName, out var entry);
+                    var result = TryCaptureNativeEntryCore(formatId, formatName, out var entry, remainingBudget);
                     if (result == NativeEntryCaptureStatus.RequiresManagedFallback)
                     {
                         return new NativeCaptureAttempt(Snapshot: null, RequiresManagedFallback: true);
@@ -163,7 +177,13 @@ internal static partial class WindowsClipboardPaste
                         return new NativeCaptureAttempt(Snapshot: null, RequiresManagedFallback: false);
                     }
 
-                    entries.Add(entry!);
+                    remainingBudget -= entry!.Bytes.Length;
+                    if (remainingBudget < 0)
+                    {
+                        return new NativeCaptureAttempt(Snapshot: null, RequiresManagedFallback: false);
+                    }
+
+                    entries.Add(entry);
                 }
 
                 return new NativeCaptureAttempt(
@@ -279,9 +299,15 @@ internal static partial class WindowsClipboardPaste
     internal static NativeEntryCaptureStatus TryCaptureNativeEntryCore(
         uint formatId,
         string? formatName,
-        out NativeClipboardEntry? entry)
+        out NativeClipboardEntry? entry,
+        long maxBytes = DefaultMaximumSnapshotBytes)
     {
         entry = null;
+        if (maxBytes <= 0)
+        {
+            return NativeEntryCaptureStatus.Failed;
+        }
+
         if (formatId is CfOwnerDisplay or CfDspText or CfDspBitmap or CfDspMetaFilePict or CfDspEnhMetaFile ||
             (formatId >= CfGdiObjFirst && formatId <= CfGdiObjLast))
         {
@@ -299,7 +325,7 @@ internal static partial class WindowsClipboardPaste
         if (formatId == CfEnhMetaFile)
         {
             var size = GetEnhMetaFileBits(handle, 0, null);
-            if (size == 0)
+            if (size == 0 || size > maxBytes)
             {
                 return NativeEntryCaptureStatus.Failed;
             }
@@ -319,14 +345,19 @@ internal static partial class WindowsClipboardPaste
             try
             {
                 using var bitmap = Image.FromHbitmap(handle);
-                using var ms = new MemoryStream();
-                bitmap.Save(ms, ImageFormat.Png);
-                var bytes = ms.ToArray();
-                if (bytes.Length == 0)
+                if (unchecked((long)bitmap.Width * bitmap.Height * 4L) > maxBytes * 4L && maxBytes < DefaultMaximumSnapshotBytes)
                 {
                     return NativeEntryCaptureStatus.Failed;
                 }
 
+                using var ms = new MemoryStream();
+                bitmap.Save(ms, ImageFormat.Png);
+                if (ms.Length == 0 || ms.Length > maxBytes)
+                {
+                    return NativeEntryCaptureStatus.Failed;
+                }
+
+                var bytes = ms.ToArray();
                 entry = new NativeClipboardEntry(formatId, formatName, NativeClipboardEntryKind.BitmapPng, bytes);
                 return NativeEntryCaptureStatus.Captured;
             }
@@ -364,7 +395,7 @@ internal static partial class WindowsClipboardPaste
                 }
 
                 var wmfSize = GetMetaFileBitsEx(pict.MetaFile, 0, null);
-                if (wmfSize == 0)
+                if (wmfSize == 0 || 12L + wmfSize > maxBytes)
                 {
                     return NativeEntryCaptureStatus.Failed;
                 }
@@ -391,7 +422,7 @@ internal static partial class WindowsClipboardPaste
         }
 
         var hGlobalSize = GlobalSize(handle);
-        if (hGlobalSize == UIntPtr.Zero)
+        if (hGlobalSize == UIntPtr.Zero || (ulong)hGlobalSize > (ulong)maxBytes || (ulong)hGlobalSize > int.MaxValue)
         {
             return NativeEntryCaptureStatus.Failed;
         }
@@ -732,7 +763,9 @@ internal static partial class WindowsClipboardPaste
     /// Fail-closed IDataObject snapshot helper (omits only explicit OLE wrapper bookkeeping formats).
     /// Fails with null or rethrows ExternalException whenever any user format cannot be captured whole.
     /// </summary>
-    internal static ClipboardSnapshot? TrySnapshotDataObject(System.Windows.Forms.IDataObject? source)
+    internal static ClipboardSnapshot? TrySnapshotDataObject(
+        System.Windows.Forms.IDataObject? source,
+        int maximumBytes = DefaultMaximumSnapshotBytes)
     {
         if (source is null)
         {
@@ -747,6 +780,7 @@ internal static partial class WindowsClipboardPaste
 
         var copy = new DataObject();
         var copiedFormats = 0;
+        long remainingBudget = Math.Max(0, maximumBytes);
 
         foreach (var format in formats)
         {
@@ -758,8 +792,17 @@ internal static partial class WindowsClipboardPaste
             try
             {
                 var value = source.GetData(format, autoConvert: false);
-                var cloned = value is null ? null : CloneClipboardValue(value);
+                long usedBytes = 0;
+                var cloned = value is null
+                    ? null
+                    : CloneClipboardValue(value, remainingBudget, out usedBytes);
                 if (cloned is null)
+                {
+                    return null;
+                }
+
+                remainingBudget -= usedBytes;
+                if (remainingBudget < 0)
                 {
                     return null;
                 }
@@ -787,17 +830,17 @@ internal static partial class WindowsClipboardPaste
             ArgumentException or NotSupportedException or InvalidCastException or
             SerializationException or IOException;
 
-    /// <summary>The whole of a seekable stream, from its start, with its position put back; null for a stream whose whole contents cannot be read without consuming it, or that fails to read.</summary>
+    /// <summary>The whole of a seekable stream, from its start, with its position put back; null for a stream whose whole contents cannot be read without consuming it, exceeds <paramref name="maxBytes"/>, or that fails to read.</summary>
     /// <remarks>
     /// A SNAPSHOT IS THE WHOLE VALUE OR NOTHING. A stream copied from where it happened to stand
     /// lost its prefix, and a stream that cannot seek is consumed by the copy - the clipboard would
     /// then hold less than it did. Both answer null, and a null refuses the snapshot, so nothing that
     /// borrows the clipboard proceeds against a clipboard it could not put back whole.
     /// </remarks>
-    internal static MemoryStream? CloneStream(Stream stream)
+    internal static MemoryStream? CloneStream(Stream stream, long maxBytes = DefaultMaximumSnapshotBytes)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        if (!stream.CanSeek)
+        if (!stream.CanSeek || maxBytes < 0)
         {
             return null;
         }
@@ -806,10 +849,32 @@ internal static partial class WindowsClipboardPaste
         MemoryStream? copy = null;
         try
         {
+            if (stream.Length > maxBytes)
+            {
+                return null;
+            }
+
             stream.Position = 0;
-            copy = new MemoryStream();
-            stream.CopyTo(copy);
-            copy.Position = 0;
+            copy = new MemoryStream((int)Math.Min(stream.Length, 81920));
+            var buffer = new byte[16384];
+            long total = 0;
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                {
+                    copy = null;
+                    break;
+                }
+
+                copy.Write(buffer, 0, read);
+            }
+
+            if (copy is not null)
+            {
+                copy.Position = 0;
+            }
         }
         catch (Exception exception) when (exception is IOException or NotSupportedException or ObjectDisposedException or UnauthorizedAccessException)
         {
@@ -831,32 +896,108 @@ internal static partial class WindowsClipboardPaste
         return copy;
     }
 
-    internal static object? CloneClipboardValue(object value)
+    internal static object? CloneClipboardValue(object value) =>
+        CloneClipboardValue(value, DefaultMaximumSnapshotBytes, out _);
+
+    internal static object? CloneClipboardValue(object value, long maxBytes, out long byteCount)
     {
+        byteCount = 0;
+        if (maxBytes < 0)
+        {
+            return null;
+        }
+
         switch (value)
         {
             case byte[] bytes:
+                if (bytes.LongLength > maxBytes)
+                {
+                    return null;
+                }
+
+                byteCount = bytes.LongLength;
                 return bytes.ToArray();
             case MemoryStream memory:
+                if (memory.Length > maxBytes)
+                {
+                    return null;
+                }
+
+                byteCount = memory.Length;
                 return new MemoryStream(memory.ToArray(), writable: false);
             case Stream stream:
-                return CloneStream(stream);
+            {
+                var clonedStream = CloneStream(stream, maxBytes);
+                if (clonedStream is null)
+                {
+                    return null;
+                }
+
+                byteCount = clonedStream.Length;
+                return clonedStream;
+            }
             case Bitmap bitmap:
+            {
+                var estimated = unchecked((long)bitmap.Width * bitmap.Height * 4L);
+                if (estimated > maxBytes)
+                {
+                    return null;
+                }
+
+                byteCount = Math.Max(0L, estimated);
                 return bitmap.Clone();
+            }
             case StringCollection strings:
             {
+                long size = 0;
                 var clone = new StringCollection();
-                clone.AddRange(strings.Cast<string>().ToArray());
+                foreach (var entry in strings)
+                {
+                    size += (long)(entry?.Length ?? 0) * sizeof(char);
+                    if (size > maxBytes)
+                    {
+                        return null;
+                    }
+
+                    clone.Add(entry);
+                }
+
+                byteCount = size;
                 return clone;
             }
             case string[] stringArray:
+            {
+                long size = 0;
+                foreach (var entry in stringArray)
+                {
+                    size += (long)(entry?.Length ?? 0) * sizeof(char);
+                    if (size > maxBytes)
+                    {
+                        return null;
+                    }
+                }
+
+                byteCount = size;
                 return (string[])stringArray.Clone();
+            }
+            case string text:
+            {
+                var size = (long)text.Length * sizeof(char);
+                if (size > maxBytes)
+                {
+                    return null;
+                }
+
+                byteCount = size;
+                return text;
+            }
             case ICloneable cloneable:
                 return cloneable.Clone();
-            case string or char or bool or byte or sbyte or short or ushort or int or uint or
+            case char or bool or byte or sbyte or short or ushort or int or uint or
                 long or ulong or float or double or decimal or DateTime or DateTimeOffset or
                 TimeSpan or Guid:
-                return value;
+                byteCount = 16;
+                return byteCount <= maxBytes ? value : null;
             default:
                 return null;
         }
