@@ -1138,7 +1138,7 @@ internal static partial class WindowsClipboardPaste
                         MwmoInputAvailable);
                     if (result == WaitFailed)
                     {
-                        Thread.Sleep(10);
+                        PumpingWait(TimeSpan.FromMilliseconds(10));
                     }
 
                     PumpMessages();

@@ -1791,7 +1791,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             AccumulatePeak(framePeak);
             if (!silentMic)
             {
-                _ = _levelHistory.AdvanceDrainIfStalled(now);
+                _recordingSurface.AdvanceMeterDrainIfStalled(_activeDesign, _levelHistory, now);
             }
 
             if (framePeak > _smoothedLatestPeak)
