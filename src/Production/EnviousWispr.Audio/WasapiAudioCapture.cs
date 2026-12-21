@@ -1071,18 +1071,27 @@ public sealed class WasapiAudioCapture :
         }
 
         var id = Interlocked.Increment(ref _nextWarmTeardownId);
-        var task = Task.Run(async () =>
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Register before invoking the teardown task so synchronous or immediate completion cannot
+        // run TryRemove ahead of dictionary insertion.
+        _pendingWarmTeardowns[id] = completion.Task;
+        _ = RunTrackedWarmTeardownAsync(id, detached, completion);
+    }
+
+    private async Task RunTrackedWarmTeardownAsync(
+        int id,
+        DetachedWarmCapture detached,
+        TaskCompletionSource completion)
+    {
+        try
         {
-            try
-            {
-                await CompleteDetachedWarmTeardownAsync(detached).ConfigureAwait(false);
-            }
-            finally
-            {
-                _pendingWarmTeardowns.TryRemove(id, out _);
-            }
-        });
-        _pendingWarmTeardowns[id] = task;
+            await CompleteDetachedWarmTeardownAsync(detached).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pendingWarmTeardowns.TryRemove(id, out _);
+            completion.TrySetResult();
+        }
     }
 
     private async Task DrainPendingWarmTeardownsAsync()
@@ -1210,6 +1219,11 @@ public sealed class WasapiAudioCapture :
         bool enteredDuringCapture;
         lock (_bufferGate)
         {
+            if (!ReferenceEquals(sender, _recorder))
+            {
+                return;
+            }
+
             if (_state == CaptureState.Capturing)
             {
                 _inFlightCaptureCallbacks++;
@@ -1233,7 +1247,7 @@ public sealed class WasapiAudioCapture :
                 BeforeDataConversionForTesting?.Invoke();
             }
 
-            var format = _recorder?.Format ?? CaptureFormat;
+            var format = (sender as IAudioRecorderSession)?.Format ?? CaptureFormat;
             var hitBackstop = false;
             var wroteAudio = false;
             float[]? spoolPacket = null;
@@ -1255,6 +1269,11 @@ public sealed class WasapiAudioCapture :
                 {
                     lock (_bufferGate)
                     {
+                        if (!ReferenceEquals(sender, _recorder))
+                        {
+                            return;
+                        }
+
                         if (!enteredDuringCapture)
                         {
                             if (_state is CaptureState.WarmIdle or CaptureState.DrainingToWarm)
@@ -1336,6 +1355,11 @@ public sealed class WasapiAudioCapture :
 
                     lock (_bufferGate)
                     {
+                        if (!ReferenceEquals(sender, _recorder))
+                        {
+                            return;
+                        }
+
                         if (!enteredDuringCapture)
                         {
                             if (_state is CaptureState.WarmIdle or CaptureState.DrainingToWarm)
@@ -1441,6 +1465,11 @@ public sealed class WasapiAudioCapture :
                 levelRms = converted.RootMeanSquare;
                 lock (_bufferGate)
                 {
+                    if (!ReferenceEquals(sender, _recorder))
+                    {
+                        return;
+                    }
+
                     if (!enteredDuringCapture)
                     {
                         if (_state is CaptureState.WarmIdle or CaptureState.DrainingToWarm)
@@ -1579,6 +1608,11 @@ public sealed class WasapiAudioCapture :
             TaskCompletionSource<Exception?>? stoppedTcs;
             lock (_bufferGate)
             {
+                if (!ReferenceEquals(sender, _recorder))
+                {
+                    return;
+                }
+
                 _unexpectedStop = true;
                 _isCapturing = false;
                 stoppedTcs = _recordingStopped;
@@ -1593,14 +1627,17 @@ public sealed class WasapiAudioCapture :
                 TaskCompletionSource? drainToSignal = null;
                 lock (_bufferGate)
                 {
-                    if (_inFlightCaptureCallbacks > 0)
+                    if (ReferenceEquals(sender, _recorder))
                     {
-                        _inFlightCaptureCallbacks--;
-                    }
+                        if (_inFlightCaptureCallbacks > 0)
+                        {
+                            _inFlightCaptureCallbacks--;
+                        }
 
-                    if (_inFlightCaptureCallbacks == 0)
-                    {
-                        drainToSignal = _warmDrainTcs;
+                        if (_inFlightCaptureCallbacks == 0)
+                        {
+                            drainToSignal = _warmDrainTcs;
+                        }
                     }
                 }
 
@@ -1611,7 +1648,6 @@ public sealed class WasapiAudioCapture :
 
     private void OnRecordingStopped(object? sender, AudioRecorderStopped args)
     {
-        CancelFirstPacketWatchdogTimer();
         var scheduleWarmCleanup = false;
         long warmGeneration = 0;
         DictationSessionId? unexpectedSessionId = null;
@@ -1619,6 +1655,11 @@ public sealed class WasapiAudioCapture :
         TaskCompletionSource? drainToSignal = null;
         lock (_bufferGate)
         {
+            if (!ReferenceEquals(sender, _recorder))
+            {
+                return;
+            }
+
             _backendStopped = true;
             stoppedTcs = _recordingStopped;
             if (_state is CaptureState.Capturing or CaptureState.DrainingToWarm && !_clientRequestedStop)
@@ -1640,6 +1681,7 @@ public sealed class WasapiAudioCapture :
             }
         }
 
+        CancelFirstPacketWatchdogTimer();
         drainToSignal?.TrySetResult();
         stoppedTcs?.TrySetResult(args.Exception);
         if (unexpectedSessionId is { } faultedSession)

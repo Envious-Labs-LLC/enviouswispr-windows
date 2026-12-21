@@ -375,6 +375,63 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
         await capture.CancelAsync();
     }
 
+    [Fact]
+    public async Task RapidDetachedWarmTeardownsDrainCleanlyAndStaleRecorderCallbacksAreIgnored()
+    {
+        var clock = new Deterministic.ManualClock();
+        var recorders = new List<SlowStopRecorderSession>();
+        var factory = new InlineRecorderFactory(_ =>
+        {
+            var session = new SlowStopRecorderSession(autoCompleteOnStop: true);
+            recorders.Add(session);
+            return session;
+        });
+
+        await using var capture = new WasapiAudioCapture(
+            factory,
+            stopTimeout: TimeSpan.FromSeconds(2),
+            timeProvider: clock,
+            isBluetoothDevice: _ => false);
+
+        var unexpectedStops = 0;
+        capture.UnexpectedStop += (_, _) => Interlocked.Increment(ref unexpectedStops);
+
+        // Drive repeated synchronous-completing warm handoffs to cover Task.Run vs map registration ordering.
+        await capture.SetWarmPolicyAsync(MicrophoneWarmPolicy.Always);
+        for (var i = 0; i < 15; i++)
+        {
+            var device = new AudioDeviceId($"mic-{i}");
+            Assert.True((await capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create(), device))).Succeeded);
+            recorders[^1].EmitSample(0.25f);
+            _ = await capture.StopAsync();
+        }
+
+        // Snapshot event handlers on the most recently warmed recorder before detaching via device swap.
+        var staleRecorder = recorders[^1];
+        var (staleDataHandler, staleStopHandler) = staleRecorder.SnapshotHandlers();
+
+        var freshStarted = await capture
+            .StartAsync(new AudioCaptureRequest(DictationSessionId.Create(), new AudioDeviceId("mic-fresh")))
+            .WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.True(freshStarted.Succeeded);
+        var freshRecorder = recorders[^1];
+
+        // Late in-flight callbacks dispatched from the detached recorder after mic-fresh is active must be fenced.
+        var staleBytes = new byte[sizeof(float)];
+        BitConverter.TryWriteBytes(staleBytes, 0.99f);
+        staleDataHandler?.Invoke(staleRecorder, new AudioRecorderData(staleBytes, IsSilent: false));
+        staleStopHandler?.Invoke(staleRecorder, new AudioRecorderStopped(new InvalidOperationException("stale stop")));
+
+        freshRecorder.EmitSample(0.35f);
+        var stopped = await capture.StopAsync();
+        Assert.Equal(AudioCaptureOutcome.Completed, stopped.Outcome);
+        Assert.Null(stopped.Error);
+        Assert.Equal([0.35f], stopped.Samples.ToArray());
+        Assert.Equal(0, Volatile.Read(ref unexpectedStops));
+
+        await capture.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     // ---- 4, 6, 7. Hook isolation, Presentation, Keybinds & App Runtime contracts ----
 
     [Fact]
@@ -525,6 +582,9 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
         public event EventHandler<AudioRecorderStopped>? Stopped;
 
         public TaskCompletionSource StopCalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public (EventHandler<AudioRecorderData>? Data, EventHandler<AudioRecorderStopped>? Stop) SnapshotHandlers() =>
+            (DataAvailable, Stopped);
 
         public void EmitSample(float sample)
         {
