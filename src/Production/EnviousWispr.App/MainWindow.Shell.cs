@@ -429,12 +429,29 @@ public sealed partial class MainWindow
     }
 
     private void HistoryHeaderBarGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateHistoryHeaderBarLayout(e.NewSize.Width);
+
+    internal void UpdateHistoryHeaderBarLayout(double? availableWidth = null)
+    {
+        if (HistoryHeaderBarGrid is null)
+        {
+            return;
+        }
+
+        var width = availableWidth ?? HistoryHeaderBarGrid.ActualWidth;
+        if (width <= 0)
+        {
+            return;
+        }
+
+        var threshold = HistoryRecordMeetingButton?.Visibility == Visibility.Visible ? 590 : 420;
         ApplyResponsiveTwoClusterRowLayout(
             HistoryHeaderBarGrid,
             HistoryFilterTabsContainer,
             HistoryStatusChipsPanel,
-            e.NewSize.Width,
-            stackThreshold: HistoryRecordMeetingButton?.Visibility == Visibility.Visible ? 500 : 420);
+            width,
+            stackThreshold: threshold);
+    }
 
     internal void WordListHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ApplyResponsiveTwoClusterRowLayout(

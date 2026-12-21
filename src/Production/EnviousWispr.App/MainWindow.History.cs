@@ -747,6 +747,8 @@ public sealed partial class MainWindow
                 : Visibility.Collapsed;
         }
 
+        UpdateHistoryHeaderBarLayout();
+
         if (HistoryAppFilterButton is not null)
         {
             HistoryAppFilterButton.Visibility = _historyKindFilter != HistoryKindFilter.TranscribeFile
