@@ -373,10 +373,6 @@ public sealed partial class MainWindow
         ApplyActivePolishProviderBadge(summaryBadge);
         UpdateOpenAiAuthModeUi();
         UpdateFasterPolishUi();
-        if (ActivePolishProviderHeaderGrid is { ActualWidth: > 0 } headerGrid)
-        {
-            UpdateActivePolishProviderHeaderLayout(headerGrid.ActualWidth);
-        }
 
         if (ActivePolishProviderIcon is not null)
         {
@@ -498,10 +494,6 @@ public sealed partial class MainWindow
             _egOneServerExecutableExists,
             isOllamaHosted: false);
         ApplyActivePolishProviderBadge(summaryBadge);
-        if (ActivePolishProviderHeaderGrid is { ActualWidth: > 0 } headerGrid)
-        {
-            UpdateActivePolishProviderHeaderLayout(headerGrid.ActualWidth);
-        }
         UpdateHistoryPolishState();
     }
 
@@ -737,10 +729,6 @@ public sealed partial class MainWindow
             EgOneMemoryText.Text = EgOneMemoryBarPresentation.FormatCompactPcMemoryHeading(
                 profile.TotalRamGb,
                 liveReading);
-            if (EgOneSectionHeaderGrid is { ActualWidth: > 0 } sectionHeaderGrid)
-            {
-                UpdateEgOneSectionHeaderLayout(sectionHeaderGrid.ActualWidth);
-            }
         }
 
         if (EgOneMeasuredOnText is not null)
@@ -887,122 +875,12 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void ActivePolishProviderHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        UpdateActivePolishProviderHeaderLayout(e.NewSize.Width);
-
-    private void UpdateActivePolishProviderHeaderLayout(double available)
-    {
-        if (ActivePolishProviderNameText is null || ActivePolishProviderBadgesPanel is null || available <= 0)
-        {
-            return;
-        }
-
-        var infinite = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
-        ActivePolishProviderNameText.Measure(infinite);
-        var recWidth = 0d;
-        var recVisible = ActivePolishProviderRecommendedBadge is { Visibility: Visibility.Visible };
-        if (recVisible)
-        {
-            ActivePolishProviderRecommendedBadge!.Measure(infinite);
-            recWidth = ActivePolishProviderRecommendedBadge.DesiredSize.Width;
-        }
-
-        var statusWidth = 0d;
-        if (ActivePolishProviderBadge is { Visibility: Visibility.Visible })
-        {
-            ActivePolishProviderBadge.Measure(infinite);
-            statusWidth = ActivePolishProviderBadge.DesiredSize.Width;
-        }
-
-        var badgesHorizontalWidth = recVisible && statusWidth > 0d
-            ? recWidth + 8d + statusWidth
-            : recWidth + statusWidth;
-
-        var inline = ActivePolishProviderNameText.DesiredSize.Width + 8d + badgesHorizontalWidth <= available;
-        if (inline)
-        {
-            ActivePolishProviderBadgesPanel.Orientation = Orientation.Horizontal;
-            Grid.SetRow(ActivePolishProviderBadgesPanel, 0);
-            Grid.SetColumn(ActivePolishProviderBadgesPanel, 1);
-            Grid.SetColumnSpan(ActivePolishProviderBadgesPanel, 1);
-            return;
-        }
-
-        ActivePolishProviderBadgesPanel.Orientation = badgesHorizontalWidth <= available
-            ? Orientation.Horizontal
-            : Orientation.Vertical;
-        Grid.SetRow(ActivePolishProviderBadgesPanel, 1);
-        Grid.SetColumn(ActivePolishProviderBadgesPanel, 0);
-        Grid.SetColumnSpan(ActivePolishProviderBadgesPanel, 2);
-    }
-
-    internal void EgOneSectionHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        UpdateEgOneSectionHeaderLayout(e.NewSize.Width);
-
-    internal void EgOneSharedMemoryFooterGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        UpdateEgOneSharedMemoryFooterLayout(e.NewSize.Width);
-
-    private void UpdateEgOneSharedMemoryFooterLayout(double available)
-    {
-        if (EgOneSharedLegendPanel is null || EgOneMeasuredOnText is null || available <= 0)
-        {
-            return;
-        }
-
-        var infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
-        EgOneSharedLegendPanel.Measure(infinite);
-        EgOneMeasuredOnText.Measure(infinite);
-        var stack = EgOneSharedLegendPanel.DesiredSize.Width + EgOneMeasuredOnText.DesiredSize.Width + 16d > available;
-        Grid.SetRow(EgOneMeasuredOnText, stack ? 1 : 0);
-        Grid.SetColumn(EgOneMeasuredOnText, stack ? 0 : 1);
-        Grid.SetColumnSpan(EgOneMeasuredOnText, stack ? 2 : 1);
-        EgOneMeasuredOnText.HorizontalAlignment = stack ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        EgOneMeasuredOnText.TextAlignment = stack ? TextAlignment.Left : TextAlignment.Right;
-    }
-
-    private void UpdateEgOneSectionHeaderLayout(double available)
-    {
-        if (EgOneSectionTitleText is null || EgOneMemoryText is null || available <= 0)
-        {
-            return;
-        }
-
-        var infinite = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
-        EgOneSectionTitleText.Measure(infinite);
-        EgOneMemoryText.Measure(infinite);
-        var stack = EgOneSectionTitleText.DesiredSize.Width + EgOneMemoryText.DesiredSize.Width + 16d > available;
-        Grid.SetRow(EgOneMemoryText, stack ? 1 : 0);
-        Grid.SetColumn(EgOneMemoryText, stack ? 0 : 1);
-        Grid.SetColumnSpan(EgOneMemoryText, stack ? 2 : 1);
-        EgOneMemoryText.HorizontalAlignment = stack ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-    }
-
     internal void EgOneCardsGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ApplyResponsiveThreeCardGridLayout(
             EgOneCardsGrid,
             e.NewSize.Width,
             stackThreshold: 700,
             [EgOneFullCardContainer, EgOneMiniCardContainer, EgOneMicroCardContainer]);
-
-    internal void EgOneCardFooter_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (sender is not FrameworkElement { Tag: string tag } || e.NewSize.Height <= 0)
-        {
-            return;
-        }
-
-        var targetCard = tag switch
-        {
-            "eg-1" => EgOneSizeFullCard,
-            "eg-1-mini" => EgOneSizeMiniCard,
-            "eg-1-micro" => EgOneSizeMicroCard,
-            _ => null,
-        };
-        if (targetCard is not null)
-        {
-            targetCard.Padding = new Thickness(16, 16, 16, Math.Ceiling(e.NewSize.Height) + 22);
-        }
-    }
 
     private static void ApplyEgOneCardPresentation(
         EgOneCardPresentation card,
@@ -1205,7 +1083,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var (panel, headerGrid, valueRow, _, _, track, usedBar, peakBar, keyGrid, inUseEntry, _, sizeEntry, _, _, percentText, _) = controls.Value;
+        var (_, _, _, _, _, track, usedBar, peakBar, _, _, _, _, _, _, _, _) = controls.Value;
         var trackWidth = track?.ActualWidth ?? 0d;
         if (trackWidth > 0d)
         {
@@ -1227,85 +1105,6 @@ public sealed partial class MainWindow
                 peakBar.Margin = new Thickness(peakLeft, 0d, 0d, 0d);
                 peakBar.Width = peakWidth;
                 peakBar.Visibility = peakWidth > 0d ? Visibility.Visible : Visibility.Collapsed;
-            }
-        }
-
-        var panelWidth = panel?.ActualWidth ?? 0d;
-        if (panelWidth <= 0d)
-        {
-            return;
-        }
-
-        if (headerGrid is not null && valueRow is not null)
-        {
-            valueRow.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var stackHeader = valueRow.DesiredSize.Width + 72d > panelWidth;
-            Grid.SetRow(valueRow, stackHeader ? 1 : 0);
-            Grid.SetColumn(valueRow, stackHeader ? 0 : 1);
-            Grid.SetColumnSpan(valueRow, stackHeader ? 2 : 1);
-            valueRow.HorizontalAlignment = stackHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        }
-
-        if (keyGrid is { Visibility: Visibility.Visible } &&
-            inUseEntry is not null &&
-            sizeEntry is not null &&
-            percentText is not null)
-        {
-            var keyWidth = keyGrid.ActualWidth > 0d ? keyGrid.ActualWidth : panelWidth;
-            var infinity = new Size(double.PositiveInfinity, double.PositiveInfinity);
-            inUseEntry.Measure(infinity);
-            sizeEntry.Measure(infinity);
-            percentText.Measure(infinity);
-
-            var gap = 12d;
-            var firstTwoWidth = inUseEntry.DesiredSize.Width + gap + sizeEntry.DesiredSize.Width;
-            var oneLineFits = firstTwoWidth + gap + percentText.DesiredSize.Width <= keyWidth;
-            var twoLinesFit = firstTwoWidth <= keyWidth;
-
-            if (oneLineFits)
-            {
-                Grid.SetRow(inUseEntry, 0);
-                Grid.SetColumn(inUseEntry, 0);
-                Grid.SetColumnSpan(inUseEntry, 1);
-
-                Grid.SetRow(sizeEntry, 0);
-                Grid.SetColumn(sizeEntry, 1);
-                Grid.SetColumnSpan(sizeEntry, 1);
-
-                Grid.SetRow(percentText, 0);
-                Grid.SetColumn(percentText, 2);
-                Grid.SetColumnSpan(percentText, 1);
-                percentText.HorizontalAlignment = HorizontalAlignment.Right;
-            }
-            else if (twoLinesFit)
-            {
-                Grid.SetRow(inUseEntry, 0);
-                Grid.SetColumn(inUseEntry, 0);
-                Grid.SetColumnSpan(inUseEntry, 1);
-
-                Grid.SetRow(sizeEntry, 0);
-                Grid.SetColumn(sizeEntry, 1);
-                Grid.SetColumnSpan(sizeEntry, 2);
-
-                Grid.SetRow(percentText, 1);
-                Grid.SetColumn(percentText, 0);
-                Grid.SetColumnSpan(percentText, 3);
-                percentText.HorizontalAlignment = HorizontalAlignment.Left;
-            }
-            else
-            {
-                Grid.SetRow(inUseEntry, 0);
-                Grid.SetColumn(inUseEntry, 0);
-                Grid.SetColumnSpan(inUseEntry, 3);
-
-                Grid.SetRow(sizeEntry, 1);
-                Grid.SetColumn(sizeEntry, 0);
-                Grid.SetColumnSpan(sizeEntry, 3);
-
-                Grid.SetRow(percentText, 2);
-                Grid.SetColumn(percentText, 0);
-                Grid.SetColumnSpan(percentText, 3);
-                percentText.HorizontalAlignment = HorizontalAlignment.Left;
             }
         }
     }

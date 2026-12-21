@@ -60,7 +60,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
     public void SettingsMarkupAndCodeWireApiKeyRemovalConfirmation()
     {
         var root = FindRepositoryRoot();
-        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var removeBtn = FindNamed(settingsDoc, "RemoveApiKeyButton");
         Assert.NotNull(removeBtn);
         Assert.Equal("Remove key...", (string?)removeBtn!.Attribute("Content"));
@@ -171,7 +171,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
     public void SettingsMarkupAndCodeWirePolishModelRowClarityAndMonospaceIds()
     {
         var root = FindRepositoryRoot();
-        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var notLoadedRow = FindNamed(settingsDoc, "CloudModelsNotLoadedRow");
         var notLoadedText = FindNamed(settingsDoc, "CloudModelsNotLoadedText");
         var picker = FindNamed(settingsDoc, "PolishModelPicker");
@@ -314,21 +314,18 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
     public void SoundsInstructionLeadsChimesSectionAndDropZoneHandlesHoverDragAndExit()
     {
         var root = FindRepositoryRoot();
-        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var soundSection = FindNamed(settingsDoc, "SoundSection")!;
         var elements = soundSection.Descendants().ToList();
         var chooseSoundHeading = elements.Single(e =>
-            e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "CHOOSE A SOUND");
+            e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "CHOOSE A CHIME");
         var chimeInstruction = FindNamed(settingsDoc, "ChimeInstructionText");
-        var summaryCard = FindNamed(settingsDoc, "ChimeSummaryHeaderCard");
         Assert.NotNull(chimeInstruction);
-        Assert.NotNull(summaryCard);
+        Assert.Null(settingsDoc.Descendants().FirstOrDefault(e => (string?)e.Attribute(XamlNs + "Name") == "ChimeSummaryHeaderCard"));
 
         var headingIndex = elements.IndexOf(chooseSoundHeading);
         var instructionIndex = elements.IndexOf(chimeInstruction!);
-        var cardIndex = elements.IndexOf(summaryCard!);
         Assert.Equal(headingIndex + 1, instructionIndex);
-        Assert.True(instructionIndex < cardIndex);
 
         var dropZone = FindNamed(settingsDoc, "TranscribeFileDropZone")!;
         Assert.Equal("TranscribeFileDropZone_PointerEntered", (string?)dropZone.Attribute("PointerEntered"));
@@ -368,7 +365,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var keyFrame = outerBorderStrokeAnim.Descendants(PresentationNs + "LinearColorKeyFrame").Single();
         Assert.Equal("{ThemeResource BrandControlBorderColor}", (string?)keyFrame.Attribute("Value"));
 
-        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         foreach (var descName in new[]
         {
             "ReturnToStartWindowDescriptionText",
@@ -390,9 +387,8 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         Assert.Contains("AutoStopDurationFormatting.FormatSeconds", keybindsCode, StringComparison.Ordinal);
         Assert.Contains("UpdateAutoStopDurationDisplay()", keybindsCode, StringComparison.Ordinal);
 
-        var pagesCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Pages.cs"));
-        Assert.Contains("AutoStopSecondsBox.NumberFormatter", pagesCode, StringComparison.Ordinal);
-        Assert.Contains("Increment = 0.01", pagesCode, StringComparison.Ordinal);
+        Assert.Contains("AutoStopSecondsBox.NumberFormatter", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("Increment = 0.01", settingsCode, StringComparison.Ordinal);
     }
 
     [Fact]

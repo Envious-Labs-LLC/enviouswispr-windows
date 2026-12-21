@@ -682,8 +682,7 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
     public void TranscribeFilePolishXamlAndAppWiringRespectTokensContractsAndLineCeilings()
     {
         var root = FindRepositoryRoot();
-        var xamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml");
-        var doc = XDocument.Load(xamlPath);
+        var doc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var xamlNs = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var byName = doc.Descendants()
             .Where(el => el.Attribute(xamlNs + "Name") is not null)

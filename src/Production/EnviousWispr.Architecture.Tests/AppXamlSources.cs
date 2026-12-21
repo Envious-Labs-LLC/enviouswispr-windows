@@ -14,7 +14,7 @@ internal static class AppXamlSources
         var pagesDir = Path.Combine(appDir, "Pages");
         if (Directory.Exists(pagesDir))
         {
-            paths.AddRange(Directory.EnumerateFiles(pagesDir, "*.xaml", SearchOption.TopDirectoryOnly)
+            paths.AddRange(Directory.EnumerateFiles(pagesDir, "*.xaml", SearchOption.AllDirectories)
                 .Order(StringComparer.Ordinal));
         }
 

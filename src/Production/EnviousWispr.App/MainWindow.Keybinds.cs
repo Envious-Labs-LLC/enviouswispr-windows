@@ -453,6 +453,11 @@ public sealed partial class MainWindow
 
     private void UpdateAutoStopAvailability()
     {
+        if (AutoStopToggle is null)
+        {
+            return;
+        }
+
         var visibility = AutoStopToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
         if (AutoStopSecondsDivider is not null)
         {
@@ -464,7 +469,11 @@ public sealed partial class MainWindow
             AutoStopSecondsRow.Visibility = visibility;
         }
 
-        AutoStopSecondsBox.IsEnabled = AutoStopToggle.IsOn;
+        if (AutoStopSecondsBox is not null)
+        {
+            AutoStopSecondsBox.IsEnabled = AutoStopToggle.IsOn;
+        }
+
         UpdateAutoStopDurationDisplay();
     }
 

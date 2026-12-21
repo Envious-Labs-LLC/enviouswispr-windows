@@ -213,7 +213,7 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
     public void SettingsAndOnboardingPermissionRowsFollowCalmSingleRowShapeWithoutLegacyAttentionBadges()
     {
         var root = FindRepositoryRoot();
-        var settingsDoc = XDocument.Load(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml"));
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var onboardingDoc = XDocument.Load(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "OnboardingPageView.xaml"));
 
         var permissionsSection = FindNamed(settingsDoc, "PermissionsSection");

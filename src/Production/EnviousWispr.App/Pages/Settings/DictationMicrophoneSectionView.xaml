@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.Settings.DictationMicrophoneSectionView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:settings="using:EnviousWispr.Core.Settings"
+    xmlns:local="using:EnviousWispr.App"
+    xmlns:controls="using:EnviousWispr.App.Controls">
+    <StackPanel Spacing="{StaticResource BrandSpacingL}">
+<Border x:Name="MicrophoneSection" x:FieldModifier="internal" Style="{StaticResource BrandSettingsSectionStyle}">
+    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+        <StackPanel x:Name="MicrophoneEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center"><FontIcon x:Name="MicrophoneEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsMicrophoneNavGlyph.Glyph, Mode=OneTime}" /><TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="MICROPHONE" /></StackPanel>
+        <Border Style="{StaticResource BrandSettingsCardStyle}">
+            <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE720;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="MicrophoneLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Microphone" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Microphone" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Chooses which microphone EnviousWispr listens to. Leave it on Auto to follow your active physical Windows default, or fall back automatically to a physical microphone (built-in, USB, then Bluetooth) and skip virtual loopback cables." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><ComboBox x:Name="MicrophoneComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind MicrophoneLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedDisplayNameTemplate}" HorizontalAlignment="Stretch" /><StackPanel x:Name="MicrophoneInputChannelRow" x:FieldModifier="internal" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingXs}"><Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center"><TextBlock x:Name="MicrophoneInputChannelLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Mic is on" VerticalAlignment="Center" /><TextBlock x:Name="MicrophoneInputChannelCountText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" /></StackPanel><Border x:Name="MicrophoneInputChannelSegmentedFrame" x:FieldModifier="internal" Grid.Column="1" CornerRadius="9" Background="{ThemeResource BrandInputBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" VerticalAlignment="Center" Visibility="Collapsed"><StackPanel x:Name="MicrophoneInputChannelSegmentsPanel" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}"><Button x:Name="MicrophoneInputChannel1Button" x:FieldModifier="internal" Content="Input 1" Style="{StaticResource BrandSegmentedButtonStyle}" Visibility="Collapsed" /><Button x:Name="MicrophoneInputChannel2Button" x:FieldModifier="internal" Content="Input 2" Style="{StaticResource BrandSegmentedButtonStyle}" Visibility="Collapsed" /><Button x:Name="MicrophoneInputChannel3Button" x:FieldModifier="internal" Content="Input 3" Style="{StaticResource BrandSegmentedButtonStyle}" Visibility="Collapsed" /><Button x:Name="MicrophoneInputChannel4Button" x:FieldModifier="internal" Content="Input 4" Style="{StaticResource BrandSegmentedButtonStyle}" Visibility="Collapsed" /><Button x:Name="MicrophoneInputChannel5Button" x:FieldModifier="internal" Content="Input 5" Style="{StaticResource BrandSegmentedButtonStyle}" Visibility="Collapsed" /><Button x:Name="MicrophoneInputChannel6Button" x:FieldModifier="internal" Content="Input 6" Style="{StaticResource BrandSegmentedButtonStyle}" Visibility="Collapsed" /></StackPanel></Border><ComboBox x:Name="MicrophoneInputChannelComboBox" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.LabeledBy="{x:Bind MicrophoneInputChannelLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedDisplayNameTemplate}" Visibility="Collapsed" VerticalAlignment="Center" /></Grid><TextBlock x:Name="MicrophoneInputChannelHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" /></StackPanel></StackPanel></Grid>
+                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                <Grid x:Name="OtherAudioRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" RowSpacing="{StaticResource BrandSpacingXs}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE767;" />
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                        <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="OtherAudioLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Media during dictation" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Media during dictation" ToolTipService.ToolTip="What is this?">
+                                <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                <Button.Flyout>
+                                    <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Quiet or pause other music and video while EnviousWispr listens, then restore it cleanly as soon as you finish. Recording chimes still play normally." TextWrapping="Wrap" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="What music and video do while you dictate." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border Grid.Column="2" CornerRadius="9" Background="{ThemeResource BrandInputBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                            <Button x:Name="OtherAudioContinueSegmentButton" x:FieldModifier="internal" Content="Continue" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="OtherAudioLowerSegmentButton" x:FieldModifier="internal" Content="Lower" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="OtherAudioMuteSegmentButton" x:FieldModifier="internal" Content="Mute" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="OtherAudioPauseSegmentButton" x:FieldModifier="internal" Content="Pause" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="OtherAudioFootnoteText" x:FieldModifier="internal" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource BrandHelperStyle}" Text="Leaves other audio untouched." TextWrapping="Wrap" />
+                </Grid>
+                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE916;" />
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                        <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Microphone readiness" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Microphone readiness" ToolTipService.ToolTip="What is this?">
+                                <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                <Button.Flyout>
+                                    <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Keeps the microphone active between dictations so follow-ups start right away without waking the mic again. Keeping it active uses a little extra power and keeps the Windows microphone indicator on longer." TextWrapping="Wrap" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="How long the mic stays ready after recording." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border Grid.Column="2" CornerRadius="9" Background="{ThemeResource BrandInputBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                            <Button x:Name="MicReadinessOffSegmentButton" x:FieldModifier="internal" Content="Off" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="MicReadiness10sSegmentButton" x:FieldModifier="internal" Content="10s" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="MicReadiness30sSegmentButton" x:FieldModifier="internal" Content="30s" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="MicReadiness60sSegmentButton" x:FieldModifier="internal" Content="60s" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="MicReadinessAlwaysSegmentButton" x:FieldModifier="internal" Content="Always" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <Border x:Name="MicReadinessAlwaysNotice" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" BorderBrush="{ThemeResource BrandWarningBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Visibility="Collapsed">
+                    <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
+                        <TextBlock Grid.Column="1" x:Name="MicReadinessAlwaysNoticeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="Always keeps the microphone engine active. The Windows microphone indicator may stay visible and power use may increase." TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
+                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xF781;" />
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                        <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SilentMicWarningsToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Warn when the microphone is silent" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Warn when the microphone is silent" ToolTipService.ToolTip="What is this?">
+                                <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                <Button.Flyout>
+                                    <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="If your microphone sends only silence while you dictate, the pill shows a notice after a few seconds, and a stronger one after 15 seconds. Dictation keeps recording either way; to stop recording when you pause, use Auto-stop on silence." TextWrapping="Wrap" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Shows a notice on the pill when no sound arrives. Keeps recording until you stop." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind SilentMicWarningsToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="SilentMicWarningsToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                </Grid>
+                <!--
+                    THE ONE PLACE SOMEBODY CHECKS THEIR MICROPHONE WORKS, AND IT
+                    COULD NOT TELL THEM. This page named a device and stopped
+                    there, so an app that was hearing pure silence looked exactly
+                    like one that was working - which is what happened, and cost a
+                    day. A meter here answers it in the three seconds it takes to
+                    say a word.
+                -->
+                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE9A9;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Check it can hear you" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About microphone check" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Records for a few seconds and monitors live audio packets to verify the selected microphone is active and receiving your voice rather than silence." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><StackPanel x:Name="MicrophoneTestBars" x:FieldModifier="internal" Height="22" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center"><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border><Border Width="6" Height="22" Background="{ThemeResource BrandTextSecondaryBrush}" CornerRadius="3" Opacity="0.25" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"><Border.RenderTransform><ScaleTransform ScaleY="0.27" /></Border.RenderTransform></Border></StackPanel><TextBlock x:Name="MicrophoneTestResultText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Text="Press Test and say a few words. The bars follow your voice." TextWrapping="Wrap" /><Button x:Name="MicrophoneTestButton" x:FieldModifier="internal" Click="MicrophoneTestButton_Click" Content="Test microphone" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" /></StackPanel></Grid>
+                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                <Grid x:Name="BluetoothGuideRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE702;" />
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Using a Bluetooth microphone?" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Cold-start tips and preferred mic order." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" x:Name="BluetoothGuideButton" x:FieldModifier="internal" Content="Learn more" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.HelpText="Opens cold-start tips, preferred mic order, and the Show Bluetooth tips toggle.">
+                        <Button.Flyout>
+                            <Flyout x:Name="BluetoothGuideFlyout" x:FieldModifier="internal" Placement="BottomEdgeAlignedRight" FlyoutPresenterStyle="{StaticResource BrandGuideFlyoutPresenterStyle}">
+                                <StackPanel MaxWidth="{StaticResource BrandGuideFlyoutContentWidth}" Spacing="{StaticResource BrandSpacingM}">
+                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Using a Bluetooth microphone?" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Bluetooth mics may take 1 to 2 seconds to wake after being idle. Keeping your mic ready reduces the delay." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                        <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="32" Height="32" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Top">
+                                                <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE823;" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource BrandBodyStyle}" Text="After your mic has been idle, wait 1 to 2 seconds before speaking." TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="32" Height="32" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Top">
+                                                <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE916;" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource BrandBodyStyle}" Text="Microphone readiness keeps follow-up dictations ready for up to 30 seconds (on by default)." TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="32" Height="32" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Top">
+                                                <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7F6;" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource BrandBodyStyle}" Text="Built-in or wired mics usually avoid this startup delay." TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <Border Background="{ThemeResource BrandAccentLightBrush}" BorderBrush="{ThemeResource BrandAccentBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Preferred mic order: Built-in or wired &gt; USB &gt; Bluetooth" TextWrapping="Wrap" />
+                                    </Border>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Built-in, wired, and USB mics do not have this Bluetooth startup delay." TextWrapping="Wrap" />
+                                    <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                                    <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="ShowBluetoothTipsToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Show Bluetooth tips" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <ToggleSwitch Grid.Column="1" x:Name="ShowBluetoothTipsToggle" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind ShowBluetoothTipsToggleLabel, Mode=OneTime}" AutomationProperties.HelpText="Shows a quick reminder card when dictation starts on a Bluetooth microphone." HorizontalAlignment="Right" VerticalAlignment="Center" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72E;" /><Button Grid.Column="1" AutomationProperties.HelpText="Opens the Windows microphone privacy controls." Click="OpenMicrophonePrivacyButton_Click" Content="Open microphone privacy settings" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" /></Grid>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</Border>
+    </StackPanel>
+</UserControl>

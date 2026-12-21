@@ -6,6 +6,7 @@ using EnviousWispr.Presentation;
 using EnviousWispr.Services.UserData;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.Storage.Pickers;
 
 namespace EnviousWispr.App;
@@ -288,5 +289,49 @@ public sealed partial class MainWindow
         {
             await ReloadHistoryAsync().ConfigureAwait(true);
         }
+    }
+
+    internal async void ViewGplLicenseButton_Click(object sender, RoutedEventArgs e) =>
+        await ShowOpenSourceLicenseDocumentAsync(OpenSourceLicenseDocumentKind.Gpl3).ConfigureAwait(true);
+
+    internal async void ViewThirdPartyNoticesButton_Click(object sender, RoutedEventArgs e) =>
+        await ShowOpenSourceLicenseDocumentAsync(OpenSourceLicenseDocumentKind.ThirdPartyNotices).ConfigureAwait(true);
+
+    private async Task ShowOpenSourceLicenseDocumentAsync(OpenSourceLicenseDocumentKind kind)
+    {
+        if (Content?.XamlRoot is not { } xamlRoot || _session.Closing || _shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        var doc = OpenSourceLicensesCatalog.Load(kind, AppContext.BaseDirectory);
+        var textBlock = new TextBlock
+        {
+            Text = doc.BodyText,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas, Courier New"),
+            FontSize = 14,
+            IsTextSelectionEnabled = true,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var scrollViewer = new ScrollViewer
+        {
+            Content = textBlock,
+            MaxHeight = 460,
+            Padding = new Thickness(0, 4, 12, 4),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            RequestedTheme = (Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default,
+            Title = doc.Title,
+            Content = scrollViewer,
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close,
+        };
+
+        await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
     }
 }

@@ -164,11 +164,17 @@ public sealed class UatRegressionGuardsTests
     [Fact]
     public void SettingsPageViewHasNoUiaNameCollisionsWithVisibleLabels()
     {
-        var xamlPath = Path.Combine(
-            AppXamlSources.AppDirectory(RepositoryRoot()),
-            "Pages",
-            "SettingsPageView.xaml");
-        var document = XDocument.Load(xamlPath);
+        var pagesDir = Path.Combine(AppXamlSources.AppDirectory(RepositoryRoot()), "Pages");
+        var document = XDocument.Load(Path.Combine(pagesDir, "SettingsPageView.xaml"));
+        foreach (var sectionPath in Directory.EnumerateFiles(Path.Combine(pagesDir, "Settings"), "*.xaml", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal))
+        {
+            var sectionDoc = XDocument.Load(sectionPath);
+            if (sectionDoc.Root is not null)
+            {
+                document.Root!.Add(sectionDoc.Root);
+            }
+        }
 
         var visibleLabelTexts = document.Descendants()
             .Where(element => element.Name.LocalName == "TextBlock")
@@ -227,7 +233,7 @@ public sealed class UatRegressionGuardsTests
             })
             .ToArray();
 
-        Assert.Equal(20, tabButtons.Length);
+        Assert.Equal(21, tabButtons.Length);
 
         foreach (var button in tabButtons)
         {

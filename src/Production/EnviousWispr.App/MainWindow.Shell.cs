@@ -42,26 +42,6 @@ public sealed partial class MainWindow
     internal static double LayoutDouble(string key) => (double)Application.Current.Resources[key];
 
     /// <summary>Shows every section heading in upper case, as macOS draws its pane eyebrows.</summary>
-    /// <remarks>
-    /// THE MARKUP KEEPS THE WORDS IN SENTENCE CASE AND THE WINDOW SHOWS THEM IN CAPITALS. WinUI text has no
-    /// case transform, and writing the capitals into the markup would make every lookup and comparison of a
-    /// heading guess its case; the one comparison there is (CollapseEyebrowThatRepeatsTheTitle) already
-    /// ignores case. Runs once, after the sections exist.
-    /// </remarks>
-    private void UppercaseSectionEyebrows()
-    {
-        foreach (var section in SettingsSections())
-        {
-            if (EyebrowOf(section) is { } eyebrow)
-            {
-                eyebrow.Text = eyebrow.Text.ToUpper(CultureInfo.CurrentUICulture);
-            }
-        }
-
-        UppercaseEyebrowsIn(SettingsPage);
-        UppercaseEyebrowsIn(HistoryPage);
-    }
-
     internal static void UppercaseEyebrowsIn(DependencyObject? root)
     {
         if (root is null)
@@ -103,7 +83,7 @@ public sealed partial class MainWindow
         FrameworkElement? chooserPanel,
         Button? toggleButton,
         bool isPointerOver,
-        string closedToggleLabel = "Change ⇅",
+        string closedToggleLabel = "Change",
         string openToggleLabel = "Close")
     {
         var isOpen = chooserPanel?.Visibility == Visibility.Visible;

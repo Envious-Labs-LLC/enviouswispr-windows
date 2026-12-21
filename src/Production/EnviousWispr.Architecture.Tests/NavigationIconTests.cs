@@ -78,7 +78,7 @@ public sealed class NavigationIconTests
             // with Windows line endings the \r sits exactly where this pattern expects the line to
             // end. It parsed fourteen tags on the development Mac and zero on CI, which reads as a
             // broken app rather than a broken pattern.
-            .SelectMany(dispatch => Regex.Matches(dispatch.Body, "^\\s*\"([a-z0-9-]+)\" => \\(\\r?$", RegexOptions.Multiline)
+            .SelectMany(dispatch => Regex.Matches(dispatch.Body, "\"([a-z0-9-]+)\" => \\(\\(FrameworkElement\\?\\)")
                 .Select(match => match.Groups[1].Value))
             .ToArray();
 
@@ -141,7 +141,7 @@ public sealed class NavigationIconTests
         return PageDispatchNames
             .Select(name =>
             {
-                var start = code.IndexOf($"private void {name}(string tag)", StringComparison.Ordinal);
+                var start = code.IndexOf($"private void {name}(string tag, string? tabKey)", StringComparison.Ordinal);
                 Assert.True(start >= 0, $"{name} was not found, so this check verified nothing.");
                 var end = code.IndexOf("\n    }", start, StringComparison.Ordinal);
                 Assert.True(end > start, $"{name} method body end was not found.");

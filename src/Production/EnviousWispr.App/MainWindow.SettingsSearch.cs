@@ -524,7 +524,10 @@ public sealed partial class MainWindow
             return null;
         }
 
-        if (scopeRoot.FindName(elementName) is FrameworkElement found &&
+        var match = scopeRoot is Pages.SettingsPageView settingsPageView
+            ? settingsPageView.FindNamedInLoadedSections(elementName)
+            : scopeRoot.FindName(elementName);
+        if (match is FrameworkElement found &&
             IsElementVisibleInTree(found, scopeRoot))
         {
             return found;

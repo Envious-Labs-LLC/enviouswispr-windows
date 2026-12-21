@@ -516,7 +516,9 @@ public static class SettingsSearchCatalog
         new("dictation.engine.whisper", "Whisper speech model", "Engine · Dictation Settings", "settings-dictation", "engine", "WhisperEngineCard", "ChangeEngineButton", "multilingual speech languages global 99 languages", FallbackRevealHint: "Choose Change or click the model card to show speech models.", AdditionalFallbacks: [new("TranscriptionEngineSection", "Choose Change or click the model card to show speech models.")]),
         new("dictation.engine.graphics", "Optional graphics acceleration", "Engine · Dictation Settings", "settings-dictation", "engine", "GraphicsRuntimeCard", "TranscriptionEngineSection", "gpu cuda directml hardware acceleration speed runtime"),
         new("dictation.engine.language", "Spoken language", "Engine · Dictation Settings", "settings-dictation", "engine", "WhisperLanguageRow", "TranscriptionEngineSection", "dictation language whisper speech input language auto detect lock locale"),
-        new("dictation.cleanup.word-correction", "Word correction", "Engine · Dictation Settings", "settings-dictation", "engine", "WordCorrectionToggle", "DeterministicCleanupSection", "custom vocabulary dictionary spelling replacements"),
+        new("keybinds.auto-stop", "Auto-stop on silence", "Engine · Dictation Settings", "settings-dictation", "engine", "AutoStopToggle", "TranscriptionEngineSection", "automatic stop timeout quiet seconds"),
+        new("keybinds.auto-stop-seconds", "Seconds of silence before stopping", "Engine · Dictation Settings", "settings-dictation", "engine", "AutoStopSecondsBox", "AutoStopToggle", "pause duration silence timeout delay seconds before stopping auto stop", ScoreAdjustment: -4, FallbackRevealHint: "Turn on Stop recording when I stop speaking to show Seconds of silence before stopping."),
+        new("dictation.cleanup.word-correction", "Word correction", "Dictionary", "dictionary", "your-words", "DictionaryEnabledToggle", "DictionaryEnabledToggle", "custom vocabulary dictionary spelling replacements"),
         new("dictation.cleanup.filler", "Remove filler words", "Engine · Dictation Settings", "settings-dictation", "engine", "FillerRemovalToggle", "DeterministicCleanupSection", "um uh hmm like filler word removal clean transcript"),
         new("dictation.cleanup.emoji", "Spoken emoji", "Engine · Dictation Settings", "settings-dictation", "engine", "EmojiFormatterToggle", "DeterministicCleanupSection", "smiley thumbs up format spoken emoji emoji formatting"),
         new("dictation.cleanup.spoken-punctuation", "Spoken punctuation", "Engine · Dictation Settings", "settings-dictation", "engine", "SpokenPunctuationToggle", "DeterministicCleanupSection", "comma period question mark exclamation new line"),
@@ -536,15 +538,15 @@ public static class SettingsSearchCatalog
 
         // Dictation > Live Preview
         new("dictation.live-preview", "Live Preview", "Live Preview · Dictation Settings", "settings-dictation", "live-preview", "LivePreviewToggle", "LivePreviewSection", "real time streaming words on screen while speaking preview", ScoreAdjustment: 5),
-        new("dictation.live-preview.models", "Live Preview model", "Live Preview · Dictation Settings", "settings-dictation", "live-preview", "LivePreviewEngineCardsPanel", "LivePreviewSection", "parakeet whisper streaming model download"),
+        new("dictation.live-preview.models", "Live Preview model", "Live Preview · Dictation Settings", "settings-dictation", "live-preview", "LivePreviewEngineCardsPanel", "ChangeLivePreviewEngineButton", "parakeet whisper streaming model download", FallbackRevealHint: "Choose Change or click the preview model card to show Live Preview models.", AdditionalFallbacks: [new("LivePreviewSection", "Choose Change or click the preview model card to show Live Preview models.")]),
 
         // Dictation > Recording Pill
         new("dictation.pill.design", "Recording Pill", "Recording Pill · Dictation Settings", "settings-dictation", "pill", "RecordingPillCardsGrid", "RecordingPillSection", "capsule level rail reading well overlay floating bar design", ScoreAdjustment: 5),
         new("dictation.pill.position", "Recording Pill position", "Recording Pill · Dictation Settings", "settings-dictation", "pill", "TopPositionSegmentButton", "RecordingPillSection", "top bottom screen placement overlay"),
 
-        // Dictation > Sounds
-        new("dictation.sounds.enabled", "Recording sounds", "Sounds · Dictation Settings", "settings-dictation", "sounds", "PlayRecordingSoundsToggle", "SoundSection", "audio cues chimes start stop feedback beep mute"),
-        new("dictation.sounds.theme", "Sound theme", "Sounds · Dictation Settings", "settings-dictation", "sounds", "ChimesGrid", "SoundSection", "chime tone style preview sound effects"),
+        // Dictation > Chimes
+        new("dictation.sounds.enabled", "Recording chimes", "Chimes · Dictation Settings", "settings-dictation", "chimes", "PlayRecordingSoundsToggle", "SoundSection", "audio cues chimes sounds start stop feedback beep mute recording sounds"),
+        new("dictation.sounds.theme", "Chime theme", "Chimes · Dictation Settings", "settings-dictation", "chimes", "ChimesGrid", "SoundSection", "chime tone style preview sound effects sound theme"),
 
         // Dictation > Clipboard
         new("dictation.clipboard.copy-only", "Copy instead of pasting", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "CopyInsteadOfPasteToggle", "ClipboardSection", "clipboard copy only manual paste no auto insert"),
@@ -558,8 +560,6 @@ public static class SettingsSearchCatalog
         new("keybinds.dictation-shortcut", "Dictation shortcut", "Keybinds", "settings-keybinds", null, "ChangeHotkeyButton", "KeybindsSection", "primary trigger shortcut hotkey record key ctrl win f8"),
         new("keybinds.mode", "Recording mode", "Keybinds", "settings-keybinds", null, "PushToTalkSegmentButton", "KeybindsSection", "push to talk toggle tap press hold"),
         new("keybinds.hands-free", "Hold Space for hands-free", "Keybinds", "settings-keybinds", null, "HandsFreeGestureButton", "KeybindsSection", "hands free lock spacebar push to talk"),
-        new("keybinds.auto-stop", "Auto-stop on silence", "Keybinds", "settings-keybinds", null, "AutoStopToggle", "KeybindsSection", "automatic stop timeout quiet seconds"),
-        new("keybinds.auto-stop-seconds", "Seconds of silence before stopping", "Keybinds", "settings-keybinds", null, "AutoStopSecondsBox", "AutoStopToggle", "pause duration silence timeout delay seconds before stopping auto stop", ScoreAdjustment: -4, FallbackRevealHint: "Turn on Stop recording when I stop speaking to show Seconds of silence before stopping."),
         new("keybinds.unpolished", "Record without AI Polish", "Keybinds", "settings-keybinds", null, "ChangeRecordUnpolishedHotkeyButton", "KeybindsSection", "unpolished raw transcript shortcut skip polish", ScoreAdjustment: -18),
         new("keybinds.translate", "Record and translate", "Keybinds", "settings-keybinds", null, "ChangeRecordTranslateHotkeyButton", "KeybindsSection", "translation shortcut output language translate"),
         new("keybinds.translate-language", "Translation target language", "Keybinds", "settings-keybinds", null, "RecordTranslateLanguageComboBox", "KeybindsSection", "translate language output french spanish german"),
@@ -616,15 +616,18 @@ public static class SettingsSearchCatalog
         // App Settings
         new("app.appearance.theme", "Appearance & Theme", "Appearance · App Settings", "settings-app", "appearance", "SystemThemeSegmentButton", "AppearanceSection", "light dark system theme reduce motion animations colors"),
         new("app.appearance.startup", "Start at login", "Appearance · App Settings", "settings-app", "appearance", "StartAtLoginToggle", "AppearanceSection", "launch automatically windows startup sign in"),
-        new("app.appearance.auto-updates", "Install updates automatically", "Appearance · App Settings", "settings-app", "appearance", "InstallUpdatesAutomaticallyToggle", "AppearanceSection", "background store auto update idle install"),
-        new("app.appearance.tray-updates", "Show update badge in system tray", "Appearance · App Settings", "settings-app", "appearance", "ShowTrayUpdateAlertToggle", "AppearanceSection", "tray icon update notification alert dot"),
         new("app.permissions", "Permissions", "Permissions · App Settings", "settings-app", "permissions", "PermissionsMicrophoneText", "PermissionsSection", "microphone privacy windows access consent status"),
-        new("app.privacy.retention", "Privacy & History retention", "Privacy · App Settings", "settings-app", "privacy", "RetentionDaysComboBox", "HistorySettingsSection", "history retention days keep audio delete transcripts", ScoreAdjustment: 4),
-        new("app.privacy.recordings", "Saved recordings storage", "Privacy · App Settings", "settings-app", "privacy", "FreeUpRecordingsSpaceButton", "HistorySettingsSection", "free up disk space delete audio wav recordings"),
+        new("app.privacy.metrics", "Share usage metrics", "Privacy · App Settings", "settings-app", "privacy", "ShareUsageMetricsToggle", "PrivacySection", "telemetry analytics usage metrics anonymous opt out privacy"),
+        new("app.privacy.crash-reports", "Send crash reports", "Privacy · App Settings", "settings-app", "privacy", "SendCrashReportsToggle", "PrivacySection", "sentry crash reporting errors restart privacy"),
+        new("app.recordings.retention", "Recordings & History retention", "Recordings · App Settings", "settings-app", "recordings", "RetentionDaysComboBox", "HistorySettingsSection", "history retention days keep audio delete transcripts privacy", ScoreAdjustment: 4),
+        new("app.recordings.storage", "Saved recordings storage", "Recordings · App Settings", "settings-app", "recordings", "FreeUpRecordingsSpaceButton", "HistorySettingsSection", "free up disk space delete audio wav recordings saved recordings storage"),
         new("app.backup.profile", "Portable profile backup", "Backup · App Settings", "settings-app", "backup", "PortableProfileSection", "PortableProfileSection", "export import transfer settings words snippets json backup"),
         new("app.backup.delete-all", "Delete all EnviousWispr data", "Backup · App Settings", "settings-app", "backup", "DeleteAllDataButton", "YourDataSection", "erase wipe reset factory delete user data export zip"),
         new("app.updates", "Updates & Licenses", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "CheckForUpdatesButton", "UpdatesSection", "check for updates microsoft store version release notes"),
-        new("app.licenses", "Open source licenses", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "LicensesSection", "LicensesSection", "third party attributions legal notices licenses"),
+        new("app.updates.auto-updates", "Install updates automatically", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle", "UpdatesSection", "background store auto update idle install"),
+        new("app.updates.tray-updates", "Show update badge in system tray", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "ShowTrayUpdateAlertToggle", "UpdatesSection", "tray icon update notification alert dot"),
+        new("app.licenses", "Open source licenses", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "ViewGplLicenseButton", "LicensesSection", "third party attributions legal notices licenses gplv3"),
+        new("app.licenses.notices", "Third-party notices", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "ViewThirdPartyNoticesButton", "LicensesSection", "whisper mit third party attributions legal notices open source"),
 
         // Diagnostics, History, What's New
         new("diagnostics.main", "Diagnostics", "Diagnostics", "settings-diagnostics", null, "LocalDiagnosticsToggle", "DiagnosticsSection", "logs troubleshooting telemetry metrics crash reports retention", ScoreAdjustment: 4),

@@ -1479,10 +1479,8 @@ public sealed partial class DesignSystemTokenTests
             // invisible here: its direct writes were never seen, and its announcement was reported
             // missing. Every file of the class is read as one. Ref: #211.
             var stem = Path.GetFileNameWithoutExtension(markup);
-            var isExtractedPageView = string.Equals(
-                Path.GetFileName(Path.GetDirectoryName(markup)),
-                "Pages",
-                StringComparison.OrdinalIgnoreCase);
+            var pagesRoot = Path.Combine(app, "Pages") + Path.DirectorySeparatorChar;
+            var isExtractedPageView = markup.StartsWith(pagesRoot, StringComparison.OrdinalIgnoreCase);
             var companionSources = new[] { codeBehind }
                 .Concat(Directory.EnumerateFiles(Path.GetDirectoryName(markup)!, stem + ".*.cs")
                     .Where(file => !string.Equals(file, codeBehind, StringComparison.OrdinalIgnoreCase))
@@ -1691,8 +1689,8 @@ public sealed partial class DesignSystemTokenTests
     {
         var document = LoadMainWindow();
 
-        // Wave 3 HistoryPage and Wave 2 SnippetsPage intentionally omit the giant hero header above cards.
-        foreach (var exemptName in new[] { "HistoryPage", "SnippetsPage" })
+        // Wave 3 HistoryPage, Wave 2 SnippetsPage, and modular SettingsPage omit the redundant top header above cards/tabs.
+        foreach (var exemptName in new[] { "HistoryPage", "SnippetsPage", "SettingsPage" })
         {
             var exemptPage = FindNamedElement(document, exemptName);
             Assert.DoesNotContain(
@@ -1705,7 +1703,6 @@ public sealed partial class DesignSystemTokenTests
                  {
                      "WhatsNewPage",
                      "DictionaryPage",
-                     "SettingsPage",
                  })
         {
             var page = FindNamedElement(document, name);
@@ -3528,9 +3525,8 @@ public sealed partial class DesignSystemTokenTests
             repositoryRoot, "src", "Production", "EnviousWispr.App", "MainWindow.Settings.cs"));
         var dictionaryCode = File.ReadAllText(Path.Combine(
             repositoryRoot, "src", "Production", "EnviousWispr.App", "MainWindow.Dictionary.cs"));
-        Assert.Contains("_isSyncingWordCorrectionToggles", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("HandleWordCorrectionToggleChanged(WordCorrectionToggle)", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("HandleWordCorrectionToggleChanged(DictionaryEnabledToggle)", dictionaryCode, StringComparison.Ordinal);
+        Assert.Contains("DictionaryEnabledToggle_Toggled", dictionaryCode, StringComparison.Ordinal);
+        Assert.Contains("TriggerAutoSaveAsync()", dictionaryCode, StringComparison.Ordinal);
         Assert.Contains("IsDescendantOf(e.OriginalSource as DependencyObject, toggle)", settingsCode, StringComparison.Ordinal);
     }
 

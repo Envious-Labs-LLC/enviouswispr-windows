@@ -993,8 +993,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
     public void SettingsPageViewXamlExposesFasterPolishAndSpokenPunctuationConfigureControls()
     {
         var root = FindRepositoryRoot();
-        var xamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml");
-        var document = XDocument.Load(xamlPath);
+        var document = AppXamlSources.LoadMainWindowAndPagesDocument(root);
 
         XElement? FindNamed(string name) => document.Descendants().FirstOrDefault(el =>
             string.Equals((string?)el.Attribute(XName.Get("Name", XamlNamespace)), name, StringComparison.Ordinal));
@@ -1019,7 +1018,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
         Assert.NotNull(picker);
         Assert.Equal("{StaticResource BrandTrimmedDisplayNameTemplate}", (string?)picker!.Attribute("ItemTemplate"));
 
-        var pageCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml.cs"));
+        var pageCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "Settings", "DictationEngineSectionView.xaml.cs"));
         Assert.Contains("ConfigureSpokenPunctuationButton_Click", pageCs, StringComparison.Ordinal);
 
         var presentationCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.Presentation", "EnviousWispr.Presentation.csproj"));

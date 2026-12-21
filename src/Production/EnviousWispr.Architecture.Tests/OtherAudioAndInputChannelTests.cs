@@ -524,8 +524,8 @@ public sealed class OtherAudioAndInputChannelTests
     {
         var root = FindRepositoryRoot();
         var xamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml");
-        var xamlText = File.ReadAllText(xamlPath);
-        var document = XDocument.Parse(xamlText);
+        var xamlText = AppXamlSources.ReadMainWindowAndPagesText(root);
+        var document = AppXamlSources.LoadMainWindowAndPagesDocument(root);
 
         var otherAudioRow = document.Descendants()
             .FirstOrDefault(e => (string?)e.Attribute(XamlNamespace + "Name") == "OtherAudioRow");
@@ -560,8 +560,8 @@ public sealed class OtherAudioAndInputChannelTests
         Assert.Contains("\"Other audio during dictation\"", settingsSearchCatalogCs, StringComparison.Ordinal);
         Assert.Contains("media during dictation", settingsSearchCatalogCs, StringComparison.Ordinal);
         Assert.Contains("\"dictation.mic.channel\"", settingsSearchCatalogCs, StringComparison.Ordinal);
-        Assert.Contains("OtherAudioContinueSegmentButton => _settingsPageView?.OtherAudioContinueSegmentButton;", pageControlsCs, StringComparison.Ordinal);
-        Assert.Contains("MicrophoneInputChannelComboBox => _settingsPageView?.MicrophoneInputChannelComboBox;", pageControlsCs, StringComparison.Ordinal);
+        Assert.Contains("OtherAudioContinueSegmentButton => _settingsPageView?.MicrophoneSectionView?.OtherAudioContinueSegmentButton;", pageControlsCs, StringComparison.Ordinal);
+        Assert.Contains("MicrophoneInputChannelComboBox => _settingsPageView?.MicrophoneSectionView?.MicrophoneInputChannelComboBox;", pageControlsCs, StringComparison.Ordinal);
         Assert.Contains("OtherAudioBehaviorIndex", settingsCs, StringComparison.Ordinal);
         Assert.Contains("AudioInputChannelRegistry.Configure(updatedMap);", audioAndChimesCs, StringComparison.Ordinal);
         Assert.Contains("SaveInputChannelAsync(", audioAndChimesCs, StringComparison.Ordinal);

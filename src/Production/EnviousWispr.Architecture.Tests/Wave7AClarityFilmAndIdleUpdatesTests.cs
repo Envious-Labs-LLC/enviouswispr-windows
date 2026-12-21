@@ -199,14 +199,13 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
             root, "src", "Production", "EnviousWispr.App", "MainWindow.DiagnosticsAndUpdates.cs"));
         Assert.Contains("UpdateOperationStatus.BusyRecordingMeeting", updatesDiagnosticsSource, StringComparison.Ordinal);
 
-        var settingsDoc = XDocument.Parse(File.ReadAllText(Path.Combine(
-            root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml")));
-        var appearanceSection = settingsDoc.Descendants().Single(e => NameOf(e) == "AppearanceSection");
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
+        var updatesSection = settingsDoc.Descendants().Single(e => NameOf(e) == "UpdatesSection");
         Assert.Contains(
-            appearanceSection.Descendants(),
+            updatesSection.Descendants(),
             e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "UPDATES");
-        Assert.NotNull(Assert.Single(appearanceSection.Descendants(), e => NameOf(e) == "InstallUpdatesAutomaticallyToggle"));
-        Assert.NotNull(Assert.Single(appearanceSection.Descendants(), e => NameOf(e) == "ShowTrayUpdateAlertToggle"));
+        Assert.NotNull(Assert.Single(updatesSection.Descendants(), e => NameOf(e) == "InstallUpdatesAutomaticallyToggle"));
+        Assert.NotNull(Assert.Single(updatesSection.Descendants(), e => NameOf(e) == "ShowTrayUpdateAlertToggle"));
 
         var settingsSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.Settings.cs"));
@@ -275,8 +274,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Null(ready.ActionButtonText);
 
         var root = FindRepositoryRoot();
-        var settingsDoc = XDocument.Parse(File.ReadAllText(Path.Combine(
-            root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml")));
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         Assert.NotNull(Assert.Single(settingsDoc.Descendants(), e => NameOf(e) == "RecordingPillBlockerBanner"));
         var openLivePreviewButton = Assert.Single(settingsDoc.Descendants(), e => NameOf(e) == "OpenLivePreviewFromPillButton");
         Assert.Equal("Open Live Preview", (string?)openLivePreviewButton.Attribute("Content"));

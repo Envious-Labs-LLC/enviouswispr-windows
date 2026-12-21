@@ -17,11 +17,11 @@ public sealed class Wave8BSettingsSearchTests
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var validDictationTabs = new HashSet<string>(StringComparer.Ordinal)
         {
-            "engine", "microphone", "live-preview", "pill", "sounds", "clipboard",
+            "engine", "microphone", "live-preview", "pill", "chimes", "clipboard",
         };
         var validAppTabs = new HashSet<string>(StringComparer.Ordinal)
         {
-            "appearance", "permissions", "privacy", "backup", "updates-licenses",
+            "appearance", "permissions", "privacy", "recordings", "backup", "updates-licenses",
         };
         var validDictionaryTabs = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -116,7 +116,7 @@ public sealed class Wave8BSettingsSearchTests
         var namesByRelativePath = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
         {
             ["MainWindow.xaml"] = LoadNamedElements(Path.Combine(appRoot, "MainWindow.xaml")),
-            ["Pages/SettingsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "SettingsPageView.xaml")),
+            ["Pages/SettingsPageView.xaml"] = LoadSettingsNamedElements(appRoot),
             ["Pages/MeetingsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml")),
             ["Pages/DictionaryPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "DictionaryPageView.xaml")),
             ["Pages/SnippetsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml")),
@@ -180,12 +180,12 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "TranscribeFileResultViewControls");
         AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", "models", "MeetingTranscriptEngineComboBox");
         AssertTopHit("meeting transcript language", "Meeting transcript language", "meetings", "models", "MeetingTranscriptLanguageComboBox");
-        AssertTopHit("pause duration", "Seconds of silence before stopping", "settings-keybinds", null, "AutoStopSecondsBox");
+        AssertTopHit("pause duration", "Seconds of silence before stopping", "settings-dictation", "engine", "AutoStopSecondsBox");
         AssertTopHit("ollama endpoint", "Ollama endpoint", "settings-ai-polish", null, "OllamaEndpointTextBoxRow");
         AssertTopHit("ollama models", "Ollama models", "settings-ai-polish", null, "OllamaModelsRow");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
         AssertTopHit("manage storage", "Audio storage", "meetings", "general", "ManageMeetingStorageButton");
-        AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "appearance", "InstallUpdatesAutomaticallyToggle");
+        AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle");
         AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
         AssertTopHit("closing film", "Closing film & Guided setup", "settings-diagnostics", null, "RunSetupAgainButton");
         AssertTopHit("subtitls", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
@@ -346,6 +346,18 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Equal(expectedPageTag, top.PageTag);
         Assert.Equal(expectedTabKey, top.TabKey);
         Assert.Equal(expectedTargetElement, top.TargetElementName);
+    }
+
+    private static HashSet<string> LoadSettingsNamedElements(string appRoot)
+    {
+        var names = LoadNamedElements(Path.Combine(appRoot, "Pages", "SettingsPageView.xaml"));
+        var settingsDir = Path.Combine(appRoot, "Pages", "Settings");
+        foreach (var path in Directory.EnumerateFiles(settingsDir, "*.xaml", SearchOption.AllDirectories))
+        {
+            names.UnionWith(LoadNamedElements(path));
+        }
+
+        return names;
     }
 
     private static HashSet<string> LoadNamedElements(string xamlPath)

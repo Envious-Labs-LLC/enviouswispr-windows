@@ -200,7 +200,7 @@
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsAiPolishNavGlyph" x:FieldModifier="internal" Glyph="&#xE70F;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem x:Name="DictionaryNavItem" x:Uid="DictionaryNavItem" AccessKey="D" Content="Dictionary" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="dictionary">
-                        <NavigationViewItem.Icon><FontIcon x:Name="DictionaryNavGlyph" Glyph="&#xE736;" /></NavigationViewItem.Icon>
+                        <NavigationViewItem.Icon><FontIcon x:Name="DictionaryNavGlyph" x:FieldModifier="internal" Glyph="&#xE736;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem x:Name="SnippetsNavItem" x:Uid="SnippetsNavItem" AccessKey="S" Content="Snippets" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="snippets">
                         <NavigationViewItem.Icon><FontIcon x:Name="SnippetsNavGlyph" Glyph="&#xE70B;" /></NavigationViewItem.Icon>

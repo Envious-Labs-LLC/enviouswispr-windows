@@ -31,11 +31,12 @@ public sealed partial class MainWindow
         "settings-microphone" => ("settings-dictation", "microphone"),
         "settings-live-preview" => ("settings-dictation", "live-preview"),
         "settings-pill" => ("settings-dictation", "pill"),
-        "settings-sounds" => ("settings-dictation", "sounds"),
+        "settings-sounds" or "settings-chimes" => ("settings-dictation", "chimes"),
         "settings-clipboard" => ("settings-dictation", "clipboard"),
         "settings-appearance" => ("settings-app", "appearance"),
         "settings-permissions" or "help-permissions" => ("settings-app", "permissions"),
-        "settings-privacy" or "settings-history" => ("settings-app", "privacy"),
+        "settings-privacy" => ("settings-app", "privacy"),
+        "settings-history" or "settings-recordings" => ("settings-app", "recordings"),
         "settings-profile" or "settings-backup" => ("settings-app", "backup"),
         "settings-updates" or "settings-licenses" or "help-updates" or "help-licenses" => ("settings-app", "updates-licenses"),
         _ => (tag, null),
@@ -449,184 +450,160 @@ public sealed partial class MainWindow
         DictationTabStrip.Visibility = Visibility.Collapsed;
         AppTabStrip.Visibility = Visibility.Collapsed;
 
-        var (title, description, section) = tag switch
+        switch (tag)
         {
-            "settings-dictation" => (
-                "Dictation",
-                "The speech engine and input devices that turn your voice into text.",
-                (FrameworkElement?)TranscriptionEngineSection),
-            "settings-app" => (
-                "App Settings",
-                "Appearance, theme, permissions, and app preferences.",
-                (FrameworkElement?)AppearanceSection),
-            "settings-keybinds" => (
-                "Keybinds",
-                "Set the keybinds that start, stop, and cancel dictation.",
-                (FrameworkElement?)KeybindsSection),
-            "settings-transcribe-file" => (
-                "Transcribe a File",
-                "Turn a recording into text, on this PC, with the same engine and clean-up as your dictation.",
-                (FrameworkElement?)TranscribeFileSection),
-            "settings-ai-polish" => (
-                "AI Polish",
-                "Clean up and rewrite your dictation with AI.",
-                (FrameworkElement?)AiPolishSection),
-            "settings-diagnostics" => (
-                "Diagnostics",
-                "What EnviousWispr records about how it is running, and what it never records.",
-                (FrameworkElement?)DiagnosticsSection),
-            _ => (
-                "App Settings",
-                "Appearance, theme, permissions, and app preferences.",
-                (FrameworkElement?)AppearanceSection),
+            case "settings-keybinds": EnsureKeybindsSectionReady(); UpdateRecordTranslateAvailabilityUi(); break;
+            case "settings-transcribe-file": EnsureTranscribeFileSectionReady(); SyncTranscribeFileStateToView(); break;
+            case "settings-ai-polish": EnsureAiPolishSectionReady(); break;
+            case "settings-diagnostics": EnsureDiagnosticsSectionReady(); break;
+            default: EnsureAppAppearanceSectionReady(); break;
+        }
+
+        var (section, activeSlot) = tag switch
+        {
+            "settings-dictation" => ((FrameworkElement?)TranscriptionEngineSection, (Grid?)DictationEngineSlot),
+            "settings-app" => ((FrameworkElement?)AppearanceSection, (Grid?)AppAppearanceSlot),
+            "settings-keybinds" => ((FrameworkElement?)KeybindsSection, (Grid?)KeybindsSlot),
+            "settings-transcribe-file" => ((FrameworkElement?)TranscribeFileSection, (Grid?)TranscribeFileSlot),
+            "settings-ai-polish" => ((FrameworkElement?)AiPolishSection, (Grid?)AiPolishSlot),
+            "settings-diagnostics" => ((FrameworkElement?)DiagnosticsSection, (Grid?)DiagnosticsSlot),
+            _ => ((FrameworkElement?)AppearanceSection, (Grid?)AppAppearanceSlot),
         };
 
-        FrozenPerRecordingBanner.Visibility =
-            tag is "settings-keybinds" or "settings-live-preview" or "settings-clipboard"
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        FrozenPerRecordingText.Text = FrozenPerRecordingCopy;
-
-        if (tag == "settings-keybinds")
-        {
-            UpdateRecordTranslateAvailabilityUi();
-        }
-
-        SettingsPageTitle.Text = title;
-        SettingsPageDescription.Text = description;
-
-        var showTranscriptionCompanion = tag == "settings-transcription";
-        var showBackupCompanion = tag == "settings-profile";
-        foreach (var candidate in SettingsSections())
-        {
-            candidate.Visibility =
-                ReferenceEquals(candidate, section) ||
-                (showTranscriptionCompanion && ReferenceEquals(candidate, DeterministicCleanupSection)) ||
-                (showBackupCompanion && ReferenceEquals(candidate, YourDataSection))
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-        }
-
-        var visible = SettingsSections()
-            .Where(candidate => candidate.Visibility == Visibility.Visible)
-            .ToArray();
-        CollapseEyebrowThatRepeatsTheTitle(SettingsSections(), visible, title);
-
-        if (tag == "settings-transcribe-file")
-        {
-            SyncTranscribeFileStateToView();
-        }
-
+        ShowOnlySettingsSlot(activeSlot, section);
         ScrollPageToTop(SettingsPage);
     }
 
     internal void DictationTab_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string tag)
-        {
-            NavigateToDictationTab(tag);
-        }
+        if (sender is Button btn && btn.Tag is string tag) NavigateToDictationTab(tag);
     }
 
     private void SelectDictationTab(string tabKey)
     {
-        CommitNavigationRouteState(SettingsRoute.Normalize("settings-dictation", tabKey));
+        var normalizedTab = string.Equals(tabKey, "sounds", StringComparison.Ordinal) ? "chimes" : tabKey;
+        CommitNavigationRouteState(SettingsRoute.Normalize("settings-dictation", normalizedTab));
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
-        DictationTabEngine.Style = tabKey == "engine" ? active : normal;
-        DictationTabMicrophone.Style = tabKey == "microphone" ? active : normal;
-        DictationTabLivePreview.Style = tabKey == "live-preview" ? active : normal;
-        DictationTabPill.Style = tabKey == "pill" ? active : normal;
-        DictationTabSounds.Style = tabKey == "sounds" ? active : normal;
-        DictationTabClipboard.Style = tabKey == "clipboard" ? active : normal;
-
-        ShowSettingsSectionForDictationTab(tabKey);
+        DictationTabEngine.Style = normalizedTab == "engine" ? active : normal;
+        DictationTabMicrophone.Style = normalizedTab == "microphone" ? active : normal;
+        DictationTabLivePreview.Style = normalizedTab == "live-preview" ? active : normal;
+        DictationTabPill.Style = normalizedTab == "pill" ? active : normal;
+        DictationTabChimes.Style = normalizedTab == "chimes" ? active : normal;
+        DictationTabClipboard.Style = normalizedTab == "clipboard" ? active : normal;
+        ShowSettingsSectionForDictationTab(normalizedTab);
     }
 
     private void ShowSettingsSectionForDictationTab(string tabKey)
     {
-        var (title, description, section, companion) = tabKey switch
+        switch (tabKey)
         {
-            "microphone" => ("Microphone", "Choose your input source, media handling, and readiness behavior.", (FrameworkElement?)MicrophoneSection, (FrameworkElement?)null),
-            "live-preview" => ("Live Preview", "See your words on screen while you are still speaking, and choose how the recording pill looks.", (FrameworkElement?)LivePreviewSection, (FrameworkElement?)null),
-            "pill" => ("Recording Pill", "Choose where and how the recording pill appears while you dictate.", (FrameworkElement?)RecordingPillSection, (FrameworkElement?)null),
-            "sounds" => ("Sounds", "Play a short sound when recording starts and stops.", (FrameworkElement?)SoundSection, (FrameworkElement?)null),
-            "clipboard" => ("Clipboard", "How your transcript reaches the clipboard and the app you're in.", (FrameworkElement?)ClipboardSection, (FrameworkElement?)null),
-            _ => ("Dictation Settings", "The speech engine that turns your voice into text.", (FrameworkElement?)TranscriptionEngineSection, (FrameworkElement?)DeterministicCleanupSection),
-        };
-
-        SettingsPageTitle.Text = title;
-        SettingsPageDescription.Text = description;
-
-        FrozenPerRecordingBanner.Visibility = tabKey is "live-preview" or "clipboard" ? Visibility.Visible : Visibility.Collapsed;
-        FrozenPerRecordingText.Text = FrozenPerRecordingCopy;
-
-        foreach (var candidate in SettingsSections())
-        {
-            candidate.Visibility = ReferenceEquals(candidate, section) || ReferenceEquals(candidate, companion)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            case "microphone": EnsureMicrophoneSectionReady(); break;
+            case "live-preview": EnsureLivePreviewSectionReady(); break;
+            case "pill": EnsurePillSectionReady(); break;
+            case "chimes": case "sounds": EnsureChimesSectionReady(); break;
+            case "clipboard": EnsureClipboardSectionReady(); break;
+            default: EnsureEngineSectionReady(); break;
         }
 
-        var visible = SettingsSections().Where(candidate => candidate.Visibility == Visibility.Visible).ToArray();
-        CollapseEyebrowThatRepeatsTheTitle(SettingsSections(), visible, title);
+        var (activeSlot, section, companion) = tabKey switch
+        {
+            "microphone" => (DictationMicrophoneSlot, (FrameworkElement?)MicrophoneSection, (FrameworkElement?)null),
+            "live-preview" => (DictationLivePreviewSlot, (FrameworkElement?)LivePreviewSection, (FrameworkElement?)null),
+            "pill" => (DictationPillSlot, (FrameworkElement?)RecordingPillSection, (FrameworkElement?)null),
+            "chimes" or "sounds" => (DictationChimesSlot, (FrameworkElement?)SoundSection, (FrameworkElement?)null),
+            "clipboard" => (DictationClipboardSlot, (FrameworkElement?)ClipboardSection, (FrameworkElement?)null),
+            _ => (DictationEngineSlot, (FrameworkElement?)TranscriptionEngineSection, (FrameworkElement?)DeterministicCleanupSection),
+        };
+
+        ShowOnlySettingsSlot(activeSlot, section, companion);
         ScrollPageToTop(SettingsPage);
     }
 
     internal void AppTab_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string tag)
-        {
-            SelectAppTab(tag);
-        }
+        if (sender is Button btn && btn.Tag is string tag) SelectAppTab(tag);
     }
 
     private void SelectAppTab(string tabKey)
     {
+        CommitNavigationRouteState(SettingsRoute.Normalize("settings-app", tabKey));
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
         AppTabAppearance.Style = tabKey == "appearance" ? active : normal;
         AppTabPermissions.Style = tabKey == "permissions" ? active : normal;
         AppTabPrivacy.Style = tabKey == "privacy" ? active : normal;
+        AppTabRecordings.Style = tabKey == "recordings" ? active : normal;
         AppTabBackup.Style = tabKey == "backup" ? active : normal;
         AppTabUpdatesLicenses.Style = tabKey == "updates-licenses" ? active : normal;
-
         ShowSettingsSectionForAppTab(tabKey);
     }
 
     private void ShowSettingsSectionForAppTab(string tabKey)
     {
-        var (title, description, section, companion) = tabKey switch
+        switch (tabKey)
         {
-            "permissions" => ("Permissions and privacy", "Audio, local models, dictionaries, snippets, and history stay on this PC.", (FrameworkElement?)PermissionsSection, (FrameworkElement?)null),
-            "privacy" => ("Dictation history", "Whether your dictations are saved on this PC, and for how long.", (FrameworkElement?)HistorySettingsSection, (FrameworkElement?)null),
-            "backup" => ("Backup", "Move your settings, words, and snippets to another PC, or keep a copy of everything and remove it all.", (FrameworkElement?)PortableProfileSection, (FrameworkElement?)YourDataSection),
-            "updates-licenses" => ("Updates & Licenses", "App updates and open source notices.", (FrameworkElement?)UpdatesSection, (FrameworkElement?)LicensesSection),
-            _ => ("Appearance", "Choose how EnviousWispr looks and whether it starts when you sign in.", (FrameworkElement?)AppearanceSection, (FrameworkElement?)null),
+            case "permissions": EnsureAppPermissionsSectionReady(); break;
+            case "privacy": EnsureAppPrivacySectionReady(); break;
+            case "recordings": EnsureAppRecordingsSectionReady(); RefreshRecordingsStorageUi(); break;
+            case "backup": EnsureAppBackupSectionReady(); break;
+            case "updates-licenses": EnsureAppUpdatesLicensesSectionReady(); break;
+            default: EnsureAppAppearanceSectionReady(); break;
+        }
+
+        var (activeSlot, section, companion) = tabKey switch
+        {
+            "permissions" => (AppPermissionsSlot, (FrameworkElement?)PermissionsSection, (FrameworkElement?)null),
+            "privacy" => (AppPrivacySlot, (FrameworkElement?)PrivacySection, (FrameworkElement?)null),
+            "recordings" => (AppRecordingsSlot, (FrameworkElement?)HistorySettingsSection, (FrameworkElement?)null),
+            "backup" => (AppBackupSlot, (FrameworkElement?)PortableProfileSection, (FrameworkElement?)YourDataSection),
+            "updates-licenses" => (AppUpdatesLicensesSlot, (FrameworkElement?)UpdatesSection, (FrameworkElement?)LicensesSection),
+            _ => (AppAppearanceSlot, (FrameworkElement?)AppearanceSection, (FrameworkElement?)null),
         };
 
-        SettingsPageTitle.Text = title;
-        SettingsPageDescription.Text = description;
-
-        FrozenPerRecordingBanner.Visibility = Visibility.Collapsed;
-
-        foreach (var candidate in SettingsSections())
-        {
-            candidate.Visibility = ReferenceEquals(candidate, section) || ReferenceEquals(candidate, companion)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        }
-
-        var visible = SettingsSections().Where(candidate => candidate.Visibility == Visibility.Visible).ToArray();
-        CollapseEyebrowThatRepeatsTheTitle(SettingsSections(), visible, title);
-        if (string.Equals(tabKey, "privacy", StringComparison.Ordinal))
-        {
-            RefreshRecordingsStorageUi();
-        }
+        ShowOnlySettingsSlot(activeSlot, section, companion);
         ScrollPageToTop(SettingsPage);
     }
 
-    private Border[] SettingsSections() =>
+    private void ShowOnlySettingsSlot(Grid? activeSlot, FrameworkElement? section, FrameworkElement? companion = null)
+    {
+        foreach (var slot in SettingsSectionSlots())
+        {
+            if (slot is not null) slot.Visibility = ReferenceEquals(slot, activeSlot) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        foreach (var candidate in SettingsSections())
+        {
+            if (candidate is not null)
+            {
+                candidate.Visibility = ReferenceEquals(candidate, section) || ReferenceEquals(candidate, companion)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+        }
+    }
+
+    private Grid?[] SettingsSectionSlots() =>
+    [
+        DictationEngineSlot,
+        DictationMicrophoneSlot,
+        DictationLivePreviewSlot,
+        DictationPillSlot,
+        DictationChimesSlot,
+        DictationClipboardSlot,
+        KeybindsSlot,
+        TranscribeFileSlot,
+        AiPolishSlot,
+        AppAppearanceSlot,
+        AppPermissionsSlot,
+        AppPrivacySlot,
+        AppRecordingsSlot,
+        AppBackupSlot,
+        AppUpdatesLicensesSlot,
+        DiagnosticsSlot,
+    ];
+
+    private Border?[] SettingsSections() =>
     [
         MicrophoneSection,
         TranscriptionEngineSection,
@@ -644,6 +621,7 @@ public sealed partial class MainWindow
         PortableProfileSection,
         YourDataSection,
         PermissionsSection,
+        PrivacySection,
         UpdatesSection,
         LicensesSection,
     ];

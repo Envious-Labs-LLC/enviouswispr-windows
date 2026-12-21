@@ -159,7 +159,12 @@ public sealed class MainWindowModularityAndLifecycleTests
         Assert.DoesNotContain("FixLearnedWordsToggle?.IsOn ?? true", settingsCs, StringComparison.Ordinal);
         Assert.Contains("dictation.LearnFromEditsEnabled", settingsCs, StringComparison.Ordinal);
         Assert.Contains("dictation.FixLearnedWordsEnabled", settingsCs, StringComparison.Ordinal);
-        Assert.Contains("IsSettingsPageLoaded ?", settingsCs, StringComparison.Ordinal);
+        Assert.Contains("hasFinalEngineCards ? SelectedFinalEngineRawIndex() : (int)dictation.FinalEngine", settingsCs, StringComparison.Ordinal);
+        Assert.Contains("var hasPillCards =", settingsCs, StringComparison.Ordinal);
+        Assert.Contains("PillDesignWithoutWordsFromControls()", settingsCs, StringComparison.Ordinal);
+        Assert.Contains("hasLivePreviewEngineCards ?", settingsCs, StringComparison.Ordinal);
+        Assert.Contains("MicrophoneComboBox is not null", settingsCs, StringComparison.Ordinal);
+        Assert.Contains("RetentionDaysComboBox is not null", settingsCs, StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()
