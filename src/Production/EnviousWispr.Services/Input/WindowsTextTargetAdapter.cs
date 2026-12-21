@@ -157,47 +157,25 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var verifyCaretText = WindowsTextDeliveryPolicy.ShouldCheckCaretTextUnchanged(
             request.ExpectedContext,
             request.CandidateDeletesDictatedText);
-        FocusedElementFacts? focus = null;
-        CaretContext currentContext;
-        if (request.ExpectedContext.FromDirectCapture)
+        var (current, focus) = await CaptureContextWithFocusAsync(
+            request.Target,
+            request.Options,
+            cancellationToken).ConfigureAwait(false);
+        if (current.Status != TargetContextStatus.Available ||
+            current.Context is null ||
+            !CaretUnchanged(
+                request.ExpectedContext,
+                current.Context,
+                checkCaretTextUnchanged: verifyCaretText))
         {
-            // Eliminate Pass 2 UIA traversal: ContextAwareTextDelivery already captured & repaired
-            // from Pass 1 milliseconds ago; revalidate window/process/child HWND identity fast.
-            var fastValidation = FastValidateTargetBeforeCommit(request.Target);
-            if (fastValidation != TextDeliveryRefusalReason.None)
-            {
-                return await WindowsClipboardPaste.CopyOnlyAsync(
-                    request.FallbackText.Text,
-                    fastValidation,
-                    cancellationToken,
-                    _boardOwnership).ConfigureAwait(false);
-            }
-
-            currentContext = request.ExpectedContext;
+            return await WindowsClipboardPaste.CopyOnlyAsync(
+                request.FallbackText.Text,
+                RevalidationRefusal(current),
+                cancellationToken,
+                _boardOwnership).ConfigureAwait(false);
         }
-        else
-        {
-            var (current, capturedFocus) = await CaptureContextWithFocusAsync(
-                request.Target,
-                request.Options,
-                cancellationToken).ConfigureAwait(false);
-            focus = capturedFocus;
-            if (current.Status != TargetContextStatus.Available ||
-                current.Context is null ||
-                !CaretUnchanged(
-                    request.ExpectedContext,
-                    current.Context,
-                    checkCaretTextUnchanged: verifyCaretText))
-            {
-                return await WindowsClipboardPaste.CopyOnlyAsync(
-                    request.FallbackText.Text,
-                    RevalidationRefusal(current),
-                    cancellationToken,
-                    _boardOwnership).ConfigureAwait(false);
-            }
 
-            currentContext = current.Context;
-        }
+        var currentContext = current.Context;
 
         var commitRule = ResolveTargetPolicy(
             request.Target,
@@ -977,7 +955,6 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     {
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
-                        FromDirectCapture = true,
                     }),
                 focus);
         }
@@ -1008,7 +985,6 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     {
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
-                        FromDirectCapture = true,
                     }),
                 focus);
         }
@@ -1085,7 +1061,6 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             {
                 ElementClassName = focus.ClassName,
                 IsControlEdit = focus.IsControlEdit,
-                FromDirectCapture = true,
             };
             return (
                 new TargetContextResult(
@@ -1103,7 +1078,6 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     {
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
-                        FromDirectCapture = true,
                     }),
                 focus);
         }
@@ -1136,8 +1110,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     IsScreenDerived: false,
                     IsUrlBarField: urlBar,
                     ElementClassName: focus.ClassName,
-                    IsControlEdit: focus.IsControlEdit,
-                    FromDirectCapture: true)),
+                    IsControlEdit: focus.IsControlEdit)),
             focus);
     }
 
@@ -1368,27 +1341,6 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         UiaPreparationBudget budget,
         out bool wasReactivated) =>
         WindowsTargetWindowNative.ActivateAndValidateWindow(target, budget, out wasReactivated);
-
-    private static TextDeliveryRefusalReason FastValidateTargetBeforeCommit(TargetWindowId target)
-    {
-        if (!WindowsTargetWindowNative.IsSameForegroundWindowAndProcess(target))
-        {
-            return TextDeliveryRefusalReason.TargetChanged;
-        }
-
-        if (target.FocusedElementId is { } focusId &&
-            focusId.StartsWith(WindowsWindowIdentity.Win32FocusPrefix, StringComparison.Ordinal))
-        {
-            var currentWin32 = WindowsWindowIdentity.TryCaptureDistinctWin32ChildFocusId(target.Value, target.ProcessId);
-            if (!string.IsNullOrEmpty(currentWin32) &&
-                !string.Equals(currentWin32, focusId, StringComparison.Ordinal))
-            {
-                return TextDeliveryRefusalReason.TargetChanged;
-            }
-        }
-
-        return TextDeliveryRefusalReason.None;
-    }
 
     private static TextDeliveryRefusalReason PreflightInput(
         TargetWindowId target,

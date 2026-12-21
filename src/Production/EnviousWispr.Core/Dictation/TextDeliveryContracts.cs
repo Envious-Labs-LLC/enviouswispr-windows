@@ -266,8 +266,7 @@ public sealed record CaretContext(
     bool IsUrlBarField = false,
     string? BaselineValue = null,
     string? ElementClassName = null,
-    bool? IsControlEdit = null,
-    bool FromDirectCapture = false);
+    bool? IsControlEdit = null);
 
 public sealed record TargetContextResult(
     TargetContextStatus Status,

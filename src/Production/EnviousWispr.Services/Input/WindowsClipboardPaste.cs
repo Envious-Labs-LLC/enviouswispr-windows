@@ -683,12 +683,9 @@ internal static partial class WindowsClipboardPaste
     /// place of what the person had - uncertain, and the caller says so. No snapshot (the caller
     /// asked for no restore) is neither, and so is no sequence of ours (nothing of ours is on it).
     /// </remarks>
-    internal static (bool Restored, bool Uncertain) GiveBack(ClipboardSnapshot? snapshot, uint? ourSequence)
+    private static (bool Restored, bool Uncertain) GiveBack(ClipboardSnapshot? snapshot, uint? ourSequence)
     {
-        if (snapshot is null ||
-            (!snapshot.IsEmpty && !snapshot.HasCapturedFormats) ||
-            ourSequence is null ||
-            GetClipboardSequenceNumber() != ourSequence.Value)
+        if (snapshot is null || ourSequence is null || GetClipboardSequenceNumber() != ourSequence.Value)
         {
             return (false, false);
         }

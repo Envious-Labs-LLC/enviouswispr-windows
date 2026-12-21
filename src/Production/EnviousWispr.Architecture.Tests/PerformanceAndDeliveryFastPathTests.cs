@@ -105,6 +105,65 @@ public sealed class PerformanceAndDeliveryFastPathTests
     }
 
     [Fact]
+    public async Task CompletedColdStartGateWaitStillReReadsEngineBeforeFinalizing()
+    {
+        var order = new List<string>();
+        var capture = new FakeAudioCapture([0.1f, 0.2f, 0.1f]);
+        var controller = new PushToTalkSessionController(
+            capture,
+            new FixedTargetProvider(101),
+            minimumHoldDuration: TimeSpan.Zero);
+        var started = await controller.PressAsync();
+        var released = await controller.ReleaseAsync();
+        Assert.Equal(SessionTransitionKind.FinalizeReady, released.Kind);
+
+        var orderingEngine = new OrderingEngine(order);
+        ColdStartEffects? effects = null;
+        effects = new ColdStartEffects(
+            waitGate: _ =>
+            {
+                order.Add("WaitCompletedSync");
+                effects!.ReadyEngine = orderingEngine;
+                return Task.CompletedTask;
+            });
+        var persistence = new SessionPersistence(
+            new InMemoryRecoveryStore(),
+            new InMemoryHistoryStore(),
+            new NullLogger(),
+            new FrozenClock(FixedNow),
+            () => HistoryPreferences.Default,
+            effects);
+        effects.Persistence = persistence;
+
+        var finalizer = new TranscriptFinalizer(
+            PatientPipeline.Create(),
+            new PolishExecutor(new NoOpAdmission(), effects, () => []),
+            effects,
+            new SnippetExpansionStage(
+                new SnippetExpander(),
+                new FrozenClock(FixedNow),
+                () => System.Globalization.CultureInfo.InvariantCulture,
+                _ => Task.FromResult<string?>(null),
+                TimeSpan.FromSeconds(10)));
+        var streaming = new StreamingTranscriptionController(
+            new NoStreamingEffects(),
+            new NullLogger(),
+            new FrozenClock(FixedNow));
+        var runner = new SessionFinalizationRunner(
+            controller,
+            finalizer,
+            persistence,
+            streaming,
+            effects,
+            new FrozenClock(FixedNow));
+
+        var report = await runner.RunAsync(started.Session!.Id, released.Audio!, recoveryOnly: false, CancellationToken.None);
+
+        Assert.Equal(FinalizationOutcome.Delivered, report.Outcome);
+        Assert.Equal(["WaitCompletedSync", "Transcribe"], order);
+    }
+
+    [Fact]
     public async Task HardwareDiscoveryRunsAndStartupWaterfallWiresConcurrentLaunchTasks()
     {
         var discovery = new WindowsHardwareDiscovery();
@@ -123,10 +182,15 @@ public sealed class PerformanceAndDeliveryFastPathTests
             .Single(m => m.Identifier.ValueText == "CompleteStartupCoreAsync");
         var startupText = startupMethod.ToFullString();
 
+        var adoptRecoveryPos = startupText.IndexOf("AdoptStartupRecovery(", StringComparison.Ordinal);
         var configureHotkeysPos = startupText.IndexOf("ConfigurePushToTalk(", StringComparison.Ordinal);
-        var firstAwaitPos = startupText.IndexOf("await recoveryTask", StringComparison.Ordinal);
-        Assert.True(configureHotkeysPos >= 0, "ConfigurePushToTalk must be invoked in CompleteStartupCoreAsync.");
-        Assert.True(firstAwaitPos > configureHotkeysPos, "Hotkeys/runtime must register BEFORE awaiting startup tasks.");
+        var orphanAwaitPos = startupText.IndexOf("await orphanHoldsTask", StringComparison.Ordinal);
+        var productDataAwaitPos = startupText.IndexOf("await productDataTask", StringComparison.Ordinal);
+        var transcriptionAwaitPos = startupText.IndexOf("await transcriptionTask", StringComparison.Ordinal);
+        Assert.True(adoptRecoveryPos >= 0, "AdoptStartupRecovery must be invoked in CompleteStartupCoreAsync.");
+        Assert.True(configureHotkeysPos > adoptRecoveryPos, "Hotkeys/runtime must register AFTER AdoptStartupRecovery settles recovery state.");
+        Assert.True(orphanAwaitPos > configureHotkeysPos && productDataAwaitPos > configureHotkeysPos && transcriptionAwaitPos > configureHotkeysPos,
+            "Hotkeys/runtime must register BEFORE awaiting orphan holds, product data, or ASR warmup.");
         Assert.Contains("StartPolishWarmup()", startupText, StringComparison.Ordinal);
         Assert.Contains("var transcriptionTask = ConfigureTranscriptionAsync", startupText, StringComparison.Ordinal);
 
@@ -260,30 +324,23 @@ public sealed class PerformanceAndDeliveryFastPathTests
     [Fact]
     public void ClipboardSnapshotEnforcesByteCapOnLargeManagedPayloadsAndStreams()
     {
+        Assert.True(WindowsClipboardPaste.DefaultMaximumSnapshotBytes >= 256 * 1024 * 1024);
+
         var largeData = new System.Windows.Forms.DataObject();
         largeData.SetData("SmallText", false, "hello");
         largeData.SetData("HugeBlob", false, new byte[4096]);
 
-        // Preserves smaller formats within budget while omitting oversized blobs rather than refusing paste.
-        var mixedSnap = WindowsClipboardPaste.TrySnapshotDataObject(largeData, maximumBytes: 1024);
-        Assert.NotNull(mixedSnap);
-        Assert.False(mixedSnap!.IsEmpty);
-        Assert.True(mixedSnap.HasOmittedOversizedFormats);
-        Assert.True(mixedSnap.HasCapturedFormats);
-        Assert.NotNull(mixedSnap.Data);
-        Assert.Contains("SmallText", mixedSnap.Data!.GetFormats());
-        Assert.DoesNotContain("HugeBlob", mixedSnap.Data!.GetFormats());
+        // Fail-closed: if any user format exceeds budget, snapshot returns null rather than
+        // dropping formats or proceeding without intact clipboard restoration guarantees.
+        Assert.Null(WindowsClipboardPaste.TrySnapshotDataObject(largeData, maximumBytes: 1024));
 
-        // Oversized-only clipboards remain non-empty + omitted, so paste proceeds and GiveBack never wipes clipboard empty.
-        var hugeOnlyData = new System.Windows.Forms.DataObject();
-        hugeOnlyData.SetData("HugeBlob", false, new byte[4096]);
-        var hugeOnlySnap = WindowsClipboardPaste.TrySnapshotDataObject(hugeOnlyData, maximumBytes: 1024);
-        Assert.NotNull(hugeOnlySnap);
-        Assert.False(hugeOnlySnap!.IsEmpty);
-        Assert.True(hugeOnlySnap.HasOmittedOversizedFormats);
-        Assert.False(hugeOnlySnap.HasCapturedFormats);
-        Assert.Equal((false, false), WindowsClipboardPaste.GiveBack(hugeOnlySnap, ourSequence: 1u));
-        Assert.False(WindowsClipboardPaste.TryRestoreClipboard(hugeOnlySnap));
+        var smallData = new System.Windows.Forms.DataObject();
+        smallData.SetData("SmallText", false, "hello");
+        var smallSnap = WindowsClipboardPaste.TrySnapshotDataObject(smallData, maximumBytes: 1024);
+        Assert.NotNull(smallSnap);
+        Assert.False(smallSnap!.IsEmpty);
+        Assert.NotNull(smallSnap.Data);
+        Assert.Contains("SmallText", smallSnap.Data!.GetFormats());
 
         using var tooLargeStream = new MemoryStream(new byte[2048]);
         Assert.Null(WindowsClipboardPaste.CloneStream(tooLargeStream, maxBytes: 1024));
@@ -309,8 +366,7 @@ public sealed class PerformanceAndDeliveryFastPathTests
             RightReachedDocumentEnd: false,
             HasTextContext: true,
             SupportsDirectValueWrite: false,
-            DirectValueWriteAtEnd: false,
-            FromDirectCapture: true);
+            DirectValueWriteAtEnd: false);
         var browserRule = new WindowsPasteRule(
             TextTargetKind.Browser,
             SkipDirectValueWrite: true,
@@ -411,9 +467,16 @@ public sealed class PerformanceAndDeliveryFastPathTests
         Assert.Contains("ActivateFocusCache", identityCs, StringComparison.Ordinal);
         Assert.Contains("CacheRequest", identityCs, StringComparison.Ordinal);
         Assert.Contains("cached.ControlType", adapterCs, StringComparison.Ordinal);
-        Assert.Contains("FromDirectCapture", adapterCs, StringComparison.Ordinal);
 
         var adapterTree = CSharpSyntaxTree.ParseText(adapterCs);
+        var commitMethod = adapterTree.GetRoot()
+            .DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "CommitAsync");
+        var commitBody = commitMethod.ToFullString();
+        Assert.Contains("CaptureContextWithFocusAsync", commitBody, StringComparison.Ordinal);
+        Assert.Contains("CaretUnchanged", commitBody, StringComparison.Ordinal);
+
         var preflightMethod = adapterTree.GetRoot()
             .DescendantNodes()
             .OfType<MethodDeclarationSyntax>()

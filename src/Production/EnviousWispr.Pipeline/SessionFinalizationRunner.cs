@@ -456,12 +456,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         var engine = _effects.Engine;
         if (engine is null)
         {
-            var readinessTask = _effects.WaitUntilEngineReadyAsync(cancellationToken);
-            if (!readinessTask.IsCompleted)
-            {
-                await readinessTask.ConfigureAwait(false);
-                engine = _effects.Engine;
-            }
+            await _effects.WaitUntilEngineReadyAsync(cancellationToken).ConfigureAwait(false);
+            engine = _effects.Engine;
         }
 
         if (engine is null)

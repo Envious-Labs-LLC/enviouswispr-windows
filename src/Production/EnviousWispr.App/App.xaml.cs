@@ -560,10 +560,8 @@ public partial class App : Application, IAsyncDisposable
 
     private async Task CompleteStartupCoreAsync(AppSettings settings, ApplicationRunStartResult runStart, MainWindow window)
     {
-        // Register hotkeys and runtime right after settings load so push-to-talk responds immediately
-        // instead of blocking behind WMI/model/data initialization, while ASR warms asynchronously.
-        ConfigurePushToTalk(settings.Preferences.Dictation);
-        ConfigureSystemLifecycleMonitor();
+        // Set initial UI state and start concurrent startup tasks off the UI thread while settling
+        // crash recovery BEFORE admitting global hotkeys (never lose unrecovered text to a fast press).
         window.FocusInitialControl();
         window.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
         window.SetOllamaPolishNotice(_localPolishNotice);
@@ -595,6 +593,11 @@ public partial class App : Application, IAsyncDisposable
         {
             window.SetPossiblyLostDictationNotice();
         }
+
+        // Register hotkeys and runtime immediately after recovery settles so push-to-talk
+        // stays unblocked by WMI/product-data/ASR warmup without racing recovery state.
+        ConfigurePushToTalk(settings.Preferences.Dictation);
+        ConfigureSystemLifecycleMonitor();
 
         await orphanHoldsTask.ConfigureAwait(true);
         if (Leaving)
