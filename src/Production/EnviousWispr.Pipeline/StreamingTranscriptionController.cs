@@ -26,6 +26,12 @@ public interface IStreamingTranscriptionEffects
 
     /// <summary>The take so far, or null when the capture in force cannot be sampled.</summary>
     IAudioSnapshotSource? Audio { get; }
+
+    /// <summary>True while startup ASR warmup is still initializing.</summary>
+    bool IsEngineInitializing => false;
+
+    /// <summary>Waits until startup ASR warmup finishes before reading <see cref="Engine"/> and <see cref="YieldsToLivePreview"/>.</summary>
+    Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -181,13 +187,18 @@ public sealed partial class StreamingTranscriptionController
             _usable = false;
             _workerFailedMidTake = false;
             _salvageBuffer?.BeginSession(sessionId);
-            if (_effects.YieldsToLivePreview ||
-                _effects.Engine is not { } engine ||
-                _effects.Audio is not { } snapshots)
+            if (_effects.Audio is not { } snapshots)
             {
                 return;
             }
 
+            var isInitializing = _effects.IsEngineInitializing;
+            if (!isInitializing && (_effects.YieldsToLivePreview || _effects.Engine is not { }))
+            {
+                return;
+            }
+
+            var engine = isInitializing ? null : _effects.Engine;
             _usable = true;
             StreamingWork work = null!;
             work = new StreamingWork
@@ -203,7 +214,7 @@ public sealed partial class StreamingTranscriptionController
 
     private async Task RunAsync(
         IAudioSnapshotSource snapshots,
-        ITranscriptionEngine engine,
+        ITranscriptionEngine? engine,
         DictationSessionId sessionId,
         StreamingWork work)
     {
@@ -219,6 +230,22 @@ public sealed partial class StreamingTranscriptionController
 
         try
         {
+            if (engine is null)
+            {
+                await _effects.WaitUntilEngineReadyAsync(cancellationToken).ConfigureAwait(false);
+                if (_effects.YieldsToLivePreview || _effects.Engine is not { } readyEngine)
+                {
+                    lock (_ownership)
+                    {
+                        _usable = false;
+                    }
+
+                    return;
+                }
+
+                engine = readyEngine;
+            }
+
             while (!cancellationToken.IsCancellationRequested)
             {
                 await Task.Delay(PollInterval, _clock, cancellationToken).ConfigureAwait(false);

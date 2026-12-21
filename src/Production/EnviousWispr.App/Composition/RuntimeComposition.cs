@@ -77,7 +77,8 @@ public sealed record RuntimeShell(
     Func<DictationPreferences>? Dictation = null,
     Func<IReadOnlyList<string>>? EnabledVocabularyPackIds = null,
     Func<IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>>? VocabularyPackOverrides = null,
-    Func<CancellationToken, Task>? WaitForColdStartEngineAsync = null);
+    Func<CancellationToken, Task>? WaitForColdStartEngineAsync = null,
+    Func<bool>? IsColdStartEngineInitializing = null);
 
 /// <summary>Everything the long-lived session owners are built from.</summary>
 public sealed record RuntimeCompositionParts(

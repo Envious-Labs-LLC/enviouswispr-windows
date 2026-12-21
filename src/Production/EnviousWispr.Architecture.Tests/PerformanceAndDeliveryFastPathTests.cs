@@ -11,6 +11,8 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Preview;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Sessions;
@@ -269,6 +271,129 @@ public sealed class PerformanceAndDeliveryFastPathTests
 
         Assert.Contains("Task.Run(", discoveryCs, StringComparison.Ordinal);
         Assert.Contains("ProbeParallelAsync", discoveryCs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StartupTranscriptionStatusRoutesThroughActiveDictationGuard()
+    {
+        var repoRoot = FindRepoRoot();
+        var appTranscriptionCs = File.ReadAllText(Path.Combine(repoRoot, "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
+        var tree = CSharpSyntaxTree.ParseText(appTranscriptionCs);
+        var root = tree.GetRoot();
+
+        var configureMethod = root.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "ConfigureTranscriptionCoreAsync");
+        var configureBody = configureMethod.ToFullString();
+        Assert.DoesNotContain("SetSessionStatus(", configureBody, StringComparison.Ordinal);
+        Assert.Contains("SetStartupTranscriptionStatus(", configureBody, StringComparison.Ordinal);
+        Assert.Contains("HasActiveOrStartingDictation()", configureBody, StringComparison.Ordinal);
+
+        var startupGuardMethod = root.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "SetStartupTranscriptionStatus");
+        Assert.Contains("HasActiveOrStartingDictation()", startupGuardMethod.ToFullString(), StringComparison.Ordinal);
+
+        var activeCheckMethod = root.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.ValueText == "HasActiveOrStartingDictation");
+        var activeBody = activeCheckMethod.ToFullString();
+        Assert.Contains("IsStartingOrRecording", activeBody, StringComparison.Ordinal);
+        Assert.Contains("CurrentSession", activeBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LivePreviewAndStreamingWaitForColdStartEngineAndBeginMidTakeWhenReady()
+    {
+        // 1a. LivePreviewController waits for cold-start gate and starts previewing once Engine becomes ready.
+        var sessionId = DictationSessionId.Create();
+        var previewGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var previewShown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var previewEngine = new ColdStartPreviewEngine("cold start preview");
+        var previewEffects = new ColdStartPreviewEffects(
+            sessionId,
+            new FixedSnapshotSource(sessionId, 16_000),
+            waitGate: async ct => await previewGate.Task.WaitAsync(ct),
+            onShown: () => previewShown.TrySetResult())
+        {
+            IsEngineInitializing = true,
+        };
+        await using var previewController = new LivePreviewController(previewEffects, new NullLogger(), new FrozenClock(FixedNow));
+
+        await previewController.StartAsync(sessionId);
+        Assert.True(previewController.IsRunning);
+        Assert.Equal(0, previewEngine.Starts);
+
+        previewEffects.Engine = previewEngine;
+        previewEffects.IsEngineInitializing = false;
+        previewGate.SetResult();
+
+        await previewShown.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains("cold start preview", previewEffects.Texts);
+        Assert.Equal(StopOutcome.Completed, await previewController.StopAsync(TimeSpan.FromSeconds(2)));
+
+        // 1b. Early StopAsync while LivePreviewController is still waiting on cold start cancels cleanly with zero errors.
+        var cancelledGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelledPreviewEngine = new ColdStartPreviewEngine("never shown");
+        var cancelledEffects = new ColdStartPreviewEffects(
+            sessionId,
+            new FixedSnapshotSource(sessionId, 16_000),
+            waitGate: async ct => await cancelledGate.Task.WaitAsync(ct))
+        {
+            IsEngineInitializing = true,
+        };
+        await using var cancelledController = new LivePreviewController(cancelledEffects, new NullLogger(), new FrozenClock(FixedNow));
+        await cancelledController.StartAsync(sessionId);
+        Assert.True(cancelledController.IsRunning);
+
+        Assert.Equal(StopOutcome.Completed, await cancelledController.StopAsync(TimeSpan.FromSeconds(2)));
+        Assert.False(cancelledController.IsRunning);
+        Assert.Equal(0, cancelledPreviewEngine.Starts);
+
+        // 2a. StreamingTranscriptionController waits for cold-start gate and commits once Engine becomes ready.
+        var streamSession = DictationSessionId.Create();
+        var streamSamples = new float[64_000];
+        Array.Fill(streamSamples, 0.25f, 0, 48_000);
+        // Trailing 0f samples form a 1000ms silence tail past 3000ms speech so StreamingCommitPlanner commits a chunk.
+        var streamClock = new Deterministic.ManualClock();
+        var streamGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transcribed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var streamEngine = new CountingStreamEngine(() => transcribed.TrySetResult());
+        var streamEffects = new ColdStartStreamingEffects(
+            new FixedBufferSnapshotSource(streamSession, streamSamples),
+            waitGate: async ct => await streamGate.Task.WaitAsync(ct))
+        {
+            IsEngineInitializing = true,
+        };
+        var streamController = new StreamingTranscriptionController(streamEffects, new NullLogger(), streamClock);
+
+        streamController.Start(streamSession);
+        Assert.True(streamController.IsRunning);
+        Assert.Equal(0, streamEngine.Calls);
+
+        streamEffects.Engine = streamEngine;
+        streamEffects.IsEngineInitializing = false;
+        streamGate.SetResult();
+
+        await streamClock.WhenRegistered(1).WaitAsync(TimeSpan.FromSeconds(5));
+        streamClock.Advance(TimeSpan.FromMilliseconds(500));
+        await transcribed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(streamEngine.Calls >= 1);
+        Assert.Equal(StopOutcome.Completed, await streamController.StopAsync(TimeSpan.FromSeconds(2)));
+
+        // 2b. Early StopAsync while StreamingTranscriptionController waits on cold start completes cleanly.
+        var cancelledStreamGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelledStreamEffects = new ColdStartStreamingEffects(
+            new FixedBufferSnapshotSource(streamSession, streamSamples),
+            waitGate: async ct => await cancelledStreamGate.Task.WaitAsync(ct))
+        {
+            IsEngineInitializing = true,
+        };
+        var cancelledStreamController = new StreamingTranscriptionController(cancelledStreamEffects, new NullLogger(), new Deterministic.ManualClock());
+        cancelledStreamController.Start(streamSession);
+        Assert.True(cancelledStreamController.IsRunning);
+        Assert.Equal(StopOutcome.Completed, await cancelledStreamController.StopAsync(TimeSpan.FromSeconds(2)));
+        Assert.False(cancelledStreamController.IsRunning);
     }
 
     [Fact]
@@ -1088,5 +1213,87 @@ public sealed class PerformanceAndDeliveryFastPathTests
     private sealed class NullLogger : IAppLogger
     {
         public void Write(AppLogEntry entry) { }
+    }
+
+    private sealed class FixedSnapshotSource(DictationSessionId sessionId, int sampleCount) : IAudioSnapshotSource
+    {
+        private readonly float[] _samples = Enumerable.Repeat(0.2f, sampleCount).ToArray();
+        public AudioSnapshot? GetSnapshot(TimeSpan maximumDuration) => new(sessionId, _samples, 16_000, 1);
+    }
+
+    private sealed class FixedBufferSnapshotSource(DictationSessionId sessionId, float[] samples) : IAudioSnapshotSource
+    {
+        public AudioSnapshot? GetSnapshot(TimeSpan maximumDuration) => new(sessionId, samples, 16_000, 1);
+    }
+
+    private sealed class ColdStartPreviewEngine(string previewText) : ILivePreviewEngine
+    {
+        public string EngineId => "whisper-small:cpu:isolated";
+        public int Starts { get; private set; }
+
+        public Task<RuntimeWorkerResult> StartAsync(CancellationToken cancellationToken = default)
+        {
+            Starts++;
+            return Task.FromResult(new RuntimeWorkerResult(true, RuntimeWorkerState.Ready));
+        }
+
+        public Task<LivePreviewUpdate> PreviewAsync(AudioSnapshot snapshot, long sequence, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LivePreviewUpdate(snapshot.SessionId.Value, sequence, Succeeded: true, previewText));
+
+        public Task<RuntimeWorkerResult> StopAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new RuntimeWorkerResult(true, RuntimeWorkerState.Stopped));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ColdStartPreviewEffects(
+        DictationSessionId sessionId,
+        IAudioSnapshotSource? audio,
+        Func<CancellationToken, Task> waitGate,
+        Action? onShown = null) : ILivePreviewEffects
+    {
+        private readonly List<string> _texts = [];
+
+        public bool Enabled => true;
+        public ILivePreviewEngine? Engine { get; set; }
+        public AppErrorCode? EngineUnavailableReason => null;
+        public IAudioSnapshotSource? Audio => audio;
+        public DictationSessionId? RecordingSessionId => sessionId;
+        public bool IsEngineInitializing { get; set; }
+        public IReadOnlyList<string> Texts => _texts;
+
+        public Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) => waitGate(cancellationToken);
+
+        public void ShowPreview(LivePreviewFrame frame)
+        {
+            _texts.Add(frame.Text);
+            onShown?.Invoke();
+        }
+
+        public void ClearPreview() { }
+    }
+
+    private sealed class CountingStreamEngine(Action onCall) : ITranscriptionEngine
+    {
+        public string EngineId => "parakeet-tdt:cpu";
+        public int Calls { get; private set; }
+
+        public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            onCall();
+            return Task.FromResult(new Transcript(audio.SessionId, "streamed", EngineId, DetectedLanguage: "en"));
+        }
+    }
+
+    private sealed class ColdStartStreamingEffects(
+        IAudioSnapshotSource audio,
+        Func<CancellationToken, Task> waitGate) : IStreamingTranscriptionEffects
+    {
+        public bool LivePreviewEnabled => false;
+        public ITranscriptionEngine? Engine { get; set; }
+        public IAudioSnapshotSource? Audio => audio;
+        public bool IsEngineInitializing { get; set; }
+        public Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) => waitGate(cancellationToken);
     }
 }

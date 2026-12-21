@@ -62,6 +62,31 @@ public partial class App
         }
     }
 
+    internal bool IsColdStartTranscriptionPending
+    {
+        get
+        {
+            lock (_coldStartTranscriptionGate)
+            {
+                return _coldStartTranscriptionReady is { Task.IsCompleted: false };
+            }
+        }
+    }
+
+    private bool HasActiveOrStartingDictation() =>
+        _sessionCoordinator?.IsStartingOrRecording == true ||
+        _sessionController?.CurrentSession is not null;
+
+    private void SetStartupTranscriptionStatus(DictationStatus engineStatus)
+    {
+        if (Leaving || HasActiveOrStartingDictation())
+        {
+            return;
+        }
+
+        _window?.SetSessionStatus(engineStatus.AboutTheTranscriptionEngine());
+    }
+
     internal Task WaitForColdStartTranscriptionAsync(CancellationToken cancellationToken)
     {
         TaskCompletionSource? current;
@@ -101,7 +126,7 @@ public partial class App
                 "1",
                 StringComparison.Ordinal))
         {
-            _window?.SetSessionStatus(DictationStatus
+            SetStartupTranscriptionStatus(DictationStatus
                 .Quiet("Local transcription disabled for performance UAT")
                 .AboutTheTranscriptionEngine());
             _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Unavailable, configuredEngine);
@@ -154,7 +179,7 @@ public partial class App
         if (modelDirectory is null)
         {
             RecordAppLaunchedOnce(hardware: null, hasParakeet: hasParakeet, hasWhisper: hasWhisper);
-            _window?.SetSessionStatus(
+            SetStartupTranscriptionStatus(
                 DictationStatus.Advisory(
                         "Local transcription model is not installed", StatusActions.OpenTranscription)
                     .AboutTheTranscriptionEngine());
@@ -197,7 +222,7 @@ public partial class App
             RuntimeSelection: selectionReason));
         if (_transcriptionEngine is null)
         {
-            _window?.SetSessionStatus(
+            SetStartupTranscriptionStatus(
                 DictationStatus.Advisory(
                         "Local transcription is unavailable on this machine", StatusActions.OpenTranscription)
                     .AboutTheTranscriptionEngine());
@@ -216,12 +241,12 @@ public partial class App
             return;
         }
 
-        var announceReadiness = _sessionController?.CurrentSession is null &&
+        var announceReadiness = !HasActiveOrStartingDictation() &&
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_OVERLAY_STATE"));
         if (announceReadiness && !Leaving)
         {
             var engineName = engine == FinalAsrEngine.Whisper ? "Whisper" : "Parakeet";
-            _window?.SetSessionStatus(
+            SetStartupTranscriptionStatus(
                 DictationStatus.ColdStart("Getting dictation ready...", $"{engineName} is warming up")
                     .AboutTheTranscriptionEngine());
         }
@@ -244,7 +269,7 @@ public partial class App
                 }
 
                 _transcriptionEngine = null;
-                _window?.SetSessionStatus(
+                SetStartupTranscriptionStatus(
                     DictationStatus.Advisory(
                             "Local transcription could not start", StatusActions.OpenTranscription)
                         .AboutTheTranscriptionEngine());
@@ -274,7 +299,7 @@ public partial class App
             // processor" has been told a fact about our plumbing and nothing they can act on. Where
             // the run was never going to be on a card, there is no consequence to report and the
             // quiet line stands.
-            _window?.SetSessionStatus(
+            SetStartupTranscriptionStatus(
                 (degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart
                     ? DictationStatus.Advisory(
                         "Your graphics card did not start, so dictation is slower", StatusActions.OpenTranscription)
@@ -300,7 +325,7 @@ public partial class App
         }
 
         ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
-        _window?.SetSessionStatus(
+        SetStartupTranscriptionStatus(
             (announceReadiness && !Leaving
                 ? DictationStatus.EngineReady()
                 : DictationStatus.Quiet("Local transcription ready"))

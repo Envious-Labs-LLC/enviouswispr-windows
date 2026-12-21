@@ -21,6 +21,12 @@ public interface ILivePreviewEffects
     /// <summary>The preview engine the shell built, or null when it could not.</summary>
     ILivePreviewEngine? Engine { get; }
 
+    /// <summary>True while startup engine warmup is still initializing and <see cref="Engine"/> may appear shortly.</summary>
+    bool IsEngineInitializing => false;
+
+    /// <summary>Waits until startup warmup completes before reading <see cref="Engine"/>.</summary>
+    Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>
     /// Why <see cref="Engine"/> is null, when it is. Held by the shell rather than logged where it
     /// was discovered, and reported only at the moment somebody actually turns Live Preview on.
@@ -153,12 +159,13 @@ public sealed class LivePreviewController : IAsyncDisposable
 
         var engine = _effects.Engine;
         var audio = _effects.Audio;
+        var isInitializing = _effects.IsEngineInitializing;
         // THE USER HAS ASKED FOR THIS BY THE TIME WE GET HERE, so a refusal is news and the two
         // reasons are different facts. A missing preview model is a thing they can fix by installing
         // one; a capture source that cannot be sampled is not. Reporting them as one silent return
         // is what let somebody switch Live Preview on, watch the toggle stay on, see nothing happen,
         // and find no trace of why.
-        if (engine is null)
+        if (engine is null && !isInitializing)
         {
             var reason = _effects.EngineUnavailableReason ?? AppErrorCode.RuntimeProviderUnavailable;
             _logger.Write(new AppLogEntry(
@@ -242,7 +249,7 @@ public sealed class LivePreviewController : IAsyncDisposable
 
     private async Task RunAsync(
         DictationSessionId sessionId,
-        ILivePreviewEngine engine,
+        ILivePreviewEngine? engine,
         IAudioSnapshotSource audio,
         bool wordCorrectionEnabled,
         bool fixLearnedWordsEnabled,
@@ -258,6 +265,24 @@ public sealed class LivePreviewController : IAsyncDisposable
         using var dictation = DictationScope.Begin(sessionId.Value);
         try
         {
+            if (engine is null)
+            {
+                await _effects.WaitUntilEngineReadyAsync(cancellationToken).ConfigureAwait(false);
+                engine = _effects.Engine;
+                if (engine is null)
+                {
+                    var reason = _effects.EngineUnavailableReason ?? AppErrorCode.RuntimeProviderUnavailable;
+                    _logger.Write(new AppLogEntry(
+                        _clock.GetUtcNow(),
+                        AppEventCode.LivePreviewFailed,
+                        reason == AppErrorCode.ModelPackUnavailable
+                            ? AppFailureCategory.AsrUnavailable
+                            : AppFailureCategory.RuntimeProvider,
+                        ErrorCode: reason));
+                    return;
+                }
+            }
+
             var startup = await engine.StartAsync(cancellationToken).ConfigureAwait(false);
             if (!startup.Succeeded)
             {
