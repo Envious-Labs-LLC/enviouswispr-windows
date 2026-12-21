@@ -152,9 +152,6 @@ public sealed partial class MainWindow
     private async void HistoryRecordMeetingButton_Click(object sender, RoutedEventArgs e) =>
         await ToggleMeetingRecordingFromUiAsync().ConfigureAwait(true);
 
-    internal async void MeetingsRecordToggleButton_Click(object sender, RoutedEventArgs e) =>
-        await ToggleMeetingRecordingFromUiAsync().ConfigureAwait(true);
-
     internal void MeetingsViewHistoryButton_Click(object sender, RoutedEventArgs e)
     {
         _historyKindFilter = HistoryKindFilter.Meeting;
@@ -349,6 +346,7 @@ public sealed partial class MainWindow
         RefreshMeetingsRecordingBanner(snapshot);
         RefreshMeetingCallsAndLiveWords(snapshot);
         RefreshMeetingTranscriptEngineControls(snapshot);
+        RefreshMeetingsPermissionsUi();
         if (snapshot.IsRecording)
         {
             EnsureMeetingElapsedTimer();
@@ -364,21 +362,21 @@ public sealed partial class MainWindow
             return;
         }
 
-        view.MeetingsRecordToggleButton.Content = MeetingFormatters.FormatRecordButtonLabel(snapshot.IsRecording, snapshot.Elapsed);
         view.MeetingsElapsedChip.Visibility = snapshot.IsRecording ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsElapsedText.Text = MeetingFormatters.FormatElapsed(snapshot.Elapsed);
         view.MeetingsStatusTitleText.Text = snapshot.IsRecording
             ? "Recording meeting..."
             : "Ready to record a meeting";
         view.MeetingsStatusSubtitleText.Text = snapshot.IsRecording
-            ? "Capturing microphone and system playback tracks locally. Click Stop meeting when done."
-            : "Audio is saved locally in 60-second segments and transcribed when you stop.";
+            ? "Capturing microphone and system playback tracks locally. Stop anytime from History or the tray icon."
+            : "Start recording anytime from History or the system tray icon.";
         view.MeetingsWarningText.Visibility = snapshot.IsRecording && snapshot.UsedMicOnlyFallback
             ? Visibility.Visible
             : Visibility.Collapsed;
         view.MeetingsWarningText.Text = snapshot.IsRecording && snapshot.UsedMicOnlyFallback
             ? "Call audio loopback is unavailable on this device; recording microphone track only."
             : string.Empty;
+        UpdateMeetingsActiveBannerVisibility(view, snapshot.IsRecording);
     }
 
     private void UpdateSummaryEngineFieldVisibility(PolishProvider provider)

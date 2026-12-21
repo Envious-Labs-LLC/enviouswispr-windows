@@ -813,20 +813,5 @@ public sealed partial class MainWindow
                 ? $"For example, say \u201C{keyword} {exampleTrigger}\u201D and that snippet is pasted."
                 : "Say your keyword, then the words you saved a snippet under, and that snippet is pasted.";
         }
-
-        if (SnippetFlowKeywordChipText is not null)
-        {
-            SnippetFlowKeywordChipText.Text = keyword;
-        }
-
-        if (SnippetFlowTriggerChipText is not null)
-        {
-            SnippetFlowTriggerChipText.Text = exampleTrigger;
-        }
-
-        if (SnippetFlowExpansionText is not null)
-        {
-            SnippetFlowExpansionText.Text = exampleExpansion;
-        }
     }
 }

@@ -35,8 +35,6 @@ public sealed partial class SnippetsPageView : UserControl
 
     private void ClearSnippetSearchButton_Click(object sender, RoutedEventArgs e) => Host.ClearSnippetSearchButton_Click(sender, e);
 
-    private void EditSnippetRowButton_Click(object sender, RoutedEventArgs e) => Host.EditSnippetRowButton_Click(sender, e);
-
     private void ExportSnippetsButton_Click(object sender, RoutedEventArgs e) => Host.ExportSnippetsButton_Click(sender, e);
 
     private void ListSelectionChanged(object sender, SelectionChangedEventArgs e) => Host.ListSelectionChanged(sender, e);

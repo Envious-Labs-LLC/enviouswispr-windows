@@ -106,26 +106,8 @@ public sealed partial class MainWindow
         OpenPage("settings-dictation");
     }
 
-    public void OpenQuickAdd(string? selection, string? message)
-    {
-        ShowOnboarding(show: false);
-        OpenPage("dictionary", "quick-add");
-        _quickAddPreferredKind = null;
-        if (!string.IsNullOrWhiteSpace(selection))
-        {
-            SpokenFormBox.Text = selection;
-            ReplacementBox.Text = selection;
-            RefreshQuickAddSaveKindUi();
-            ReplacementBox.Focus(FocusState.Programmatic);
-            ReplacementBox.SelectAll();
-        }
-        else
-        {
-            RefreshQuickAddSaveKindUi();
-            SpokenFormBox.Focus(FocusState.Programmatic);
-            ShowMessage("Add a word", message ?? "Enter the spoken and written forms.", InfoBarSeverity.Warning);
-        }
-    }
+    public void OpenQuickAdd(string? selection, string? message) =>
+        HandleOpenQuickAdd(selection, message);
 
     private string? _pendingTabKey;
 
@@ -366,6 +348,8 @@ public sealed partial class MainWindow
         }
         else if (pageKey == Pages.WindowPageKey.Meetings)
         {
+            if (!string.IsNullOrWhiteSpace(targetTab)) SelectMeetingsTab(targetTab);
+            if (MeetingsTabStrip is not null) ApplyResponsiveTabStripLayout(MeetingsTabStrip);
             RefreshMeetingsPage();
         }
         else if (pageKey == Pages.WindowPageKey.WhatsNew)

@@ -42,8 +42,17 @@ public sealed partial class MeetingsPageView : UserControl
     private void DismissMeetingsIntroButton_Click(object sender, RoutedEventArgs e) =>
         Host.DismissMeetingsIntroButton_Click(sender, e);
 
-    private void MeetingsRecordToggleButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingsRecordToggleButton_Click(sender, e);
+    private void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        Host.SettingsTabStrip_SizeChanged(sender, e);
+
+    private void MeetingsTab_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingsTab_Click(sender, e);
+
+    private void GoToMeetingsGeneralTabButton_Click(object sender, RoutedEventArgs e) =>
+        Host.GoToMeetingsGeneralTabButton_Click(sender, e);
+
+    private void OpenMicrophonePrivacyButton_Click(object sender, RoutedEventArgs e) =>
+        Host.OpenMicrophonePrivacyButton_Click(sender, e);
 
     private void MeetingsViewHistoryButton_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingsViewHistoryButton_Click(sender, e);

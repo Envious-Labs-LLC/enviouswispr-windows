@@ -207,7 +207,9 @@ public sealed class Wave4WordsSnippetsFileTests
         var dictList = FindByName("DictionaryList");
         Assert.Contains("EditWordRowButton_Click", dictList!.ToString(), StringComparison.Ordinal);
         var snippetList = FindByName("SnippetList");
-        Assert.Contains("EditSnippetRowButton_Click", snippetList!.ToString(), StringComparison.Ordinal);
+        Assert.Equal("SnippetList_ItemClick", (string?)snippetList!.Attribute("ItemClick"));
+        Assert.Equal("True", (string?)snippetList.Attribute("IsItemClickEnabled"));
+        Assert.DoesNotContain("EditSnippetRowButton_Click", snippetList.ToString(), StringComparison.Ordinal);
         Assert.NotNull(FindByName("AddSnippetToolbarButton"));
         Assert.NotNull(FindByName("LoadExampleSnippetsButton"));
         Assert.Null(FindByName("SnippetNameBox"));

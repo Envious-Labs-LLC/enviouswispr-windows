@@ -69,7 +69,10 @@ public sealed partial class MainWindow
         await ShowWordEditorDialogAsync(existing).ConfigureAwait(true);
     }
 
-    private async Task ShowWordEditorDialogAsync(CustomWordEntry? existing)
+    private async Task ShowWordEditorDialogAsync(
+        CustomWordEntry? existing,
+        string? initialWord = null,
+        string? initialAlias = null)
     {
         var headerTemplate = (DataTemplate)Application.Current.Resources["BrandControlHeaderTemplate"];
         var replacementBox = new TextBox
@@ -78,7 +81,7 @@ public sealed partial class MainWindow
             HeaderTemplate = headerTemplate,
             MaxLength = 256,
             PlaceholderText = "e.g., EnviousWispr, Kubernetes",
-            Text = existing?.Replacement ?? string.Empty,
+            Text = existing?.Replacement ?? initialWord ?? string.Empty,
         };
 
         var categoryBox = new ComboBox
@@ -169,6 +172,10 @@ public sealed partial class MainWindow
             strictnessCaption);
 
         // Multi-alias chips + inline input + offline & optional AI-polish suggestions
+        var pendingQuickAddAlias = existing is null && !string.IsNullOrWhiteSpace(initialAlias)
+            ? initialAlias.Trim()
+            : null;
+        var quickAddAliasInjected = false;
         var aliases = new List<string>(existing?.Aliases ?? Array.Empty<string>());
         var aiSuggestions = new List<string>();
         var aliasInputBox = new TextBox
@@ -222,6 +229,11 @@ public sealed partial class MainWindow
                 chip.Click += (_, _) =>
                 {
                     aliases.RemoveAll(item => string.Equals(item, captured, StringComparison.OrdinalIgnoreCase));
+                    if (pendingQuickAddAlias is not null &&
+                        string.Equals(captured, pendingQuickAddAlias, StringComparison.OrdinalIgnoreCase))
+                    {
+                        pendingQuickAddAlias = null;
+                    }
                     RebuildAliasChips();
                     RebuildSuggestionChips();
                 };
@@ -352,6 +364,27 @@ public sealed partial class MainWindow
                     .OfType<ComboBoxItem>()
                     .FirstOrDefault(item => item.Tag is WordCategory c && c == inferred)
                     ?? categoryBox.SelectedItem;
+            }
+
+            if (pendingQuickAddAlias is not null)
+            {
+                var editedCanonical = replacementBox.Text.Trim();
+                var divergesFromCaptured = !string.IsNullOrWhiteSpace(editedCanonical) &&
+                    !string.Equals(editedCanonical, pendingQuickAddAlias, StringComparison.OrdinalIgnoreCase);
+                if (divergesFromCaptured &&
+                    !quickAddAliasInjected &&
+                    !aliases.Contains(pendingQuickAddAlias, StringComparer.OrdinalIgnoreCase))
+                {
+                    aliases.Insert(0, pendingQuickAddAlias);
+                    quickAddAliasInjected = true;
+                    RebuildAliasChips();
+                }
+                else if (!divergesFromCaptured && quickAddAliasInjected)
+                {
+                    aliases.RemoveAll(a => string.Equals(a, pendingQuickAddAlias, StringComparison.OrdinalIgnoreCase));
+                    quickAddAliasInjected = false;
+                    RebuildAliasChips();
+                }
             }
 
             suggestMoreButton.IsEnabled = true;
@@ -526,8 +559,9 @@ public sealed partial class MainWindow
                 var replacement = replacementBox.Text.Trim();
                 var category = categoryBox.SelectedValue as WordCategory? ?? WordCategory.General;
 
+                var isQuickAdd = !string.IsNullOrWhiteSpace(initialAlias);
                 var saveResult = existing is null
-                    ? await _session.Vocabulary.AddMultiAliasWordAsync(aliases, replacement, selectedStrictness, category).ConfigureAwait(true)
+                    ? await _session.Vocabulary.AddMultiAliasWordAsync(aliases, replacement, selectedStrictness, category, mergeDuplicateCanonical: isQuickAdd).ConfigureAwait(true)
                     : await _session.Vocabulary.UpdateMultiAliasWordAsync(existing, aliases, replacement, selectedStrictness, category).ConfigureAwait(true);
 
                 if (!saveResult.Saved)
@@ -582,6 +616,14 @@ public sealed partial class MainWindow
             }
         };
 
+        dialog.Opened += (_, _) =>
+        {
+            if (existing is null && !string.IsNullOrWhiteSpace(initialWord))
+            {
+                replacementBox.Focus(FocusState.Programmatic);
+                replacementBox.SelectAll();
+            }
+        };
         dialog.Closed += (_, _) => EndSuggestionSession();
         ContentDialogResult result;
         try
@@ -636,16 +678,6 @@ public sealed partial class MainWindow
         }
 
         return rows;
-    }
-
-    internal async void EditSnippetRowButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: SnippetRow { Entry: var existing } })
-        {
-            return;
-        }
-
-        await ShowSnippetEditorDialogAsync(existing).ConfigureAwait(true);
     }
 
     private async Task ShowSnippetEditorDialogAsync(SnippetEntry? existing)
@@ -906,11 +938,6 @@ public sealed partial class MainWindow
         if (QuickAddCurrentShortcutText is not null)
         {
             QuickAddCurrentShortcutText.Text = label;
-        }
-
-        if (HelpQuickAddShortcutText is not null)
-        {
-            HelpQuickAddShortcutText.Text = label;
         }
     }
 }

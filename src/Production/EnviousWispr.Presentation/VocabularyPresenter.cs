@@ -324,7 +324,8 @@ public sealed class VocabularyPresenter
         IReadOnlyList<string> aliases,
         string replacement,
         MatchStrictness strictness,
-        WordCategory category)
+        WordCategory category,
+        bool mergeDuplicateCanonical = false)
     {
         ArgumentNullException.ThrowIfNull(aliases);
         ArgumentException.ThrowIfNullOrWhiteSpace(replacement);
@@ -334,14 +335,66 @@ public sealed class VocabularyPresenter
         return ChangeAsync(data =>
         {
             var effective = data.EffectiveCustomWords();
-            if (FindAliasClash(effective, normalizedAliases, excludeIndex: -1) is { } aliasClash)
+            var canonicalClash = FindCanonicalClash(effective, trimmedReplacement, strictness, category, excludeIndex: -1);
+            var mergeTarget = mergeDuplicateCanonical
+                ? canonicalClash
+                    ?? effective.FirstOrDefault(e =>
+                        string.Equals(e.Replacement, trimmedReplacement, StringComparison.OrdinalIgnoreCase) &&
+                        e.Strictness == strictness)
+                    ?? effective.FirstOrDefault(e =>
+                        string.Equals(e.Replacement, trimmedReplacement, StringComparison.OrdinalIgnoreCase))
+                : canonicalClash;
+            var aliasExcludeIndex = mergeDuplicateCanonical && mergeTarget is not null
+                ? FindWordIndex(effective, mergeTarget)
+                : -1;
+
+            if (FindAliasClash(effective, normalizedAliases, aliasExcludeIndex) is { } aliasClash)
             {
                 return (data, new WordEditOutcome(WordEditRefusal.DuplicateSpokenForm, aliasClash));
             }
 
-            if (FindCanonicalClash(effective, trimmedReplacement, strictness, category, excludeIndex: -1) is { } canonicalClash)
+            if (mergeTarget is not null)
             {
-                return (data, new WordEditOutcome(WordEditRefusal.DuplicateReplacement, canonicalClash));
+                if (!mergeDuplicateCanonical)
+                {
+                    return (data, new WordEditOutcome(WordEditRefusal.DuplicateReplacement, mergeTarget));
+                }
+
+                var mergedAliases = CustomWordEntry.NormalizeAliases(mergeTarget.Aliases.Concat(normalizedAliases));
+                var preservedLearned = CustomWordEntry.NormalizeLearnedAliases(
+                    mergeTarget.EffectiveLearnedAliases(),
+                    mergedAliases);
+                var preservedLearnedAt = preservedLearned.Count > 0 ? mergeTarget.LearnedAt : null;
+                var targetCategory = mergeTarget.Category != WordCategory.General && category == WordCategory.General
+                    ? mergeTarget.Category
+                    : category;
+                var mergedEntry = new CustomWordEntry(
+                    mergedAliases,
+                    mergeTarget.Replacement,
+                    strictness != MatchStrictness.Default ? strictness : mergeTarget.Strictness,
+                    targetCategory,
+                    mergeTarget.Id,
+                    preservedLearned,
+                    preservedLearnedAt,
+                    CustomWordOrigin.User);
+
+                var nextDeletedAfterMerge = data.DeletedBuiltinWordIds;
+                if (BuiltinWords.FindByCanonical(mergedEntry.Replacement) is { } mergedBuiltin &&
+                    nextDeletedAfterMerge.Contains(mergedBuiltin.BuiltinId, StringComparer.OrdinalIgnoreCase))
+                {
+                    nextDeletedAfterMerge = BuiltinWords.WithoutTombstone(nextDeletedAfterMerge, mergedBuiltin.BuiltinId);
+                }
+
+                var userIndex = FindWordIndex(data.CustomWords, mergeTarget);
+                var mergedWords = userIndex >= 0
+                    ? ReplaceWord(data.CustomWords, data.CustomWords[userIndex], mergedEntry)
+                    : data.CustomWords
+                        .Append(mergedEntry)
+                        .OrderBy(entry => entry.SpokenForm, StringComparer.CurrentCultureIgnoreCase)
+                        .ToArray();
+                return (
+                    data.WithCustomWordsAndDeletedBuiltins(mergedWords, nextDeletedAfterMerge),
+                    new WordEditOutcome(null, null));
             }
 
             var tombstonedBuiltin = BuiltinWords.FindByCanonical(trimmedReplacement) is { } builtin &&

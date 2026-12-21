@@ -105,9 +105,14 @@ public sealed class UatRegressionGuardsTests
         Assert.All(dictationWeights, w => Assert.True(w >= 10d));
 
         var dictionaryWeights = TabStripLayoutCalculator.ComputeSingleRowStarWeights(
-            ["Your Words", "Vocabulary Packs", "Learn From", "Quick Add", "Help"]);
-        Assert.True(dictionaryWeights[1] > dictionaryWeights[4]);
+            ["Your Words", "Vocabulary Packs", "Learn from...", "Quick Add"]);
+        Assert.True(dictionaryWeights[1] > dictionaryWeights[3]);
         Assert.All(dictionaryWeights, w => Assert.True(w >= 10d));
+
+        var meetingsWeights = TabStripLayoutCalculator.ComputeSingleRowStarWeights(
+            ["General", "Models", "Summaries", "Call Apps", "Permissions"]);
+        Assert.True(meetingsWeights[4] > meetingsWeights[0]);
+        Assert.All(meetingsWeights, w => Assert.True(w >= 10d));
 
         Assert.True(TabStripLayoutCalculator.ShouldWrapTwoRows(679d, 5));
         Assert.False(TabStripLayoutCalculator.ShouldWrapTwoRows(680d, 5));
@@ -208,6 +213,7 @@ public sealed class UatRegressionGuardsTests
         [
             Path.Combine(pagesDir, "SettingsPageView.xaml"),
             Path.Combine(pagesDir, "DictionaryPageView.xaml"),
+            Path.Combine(pagesDir, "MeetingsPageView.xaml"),
         ];
 
         var tabButtons = xamlFiles
@@ -221,7 +227,7 @@ public sealed class UatRegressionGuardsTests
             })
             .ToArray();
 
-        Assert.Equal(16, tabButtons.Length);
+        Assert.Equal(20, tabButtons.Length);
 
         foreach (var button in tabButtons)
         {

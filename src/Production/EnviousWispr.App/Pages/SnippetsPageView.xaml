@@ -15,34 +15,26 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Grid.Row="0" Spacing="{StaticResource BrandSpacingL}">
-                    <StackPanel Spacing="{StaticResource BrandSpacingXs}" Margin="0,0,0,4">
-                        <TextBlock Style="{StaticResource BrandPageTitleStyle}" Text="Snippets" />
-                        <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Say your keyword, then a snippet. The saved text lands for you. Snippets stay on this PC and travel in a portable profile export." TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Border Padding="16,12" Style="{StaticResource BrandSettingsCardStyle}">
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Border Width="32" Height="32" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center">
-                                <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B5;" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
-                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Switching from another dictation app?" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Bring your snippets over from Wispr Flow, CSV, exported JSON, or a pasted list." TextWrapping="Wrap" />
-                            </StackPanel>
-                            <Button Grid.Column="2" Content="Import..." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import snippets from another app or file">
-                                <Button.Flyout>
-                                    <MenuFlyout>
-                                        <MenuFlyoutItem Text="From another app" Click="SnippetsFromAnotherAppMenuItem_Click" />
-                                        <MenuFlyoutItem Text="Open a file" Click="OpenSnippetsFileMenuItem_Click" />
-                                        <MenuFlyoutItem Text="Paste snippets" Click="PasteSnippetsMenuItem_Click" />
-                                    </MenuFlyout>
-                                </Button.Flyout>
-                            </Button>
-                        </Grid>
+                    <Border Padding="0" Style="{StaticResource BrandSettingsCardStyle}">
+                        <Button Click="SnippetsFromAnotherAppMenuItem_Click" Background="{ThemeResource BrandHitTestBrush}" BorderThickness="0" Padding="16,12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Switching from another dictation app? Import from another app" AutomationProperties.HelpText="Bring your snippets over from another dictation app.">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="32" Height="32" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center">
+                                    <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B5;" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Switching from another dictation app?" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Bring your snippets over from another dictation app in one click." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Border Grid.Column="2" VerticalAlignment="Center">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE76C;" AutomationProperties.AccessibilityView="Raw" />
+                                </Border>
+                            </Grid>
+                        </Button>
                     </Border>
                     <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -59,26 +51,6 @@
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Say your keyword followed by a trigger phrase anywhere you dictate. AI Polish never rewrites snippets." TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
-                            <Border Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandButtonRadius}" Padding="12,10">
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Say" VerticalAlignment="Center" />
-                                        <Border Style="{StaticResource BrandAccentChipStyle}">
-                                            <TextBlock x:Name="SnippetFlowKeywordChipText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="backslash" />
-                                        </Border>
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="+" VerticalAlignment="Center" />
-                                        <Border Style="{StaticResource BrandNeutralChipStyle}">
-                                            <TextBlock x:Name="SnippetFlowTriggerChipText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="my email" />
-                                        </Border>
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="&#x2192;" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="SnippetFlowExpansionText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="john.doe@example.com" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                             <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
@@ -179,10 +151,9 @@
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" MaxLines="1" TextTrimming="CharacterEllipsis" Text="{Binding BodyPreview}" TextAlignment="DetectFromContent" VerticalAlignment="Center" />
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                                <Button Click="EditSnippetRowButton_Click" Content="Edit" Tag="{Binding}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.HelpText="Edit this snippet" />
-                                                <FontIcon FontSize="12" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE76C;" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
-                                            </StackPanel>
+                                            <Border Grid.Column="2" VerticalAlignment="Center">
+                                                <FontIcon FontSize="12" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE76C;" AutomationProperties.AccessibilityView="Raw" />
+                                            </Border>
                                         </Grid>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
