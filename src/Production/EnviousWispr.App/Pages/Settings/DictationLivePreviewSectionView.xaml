@@ -11,11 +11,11 @@
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel x:Name="LivepreviewEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center"><FontIcon x:Name="LivepreviewEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsLivePreviewNavGlyph.Glyph, Mode=OneTime}" /><TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="LIVE PREVIEW" /></StackPanel>
-            <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" VerticalAlignment="Center" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" HorizontalAlignment="Right" />
         </Grid>
         <Border Style="{StaticResource BrandSettingsCardStyle}">
             <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -54,12 +54,12 @@
                     <FontIcon x:Name="ActiveLivePreviewEngineIcon" x:FieldModifier="internal" Glyph="&#xE890;" FontSize="20" Foreground="{ThemeResource BrandAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                        <TextBlock x:Name="ActiveLivePreviewEngineNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Parakeet (Fast - Default)" />
-                        <Border x:Name="ActiveLivePreviewEngineBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Padding="8,2">
+                    <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}">
+                        <TextBlock x:Name="ActiveLivePreviewEngineNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Parakeet (Fast - Default)" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Border x:Name="ActiveLivePreviewEngineBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Padding="8,2" VerticalAlignment="Center">
                             <TextBlock x:Name="ActiveLivePreviewEngineBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" />
                         </Border>
-                    </StackPanel>
+                    </controls:WrapPanel>
                     <TextBlock x:Name="ActiveLivePreviewEngineDescriptionText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Fast everyday live preview in 25 languages with 0 MB extra download." TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">

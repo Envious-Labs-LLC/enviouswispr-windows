@@ -27,10 +27,10 @@
         <!-- Enabled content container -->
         <StackPanel x:Name="AiPolishEnabledContent" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
             <!-- MODEL eyebrow -->
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="MODEL" />
-                <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" />
+            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="MODEL" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" TextWrapping="Wrap" TextAlignment="Right" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
             <!-- Active Provider Summary Card -->
             <Border x:Name="ActivePolishProviderSummaryCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" Padding="16,14" Tapped="ActivePolishProviderSummaryCard_Tapped" PointerEntered="ActivePolishProviderSummaryCard_PointerEntered" PointerExited="ActivePolishProviderSummaryCard_PointerExited" PointerCaptureLost="ActivePolishProviderSummaryCard_PointerCaptureLost">

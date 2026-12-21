@@ -11,11 +11,11 @@
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel x:Name="TranscriptionengineEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center"><FontIcon x:Name="TranscriptionengineEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsTranscriptionNavGlyph.Glyph, Mode=OneTime}" /><TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="TRANSCRIPTION ENGINE" /></StackPanel>
-            <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" VerticalAlignment="Center" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" HorizontalAlignment="Right" />
         </Grid>
         <Border x:Name="ActiveEngineSummaryCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" Padding="16,14" Tapped="ActiveEngineSummaryCard_Tapped" PointerEntered="ActiveEngineSummaryCard_PointerEntered" PointerExited="ActiveEngineSummaryCard_PointerExited" PointerCaptureLost="ActiveEngineSummaryCard_PointerCaptureLost">
             <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
@@ -28,12 +28,12 @@
                     <FontIcon x:Name="ActiveEngineIcon" x:FieldModifier="internal" Glyph="&#xE945;" FontSize="20" Foreground="{ThemeResource BrandAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                        <TextBlock x:Name="ActiveEngineNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Parakeet" />
-                        <Border x:Name="ActiveEngineBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Padding="8,2">
+                    <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}">
+                        <TextBlock x:Name="ActiveEngineNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Parakeet" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Border x:Name="ActiveEngineBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Padding="8,2" VerticalAlignment="Center">
                             <TextBlock x:Name="ActiveEngineBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" />
                         </Border>
-                    </StackPanel>
+                    </controls:WrapPanel>
                     <TextBlock x:Name="ActiveEngineDescriptionText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Fast local speech recognition for 25 languages (638 MB) that runs smoothly on most PCs." TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
