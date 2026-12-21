@@ -409,7 +409,7 @@ public sealed partial class MainWindow
         var flyout = new Flyout
         {
             Content = popover,
-            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight,
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom,
             FlyoutPresenterStyle = Application.Current.Resources["BrandPopoverFlyoutPresenterStyle"] as Style,
         };
 

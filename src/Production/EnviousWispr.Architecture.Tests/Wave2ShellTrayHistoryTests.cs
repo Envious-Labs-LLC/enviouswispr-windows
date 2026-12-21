@@ -115,11 +115,19 @@ public sealed class Wave2ShellTrayHistoryTests
 
         var meetingsNav = mainDoc.Descendants()
             .Single(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "MeetingsNavItem");
-        Assert.Contains("BETA", meetingsNav.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ContentTemplate", meetingsNav.ToString(), StringComparison.Ordinal);
 
         var polishNav = mainDoc.Descendants()
             .Single(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "AiPolishNavItem");
-        Assert.Contains("Set up", polishNav.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ContentTemplate", polishNav.ToString(), StringComparison.Ordinal);
+
+        var meetingsTemplate = mainDoc.Descendants(XName.Get("DataTemplate", PresentationNamespace))
+            .Single(e => (string?)e.Attribute(XName.Get("Key", XamlNamespace)) == "MeetingsNavItemTemplate");
+        Assert.Contains("BETA", meetingsTemplate.ToString(), StringComparison.Ordinal);
+
+        var polishTemplate = mainDoc.Descendants(XName.Get("DataTemplate", PresentationNamespace))
+            .Single(e => (string?)e.Attribute(XName.Get("Key", XamlNamespace)) == "AiPolishNavItemTemplate");
+        Assert.Contains("Set up", polishTemplate.ToString(), StringComparison.Ordinal);
 
         var shellCs = File.ReadAllText(Path.Combine(appDir, "MainWindow.Shell.cs"));
         Assert.Contains("#if !DEBUG", shellCs, StringComparison.Ordinal);

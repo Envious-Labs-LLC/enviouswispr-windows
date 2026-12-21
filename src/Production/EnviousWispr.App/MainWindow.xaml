@@ -108,13 +108,17 @@
                     <SolidColorBrush x:Key="NavigationViewItemHeaderForeground" Color="{ThemeResource BrandTextSecondaryColor}" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource BrandOnAccentColor}" Opacity="0" />
                     <CornerRadius x:Key="ControlCornerRadius">9</CornerRadius>
+                    <x:Double x:Key="NavigationViewItemOnLeftMinHeight">32</x:Double>
+                    <Thickness x:Key="NavigationViewItemMargin">4,1,4,1</Thickness>
                     <Style TargetType="NavigationViewItem">
                         <Setter Property="Height" Value="{StaticResource BrandNavRowHeight}" />
                         <Setter Property="MinHeight" Value="{StaticResource BrandNavRowHeight}" />
                     </Style>
                     <Style TargetType="NavigationViewItemHeader">
                         <!-- No Height. The heading is sized by its own text; the block is made
-                             shorter with margin. A fixed height here clipped the glyphs. -->
+                             shorter with compact min-height/padding/margin so all items fit. -->
+                        <Setter Property="MinHeight" Value="22" />
+                        <Setter Property="Padding" Value="12,4,12,2" />
                         <Setter Property="Margin" Value="{StaticResource BrandNavGroupHeaderMargin}" />
                     </Style>
                     <DataTemplate x:Key="BrandNavigationGroupHeaderTemplate">
@@ -122,6 +126,30 @@
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" Margin="0,0,0,2" IsHitTestVisible="False" />
                             <TextBlock Style="{StaticResource BrandNavGroupLabelStyle}" Text="{Binding}" />
                         </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate x:Key="MeetingsNavItemTemplate">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="1" Tag="BetaBadge" Background="{ThemeResource BrandBetaChipBgBrush}" CornerRadius="6" Padding="{StaticResource BrandNavBetaPadding}" VerticalAlignment="Center">
+                                <TextBlock FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandBetaChipFgBrush}" Text="BETA" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:Key="AiPolishNavItemTemplate">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="1" Tag="SetupBadge" Background="{ThemeResource BrandWarningSoftBrush}" CornerRadius="6" Padding="{StaticResource BrandNavSetupPadding}" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource BrandWarningBrush}" Text="Set up" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
                     </DataTemplate>
                     <DataTemplate x:Key="SettingsSearchSuggestionTemplate">
                         <StackPanel Spacing="{StaticResource BrandSpacingXs}" AutomationProperties.Name="{Binding AccessibleLabel}">
@@ -136,8 +164,8 @@
                     <Thickness x:Key="NavigationViewPaneContentGridMargin">0</Thickness>
                 </NavigationView.Resources>
                 <NavigationView.PaneHeader>
-                    <StackPanel x:Name="SidebarPaneHeaderPanel" Margin="10,12,10,4">
-                        <StackPanel x:Name="SidebarBrandHeader" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" Padding="4,0,4,10" VerticalAlignment="Center">
+                    <StackPanel x:Name="SidebarPaneHeaderPanel" Margin="10,8,10,4">
+                        <StackPanel x:Name="SidebarBrandHeader" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" Padding="4,0,4,6" VerticalAlignment="Center">
                             <Image Width="{StaticResource BrandSidebarLogoSize}" Height="{StaticResource BrandSidebarLogoSize}" AutomationProperties.AccessibilityView="Raw" Source="Assets/Brand/EnviousWisprMark.svg" VerticalAlignment="Center" />
                             <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                 <TextBlock x:Name="SidebarBrandTitleText" Style="{StaticResource BrandRowTitleStyle}" Text="EnviousWispr" />
@@ -146,7 +174,7 @@
                                 </Border>
                             </StackPanel>
                         </StackPanel>
-                        <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" ToolTipService.ToolTip="Search settings (Ctrl+F)" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" QuerySubmitted="SidebarSearchBox_QuerySubmitted" Margin="0,2,0,8" />
+                        <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" ToolTipService.ToolTip="Search settings (Ctrl+F)" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" QuerySubmitted="SidebarSearchBox_QuerySubmitted" Margin="0,2,0,4" />
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" Margin="2,0,2,2" IsHitTestVisible="False" />
                     </StackPanel>
                 </NavigationView.PaneHeader>
@@ -166,38 +194,10 @@
                     </NavigationViewItem>
                     <NavigationViewItem x:Name="MeetingsNavItem" AccessKey="M" Content="EnviousMeet" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="meetings">
                         <NavigationViewItem.Icon><FontIcon x:Name="MeetingsNavGlyph" x:FieldModifier="internal" Glyph="&#xE716;" /></NavigationViewItem.Icon>
-                        <NavigationViewItem.ContentTemplate>
-                            <DataTemplate>
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingXs}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <Border Grid.Column="1" Tag="BetaBadge" Background="{ThemeResource BrandBetaChipBgBrush}" CornerRadius="6" Padding="{StaticResource BrandNavBetaPadding}" VerticalAlignment="Center">
-                                        <TextBlock FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandBetaChipFgBrush}" Text="BETA" VerticalAlignment="Center" />
-                                    </Border>
-                                </Grid>
-                            </DataTemplate>
-                        </NavigationViewItem.ContentTemplate>
                     </NavigationViewItem>
                     <NavigationViewItemHeader Content="PROCESS" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
                     <NavigationViewItem x:Name="AiPolishNavItem" Content="AI Polish" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-ai-polish">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsAiPolishNavGlyph" x:FieldModifier="internal" Glyph="&#xE70F;" /></NavigationViewItem.Icon>
-                        <NavigationViewItem.ContentTemplate>
-                            <DataTemplate>
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingXs}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <Border Grid.Column="1" Tag="SetupBadge" Background="{ThemeResource BrandWarningSoftBrush}" CornerRadius="6" Padding="{StaticResource BrandNavSetupPadding}" VerticalAlignment="Center" Visibility="Collapsed">
-                                        <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource BrandWarningBrush}" Text="Set up" VerticalAlignment="Center" />
-                                    </Border>
-                                </Grid>
-                            </DataTemplate>
-                        </NavigationViewItem.ContentTemplate>
                     </NavigationViewItem>
                     <NavigationViewItem x:Name="DictionaryNavItem" x:Uid="DictionaryNavItem" AccessKey="D" Content="Dictionary" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="dictionary">
                         <NavigationViewItem.Icon><FontIcon x:Name="DictionaryNavGlyph" Glyph="&#xE736;" /></NavigationViewItem.Icon>

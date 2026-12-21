@@ -434,7 +434,7 @@ public sealed partial class MainWindow
             HistoryFilterTabsContainer,
             HistoryStatusChipsPanel,
             e.NewSize.Width,
-            stackThreshold: 540);
+            stackThreshold: HistoryRecordMeetingButton?.Visibility == Visibility.Visible ? 500 : 420);
 
     internal void WordListHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ApplyResponsiveTwoClusterRowLayout(
@@ -598,11 +598,19 @@ public sealed partial class MainWindow
 #endif
         if (MeetingsNavItem is not null)
         {
-            MeetingsNavItem.Loaded += (_, _) => UpdateSidebarNavigationVisuals();
+            MeetingsNavItem.Loaded += (_, _) =>
+            {
+                AttachNavBadgeTemplate(MeetingsNavItem, "MeetingsNavItemTemplate");
+                UpdateSidebarNavigationVisuals();
+            };
         }
         if (AiPolishNavItem is not null)
         {
-            AiPolishNavItem.Loaded += (_, _) => UpdateSidebarNavigationVisuals();
+            AiPolishNavItem.Loaded += (_, _) =>
+            {
+                AttachNavBadgeTemplate(AiPolishNavItem, "AiPolishNavItemTemplate");
+                UpdateSidebarNavigationVisuals();
+            };
         }
         InitializeNotificationEntrance();
     }
@@ -639,7 +647,7 @@ public sealed partial class MainWindow
         var flyout = new Flyout
         {
             Content = content,
-            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight,
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom,
             FlyoutPresenterStyle = Application.Current.Resources["BrandPopoverFlyoutPresenterStyle"] as Style,
         };
         content.CloseRequested += () => flyout.Hide();
@@ -719,6 +727,41 @@ public sealed partial class MainWindow
                 ? onAccentBrush
                 : ResolveWindowThemeBrush("BrandWarningBrush");
         }
+    }
+
+    private void AttachNavBadgeTemplate(NavigationViewItem navItem, string resourceKey)
+    {
+        if (ProductNavigation?.Resources.TryGetValue(resourceKey, out var value) == true
+            && value is DataTemplate template
+            && FindStringContentPresenter(navItem) is { } presenter
+            && !ReferenceEquals(presenter.ContentTemplate, template))
+        {
+            presenter.ContentTemplate = template;
+        }
+    }
+
+    private static ContentPresenter? FindStringContentPresenter(DependencyObject? root)
+    {
+        if (root is null)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ContentPresenter presenter && presenter.Content is string)
+            {
+                return presenter;
+            }
+
+            if (FindStringContentPresenter(child) is { } deeper)
+            {
+                return deeper;
+            }
+        }
+
+        return null;
     }
 
     private static T? FindDescendantByTag<T>(DependencyObject? root, string tag) where T : FrameworkElement
