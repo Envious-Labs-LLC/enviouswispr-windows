@@ -106,20 +106,8 @@ public sealed partial class MainWindow
         OpenPage("settings-dictation");
     }
 
-    public void OpenQuickAdd(string? selection, string? message)
-    {
-        ShowOnboarding(show: false);
-        if (!string.IsNullOrWhiteSpace(selection))
-        {
-            OpenPage("dictionary", "your-words");
-            _ = ShowWordEditorDialogAsync(existing: null, initialWord: selection.Trim());
-        }
-        else
-        {
-            OpenPage("dictionary", "quick-add");
-            ShowMessage("Add a word", message ?? "Highlight a word in another app and press the Quick Add shortcut, or choose Add word.", InfoBarSeverity.Warning);
-        }
-    }
+    public void OpenQuickAdd(string? selection, string? message) =>
+        HandleOpenQuickAdd(selection, message);
 
     private string? _pendingTabKey;
 
@@ -360,16 +348,8 @@ public sealed partial class MainWindow
         }
         else if (pageKey == Pages.WindowPageKey.Meetings)
         {
-            if (!string.IsNullOrWhiteSpace(targetTab))
-            {
-                SelectMeetingsTab(targetTab);
-            }
-
-            if (MeetingsTabStrip is not null)
-            {
-                ApplyResponsiveTabStripLayout(MeetingsTabStrip);
-            }
-
+            if (!string.IsNullOrWhiteSpace(targetTab)) SelectMeetingsTab(targetTab);
+            if (MeetingsTabStrip is not null) ApplyResponsiveTabStripLayout(MeetingsTabStrip);
             RefreshMeetingsPage();
         }
         else if (pageKey == Pages.WindowPageKey.WhatsNew)

@@ -822,6 +822,7 @@ public sealed partial class MainWindow
         _latestMicrophoneReadiness = readiness;
         _latestMicrophoneConsent = consent;
         ApplyMicrophoneReadinessToControls(readiness, consent);
+        RefreshMeetingsPermissionsUi();
         ObserveMicrophoneForOnboarding(readiness, consent);
     }
 

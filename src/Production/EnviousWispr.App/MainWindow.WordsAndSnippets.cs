@@ -69,7 +69,10 @@ public sealed partial class MainWindow
         await ShowWordEditorDialogAsync(existing).ConfigureAwait(true);
     }
 
-    private async Task ShowWordEditorDialogAsync(CustomWordEntry? existing, string? initialWord = null)
+    private async Task ShowWordEditorDialogAsync(
+        CustomWordEntry? existing,
+        string? initialWord = null,
+        string? initialAlias = null)
     {
         var headerTemplate = (DataTemplate)Application.Current.Resources["BrandControlHeaderTemplate"];
         var replacementBox = new TextBox
@@ -169,6 +172,10 @@ public sealed partial class MainWindow
             strictnessCaption);
 
         // Multi-alias chips + inline input + offline & optional AI-polish suggestions
+        var pendingQuickAddAlias = existing is null && !string.IsNullOrWhiteSpace(initialAlias)
+            ? initialAlias.Trim()
+            : null;
+        var quickAddAliasInjected = false;
         var aliases = new List<string>(existing?.Aliases ?? Array.Empty<string>());
         var aiSuggestions = new List<string>();
         var aliasInputBox = new TextBox
@@ -222,6 +229,11 @@ public sealed partial class MainWindow
                 chip.Click += (_, _) =>
                 {
                     aliases.RemoveAll(item => string.Equals(item, captured, StringComparison.OrdinalIgnoreCase));
+                    if (pendingQuickAddAlias is not null &&
+                        string.Equals(captured, pendingQuickAddAlias, StringComparison.OrdinalIgnoreCase))
+                    {
+                        pendingQuickAddAlias = null;
+                    }
                     RebuildAliasChips();
                     RebuildSuggestionChips();
                 };
@@ -352,6 +364,27 @@ public sealed partial class MainWindow
                     .OfType<ComboBoxItem>()
                     .FirstOrDefault(item => item.Tag is WordCategory c && c == inferred)
                     ?? categoryBox.SelectedItem;
+            }
+
+            if (pendingQuickAddAlias is not null)
+            {
+                var editedCanonical = replacementBox.Text.Trim();
+                var divergesFromCaptured = !string.IsNullOrWhiteSpace(editedCanonical) &&
+                    !string.Equals(editedCanonical, pendingQuickAddAlias, StringComparison.OrdinalIgnoreCase);
+                if (divergesFromCaptured &&
+                    !quickAddAliasInjected &&
+                    !aliases.Contains(pendingQuickAddAlias, StringComparer.OrdinalIgnoreCase))
+                {
+                    aliases.Insert(0, pendingQuickAddAlias);
+                    quickAddAliasInjected = true;
+                    RebuildAliasChips();
+                }
+                else if (!divergesFromCaptured && quickAddAliasInjected)
+                {
+                    aliases.RemoveAll(a => string.Equals(a, pendingQuickAddAlias, StringComparison.OrdinalIgnoreCase));
+                    quickAddAliasInjected = false;
+                    RebuildAliasChips();
+                }
             }
 
             suggestMoreButton.IsEnabled = true;

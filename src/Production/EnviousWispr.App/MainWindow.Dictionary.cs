@@ -15,6 +15,28 @@ namespace EnviousWispr.App;
 /// <summary>Dictionary word filtering, mass edit, alias suggestions, vocabulary packs, and word file/clipboard import and export.</summary>
 public sealed partial class MainWindow
 {
+    private void HandleOpenQuickAdd(string? selection, string? message)
+    {
+        ShowOnboarding(show: false);
+        if (!string.IsNullOrWhiteSpace(selection))
+        {
+            var trimmedSelection = selection.Trim();
+            OpenPage("dictionary", "your-words");
+            _ = ShowWordEditorDialogAsync(
+                existing: null,
+                initialWord: trimmedSelection,
+                initialAlias: trimmedSelection);
+        }
+        else
+        {
+            OpenPage("dictionary", "quick-add");
+            ShowMessage(
+                "Add a word",
+                message ?? "Highlight a word in another app and press the Quick Add shortcut, or choose Add word.",
+                InfoBarSeverity.Warning);
+        }
+    }
+
     internal bool IsClosing => _session.Closing || _shuttingDownProductWindows;
 
     internal IReadOnlyList<CustomWordEntry> CurrentCustomWords =>

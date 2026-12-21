@@ -67,8 +67,10 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.NotNull(FindNamed(dictDoc, "QuickAddCurrentShortcutText"));
         Assert.NotNull(FindNamed(dictDoc, "QuickAddOpenDialogButton"));
 
-        Assert.Contains("ShowWordEditorDialogAsync(existing: null, initialWord:", navCs, StringComparison.Ordinal);
-        Assert.Contains("OpenPage(\"dictionary\", \"quick-add\")", navCs, StringComparison.Ordinal);
+        Assert.Contains("HandleOpenQuickAdd(selection, message)", navCs, StringComparison.Ordinal);
+        Assert.Contains("initialWord: trimmedSelection", dictCs, StringComparison.Ordinal);
+        Assert.Contains("initialAlias: trimmedSelection", dictCs, StringComparison.Ordinal);
+        Assert.Contains("OpenPage(\"dictionary\", \"quick-add\")", dictCs, StringComparison.Ordinal);
         Assert.DoesNotContain("DictTabHelp", dictCs, StringComparison.Ordinal);
         Assert.DoesNotContain("DictPanelHelp", dictCs, StringComparison.Ordinal);
     }
@@ -189,6 +191,12 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.Contains(meetingEntries, e => e.TabKey == "call-apps");
         Assert.Contains(meetingEntries, e => e.TabKey == "permissions");
         Assert.All(meetingEntries, e => Assert.NotNull(e.TabKey));
+        var summaryProvider = Assert.Single(meetingEntries, e => e.Id == "meetings.summary-provider");
+        Assert.Equal("MeetingSummaryChangeButton", summaryProvider.FallbackElementName);
+        var summaryModel = Assert.Single(meetingEntries, e => e.Id == "meetings.summary-model");
+        Assert.Contains(summaryModel.EnumerateFallbackSteps(), step => step.ElementName == "MeetingSummaryChangeButton");
+        var audioCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.AudioAndChimes.cs"));
+        Assert.Contains("RefreshMeetingsPermissionsUi();", audioCs, StringComparison.Ordinal);
         Assert.DoesNotContain("MeetingsRecordToggleButton", callsCs, StringComparison.Ordinal);
         Assert.DoesNotContain("MeetingsRecordToggleButton", meetingsCs, StringComparison.Ordinal);
     }
