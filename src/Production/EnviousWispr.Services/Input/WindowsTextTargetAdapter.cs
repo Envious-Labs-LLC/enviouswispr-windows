@@ -1358,48 +1358,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             return TextDeliveryRefusalReason.InputStateUnsafe;
         }
 
-        var processName = ResolveProcessName(target);
-        var isRemoteDesktopSend = !options.CopyInsteadOfPaste &&
-            options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.SendCtrlV &&
-            RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(processName);
-        var win32ChildFocusId = WindowsWindowIdentity.TryCaptureDistinctWin32ChildFocusId(target.Value, target.ProcessId);
-
-        // One cached UIA FocusedElement RPC validates intra-window focus shifts and password fields
-        // without re-running TextPattern/ValuePattern/GetText/IsUrlBarField traversals before SendInput.
-        FocusedElementFacts? focus = null;
-        try
-        {
-            var focusedElement = Automation(static () =>
-            {
-                using (WindowsWindowIdentity.ActivateFocusCache())
-                {
-                    return AutomationElement.FocusedElement;
-                }
-            });
-            focus = ReadFocusedElementFacts(focusedElement);
-        }
-        catch (AutomationRefusalException) when (isRemoteDesktopSend)
-        {
-            focus = null;
-        }
-        catch (AutomationRefusalException)
-        {
-            return TextDeliveryRefusalReason.AccessibilityUnavailable;
-        }
-
-        var focusMatchesProcess = focus is null
-            ? (bool?)null
-            : WindowsWindowIdentity.IsMatchingFocusProcess(target.Value, target.ProcessId, focus.ProcessId);
-        return WindowsTextDeliveryPolicy.EvaluateLightweightPreflightFocus(
-            target,
-            expected,
-            focus,
-            win32ChildFocusId,
-            options.IsExplicitHistoryPaste || options.TargetMode == Core.Settings.PasteTargetMode.WhereCursorIsAtRelease,
-            isRemoteDesktopSend,
-            (className, isControlEdit) => ResolveTargetPolicy(target, className, isControlEdit),
-            focusMatchesProcess,
-            ownProcessId: (uint)Environment.ProcessId);
+        return PreflightRefusal(CaptureContext(target, options), expected, checkCaretTextUnchanged);
     }
 
     /// <summary>What the paste's last look at the target, a moment before the keystroke, refuses with.</summary>

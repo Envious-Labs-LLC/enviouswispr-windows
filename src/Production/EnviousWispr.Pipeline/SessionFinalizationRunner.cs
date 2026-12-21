@@ -453,12 +453,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         ArgumentNullException.ThrowIfNull(audio);
         using var dictation = DictationScope.Begin(sessionId.Value);
         var effectiveFence = takeFence ?? new PublicationFence();
+        await _effects.WaitUntilEngineReadyAsync(cancellationToken).ConfigureAwait(false);
         var engine = _effects.Engine;
-        if (engine is null)
-        {
-            await _effects.WaitUntilEngineReadyAsync(cancellationToken).ConfigureAwait(false);
-            engine = _effects.Engine;
-        }
 
         if (engine is null)
         {

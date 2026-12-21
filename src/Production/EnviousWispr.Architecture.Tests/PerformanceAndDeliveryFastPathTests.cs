@@ -161,6 +161,78 @@ public sealed class PerformanceAndDeliveryFastPathTests
     }
 
     [Fact]
+    public async Task ColdStartWaitAwaitsGateEvenWhenInitialEngineIsNonNullAndUsesPostWaitFallbackEngine()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var order = new List<string>();
+        var capture = new FakeAudioCapture([0.1f, 0.2f, 0.1f]);
+        var controller = new PushToTalkSessionController(
+            capture,
+            new FixedTargetProvider(101),
+            minimumHoldDuration: TimeSpan.Zero);
+        var started = await controller.PressAsync();
+        var released = await controller.ReleaseAsync();
+        Assert.Equal(SessionTransitionKind.FinalizeReady, released.Kind);
+
+        var initialWarmingEngine = new ThrowingIfCalledEngine("cuda-warming");
+        var fallbackCpuEngine = new OrderingEngine(order, engineName: "FallbackTranscribe");
+        var effects = new ColdStartEffects(
+            waitGate: async ct =>
+            {
+                order.Add("WaitEntered");
+                await gate.Task.WaitAsync(ct);
+                order.Add("WaitExited");
+            })
+        {
+            ReadyEngine = initialWarmingEngine,
+        };
+        var persistence = new SessionPersistence(
+            new InMemoryRecoveryStore(),
+            new InMemoryHistoryStore(),
+            new NullLogger(),
+            new FrozenClock(FixedNow),
+            () => HistoryPreferences.Default,
+            effects);
+        effects.Persistence = persistence;
+
+        var finalizer = new TranscriptFinalizer(
+            PatientPipeline.Create(),
+            new PolishExecutor(new NoOpAdmission(), effects, () => []),
+            effects,
+            new SnippetExpansionStage(
+                new SnippetExpander(),
+                new FrozenClock(FixedNow),
+                () => System.Globalization.CultureInfo.InvariantCulture,
+                _ => Task.FromResult<string?>(null),
+                TimeSpan.FromSeconds(10)));
+        var streaming = new StreamingTranscriptionController(
+            new NoStreamingEffects(),
+            new NullLogger(),
+            new FrozenClock(FixedNow));
+        var runner = new SessionFinalizationRunner(
+            controller,
+            finalizer,
+            persistence,
+            streaming,
+            effects,
+            new FrozenClock(FixedNow));
+
+        var runTask = runner.RunAsync(started.Session!.Id, released.Audio!, recoveryOnly: false, CancellationToken.None);
+
+        await Task.Delay(50);
+        Assert.False(runTask.IsCompleted);
+        Assert.False(initialWarmingEngine.Called);
+
+        effects.ReadyEngine = fallbackCpuEngine;
+        gate.SetResult();
+        var report = await runTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(FinalizationOutcome.Delivered, report.Outcome);
+        Assert.False(initialWarmingEngine.Called);
+        Assert.Equal(["WaitEntered", "WaitExited", "FallbackTranscribe"], order);
+    }
+
+    [Fact]
     public async Task HardwareDiscoveryRunsAndStartupWaterfallWiresConcurrentLaunchTasks()
     {
         var discovery = new WindowsHardwareDiscovery();
@@ -349,7 +421,7 @@ public sealed class PerformanceAndDeliveryFastPathTests
     }
 
     [Fact]
-    public void LightweightPreflightCatchesUiaFocusShiftAndPasswordTransition()
+    public void EvaluateFocusedElementAndPreflightRefusalCatchFocusShiftPasswordAndCaretMove()
     {
         var target = new TargetWindowId(101, 4242, FocusedElementId: "42.1.10", ProcessName: "msedge");
         var expected = new CaretContext(
@@ -358,7 +430,7 @@ public sealed class PerformanceAndDeliveryFastPathTests
             TextTargetKind.Browser,
             Left: "hello",
             Selection: string.Empty,
-            Right: string.Empty,
+            Right: " world",
             LeftReachedDocumentStart: false,
             RightReachedDocumentEnd: false,
             HasTextContext: true,
@@ -380,40 +452,44 @@ public sealed class PerformanceAndDeliveryFastPathTests
             IsKeyboardFocusable: true,
             IsControlEdit: true,
             ClassName: "Chrome_RenderWidgetHostHWND");
-        Assert.Equal(
-            TextDeliveryRefusalReason.None,
-            WindowsTextDeliveryPolicy.EvaluateLightweightPreflightFocus(
+        Assert.Null(
+            WindowsTextDeliveryPolicy.EvaluateFocusedElement(
                 target,
-                expected,
                 sameFocus,
                 win32ChildFocusId: null,
                 isExplicitHistoryPaste: false,
-                isRemoteDesktopSend: false,
-                resolvePolicy: (_, _) => browserRule));
+                resolvePolicy: (_, _) => browserRule).Failure);
 
         var movedFocus = sameFocus with { RuntimeId = "42.1.25" };
-        Assert.Equal(
-            TextDeliveryRefusalReason.TargetChanged,
-            WindowsTextDeliveryPolicy.EvaluateLightweightPreflightFocus(
-                target,
-                expected,
-                movedFocus,
-                win32ChildFocusId: null,
-                isExplicitHistoryPaste: false,
-                isRemoteDesktopSend: false,
-                resolvePolicy: (_, _) => browserRule));
+        var movedEvaluation = WindowsTextDeliveryPolicy.EvaluateFocusedElement(
+            target,
+            movedFocus,
+            win32ChildFocusId: null,
+            isExplicitHistoryPaste: false,
+            resolvePolicy: (_, _) => browserRule,
+            allowSameWindowEditableReplacement: false);
+        Assert.Equal(TextDeliveryRefusalReason.TargetChanged, movedEvaluation.Failure?.RefusalReason);
 
         var passwordFocus = sameFocus with { RuntimeId = "42.1.99", IsPassword = true };
+        var passwordEvaluation = WindowsTextDeliveryPolicy.EvaluateFocusedElement(
+            target,
+            passwordFocus,
+            win32ChildFocusId: null,
+            isExplicitHistoryPaste: false,
+            resolvePolicy: (_, _) => browserRule);
+        Assert.Equal(TextDeliveryRefusalReason.ProtectedField, passwordEvaluation.Failure?.RefusalReason);
+
+        var unchangedContext = new TargetContextResult(TargetContextStatus.Available, expected);
         Assert.Equal(
-            TextDeliveryRefusalReason.ProtectedField,
-            WindowsTextDeliveryPolicy.EvaluateLightweightPreflightFocus(
-                target,
-                expected,
-                passwordFocus,
-                win32ChildFocusId: null,
-                isExplicitHistoryPaste: false,
-                isRemoteDesktopSend: false,
-                resolvePolicy: (_, _) => browserRule));
+            TextDeliveryRefusalReason.None,
+            WindowsTextDeliveryPolicy.PreflightRefusal(unchangedContext, expected, checkCaretTextUnchanged: true));
+
+        var movedCaret = new TargetContextResult(
+            TargetContextStatus.Available,
+            expected with { Left = "hello ", Right = "world" });
+        Assert.Equal(
+            TextDeliveryRefusalReason.TargetChanged,
+            WindowsTextDeliveryPolicy.PreflightRefusal(movedCaret, expected, checkCaretTextUnchanged: true));
     }
 
     [Fact]
@@ -479,9 +555,8 @@ public sealed class PerformanceAndDeliveryFastPathTests
             .OfType<MethodDeclarationSyntax>()
             .Single(m => m.Identifier.ValueText == "PreflightInput");
         var preflightBody = preflightMethod.ToFullString();
-        Assert.DoesNotContain("CaptureContext", preflightBody, StringComparison.Ordinal);
-        Assert.Contains("ActivateFocusCache", preflightBody, StringComparison.Ordinal);
-        Assert.Contains("EvaluateLightweightPreflightFocus", preflightBody, StringComparison.Ordinal);
+        Assert.Contains("PreflightRefusal(CaptureContext(", preflightBody, StringComparison.Ordinal);
+        Assert.Contains("ActivateFocusCache", adapterCs, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -836,14 +911,26 @@ public sealed class PerformanceAndDeliveryFastPathTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class OrderingEngine(List<string> order) : ITranscriptionEngine
+    private sealed class OrderingEngine(List<string> order, string engineName = "Transcribe") : ITranscriptionEngine
     {
         public string EngineId => "whisper";
 
         public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
         {
-            order.Add("Transcribe");
+            order.Add(engineName);
             return Task.FromResult(new Transcript(audio.SessionId, "ready", EngineId, DetectedLanguage: "en"));
+        }
+    }
+
+    private sealed class ThrowingIfCalledEngine(string engineId) : ITranscriptionEngine
+    {
+        public string EngineId => engineId;
+        public bool Called { get; private set; }
+
+        public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            Called = true;
+            throw new InvalidOperationException("Initial pre-wait engine must not be called before WaitUntilEngineReadyAsync resolves.");
         }
     }
 

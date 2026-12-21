@@ -589,65 +589,6 @@ internal static class WindowsTextDeliveryPolicy
             fullscreen);
     }
 
-    internal static TextDeliveryRefusalReason EvaluateLightweightPreflightFocus(
-        TargetWindowId target,
-        CaretContext expected,
-        WindowsTextTargetAdapter.FocusedElementFacts? focus,
-        string? win32ChildFocusId,
-        bool isExplicitHistoryPaste,
-        bool isRemoteDesktopSend,
-        Func<string?, bool, WindowsPasteRule> resolvePolicy,
-        bool? focusProcessMatchesTarget = null,
-        uint? ownProcessId = null)
-    {
-        ArgumentNullException.ThrowIfNull(expected);
-        ArgumentNullException.ThrowIfNull(resolvePolicy);
-
-        if (isRemoteDesktopSend)
-        {
-            var remoteEval = EvaluateRemoteDesktopFocus(
-                target,
-                focus,
-                win32ChildFocusId,
-                focusProcessMatchesTarget ?? (focus is null || focus.ProcessId == target.ProcessId));
-            return remoteEval.Failure is { } remoteFailure
-                ? (remoteFailure.RefusalReason != TextDeliveryRefusalReason.None
-                    ? remoteFailure.RefusalReason
-                    : RefusalFor(remoteFailure.Status))
-                : TextDeliveryRefusalReason.None;
-        }
-
-        var targetStartsWithWin32 = target.FocusedElementId is { } targetFocusId &&
-            targetFocusId.StartsWith(WindowsWindowIdentity.Win32FocusPrefix, StringComparison.Ordinal);
-        var effectiveTarget = !targetStartsWithWin32 && !string.IsNullOrEmpty(expected.FocusedElementId)
-            ? target with { FocusedElementId = expected.FocusedElementId }
-            : target;
-
-        var evaluation = EvaluateFocusedElement(
-            effectiveTarget,
-            focus,
-            win32ChildFocusId,
-            isExplicitHistoryPaste,
-            resolvePolicy,
-            allowSameWindowEditableReplacement: false,
-            focusProcessMatchesTarget: focusProcessMatchesTarget,
-            ownProcessId: ownProcessId);
-        if (evaluation.Failure is { } failure)
-        {
-            return failure.RefusalReason != TextDeliveryRefusalReason.None
-                ? failure.RefusalReason
-                : RefusalFor(failure.Status);
-        }
-
-        if (!string.IsNullOrEmpty(expected.FocusedElementId) &&
-            !string.Equals(evaluation.EffectiveFocusId, expected.FocusedElementId, StringComparison.Ordinal))
-        {
-            return TextDeliveryRefusalReason.TargetChanged;
-        }
-
-        return TextDeliveryRefusalReason.None;
-    }
-
     internal static TextDeliveryRefusalReason PreflightRefusal(
         TargetContextResult current,
         CaretContext expected,
