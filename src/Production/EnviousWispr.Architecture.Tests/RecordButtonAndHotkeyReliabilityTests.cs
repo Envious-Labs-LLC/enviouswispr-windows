@@ -71,6 +71,35 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
     }
 
     [Fact]
+    public void DeferredHoldAfterTypingReleasedAtThresholdWithoutElapsedCompletesCleanly()
+    {
+        var ms = (int value) => TimeSpan.FromMilliseconds(value);
+
+        // Toggle mode: PressDown just after typing -> advance >= ModifierHoldThreshold WITHOUT Elapsed -> PressUp starts toggle.
+        var togglePolicy = new HotkeyGesturePolicy(RightControl, needsHoldThreshold: true, toggleMode: true);
+        togglePolicy.Process(LetterC, isKeyDown: true, ms(0));
+        togglePolicy.Process(LetterC, isKeyDown: false, ms(30));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, togglePolicy.Process(RightControl, isKeyDown: true, ms(100)));
+        Assert.Equal(
+            HotkeyGestureOutcome.ToggleStarted,
+            togglePolicy.Process(RightControl, isKeyDown: false, ms(100) + HotkeyGesturePolicy.ModifierHoldThreshold));
+        Assert.True(togglePolicy.IsRecordingHandsFree);
+
+        // Push-to-talk mode: slightly slower tap crossing 200ms (< MultiTapWindow) without Elapsed still counts toward double-tap.
+        var pttPolicy = new HotkeyGesturePolicy(RightControl, needsHoldThreshold: true, toggleMode: false);
+        pttPolicy.Process(LetterC, isKeyDown: true, ms(0));
+        pttPolicy.Process(LetterC, isKeyDown: false, ms(30));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, pttPolicy.Process(RightControl, isKeyDown: true, ms(100)));
+        Assert.Equal(
+            HotkeyGestureOutcome.Nothing,
+            pttPolicy.Process(RightControl, isKeyDown: false, ms(100) + HotkeyGesturePolicy.ModifierHoldThreshold + ms(10)));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, pttPolicy.Process(RightControl, isKeyDown: true, ms(360)));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, pttPolicy.Process(RightControl, isKeyDown: false, ms(410)));
+        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, pttPolicy.Elapsed(ms(410) + HotkeyGesturePolicy.MultiTapWindow));
+        Assert.True(pttPolicy.IsRecordingHandsFree);
+    }
+
+    [Fact]
     public void PttDoubleTapInsideTypingWindowStartsHandsFreeWhileChordStillDisqualifies()
     {
         var policy = new HotkeyGesturePolicy(RightControl, needsHoldThreshold: true, toggleMode: false);
@@ -328,6 +357,39 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
 
         Assert.Equal(SessionCommandDisposition.Applied, pressResult.Disposition);
         Assert.Equal(SessionCommandDisposition.Applied, releaseResult.Disposition);
+        Assert.Equal([PushToTalkSignal.Pressed, PushToTalkSignal.Released], seen.Select(c => c.Signal).ToArray());
+    }
+
+    [Fact]
+    public async Task IsStartingOrRecordingIsTrueImmediatelyBeforeConsumerDequeuesPress()
+    {
+        List<SessionCommand> seen = [];
+        var executor = new InlineCommandExecutor(command =>
+        {
+            seen.Add(command);
+            return Task.FromResult(new SessionCommandResult(
+                SessionCommandDisposition.Applied,
+                command.Signal == PushToTalkSignal.Pressed
+                    ? DictationSessionSnapshot.Start(DateTimeOffset.UtcNow)
+                    : null));
+        });
+
+        await using var coordinator = new DictationSessionCoordinator(executor);
+
+        var pressTask = coordinator.SubmitAsync(
+            PushToTalkSignal.Pressed,
+            forSession: null,
+            isHandsFree: true,
+            DictationPolishIntent.Configured);
+
+        // Synchronously after SubmitAsync(Pressed) returns, even before ConsumeAsync has dequeued,
+        // IsStartingOrRecording must already be true so an immediate Stop click sends Released, not Pressed.
+        Assert.True(coordinator.IsStartingOrRecording);
+
+        var releaseTask = coordinator.SubmitAsync(PushToTalkSignal.Released);
+        Assert.False(coordinator.IsStartingOrRecording);
+
+        await Task.WhenAll(pressTask, releaseTask).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal([PushToTalkSignal.Pressed, PushToTalkSignal.Released], seen.Select(c => c.Signal).ToArray());
     }
 

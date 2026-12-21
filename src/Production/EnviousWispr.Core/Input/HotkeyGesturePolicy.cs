@@ -510,7 +510,9 @@ public sealed class HotkeyGesturePolicy
                 return HotkeyGestureOutcome.ToggleStarted;
             }
 
-            if (!wasHoldConfirmed || _holdThreshold == TimeSpan.Zero)
+            if (!wasHoldConfirmed ||
+                _holdThreshold == TimeSpan.Zero ||
+                now - pressed < MultiTapWindow)
             {
                 _tapCount++;
                 _lastTapAt = now;
@@ -522,6 +524,9 @@ public sealed class HotkeyGesturePolicy
                 return HotkeyGestureOutcome.Nothing;
             }
 
+            // In push-to-talk mode past MultiTapWindow without Elapsed ever activating HoldStarted,
+            // no capture session was opened and the key is now released, so return Nothing cleanly
+            // rather than emitting an unmatched HoldEnded or latching hands-free on release.
             return HotkeyGestureOutcome.Nothing;
         }
 

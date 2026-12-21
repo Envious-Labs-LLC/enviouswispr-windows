@@ -276,6 +276,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     private QueuedCommand? _activeQueued;
     private TextDeliveryOptions? _admittedPressDeliveryOptions;
     private int _pendingOrRunning;
+    private int _queuedPresses;
     private int _gateWaitsEntered;
     /// <summary>The recordings the pending terminals are for: null for a key's or a timeout's, which is for whatever is in flight.</summary>
     private readonly List<DictationSessionId?> _pendingTerminals = [];
@@ -456,7 +457,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                     return false;
                 }
 
-                return _recording is not null || _activeQueued?.Command.IsPress == true;
+                return _recording is not null || _queuedPresses > 0 || _activeQueued?.Command.IsPress == true;
             }
         }
     }
@@ -875,6 +876,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 if (command.IsPress && !command.PromotionOnly)
                 {
                     _admittedPressDeliveryOptions = startContext?.DeliveryOptions;
+                    _queuedPresses++;
                 }
 
                 _pendingOrRunning++;
@@ -1284,6 +1286,10 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             if (command.IsPress && !command.PromotionOnly)
             {
                 _admittedPressDeliveryOptions = null;
+                if (_queuedPresses > 0)
+                {
+                    _queuedPresses--;
+                }
             }
 
             if (command.IsTerminal)
