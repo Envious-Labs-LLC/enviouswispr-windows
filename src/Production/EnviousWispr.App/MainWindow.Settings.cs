@@ -1,11 +1,14 @@
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.Globalization.NumberFormatting;
 
 namespace EnviousWispr.App;
 
@@ -37,20 +40,21 @@ public sealed partial class MainWindow
         var selectedPolishModelForSave = selectedProvider == PolishProvider.EgOne
             ? EnginePolishPresentation.NormalizeEgOneModelId(_selectedEgOneModelId)
             : _selectedPolishModelId;
-        var wordCorrectionEnabled = IsSettingsPageLoaded && WordCorrectionToggle is not null
-            ? WordCorrectionToggle.IsOn
-            : DictionaryEnabledToggle?.IsOn ?? dictation.WordCorrectionEnabled;
+        var wordCorrectionEnabled = DictionaryEnabledToggle?.IsOn ?? dictation.WordCorrectionEnabled;
+        var hasFinalEngineCards = ParakeetEngineCard is not null || WhisperEngineCard is not null;
+        var hasPillCards = CapsulePillButton is not null || LevelRailPillButton is not null || ReadingWellPillButton is not null;
+        var hasLivePreviewEngineCards = LivePreviewParakeetEngineCard is not null || LivePreviewWhisperEngineCard is not null;
         var input = new GeneralSettingsInput(
             HotkeyTextBox?.Text ?? dictation.PushToTalkGesture,
             CancelHotkeyTextBox?.Text ?? dictation.CancelGesture,
             QuickAddHotkeyTextBox?.Text ?? dictation.QuickAddGesture,
-            IsSettingsPageLoaded ? SelectedFinalEngineRawIndex() : (int)dictation.FinalEngine,
+            hasFinalEngineCards ? SelectedFinalEngineRawIndex() : (int)dictation.FinalEngine,
             wordCorrectionEnabled,
             FillerRemovalToggle?.IsOn ?? dictation.FillerRemovalEnabled,
             EmojiFormatterToggle?.IsOn ?? dictation.EmojiFormatterEnabled,
             SpokenPunctuationToggle?.IsOn ?? dictation.SpokenPunctuationEnabled,
             _selectedWhisperLanguage,
-            IsSettingsPageLoaded && EnglishSpellingComboBox is not null
+            EnglishSpellingComboBox is not null
                 ? EnglishSpellingComboBox.SelectedIndex
                 : (int)dictation.EnglishSpelling,
             _recordingModeIndex,
@@ -61,13 +65,13 @@ public sealed partial class MainWindow
             selectedPolishModelForSave,
             OllamaEndpointTextBox?.Text ?? (prefs.Polish.OllamaEndpoint ?? string.Empty),
             HistoryEnabledToggle?.IsOn ?? prefs.History.IsEnabled,
-            IsSettingsPageLoaded && RetentionDaysComboBox is not null
+            RetentionDaysComboBox is not null
                 ? SelectedRetentionDays()
                 : prefs.History.RetentionDays,
             _selectedThemeIndex,
             LivePreviewToggle?.IsOn ?? prefs.LivePreviewEnabled,
             _selectedOverlayPositionIndex,
-            IsSettingsPageLoaded
+            hasPillCards
                 ? PillDesignWithoutWordsFromControls() == RecordingPillDesign.LevelRail
                 : _lastWithoutWordsPillDesign == RecordingPillDesign.LevelRail,
             PlayRecordingSoundsToggle?.IsOn ?? prefs.PlayRecordingSounds,
@@ -77,13 +81,13 @@ public sealed partial class MainWindow
             DiagnosticRetentionDaysBox?.Value ?? obs.DiagnosticRetentionDays,
             ShareUsageMetricsToggle?.IsOn ?? obs.ShareAnonymousTelemetry,
             TelemetryAvailable: true,
-            IsSettingsPageLoaded && MicrophoneComboBox is not null
+            MicrophoneComboBox is not null
                 ? (MicrophoneComboBox.SelectedItem as MicrophoneChoice)?.Id
                 : _settings.PreferredMicrophoneId,
             PasteLastHotkeyTextBox?.Text ?? dictation.PasteLastGesture,
             CopyLastHotkeyTextBox?.Text ?? dictation.CopyLastGesture,
             CasualModeToggle?.IsOn ?? dictation.CasualModeEnabled,
-            IsSettingsPageLoaded ? SelectedLivePreviewEngineIndex() : (int)prefs.LivePreviewEngine,
+            hasLivePreviewEngineCards ? SelectedLivePreviewEngineIndex() : (int)prefs.LivePreviewEngine,
             SendCrashReportsToggle?.IsOn ?? obs.SendCrashReports,
             EgOneModelId: _selectedEgOneModelId,
             PolishUnloadPolicyIndex: EgOneUnloadPolicyComboBox?.SelectedIndex
@@ -95,49 +99,23 @@ public sealed partial class MainWindow
             SmartInsertionEnabled: SmartInsertionToggle?.IsOn ?? prefs.SmartInsertionEnabled,
             WarmMicrophonePolicyIndex: _warmMicrophonePolicyIndex,
             SilentMicWarningsEnabled: SilentMicWarningsToggle?.IsOn ?? dictation.SilentMicWarningsEnabled,
-            OtherAudioBehaviorIndex: IsSettingsPageLoaded
-                ? _otherAudioBehaviorIndex
-                : SettingsPresenter.OtherAudioBehaviorIndex(prefs.OtherAudioBehavior),
-            OpenAiFasterPolish: IsSettingsPageLoaded
-                ? _openAiFasterPolish
-                : prefs.Polish.OpenAiFasterPolish,
-            AnthropicFasterPolish: IsSettingsPageLoaded
-                ? _anthropicFasterPolish
-                : prefs.Polish.AnthropicFasterPolish,
-            SpokenPunctuationStartWords: IsSettingsPageLoaded
-                ? _spokenPunctuationStartWords
-                : prefs.Dictation.SpokenPunctuationStartWords,
-            EnglishPeriodWordEnabled: IsSettingsPageLoaded
-                ? _englishPeriodWordEnabled
-                : prefs.Dictation.EnglishPeriodWordEnabled,
-            RecordUnpolishedShortcut: IsSettingsPageLoaded
-                ? (RecordUnpolishedHotkeyTextBox?.Text ?? dictation.RecordUnpolishedGesture)
-                : dictation.RecordUnpolishedGesture,
-            RecordTranslateShortcut: IsSettingsPageLoaded
-                ? (RecordTranslateHotkeyTextBox?.Text ?? dictation.RecordTranslateGesture)
-                : dictation.RecordTranslateGesture,
-            TranslationTargetLanguage: IsSettingsPageLoaded
-                ? ((RecordTranslateLanguageComboBox?.SelectedItem as EnviousWispr.Core.Dictation.DictationTranslationTarget)?.Code
-                    ?? dictation.TranslationTargetLanguage)
-                : dictation.TranslationTargetLanguage,
-            OpenAiAuthMode: IsSettingsPageLoaded
-                ? _openAiAuthMode
-                : prefs.Polish.OpenAiAuthMode,
-            RemoteDesktopPasteModeIndex: IsSettingsPageLoaded && RemoteDesktopPasteModeComboBox is not null
+            OtherAudioBehaviorIndex: _otherAudioBehaviorIndex,
+            OpenAiFasterPolish: _openAiFasterPolish,
+            AnthropicFasterPolish: _anthropicFasterPolish,
+            SpokenPunctuationStartWords: _spokenPunctuationStartWords,
+            EnglishPeriodWordEnabled: _englishPeriodWordEnabled,
+            RecordUnpolishedShortcut: RecordUnpolishedHotkeyTextBox?.Text ?? dictation.RecordUnpolishedGesture,
+            RecordTranslateShortcut: RecordTranslateHotkeyTextBox?.Text ?? dictation.RecordTranslateGesture,
+            TranslationTargetLanguage: (RecordTranslateLanguageComboBox?.SelectedItem as EnviousWispr.Core.Dictation.DictationTranslationTarget)?.Code
+                ?? dictation.TranslationTargetLanguage,
+            OpenAiAuthMode: _openAiAuthMode,
+            RemoteDesktopPasteModeIndex: RemoteDesktopPasteModeComboBox is not null
                 ? RemoteDesktopPasteModeComboBox.SelectedIndex
                 : SettingsPresenter.RemoteDesktopPasteModeIndex(prefs.RemoteDesktopPasteMode),
-            ExcludeDictationsFromClipboardHistory: IsSettingsPageLoaded && ExcludeFromClipboardHistoryToggle is not null
-                ? ExcludeFromClipboardHistoryToggle.IsOn
-                : prefs.ExcludeDictationsFromClipboardHistory,
-            ShowTrayUpdateAlert: IsSettingsPageLoaded && ShowTrayUpdateAlertToggle is not null
-                ? ShowTrayUpdateAlertToggle.IsOn
-                : prefs.ShowTrayUpdateAlert,
-            ShowBluetoothTips: IsSettingsPageLoaded && ShowBluetoothTipsToggle is not null
-                ? ShowBluetoothTipsToggle.IsOn
-                : prefs.ShowBluetoothTips,
-            InstallUpdatesAutomatically: IsSettingsPageLoaded && InstallUpdatesAutomaticallyToggle is not null
-                ? InstallUpdatesAutomaticallyToggle.IsOn
-                : prefs.InstallUpdatesAutomatically);
+            ExcludeDictationsFromClipboardHistory: ExcludeFromClipboardHistoryToggle?.IsOn ?? prefs.ExcludeDictationsFromClipboardHistory,
+            ShowTrayUpdateAlert: ShowTrayUpdateAlertToggle?.IsOn ?? prefs.ShowTrayUpdateAlert,
+            ShowBluetoothTips: ShowBluetoothTipsToggle?.IsOn ?? prefs.ShowBluetoothTips,
+            InstallUpdatesAutomatically: InstallUpdatesAutomaticallyToggle?.IsOn ?? prefs.InstallUpdatesAutomatically);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         switch (outcome.Status)
@@ -171,7 +149,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private bool _isSyncingWordCorrectionToggles;
+    private bool _polishChoicesWired;
 
     private void WireDictionaryPageAutoSave()
     {
@@ -240,133 +218,267 @@ public sealed partial class MainWindow
         }
     }
 
-    private void WireSettingsPageAutoSave()
+    private void EnsureEngineSectionReady()
     {
-        WordCorrectionToggle.Toggled += (_, _) => HandleWordCorrectionToggleChanged(WordCorrectionToggle);
-        FillerRemovalToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        EmojiFormatterToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        SpokenPunctuationToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        if (FasterPolishToggle is not null)
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureEngineSectionView(out var created);
+        if (created) HydrateEngineSection();
+    }
+
+    private void EnsureMicrophoneSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureMicrophoneSectionView(out var created);
+        if (created)
         {
-            FasterPolishToggle.Toggled += (_, _) => HandleFasterPolishToggleChanged();
+            HydrateMicrophoneSection();
+            ReplayMicrophoneDevicesSnapshot();
         }
-        if (CasualModeToggle != null)
+    }
+
+    private void EnsureLivePreviewSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureLivePreviewSectionView(out var created);
+        if (created) HydrateLivePreviewSection();
+    }
+
+    private void EnsurePillSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsurePillSectionView(out var created);
+        if (created) HydratePillSection();
+    }
+
+    private void EnsureChimesSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureChimesSectionView(out var created);
+        if (created || !_chimeCardsInitialized)
         {
-            CasualModeToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        }
-        EscapeRecoveryToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        HistoryEnabledToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        LivePreviewToggle.Toggled += (_, _) =>
-        {
-            RefreshLivePreviewSectionPresentation();
-            _ = TriggerAutoSaveAsync();
-        };
-        PlayRecordingSoundsToggle.Toggled += (_, _) =>
-        {
-            UpdateChimeCardsVisuals();
-            _ = TriggerAutoSaveAsync();
-        };
-        CopyInsteadOfPasteToggle.Toggled += (_, _) =>
-        {
-            UpdateClipboardPasteRowsAvailability();
-            _ = TriggerAutoSaveAsync();
-        };
-        if (ReturnToStartWindowToggle is not null)
-        {
-            ReturnToStartWindowToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        }
-        if (SmartInsertionToggle is not null)
-        {
-            SmartInsertionToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        }
-        if (ExcludeFromClipboardHistoryToggle is not null)
-        {
-            ExcludeFromClipboardHistoryToggle.Toggled += (s, args) => _ = TriggerAutoSaveAsync();
-        }
-        if (RemoteDesktopPasteModeComboBox is not null)
-        {
-            RemoteDesktopPasteModeComboBox.SelectionChanged += (s, args) => _ = TriggerAutoSaveAsync();
-        }
-        if (InstallUpdatesAutomaticallyToggle is not null)
-        {
-            InstallUpdatesAutomaticallyToggle.Toggled += (s, args) => _ = SaveInstallUpdatesAutomaticallyAsync();
-        }
-        if (ShowTrayUpdateAlertToggle is not null)
-        {
-            ShowTrayUpdateAlertToggle.Toggled += (s, args) => _ = TriggerAutoSaveAsync();
-        }
-        if (ShowBluetoothTipsToggle is not null)
-        {
-            ShowBluetoothTipsToggle.Toggled += (s, args) => _ = SaveShowBluetoothTipsAsync();
-        }
-        LocalDiagnosticsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        ShareUsageMetricsToggle.Toggled += (_, _) =>
-        {
-            if (!_isApplyingSettings)
+            InitializeChimeCards();
+            if (created) HydrateChimesSection();
+            foreach (var button in _chimePlayButtons.Values)
             {
-                NotifyFileImportUsageMetricsToggle(ShareUsageMetricsToggle.IsOn);
+                button.IsEnabled = _currentOverlayState != DictationOverlayState.Recording;
             }
-
-            _ = TriggerAutoSaveAsync();
-        };
-        SendCrashReportsToggle.Toggled += (_, _) =>
-        {
-            UpdateDiagnosticsStatusText(SendCrashReportsToggle.IsOn);
-            _ = TriggerAutoSaveAsync();
-        };
-
-        EnglishSpellingComboBox.SelectionChanged += (_, _) =>
-        {
-            RefreshLanguageControls();
-            _ = TriggerAutoSaveAsync();
-        };
-        if (RecordTranslateLanguageComboBox is not null)
-        {
-            RecordTranslateLanguageComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
         }
-        MicrophoneComboBox.SelectionChanged += (_, _) =>
+    }
+
+    private void EnsureClipboardSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureClipboardSectionView(out var created);
+        if (created) HydrateClipboardSection();
+    }
+
+    private void EnsureKeybindsSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureKeybindsSectionView(out var created);
+        if (created)
         {
-            _selectedMicrophoneChoice = MicrophoneComboBox.SelectedItem as MicrophoneChoice;
-            RefreshMicrophoneInputChannelUi();
-            _ = TriggerAutoSaveAsync();
-        };
-        MicrophoneInputChannel1Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(0);
-        MicrophoneInputChannel2Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(1);
-        MicrophoneInputChannel3Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(2);
-        MicrophoneInputChannel4Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(3);
-        MicrophoneInputChannel5Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(4);
-        MicrophoneInputChannel6Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(5);
-        MicrophoneInputChannelComboBox.SelectionChanged += (_, _) =>
+            WireKeybindBoxFocusHandlers();
+            HydrateKeybindsSection();
+        }
+    }
+
+    private void EnsureAiPolishSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureAiPolishSectionView(out var created);
+        if (created)
         {
-            if (_isApplyingSettings || _isRefreshingMicrophones || _isRefreshingInputChannel)
+            if (PolishProviderComboBox is not null)
             {
-                return;
+                PolishProviderComboBox.ItemsSource = PolishProviderChoices;
+                PolishProviderComboBox.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(ChoiceListKeyDown), handledEventsToo: true);
             }
+            HydrateAiPolishSection();
+        }
+    }
 
-            if (MicrophoneInputChannelComboBox.SelectedItem is InputChannelChoice choice)
-            {
-                _ = SelectMicrophoneInputChannelAsync(choice.ChannelIndex);
-            }
-        };
-        OtherAudioContinueSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(0, triggerSave: true);
-        OtherAudioLowerSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(1, triggerSave: true);
-        OtherAudioMuteSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(2, triggerSave: true);
-        OtherAudioPauseSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(3, triggerSave: true);
-        MicReadinessOffSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(0, triggerSave: true);
-        MicReadiness10sSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(1, triggerSave: true);
-        MicReadiness30sSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(2, triggerSave: true);
-        MicReadiness60sSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(3, triggerSave: true);
-        MicReadinessAlwaysSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(4, triggerSave: true);
-        SilentMicWarningsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-
-        AutoStopSecondsBox.ValueChanged += (_, _) =>
+    private void EnsureAppAppearanceSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureAppAppearanceSectionView(out var created);
+        if (created)
         {
-            UpdateAutoStopDurationDisplay();
-            _ = TriggerAutoSaveAsync();
-        };
-        RetentionDaysComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
-        DiagnosticRetentionDaysBox.ValueChanged += (_, _) => _ = TriggerAutoSaveAsync();
+            HydrateAppAppearanceSection();
+            ReplayStartupRegistrationSnapshot();
+        }
+    }
 
+    private void EnsureAppPermissionsSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureAppPermissionsSectionView(out var created);
+        if (created && _latestMicrophoneReadiness is { } readiness)
+        {
+            ApplyMicrophoneReadinessToControls(readiness, _latestMicrophoneConsent);
+        }
+    }
+
+    private void EnsureAppPrivacySectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureAppPrivacySectionView(out var created);
+        if (created) HydrateAppPrivacySection();
+    }
+
+    private void EnsureAppRecordingsSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureAppRecordingsSectionView(out var created);
+        if (created) HydrateAppRecordingsSection();
+    }
+
+    private void EnsureAppBackupSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        _settingsPageView?.EnsureAppBackupSectionView(out _);
+    }
+
+    private void EnsureAppUpdatesLicensesSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureAppUpdatesLicensesSectionView(out var created);
+        if (created)
+        {
+            HydrateAppUpdatesLicensesSection();
+            ReplayUpdateSnapshot();
+        }
+    }
+
+    private void EnsureDiagnosticsSectionReady()
+    {
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null) return;
+        _settingsPageView.EnsureDiagnosticsSectionView(out var created);
+        if (created)
+        {
+            if (DiagnosticRetentionDaysBox is not null)
+            {
+                DiagnosticRetentionDaysBox.NumberFormatter = new DecimalFormatter
+                {
+                    FractionDigits = 0,
+                    IsDecimalPointAlwaysDisplayed = false,
+                    IsGrouped = false,
+                    NumberRounder = new IncrementNumberRounder
+                    {
+                        Increment = 1,
+                        RoundingAlgorithm = RoundingAlgorithm.RoundHalfUp,
+                    },
+                };
+            }
+            InitializePillPreview();
+            HydrateDiagnosticsSection();
+            ReplayDiagnosticsSnapshot();
+        }
+    }
+
+    private void WireKeybindBoxFocusHandlers()
+    {
+        if (HotkeyTextBox is null) return;
+        foreach (var box in new[] { HotkeyTextBox!, RecordUnpolishedHotkeyTextBox!, RecordTranslateHotkeyTextBox!, CancelHotkeyTextBox!, QuickAddHotkeyTextBox!, PasteLastHotkeyTextBox!, CopyLastHotkeyTextBox! })
+        {
+            box.GotFocus += (_, _) =>
+            {
+                ForgetKeybindChord();
+                if (_suppressFocusKeybindCapture)
+                {
+                    _suppressFocusKeybindCapture = false;
+                    return;
+                }
+                KeybindCaptureActiveChanged?.Invoke(true);
+            };
+            box.LostFocus += (_, _) =>
+            {
+                ForgetKeybindChord();
+                if (_keybindCaptureSession is not null && ReferenceEquals(box, _capturingBox))
+                {
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (_keybindCaptureSession is null || _capturingBox is null) return;
+                        var focused = Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+                        if (!ReferenceEquals(focused, _capturingBox) && !ReferenceEquals(focused, _capturingButton))
+                        {
+                            CancelKeybindCapture();
+                        }
+                    });
+                    return;
+                }
+                KeybindCaptureActiveChanged?.Invoke(false);
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+    }
+
+    private void ReplayMicrophoneDevicesSnapshot()
+    {
+        if (_microphones.Length > 0 && MicrophoneComboBox is not null)
+        {
+            _isRefreshingMicrophones = true;
+            try
+            {
+                MicrophoneComboBox.ItemsSource = _microphones;
+                MicrophoneComboBox.SelectedItem = _selectedMicrophoneChoice ?? _microphones[0];
+            }
+            finally { _isRefreshingMicrophones = false; }
+        }
+        if (_latestMicrophoneReadiness is { } readiness) ApplyMicrophoneReadinessToControls(readiness, _latestMicrophoneConsent);
+        RefreshMicrophoneInputChannelUi();
+    }
+
+    private void ReplayStartupRegistrationSnapshot()
+    {
+        if (_startupOperationInProgress) SetStartupRegistrationInProgress();
+        else if (_latestStartupRegistration is { } startupResult) SetStartupRegistration(startupResult);
+    }
+
+    private void ReplayUpdateSnapshot()
+    {
+        if (_updateInstallInProgress) SetUpdateInstallInProgress();
+        else if (_updateCheckInProgress) SetUpdateCheckInProgress();
+        else if (_latestUpdateResult is { } updateResult) SetUpdateStatus(updateResult);
+        else
+        {
+            if (UpdateStatusText is not null)
+            {
+                SetLiveText(UpdateStatusText, _storeInstalled ? $"Version {_installedVersionDisplay} is installed from the Microsoft Store." : NotFromStoreSentence);
+            }
+            if (CheckForUpdatesButton is not null) CheckForUpdatesButton.IsEnabled = _storeInstalled;
+        }
+    }
+
+    private void ReplayDiagnosticsSnapshot()
+    {
+        if (RunSetupAgainButton is not null) RunSetupAgainButton.IsEnabled = !_dictationActive;
+        if (_hasSpeedCheckResult) SetSpeedCheckResult(_latestSpeedCheckSummary);
+        else SetSpeedCheckAvailability(_currentOverlayState != DictationOverlayState.Recording);
+    }
+
+    private void WirePolishProviderChoicesAutoSave()
+    {
+        if (_polishChoicesWired)
+        {
+            return;
+        }
+
+        _polishChoicesWired = true;
         foreach (var choice in PolishProviderChoices)
         {
             choice.PropertyChanged += (s, e) =>
@@ -377,6 +489,276 @@ public sealed partial class MainWindow
                     UpdateHistoryStatusCards();
                 }
             };
+        }
+    }
+
+    private void HydrateEngineSection()
+    {
+        if (AutoStopSecondsBox is not null)
+        {
+            AutoStopSecondsBox.NumberFormatter = new DecimalFormatter
+            {
+                IntegerDigits = 1,
+                FractionDigits = 0,
+                IsDecimalPointAlwaysDisplayed = false,
+                IsGrouped = false,
+                NumberRounder = new IncrementNumberRounder
+                {
+                    Increment = 0.01,
+                    RoundingAlgorithm = RoundingAlgorithm.RoundHalfUp,
+                },
+            };
+            AutoStopSecondsBox.ValueChanged += (_, _) =>
+            {
+                UpdateAutoStopDurationDisplay();
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+
+        if (FillerRemovalToggle is not null) FillerRemovalToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (EmojiFormatterToggle is not null) EmojiFormatterToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (SpokenPunctuationToggle is not null) SpokenPunctuationToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (CasualModeToggle is not null) CasualModeToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (EnglishSpellingComboBox is not null)
+        {
+            EnglishSpellingComboBox.SelectionChanged += (_, _) =>
+            {
+                RefreshLanguageControls();
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+
+        WithApplyingSettings(() => ApplySettingsToEngineSectionCore());
+        RenderSpeechEngineCards();
+        UpdateActiveEngineDisplay();
+        if (_hasGraphicsRuntimeSnapshot)
+        {
+            SetGraphicsRuntimeDelivery(_latestGraphicsRuntimeDelivery, _latestGraphicsRuntimeInstalled);
+        }
+
+        if (!string.IsNullOrEmpty(_latestSpeechEngineNotice))
+        {
+            ShowSpeechEngineNotice(_latestSpeechEngineNotice);
+        }
+    }
+
+    private void HydrateMicrophoneSection()
+    {
+        if (MicrophoneComboBox is not null)
+        {
+            MicrophoneComboBox.SelectionChanged += (_, _) =>
+            {
+                _selectedMicrophoneChoice = MicrophoneComboBox.SelectedItem as MicrophoneChoice;
+                RefreshMicrophoneInputChannelUi();
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+
+        if (MicrophoneInputChannel1Button is not null) MicrophoneInputChannel1Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(0);
+        if (MicrophoneInputChannel2Button is not null) MicrophoneInputChannel2Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(1);
+        if (MicrophoneInputChannel3Button is not null) MicrophoneInputChannel3Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(2);
+        if (MicrophoneInputChannel4Button is not null) MicrophoneInputChannel4Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(3);
+        if (MicrophoneInputChannel5Button is not null) MicrophoneInputChannel5Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(4);
+        if (MicrophoneInputChannel6Button is not null) MicrophoneInputChannel6Button.Click += (_, _) => _ = SelectMicrophoneInputChannelAsync(5);
+        if (MicrophoneInputChannelComboBox is not null)
+        {
+            MicrophoneInputChannelComboBox.SelectionChanged += (_, _) =>
+            {
+                if (_isApplyingSettings || _isRefreshingMicrophones || _isRefreshingInputChannel)
+                {
+                    return;
+                }
+
+                if (MicrophoneInputChannelComboBox.SelectedItem is InputChannelChoice choice)
+                {
+                    _ = SelectMicrophoneInputChannelAsync(choice.ChannelIndex);
+                }
+            };
+        }
+
+        if (OtherAudioContinueSegmentButton is not null) OtherAudioContinueSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(0, triggerSave: true);
+        if (OtherAudioLowerSegmentButton is not null) OtherAudioLowerSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(1, triggerSave: true);
+        if (OtherAudioMuteSegmentButton is not null) OtherAudioMuteSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(2, triggerSave: true);
+        if (OtherAudioPauseSegmentButton is not null) OtherAudioPauseSegmentButton.Click += (_, _) => SetOtherAudioBehaviorSelection(3, triggerSave: true);
+        if (MicReadinessOffSegmentButton is not null) MicReadinessOffSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(0, triggerSave: true);
+        if (MicReadiness10sSegmentButton is not null) MicReadiness10sSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(1, triggerSave: true);
+        if (MicReadiness30sSegmentButton is not null) MicReadiness30sSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(2, triggerSave: true);
+        if (MicReadiness60sSegmentButton is not null) MicReadiness60sSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(3, triggerSave: true);
+        if (MicReadinessAlwaysSegmentButton is not null) MicReadinessAlwaysSegmentButton.Click += (_, _) => SetWarmMicrophonePolicySelection(4, triggerSave: true);
+        if (SilentMicWarningsToggle is not null) SilentMicWarningsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (ShowBluetoothTipsToggle is not null) ShowBluetoothTipsToggle.Toggled += (_, _) => _ = SaveShowBluetoothTipsAsync();
+
+        WithApplyingSettings(() => ApplySettingsToMicrophoneSectionCore());
+    }
+
+    private void HydrateLivePreviewSection()
+    {
+        if (LivePreviewToggle is not null)
+        {
+            LivePreviewToggle.Toggled += (_, _) =>
+            {
+                RefreshLivePreviewSectionPresentation();
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+
+        WithApplyingSettings(() => ApplySettingsToLivePreviewSectionCore());
+    }
+
+    private void HydratePillSection() =>
+        WithApplyingSettings(() => ApplySettingsToPillSectionCore());
+
+    private void HydrateChimesSection()
+    {
+        if (PlayRecordingSoundsToggle is not null)
+        {
+            PlayRecordingSoundsToggle.Toggled += (_, _) =>
+            {
+                UpdateChimeCardsVisuals();
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+
+        WithApplyingSettings(() => ApplySettingsToChimesSectionCore());
+    }
+
+    private void HydrateClipboardSection()
+    {
+        if (CopyInsteadOfPasteToggle is not null)
+        {
+            CopyInsteadOfPasteToggle.Toggled += (_, _) =>
+            {
+                UpdateClipboardPasteRowsAvailability();
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+        if (ReturnToStartWindowToggle is not null) ReturnToStartWindowToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (SmartInsertionToggle is not null) SmartInsertionToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (ExcludeFromClipboardHistoryToggle is not null) ExcludeFromClipboardHistoryToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (RemoteDesktopPasteModeComboBox is not null) RemoteDesktopPasteModeComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
+
+        WithApplyingSettings(() => ApplySettingsToClipboardSectionCore());
+    }
+
+    private void HydrateKeybindsSection()
+    {
+        if (EscapeRecoveryToggle is not null) EscapeRecoveryToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (RecordTranslateLanguageComboBox is not null) RecordTranslateLanguageComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
+
+        WithApplyingSettings(() => ApplySettingsToKeybindsSectionCore());
+    }
+
+    private void HydrateAiPolishSection()
+    {
+        if (FasterPolishToggle is not null)
+        {
+            FasterPolishToggle.Toggled += (_, _) => HandleFasterPolishToggleChanged();
+        }
+
+        WithApplyingSettings(() => ApplySettingsToAiPolishSectionCore());
+        if (!string.IsNullOrEmpty(_latestEgOneNotice))
+        {
+            ShowEgOneNotice(_latestEgOneNotice);
+        }
+
+        if (OllamaNoticeText is not null)
+        {
+            var effectiveNotice = HistoryPlaybackPresentation.ResolveOllamaNoticeDisplay(
+                _ollamaPolishNotice,
+                _lastOllamaModelsNotice);
+            SetLiveRegion(
+                OllamaNoticeText,
+                effectiveNotice ?? string.Empty,
+                effectiveNotice is null ? Visibility.Collapsed : Visibility.Visible);
+        }
+
+        if (ApiKeyPasswordBox is not null)
+        {
+            ApiKeyPasswordBox.Password = string.Empty;
+        }
+
+        RefreshApiKeyStatus();
+        _ = RefreshPolishModelChoicesAsync(
+            _settings.Preferences.Polish.Provider,
+            chooseDefault: false);
+    }
+
+    private void HydrateAppAppearanceSection() =>
+        WithApplyingSettings(() => ApplySettingsToAppAppearanceSectionCore());
+
+    private void HydrateAppPrivacySection()
+    {
+        if (ShareUsageMetricsToggle is not null)
+        {
+            ShareUsageMetricsToggle.Toggled += (_, _) =>
+            {
+                if (!_isApplyingSettings)
+                {
+                    NotifyFileImportUsageMetricsToggle(ShareUsageMetricsToggle.IsOn);
+                }
+
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+
+        if (SendCrashReportsToggle is not null)
+        {
+            SendCrashReportsToggle.Toggled += (_, _) =>
+            {
+                UpdateDiagnosticsStatusText(SendCrashReportsToggle.IsOn);
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+
+        WithApplyingSettings(() => ApplySettingsToAppPrivacySectionCore());
+    }
+
+    private void HydrateAppRecordingsSection()
+    {
+        if (HistoryEnabledToggle is not null) HistoryEnabledToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (RetentionDaysComboBox is not null) RetentionDaysComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
+
+        WithApplyingSettings(() => ApplySettingsToAppRecordingsSectionCore());
+        RefreshRecordingsStorageUi();
+    }
+
+    private void HydrateAppUpdatesLicensesSection()
+    {
+        if (InstallUpdatesAutomaticallyToggle is not null)
+        {
+            InstallUpdatesAutomaticallyToggle.Toggled += (_, _) => _ = SaveInstallUpdatesAutomaticallyAsync();
+        }
+        if (ShowTrayUpdateAlertToggle is not null)
+        {
+            ShowTrayUpdateAlertToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        }
+
+        WithApplyingSettings(() => ApplySettingsToAppUpdatesLicensesSectionCore());
+        if (BuildInfoText is not null)
+        {
+            BuildInfoText.Text = _buildInfoText;
+        }
+    }
+
+    private void HydrateDiagnosticsSection()
+    {
+        if (LocalDiagnosticsToggle is not null) LocalDiagnosticsToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (DiagnosticRetentionDaysBox is not null) DiagnosticRetentionDaysBox.ValueChanged += (_, _) => _ = TriggerAutoSaveAsync();
+
+        WithApplyingSettings(() => ApplySettingsToDiagnosticsSectionCore());
+    }
+
+    private void WithApplyingSettings(Action action)
+    {
+        var previous = _isApplyingSettings;
+        _isApplyingSettings = true;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            _isApplyingSettings = previous;
         }
     }
 
@@ -524,8 +906,12 @@ public sealed partial class MainWindow
         _isApplyingSettings = true;
         try
         {
-            LivePreviewToggle.IsOn = livePreviewEnabled;
-            RefreshLivePreviewSectionPresentation();
+            if (LivePreviewToggle is not null)
+            {
+                LivePreviewToggle.IsOn = livePreviewEnabled;
+                RefreshLivePreviewSectionPresentation();
+            }
+            UpdateRecordingPillBlockerBanner(livePreviewEnabledOverride: livePreviewEnabled);
         }
         finally
         {
@@ -819,8 +1205,13 @@ public sealed partial class MainWindow
             var preferences = _settings.Preferences;
             EnviousWispr.Audio.AudioInputChannelRegistry.Configure(preferences.InputChannelByDeviceId);
             _otherAudioBehaviorIndex = SettingsPresenter.OtherAudioBehaviorIndex(preferences.OtherAudioBehavior);
+            _warmMicrophonePolicyIndex = SettingsPresenter.WarmMicrophonePolicyIndex(preferences.Dictation.WarmMicrophonePolicy);
             _lastActiveEngine = preferences.Dictation.FinalEngine;
             _selectedWhisperLanguage = LanguageCatalog.NormalizeOrDefault(preferences.Dictation.WhisperLanguage);
+            _spokenPunctuationStartWords = CloneStartWordOverrides(preferences.Dictation.SpokenPunctuationStartWords);
+            _englishPeriodWordEnabled = preferences.Dictation.EnglishPeriodWordEnabled;
+            _openAiFasterPolish = preferences.Polish.OpenAiFasterPolish;
+            _anthropicFasterPolish = preferences.Polish.AnthropicFasterPolish;
             _recordingModeIndex = (int)preferences.Dictation.RecordingMode;
             _selectedThemeIndex = ThemeIndex(preferences.Theme);
             _selectedOverlayPositionIndex = OverlayPositionIndex(preferences.OverlayPosition);
@@ -942,55 +1333,68 @@ public sealed partial class MainWindow
 
     private void ApplySettingsToSettingsPageControlsCore()
     {
-        var preferences = _settings.Preferences;
-        SetSelectedFinalEngineCards(preferences.Dictation.FinalEngine);
-        EnglishSpellingComboBox.SelectedIndex = (int)preferences.Dictation.EnglishSpelling;
-        UpdateActiveEngineDisplay(preferences.Dictation.FinalEngine);
-        SyncAppliedWhisperLanguageStatus(
-            preferences.Dictation.WhisperLanguage,
-            preferences.Dictation.EnglishSpelling);
-        HotkeyTextBox.Text = preferences.Dictation.PushToTalkGesture;
-        if (RecordUnpolishedHotkeyTextBox is not null)
-        {
-            RecordUnpolishedHotkeyTextBox.Text = preferences.Dictation.RecordUnpolishedGesture;
-        }
+        if (_settingsPageView?.EngineSectionView is not null) ApplySettingsToEngineSectionCore();
+        if (_settingsPageView?.KeybindsSectionView is not null) ApplySettingsToKeybindsSectionCore();
+        if (_settingsPageView?.MicrophoneSectionView is not null) ApplySettingsToMicrophoneSectionCore();
+        if (_settingsPageView?.AiPolishSectionView is not null) ApplySettingsToAiPolishSectionCore();
+        if (_settingsPageView?.AppRecordingsSectionView is not null) ApplySettingsToAppRecordingsSectionCore();
+        if (_settingsPageView?.AppAppearanceSectionView is not null) ApplySettingsToAppAppearanceSectionCore();
+        if (_settingsPageView?.LivePreviewSectionView is not null) ApplySettingsToLivePreviewSectionCore();
+        if (_settingsPageView?.PillSectionView is not null) ApplySettingsToPillSectionCore();
+        if (_settingsPageView?.ChimesSectionView is not null) ApplySettingsToChimesSectionCore();
+        if (_settingsPageView?.ClipboardSectionView is not null) ApplySettingsToClipboardSectionCore();
+        if (_settingsPageView?.AppUpdatesLicensesSectionView is not null) ApplySettingsToAppUpdatesLicensesSectionCore();
+        if (_settingsPageView?.AppPrivacySectionView is not null) ApplySettingsToAppPrivacySectionCore();
+        if (_settingsPageView?.DiagnosticsSectionView is not null) ApplySettingsToDiagnosticsSectionCore();
+    }
 
-        if (RecordTranslateHotkeyTextBox is not null)
+    private void ApplySettingsToEngineSectionCore()
+    {
+        var dictation = _settings.Preferences.Dictation;
+        SetSelectedFinalEngineCards(dictation.FinalEngine);
+        if (EnglishSpellingComboBox is not null)
         {
-            RecordTranslateHotkeyTextBox.Text = preferences.Dictation.RecordTranslateGesture;
+            EnglishSpellingComboBox.SelectedIndex = (int)dictation.EnglishSpelling;
         }
+        UpdateActiveEngineDisplay(dictation.FinalEngine);
+        SyncAppliedWhisperLanguageStatus(dictation.WhisperLanguage, dictation.EnglishSpelling);
+        if (FillerRemovalToggle is not null) FillerRemovalToggle.IsOn = dictation.FillerRemovalEnabled;
+        if (EmojiFormatterToggle is not null) EmojiFormatterToggle.IsOn = dictation.EmojiFormatterEnabled;
+        if (SpokenPunctuationToggle is not null) SpokenPunctuationToggle.IsOn = dictation.SpokenPunctuationEnabled;
+        if (CasualModeToggle is not null) CasualModeToggle.IsOn = dictation.CasualModeEnabled;
+        if (AutoStopToggle is not null) AutoStopToggle.IsOn = dictation.AutoStopEnabled;
+        if (AutoStopSecondsBox is not null) AutoStopSecondsBox.Value = dictation.AutoStopSilenceSeconds;
+        UpdateAutoStopAvailability();
+    }
 
+    private void ApplySettingsToKeybindsSectionCore()
+    {
+        var dictation = _settings.Preferences.Dictation;
+        if (HotkeyTextBox is not null) HotkeyTextBox.Text = dictation.PushToTalkGesture;
+        if (RecordUnpolishedHotkeyTextBox is not null) RecordUnpolishedHotkeyTextBox.Text = dictation.RecordUnpolishedGesture;
+        if (RecordTranslateHotkeyTextBox is not null) RecordTranslateHotkeyTextBox.Text = dictation.RecordTranslateGesture;
         if (RecordTranslateLanguageComboBox is not null)
         {
             RecordTranslateLanguageComboBox.ItemsSource ??=
                 EnviousWispr.Core.Dictation.TranslationTargetCatalog.All;
             RecordTranslateLanguageComboBox.SelectedIndex =
                 EnviousWispr.Core.Dictation.TranslationTargetCatalog.IndexOf(
-                    preferences.Dictation.TranslationTargetLanguage);
+                    dictation.TranslationTargetLanguage);
         }
 
         UpdateRecordTranslateAvailabilityUi();
-        SetRecordingMode((int)preferences.Dictation.RecordingMode, triggerSave: false);
-        CancelHotkeyTextBox.Text = preferences.Dictation.CancelGesture;
-        EscapeRecoveryToggle.IsOn = preferences.Dictation.EscapeRecoveryEnabled;
-        QuickAddHotkeyTextBox.Text = preferences.Dictation.QuickAddGesture;
-        PasteLastHotkeyTextBox.Text = preferences.Dictation.PasteLastGesture;
-        CopyLastHotkeyTextBox.Text = preferences.Dictation.CopyLastGesture;
-        WordCorrectionToggle.IsOn = preferences.Dictation.WordCorrectionEnabled;
-        FillerRemovalToggle.IsOn = preferences.Dictation.FillerRemovalEnabled;
-        EmojiFormatterToggle.IsOn = preferences.Dictation.EmojiFormatterEnabled;
-        SpokenPunctuationToggle.IsOn = preferences.Dictation.SpokenPunctuationEnabled;
-        _spokenPunctuationStartWords = CloneStartWordOverrides(preferences.Dictation.SpokenPunctuationStartWords);
-        _englishPeriodWordEnabled = preferences.Dictation.EnglishPeriodWordEnabled;
-        _openAiFasterPolish = preferences.Polish.OpenAiFasterPolish;
-        _anthropicFasterPolish = preferences.Polish.AnthropicFasterPolish;
-        if (CasualModeToggle != null)
-        {
-            CasualModeToggle.IsOn = preferences.Dictation.CasualModeEnabled;
-        }
-        AutoStopToggle.IsOn = preferences.Dictation.AutoStopEnabled;
-        AutoStopSecondsBox.Value = preferences.Dictation.AutoStopSilenceSeconds;
-        UpdateAutoStopAvailability();
+        SetRecordingMode((int)dictation.RecordingMode, triggerSave: false);
+        if (CancelHotkeyTextBox is not null) CancelHotkeyTextBox.Text = dictation.CancelGesture;
+        if (EscapeRecoveryToggle is not null) EscapeRecoveryToggle.IsOn = dictation.EscapeRecoveryEnabled;
+        if (QuickAddHotkeyTextBox is not null) QuickAddHotkeyTextBox.Text = dictation.QuickAddGesture;
+        if (PasteLastHotkeyTextBox is not null) PasteLastHotkeyTextBox.Text = dictation.PasteLastGesture;
+        if (CopyLastHotkeyTextBox is not null) CopyLastHotkeyTextBox.Text = dictation.CopyLastGesture;
+        RefreshKeybindConflicts();
+    }
+
+    private void ApplySettingsToMicrophoneSectionCore()
+    {
+        var preferences = _settings.Preferences;
         SetWarmMicrophonePolicySelection(
             SettingsPresenter.WarmMicrophonePolicyIndex(preferences.Dictation.WarmMicrophonePolicy),
             triggerSave: false);
@@ -998,70 +1402,92 @@ public sealed partial class MainWindow
             SettingsPresenter.OtherAudioBehaviorIndex(preferences.OtherAudioBehavior),
             triggerSave: false);
         RefreshMicrophoneInputChannelUi();
-        if (SilentMicWarningsToggle is not null)
-        {
-            SilentMicWarningsToggle.IsOn = preferences.Dictation.SilentMicWarningsEnabled;
-        }
+        if (SilentMicWarningsToggle is not null) SilentMicWarningsToggle.IsOn = preferences.Dictation.SilentMicWarningsEnabled;
+        if (ShowBluetoothTipsToggle is not null) ShowBluetoothTipsToggle.IsOn = preferences.ShowBluetoothTips;
+    }
 
+    private void ApplySettingsToAiPolishSectionCore()
+    {
+        var polish = _settings.Preferences.Polish;
         if (EgOneUnloadPolicyComboBox is not null)
         {
-            EgOneUnloadPolicyComboBox.SelectedIndex = SettingsPresenter.PolishUnloadPolicyIndex(
-                preferences.Polish.UnloadPolicy);
+            EgOneUnloadPolicyComboBox.SelectedIndex = SettingsPresenter.PolishUnloadPolicyIndex(polish.UnloadPolicy);
         }
         UpdateEgOneUnloadImmediatelyNotice();
         UpdateActivePolishProviderDisplay();
         UpdateFasterPolishUi();
-        OllamaEndpointTextBox.Text = preferences.Polish.OllamaEndpoint ?? string.Empty;
-        HistoryEnabledToggle.IsOn = preferences.History.IsEnabled;
-        ApplyHistoryRetentionChoice(preferences.History.RetentionDays);
-        SetThemeSelection(ThemeIndex(preferences.Theme), triggerSave: false);
-        LivePreviewToggle.IsOn = preferences.LivePreviewEnabled;
-        LivePreviewParakeetEngineCard.IsChecked = preferences.LivePreviewEngine == LivePreviewEngineChoice.Parakeet;
-        LivePreviewWhisperEngineCard.IsChecked = preferences.LivePreviewEngine == LivePreviewEngineChoice.Whisper;
+        if (OllamaEndpointTextBox is not null) OllamaEndpointTextBox.Text = polish.OllamaEndpoint ?? string.Empty;
+        UpdateEgOneCards();
+    }
+
+    private void ApplySettingsToAppRecordingsSectionCore()
+    {
+        var history = _settings.Preferences.History;
+        if (HistoryEnabledToggle is not null) HistoryEnabledToggle.IsOn = history.IsEnabled;
+        if (RetentionDaysComboBox is not null) ApplyHistoryRetentionChoice(history.RetentionDays);
+    }
+
+    private void ApplySettingsToAppAppearanceSectionCore() =>
+        SetThemeSelection(ThemeIndex(_settings.Preferences.Theme), triggerSave: false);
+
+    private void ApplySettingsToLivePreviewSectionCore()
+    {
+        var preferences = _settings.Preferences;
+        if (LivePreviewToggle is not null) LivePreviewToggle.IsOn = preferences.LivePreviewEnabled;
+        if (LivePreviewParakeetEngineCard is not null) LivePreviewParakeetEngineCard.IsChecked = preferences.LivePreviewEngine == LivePreviewEngineChoice.Parakeet;
+        if (LivePreviewWhisperEngineCard is not null) LivePreviewWhisperEngineCard.IsChecked = preferences.LivePreviewEngine == LivePreviewEngineChoice.Whisper;
         RefreshLivePreviewSectionPresentation();
-        SetOverlayPositionSelection(OverlayPositionIndex(preferences.OverlayPosition), triggerSave: false);
-        PlayRecordingSoundsToggle.IsOn = preferences.PlayRecordingSounds;
+    }
+
+    private void ApplySettingsToPillSectionCore()
+    {
+        SetOverlayPositionSelection(OverlayPositionIndex(_settings.Preferences.OverlayPosition), triggerSave: false);
+        UpdatePillDesignControls();
+    }
+
+    private void ApplySettingsToChimesSectionCore()
+    {
+        var preferences = _settings.Preferences;
+        if (PlayRecordingSoundsToggle is not null) PlayRecordingSoundsToggle.IsOn = preferences.PlayRecordingSounds;
+        SelectChimePairing(preferences.RecordingSoundPairing, triggerSave: false);
         UpdateChimeCardsVisuals();
-        CopyInsteadOfPasteToggle.IsOn = preferences.CopyInsteadOfPaste;
-        if (ReturnToStartWindowToggle is not null)
-        {
-            ReturnToStartWindowToggle.IsOn = preferences.PasteTargetMode == PasteTargetMode.WhereDictationStarted;
-        }
-        if (SmartInsertionToggle is not null)
-        {
-            SmartInsertionToggle.IsOn = preferences.SmartInsertionEnabled;
-        }
-        if (ExcludeFromClipboardHistoryToggle is not null)
-        {
-            ExcludeFromClipboardHistoryToggle.IsOn = preferences.ExcludeDictationsFromClipboardHistory;
-        }
+    }
+
+    private void ApplySettingsToClipboardSectionCore()
+    {
+        var preferences = _settings.Preferences;
+        if (CopyInsteadOfPasteToggle is not null) CopyInsteadOfPasteToggle.IsOn = preferences.CopyInsteadOfPaste;
+        if (ReturnToStartWindowToggle is not null) ReturnToStartWindowToggle.IsOn = preferences.PasteTargetMode == PasteTargetMode.WhereDictationStarted;
+        if (SmartInsertionToggle is not null) SmartInsertionToggle.IsOn = preferences.SmartInsertionEnabled;
+        if (ExcludeFromClipboardHistoryToggle is not null) ExcludeFromClipboardHistoryToggle.IsOn = preferences.ExcludeDictationsFromClipboardHistory;
         if (RemoteDesktopPasteModeComboBox is not null)
         {
             RemoteDesktopPasteModeComboBox.SelectedIndex = SettingsPresenter.RemoteDesktopPasteModeIndex(
                 preferences.RemoteDesktopPasteMode);
         }
         UpdateClipboardPasteRowsAvailability();
-        if (InstallUpdatesAutomaticallyToggle is not null)
-        {
-            InstallUpdatesAutomaticallyToggle.IsOn = preferences.InstallUpdatesAutomatically;
-        }
-        if (ShowTrayUpdateAlertToggle is not null)
-        {
-            ShowTrayUpdateAlertToggle.IsOn = preferences.ShowTrayUpdateAlert;
-        }
-        if (ShowBluetoothTipsToggle is not null)
-        {
-            ShowBluetoothTipsToggle.IsOn = preferences.ShowBluetoothTips;
-        }
-        SelectChimePairing(preferences.RecordingSoundPairing, triggerSave: false);
-        UpdatePillDesignControls();
+    }
 
+    private void ApplySettingsToAppUpdatesLicensesSectionCore()
+    {
+        var preferences = _settings.Preferences;
+        if (InstallUpdatesAutomaticallyToggle is not null) InstallUpdatesAutomaticallyToggle.IsOn = preferences.InstallUpdatesAutomatically;
+        if (ShowTrayUpdateAlertToggle is not null) ShowTrayUpdateAlertToggle.IsOn = preferences.ShowTrayUpdateAlert;
+    }
+
+    private void ApplySettingsToAppPrivacySectionCore()
+    {
         var observability = _settings.Observability ?? ObservabilityPreferences.Default;
-        LocalDiagnosticsToggle.IsOn = observability.LocalDiagnosticsEnabled;
-        DiagnosticRetentionDaysBox.Value = observability.DiagnosticRetentionDays;
-        ShareUsageMetricsToggle.IsOn = observability.ShareAnonymousTelemetry;
-        SendCrashReportsToggle.IsOn = observability.SendCrashReports;
+        if (ShareUsageMetricsToggle is not null) ShareUsageMetricsToggle.IsOn = observability.ShareAnonymousTelemetry;
+        if (SendCrashReportsToggle is not null) SendCrashReportsToggle.IsOn = observability.SendCrashReports;
         UpdateDiagnosticsStatusText(observability.SendCrashReports);
+    }
+
+    private void ApplySettingsToDiagnosticsSectionCore()
+    {
+        var observability = _settings.Observability ?? ObservabilityPreferences.Default;
+        if (LocalDiagnosticsToggle is not null) LocalDiagnosticsToggle.IsOn = observability.LocalDiagnosticsEnabled;
+        if (DiagnosticRetentionDaysBox is not null) DiagnosticRetentionDaysBox.Value = observability.DiagnosticRetentionDays;
     }
 
     private EnviousWispr.Core.Dictation.TranslationAvailability EvaluateRecordTranslateAvailabilityForUi()
@@ -1199,35 +1625,6 @@ public sealed partial class MainWindow
         return false;
     }
 
-    private void HandleWordCorrectionToggleChanged(ToggleSwitch source)
-    {
-        if (_isApplyingSettings || _isSyncingWordCorrectionToggles || _settings is null)
-        {
-            return;
-        }
-
-        var mirror = ReferenceEquals(source, WordCorrectionToggle)
-            ? DictionaryEnabledToggle
-            : WordCorrectionToggle;
-        var isEnabled = source.IsOn;
-
-        _isSyncingWordCorrectionToggles = true;
-        try
-        {
-            if (mirror is not null && mirror.IsOn != isEnabled)
-            {
-                mirror.IsOn = isEnabled;
-            }
-        }
-        finally
-        {
-            _isSyncingWordCorrectionToggles = false;
-        }
-
-        RefreshLearnMemoryUi();
-        _ = TriggerAutoSaveAsync();
-    }
-
     private void ApplyHistoryRetentionChoice(int retentionDays)
     {
         var choiceState = HistoryRetentionChoices.Resolve(retentionDays);
@@ -1301,12 +1698,12 @@ public sealed partial class MainWindow
 
     private RecordingPillDesign PillDesignWithoutWordsFromControls()
     {
-        if (LevelRailPillButton.IsChecked == true)
+        if (LevelRailPillButton?.IsChecked == true)
         {
             return RecordingPillDesign.LevelRail;
         }
 
-        if (CapsulePillButton.IsChecked == true)
+        if (CapsulePillButton?.IsChecked == true)
         {
             return RecordingPillDesign.Classic;
         }
@@ -1318,11 +1715,12 @@ public sealed partial class MainWindow
 
     private void UpdatePillDesignControls()
     {
-        if (CapsulePillButton is null || LevelRailPillButton is null || ReadingWellPillButton is null || LivePreviewToggle is null)
+        if (CapsulePillButton is null || LevelRailPillButton is null || ReadingWellPillButton is null)
         {
             return;
         }
 
+        var livePreviewEnabled = LivePreviewToggle?.IsOn ?? (_settings?.Preferences.LivePreviewEnabled ?? false);
         var previous = _isApplyingSettings;
         _isApplyingSettings = true;
         try
@@ -1331,7 +1729,7 @@ public sealed partial class MainWindow
             LevelRailPillButton.IsEnabled = true;
             ReadingWellPillButton.IsEnabled = true;
 
-            if (LivePreviewToggle.IsOn)
+            if (livePreviewEnabled)
             {
                 ReadingWellPillButton.IsChecked = true;
                 CapsulePillButton.IsChecked = false;
@@ -1355,7 +1753,7 @@ public sealed partial class MainWindow
             _isApplyingSettings = previous;
         }
 
-        UpdateRecordingPillBlockerBanner();
+        UpdateRecordingPillBlockerBanner(livePreviewEnabledOverride: livePreviewEnabled);
     }
 
     private void UpdateClipboardPasteRowsAvailability()
@@ -1414,14 +1812,19 @@ public sealed partial class MainWindow
         }
     }
 
-    private void UpdateRecordingPillBlockerBanner(LivePreviewSectionPresentation? presentation = null)
+    private void UpdateRecordingPillBlockerBanner(
+        LivePreviewSectionPresentation? presentation = null,
+        bool? livePreviewEnabledOverride = null)
     {
-        if (RecordingPillBlockerBanner is null || RecordingPillBlockerText is null || LivePreviewToggle is null)
+        if (RecordingPillBlockerBanner is null || RecordingPillBlockerText is null)
         {
             return;
         }
 
-        if (!LivePreviewToggle.IsOn)
+        var livePreviewEnabled = livePreviewEnabledOverride
+            ?? LivePreviewToggle?.IsOn
+            ?? (_settings?.Preferences.LivePreviewEnabled ?? false);
+        if (!livePreviewEnabled)
         {
             RecordingPillBlockerText.Text =
                 "Reading Well needs Live Preview turned on. Choose Reading Well above to turn it on, or open Live Preview without changing settings.";
@@ -1430,13 +1833,13 @@ public sealed partial class MainWindow
         }
 
         var currentPresentation = presentation;
-        if (currentPresentation is null && LivePreviewWhisperEngineCard is not null)
+        if (currentPresentation is null)
         {
-            var selectedEngine = LivePreviewWhisperEngineCard.IsChecked == true
-                ? LivePreviewEngineChoice.Whisper
-                : LivePreviewEngineChoice.Parakeet;
+            var selectedEngine = LivePreviewWhisperEngineCard is not null
+                ? (LivePreviewWhisperEngineCard.IsChecked == true ? LivePreviewEngineChoice.Whisper : LivePreviewEngineChoice.Parakeet)
+                : (_settings?.Preferences.LivePreviewEngine ?? LivePreviewEngineChoice.Parakeet);
             currentPresentation = LivePreviewSettingsPresentation.Present(
-                LivePreviewToggle.IsOn,
+                livePreviewEnabled,
                 selectedEngine,
                 _livePreviewParakeetInstalled,
                 _livePreviewWhisperInstalled,

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.Settings.AppBackupSectionView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:settings="using:EnviousWispr.Core.Settings"
+    xmlns:local="using:EnviousWispr.App"
+    xmlns:controls="using:EnviousWispr.App.Controls">
+    <StackPanel Spacing="{StaticResource BrandSpacingL}">
+        <Border x:Name="PortableProfileSection" x:FieldModifier="internal" Style="{StaticResource BrandSettingsSectionStyle}">
+            <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                <StackPanel x:Name="PortableprofileEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                    <FontIcon x:Name="PortableprofileEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsProfileNavGlyph.Glyph, Mode=OneTime}" />
+                    <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="PORTABLE PROFILE" />
+                </StackPanel>
+                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                        <TextBlock Text="Export or import settings, dictionary entries, and snippets. Machine-specific microphone choices, API keys, history, audio, and lifecycle state are never included." TextWrapping="Wrap" />
+                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B5;" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <Button Click="ExportProfileButton_Click" Content="Export profile" Style="{StaticResource BrandQuietButtonStyle}" />
+                                <Button Click="ImportProfileButton_Click" Content="Import profile" Style="{StaticResource BrandQuietButtonStyle}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+        <!--
+            YOUR DATA OUTLIVES THE APP, SO THE CHOICE LIVES HERE. The data folder is excluded from
+            package virtualization and survives an uninstall by design, and the Store package gets no
+            uninstall hook (#42). Export and deletion are therefore the person's, in the app, beside
+            the profile they already move between PCs. The copy names what each one does and does not
+            touch, because both are about data the person cannot see from here.
+        -->
+        <Border x:Name="YourDataSection" x:FieldModifier="internal" AutomationProperties.Name="Your data" Style="{StaticResource BrandSettingsSectionStyle}">
+            <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                <StackPanel x:Name="YourdataEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                    <FontIcon x:Name="YourdataEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsProfileNavGlyph.Glyph, Mode=OneTime}" />
+                    <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="YOUR DATA" />
+                </StackPanel>
+                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                        <TextBlock Text="Everything EnviousWispr keeps stays on this PC, and uninstalling does not remove it. Take a copy, or remove it all, here." TextWrapping="Wrap" />
+                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE896;" />
+                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}">
+                                <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Export my data" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Export my data" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Saves a zip archive containing your settings, words, snippets, and dictation history without API keys or model files." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Saves one .zip file with your settings, your words, your snippets, and your dictation history as readable text. API keys, downloaded models, diagnostic logs, and saved recordings are not included." TextWrapping="Wrap" />
+                                <Button Click="ExportMyDataButton_Click" Content="Export my data" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" />
+                            </StackPanel>
+                        </Grid>
+                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE74D;" />
+                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}">
+                                <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Delete all EnviousWispr data" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Delete all EnviousWispr data" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Deletes your local history, settings, dictionary, downloaded models, diagnostic logs, and saved API keys from this PC and exits." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Removes your dictation history, settings, words, snippets, downloaded models, diagnostic logs, and saved API keys from this PC, then closes EnviousWispr. Do this before you uninstall." TextWrapping="Wrap" />
+                                <Button x:Name="DeleteAllDataButton" x:FieldModifier="internal" Click="DeleteAllDataButton_Click" Content="Delete all EnviousWispr data" HorizontalAlignment="Left" Style="{StaticResource BrandDestructiveButtonStyle}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

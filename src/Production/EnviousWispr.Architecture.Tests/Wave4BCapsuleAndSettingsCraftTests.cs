@@ -220,7 +220,7 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
         var overlayCode = AppXamlSources.LoadOverlayCodeText(root);
         var audioCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.AudioAndChimes.cs"));
         var speechCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.SpeechEngine.cs"));
-        var shellCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Shell.cs"));
+        var pagesCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Pages.cs"));
 
         Assert.Contains(
             mainWindowDoc.Descendants(),
@@ -233,7 +233,7 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
         Assert.Contains(
             mainWindowDoc.Descendants(),
             el => el.Name.LocalName == "TextBlock"
-                && (string?)el.Attribute("Text") == "CHOOSE A SOUND");
+                && (string?)el.Attribute("Text") == "CHOOSE A CHIME");
         Assert.Contains(
             mainWindowDoc.Descendants(),
             el => el.Name.LocalName == "TextBlock"
@@ -251,10 +251,6 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
             "EgOneMicroMoreButton",
             "EgOneSharedMemoryFooterGrid",
             "EgOneMeasuredOnText",
-            "ChimeSummaryHeaderCard",
-            "ChimeSelectedNameText",
-            "ChimeSelectedStatusText",
-            "ChimeHeaderWaveformPanel",
             "LivePreviewWhisperMoreButton",
             "RemoveLivePreviewWhisperMenuItem",
             "RecordingsStorageSummaryText",
@@ -273,7 +269,7 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
         Assert.Contains("PlayPreview(", audioCode, StringComparison.Ordinal);
         Assert.Contains("playButton.Tapped += (_, args) => args.Handled = true;", audioCode, StringComparison.Ordinal);
         Assert.Contains("PreviewModelDownloadRequested?.Invoke();", speechCode, StringComparison.Ordinal);
-        Assert.Contains("UppercaseEyebrowsIn(HistoryPage);", shellCode, StringComparison.Ordinal);
+        Assert.Contains("UppercaseEyebrowsIn(HistoryPage);", pagesCode, StringComparison.Ordinal);
     }
 
     [Fact]

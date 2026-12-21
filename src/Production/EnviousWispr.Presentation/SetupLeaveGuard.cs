@@ -22,21 +22,28 @@ public readonly record struct SettingsRoute(string PageTag, string? TabKey)
             "settings-microphone" => ("settings-dictation", "microphone"),
             "settings-live-preview" => ("settings-dictation", "live-preview"),
             "settings-pill" => ("settings-dictation", "pill"),
-            "settings-sounds" => ("settings-dictation", "sounds"),
+            "settings-sounds" or "settings-chimes" => ("settings-dictation", "chimes"),
             "settings-clipboard" => ("settings-dictation", "clipboard"),
             "settings-appearance" => ("settings-app", "appearance"),
             "settings-permissions" or "help-permissions" => ("settings-app", "permissions"),
-            "settings-privacy" or "settings-history" => ("settings-app", "privacy"),
+            "settings-privacy" => ("settings-app", "privacy"),
+            "settings-history" or "settings-recordings" => ("settings-app", "recordings"),
             "settings-profile" or "settings-backup" => ("settings-app", "backup"),
             "settings-updates" or "settings-licenses" or "help-updates" or "help-licenses" => ("settings-app", "updates-licenses"),
             _ => (tag, (string?)null),
         };
 
         var effectiveTab = tabKey ?? resolvedTab;
-        if (string.Equals(resolvedTag, "settings-dictation", StringComparison.Ordinal) &&
-            string.IsNullOrWhiteSpace(effectiveTab))
+        if (string.Equals(resolvedTag, "settings-dictation", StringComparison.Ordinal))
         {
-            effectiveTab = "engine";
+            if (string.IsNullOrWhiteSpace(effectiveTab))
+            {
+                effectiveTab = "engine";
+            }
+            else if (string.Equals(effectiveTab, "sounds", StringComparison.Ordinal))
+            {
+                effectiveTab = "chimes";
+            }
         }
         else if (string.Equals(resolvedTag, "settings-app", StringComparison.Ordinal) &&
             string.IsNullOrWhiteSpace(effectiveTab))

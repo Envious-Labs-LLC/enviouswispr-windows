@@ -1,0 +1,612 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.Settings.AiPolishSectionView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:settings="using:EnviousWispr.Core.Settings"
+    xmlns:local="using:EnviousWispr.App"
+    xmlns:controls="using:EnviousWispr.App.Controls">
+    <StackPanel Spacing="{StaticResource BrandSpacingL}">
+<Border x:Name="AiPolishSection" x:FieldModifier="internal" Style="{StaticResource BrandSettingsSectionStyle}">
+    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+        <StackPanel x:Name="AIpolishEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+            <FontIcon x:Name="AIpolishEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsAiPolishNavGlyph.Glyph, Mode=OneTime}" />
+            <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="AI POLISH" />
+        </StackPanel>
+        <!-- Top Enable AI Polish toggle card -->
+        <Border Style="{StaticResource BrandSettingsCardStyle}">
+            <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="EnableAiPolishToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowTitleStyle}" Text="Enable AI Polish" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Enable AI Polish" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Uses a local or cloud language model to fix grammar, punctuation, and formatting after transcription finishes." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                    <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Fixes grammar, punctuation and formatting" TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" AutomationProperties.LabeledBy="{x:Bind EnableAiPolishToggleLabel, Mode=OneTime}" x:Name="EnableAiPolishToggle" x:FieldModifier="internal" HorizontalAlignment="Right" VerticalAlignment="Center" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="EnableAiPolishToggle_Toggled" />
+            </Grid>
+        </Border>
+        <!-- Enabled content container -->
+        <StackPanel x:Name="AiPolishEnabledContent" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
+            <!-- MODEL eyebrow -->
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="MODEL" />
+                <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" />
+            </Grid>
+            <!-- Active Provider Summary Card -->
+            <Border x:Name="ActivePolishProviderSummaryCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" Padding="16,14" Tapped="ActivePolishProviderSummaryCard_Tapped" PointerEntered="ActivePolishProviderSummaryCard_PointerEntered" PointerExited="ActivePolishProviderSummaryCard_PointerExited" PointerCaptureLost="ActivePolishProviderSummaryCard_PointerCaptureLost">
+                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="48" Height="48" CornerRadius="10" Style="{StaticResource BrandIconTileStyle}">
+                        <FontIcon x:Name="ActivePolishProviderIcon" x:FieldModifier="internal" Glyph="&#xE70F;" FontSize="20" Foreground="{ThemeResource BrandAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                        <controls:WrapPanel x:Name="ActivePolishProviderHeaderGrid" x:FieldModifier="internal" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock x:Name="ActivePolishProviderNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="EG-1" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                            <StackPanel x:Name="ActivePolishProviderBadgesPanel" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Border x:Name="ActivePolishProviderRecommendedBadge" x:FieldModifier="internal" Style="{StaticResource BrandSolidAccentChipStyle}" HorizontalAlignment="Left" Padding="8,2">
+                                    <TextBlock Style="{StaticResource BrandSolidAccentChipTextStyle}" Text="Recommended" />
+                                </Border>
+                                <Border x:Name="ActivePolishProviderBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" HorizontalAlignment="Left" Padding="8,2">
+                                    <TextBlock x:Name="ActivePolishProviderBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="On this PC" />
+                                </Border>
+                            </StackPanel>
+                        </controls:WrapPanel>
+                        <TextBlock x:Name="ActivePolishProviderStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Our model for cleaning up dictation on this PC." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" x:Name="ChangePolishProviderButton" x:FieldModifier="internal" Click="ChangePolishProviderButton_Click" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <!-- Provider Chooser (collapsible on Change) -->
+            <StackPanel x:Name="PolishProviderChooserPanel" x:FieldModifier="internal" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingS}">
+                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Choose an AI Polish provider" />
+                <ItemsControl x:Name="PolishProviderComboBox" x:FieldModifier="internal" HorizontalAlignment="Stretch" TabFocusNavigation="Once">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="{StaticResource BrandSpacingS}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate><DataTemplate><RadioButton GroupName="PillPolishProvider" Checked="PolishProviderCardChecked" Click="PolishProviderCardClicked" Style="{StaticResource BrandSelectableCardStyle}" IsChecked="{Binding IsSelected, Mode=TwoWay}" ContentTemplate="{StaticResource BrandSelectableChoiceTemplate}" Content="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+            <!-- EG-1 Configuration Panel -->
+            <StackPanel x:Name="EgOneSettingsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
+                <Grid x:Name="EgOneSectionHeaderGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="EgOneSectionTitleText" x:FieldModifier="internal" Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="CHOOSE AN EG-1 MODEL" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" x:Name="EgOneMemoryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="This PC · Local memory" TextWrapping="Wrap" HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+                <Grid x:Name="EgOneCardsGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" SizeChanged="EgOneCardsGrid_SizeChanged">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid x:Name="EgOneFullCardContainer" x:FieldModifier="internal" Grid.Column="0" Grid.Row="0" VerticalAlignment="Stretch">
+                        <RadioButton x:Name="EgOneSizeFullCard" x:FieldModifier="internal" Tag="eg-1" GroupName="EgOneSize" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" Checked="EgOneSizeCard_Checked" AutomationProperties.Name="EG-1. Best quality.">
+                            <Grid RowSpacing="{StaticResource BrandSpacingM}" VerticalAlignment="Stretch">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0" Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingXs}">
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}" MinHeight="24">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="EgOneFullTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="EG-1" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" MinHeight="24">
+                                        <Border x:Name="EgOneFullInUseBadge" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipStyle}" Visibility="Collapsed">
+                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                                <FontIcon FontSize="11" Glyph="&#xE73E;" Foreground="{ThemeResource BrandSuccessBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="In use" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border x:Name="EgOneFullRecommendedBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Visibility="Collapsed">
+                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Best for this PC" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                                <Border x:Name="EgOneFullStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left" Visibility="Collapsed">
+                                    <TextBlock x:Name="EgOneFullStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Checking..." />
+                                </Border>
+                                <TextBlock x:Name="EgOneFullTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Best quality" TextWrapping="Wrap" />
+                                <TextBlock x:Name="EgOneFullDescriptionText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <TextBlock x:Name="EgOneFullSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <Grid Margin="0,4,0,2" ColumnSpacing="{StaticResource BrandSpacingM}" RowSpacing="{StaticResource BrandSpacingXs}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="English" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="EgOneFullEnglishValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="97%" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="International" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="EgOneFullInternationalValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="86%" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Polish time" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="EgOneFullPolishTimeValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="~101 ms" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Model memory" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="EgOneFullModelMemoryValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="~3.4 GB" HorizontalAlignment="Right" />
+                                </Grid>
+                                <StackPanel x:Name="EgOneFullMemoryPanel" x:FieldModifier="internal" Tag="eg-1" Margin="0,4,0,0" Spacing="{StaticResource BrandSpacingXs}" SizeChanged="EgOneMemoryPanel_SizeChanged">
+                                    <Grid x:Name="EgOneFullMemoryHeaderGrid" x:FieldModifier="internal" Visibility="Collapsed">
+                                        <StackPanel x:Name="EgOneFullMemoryValueRow" x:FieldModifier="internal" Orientation="Horizontal">
+                                            <TextBlock x:Name="EgOneFullMemoryLightestText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="" Visibility="Collapsed" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border x:Name="EgOneFullMemoryTrack" x:FieldModifier="internal" Height="6" CornerRadius="3" Background="{ThemeResource BrandDividerBrush}" HorizontalAlignment="Stretch" AutomationProperties.AccessibilityView="Raw">
+                                        <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                            <Border x:Name="EgOneFullMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandTextTertiaryBrush}" Width="0" Visibility="Collapsed" />
+                                            <Border x:Name="EgOneFullMemoryPeakBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Style="{StaticResource BrandMemoryAccentFillStyle}" Width="0" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock x:Name="EgOneFullMemoryValueText" x:FieldModifier="internal" Style="{StaticResource BrandMemoryDefaultTextStyle}" Text="~3.4 GB model memory" TextWrapping="Wrap" />
+                                    <Grid x:Name="EgOneFullMemoryKeyGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <controls:WrapPanel Grid.Column="0" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}">
+                                            <StackPanel x:Name="EgOneFullMemoryKeyInUseEntry" x:FieldModifier="internal" Orientation="Horizontal"><TextBlock x:Name="EgOneFullMemoryKeyInUseText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" /></StackPanel>
+                                            <StackPanel x:Name="EgOneFullMemoryKeySizeEntry" x:FieldModifier="internal" Orientation="Horizontal"><Border x:Name="EgOneFullMemoryKeySizeDot" x:FieldModifier="internal" Width="7" Height="7" CornerRadius="3.5" Style="{StaticResource BrandMemoryAccentFillStyle}" /><TextBlock x:Name="EgOneFullMemoryKeySizeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" /></StackPanel>
+                                        </controls:WrapPanel>
+                                        <TextBlock Grid.Column="1" x:Name="EgOneFullMemoryKeyPercentText" x:FieldModifier="internal" Style="{StaticResource BrandMemorySecondaryTextStyle}" VerticalAlignment="Top" />
+                                    </Grid>
+                                    <TextBlock x:Name="EgOneFullMemoryWarningText" x:FieldModifier="internal" Style="{StaticResource BrandMemoryWarningTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Border Grid.Row="1" VerticalAlignment="Bottom" Padding="0,10,0,0" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,1,0,0" Tag="eg-1">
+                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                <ProgressBar x:Name="EgOneFullProgress" x:FieldModifier="internal" AutomationProperties.Name="EG-1 model download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" x:Name="EgOneFullDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                        <Button x:Name="EgOneFullDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 model" Click="EgOneDownloadButton_Click" Tag="eg-1" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneFullCancelButton" x:FieldModifier="internal" AutomationProperties.Name="Cancel EG-1 download" Click="CancelEgOneDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneFullRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove EG-1 model" Click="EgOneRemoveButton_Click" Tag="eg-1" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneFullChooseProviderButton" x:FieldModifier="internal" AutomationProperties.Name="Choose another AI Polish provider" Click="EgOneChooseProviderButton_Click" Content="Choose another provider" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneFullMoreButton" x:FieldModifier="internal" AutomationProperties.Name="More actions for EG-1" ToolTipService.ToolTip="More actions" Style="{StaticResource BrandQuietButtonStyle}" Padding="8,4" Visibility="Collapsed">
+                                            <FontIcon FontSize="14" Glyph="&#xE712;" />
+                                            <Button.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem x:Name="EgOneFullRefreshMenuItem" x:FieldModifier="internal" Text="Refresh" Tag="eg-1" Click="EgOneRefreshMenuItem_Click" Visibility="Collapsed">
+                                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem x:Name="EgOneFullRemoveMenuItem" x:FieldModifier="internal" Text="Remove" Tag="eg-1" Click="EgOneRemoveButton_Click">
+                                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                            </Border>
+                            </Grid>
+                        </RadioButton>
+                    </Grid>
+                    <Grid x:Name="EgOneMiniCardContainer" x:FieldModifier="internal" Grid.Column="1" Grid.Row="0" VerticalAlignment="Stretch">
+                        <RadioButton x:Name="EgOneSizeMiniCard" x:FieldModifier="internal" Tag="eg-1-mini" GroupName="EgOneSize" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" Checked="EgOneSizeCard_Checked" AutomationProperties.Name="EG-1 Mini. Balanced speed and quality.">
+                            <Grid RowSpacing="{StaticResource BrandSpacingM}" VerticalAlignment="Stretch">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0" Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingXs}">
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}" MinHeight="24">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="EgOneMiniTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="EG-1 Mini" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" MinHeight="24">
+                                        <Border x:Name="EgOneMiniInUseBadge" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipStyle}" Visibility="Collapsed">
+                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                                <FontIcon FontSize="11" Glyph="&#xE73E;" Foreground="{ThemeResource BrandSuccessBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="In use" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border x:Name="EgOneMiniRecommendedBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Visibility="Collapsed">
+                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Best for this PC" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                                <Border x:Name="EgOneMiniStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left" Visibility="Collapsed">
+                                    <TextBlock x:Name="EgOneMiniStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Checking..." />
+                                </Border>
+                                <TextBlock x:Name="EgOneMiniTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Balanced speed and quality" TextWrapping="Wrap" />
+                                <TextBlock x:Name="EgOneMiniDescriptionText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <TextBlock x:Name="EgOneMiniSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <Grid Margin="0,4,0,2" ColumnSpacing="{StaticResource BrandSpacingM}" RowSpacing="{StaticResource BrandSpacingXs}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="English" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="EgOneMiniEnglishValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="96%" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="International" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="EgOneMiniInternationalValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="82%" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Polish time" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="EgOneMiniPolishTimeValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="~55 ms" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Model memory" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="EgOneMiniModelMemoryValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="~1.6 GB" HorizontalAlignment="Right" />
+                                </Grid>
+                                <StackPanel x:Name="EgOneMiniMemoryPanel" x:FieldModifier="internal" Tag="eg-1-mini" Margin="0,4,0,0" Spacing="{StaticResource BrandSpacingXs}" SizeChanged="EgOneMemoryPanel_SizeChanged">
+                                    <Grid x:Name="EgOneMiniMemoryHeaderGrid" x:FieldModifier="internal" Visibility="Collapsed">
+                                        <StackPanel x:Name="EgOneMiniMemoryValueRow" x:FieldModifier="internal" Orientation="Horizontal">
+                                            <TextBlock x:Name="EgOneMiniMemoryLightestText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="" Visibility="Collapsed" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border x:Name="EgOneMiniMemoryTrack" x:FieldModifier="internal" Height="6" CornerRadius="3" Background="{ThemeResource BrandDividerBrush}" HorizontalAlignment="Stretch" AutomationProperties.AccessibilityView="Raw">
+                                        <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                            <Border x:Name="EgOneMiniMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandTextTertiaryBrush}" Width="0" Visibility="Collapsed" />
+                                            <Border x:Name="EgOneMiniMemoryPeakBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Style="{StaticResource BrandMemoryAccentFillStyle}" Width="0" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock x:Name="EgOneMiniMemoryValueText" x:FieldModifier="internal" Style="{StaticResource BrandMemoryDefaultTextStyle}" Text="~1.6 GB model memory" TextWrapping="Wrap" />
+                                    <Grid x:Name="EgOneMiniMemoryKeyGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <controls:WrapPanel Grid.Column="0" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}">
+                                            <StackPanel x:Name="EgOneMiniMemoryKeyInUseEntry" x:FieldModifier="internal" Orientation="Horizontal"><TextBlock x:Name="EgOneMiniMemoryKeyInUseText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" /></StackPanel>
+                                            <StackPanel x:Name="EgOneMiniMemoryKeySizeEntry" x:FieldModifier="internal" Orientation="Horizontal"><Border x:Name="EgOneMiniMemoryKeySizeDot" x:FieldModifier="internal" Width="7" Height="7" CornerRadius="3.5" Style="{StaticResource BrandMemoryAccentFillStyle}" /><TextBlock x:Name="EgOneMiniMemoryKeySizeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" /></StackPanel>
+                                        </controls:WrapPanel>
+                                        <TextBlock Grid.Column="1" x:Name="EgOneMiniMemoryKeyPercentText" x:FieldModifier="internal" Style="{StaticResource BrandMemorySecondaryTextStyle}" VerticalAlignment="Top" />
+                                    </Grid>
+                                    <TextBlock x:Name="EgOneMiniMemoryWarningText" x:FieldModifier="internal" Style="{StaticResource BrandMemoryWarningTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Border Grid.Row="1" VerticalAlignment="Bottom" Padding="0,10,0,0" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,1,0,0" Tag="eg-1-mini">
+                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                <ProgressBar x:Name="EgOneMiniProgress" x:FieldModifier="internal" AutomationProperties.Name="EG-1 Mini model download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" x:Name="EgOneMiniDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                        <Button x:Name="EgOneMiniDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 Mini model" Click="EgOneDownloadButton_Click" Tag="eg-1-mini" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneMiniCancelButton" x:FieldModifier="internal" AutomationProperties.Name="Cancel EG-1 Mini download" Click="CancelEgOneDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneMiniRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove EG-1 Mini model" Click="EgOneRemoveButton_Click" Tag="eg-1-mini" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneMiniChooseProviderButton" x:FieldModifier="internal" AutomationProperties.Name="Choose another AI Polish provider" Click="EgOneChooseProviderButton_Click" Content="Choose another provider" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneMiniMoreButton" x:FieldModifier="internal" AutomationProperties.Name="More actions for EG-1 Mini" ToolTipService.ToolTip="More actions" Style="{StaticResource BrandQuietButtonStyle}" Padding="8,4" Visibility="Collapsed">
+                                            <FontIcon FontSize="14" Glyph="&#xE712;" />
+                                            <Button.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem x:Name="EgOneMiniRefreshMenuItem" x:FieldModifier="internal" Text="Refresh" Tag="eg-1-mini" Click="EgOneRefreshMenuItem_Click" Visibility="Collapsed">
+                                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem x:Name="EgOneMiniRemoveMenuItem" x:FieldModifier="internal" Text="Remove" Tag="eg-1-mini" Click="EgOneRemoveButton_Click">
+                                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                            </Border>
+                            </Grid>
+                        </RadioButton>
+                    </Grid>
+                    <Grid x:Name="EgOneMicroCardContainer" x:FieldModifier="internal" Grid.Column="2" Grid.Row="0" VerticalAlignment="Stretch">
+                        <RadioButton x:Name="EgOneSizeMicroCard" x:FieldModifier="internal" Tag="eg-1-micro" GroupName="EgOneSize" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" Checked="EgOneSizeCard_Checked" AutomationProperties.Name="EG-1 Micro. Smallest and fastest.">
+                            <Grid RowSpacing="{StaticResource BrandSpacingM}" VerticalAlignment="Stretch">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0" Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingXs}">
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}" MinHeight="24">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="EgOneMicroTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="EG-1 Micro" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" MinHeight="24">
+                                        <Border x:Name="EgOneMicroInUseBadge" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipStyle}" Visibility="Collapsed">
+                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                                <FontIcon FontSize="11" Glyph="&#xE73E;" Foreground="{ThemeResource BrandSuccessBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="In use" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border x:Name="EgOneMicroRecommendedBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Visibility="Collapsed">
+                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Best for this PC" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                                <Border x:Name="EgOneMicroStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left" Visibility="Collapsed">
+                                    <TextBlock x:Name="EgOneMicroStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Checking..." />
+                                </Border>
+                                <TextBlock x:Name="EgOneMicroTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Smallest and fastest" TextWrapping="Wrap" />
+                                <TextBlock x:Name="EgOneMicroDescriptionText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <TextBlock x:Name="EgOneMicroSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <Grid Margin="0,4,0,2" ColumnSpacing="{StaticResource BrandSpacingM}" RowSpacing="{StaticResource BrandSpacingXs}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="English" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="EgOneMicroEnglishValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="92%" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="International" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="EgOneMicroInternationalValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="71%" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Polish time" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="EgOneMicroPolishTimeValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="~35 ms" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Model memory" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="EgOneMicroModelMemoryValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" FontWeight="SemiBold" Text="~1.0 GB" HorizontalAlignment="Right" />
+                                </Grid>
+                                <StackPanel x:Name="EgOneMicroMemoryPanel" x:FieldModifier="internal" Tag="eg-1-micro" Margin="0,4,0,0" Spacing="{StaticResource BrandSpacingXs}" SizeChanged="EgOneMemoryPanel_SizeChanged">
+                                    <Grid x:Name="EgOneMicroMemoryHeaderGrid" x:FieldModifier="internal" Visibility="Collapsed">
+                                        <StackPanel x:Name="EgOneMicroMemoryValueRow" x:FieldModifier="internal" Orientation="Horizontal">
+                                            <TextBlock x:Name="EgOneMicroMemoryLightestText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="" Visibility="Collapsed" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border x:Name="EgOneMicroMemoryTrack" x:FieldModifier="internal" Height="6" CornerRadius="3" Background="{ThemeResource BrandDividerBrush}" HorizontalAlignment="Stretch" AutomationProperties.AccessibilityView="Raw">
+                                        <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                            <Border x:Name="EgOneMicroMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandTextTertiaryBrush}" Width="0" Visibility="Collapsed" />
+                                            <Border x:Name="EgOneMicroMemoryPeakBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Style="{StaticResource BrandMemoryAccentFillStyle}" Width="0" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock x:Name="EgOneMicroMemoryValueText" x:FieldModifier="internal" Style="{StaticResource BrandMemoryDefaultTextStyle}" Text="~1.0 GB model memory" TextWrapping="Wrap" />
+                                    <Grid x:Name="EgOneMicroMemoryKeyGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <controls:WrapPanel Grid.Column="0" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}">
+                                            <StackPanel x:Name="EgOneMicroMemoryKeyInUseEntry" x:FieldModifier="internal" Orientation="Horizontal"><TextBlock x:Name="EgOneMicroMemoryKeyInUseText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" /></StackPanel>
+                                            <StackPanel x:Name="EgOneMicroMemoryKeySizeEntry" x:FieldModifier="internal" Orientation="Horizontal"><Border x:Name="EgOneMicroMemoryKeySizeDot" x:FieldModifier="internal" Width="7" Height="7" CornerRadius="3.5" Style="{StaticResource BrandMemoryAccentFillStyle}" /><TextBlock x:Name="EgOneMicroMemoryKeySizeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" /></StackPanel>
+                                        </controls:WrapPanel>
+                                        <TextBlock Grid.Column="1" x:Name="EgOneMicroMemoryKeyPercentText" x:FieldModifier="internal" Style="{StaticResource BrandMemorySecondaryTextStyle}" VerticalAlignment="Top" />
+                                    </Grid>
+                                    <TextBlock x:Name="EgOneMicroMemoryWarningText" x:FieldModifier="internal" Style="{StaticResource BrandMemoryWarningTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Border Grid.Row="1" VerticalAlignment="Bottom" Padding="0,10,0,0" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,1,0,0" Tag="eg-1-micro">
+                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                <ProgressBar x:Name="EgOneMicroProgress" x:FieldModifier="internal" AutomationProperties.Name="EG-1 Micro model download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" x:Name="EgOneMicroDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                        <Button x:Name="EgOneMicroDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 Micro model" Click="EgOneDownloadButton_Click" Tag="eg-1-micro" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneMicroCancelButton" x:FieldModifier="internal" AutomationProperties.Name="Cancel EG-1 Micro download" Click="CancelEgOneDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneMicroRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove EG-1 Micro model" Click="EgOneRemoveButton_Click" Tag="eg-1-micro" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneMicroChooseProviderButton" x:FieldModifier="internal" AutomationProperties.Name="Choose another AI Polish provider" Click="EgOneChooseProviderButton_Click" Content="Choose another provider" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="EgOneMicroMoreButton" x:FieldModifier="internal" AutomationProperties.Name="More actions for EG-1 Micro" ToolTipService.ToolTip="More actions" Style="{StaticResource BrandQuietButtonStyle}" Padding="8,4" Visibility="Collapsed">
+                                            <FontIcon FontSize="14" Glyph="&#xE712;" />
+                                            <Button.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem x:Name="EgOneMicroRefreshMenuItem" x:FieldModifier="internal" Text="Refresh" Tag="eg-1-micro" Click="EgOneRefreshMenuItem_Click" Visibility="Collapsed">
+                                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem x:Name="EgOneMicroRemoveMenuItem" x:FieldModifier="internal" Text="Remove" Tag="eg-1-micro" Click="EgOneRemoveButton_Click">
+                                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                            </Border>
+                            </Grid>
+                        </RadioButton>
+                    </Grid>
+                </Grid>
+                <Grid x:Name="EgOneSharedMemoryFooterGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel x:Name="EgOneSharedLegendPanel" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingM}" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <Border Width="7" Height="7" CornerRadius="3.5" Background="{ThemeResource BrandTextTertiaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Other apps" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <Border Width="7" Height="7" CornerRadius="3.5" Style="{StaticResource BrandMemoryAccentFillStyle}" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Model" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" x:Name="EgOneMeasuredOnText" x:FieldModifier="internal" HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Benchmark scores from our dictation suite; actual polish time varies by PC." TextWrapping="Wrap" />
+                </Grid>
+                <TextBlock x:Name="EgOneInstallStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Not installed yet (local model files required)" TextWrapping="Wrap" Visibility="Collapsed" />
+                <Border x:Name="EgOneNoticeBanner" x:FieldModifier="internal" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="14,10" Visibility="Collapsed">
+                    <TextBlock x:Name="EgOneNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                </Border>
+                <!-- EG-1 Idle Memory Sleep Setting -->
+                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE950;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="EgOneUnloadPolicyLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Unload polish model after" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Unload polish model after" ToolTipService.ToolTip="What is this?">
+                                        <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                        <Button.Flyout>
+                                            <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Frees the polish model's memory after the time you choose. Your next dictation wakes it while you speak; the first one after sleeping may take a moment longer." TextWrapping="Wrap" />
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+                            <ComboBox Grid.Column="2" x:Name="EgOneUnloadPolicyComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind EgOneUnloadPolicyLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedChoiceTemplate}" MinWidth="170" VerticalAlignment="Center" SelectionChanged="EgOneUnloadPolicyComboBox_SelectionChanged">
+                                <x:String>Never</x:String>
+                                <x:String>Immediately</x:String>
+                                <x:String>After 2 minutes</x:String>
+                                <x:String>After 5 minutes</x:String>
+                                <x:String>After 10 minutes</x:String>
+                                <x:String>After 15 minutes</x:String>
+                                <x:String>After 1 hour</x:String>
+                            </ComboBox>
+                        </Grid>
+                        <Border x:Name="EgOneUnloadImmediatelyNotice" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" BorderBrush="{ThemeResource BrandWarningBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Visibility="Collapsed">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
+                                <TextBlock Grid.Column="1" x:Name="EgOneUnloadImmediatelyNoticeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="The polish model is freed after about 10 seconds without a request. Expect a short wait if you finish speaking before it wakes." TextWrapping="Wrap" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <!-- WHY USE EG-1 Explainer -->
+                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                        <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="WHY USE EG-1" />
+                        <TextBlock Style="{StaticResource BrandBodyStyle}" Text="EG-1 is our own model, built for cleaning up dictation. Its polish runs on this PC and works offline, with no API key and no per-use cost." TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="When to pick something else: For the smallest download and mostly short English dictation, EG-1 Mini or EG-1 Micro are lighter. For long recordings or code, a cloud model is a step up." TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+            <!-- Ollama Configuration Panel -->
+            <StackPanel x:Name="OllamaSettingsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                <Grid x:Name="OllamaEndpointTextBoxRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE968;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="OllamaEndpointLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Ollama endpoint on this PC" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Ollama endpoint on this PC" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Address of your local Ollama server (usually http://127.0.0.1:11434) used to list models and run local AI Polish." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><TextBox x:Name="OllamaEndpointTextBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind OllamaEndpointLabel, Mode=OneTime}" MaxLength="2048" PlaceholderText="http://127.0.0.1:11434" /></StackPanel></Grid>
+                <Grid x:Name="OllamaModelsRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE896;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}"><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}"><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Ollama models" TextWrapping="Wrap" /><Border x:Name="OllamaServerStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}"><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}"><Ellipse Width="{StaticResource BrandStatusDotSize}" Height="{StaticResource BrandStatusDotSize}" Fill="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" /><TextBlock x:Name="OllamaServerStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Checking" /></StackPanel></Border></StackPanel><TextBlock x:Name="OllamaSetupText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" /><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}"><Button x:Name="OllamaSetupActionButton" x:FieldModifier="internal" Click="OllamaSetupActionButton_Click" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" /><Button x:Name="OllamaCheckAgainButton" x:FieldModifier="internal" AutomationProperties.HelpText="Looks at Ollama again and refreshes the list of models." Click="OllamaCheckAgainButton_Click" Content="Check again" Style="{StaticResource BrandQuietButtonStyle}" /></StackPanel><TextBlock x:Name="OllamaNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" /><TextBlock x:Name="OllamaCaveatText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Local models stay on this PC; hosted models run on Ollama's servers and send transcript text to Ollama. No local model handled other languages well in our tests. Downloads need an internet connection, and Ollama keeps models where other apps on this PC can use them too." TextWrapping="Wrap" Visibility="Collapsed" /><TextBox x:Name="OllamaModelSearchBox" x:FieldModifier="internal" AutomationProperties.Name="Search Ollama models" PlaceholderText="Search local and hosted models" TextChanged="OllamaModelSearchBox_TextChanged" Visibility="Collapsed" /><ItemsControl x:Name="OllamaModelList" x:FieldModifier="internal" AutomationProperties.Name="Ollama models" HorizontalAlignment="Stretch"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="{StaticResource BrandSpacingM}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><StackPanel Spacing="{StaticResource BrandSpacingXs}"><TextBlock Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="{Binding GroupHeading}" Visibility="{Binding GroupHeadingVisibility}" /><Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource BrandAccentBrush}" Glyph="{Binding Glyph}" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}"><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding Name}" TextWrapping="Wrap" /><TextBlock Foreground="{ThemeResource BrandSuccessBrush}" Style="{StaticResource BrandHelperStyle}" Text="{Binding VerdictLabel}" Visibility="{Binding RecommendedVisibility}" /><TextBlock Foreground="{ThemeResource BrandWarningBrush}" Style="{StaticResource BrandHelperStyle}" Text="{Binding VerdictLabel}" Visibility="{Binding MixedVisibility}" /><TextBlock Foreground="{ThemeResource BrandErrorBrush}" Style="{StaticResource BrandHelperStyle}" Text="{Binding VerdictLabel}" Visibility="{Binding CautionVisibility}" /><TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding VerdictLabel}" Visibility="{Binding UntestedVisibility}" /></StackPanel><TextBlock Style="{StaticResource BrandBodyStyle}" Text="{Binding Note}" TextWrapping="Wrap" Visibility="{Binding NoteVisibility}" /><TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding Detail}" TextWrapping="Wrap" /><ProgressBar IsIndeterminate="{Binding Indeterminate}" Maximum="100" Value="{Binding Percent}" Visibility="{Binding ProgressVisibility}" /><TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding ProgressText}" TextWrapping="Wrap" Visibility="{Binding ProgressVisibility}" /></StackPanel><Button Grid.Column="2" AutomationProperties.Name="{Binding ActionName}" Click="OllamaModelAction_Click" Content="{Binding ActionLabel}" IsEnabled="{Binding ActionEnabled}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Top" Visibility="{Binding ActionVisibility}" /></Grid></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Grid>
+                </StackPanel>
+                </Border>
+            </StackPanel>
+            <!-- Cloud Provider Configuration Panel -->
+            <StackPanel x:Name="CloudPolishSettingsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                <StackPanel x:Name="OpenAiAuthModeCard" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="SIGN IN WITH OPENAI" />
+                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                        <RadioButton x:Name="OpenAiChatGptPlanAuthCard" x:FieldModifier="internal" Tag="chatgpt-plan" GroupName="OpenAiAuthMode" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}" Checked="OpenAiAuthModeCard_Checked" AutomationProperties.Name="ChatGPT plan. Use the account you already pay for.">
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="ChatGPT plan" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Use the account you already pay for." TextWrapping="Wrap" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="OpenAiApiKeyAuthCard" x:FieldModifier="internal" Tag="api-key" GroupName="OpenAiAuthMode" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}" Checked="OpenAiAuthModeCard_Checked" AutomationProperties.Name="API key. Pay OpenAI directly per request.">
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="API key" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Pay OpenAI directly per request." TextWrapping="Wrap" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="ChatGptPlanPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                        <Border x:Name="ChatGptStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}">
+                            <TextBlock x:Name="ChatGptStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Not signed in" />
+                        </Border>
+                        <TextBlock x:Name="ChatGptPrimaryTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Sign in with ChatGPT" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock x:Name="ChatGptSubtitleText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Connect your ChatGPT Plus or Pro account in your browser." TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                        <Button x:Name="ChatGptContinueButton" x:FieldModifier="internal" Click="ChatGptContinueButton_Click" Content="Continue with ChatGPT" Style="{StaticResource BrandPrimaryButtonStyle}" />
+                        <Button x:Name="ChatGptSignInAgainButton" x:FieldModifier="internal" Click="ChatGptContinueButton_Click" Content="Sign in again" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="ChatGptOpenBrowserButton" x:FieldModifier="internal" Click="ChatGptOpenBrowserButton_Click" Content="Open browser again" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="ChatGptRetryButton" x:FieldModifier="internal" Click="ChatGptRetryButton_Click" Content="Try again" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="ChatGptTurnOnPlanUseButton" x:FieldModifier="internal" Click="ChatGptManageUsageButton_Click" Content="Turn on plan use" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="ChatGptUseLocalPolishButton" x:FieldModifier="internal" Click="ChatGptUseLocalPolishButton_Click" Content="Use local polish" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="ChatGptUseAnotherAccountButton" x:FieldModifier="internal" Click="ChatGptUseAnotherAccountButton_Click" Content="Use another account" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="ChatGptManageUsageButton" x:FieldModifier="internal" Click="ChatGptManageUsageButton_Click" Content="Manage usage" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="ChatGptCancelSignInButton" x:FieldModifier="internal" Click="ChatGptCancelSignInButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="ChatGptSignOutButton" x:FieldModifier="internal" Click="ChatGptSignOutButton_Click" Content="Sign out" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                    </StackPanel>
+                    <Border x:Name="ChatGptFirstUseBanner" x:FieldModifier="internal" Background="{ThemeResource BrandCardBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10" Visibility="Collapsed">
+                        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock x:Name="ChatGptFirstUseTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="About your ChatGPT plan" TextWrapping="Wrap" />
+                            <TextBlock x:Name="ChatGptFirstUseBodyText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <Button x:Name="ChatGptGotItButton" x:FieldModifier="internal" Click="ChatGptGotItButton_Click" Content="Got it" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="ChatGptRevocationNoticeBanner" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" BorderBrush="{ThemeResource BrandWarningBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Visibility="Collapsed">
+                        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock x:Name="ChatGptRevocationNoticeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <HyperlinkButton x:Name="ChatGptOpenSettingsLinkButton" x:FieldModifier="internal" Click="ChatGptOpenSettingsLinkButton_Click" Content="Open ChatGPT settings" Style="{StaticResource BrandHyperlinkButtonStyle}" />
+                                <Button x:Name="ChatGptDismissRevocationButton" x:FieldModifier="internal" Click="ChatGptDismissRevocationButton_Click" Content="Dismiss" Style="{StaticResource BrandQuietButtonStyle}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="ChatGptPrivacyPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Visible">
+                        <TextBlock x:Name="ChatGptPrivacyLineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ChatGptPrivacyDetailsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Visible" />
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                            <HyperlinkButton x:Name="ChatGptPrivacyDetailsButton" x:FieldModifier="internal" Click="ChatGptPrivacyDetailsButton_Click" Content="Hide privacy details" Style="{StaticResource BrandHyperlinkButtonStyle}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+                <Border x:Name="ChatGptPlanDivider" x:FieldModifier="internal" Height="1" Background="{ThemeResource BrandDividerBrush}" Visibility="Collapsed" />
+                <Grid x:Name="ApiKeyPasswordBoxRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72E;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="ApiKeyPasswordLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="API key for selected cloud provider" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About API key for selected cloud provider" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Stored securely in Windows Credential Manager and never written to settings or exports. Sent only to your chosen provider." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><PasswordBox x:Name="ApiKeyPasswordBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind ApiKeyPasswordLabel, Mode=OneTime}" AutomationProperties.HelpText="Write-only field for the selected direct cloud provider. Existing keys are never displayed." MaxLength="1280" /><StackPanel x:Name="ApiKeyButtonPanel" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}"><Button x:Name="SaveApiKeyButton" x:FieldModifier="internal" Click="SaveApiKeyButton_Click" Content="Save API key" Style="{StaticResource BrandQuietButtonStyle}" /><Button x:Name="RemoveApiKeyButton" x:FieldModifier="internal" Click="RemoveApiKeyButton_Click" Content="Remove key..." IsEnabled="False" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" /></StackPanel><TextBlock x:Name="ApiKeyStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" /></StackPanel></Grid>
+                <Grid x:Name="PolishModelPickerRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B7;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="PolishModelPickerLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Available models" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Available models" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Selects which downloaded Ollama model or discovered cloud model runs AI Polish on finished dictations." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><ComboBox x:Name="PolishModelPicker" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind PolishModelPickerLabel, Mode=OneTime}" AutomationProperties.HelpText="Lists locally installed Ollama chat models or compatible models discovered from the selected direct-cloud account." DropDownOpened="PolishModelPicker_DropDownOpened" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource BrandTrimmedDisplayNameTemplate}" PlaceholderText="No models listed" SelectionChanged="PolishModelPicker_SelectionChanged" /></StackPanel></Grid>
+                <Grid x:Name="CloudModelsKeyRequiredRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B7;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Available models" /><TextBlock x:Name="CloudModelsKeyRequiredText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Save your API key to load available models" TextWrapping="Wrap" /></StackPanel></Grid>
+                <Grid x:Name="CloudModelsNotLoadedRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B7;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Available models" /><TextBlock x:Name="CloudModelsNotLoadedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Key saved. No models loaded." TextWrapping="Wrap" /></StackPanel></Grid>
+                <Grid x:Name="RefreshPolishModelsButtonRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72C;" /><Button x:Name="RefreshPolishModelsButton" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.HelpText="Refreshes local Ollama models or fetches the selected provider's model catalog without sending transcript text." Click="RefreshPolishModelsButton_Click" Content="Refresh models" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" /></Grid>
+                <Grid x:Name="FasterPolishRow" x:FieldModifier="internal" controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE945;" />
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                        <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="FasterPolishLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Faster polish" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Faster polish" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock x:Name="FasterPolishHelpText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Faster polish asks OpenAI to put your cleanup in its fast lane." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                        <TextBlock x:Name="FasterPolishSubtitleText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Faster replies, at twice the price." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind FasterPolishLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="FasterPolishToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                </Grid>
+                <TextBlock x:Name="CloudApiKeyPrivacyFootnote" x:FieldModifier="internal" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="API keys are stored separately in Windows Credential Manager and are never written to settings or exports. Model discovery sends only the stored credential to the selected provider; no transcript or generation request is sent. Changes apply to the next recording." TextWrapping="Wrap" />
+                </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+        <!-- Dictation output language note -->
+        <Border x:Name="DictationOutputLanguageCard" x:FieldModifier="internal" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Background="{ThemeResource BrandCardBgBrush}" Padding="16,14" Visibility="Collapsed">
+            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Border Width="36" Height="36" CornerRadius="8" Style="{StaticResource BrandIconTileStyle}">
+                    <FontIcon FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictation output language" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Dictation output language" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Translates or outputs polished text in a target language when using a supported cloud provider." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                    <TextBlock x:Name="DictationOutputLanguageStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Switch AI Polish to Claude (Anthropic) to unlock dictation translation when available." TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </StackPanel>
+</Border>
+    </StackPanel>
+</UserControl>

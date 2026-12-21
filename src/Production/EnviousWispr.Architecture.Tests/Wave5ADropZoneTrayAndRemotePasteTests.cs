@@ -42,9 +42,7 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
     public void TranscribeFileUploadUsesSingleDropZoneWithoutFourTileGridAndExposesNewToggles()
     {
         var root = FindRepositoryRoot();
-        var xamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml");
-        var raw = File.ReadAllText(xamlPath);
-        var doc = XDocument.Parse(raw);
+        var doc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
 
         static string? NameOf(XElement element) => (string?)element.Attribute(XamlNs + "Name");
 
@@ -76,10 +74,10 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
         Assert.Equal("Go to Review", (string?)reviewButton.Attribute("Content"));
         Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileResultScrollViewer");
 
-        var appearanceSection = doc.Descendants().Single(e => NameOf(e) == "AppearanceSection");
-        Assert.Contains(appearanceSection.Descendants(), e => NameOf(e) == "ShowTrayUpdateAlertToggle");
+        var updatesSection = doc.Descendants().Single(e => NameOf(e) == "UpdatesSection");
+        Assert.Contains(updatesSection.Descendants(), e => NameOf(e) == "ShowTrayUpdateAlertToggle");
         Assert.Contains(
-            appearanceSection.Descendants(),
+            updatesSection.Descendants(),
             e => NameOf(e) == "ShowTrayUpdateAlertToggleLabel"
                 && (string?)e.Attribute("Text") == "Show update badge in system tray");
 

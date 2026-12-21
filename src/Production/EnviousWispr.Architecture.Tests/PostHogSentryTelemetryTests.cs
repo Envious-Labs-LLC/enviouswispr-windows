@@ -822,17 +822,20 @@ public sealed class PostHogSentryTelemetryTests
         var root = FindRepositoryRoot();
         var document = AppXamlSources.LoadMainWindowAndPagesDocument(root);
 
-        var diagnosticsSection = FindNamed(document, "DiagnosticsSection");
-        var usageToggle = FindNamed(diagnosticsSection, "ShareUsageMetricsToggle");
-        var usageLabel = FindNamed(diagnosticsSection, "ShareUsageMetricsToggleLabel");
-        var crashToggle = FindNamed(diagnosticsSection, "SendCrashReportsToggle");
-        var crashLabel = FindNamed(diagnosticsSection, "SendCrashReportsToggleLabel");
+        var privacySection = FindNamed(document, "PrivacySection");
+        var usageToggle = FindNamed(privacySection, "ShareUsageMetricsToggle");
+        var usageLabel = FindNamed(privacySection, "ShareUsageMetricsToggleLabel");
+        var crashToggle = FindNamed(privacySection, "SendCrashReportsToggle");
+        var crashLabel = FindNamed(privacySection, "SendCrashReportsToggleLabel");
 
         Assert.Equal("Share usage metrics", (string?)usageLabel.Attribute("Text"));
         Assert.Equal("Send crash reports", (string?)crashLabel.Attribute("Text"));
         Assert.Contains(
-            diagnosticsSection.Descendants().Where(e => e.Name.LocalName == "TextBlock"),
+            privacySection.Descendants().Where(e => e.Name.LocalName == "TextBlock"),
             textBlock => ((string?)textBlock.Attribute("Text"))?.Contains("Takes effect when EnviousWispr restarts", StringComparison.Ordinal) == true);
+
+        var diagnosticsSection = FindNamed(document, "DiagnosticsSection");
+        Assert.DoesNotContain(diagnosticsSection.Descendants(), e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) is "ShareUsageMetricsToggle" or "SendCrashReportsToggle");
 
         // OnboardingView must NOT contain any telemetry or crash-report toggle,
         // and must accurately describe default-ON opt-out observability.
@@ -845,7 +848,7 @@ public sealed class PostHogSentryTelemetryTests
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
         Assert.Contains("Audio stays on this PC; dictated text stays local unless you turn on cloud polish.", onboardingText, StringComparison.Ordinal);
         Assert.Contains("on by default", onboardingText, StringComparison.Ordinal);
-        Assert.Contains("can be turned off anytime in Diagnostics", onboardingText, StringComparison.Ordinal);
+        Assert.Contains("can be turned off anytime in Privacy", onboardingText, StringComparison.Ordinal);
         Assert.DoesNotContain("PostHog", onboardingText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Sentry", onboardingText, StringComparison.OrdinalIgnoreCase);
     }

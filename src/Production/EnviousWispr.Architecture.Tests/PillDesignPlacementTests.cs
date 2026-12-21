@@ -81,7 +81,7 @@ public sealed class PillDesignPlacementTests
 
         var sectionsList = Regex.Match(
             code,
-            @"private Border\[\] SettingsSections\(\)\s*=>\s*\[(?<body>[^\]]+)\];",
+            @"private Border\??\[\] SettingsSections\(\)\s*=>\s*\[(?<body>[^\]]+)\];",
             RegexOptions.Singleline);
         Assert.True(sectionsList.Success);
         Assert.Contains("RecordingPillSection", sectionsList.Groups["body"].Value, StringComparison.Ordinal);

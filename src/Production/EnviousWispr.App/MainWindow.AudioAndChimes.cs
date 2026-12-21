@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<RecordingSoundPairing, Border> _chimeBadges = new();
     private readonly Dictionary<RecordingSoundPairing, List<Border>> _chimeWaveformBars = new();
     private readonly Dictionary<RecordingSoundPairing, Button> _chimePlayButtons = new();
-    private readonly List<Border> _chimeHeaderWaveformBars = [];
+    private bool _chimeCardsInitialized;
 
     public event Action<RecordingSoundPairing, RecordingSoundMoment>? RecordingSoundPlaybackFailed;
 
@@ -109,6 +109,12 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (_chimeCardsInitialized && ChimesGrid.Children.Count > 0)
+        {
+            UpdateChimeCardsVisuals();
+            return;
+        }
+
         ChimesGrid.Children.Clear();
         _chimeCards.Clear();
         _chimeSelectButtons.Clear();
@@ -126,26 +132,6 @@ public sealed partial class MainWindow
         var waveInactiveStyle = (Style)Application.Current.Resources["BrandChimeWaveInactiveStyle"];
         var selectButtonStyle = (Style)Application.Current.Resources["BrandChimeSelectButtonStyle"];
         var quietButtonStyle = (Style)Application.Current.Resources["BrandQuietButtonStyle"];
-
-        if (ChimeHeaderWaveformPanel is not null)
-        {
-            ChimeHeaderWaveformPanel.Spacing = 2;
-            ChimeHeaderWaveformPanel.Children.Clear();
-            _chimeHeaderWaveformBars.Clear();
-            var initialHeights = Audio.RecordingChimeWaveform.GetBarHeights(_selectedRecordingSoundPairing);
-            foreach (var h in initialHeights)
-            {
-                var headerBar = new Border
-                {
-                    Width = 2,
-                    Height = Math.Max(2.0, h * 18.0),
-                    Style = waveInactiveStyle,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                _chimeHeaderWaveformBars.Add(headerBar);
-                ChimeHeaderWaveformPanel.Children.Add(headerBar);
-            }
-        }
 
         var choices = RecordingSoundCatalog.Choices;
         for (var index = 0; index < choices.Count; index++)
@@ -346,6 +332,7 @@ public sealed partial class MainWindow
             _chimePlayButtons[choice.Pairing] = playButton;
         }
 
+        _chimeCardsInitialized = true;
         UpdateChimeCardsVisuals();
     }
 
@@ -436,38 +423,6 @@ public sealed partial class MainWindow
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(playButton, label);
                 ToolTipService.SetToolTip(playButton, label);
                 playButton.IsEnabled = _currentOverlayState != DictationOverlayState.Recording;
-            }
-        }
-
-        var headerPairing = _previewingChimePairing ?? _selectedRecordingSoundPairing;
-        var headerChoice = RecordingSoundCatalog.Choices.FirstOrDefault(c => c.Pairing == headerPairing);
-        var selectedChoice = RecordingSoundCatalog.Choices.FirstOrDefault(c => c.Pairing == _selectedRecordingSoundPairing);
-        if (ChimeSelectedNameText is not null)
-        {
-            ChimeSelectedNameText.Text = _previewingChimePairing is not null
-                ? $"Previewing {headerChoice?.DisplayName ?? headerPairing.ToString()}"
-                : selectedChoice?.DisplayName ?? _selectedRecordingSoundPairing.ToString();
-        }
-
-        if (ChimeSelectedStatusText is not null)
-        {
-            ChimeSelectedStatusText.Text = _previewingChimePairing is not null
-                ? "Playing start and stop chime preview. Selecting a sound stays unchanged."
-                : PlayRecordingSoundsToggle?.IsOn == false
-                    ? "Sounds are currently off. Your chosen sound stays saved for when you turn them back on."
-                    : "Selected for recording start and stop.";
-        }
-
-        if (_chimeHeaderWaveformBars.Count > 0)
-        {
-            var heights = Audio.RecordingChimeWaveform.GetBarHeights(headerPairing);
-            var barCount = Math.Min(_chimeHeaderWaveformBars.Count, heights.Count);
-            var soundsActive = _previewingChimePairing is not null || PlayRecordingSoundsToggle?.IsOn != false;
-            var headerBarStyle = soundsActive ? waveActiveStyle : waveInactiveStyle;
-            for (var i = 0; i < barCount; i++)
-            {
-                _chimeHeaderWaveformBars[i].Height = Math.Max(2.0, heights[i] * 18.0);
-                _chimeHeaderWaveformBars[i].Style = headerBarStyle;
             }
         }
     }
@@ -683,7 +638,15 @@ public sealed partial class MainWindow
             }
 
             var on = index < lit;
-            bar.Height = on ? 22 : 6;
+            var targetScaleY = on ? 1.0 : 6.0 / 22.0;
+            if (bar.RenderTransform is ScaleTransform scaleTransform)
+            {
+                scaleTransform.ScaleY = targetScaleY;
+            }
+            else
+            {
+                bar.Height = on ? 22 : 6;
+            }
             bar.Opacity = on ? 1 : 0.25;
 
             // COLOUR AS WELL AS HEIGHT, so the row reads at a glance rather than only under

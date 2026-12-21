@@ -51,6 +51,7 @@ public sealed partial class MainWindow
     private SpeechEngineModelState _whisperModelState = SpeechEngineModelState.Unknown(EnginePolishPresentation.WhisperBundleSizeLabel);
     private FinalAsrEngine? _activeSpeechDownloadEngine;
     private bool _activeEngineCardPointerOver;
+    private bool _activeLivePreviewCardPointerOver;
 
     /// <summary>The person asked for the 190 MB Whisper Live Preview model to be downloaded (#127).</summary>
     public event Action? PreviewModelDownloadRequested;
@@ -229,6 +230,55 @@ public sealed partial class MainWindow
             RefreshLivePreviewSectionPresentation();
         }
     }
+
+    internal void ChangeLivePreviewEngineButton_Click(object sender, RoutedEventArgs e) =>
+        SetLivePreviewEngineChooserOpen(LivePreviewChooserPanel?.Visibility != Visibility.Visible);
+
+    internal void ActiveLivePreviewEngineSummaryCard_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (TryOpenDisclosureSummaryCard(
+                e.OriginalSource,
+                ActiveLivePreviewEngineSummaryCard,
+                LivePreviewChooserPanel,
+                ChangeLivePreviewEngineButton,
+                _activeLivePreviewCardPointerOver))
+        {
+            e.Handled = true;
+        }
+    }
+
+    internal void ActiveLivePreviewEngineSummaryCard_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _activeLivePreviewCardPointerOver = true;
+        UpdateActiveLivePreviewEngineSummaryCardVisual();
+    }
+
+    internal void ActiveLivePreviewEngineSummaryCard_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _activeLivePreviewCardPointerOver = false;
+        UpdateActiveLivePreviewEngineSummaryCardVisual();
+    }
+
+    internal void ActiveLivePreviewEngineSummaryCard_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        _activeLivePreviewCardPointerOver = false;
+        UpdateActiveLivePreviewEngineSummaryCardVisual();
+    }
+
+    private void SetLivePreviewEngineChooserOpen(bool open) =>
+        SetDisclosureChooserOpen(
+            ActiveLivePreviewEngineSummaryCard,
+            LivePreviewChooserPanel,
+            ChangeLivePreviewEngineButton,
+            open,
+            _activeLivePreviewCardPointerOver);
+
+    private void UpdateActiveLivePreviewEngineSummaryCardVisual() =>
+        ApplyDisclosureSummaryCardVisual(
+            ActiveLivePreviewEngineSummaryCard,
+            LivePreviewChooserPanel,
+            ChangeLivePreviewEngineButton,
+            _activeLivePreviewCardPointerOver);
 
     internal async void LivePreviewEngineCard_Checked(object sender, RoutedEventArgs e)
     {
@@ -487,6 +537,68 @@ public sealed partial class MainWindow
             ? Visibility.Visible
             : Visibility.Collapsed;
         RemoveLivePreviewWhisperMenuItem.IsEnabled = IsSpeechEngineBusy?.Invoke() != true;
+
+        RefreshLivePreviewEngineSummaryCard(selectedEngine, presentation);
+    }
+
+    private void RefreshLivePreviewEngineSummaryCard(
+        LivePreviewEngineChoice selectedEngine,
+        LivePreviewSectionPresentation presentation)
+    {
+        var isWhisper = selectedEngine == LivePreviewEngineChoice.Whisper;
+        if (ActiveLivePreviewEngineIcon is not null)
+        {
+            ActiveLivePreviewEngineIcon.Glyph = isWhisper ? "\uE774" : "\uE890";
+        }
+
+        if (ActiveLivePreviewEngineNameText is not null)
+        {
+            ActiveLivePreviewEngineNameText.Text = isWhisper
+                ? "Whisper (Higher accuracy)"
+                : "Parakeet (Fast - Default)";
+        }
+
+        ApplySpeechEngineChipBadge(
+            ActiveLivePreviewEngineBadge,
+            ActiveLivePreviewEngineBadgeText,
+            isWhisper ? "99+ languages" : "Recommended",
+            isRecommended: !isWhisper);
+
+        if (ActiveLivePreviewEngineDescriptionText is not null)
+        {
+            ActiveLivePreviewEngineDescriptionText.Text = isWhisper
+                ? "Multilingual live preview powered by local Whisper Small (190 MB)."
+                : "Fast everyday live preview in 25 languages with 0 MB extra download.";
+        }
+
+        var (statusText, statusChipStyleKey, statusTextBrushKey) = isWhisper
+            ? _livePreviewWhisperDeliveryStage switch
+            {
+                SpeechModelDelivery.Installed => (presentation.WhisperCard.StatusHeadline, "BrandSuccessChipStyle", "BrandSuccessBrush"),
+                SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating => (presentation.WhisperCard.StatusHeadline, "BrandAccentChipStyle", "BrandAccentBrush"),
+                SpeechModelDelivery.Failed => (presentation.WhisperCard.StatusHeadline, "BrandErrorChipStyle", "BrandErrorBrush"),
+                _ => (presentation.WhisperCard.StatusHeadline, "BrandWarningChipStyle", "BrandWarningBrush"),
+            }
+            : (_livePreviewParakeetInstalled
+                ? ("Included", "BrandSuccessChipStyle", "BrandSuccessBrush")
+                : ("Needs Parakeet", "BrandWarningChipStyle", "BrandWarningBrush"));
+
+        if (ActiveLivePreviewEngineStatusBadge is not null &&
+            Application.Current.Resources[statusChipStyleKey] is Style chipStyle)
+        {
+            ActiveLivePreviewEngineStatusBadge.Style = chipStyle;
+        }
+
+        if (ActiveLivePreviewEngineStatusText is not null)
+        {
+            ActiveLivePreviewEngineStatusText.Text = statusText;
+            if (Application.Current.Resources[statusTextBrushKey] is Brush brush)
+            {
+                ActiveLivePreviewEngineStatusText.Foreground = brush;
+            }
+        }
+
+        UpdateActiveLivePreviewEngineSummaryCardVisual();
     }
 
     internal void LivePreviewActionButton_Click(object sender, RoutedEventArgs e)
@@ -498,6 +610,7 @@ public sealed partial class MainWindow
                 break;
             case LivePreviewActionKind.DownloadWhisper:
             case LivePreviewActionKind.RetryWhisperDownload:
+                SetLivePreviewEngineChooserOpen(true);
                 DownloadLivePreviewWhisperButton_Click(sender, e);
                 break;
         }

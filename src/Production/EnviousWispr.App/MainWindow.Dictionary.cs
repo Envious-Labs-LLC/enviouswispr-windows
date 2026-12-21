@@ -535,8 +535,16 @@ public sealed partial class MainWindow
             stackThreshold: 640,
             [QuickAddStep1Card, QuickAddStep2Card, QuickAddStep3Card]);
 
-    internal void DictionaryEnabledToggle_Toggled(object sender, RoutedEventArgs e) =>
-        HandleWordCorrectionToggleChanged(DictionaryEnabledToggle);
+    internal void DictionaryEnabledToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isApplyingSettings || _settings is null)
+        {
+            return;
+        }
+
+        RefreshLearnMemoryUi();
+        _ = TriggerAutoSaveAsync();
+    }
 
     internal void TurnOnDictionaryFromPausedBanner_Click(object sender, RoutedEventArgs e)
     {

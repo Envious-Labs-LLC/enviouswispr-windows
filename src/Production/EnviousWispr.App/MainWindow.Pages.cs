@@ -139,6 +139,7 @@ public sealed partial class MainWindow
                 CancelKeybindCapture();
                 StopOllamaLivePollTimer();
                 StopEgOneMemoryTimer();
+                _chimeCardsInitialized = false;
                 if (_settingsPageView is { } view)
                 {
                     view.Detach();
@@ -368,235 +369,24 @@ public sealed partial class MainWindow
             return;
         }
 
-        UppercaseSectionEyebrows();
-
-        if (PolishProviderComboBox is not null)
-        {
-            PolishProviderComboBox.ItemsSource = PolishProviderChoices;
-        }
-
-        if (DiagnosticRetentionDaysBox is not null)
-        {
-            // Whole days only: FractionDigits without IncrementNumberRounder leaves fractional displays intact.
-            DiagnosticRetentionDaysBox.NumberFormatter = new DecimalFormatter
-            {
-                FractionDigits = 0,
-                IsDecimalPointAlwaysDisplayed = false,
-                IsGrouped = false,
-                NumberRounder = new IncrementNumberRounder
-                {
-                    Increment = 1,
-                    RoundingAlgorithm = RoundingAlgorithm.RoundHalfUp,
-                },
-            };
-        }
-
-        if (AutoStopSecondsBox is not null)
-        {
-            AutoStopSecondsBox.NumberFormatter = new DecimalFormatter
-            {
-                IntegerDigits = 1,
-                FractionDigits = 0,
-                IsDecimalPointAlwaysDisplayed = false,
-                IsGrouped = false,
-                NumberRounder = new IncrementNumberRounder
-                {
-                    Increment = 0.01,
-                    RoundingAlgorithm = RoundingAlgorithm.RoundHalfUp,
-                },
-            };
-        }
-
-        // A keybind field waiting for a keystroke must notify the global hook on focus changes.
-        foreach (var box in new[] { HotkeyTextBox, RecordUnpolishedHotkeyTextBox, RecordTranslateHotkeyTextBox, CancelHotkeyTextBox, QuickAddHotkeyTextBox, PasteLastHotkeyTextBox, CopyLastHotkeyTextBox })
-        {
-            box.GotFocus += (_, _) =>
-            {
-                ForgetKeybindChord();
-                if (_suppressFocusKeybindCapture)
-                {
-                    _suppressFocusKeybindCapture = false;
-                    return;
-                }
-
-                KeybindCaptureActiveChanged?.Invoke(true);
-            };
-            box.LostFocus += (_, _) =>
-            {
-                ForgetKeybindChord();
-                if (_keybindCaptureSession is not null && ReferenceEquals(box, _capturingBox))
-                {
-                    DispatcherQueue.TryEnqueue(() =>
-                    {
-                        if (_keybindCaptureSession is null || _capturingBox is null)
-                        {
-                            return;
-                        }
-
-                        var focused = Content?.XamlRoot is { } root
-                            ? FocusManager.GetFocusedElement(root)
-                            : null;
-                        if (!ReferenceEquals(focused, _capturingBox) && !ReferenceEquals(focused, _capturingButton))
-                        {
-                            CancelKeybindCapture();
-                        }
-                    });
-                    return;
-                }
-
-                KeybindCaptureActiveChanged?.Invoke(false);
-                _ = TriggerAutoSaveAsync();
-            };
-        }
-
-        foreach (var list in ChoiceLists())
-        {
-            if (list is not null)
-            {
-                list.AddHandler(
-                    UIElement.KeyDownEvent,
-                    new KeyEventHandler(ChoiceListKeyDown),
-                    handledEventsToo: true);
-            }
-        }
-
-        InitializeChimeCards();
-        SetTranscribeFileStep(1);
-        UpdateTranscribeFilePolishToggleUi();
-        InitializePillPreview();
-        WireSettingsPageAutoSave();
-
-        if (BuildInfoText is not null)
-        {
-            BuildInfoText.Text = _buildInfoText;
-        }
-
-        ApplySettingsToSettingsPageControls();
-        ReplayCachedSettingsPageSnapshots();
+        UppercaseEyebrowsIn(HistoryPage);
+        WirePolishProviderChoicesAutoSave();
     }
 
-    private void ReplayCachedSettingsPageSnapshots()
+    private void EnsureTranscribeFileSectionReady()
     {
-        if (RunSetupAgainButton is not null)
+        EnsureSettingsPageLoaded();
+        if (_settingsPageView is null)
         {
-            RunSetupAgainButton.IsEnabled = !_dictationActive;
+            return;
         }
 
-        foreach (var button in _chimePlayButtons.Values)
+        _settingsPageView.EnsureTranscribeFileSectionView(out var created);
+        if (created)
         {
-            button.IsEnabled = _currentOverlayState != DictationOverlayState.Recording;
+            SetTranscribeFileStep(1);
+            UpdateTranscribeFilePolishToggleUi();
         }
-
-        if (_microphones.Length > 0 && MicrophoneComboBox is not null)
-        {
-            _isRefreshingMicrophones = true;
-            try
-            {
-                MicrophoneComboBox.ItemsSource = _microphones;
-                MicrophoneComboBox.SelectedItem = _selectedMicrophoneChoice ?? _microphones[0];
-            }
-            finally
-            {
-                _isRefreshingMicrophones = false;
-            }
-        }
-
-        if (_latestMicrophoneReadiness is { } readiness)
-        {
-            ApplyMicrophoneReadinessToControls(readiness, _latestMicrophoneConsent);
-        }
-
-        RefreshMicrophoneInputChannelUi();
-
-        if (_hasSpeedCheckResult)
-        {
-            SetSpeedCheckResult(_latestSpeedCheckSummary);
-        }
-        else
-        {
-            SetSpeedCheckAvailability(_currentOverlayState != DictationOverlayState.Recording);
-        }
-
-        if (_updateInstallInProgress)
-        {
-            SetUpdateInstallInProgress();
-        }
-        else if (_updateCheckInProgress)
-        {
-            SetUpdateCheckInProgress();
-        }
-        else if (_latestUpdateResult is { } updateResult)
-        {
-            SetUpdateStatus(updateResult);
-        }
-        else
-        {
-            if (UpdateStatusText is not null)
-            {
-                SetLiveText(
-                    UpdateStatusText,
-                    _storeInstalled
-                        ? $"Version {_installedVersionDisplay} is installed from the Microsoft Store."
-                        : NotFromStoreSentence);
-            }
-
-            if (CheckForUpdatesButton is not null)
-            {
-                CheckForUpdatesButton.IsEnabled = _storeInstalled;
-            }
-        }
-
-        if (_startupOperationInProgress)
-        {
-            SetStartupRegistrationInProgress();
-        }
-        else if (_latestStartupRegistration is { } startupResult)
-        {
-            SetStartupRegistration(startupResult);
-        }
-
-        RenderSpeechEngineCards();
-        UpdateActiveEngineDisplay();
-        RefreshLivePreviewSectionPresentation();
-        UpdateActivePolishProviderDisplay();
-        UpdateEgOneCards();
-        RefreshRecordingsStorageUi();
-
-        if (_hasGraphicsRuntimeSnapshot)
-        {
-            SetGraphicsRuntimeDelivery(_latestGraphicsRuntimeDelivery, _latestGraphicsRuntimeInstalled);
-        }
-
-        if (!string.IsNullOrEmpty(_latestSpeechEngineNotice))
-        {
-            ShowSpeechEngineNotice(_latestSpeechEngineNotice);
-        }
-
-        if (!string.IsNullOrEmpty(_latestEgOneNotice))
-        {
-            ShowEgOneNotice(_latestEgOneNotice);
-        }
-
-        if (OllamaNoticeText is not null)
-        {
-            var effectiveNotice = HistoryPlaybackPresentation.ResolveOllamaNoticeDisplay(
-                _ollamaPolishNotice,
-                _lastOllamaModelsNotice);
-            SetLiveRegion(
-                OllamaNoticeText,
-                effectiveNotice ?? string.Empty,
-                effectiveNotice is null ? Visibility.Collapsed : Visibility.Visible);
-        }
-
-        if (ApiKeyPasswordBox is not null)
-        {
-            ApiKeyPasswordBox.Password = string.Empty;
-        }
-
-        RefreshApiKeyStatus();
-        _ = RefreshPolishModelChoicesAsync(
-            _settings.Preferences.Polish.Provider,
-            chooseDefault: false);
     }
 
     private void ClearOnboardingReliabilityNotice()

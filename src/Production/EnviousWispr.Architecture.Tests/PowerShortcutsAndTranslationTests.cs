@@ -837,7 +837,7 @@ public sealed class PowerShortcutsAndTranslationTests
     public void KeybindsUiSearchableSettingsAndAppReconfigurationAreWired()
     {
         var root = FindRepositoryRoot();
-        var xaml = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml"));
+        var xaml = AppXamlSources.ReadMainWindowAndPagesText(root);
         var searchCatalogCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.Core", "Presentation", "SettingsSearchCatalog.cs"));
         var appCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.xaml.cs"));
 

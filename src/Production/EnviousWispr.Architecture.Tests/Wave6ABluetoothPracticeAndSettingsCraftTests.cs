@@ -62,8 +62,7 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
         Assert.Contains(BluetoothTipsCopy.TipReadiness, overlayXaml, StringComparison.Ordinal);
         Assert.Contains(BluetoothTipsCopy.TipHeadphones, overlayXaml, StringComparison.Ordinal);
 
-        var settingsDoc = XDocument.Parse(File.ReadAllText(Path.Combine(
-            root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml")));
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var micSection = settingsDoc.Descendants().Single(e => NameOf(e) == "MicrophoneSection");
         var guideRow = Assert.Single(micSection.Descendants(), e => NameOf(e) == "BluetoothGuideRow");
         var guideButton = Assert.Single(guideRow.Descendants(), e => NameOf(e) == "BluetoothGuideButton");
@@ -308,8 +307,7 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
     public void KeybindsAndDictionaryCraftWireLiveSummaryMouseButtonHelpAndFilterReset()
     {
         var root = FindRepositoryRoot();
-        var settingsDoc = XDocument.Parse(File.ReadAllText(Path.Combine(
-            root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml")));
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var keybindsSection = settingsDoc.Descendants().Single(e => NameOf(e) == "KeybindsSection");
 
         Assert.NotNull(Assert.Single(keybindsSection.Descendants(), e => NameOf(e) == "RecordingShortcutSummaryText"));

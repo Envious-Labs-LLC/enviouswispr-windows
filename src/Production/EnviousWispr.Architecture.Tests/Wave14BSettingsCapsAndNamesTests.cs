@@ -22,9 +22,29 @@ public sealed class Wave14BSettingsCapsAndNamesTests
 
         Assert.Contains("UppercaseEyebrowsIn(DictionaryPage);", pagesCode, StringComparison.Ordinal);
         Assert.Contains("UppercaseEyebrowsIn(SnippetsPage);", pagesCode, StringComparison.Ordinal);
-        Assert.Contains("UppercaseSectionEyebrows();", pagesCode, StringComparison.Ordinal);
-        Assert.Contains("UppercaseEyebrowsIn(SettingsPage);", shellCode, StringComparison.Ordinal);
-        Assert.Contains("UppercaseEyebrowsIn(HistoryPage);", shellCode, StringComparison.Ordinal);
+        Assert.Contains("UppercaseEyebrowsIn(HistoryPage);", pagesCode, StringComparison.Ordinal);
+        Assert.Contains("UppercaseEyebrowsIn(", shellCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("UppercaseSectionEyebrows();", pagesCode, StringComparison.Ordinal);
+
+        var settingsSectionsDir = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "Settings");
+        var settingsSectionFiles = Directory.GetFiles(settingsSectionsDir, "*.xaml", SearchOption.AllDirectories);
+        Assert.NotEmpty(settingsSectionFiles);
+        foreach (var sectionFile in settingsSectionFiles)
+        {
+            var sectionDoc = XDocument.Load(sectionFile);
+            foreach (var eyebrow in sectionDoc.Descendants().Where(el =>
+                el.Name.LocalName == "TextBlock"
+                && ((string?)el.Attribute("Style") is "{StaticResource BrandSectionEyebrowStyle}" or "{StaticResource BrandSubsectionEyebrowStyle}")))
+            {
+                var text = (string?)eyebrow.Attribute("Text");
+                if (!string.IsNullOrWhiteSpace(text) && !text.StartsWith('{'))
+                {
+                    Assert.True(
+                        string.Equals(text, text.ToUpperInvariant(), StringComparison.Ordinal),
+                        $"Eyebrow '{text}' in {Path.GetFileName(sectionFile)} must be authored uppercase in XAML.");
+                }
+            }
+        }
 
         Assert.Contains("SHOWING {rows.Length} OF {totalCount} {wordUnit}", dictionaryCode, StringComparison.Ordinal);
 
@@ -43,8 +63,8 @@ public sealed class Wave14BSettingsCapsAndNamesTests
     public void ConciseSettingsCopyAndSearchCatalogMatchAcrossXamlAndCore()
     {
         var root = FindRepositoryRoot();
-        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
-        var settingsText = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml"));
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
+        var settingsText = AppXamlSources.ReadMainWindowAndPagesText(root);
         var dictionaryDoc = LoadAppXaml(root, "Pages", "DictionaryPageView.xaml");
         var languageDialogDoc = LoadAppXaml(root, "LanguagePickerDialog.xaml");
         var languageDialogText = string.Concat(
@@ -98,8 +118,8 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         var miniFacts = EnginePolishPresentation.DescribeEgOneTier(EgOneModelCatalog.MiniId);
         Assert.Equal("Balanced speed and quality", miniFacts.Tagline);
 
-        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
-        var settingsRaw = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SettingsPageView.xaml"));
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
+        var settingsRaw = AppXamlSources.ReadMainWindowAndPagesText(root);
         var onboardingDoc = LoadAppXaml(root, "Pages", "OnboardingPageView.xaml");
         var onboardingRaw = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "OnboardingPageView.xaml"));
         var presentationRaw = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.Presentation", "EnginePolishPresentation.cs"));
@@ -143,7 +163,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
     {
         var root = FindRepositoryRoot();
         var authCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.OpenAiAuth.cs"));
-        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
 
         Assert.Contains("private bool _chatGptPrivacyExpanded = true;", authCode, StringComparison.Ordinal);
         Assert.Contains("ChatGptPrivacyDetailsButton.Content = _chatGptPrivacyExpanded ? \"Hide privacy details\" : \"Privacy details\";", authCode, StringComparison.Ordinal);
@@ -164,7 +184,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
     public void SummaryCardsSupportWholeCardClickHoverAndLanguageDialogScrollsToSelected()
     {
         var root = FindRepositoryRoot();
-        var settingsDoc = LoadAppXaml(root, "Pages", "SettingsPageView.xaml");
+        var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var shellCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Shell.cs"));
         var speechCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.SpeechEngine.cs"));
         var polishCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.AiPolish.cs"));
@@ -191,8 +211,9 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         Assert.True(engineSiblings.IndexOf(noticeBanner) < engineSiblings.IndexOf(graphicsCard), "SpeechEngineNoticeBanner must precede GraphicsRuntimeCard.");
 
         Assert.Equal("Collapsed", (string?)FindNamed(settingsDoc, "PolishProviderChooserPanel").Attribute("Visibility"));
-        Assert.Equal("Change \u21C5", (string?)FindNamed(settingsDoc, "ChangeEngineButton").Attribute("Content"));
-        Assert.Equal("Change \u21C5", (string?)FindNamed(settingsDoc, "ChangePolishProviderButton").Attribute("Content"));
+        Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangeEngineButton").Attribute("Content"));
+        Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangePolishProviderButton").Attribute("Content"));
+        Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangeLivePreviewEngineButton").Attribute("Content"));
 
         Assert.Contains("SetDisclosureChooserOpen", shellCode, StringComparison.Ordinal);
         Assert.Contains("ApplyDisclosureSummaryCardVisual", shellCode, StringComparison.Ordinal);

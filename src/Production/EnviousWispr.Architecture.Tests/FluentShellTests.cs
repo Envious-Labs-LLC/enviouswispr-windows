@@ -140,6 +140,8 @@ public sealed class FluentShellTests
                      "AppearanceSection",
                      "LivePreviewSection",
                      "ClipboardSection",
+                     "PrivacySection",
+                     "UpdatesSection",
                      "DiagnosticsSection",
                      "YourDataSection",
                      "PermissionsSection",
@@ -173,7 +175,6 @@ public sealed class FluentShellTests
         {
             "AutoStopToggle",
             "EscapeRecoveryToggle",
-            "WordCorrectionToggle",
             "FillerRemovalToggle",
             "EmojiFormatterToggle",
             "SpokenPunctuationToggle",
@@ -222,6 +223,9 @@ public sealed class FluentShellTests
                      "KeybindsSection",
                      "DeterministicCleanupSection",
                      "AppearanceSection",
+                     "PermissionsSection",
+                     "PrivacySection",
+                     "UpdatesSection",
                      "ClipboardSection",
                      "HistorySettingsSection",
                      "DiagnosticsSection",
@@ -253,7 +257,7 @@ public sealed class FluentShellTests
             .ToArray();
 
         Assert.Contains(
-            "Audio stays on this PC; dictated text stays local unless you turn on cloud polish. Anonymous usage metrics and crash reports are on by default to help us catch broken updates, and can be turned off anytime in Diagnostics.",
+            "Audio stays on this PC; dictated text stays local unless you turn on cloud polish. Anonymous usage metrics and crash reports are on by default to help us catch broken updates, and can be turned off anytime in Privacy.",
             onboardingTexts);
         Assert.Contains(
             "Your chosen key applies immediately for practice and everyday dictation. Change it any time on the Keybinds page.",
@@ -268,7 +272,7 @@ public sealed class FluentShellTests
         Assert.Contains(
             permissionsTexts,
             text => text!.Contains(
-                "Anonymous usage metrics and crash reports are on by default and never include dictated text, audio, API keys, or file paths. You can turn either off anytime in Diagnostics.",
+                "Anonymous usage metrics and crash reports are on by default and never include dictated text, audio, API keys, or file paths. You can turn either off anytime in Privacy.",
                 StringComparison.Ordinal));
     }
 
@@ -471,7 +475,7 @@ public sealed class FluentShellTests
         var appCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.xaml.cs"));
         var runtimeCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.DictationRuntime.cs"));
 
-        Assert.Contains("SmartInsertionToggle => _settingsPageView?.SmartInsertionToggle;", pageControls, StringComparison.Ordinal);
+        Assert.Contains("SmartInsertionToggle => _settingsPageView?.ClipboardSectionView?.SmartInsertionToggle;", pageControls, StringComparison.Ordinal);
         Assert.Contains("SmartInsertionToggle.Toggled", settingsCs, StringComparison.Ordinal);
         Assert.Contains("SmartInsertionEnabled", settingsCs, StringComparison.Ordinal);
         Assert.Contains("SeamCasingOracleRuntime.Shared.Prewarm();", appCs, StringComparison.Ordinal);

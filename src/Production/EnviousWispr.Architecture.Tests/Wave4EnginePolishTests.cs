@@ -218,7 +218,7 @@ public sealed class Wave4EnginePolishTests
         Assert.DoesNotContain("trusted-fixture", xamlText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("accuracy gate", xamlText, StringComparison.OrdinalIgnoreCase);
 
-        Assert.Contains("Text cleanup", xamlText, StringComparison.Ordinal);
+        Assert.Contains("TEXT CLEANUP", xamlText, StringComparison.Ordinal);
         Assert.Contains(
             "Applies to English dictation. Keep American if you dictate other languages with Parakeet.",
             xamlText,
