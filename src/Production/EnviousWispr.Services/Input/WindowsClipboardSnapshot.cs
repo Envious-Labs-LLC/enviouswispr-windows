@@ -143,6 +143,7 @@ internal static partial class WindowsClipboardPaste
 
                 var hasDib = formatIds.Contains(CfDib) || formatIds.Contains(CfDibV5);
                 long remainingBudget = Math.Max(0, maximumBytes);
+                var skippedOversized = false;
 
                 var entries = new List<NativeClipboardEntry>(formatIds.Count);
                 foreach (var formatId in formatIds)
@@ -166,10 +167,22 @@ internal static partial class WindowsClipboardPaste
                         continue;
                     }
 
+                    if (remainingBudget <= 0)
+                    {
+                        skippedOversized = true;
+                        continue;
+                    }
+
                     var result = TryCaptureNativeEntryCore(formatId, formatName, out var entry, remainingBudget);
                     if (result == NativeEntryCaptureStatus.RequiresManagedFallback)
                     {
                         return new NativeCaptureAttempt(Snapshot: null, RequiresManagedFallback: true);
+                    }
+
+                    if (result == NativeEntryCaptureStatus.SkippedOversized)
+                    {
+                        skippedOversized = true;
+                        continue;
                     }
 
                     if (result != NativeEntryCaptureStatus.Captured)
@@ -177,19 +190,29 @@ internal static partial class WindowsClipboardPaste
                         return new NativeCaptureAttempt(Snapshot: null, RequiresManagedFallback: false);
                     }
 
-                    remainingBudget -= entry!.Bytes.Length;
-                    if (remainingBudget < 0)
+                    if (entry!.Bytes.Length > remainingBudget)
                     {
-                        return new NativeCaptureAttempt(Snapshot: null, RequiresManagedFallback: false);
+                        skippedOversized = true;
+                        continue;
                     }
 
+                    remainingBudget -= entry.Bytes.Length;
                     entries.Add(entry);
                 }
 
+                if (entries.Count == 0 && !skippedOversized)
+                {
+                    return new NativeCaptureAttempt(
+                        new ClipboardSnapshot(IsEmpty: true, Data: null),
+                        RequiresManagedFallback: false);
+                }
+
                 return new NativeCaptureAttempt(
-                    entries.Count == 0
-                        ? new ClipboardSnapshot(IsEmpty: true, Data: null)
-                        : new ClipboardSnapshot(IsEmpty: false, Data: null, NativeEntries: entries),
+                    new ClipboardSnapshot(
+                        IsEmpty: false,
+                        Data: null,
+                        NativeEntries: entries.Count > 0 ? entries : null,
+                        HasOmittedOversizedFormats: skippedOversized),
                     RequiresManagedFallback: false);
             }
             finally
@@ -288,6 +311,7 @@ internal static partial class WindowsClipboardPaste
         Captured,
         Failed,
         RequiresManagedFallback,
+        SkippedOversized,
     }
 
     internal static bool TryCaptureNativeEntry(
@@ -305,7 +329,7 @@ internal static partial class WindowsClipboardPaste
         entry = null;
         if (maxBytes <= 0)
         {
-            return NativeEntryCaptureStatus.Failed;
+            return NativeEntryCaptureStatus.SkippedOversized;
         }
 
         if (formatId is CfOwnerDisplay or CfDspText or CfDspBitmap or CfDspMetaFilePict or CfDspEnhMetaFile ||
@@ -325,9 +349,14 @@ internal static partial class WindowsClipboardPaste
         if (formatId == CfEnhMetaFile)
         {
             var size = GetEnhMetaFileBits(handle, 0, null);
-            if (size == 0 || size > maxBytes)
+            if (size == 0)
             {
                 return NativeEntryCaptureStatus.Failed;
+            }
+
+            if (size > maxBytes)
+            {
+                return NativeEntryCaptureStatus.SkippedOversized;
             }
 
             var bytes = new byte[size];
@@ -347,14 +376,19 @@ internal static partial class WindowsClipboardPaste
                 using var bitmap = Image.FromHbitmap(handle);
                 if (unchecked((long)bitmap.Width * bitmap.Height * 4L) > maxBytes * 4L && maxBytes < DefaultMaximumSnapshotBytes)
                 {
-                    return NativeEntryCaptureStatus.Failed;
+                    return NativeEntryCaptureStatus.SkippedOversized;
                 }
 
                 using var ms = new MemoryStream();
                 bitmap.Save(ms, ImageFormat.Png);
-                if (ms.Length == 0 || ms.Length > maxBytes)
+                if (ms.Length == 0)
                 {
                     return NativeEntryCaptureStatus.Failed;
+                }
+
+                if (ms.Length > maxBytes)
+                {
+                    return NativeEntryCaptureStatus.SkippedOversized;
                 }
 
                 var bytes = ms.ToArray();
@@ -395,9 +429,14 @@ internal static partial class WindowsClipboardPaste
                 }
 
                 var wmfSize = GetMetaFileBitsEx(pict.MetaFile, 0, null);
-                if (wmfSize == 0 || 12L + wmfSize > maxBytes)
+                if (wmfSize == 0)
                 {
                     return NativeEntryCaptureStatus.Failed;
+                }
+
+                if (12L + wmfSize > maxBytes)
+                {
+                    return NativeEntryCaptureStatus.SkippedOversized;
                 }
 
                 var wmfBits = new byte[wmfSize];
@@ -422,9 +461,14 @@ internal static partial class WindowsClipboardPaste
         }
 
         var hGlobalSize = GlobalSize(handle);
-        if (hGlobalSize == UIntPtr.Zero || (ulong)hGlobalSize > (ulong)maxBytes || (ulong)hGlobalSize > int.MaxValue)
+        if (hGlobalSize == UIntPtr.Zero)
         {
             return NativeEntryCaptureStatus.Failed;
+        }
+
+        if ((ulong)hGlobalSize > (ulong)maxBytes || (ulong)hGlobalSize > int.MaxValue)
+        {
+            return NativeEntryCaptureStatus.SkippedOversized;
         }
 
         var rawSize = checked((int)hGlobalSize);
@@ -461,9 +505,14 @@ internal static partial class WindowsClipboardPaste
             return;
         }
 
+        if (snapshot.Data is null)
+        {
+            return;
+        }
+
         lock (ProcessClipboardGate)
         {
-            Clipboard.SetDataObject(BuildMarkedRestoreDataObject(snapshot.Data!), copy: true, retryTimes: 0, retryDelay: 0);
+            Clipboard.SetDataObject(BuildMarkedRestoreDataObject(snapshot.Data), copy: true, retryTimes: 0, retryDelay: 0);
         }
     }
 
@@ -780,6 +829,7 @@ internal static partial class WindowsClipboardPaste
 
         var copy = new DataObject();
         var copiedFormats = 0;
+        var skippedOversized = false;
         long remainingBudget = Math.Max(0, maximumBytes);
 
         foreach (var format in formats)
@@ -792,21 +842,30 @@ internal static partial class WindowsClipboardPaste
             try
             {
                 var value = source.GetData(format, autoConvert: false);
-                long usedBytes = 0;
-                var cloned = value is null
-                    ? null
-                    : CloneClipboardValue(value, remainingBudget, out usedBytes);
+                if (value is null)
+                {
+                    return null;
+                }
+
+                if (remainingBudget <= 0)
+                {
+                    skippedOversized = true;
+                    continue;
+                }
+
+                var cloned = CloneClipboardValueCore(value, remainingBudget, out var usedBytes, out var oversized);
+                if (oversized)
+                {
+                    skippedOversized = true;
+                    continue;
+                }
+
                 if (cloned is null)
                 {
                     return null;
                 }
 
                 remainingBudget -= usedBytes;
-                if (remainingBudget < 0)
-                {
-                    return null;
-                }
-
                 copy.SetData(format, autoConvert: false, cloned);
                 copiedFormats++;
             }
@@ -820,9 +879,15 @@ internal static partial class WindowsClipboardPaste
             }
         }
 
-        return copiedFormats == 0
-            ? new ClipboardSnapshot(IsEmpty: true, Data: null)
-            : new ClipboardSnapshot(IsEmpty: false, Data: copy);
+        if (copiedFormats == 0 && !skippedOversized)
+        {
+            return new ClipboardSnapshot(IsEmpty: true, Data: null);
+        }
+
+        return new ClipboardSnapshot(
+            IsEmpty: false,
+            Data: copiedFormats > 0 ? copy : null,
+            HasOmittedOversizedFormats: skippedOversized);
     }
 
     private static bool IsClipboardFormatReadFailure(Exception exception) =>
@@ -899,11 +964,20 @@ internal static partial class WindowsClipboardPaste
     internal static object? CloneClipboardValue(object value) =>
         CloneClipboardValue(value, DefaultMaximumSnapshotBytes, out _);
 
-    internal static object? CloneClipboardValue(object value, long maxBytes, out long byteCount)
+    internal static object? CloneClipboardValue(object value, long maxBytes, out long byteCount) =>
+        CloneClipboardValueCore(value, maxBytes, out byteCount, out _);
+
+    private static object? CloneClipboardValueCore(
+        object value,
+        long maxBytes,
+        out long byteCount,
+        out bool oversized)
     {
         byteCount = 0;
+        oversized = false;
         if (maxBytes < 0)
         {
+            oversized = true;
             return null;
         }
 
@@ -912,6 +986,7 @@ internal static partial class WindowsClipboardPaste
             case byte[] bytes:
                 if (bytes.LongLength > maxBytes)
                 {
+                    oversized = true;
                     return null;
                 }
 
@@ -920,6 +995,7 @@ internal static partial class WindowsClipboardPaste
             case MemoryStream memory:
                 if (memory.Length > maxBytes)
                 {
+                    oversized = true;
                     return null;
                 }
 
@@ -927,6 +1003,12 @@ internal static partial class WindowsClipboardPaste
                 return new MemoryStream(memory.ToArray(), writable: false);
             case Stream stream:
             {
+                if (stream.CanSeek && stream.Length > maxBytes)
+                {
+                    oversized = true;
+                    return null;
+                }
+
                 var clonedStream = CloneStream(stream, maxBytes);
                 if (clonedStream is null)
                 {
@@ -941,6 +1023,7 @@ internal static partial class WindowsClipboardPaste
                 var estimated = unchecked((long)bitmap.Width * bitmap.Height * 4L);
                 if (estimated > maxBytes)
                 {
+                    oversized = true;
                     return null;
                 }
 
@@ -956,6 +1039,7 @@ internal static partial class WindowsClipboardPaste
                     size += (long)(entry?.Length ?? 0) * sizeof(char);
                     if (size > maxBytes)
                     {
+                        oversized = true;
                         return null;
                     }
 
@@ -973,6 +1057,7 @@ internal static partial class WindowsClipboardPaste
                     size += (long)(entry?.Length ?? 0) * sizeof(char);
                     if (size > maxBytes)
                     {
+                        oversized = true;
                         return null;
                     }
                 }
@@ -985,6 +1070,7 @@ internal static partial class WindowsClipboardPaste
                 var size = (long)text.Length * sizeof(char);
                 if (size > maxBytes)
                 {
+                    oversized = true;
                     return null;
                 }
 
@@ -997,7 +1083,13 @@ internal static partial class WindowsClipboardPaste
                 long or ulong or float or double or decimal or DateTime or DateTimeOffset or
                 TimeSpan or Guid:
                 byteCount = 16;
-                return byteCount <= maxBytes ? value : null;
+                if (byteCount > maxBytes)
+                {
+                    oversized = true;
+                    return null;
+                }
+
+                return value;
             default:
                 return null;
         }
@@ -1006,6 +1098,11 @@ internal static partial class WindowsClipboardPaste
     /// <summary>Puts a snapshot back with no guard at all: for the tests' own desk-clipboard guard, which restores what it took whatever happened since. Every restore the app makes goes through the guarded give-back instead.</summary>
     internal static bool TryRestoreClipboard(ClipboardSnapshot snapshot)
     {
+        if (!snapshot.IsEmpty && !snapshot.HasCapturedFormats)
+        {
+            return false;
+        }
+
         try
         {
             if (snapshot.IsEmpty)
@@ -1062,5 +1159,10 @@ internal static partial class WindowsClipboardPaste
     internal sealed record ClipboardSnapshot(
         bool IsEmpty,
         DataObject? Data,
-        IReadOnlyList<NativeClipboardEntry>? NativeEntries = null);
+        IReadOnlyList<NativeClipboardEntry>? NativeEntries = null,
+        bool HasOmittedOversizedFormats = false)
+    {
+        internal bool HasCapturedFormats =>
+            (NativeEntries is { Count: > 0 }) || Data is not null;
+    }
 }

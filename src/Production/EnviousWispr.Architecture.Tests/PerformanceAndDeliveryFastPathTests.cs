@@ -264,16 +264,26 @@ public sealed class PerformanceAndDeliveryFastPathTests
         largeData.SetData("SmallText", false, "hello");
         largeData.SetData("HugeBlob", false, new byte[4096]);
 
-        // Fail-closed: if any non-wrapper format exceeds remaining budget, snapshot returns null
-        // rather than discarding user clipboard formats before overwriting.
-        Assert.Null(WindowsClipboardPaste.TrySnapshotDataObject(largeData, maximumBytes: 1024));
+        // Preserves smaller formats within budget while omitting oversized blobs rather than refusing paste.
+        var mixedSnap = WindowsClipboardPaste.TrySnapshotDataObject(largeData, maximumBytes: 1024);
+        Assert.NotNull(mixedSnap);
+        Assert.False(mixedSnap!.IsEmpty);
+        Assert.True(mixedSnap.HasOmittedOversizedFormats);
+        Assert.True(mixedSnap.HasCapturedFormats);
+        Assert.NotNull(mixedSnap.Data);
+        Assert.Contains("SmallText", mixedSnap.Data!.GetFormats());
+        Assert.DoesNotContain("HugeBlob", mixedSnap.Data!.GetFormats());
 
-        var smallData = new System.Windows.Forms.DataObject();
-        smallData.SetData("SmallText", false, "hello");
-        var smallSnap = WindowsClipboardPaste.TrySnapshotDataObject(smallData, maximumBytes: 1024);
-        Assert.NotNull(smallSnap);
-        Assert.NotNull(smallSnap!.Data);
-        Assert.Contains("SmallText", smallSnap.Data!.GetFormats());
+        // Oversized-only clipboards remain non-empty + omitted, so paste proceeds and GiveBack never wipes clipboard empty.
+        var hugeOnlyData = new System.Windows.Forms.DataObject();
+        hugeOnlyData.SetData("HugeBlob", false, new byte[4096]);
+        var hugeOnlySnap = WindowsClipboardPaste.TrySnapshotDataObject(hugeOnlyData, maximumBytes: 1024);
+        Assert.NotNull(hugeOnlySnap);
+        Assert.False(hugeOnlySnap!.IsEmpty);
+        Assert.True(hugeOnlySnap.HasOmittedOversizedFormats);
+        Assert.False(hugeOnlySnap.HasCapturedFormats);
+        Assert.Equal((false, false), WindowsClipboardPaste.GiveBack(hugeOnlySnap, ourSequence: 1u));
+        Assert.False(WindowsClipboardPaste.TryRestoreClipboard(hugeOnlySnap));
 
         using var tooLargeStream = new MemoryStream(new byte[2048]);
         Assert.Null(WindowsClipboardPaste.CloneStream(tooLargeStream, maxBytes: 1024));
@@ -282,6 +292,75 @@ public sealed class PerformanceAndDeliveryFastPathTests
         using var cloned = WindowsClipboardPaste.CloneStream(smallStream, maxBytes: 1024);
         Assert.NotNull(cloned);
         Assert.Equal(4, cloned!.Length);
+    }
+
+    [Fact]
+    public void LightweightPreflightCatchesUiaFocusShiftAndPasswordTransition()
+    {
+        var target = new TargetWindowId(101, 4242, FocusedElementId: "42.1.10", ProcessName: "msedge");
+        var expected = new CaretContext(
+            target,
+            "42.1.10",
+            TextTargetKind.Browser,
+            Left: "hello",
+            Selection: string.Empty,
+            Right: string.Empty,
+            LeftReachedDocumentStart: false,
+            RightReachedDocumentEnd: false,
+            HasTextContext: true,
+            SupportsDirectValueWrite: false,
+            DirectValueWriteAtEnd: false,
+            FromDirectCapture: true);
+        var browserRule = new WindowsPasteRule(
+            TextTargetKind.Browser,
+            SkipDirectValueWrite: true,
+            DirectWriteSkipReason.Browser,
+            PasteKeystrokeKind.CtrlV,
+            AllowsWindowFallbackWithoutFocusedElement: false);
+
+        var sameFocus = new WindowsTextTargetAdapter.FocusedElementFacts(
+            ProcessId: 4242,
+            RuntimeId: "42.1.10",
+            HasKeyboardFocus: true,
+            IsPassword: false,
+            IsEnabled: true,
+            IsKeyboardFocusable: true,
+            IsControlEdit: true,
+            ClassName: "Chrome_RenderWidgetHostHWND");
+        Assert.Equal(
+            TextDeliveryRefusalReason.None,
+            WindowsTextDeliveryPolicy.EvaluateLightweightPreflightFocus(
+                target,
+                expected,
+                sameFocus,
+                win32ChildFocusId: null,
+                isExplicitHistoryPaste: false,
+                isRemoteDesktopSend: false,
+                resolvePolicy: (_, _) => browserRule));
+
+        var movedFocus = sameFocus with { RuntimeId = "42.1.25" };
+        Assert.Equal(
+            TextDeliveryRefusalReason.TargetChanged,
+            WindowsTextDeliveryPolicy.EvaluateLightweightPreflightFocus(
+                target,
+                expected,
+                movedFocus,
+                win32ChildFocusId: null,
+                isExplicitHistoryPaste: false,
+                isRemoteDesktopSend: false,
+                resolvePolicy: (_, _) => browserRule));
+
+        var passwordFocus = sameFocus with { RuntimeId = "42.1.99", IsPassword = true };
+        Assert.Equal(
+            TextDeliveryRefusalReason.ProtectedField,
+            WindowsTextDeliveryPolicy.EvaluateLightweightPreflightFocus(
+                target,
+                expected,
+                passwordFocus,
+                win32ChildFocusId: null,
+                isExplicitHistoryPaste: false,
+                isRemoteDesktopSend: false,
+                resolvePolicy: (_, _) => browserRule));
     }
 
     [Fact]
@@ -339,7 +418,10 @@ public sealed class PerformanceAndDeliveryFastPathTests
             .DescendantNodes()
             .OfType<MethodDeclarationSyntax>()
             .Single(m => m.Identifier.ValueText == "PreflightInput");
-        Assert.DoesNotContain("CaptureContext", preflightMethod.ToFullString(), StringComparison.Ordinal);
+        var preflightBody = preflightMethod.ToFullString();
+        Assert.DoesNotContain("CaptureContext", preflightBody, StringComparison.Ordinal);
+        Assert.Contains("ActivateFocusCache", preflightBody, StringComparison.Ordinal);
+        Assert.Contains("EvaluateLightweightPreflightFocus", preflightBody, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -571,6 +653,61 @@ public sealed class PerformanceAndDeliveryFastPathTests
             var afterExpiry = await store.QueryPageAsync(new HistoryPageQuery(RetentionDays: 30, Now: FixedNow.AddDays(40), Limit: 10, SearchQuery: "alpha"));
             Assert.Empty(afterExpiry.Entries);
             Assert.True(store.PrunePassCountForTesting > pruneAfterFirstQuery);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SqliteHistoryStoreRecoversStagedAudioOnceOnFirstQueryWithoutScanningEveryRead()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"ew-history-deltmp-{Guid.NewGuid():N}");
+        var recordingsDir = Path.Combine(tempDir, "recordings");
+        Directory.CreateDirectory(recordingsDir);
+        try
+        {
+            var dbPath = Path.Combine(tempDir, "history.db");
+            var archive = new LocalDictationAudioArchive(recordingsDir);
+            var entryId = Guid.NewGuid();
+            var saved = archive.SaveForEntry(
+                entryId,
+                new CapturedAudio(DictationSessionId.Create(), new float[1_600], SampleRate: 16_000, Channels: 1));
+            Assert.NotNull(saved);
+            var originalPath = Path.Combine(recordingsDir, saved!.FileName);
+
+            using (var writer = new SqliteHistoryStore(dbPath, recordingsDirectory: recordingsDir))
+            {
+                await writer.AddAsync(
+                    DictationHistoryEntry.Create(
+                        FixedNow,
+                        "recording with audio",
+                        "whisper",
+                        wasPolished: false,
+                        wasDelivered: true,
+                        audioFileName: saved.FileName,
+                        audioDurationMs: saved.DurationMs),
+                    retentionDays: 30,
+                    now: FixedNow);
+            }
+
+            // Simulate an interrupted staged audio deletion left on disk before startup.
+            var crashedStagedPath = $"{originalPath}.{Guid.NewGuid():N}.deltmp";
+            File.Move(originalPath, crashedStagedPath);
+            Assert.False(File.Exists(originalPath));
+
+            using var reader = new SqliteHistoryStore(dbPath, recordingsDirectory: recordingsDir);
+            var firstPage = await reader.QueryPageAsync(new HistoryPageQuery(RetentionDays: 30, Now: FixedNow, Limit: 10));
+            Assert.Single(firstPage.Entries);
+            Assert.True(File.Exists(originalPath), "First query must recover interrupted .deltmp audio for live rows.");
+            Assert.Empty(Directory.GetFiles(recordingsDir, "*.deltmp"));
+
+            // Create a synthetic .deltmp marker after first query: subsequent reads skip scanning disk.
+            var laterMarker = Path.Combine(recordingsDir, $"orphan.wav.{Guid.NewGuid():N}.deltmp");
+            await File.WriteAllBytesAsync(laterMarker, [1, 2, 3]);
+            _ = await reader.QueryPageAsync(new HistoryPageQuery(RetentionDays: 30, Now: FixedNow, Limit: 10));
+            Assert.True(File.Exists(laterMarker), "Subsequent queries must not re-scan directory for .deltmp files.");
         }
         finally
         {

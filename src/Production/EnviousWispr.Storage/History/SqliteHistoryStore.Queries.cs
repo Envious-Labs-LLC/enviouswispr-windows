@@ -42,6 +42,7 @@ public sealed partial class SqliteHistoryStore
 
         try
         {
+            EnsureQueryStagedRecoveryOnce(connection);
             var pruned = EnsurePrunedAndRefreshWatermark(connection, query.RetentionDays, query.Now);
             DrainPrunedCompanions(pruned);
 
@@ -135,6 +136,7 @@ public sealed partial class SqliteHistoryStore
 
         try
         {
+            EnsureQueryStagedRecoveryOnce(connection);
             var pruned = EnsurePrunedAndRefreshWatermark(connection, query.RetentionDays, query.Now);
             DrainPrunedCompanions(pruned);
             var whereSql = BuildFilterWhereClause(query, out var parameters);
@@ -194,6 +196,17 @@ public sealed partial class SqliteHistoryStore
         {
             return null;
         }
+    }
+
+    private void EnsureQueryStagedRecoveryOnce(SqliteConnection connection)
+    {
+        if (Volatile.Read(ref _queryStagedRecoveryDone) != 0)
+        {
+            return;
+        }
+
+        RecoverStagedDeletesIfNeeded(connection);
+        Volatile.Write(ref _queryStagedRecoveryDone, 1);
     }
 
     private static List<DictationHistoryEntry> ReadAllEntriesCore(SqliteConnection connection)

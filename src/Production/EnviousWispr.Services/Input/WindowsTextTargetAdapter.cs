@@ -1396,8 +1396,6 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         TextDeliveryOptions options,
         bool checkCaretTextUnchanged = true)
     {
-        // Fast <1ms Pass 3 preflight via Win32 foreground/keystate identity checks instead of
-        // repeating a full cross-process UIA traversal immediately before SendInput.
         if (!WindowsTargetWindowNative.IsSameForegroundWindowAndProcess(target))
         {
             return TextDeliveryRefusalReason.TargetChanged;
@@ -1408,18 +1406,48 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             return TextDeliveryRefusalReason.InputStateUnsafe;
         }
 
-        if (target.FocusedElementId is { } focusId &&
-            focusId.StartsWith(WindowsWindowIdentity.Win32FocusPrefix, StringComparison.Ordinal))
+        var processName = ResolveProcessName(target);
+        var isRemoteDesktopSend = !options.CopyInsteadOfPaste &&
+            options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.SendCtrlV &&
+            RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(processName);
+        var win32ChildFocusId = WindowsWindowIdentity.TryCaptureDistinctWin32ChildFocusId(target.Value, target.ProcessId);
+
+        // One cached UIA FocusedElement RPC validates intra-window focus shifts and password fields
+        // without re-running TextPattern/ValuePattern/GetText/IsUrlBarField traversals before SendInput.
+        FocusedElementFacts? focus = null;
+        try
         {
-            var currentWin32 = WindowsWindowIdentity.TryCaptureDistinctWin32ChildFocusId(target.Value, target.ProcessId);
-            if (!string.IsNullOrEmpty(currentWin32) &&
-                !string.Equals(currentWin32, focusId, StringComparison.Ordinal))
+            var focusedElement = Automation(static () =>
             {
-                return TextDeliveryRefusalReason.TargetChanged;
-            }
+                using (WindowsWindowIdentity.ActivateFocusCache())
+                {
+                    return AutomationElement.FocusedElement;
+                }
+            });
+            focus = ReadFocusedElementFacts(focusedElement);
+        }
+        catch (AutomationRefusalException) when (isRemoteDesktopSend)
+        {
+            focus = null;
+        }
+        catch (AutomationRefusalException)
+        {
+            return TextDeliveryRefusalReason.AccessibilityUnavailable;
         }
 
-        return TextDeliveryRefusalReason.None;
+        var focusMatchesProcess = focus is null
+            ? (bool?)null
+            : WindowsWindowIdentity.IsMatchingFocusProcess(target.Value, target.ProcessId, focus.ProcessId);
+        return WindowsTextDeliveryPolicy.EvaluateLightweightPreflightFocus(
+            target,
+            expected,
+            focus,
+            win32ChildFocusId,
+            options.IsExplicitHistoryPaste || options.TargetMode == Core.Settings.PasteTargetMode.WhereCursorIsAtRelease,
+            isRemoteDesktopSend,
+            (className, isControlEdit) => ResolveTargetPolicy(target, className, isControlEdit),
+            focusMatchesProcess,
+            ownProcessId: (uint)Environment.ProcessId);
     }
 
     /// <summary>What the paste's last look at the target, a moment before the keystroke, refuses with.</summary>

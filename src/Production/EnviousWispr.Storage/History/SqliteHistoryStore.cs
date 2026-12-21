@@ -32,6 +32,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SqliteConnection? _connection;
     private bool _recoveredStagedOnInstance;
+    private int _queryStagedRecoveryDone;
     private bool _pruneWatermarkValid;
     private long _earliestCreatedUtcTicks = long.MaxValue;
     private long _earliestExpiryUtcTicks = long.MaxValue;
