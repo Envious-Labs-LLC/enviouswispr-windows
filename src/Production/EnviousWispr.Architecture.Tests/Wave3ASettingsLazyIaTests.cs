@@ -77,6 +77,10 @@ public sealed class Wave3ASettingsLazyIaTests
         Assert.NotNull(updatesDoc.Descendants().SingleOrDefault(e => (string?)e.Attribute(XamlNs + "Name") == "ViewGplLicenseButton"));
         Assert.NotNull(updatesDoc.Descendants().SingleOrDefault(e => (string?)e.Attribute(XamlNs + "Name") == "ViewThirdPartyNoticesButton"));
 
+        var yourDataCs = File.ReadAllText(Path.Combine(appDir, "MainWindow.YourData.cs"));
+        Assert.Contains("ShowOpenSourceLicenseDocumentAsync", yourDataCs, StringComparison.Ordinal);
+        Assert.Contains("FontSize = 14", yourDataCs, StringComparison.Ordinal);
+
         var privacyDoc = XDocument.Load(Path.Combine(appDir, "Pages", "Settings", "AppPrivacySectionView.xaml"));
         Assert.NotNull(privacyDoc.Descendants().SingleOrDefault(e => (string?)e.Attribute(XamlNs + "Name") == "ShareUsageMetricsToggle"));
         Assert.NotNull(privacyDoc.Descendants().SingleOrDefault(e => (string?)e.Attribute(XamlNs + "Name") == "SendCrashReportsToggle"));
