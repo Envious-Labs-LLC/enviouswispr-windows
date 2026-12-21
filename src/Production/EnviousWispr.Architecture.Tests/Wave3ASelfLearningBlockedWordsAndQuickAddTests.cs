@@ -507,16 +507,19 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
         XElement? FindByName(string name) =>
             dictXaml.Descendants().SingleOrDefault(e => (string?)e.Attribute(xamlNs + "Name") == name);
 
-        Assert.NotNull(FindByName("DictTabHelp"));
-        Assert.NotNull(FindByName("DictPanelHelp"));
-        Assert.NotNull(FindByName("HelpQuickAddShortcutText"));
+        Assert.Null(FindByName("DictTabHelp"));
+        Assert.Null(FindByName("DictPanelHelp"));
+        Assert.NotNull(FindByName("DictTabQuickAdd"));
+        Assert.NotNull(FindByName("DictPanelQuickAdd"));
+        Assert.NotNull(FindByName("QuickAddStep1Card"));
+        Assert.NotNull(FindByName("QuickAddStep2Card"));
+        Assert.NotNull(FindByName("QuickAddStep3Card"));
+        Assert.NotNull(FindByName("QuickAddCurrentShortcutText"));
+        Assert.NotNull(FindByName("QuickAddOpenDialogButton"));
         Assert.NotNull(FindByName("DictPacksPausedBanner"));
         Assert.NotNull(FindByName("DictLearnFromPausedBanner"));
         Assert.NotNull(FindByName("ManageBlockedWordsButton"));
         Assert.NotNull(FindByName("FixLearnedWordsStatusText"));
-        Assert.NotNull(FindByName("QuickAddSaveKindSelfLearningButton"));
-        Assert.NotNull(FindByName("QuickAddSaveKindHardSwapButton"));
-        Assert.NotNull(FindByName("QuickAddSaveKindHintText"));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

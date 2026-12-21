@@ -109,21 +109,15 @@ public sealed partial class MainWindow
     public void OpenQuickAdd(string? selection, string? message)
     {
         ShowOnboarding(show: false);
-        OpenPage("dictionary", "quick-add");
-        _quickAddPreferredKind = null;
         if (!string.IsNullOrWhiteSpace(selection))
         {
-            SpokenFormBox.Text = selection;
-            ReplacementBox.Text = selection;
-            RefreshQuickAddSaveKindUi();
-            ReplacementBox.Focus(FocusState.Programmatic);
-            ReplacementBox.SelectAll();
+            OpenPage("dictionary", "your-words");
+            _ = ShowWordEditorDialogAsync(existing: null, initialWord: selection.Trim());
         }
         else
         {
-            RefreshQuickAddSaveKindUi();
-            SpokenFormBox.Focus(FocusState.Programmatic);
-            ShowMessage("Add a word", message ?? "Enter the spoken and written forms.", InfoBarSeverity.Warning);
+            OpenPage("dictionary", "quick-add");
+            ShowMessage("Add a word", message ?? "Highlight a word in another app and press the Quick Add shortcut, or choose Add word.", InfoBarSeverity.Warning);
         }
     }
 
@@ -366,6 +360,16 @@ public sealed partial class MainWindow
         }
         else if (pageKey == Pages.WindowPageKey.Meetings)
         {
+            if (!string.IsNullOrWhiteSpace(targetTab))
+            {
+                SelectMeetingsTab(targetTab);
+            }
+
+            if (MeetingsTabStrip is not null)
+            {
+                ApplyResponsiveTabStripLayout(MeetingsTabStrip);
+            }
+
             RefreshMeetingsPage();
         }
         else if (pageKey == Pages.WindowPageKey.WhatsNew)

@@ -436,6 +436,7 @@ public sealed partial class MainWindow
             return;
         }
 
+        SelectMeetingsTab("summaries");
         if (!view.MeetingSummarySection.IsLoaded || view.MeetingSummarySection.XamlRoot is null)
         {
             view.MeetingSummarySection.Loaded -= OnMeetingSummarySectionLoaded;

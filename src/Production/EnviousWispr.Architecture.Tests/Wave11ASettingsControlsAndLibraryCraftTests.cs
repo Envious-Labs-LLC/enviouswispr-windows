@@ -284,21 +284,24 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var dictDoc = LoadAppXaml(root, "Pages", "DictionaryPageView.xaml");
         var snippetsDoc = LoadAppXaml(root, "Pages", "SnippetsPageView.xaml");
 
-        var bannerImport = FindNamed(dictDoc, "BannerImportWordsButton");
+        Assert.Null(FindNamed(dictDoc, "BannerImportWordsButton"));
         var toolbarImport = FindNamed(dictDoc, "ImportWordsMenuButton");
         var showSelected = FindNamed(dictDoc, "ShowSelectedWordsButton");
-        Assert.NotNull(bannerImport);
         Assert.NotNull(toolbarImport);
         Assert.NotNull(showSelected);
-        Assert.Equal("Import...", (string?)bannerImport!.Attribute("Content"));
         Assert.Equal("Import...", (string?)toolbarImport!.Attribute("Content"));
         Assert.Equal("Show selected", (string?)showSelected!.Attribute("Content"));
+
+        var dictImports = dictDoc.Descendants(PresentationNs + "Button")
+            .Where(b => ((string?)b.Attribute("Content"))?.StartsWith("Import", StringComparison.Ordinal) == true)
+            .ToArray();
+        Assert.Single(dictImports);
 
         var snippetsImports = snippetsDoc.Descendants(PresentationNs + "Button")
             .Where(b => ((string?)b.Attribute("Content"))?.StartsWith("Import", StringComparison.Ordinal) == true)
             .ToArray();
-        Assert.Equal(2, snippetsImports.Length);
-        Assert.All(snippetsImports, b => Assert.Equal("Import...", (string?)b.Attribute("Content")));
+        Assert.Single(snippetsImports);
+        Assert.Equal("Import...", (string?)snippetsImports[0].Attribute("Content"));
 
         var dictCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));
         Assert.Contains("_selectedWordIds", dictCs, StringComparison.Ordinal);

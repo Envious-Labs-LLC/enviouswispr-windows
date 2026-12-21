@@ -13,6 +13,7 @@ namespace EnviousWispr.App;
 public sealed partial class MainWindow
 {
     private TextBlock? MeetingMuteStatusText => _meetingsPageView?.MeetingMuteStatusText;
+    private TextBlock? MeetingsPermissionMicText => _meetingsPageView?.MeetingsPermissionMicText;
 
     private MeetingMuteFollowSnapshot? _meetingMuteFollowSnapshot;
     private bool _hasUatMeetingMuteOverride;
@@ -146,6 +147,7 @@ public sealed partial class MainWindow
         {
             view.MeetingMuteStatusBadge.Visibility = Visibility.Collapsed;
             SetLiveVisibility(MeetingMuteStatusText, Visibility.Collapsed);
+            UpdateMeetingsActiveBannerVisibility(view, _meetingHost?.GetRuntimeSnapshot().IsRecording == true);
             return;
         }
 
@@ -168,6 +170,7 @@ public sealed partial class MainWindow
         {
             SetLiveText(MeetingMuteStatusText, badgeText);
         }
+        UpdateMeetingsActiveBannerVisibility(view, _meetingHost?.GetRuntimeSnapshot().IsRecording == true);
     }
 
     private static void ApplyMeetingChipStyle(FrameworkElement element, string resourceKey)
@@ -192,7 +195,7 @@ public sealed partial class MainWindow
         ApplySegmentButtonState(view.CallDetectionAskButton, mode == MeetingCallDetectionMode.Ask);
         ApplySegmentButtonState(view.CallDetectionAutoStartButton, mode == MeetingCallDetectionMode.AutoStart);
 
-        view.CallDetectionModeHintText.Text = mode switch
+        var modeHint = mode switch
         {
             MeetingCallDetectionMode.Ask =>
                 "Shows a prompt when Zoom, Teams, Google Meet, Slack, Webex, or Discord uses your microphone.",
@@ -200,6 +203,8 @@ public sealed partial class MainWindow
                 "Starts and stops EnviousMeet automatically when a call uses your microphone.",
             _ => "Manual recording only. Microphone activity in call apps is not monitored.",
         };
+        view.CallDetectionModeHintText.Text = modeHint;
+        view.MeetingsCallAppsStatusText.Text = modeHint;
     }
 
     private void RefreshMeetingLiveWordsPanel(MeetingRuntimeSnapshot? snapshot = null)
@@ -213,6 +218,7 @@ public sealed partial class MainWindow
         var current = snapshot ?? _meetingHost.GetRuntimeSnapshot();
         var showPanel = current.IsRecording && current.Preferences.LiveWordsEnabled;
         view.MeetingsLiveWordsPanel.Visibility = showPanel ? Visibility.Visible : Visibility.Collapsed;
+        UpdateMeetingsActiveBannerVisibility(view, current.IsRecording);
         if (!showPanel)
         {
             return;
@@ -345,4 +351,79 @@ public sealed partial class MainWindow
 
     private void InvokeKeepDetectedMeetingRecordingAction() =>
         _meetingHost?.KeepDetectedMeetingRecording();
+
+    internal void MeetingsTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag })
+        {
+            SelectMeetingsTab(tag);
+        }
+    }
+
+    internal void GoToMeetingsGeneralTabButton_Click(object sender, RoutedEventArgs e) =>
+        SelectMeetingsTab("general");
+
+    internal void SelectMeetingsTab(string tabKey)
+    {
+        var view = _meetingsPageView;
+        if (view is null)
+        {
+            return;
+        }
+
+        var normalized = tabKey is "general" or "models" or "summaries" or "call-apps" or "permissions"
+            ? tabKey
+            : "general";
+
+        var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
+        var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
+        view.MeetingsTabGeneral.Style = normalized == "general" ? active : normal;
+        view.MeetingsTabModels.Style = normalized == "models" ? active : normal;
+        view.MeetingsTabSummaries.Style = normalized == "summaries" ? active : normal;
+        view.MeetingsTabCallApps.Style = normalized == "call-apps" ? active : normal;
+        view.MeetingsTabPermissions.Style = normalized == "permissions" ? active : normal;
+
+        view.MeetingsPanelGeneral.Visibility = normalized == "general" ? Visibility.Visible : Visibility.Collapsed;
+        view.MeetingsPanelModels.Visibility = normalized == "models" ? Visibility.Visible : Visibility.Collapsed;
+        view.MeetingsPanelSummaries.Visibility = normalized == "summaries" ? Visibility.Visible : Visibility.Collapsed;
+        view.MeetingsPanelCallApps.Visibility = normalized == "call-apps" ? Visibility.Visible : Visibility.Collapsed;
+        view.MeetingsPanelPermissions.Visibility = normalized == "permissions" ? Visibility.Visible : Visibility.Collapsed;
+
+        ApplyResponsiveTabStripLayout(view.MeetingsTabStrip);
+        if (normalized == "permissions")
+        {
+            RefreshMeetingsPermissionsUi();
+        }
+    }
+
+    private void RefreshMeetingsPermissionsUi()
+    {
+        if (_meetingsPageView is not { } view
+            || _latestMicrophoneReadiness is not { } readiness
+            || MeetingsPermissionMicText is null)
+        {
+            return;
+        }
+
+        var rowState = PermissionRowPresentation.ForSettingsMicrophone(
+            readiness,
+            _latestMicrophoneConsent);
+        SetLiveText(MeetingsPermissionMicText, rowState.StatusText);
+        view.MeetingsPermissionMicAllowedBadge.Visibility = rowState.ShowAllowedBadge
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        view.MeetingsPermissionOpenMicButton.Content = rowState.ActionLabel;
+        view.MeetingsPermissionOpenMicButton.Visibility = rowState.ShowActionButton
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private static void UpdateMeetingsActiveBannerVisibility(Pages.MeetingsPageView view, bool isRecording)
+    {
+        var show = isRecording
+            || view.MeetingMuteStatusBadge.Visibility == Visibility.Visible
+            || view.MeetingsWarningText.Visibility == Visibility.Visible
+            || view.MeetingsLiveWordsPanel.Visibility == Visibility.Visible;
+        view.MeetingsActiveRecordingBanner.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
 }

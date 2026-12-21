@@ -25,7 +25,11 @@ public sealed class Wave8BSettingsSearchTests
         };
         var validDictionaryTabs = new HashSet<string>(StringComparer.Ordinal)
         {
-            "your-words", "packs", "learn-from", "quick-add", "help",
+            "your-words", "packs", "learn-from", "quick-add",
+        };
+        var validMeetingsTabs = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "general", "models", "summaries", "call-apps", "permissions",
         };
         var validPageTags = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -71,6 +75,10 @@ public sealed class Wave8BSettingsSearchTests
                 case "dictionary":
                     Assert.NotNull(entry.TabKey);
                     Assert.Contains(entry.TabKey!, validDictionaryTabs);
+                    break;
+                case "meetings":
+                    Assert.NotNull(entry.TabKey);
+                    Assert.Contains(entry.TabKey!, validMeetingsTabs);
                     break;
                 default:
                     Assert.Null(entry.TabKey);
@@ -150,7 +158,7 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Empty(SettingsSearchCatalog.Search("   "));
         Assert.Empty(SettingsSearchCatalog.Search("...---!!!"));
 
-        AssertTopHit("Follow call mute", "Follow call mute", "meetings", null, "FollowCallMuteRow");
+        AssertTopHit("Follow call mute", "Follow call mute", "meetings", "general", "FollowCallMuteRow");
         AssertTopHit("duck spotify music", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
         AssertTopHit("mute spotify while recording", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
         Assert.Equal("dictation.mic.other-audio", SettingsSearchCatalog.Search("mute spotify while recording")[0].Entry.Id);
@@ -170,13 +178,13 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
         AssertTopHit("clean up with ai polish", "Clean up with AI Polish", "settings-transcribe-file", null, "TranscribeFileCleanWithPolishToggle");
         AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "TranscribeFileResultViewControls");
-        AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", null, "MeetingTranscriptEngineComboBox");
-        AssertTopHit("meeting transcript language", "Meeting transcript language", "meetings", null, "MeetingTranscriptLanguageComboBox");
+        AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", "models", "MeetingTranscriptEngineComboBox");
+        AssertTopHit("meeting transcript language", "Meeting transcript language", "meetings", "models", "MeetingTranscriptLanguageComboBox");
         AssertTopHit("pause duration", "Seconds of silence before stopping", "settings-keybinds", null, "AutoStopSecondsBox");
         AssertTopHit("ollama endpoint", "Ollama endpoint", "settings-ai-polish", null, "OllamaEndpointTextBoxRow");
         AssertTopHit("ollama models", "Ollama models", "settings-ai-polish", null, "OllamaModelsRow");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
-        AssertTopHit("manage storage", "Audio storage", "meetings", null, "ManageMeetingStorageButton");
+        AssertTopHit("manage storage", "Audio storage", "meetings", "general", "ManageMeetingStorageButton");
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "appearance", "InstallUpdatesAutomaticallyToggle");
         AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
         AssertTopHit("closing film", "Closing film & Guided setup", "settings-diagnostics", null, "RunSetupAgainButton");
@@ -193,9 +201,9 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Equal("strasse cafe", SettingsSearchCatalog.NormalizeText("Straße Café"));
         Assert.Equal(string.Empty, SettingsSearchCatalog.NormalizeText("\u200B\uFE0F\u200D"));
 
-        AssertTopHit("f\u200Bollow\uFE0F \u200Ccall\u200D m\uFEFFute", "Follow call mute", "meetings", null, "FollowCallMuteRow");
+        AssertTopHit("f\u200Bollow\uFE0F \u200Ccall\u200D m\uFEFFute", "Follow call mute", "meetings", "general", "FollowCallMuteRow");
         AssertTopHit("p\u00ADolish\uFE0F", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle");
-        AssertTopHit("àbout yôu", "About you", "meetings", null, "MeetingSummaryAboutYouFieldsPanel");
+        AssertTopHit("àbout yôu", "About you", "meetings", "summaries", "MeetingSummaryAboutYouFieldsPanel");
 
         var stressInputs = new[]
         {

@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         await ShowWordEditorDialogAsync(existing).ConfigureAwait(true);
     }
 
-    private async Task ShowWordEditorDialogAsync(CustomWordEntry? existing)
+    private async Task ShowWordEditorDialogAsync(CustomWordEntry? existing, string? initialWord = null)
     {
         var headerTemplate = (DataTemplate)Application.Current.Resources["BrandControlHeaderTemplate"];
         var replacementBox = new TextBox
@@ -78,7 +78,7 @@ public sealed partial class MainWindow
             HeaderTemplate = headerTemplate,
             MaxLength = 256,
             PlaceholderText = "e.g., EnviousWispr, Kubernetes",
-            Text = existing?.Replacement ?? string.Empty,
+            Text = existing?.Replacement ?? initialWord ?? string.Empty,
         };
 
         var categoryBox = new ComboBox
@@ -582,6 +582,14 @@ public sealed partial class MainWindow
             }
         };
 
+        dialog.Opened += (_, _) =>
+        {
+            if (existing is null && !string.IsNullOrWhiteSpace(initialWord))
+            {
+                replacementBox.Focus(FocusState.Programmatic);
+                replacementBox.SelectAll();
+            }
+        };
         dialog.Closed += (_, _) => EndSuggestionSession();
         ContentDialogResult result;
         try
@@ -636,16 +644,6 @@ public sealed partial class MainWindow
         }
 
         return rows;
-    }
-
-    internal async void EditSnippetRowButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: SnippetRow { Entry: var existing } })
-        {
-            return;
-        }
-
-        await ShowSnippetEditorDialogAsync(existing).ConfigureAwait(true);
     }
 
     private async Task ShowSnippetEditorDialogAsync(SnippetEntry? existing)
@@ -906,11 +904,6 @@ public sealed partial class MainWindow
         if (QuickAddCurrentShortcutText is not null)
         {
             QuickAddCurrentShortcutText.Text = label;
-        }
-
-        if (HelpQuickAddShortcutText is not null)
-        {
-            HelpQuickAddShortcutText.Text = label;
         }
     }
 }

@@ -1,0 +1,216 @@
+using System.Xml.Linq;
+using EnviousWispr.Core.Presentation;
+
+namespace EnviousWispr.Architecture.Tests;
+
+public sealed class Wave2DictionarySnippetsMeetingsTests
+{
+    private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static readonly XNamespace PresentationNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+    private static readonly string[] ExpectedDictionaryTitles = ["Dictionary"];
+    private static readonly string[] ExpectedDictionaryTabTags = ["your-words", "packs", "learn-from", "quick-add"];
+    private static readonly string[] ExpectedDictionaryTabLabels = ["Your Words", "Vocabulary Packs", "Learn from...", "Quick Add"];
+    private static readonly string[] ExpectedMeetingTabTags = ["general", "models", "summaries", "call-apps", "permissions"];
+    private static readonly string[] ExpectedMeetingTabLabels = ["General", "Models", "Summaries", "Call Apps", "Permissions"];
+
+    [Fact]
+    public void DictionaryAlignsHeaderTabsFlatCardsSingleImportAndQuickAddGuide()
+    {
+        var root = FindRepositoryRoot();
+        var dictXamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml");
+        var dictDoc = XDocument.Load(dictXamlPath);
+        var navCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Navigation.cs"));
+        var dictCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Dictionary.cs"));
+
+        var titles = dictDoc.Descendants(PresentationNamespace + "TextBlock")
+            .Where(t => (string?)t.Attribute("Style") == "{StaticResource BrandPageTitleStyle}")
+            .Select(t => (string?)t.Attribute("Text") ?? string.Empty)
+            .ToArray();
+        Assert.Equal(ExpectedDictionaryTitles, titles);
+
+        var tabStrip = FindNamed(dictDoc, "DictionaryTabStrip");
+        Assert.NotNull(tabStrip);
+        var tabs = tabStrip!.Elements(PresentationNamespace + "Button").ToArray();
+        Assert.Equal(4, tabs.Length);
+        var tabTags = tabs.Select(t => (string?)t.Attribute("Tag") ?? string.Empty).ToArray();
+        Assert.Equal(ExpectedDictionaryTabTags, tabTags);
+        var tabLabels = tabs
+            .Select(t => t.Descendants(PresentationNamespace + "TextBlock").Select(tb => (string?)tb.Attribute("Text") ?? string.Empty).Single())
+            .ToArray();
+        Assert.Equal(ExpectedDictionaryTabLabels, tabLabels);
+        Assert.Null(FindNamed(dictDoc, "DictTabHelp"));
+        Assert.Null(FindNamed(dictDoc, "DictPanelHelp"));
+
+        var importButtons = dictDoc.Descendants(PresentationNamespace + "Button")
+            .Where(b => string.Equals((string?)b.Attribute("Content"), "Import...", StringComparison.Ordinal))
+            .ToArray();
+        var toolbarImport = Assert.Single(importButtons);
+        Assert.Equal("ImportWordsMenuButton", NameOf(toolbarImport));
+
+        var learnFrom = FindNamed(dictDoc, "DictPanelLearnFrom");
+        var quickAdd = FindNamed(dictDoc, "DictPanelQuickAdd");
+        Assert.NotNull(learnFrom);
+        Assert.NotNull(quickAdd);
+        Assert.DoesNotContain(
+            learnFrom!.Descendants(PresentationNamespace + "Border"),
+            b => (string?)b.Attribute("Style") == "{StaticResource BrandSectionCardStyle}");
+        Assert.DoesNotContain(
+            quickAdd!.Descendants(PresentationNamespace + "Border"),
+            b => (string?)b.Attribute("Style") == "{StaticResource BrandSectionCardStyle}");
+
+        Assert.Null(FindNamed(dictDoc, "SpokenFormBox"));
+        Assert.Null(FindNamed(dictDoc, "ReplacementBox"));
+        Assert.Null(FindNamed(dictDoc, "WordStrictnessComboBox"));
+        Assert.NotNull(FindNamed(dictDoc, "QuickAddStep1Card"));
+        Assert.NotNull(FindNamed(dictDoc, "QuickAddStep2Card"));
+        Assert.NotNull(FindNamed(dictDoc, "QuickAddStep3Card"));
+        Assert.NotNull(FindNamed(dictDoc, "QuickAddCurrentShortcutText"));
+        Assert.NotNull(FindNamed(dictDoc, "QuickAddOpenDialogButton"));
+
+        Assert.Contains("ShowWordEditorDialogAsync(existing: null, initialWord:", navCs, StringComparison.Ordinal);
+        Assert.Contains("OpenPage(\"dictionary\", \"quick-add\")", navCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("DictTabHelp", dictCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("DictPanelHelp", dictCs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SnippetsRemovesGiantHeaderDuplicateImportFlowBoxAndInlineEditButton()
+    {
+        var root = FindRepositoryRoot();
+        var snippetsPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "SnippetsPageView.xaml");
+        var snippetsDoc = XDocument.Load(snippetsPath);
+
+        Assert.DoesNotContain(
+            snippetsDoc.Descendants(PresentationNamespace + "TextBlock"),
+            t => (string?)t.Attribute("Style") == "{StaticResource BrandPageTitleStyle}");
+        Assert.Null(FindNamed(snippetsDoc, "SnippetFlowKeywordChipText"));
+        Assert.Null(FindNamed(snippetsDoc, "SnippetFlowTriggerChipText"));
+        Assert.Null(FindNamed(snippetsDoc, "SnippetFlowExpansionText"));
+
+        var importButtons = snippetsDoc.Descendants(PresentationNamespace + "Button")
+            .Where(b => string.Equals((string?)b.Attribute("Content"), "Import...", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Single(importButtons);
+
+        var snippetList = FindNamed(snippetsDoc, "SnippetList");
+        Assert.NotNull(snippetList);
+        Assert.Equal("SnippetList_ItemClick", (string?)snippetList!.Attribute("ItemClick"));
+        Assert.Equal("True", (string?)snippetList.Attribute("IsItemClickEnabled"));
+        Assert.DoesNotContain("EditSnippetRowButton_Click", snippetList.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EnviousMeetUsesFiveSegmentedTabsBetaBadgeIconsHelpFlyoutsDividersAndIdleCollapsedLiveBanner()
+    {
+        var root = FindRepositoryRoot();
+        var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
+        var meetingsXamlPath = Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml");
+        var meetingsDoc = XDocument.Load(meetingsXamlPath);
+        var navCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.Navigation.cs"));
+        var engineCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingEngine.cs"));
+        var callsCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingCalls.cs"));
+        var meetingsCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.Meetings.cs"));
+
+        var betaChip = meetingsDoc.Descendants(PresentationNamespace + "Border")
+            .FirstOrDefault(b => (string?)b.Attribute("Style") == "{StaticResource BrandAccentChipStyle}" &&
+                b.Descendants(PresentationNamespace + "TextBlock").Any(t => (string?)t.Attribute("Text") == "BETA"));
+        Assert.NotNull(betaChip);
+
+        var tabStrip = FindNamed(meetingsDoc, "MeetingsTabStrip");
+        Assert.NotNull(tabStrip);
+        var tabButtons = tabStrip!.Elements(PresentationNamespace + "Button").ToArray();
+        Assert.Equal(5, tabButtons.Length);
+        Assert.Equal(
+            ExpectedMeetingTabTags,
+            tabButtons.Select(b => (string?)b.Attribute("Tag") ?? string.Empty).ToArray());
+        Assert.Equal(
+            ExpectedMeetingTabLabels,
+            tabButtons.Select(b => b.Descendants(PresentationNamespace + "TextBlock").Select(t => (string?)t.Attribute("Text") ?? string.Empty).Single()).ToArray());
+
+        foreach (var panelName in new[]
+                 {
+                     "MeetingsPanelGeneral",
+                     "MeetingsPanelModels",
+                     "MeetingsPanelSummaries",
+                     "MeetingsPanelCallApps",
+                     "MeetingsPanelPermissions",
+                 })
+        {
+            Assert.NotNull(FindNamed(meetingsDoc, panelName));
+        }
+
+        Assert.Null(FindNamed(meetingsDoc, "MeetingsRecordToggleButton"));
+        Assert.NotNull(FindNamed(meetingsDoc, "MeetingsViewHistoryButton"));
+        var activeBanner = FindNamed(meetingsDoc, "MeetingsActiveRecordingBanner");
+        Assert.NotNull(activeBanner);
+        Assert.Equal("Collapsed", (string?)activeBanner!.Attribute("Visibility"));
+
+        var helpButtons = meetingsDoc.Descendants(PresentationNamespace + "Button")
+            .Where(b => (string?)b.Attribute("Style") == "{StaticResource BrandHelpButtonStyle}")
+            .ToArray();
+        Assert.True(helpButtons.Length >= 10, $"Expected consistent ? help buttons across EnviousMeet, found {helpButtons.Length}.");
+
+        var accentIcons = meetingsDoc.Descendants(PresentationNamespace + "FontIcon")
+            .Where(i => (string?)i.Attribute("Foreground") == "{ThemeResource BrandAccentBrush}" &&
+                (string?)i.Attribute("Width") == "{StaticResource BrandRowIconColumnWidth}")
+            .ToArray();
+        Assert.True(accentIcons.Length >= 12, $"Expected consistent BrandAccentBrush row icons, found {accentIcons.Length}.");
+
+        var dividers = meetingsDoc.Descendants(PresentationNamespace + "Border")
+            .Where(b => (string?)b.Attribute("Height") == "1" &&
+                (string?)b.Attribute("Background") == "{ThemeResource BrandDividerBrush}")
+            .ToArray();
+        Assert.True(dividers.Length >= 8, $"Expected 1px row dividers across EnviousMeet settings cards, found {dividers.Length}.");
+
+        Assert.Contains("SelectMeetingsTab(targetTab)", navCs, StringComparison.Ordinal);
+        Assert.Contains("SelectMeetingsTab(\"summaries\")", engineCs, StringComparison.Ordinal);
+
+        foreach (var path in new[]
+                 {
+                     Path.Combine(appRoot, "Pages", "DictionaryPageView.xaml"),
+                     Path.Combine(appRoot, "Pages", "DictionaryPageView.xaml.cs"),
+                     Path.Combine(appRoot, "MainWindow.Dictionary.cs"),
+                     Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml"),
+                     Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml.cs"),
+                     Path.Combine(appRoot, "MainWindow.Snippets.cs"),
+                     meetingsXamlPath,
+                     Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml.cs"),
+                     Path.Combine(appRoot, "MainWindow.Meetings.cs"),
+                     Path.Combine(appRoot, "MainWindow.MeetingCalls.cs"),
+                     Path.Combine(appRoot, "MainWindow.MeetingEngine.cs"),
+                 })
+        {
+            var content = File.ReadAllText(path);
+            Assert.DoesNotContain('\u2014', content);
+            Assert.DoesNotContain('\u2013', content);
+        }
+
+        var meetingEntries = SettingsSearchCatalog.Entries.Where(e => e.PageTag == "meetings").ToArray();
+        Assert.Contains(meetingEntries, e => e.TabKey == "call-apps");
+        Assert.Contains(meetingEntries, e => e.TabKey == "permissions");
+        Assert.All(meetingEntries, e => Assert.NotNull(e.TabKey));
+        Assert.DoesNotContain("MeetingsRecordToggleButton", callsCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("MeetingsRecordToggleButton", meetingsCs, StringComparison.Ordinal);
+    }
+
+    private static string? NameOf(XElement element) => (string?)element.Attribute(XamlNamespace + "Name");
+
+    private static XElement? FindNamed(XDocument doc, string name) =>
+        doc.Descendants().SingleOrDefault(e => string.Equals(NameOf(e), name, StringComparison.Ordinal));
+
+    private static string FindRepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "EnviousWispr.Windows.slnx")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate repository root.");
+    }
+}

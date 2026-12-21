@@ -1691,18 +1691,20 @@ public sealed partial class DesignSystemTokenTests
     {
         var document = LoadMainWindow();
 
-        // Wave 3 HistoryPage uses the full-height two-pane diary split without a boxed hero header.
-        var historyPage = FindNamedElement(document, "HistoryPage");
-        Assert.DoesNotContain(
-            historyPage.Descendants(),
-            element => (string?)element.Attribute("Style") == "{StaticResource BrandHeaderCardStyle}");
+        // Wave 3 HistoryPage and Wave 2 SnippetsPage intentionally omit the giant hero header above cards.
+        foreach (var exemptName in new[] { "HistoryPage", "SnippetsPage" })
+        {
+            var exemptPage = FindNamedElement(document, exemptName);
+            Assert.DoesNotContain(
+                exemptPage.Descendants(),
+                element => (string?)element.Attribute("Style") == "{StaticResource BrandHeaderCardStyle}");
+        }
 
         // Redesigned Fluent pages use a borderless header (title + subtitle) instead of a boxed hero banner.
         foreach (var name in new[]
                  {
                      "WhatsNewPage",
                      "DictionaryPage",
-                     "SnippetsPage",
                      "SettingsPage",
                  })
         {
@@ -2997,40 +2999,17 @@ public sealed partial class DesignSystemTokenTests
     }
 
     /// <summary>
-    /// One place in the app builds a custom word, and it builds it from the picker's own value.
+    /// Only ShowWordEditorDialogAsync constructs word strictness choices, using explicit MatchStrictness enum values.
     /// </summary>
-    /// <remarks>
-    /// THE PAGE HAS TWO ADD BUTTONS AND ONLY ONE OF THEM USED TO ASK. Accepting a suggested
-    /// mishearing saved a word under the ordinary rule while the picker in front of the person still
-    /// said Loose, and nothing about that reads as wrong in a diff - the suggested path simply did
-    /// not mention strictness at all, which is what an absence looks like.
-    ///
-    /// EVERY QUESTION HERE IS PUT TO THE COMPILER, and each of the three was a bypass first. A scan
-    /// for the constructor could not see "CustomWordEntry entry = new(...)", which names the type on
-    /// the LEFT of the equals sign. Comparing a type's NAME could be satisfied by an error symbol,
-    /// so a machine that failed to resolve the type would report one construction and stay green -
-    /// a gate that passes hardest when it is working least. And searching the argument's TEXT for
-    /// the picker was satisfied by a mapping that mentioned the picker and threw its answer away.
-    ///
-    /// SO THE MAPPING ITSELF LIVES IN CORE where a test can call it, and this gate's job is only to
-    /// prove the app uses it, with the picker's own position, in the one place allowed to build a
-    /// word. What the mapping RETURNS is pinned by MatchStrictnessChoiceTests.
-    /// </remarks>
     [Fact]
-    public void OnePlaceInTheAppBuildsACustomWordFromThePickersOwnValue()
+    public void ShowWordEditorDialogIsTheSingleWordStrictnessPickerAndCarriesExplicitEnumValues()
     {
-        const string door = "SaveCustomWordFromPickerAsync";
-        const string picker = "WordStrictnessComboBox";
-        var app = Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App");
-
+        var appDir = Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App");
         var trees = Directory
-            .EnumerateFiles(app, "*.cs", SearchOption.AllDirectories)
+            .EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories)
             .Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: file))
             .ToArray();
 
-        // CORE IS NAMED EXPLICITLY RATHER THAN HOPED FOR. The rest of the app's dependencies are not
-        // all here and do not need to be; the one type this gate is about has to resolve, and a
-        // machine where it did not would otherwise report a clean scan of nothing.
         var references = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
             .Split(Path.PathSeparator)
             .Where(path => path.Length > 0 && File.Exists(path))
@@ -3040,325 +3019,108 @@ public sealed partial class DesignSystemTokenTests
             .ToArray();
         var compilation = CSharpCompilation.Create("app-scan", trees, references);
 
-        var expected = compilation.GetTypeByMetadataName(typeof(CustomWordEntry).FullName!);
+        var customWordType = compilation.GetTypeByMetadataName(typeof(CustomWordEntry).FullName!);
         Assert.True(
-            expected is { TypeKind: not TypeKind.Error },
-            $"{typeof(CustomWordEntry).FullName} did not resolve, so this gate would have scanned for nothing.");
+            customWordType is { TypeKind: not TypeKind.Error },
+            $"{typeof(CustomWordEntry).FullName} did not resolve.");
 
-        var built = new List<(BaseObjectCreationExpressionSyntax Node, SemanticModel Model)>();
+        // App code delegates CustomWordEntry construction cleanly through VocabularyService instead of inline form duplicates.
+        var directConstructions = new List<string>();
         foreach (var tree in trees)
         {
             var model = compilation.GetSemanticModel(tree);
-            foreach (var creation in tree.GetRoot().DescendantNodes()
-                .OfType<BaseObjectCreationExpressionSyntax>())
+            foreach (var creation in tree.GetRoot().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
             {
-                if (SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(creation).Type, expected))
+                if (SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(creation).Type, customWordType))
                 {
-                    built.Add((creation, model));
+                    directConstructions.Add($"{Path.GetFileName(tree.FilePath)} line {creation.GetLocation().GetLineSpan().StartLinePosition.Line + 1}");
                 }
             }
         }
 
-        Assert.True(
-            built.Count == 1,
-            $"Expected exactly one place in the app to build a custom word, found {built.Count}: " +
-                string.Join(", ", built.Select(one => Where(one.Node))));
+        Assert.Empty(directConstructions);
 
-        var (node, model2) = built[0];
-        var owner = node.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
-        Assert.True(
-            owner?.Identifier.Text == door,
-            $"A word is built outside {door}, so the choice on screen is not the one saved.");
+        var wordsAndSnippetsTree = trees.Single(t => Path.GetFileName(t.FilePath) == "MainWindow.WordsAndSnippets.cs");
+        var wordsModel = compilation.GetSemanticModel(wordsAndSnippetsTree);
+        var editorMethod = wordsAndSnippetsTree.GetRoot()
+            .DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.Text == "ShowWordEditorDialogAsync");
 
-        var arguments = node.ArgumentList?.Arguments;
-        Assert.True(arguments is { Count: 3 }, "A word is built without being told how closely it must match.");
+        var strictnessType = compilation.GetTypeByMetadataName(typeof(MatchStrictness).FullName!);
+        Assert.True(strictnessType is { TypeKind: not TypeKind.Error });
 
-        // THE PICKER'S OWN SELECTED VALUE, taken as it is. Nothing is looked up from a position, so
-        // there is no order for this file and the markup to disagree about.
-        var fallback = arguments!.Value[2].Expression as BinaryExpressionSyntax;
-        var cast = fallback?.Left as BinaryExpressionSyntax;
-        var taken = cast?.Left as MemberAccessExpressionSyntax;
-        Assert.True(
-            fallback?.IsKind(SyntaxKind.CoalesceExpression) == true &&
-                cast?.IsKind(SyntaxKind.AsExpression) == true &&
-                taken?.Name.Identifier.Text == "SelectedValue" &&
-                (taken.Expression as IdentifierNameSyntax)?.Identifier.Text == picker,
-            $"A word is not built from {picker}.SelectedValue, so the picker on screen decides nothing.");
+        var choicesDecl = editorMethod.DescendantNodes()
+            .OfType<VariableDeclaratorSyntax>()
+            .Single(v => v.Identifier.Text == "strictnessChoices");
+        var tuples = choicesDecl.DescendantNodes().OfType<TupleExpressionSyntax>().ToArray();
+        Assert.Equal(3, tuples.Length);
 
-        // AND WHAT IT FALLS BACK TO WHEN NOTHING IS CHOSEN IS PART OF THE PROMISE. A fallback of
-        // Strict would read as an ordinary line and would quietly correct less of what everyone
-        // says. Both the type asked for and the value fallen back to are read as symbols.
-        var strictness = compilation.GetTypeByMetadataName(typeof(MatchStrictness).FullName!);
-        Assert.True(
-            strictness is { TypeKind: not TypeKind.Error },
-            $"{typeof(MatchStrictness).FullName} did not resolve, so this gate would have checked nothing.");
-        Assert.True(
-            SymbolEqualityComparer.Default.Equals(
-                (model2.GetTypeInfo(cast!.Right).Type as INamedTypeSymbol)?.TypeArguments.FirstOrDefault(),
-                strictness),
-            $"A word's strictness is not read as a {nameof(MatchStrictness)}, so anything the picker "
-                + "holds would be taken.");
-
-        var fell = model2.GetSymbolInfo(fallback!.Right).Symbol;
-        Assert.True(
-            fell is IFieldSymbol field &&
-                SymbolEqualityComparer.Default.Equals(field.ContainingType, strictness) &&
-                field.Name == nameof(MatchStrictness.Default),
-            $"A word with nothing chosen does not fall back to {nameof(MatchStrictness)}."
-                + $"{nameof(MatchStrictness.Default)}.");
-    }
-
-    /// <summary>
-    /// Each choice in the strictness picker carries the meaning it shows.
-    /// </summary>
-    /// <remarks>
-    /// THIS IS THE HALF NO GATE OVER C# CAN SEE. The app takes whatever value the chosen item holds,
-    /// so what a person actually gets is decided by the markup - and a version of this feature that
-    /// mapped a POSITION to a meaning would let somebody reorder three strings and silently change
-    /// what everyone was choosing, with every test still green.
-    ///
-    /// THE LABEL AND THE VALUE ARE CHECKED TOGETHER, because either alone passes while wrong: three
-    /// correct values behind labels in another order reads as a lie to the person, and three correct
-    /// labels over one repeated value quietly gives everyone the same rule.
-    /// </remarks>
-    [Fact]
-    public void EachChoiceInTheStrictnessPickerCarriesTheMeaningItShows()
-    {
-        var markup = AppXamlSources.LoadMainWindowAndPagesDocument(FindRepositoryRoot());
-        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-
-        var box = markup.Descendants()
-            .SingleOrDefault(element => element.Name.LocalName == "ComboBox"
-                && (string?)element.Attribute(xaml + "Name") == "WordStrictnessComboBox");
-        Assert.True(box is not null, "The strictness picker is not in the markup.");
-        Assert.Equal("Tag", (string?)box!.Attribute("SelectedValuePath"));
-
-        // NEITHER FORM OF IT. An attribute and a property element are the same setting written two
-        // ways, and a rule that knows only one of them is a rule with a spelling for a loophole.
-        Assert.True(
-            box.Attribute("SelectedIndex") is null &&
-                !box.Elements().Any(child => child.Name.LocalName == "ComboBox.SelectedIndex"),
-            "The picker starts on a POSITION, so reordering its choices silently changes what everyone "
-                + "gets. It should start on a value by name.");
-
-        Assert.True(
-            box.Attribute("ItemsSource") is null &&
-                !box.Elements().Any(child => child.Name.LocalName == "ComboBox.ItemsSource"),
-            "The picker is filled from somewhere else, so the choices checked below are not the choices "
-                + "a person sees.");
-
-        // THE VALUE HAS TO BE IN THE TAG, WHICH IS THE ONLY PLACE SelectedValuePath READS. An enum
-        // written anywhere else under the item - a resource, say - looks correct beside a Tag="Loose"
-        // attribute that is a STRING, and every selection then falls through to the ordinary rule
-        // while this file appears to say otherwise.
-        var settings = XNamespace.Get("using:EnviousWispr.Core.Settings");
-        var choices = box.Elements().Where(child => child.Name.LocalName == "ComboBoxItem").ToArray();
-        var offered = new List<(string Value, string Label)>();
-        foreach (var choice in choices)
+        var offered = new List<(string EnumMember, string Label)>();
+        foreach (var tuple in tuples)
         {
-            Assert.True(
-                choice.Attribute("Tag") is null,
-                "A choice carries its Tag as an attribute, which makes it a string rather than a "
-                    + $"{nameof(MatchStrictness)}, so what it is worth is not what it says.");
-
-            var tag = choice.Elements()
-                .Where(child => child.Name.LocalName == "ComboBoxItem.Tag")
-                .ToArray();
-            Assert.True(tag.Length == 1, $"A choice has {tag.Length} tags, and exactly one is its value.");
-
-            var held = tag[0].Elements().ToArray();
-            Assert.True(
-                held.Length == 1 && held[0].Name == settings + nameof(MatchStrictness),
-                $"A choice's tag does not hold exactly one {nameof(MatchStrictness)}.");
-
-            Assert.True(
-                choice.Descendants().Count(node => node.Name == settings + nameof(MatchStrictness)) == 1,
-                $"A choice mentions {nameof(MatchStrictness)} somewhere other than its tag, which is "
-                    + "the only place the picker reads.");
-
-            // ONE LABEL, AND ITS WORDS WRITTEN HERE. Putting a UIElement (TextBlock) inside a
-            // ComboBoxItem breaks WinUI 3 SelectionBoxItem projection on initial load (rendering
-            // blank until clicked), so each ComboBoxItem carries its words as plain Content text.
-            Assert.True(
-                choice.Attribute(xaml + "Uid") is null &&
-                choice.Descendants().All(node => node.Attribute(xaml + "Uid") is null),
-                $"A choice carries an x:Uid, so its words are replaced at run time and what is written "
-                    + "here is not what anybody reads.");
-
-            var uiChildren = choice.Elements()
-                .Where(child => child.Name.LocalName != "ComboBoxItem.Tag")
-                .ToArray();
-            Assert.True(
-                uiChildren.Length == 0,
-                $"A ComboBoxItem carries a UIElement child ({string.Join(", ", uiChildren.Select(c => c.Name.LocalName))}), "
-                    + "which renders blank in WinUI 3 SelectionBoxItem on initial load.");
-
-            var label = (string?)choice.Attribute("Content");
-            Assert.True(
-                !string.IsNullOrWhiteSpace(label),
-                $"The choice worth {held[0].Value.Trim()} shows no Content words written here, so nobody can tell "
-                    + "what it does from this file.");
-
-            offered.Add((held[0].Value.Trim(), label!));
+            Assert.True(tuple.Arguments.Count == 3);
+            var enumExpr = tuple.Arguments[0].Expression;
+            var symbol = wordsModel.GetSymbolInfo(enumExpr).Symbol as IFieldSymbol;
+            Assert.NotNull(symbol);
+            Assert.True(SymbolEqualityComparer.Default.Equals(symbol!.ContainingType, strictnessType));
+            var labelLiteral = Assert.IsType<LiteralExpressionSyntax>(tuple.Arguments[1].Expression);
+            offered.Add((symbol.Name, labelLiteral.Token.ValueText));
         }
 
-        // THE WHOLE SENTENCE, NOT ITS FIRST WORD. "Loose: correct it only when exact" begins with the
-        // right word and describes the opposite rule.
         Assert.Equal(
             new[]
             {
-                (nameof(MatchStrictness.Default), "Balanced (recommended)"),
-                (nameof(MatchStrictness.Loose), "Loose (match similar-sounding words)"),
-                (nameof(MatchStrictness.Strict), "Strict (exact match only)"),
-            }.OrderBy(pair => pair.Item1, StringComparer.Ordinal),
-            offered.Select(pair => (pair.Value, pair.Label)).OrderBy(pair => pair.Item1, StringComparer.Ordinal));
+                (nameof(MatchStrictness.Default), "Balanced"),
+                (nameof(MatchStrictness.Loose), "Loose"),
+                (nameof(MatchStrictness.Strict), "Strict"),
+            },
+            offered);
     }
 
     /// <summary>
-    /// The strictness picker starts on the ordinary rule, and nothing replaces what it offers.
+    /// ShowWordEditorDialogAsync defaults new words to MatchStrictness.Default and binds strictness buttons by value, not index.
     /// </summary>
-    /// <remarks>
-    /// THE MARKUP CAN ONLY PROMISE WHAT THE CODE DOES NOT UNDO. Three choices carrying their own
-    /// values are worth nothing if the window fills the picker from a list built in C#, points it at
-    /// a position, or is simply never told where to start - and each of those is a single ordinary
-    /// line that reads as housekeeping.
-    ///
-    /// THE BANNED WRITES ARE NAMED, RATHER THAN EVERY OTHER WRITE BEING FORBIDDEN. An earlier version
-    /// required every assignment to this control to target SelectedValue, which would have refused a
-    /// perfectly reasonable IsEnabled and still missed the same write made through "this.".
-    /// </remarks>
     [Fact]
-    public void TheStrictnessPickerStartsOnTheOrdinaryRuleAndNothingReplacesItsChoices()
+    public void ShowWordEditorDialogStrictnessPickerDefaultsNewWordsToBalancedAndSyncsSelection()
     {
-        const string picker = "WordStrictnessComboBox";
-        const string reset = "ResetMatchStrictness";
-        string[] banned = ["SelectedIndex", "ItemsSource", "SelectedValuePath"];
+        var wordsPath = Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "MainWindow.WordsAndSnippets.cs");
+        var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(wordsPath), path: wordsPath);
+        var editorMethod = tree.GetRoot()
+            .DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.Text == "ShowWordEditorDialogAsync");
 
-        var appDir = Path.Combine(
-            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App");
-        var roots = Directory.EnumerateFiles(appDir, "MainWindow*.cs")
-            .Order()
-            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path).GetRoot())
+        var selectedDecl = editorMethod.DescendantNodes()
+            .OfType<VariableDeclaratorSyntax>()
+            .Single(v => v.Identifier.Text == "selectedStrictness");
+        var initExpr = selectedDecl.Initializer?.Value as BinaryExpressionSyntax;
+        Assert.NotNull(initExpr);
+        Assert.True(initExpr!.IsKind(SyntaxKind.CoalesceExpression));
+        Assert.Equal("existing?.Strictness", initExpr.Left.ToString());
+        Assert.Equal($"{nameof(MatchStrictness)}.{nameof(MatchStrictness.Default)}", initExpr.Right.ToString());
+
+        var clickAssignments = editorMethod.DescendantNodes()
+            .OfType<AssignmentExpressionSyntax>()
+            .Where(a => a.Left is IdentifierNameSyntax { Identifier.Text: "selectedStrictness" })
             .ToArray();
+        var clickAssignment = Assert.Single(clickAssignments);
+        Assert.Equal("choice.Value", clickAssignment.Right.ToString());
 
-        var loader = roots.SelectMany(root => root.DescendantNodes().OfType<MethodDeclarationSyntax>())
-            .FirstOrDefault(method => method.Identifier.Text == "EnsureDictionaryPageLoaded" && method.Body is not null);
-        Assert.True(loader is not null, "The window has no EnsureDictionaryPageLoaded method.");
-
-        // ResetMatchStrictness must run during DictionaryPage realization immediately before wiring auto-save or syncing controls.
-        var statements = loader!.Body!.Statements;
-        int FindStatementIndex(string methodName) =>
-            statements
-                .Select((statement, index) => (statement, index))
-                .FirstOrDefault(one => Calls(one.statement, methodName) is not null)
-                .index;
-        bool HasCall(string methodName) =>
-            statements.Any(statement => Calls(statement, methodName) is not null);
-
-        Assert.True(
-            HasCall(reset) && HasCall("WireDictionaryPageAutoSave") && HasCall("ApplySettingsToDictionaryPageControls"),
-            $"EnsureDictionaryPageLoaded must call {reset}, WireDictionaryPageAutoSave, and ApplySettingsToDictionaryPageControls.");
-        var resetIndex = FindStatementIndex(reset);
-        var wireIndex = FindStatementIndex("WireDictionaryPageAutoSave");
-        var applyIndex = FindStatementIndex("ApplySettingsToDictionaryPageControls");
-        Assert.True(
-            resetIndex == wireIndex - 1 && wireIndex < applyIndex,
-            $"The window must call {reset} immediately before WireDictionaryPageAutoSave and ApplySettingsToDictionaryPageControls.");
-
-        var resetBody = roots.SelectMany(root => root.DescendantNodes().OfType<MethodDeclarationSyntax>())
-            .FirstOrDefault(method => method.Identifier.Text == reset);
-        Assert.True(resetBody is not null, $"{reset} is not in the window.");
-
-        var assigned = resetBody!.DescendantNodes().OfType<AssignmentExpressionSyntax>().ToArray();
-        Assert.True(assigned.Length == 1, $"{reset} makes {assigned.Length} changes, and exactly one is its job.");
-        Assert.True(
-            (assigned[0].Left as MemberAccessExpressionSyntax)?.Name.Identifier.Text == "SelectedItem",
-            $"{reset} puts the picker back by something other than its SelectedItem.");
-        Assert.Contains(
-            $"{nameof(MatchStrictness)}.{nameof(MatchStrictness.Default)}",
-            assigned[0].Right.ToString(),
-            StringComparison.Ordinal);
-
-        // BARE OR THROUGH "this.", because the same write spelled two ways is one write.
-        var writes = roots.SelectMany(root => root.DescendantNodes().OfType<AssignmentExpressionSyntax>())
-            .Select(assignment => assignment.Left as MemberAccessExpressionSyntax)
-            .Where(member => member is not null && Receiver(member) == picker)
-            .Where(member => banned.Contains(member!.Name.Identifier.Text, StringComparer.Ordinal))
-            .Select(member => $"{member!.Name.Identifier.Text} at {Where(member)}")
+        var saveCalls = editorMethod.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression is MemberAccessExpressionSyntax m &&
+                m.Name.Identifier.Text is "AddMultiAliasWordAsync" or "UpdateMultiAliasWordAsync")
             .ToArray();
-        Assert.True(
-            writes.Length == 0,
-            $"{picker} is written to in a way that replaces or reorders what it offers: "
-                + string.Join(", ", writes));
-
-        // AND THE CHOICE IS SET IN ONE PLACE. A second assignment anywhere else runs after the reset
-        // and quietly decides what everyone starts on, while the reset above still reads correctly.
-        var chosen = roots.SelectMany(root => root.DescendantNodes().OfType<AssignmentExpressionSyntax>())
-            .Where(assignment => assignment.Left is MemberAccessExpressionSyntax member
-                && Receiver(member) == picker
-                && member.Name.Identifier.Text is "SelectedItem" or "SelectedValue")
-            .Where(assignment => assignment.Ancestors().OfType<MethodDeclarationSyntax>()
-                .FirstOrDefault()?.Identifier.Text != reset)
-            .Select(Where)
-            .ToArray();
-        Assert.True(
-            chosen.Length == 0,
-            $"{picker} selection is set outside {reset}, so what a person starts on is decided in "
-                + "more than one place: " + string.Join(", ", chosen));
-
-        var bound = roots.SelectMany(root => root.DescendantNodes().OfType<InvocationExpressionSyntax>())
-            .Select(call => call.Expression as MemberAccessExpressionSyntax)
-            .Where(member => member is not null && Receiver(member) == picker)
-            .Where(member => member!.Name.Identifier.Text is "SetBinding" or "SetValue")
-            .Select(member => Where(member!))
-            .ToArray();
-        Assert.True(
-            bound.Length == 0,
-            $"{picker} is bound or set through the property system, which the markup gate cannot see: "
-                + string.Join(", ", bound));
-
-        // ASKED OF THE TREE, NOT OF THE SPELLING. "Items?.Clear()" empties the picker and contains no
-        // ".Items." at all, and "this." or a pair of brackets around the name change the text again
-        // without changing what happens. Reading Items inside ResetMatchStrictness to match the
-        // ComboBoxItem carrying MatchStrictness.Default is allowed; any access outside it or any
-        // mutation of Items is refused.
-        var touched = roots.SelectMany(root => root.DescendantNodes().OfType<MemberAccessExpressionSyntax>())
-            .Where(member => Receiver(member) == picker && member.Name.Identifier.Text == "Items")
-            .Where(member =>
-                member.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault()?.Identifier.Text != reset ||
-                member.Parent is MemberAccessExpressionSyntax { Name.Identifier.Text: "Add" or "Clear" or "Insert" or "Remove" or "RemoveAt" })
-            .Select(Where)
-            .ToArray();
-        Assert.True(
-            touched.Length == 0,
-            $"{picker}.Items is reached in code, so the choices a person sees are not the ones in the "
-                + "markup: " + string.Join(", ", touched));
+        Assert.Equal(2, saveCalls.Length);
+        foreach (var call in saveCalls)
+        {
+            Assert.Contains(
+                call.ArgumentList.Arguments,
+                arg => arg.Expression is IdentifierNameSyntax { Identifier.Text: "selectedStrictness" });
+        }
     }
-
-    /// <summary>The call to a named method inside a statement or block, or null if it is not there.</summary>
-    private static InvocationExpressionSyntax? Calls(SyntaxNode body, string name) =>
-        body.DescendantNodes().OfType<InvocationExpressionSyntax>()
-            .FirstOrDefault(call => call.Expression switch
-            {
-                IdentifierNameSyntax identifier => identifier.Identifier.Text == name,
-                MemberAccessExpressionSyntax member => member.Name.Identifier.Text == name,
-                _ => false,
-            });
-
-    /// <summary>The control a member access is reading, past "this" and any brackets around it.</summary>
-    private static string? Receiver(MemberAccessExpressionSyntax? member) => Named(member?.Expression);
-
-    private static string? Named(ExpressionSyntax? expression) => expression switch
-    {
-        ParenthesizedExpressionSyntax parens => Named(parens.Expression),
-        IdentifierNameSyntax identifier => identifier.Identifier.Text,
-        MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } inner => inner.Name.Identifier.Text,
-        _ => null,
-    };
-
-    private static string Where(SyntaxNode node) =>
-        $"{Path.GetFileName(node.SyntaxTree.FilePath)} " +
-        $"line {node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
 
     /// <summary>
     /// Every section header carries an accent glyph, and no glyph is a new guess.

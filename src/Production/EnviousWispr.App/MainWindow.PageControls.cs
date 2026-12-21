@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private Pages.MeetingDetailView _meetingDetailView;
 
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer MeetingsPage => _meetingsPageView?.MeetingsPage;
+    private global::Microsoft.UI.Xaml.Controls.Grid MeetingsTabStrip => _meetingsPageView?.MeetingsTabStrip;
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer MeetingDetailPage => _meetingDetailView?.MeetingDetailPage;
 
     // OnboardingPageView
@@ -217,7 +218,6 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Button DictTabPacks => _dictionaryPageView?.DictTabPacks;
     private global::Microsoft.UI.Xaml.Controls.Button DictTabLearnFrom => _dictionaryPageView?.DictTabLearnFrom;
     private global::Microsoft.UI.Xaml.Controls.Button DictTabQuickAdd => _dictionaryPageView?.DictTabQuickAdd;
-    private global::Microsoft.UI.Xaml.Controls.Button DictTabHelp => _dictionaryPageView?.DictTabHelp;
     private global::Microsoft.UI.Xaml.Controls.Grid DictPanelYourWords => _dictionaryPageView?.DictPanelYourWords;
     private global::Microsoft.UI.Xaml.Controls.Grid WordListHeaderGrid => _dictionaryPageView?.WordListHeaderGrid;
     private global::Microsoft.UI.Xaml.Controls.TextBlock WordCountText => _dictionaryPageView?.WordCountText;
@@ -241,25 +241,9 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border QuickAddStep2Card => _dictionaryPageView?.QuickAddStep2Card;
     private global::Microsoft.UI.Xaml.Controls.Border QuickAddStep3Card => _dictionaryPageView?.QuickAddStep3Card;
     private global::Microsoft.UI.Xaml.Controls.TextBlock QuickAddCurrentShortcutText => _dictionaryPageView?.QuickAddCurrentShortcutText;
-    private global::Microsoft.UI.Xaml.Controls.TextBox SpokenFormBox => _dictionaryPageView?.SpokenFormBox;
-    private global::Microsoft.UI.Xaml.Controls.TextBox ReplacementBox => _dictionaryPageView?.ReplacementBox;
-    private global::Microsoft.UI.Xaml.Controls.Button QuickAddSaveKindSelfLearningButton => _dictionaryPageView?.QuickAddSaveKindSelfLearningButton;
-    private global::Microsoft.UI.Xaml.Controls.Button QuickAddSaveKindHardSwapButton => _dictionaryPageView?.QuickAddSaveKindHardSwapButton;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock QuickAddSaveKindHintText => _dictionaryPageView?.QuickAddSaveKindHintText;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock QuickAddSaveKindNoticeText => _dictionaryPageView?.QuickAddSaveKindNoticeText;
-    private global::Microsoft.UI.Xaml.Controls.ComboBox WordStrictnessComboBox => _dictionaryPageView?.WordStrictnessComboBox;
-    private global::Microsoft.UI.Xaml.Controls.Button SuggestAliasesButton => _dictionaryPageView?.SuggestAliasesButton;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock SuggestAliasesStatusText => _dictionaryPageView?.SuggestAliasesStatusText;
-    private global::Microsoft.UI.Xaml.Controls.ScrollViewer SuggestedAliasesScroller => _dictionaryPageView?.SuggestedAliasesScroller;
-    private global::Microsoft.UI.Xaml.Controls.StackPanel SuggestedAliasesPanel => _dictionaryPageView?.SuggestedAliasesPanel;
-    private global::Microsoft.UI.Xaml.Controls.ScrollViewer DictPanelHelp => _dictionaryPageView?.DictPanelHelp;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock HelpQuickAddShortcutText => _dictionaryPageView?.HelpQuickAddShortcutText;
 
     // SnippetsPageView
     private global::Microsoft.UI.Xaml.Controls.Grid SnippetsPage => _snippetsPageView?.SnippetsPage;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetFlowKeywordChipText => _snippetsPageView?.SnippetFlowKeywordChipText;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetFlowTriggerChipText => _snippetsPageView?.SnippetFlowTriggerChipText;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetFlowExpansionText => _snippetsPageView?.SnippetFlowExpansionText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetKeywordExample => _snippetsPageView?.SnippetKeywordExample;
     private global::Microsoft.UI.Xaml.Controls.TextBox SnippetKeywordBox => _snippetsPageView?.SnippetKeywordBox;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetCountText => _snippetsPageView?.SnippetCountText;

@@ -98,7 +98,6 @@ public sealed partial class MainWindow
             getElement: () => DictionaryPage,
             onShutdown: () =>
             {
-                InvalidateAliasSuggestions(clearSurface: false);
                 if (_dictionaryPageView is { } view)
                 {
                     view.Detach();
@@ -320,7 +319,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        ResetMatchStrictness();
         WireDictionaryPageAutoSave();
         ApplySettingsToDictionaryPageControls();
         RefreshVocabularyPacksPanel();
