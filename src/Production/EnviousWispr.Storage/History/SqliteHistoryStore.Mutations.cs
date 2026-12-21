@@ -68,6 +68,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return (MapSaveException(exception), []);
         }
     }
@@ -203,6 +204,7 @@ public sealed partial class SqliteHistoryStore
                 out var stagedDeletes);
             if (deleteError is { } errorCode)
             {
+                InvalidateQueryStagedRecovery();
                 return (Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable), []);
             }
 
@@ -227,6 +229,7 @@ public sealed partial class SqliteHistoryStore
             catch
             {
                 LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                InvalidateQueryStagedRecovery();
                 throw;
             }
 
@@ -241,6 +244,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return (MapSaveException(exception), []);
         }
     }
@@ -282,6 +286,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return MapSaveException(exception);
         }
     }
@@ -314,6 +319,7 @@ public sealed partial class SqliteHistoryStore
                 out var stagedDeletes);
             if (deleteError is { } errorCode)
             {
+                InvalidateQueryStagedRecovery();
                 return (Failure(errorCode, canRetry: errorCode == AppErrorCode.StorageUnavailable), []);
             }
 
@@ -321,6 +327,7 @@ public sealed partial class SqliteHistoryStore
             if (timingStageError is { } timingErr)
             {
                 LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
+                InvalidateQueryStagedRecovery();
                 return (Failure(timingErr, canRetry: timingErr == AppErrorCode.StorageUnavailable), []);
             }
 
@@ -346,6 +353,7 @@ public sealed partial class SqliteHistoryStore
                 {
                     LocalDictationAudioArchive.RollbackStagedDeletes(stagedDeletes);
                     TranscriptTimingStore.RollbackStagedDeletes(stagedTimings);
+                    InvalidateQueryStagedRecovery();
                     throw;
                 }
             }
@@ -384,6 +392,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return (MapSaveException(exception), []);
         }
     }

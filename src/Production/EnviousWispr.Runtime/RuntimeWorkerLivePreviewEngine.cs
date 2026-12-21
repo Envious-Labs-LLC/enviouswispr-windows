@@ -35,7 +35,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
                 : RuntimeResourceKind.Accelerator,
             resourceTimeout,
             () => CreateRuntime(options),
-            keepWarmBetweenTakes: !(sharesAcceleratorWithFinalAsr && options.Provider != RuntimeProviderKind.Cpu))
+            keepWarmBetweenTakes: options.Provider == RuntimeProviderKind.Cpu)
     {
     }
 
@@ -56,7 +56,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
         _resourceArbiter = resourceArbiter;
         _resource = resource;
         _resourceTimeout = resourceTimeout ?? TimeSpan.Zero;
-        _keepWarmBetweenTakes = keepWarmBetweenTakes;
+        _keepWarmBetweenTakes = keepWarmBetweenTakes && resource == RuntimeResourceKind.Cpu;
     }
 
     internal bool KeepsWarmBetweenTakes => _keepWarmBetweenTakes;

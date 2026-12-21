@@ -381,6 +381,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         }
         catch (Exception exception)
         {
+            InvalidateQueryStagedRecovery();
             return (MapLoadException(exception), []);
         }
     }
@@ -403,6 +404,8 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     }
 
     private void InvalidatePruneWatermark() => _pruneWatermarkValid = false;
+
+    internal void InvalidateQueryStagedRecovery() => Volatile.Write(ref _queryStagedRecoveryDone, 0);
 
     private (List<string> RemovedAudio, List<Guid> RemovedEntryIds, List<Guid> RemovedMeetingIds) EnsurePrunedAndRefreshWatermark(
         SqliteConnection connection,
@@ -459,6 +462,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private void CloseConnection()
     {
         InvalidatePruneWatermark();
+        InvalidateQueryStagedRecovery();
         if (_connection is not null)
         {
             try

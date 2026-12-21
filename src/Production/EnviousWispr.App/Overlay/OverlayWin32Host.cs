@@ -100,6 +100,7 @@ internal sealed class OverlayWin32Host : IDisposable
     public void ResetDrag()
     {
         DraggedThisPresentation = false;
+        _hasWindowPosition = false;
         _dragPointer = null;
     }
 
@@ -286,6 +287,7 @@ internal sealed class OverlayWin32Host : IDisposable
         }
 
         DraggedThisPresentation = true;
+        _hasWindowPosition = false;
         _appWindow.Move(new PointInt32(_dragFromWindow.X + moveX, _dragFromWindow.Y + moveY));
     }
 

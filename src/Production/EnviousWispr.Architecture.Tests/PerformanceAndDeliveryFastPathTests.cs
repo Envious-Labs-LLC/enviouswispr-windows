@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Xml.Linq;
 using EnviousWispr.Audio;
@@ -655,6 +657,45 @@ public sealed class PerformanceAndDeliveryFastPathTests
         }
     }
 
+    [ClipboardFact]
+    public async Task RestoreSnapshotOnStaAsyncRestoresDesktopClipboardViaPersistentStaWorker()
+    {
+        var originalSnapshot = await WindowsClipboardPaste.RunOnStaForTestingAsync(WindowsClipboardPaste.TrySnapshotClipboard);
+        Assert.NotNull(originalSnapshot);
+        try
+        {
+            var ourSequence = await WindowsClipboardPaste.RunOnStaForTestingAsync(() =>
+            {
+                WindowsClipboardPaste.SetClipboardTextOrThrow("temporary dictated payload");
+                return GetClipboardSequenceNumber();
+            });
+
+            const string expectedRestored = "restored via persistent STA NativeEntries";
+            var nativeSnapshot = new WindowsClipboardPaste.ClipboardSnapshot(
+                IsEmpty: false,
+                Data: null,
+                NativeEntries:
+                [
+                    new WindowsClipboardPaste.NativeClipboardEntry(
+                        FormatId: 13u, // CF_UNICODETEXT
+                        FormatName: null,
+                        WindowsClipboardPaste.NativeClipboardEntryKind.HGlobal,
+                        Encoding.Unicode.GetBytes(expectedRestored + "\0")),
+                ]);
+
+            var (restored, uncertain) = await WindowsClipboardPaste.RestoreSnapshotOnStaAsync(nativeSnapshot, ourSequence);
+            var observed = await WindowsClipboardPaste.TryReadTextAsync(CancellationToken.None);
+
+            Assert.True(restored);
+            Assert.False(uncertain);
+            Assert.Equal(expectedRestored, observed);
+        }
+        finally
+        {
+            await WindowsClipboardPaste.RunOnStaForTestingAsync(() => WindowsClipboardPaste.TryRestoreClipboard(originalSnapshot!));
+        }
+    }
+
     [Fact]
     public void UiaCacheRequestAndSinglePassAdapterShapeArePreservedInSource()
     {
@@ -704,6 +745,12 @@ public sealed class PerformanceAndDeliveryFastPathTests
             sharesAcceleratorWithFinalAsr: true);
         Assert.False(sharedGpuPreview.KeepsWarmBetweenTakes);
 
+        await using var unsharedGpuPreview = new RuntimeWorkerLivePreviewEngine(
+            sharedGpuOptions,
+            arbiter,
+            sharesAcceleratorWithFinalAsr: false);
+        Assert.False(unsharedGpuPreview.KeepsWarmBetweenTakes);
+
         await using var cpuPreview = new RuntimeWorkerLivePreviewEngine(
             sharedGpuOptions with
             {
@@ -716,6 +763,13 @@ public sealed class PerformanceAndDeliveryFastPathTests
         Assert.True(cpuPreview.KeepsWarmBetweenTakes);
 
         var fakeWorker = new TrackingPreviewRuntime();
+        await using var internalGpuPreview = new RuntimeWorkerLivePreviewEngine(
+            fakeWorker,
+            arbiter,
+            RuntimeResourceKind.Accelerator,
+            keepWarmBetweenTakes: true);
+        Assert.False(internalGpuPreview.KeepsWarmBetweenTakes);
+
         await using var warmEngine = new RuntimeWorkerLivePreviewEngine(
             fakeWorker,
             arbiter,
@@ -759,6 +813,15 @@ public sealed class PerformanceAndDeliveryFastPathTests
         Assert.Contains("bRedraw: false", win32HostCs, StringComparison.Ordinal);
         Assert.Contains("NeedsWindowGeometryUpdate", win32HostCs, StringComparison.Ordinal);
         Assert.Contains("NeedsRegionClipUpdate", win32HostCs, StringComparison.Ordinal);
+        var hostTree = CSharpSyntaxTree.ParseText(win32HostCs);
+        foreach (var dragMethodName in new[] { "ResetDrag", "TryMoveDrag" })
+        {
+            var dragMethod = hostTree.GetRoot()
+                .DescendantNodes()
+                .OfType<MethodDeclarationSyntax>()
+                .Single(m => m.Identifier.ValueText == dragMethodName);
+            Assert.Contains("_hasWindowPosition = false;", dragMethod.ToFullString(), StringComparison.Ordinal);
+        }
 
         Assert.Contains("ScaleTransform", surfaceCs, StringComparison.Ordinal);
         Assert.Contains("MeterBarScale", surfaceCs, StringComparison.Ordinal);
@@ -968,12 +1031,25 @@ public sealed class PerformanceAndDeliveryFastPathTests
             await File.WriteAllBytesAsync(laterMarker, [1, 2, 3]);
             _ = await reader.QueryPageAsync(new HistoryPageQuery(RetentionDays: 30, Now: FixedNow, Limit: 10));
             Assert.True(File.Exists(laterMarker), "Subsequent queries must not re-scan directory for .deltmp files.");
+            File.Delete(laterMarker);
+
+            // After rollback/invalidation resets the query recovery flag, the next query recovers newly stranded .deltmp files.
+            reader.InvalidateQueryStagedRecovery();
+            var secondCrashStagedPath = $"{originalPath}.{Guid.NewGuid():N}.deltmp";
+            File.Move(originalPath, secondCrashStagedPath);
+            Assert.False(File.Exists(originalPath));
+            _ = await reader.QueryPageAsync(new HistoryPageQuery(RetentionDays: 30, Now: FixedNow, Limit: 10));
+            Assert.True(File.Exists(originalPath), "Post-invalidation query must recover newly stranded .deltmp audio.");
+            Assert.Empty(Directory.GetFiles(recordingsDir, "*.deltmp"));
         }
         finally
         {
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
 
     private static string FindRepoRoot([CallerFilePath] string callerPath = "")
     {
