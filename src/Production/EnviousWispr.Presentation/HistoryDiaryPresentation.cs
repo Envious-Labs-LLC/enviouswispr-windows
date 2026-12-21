@@ -489,13 +489,17 @@ public static class HistoryDiaryPresentation
             return;
         }
 
-        var remainingTargetKeys = new HashSet<TKey>(nextRows.Select(keySelector));
+        var remainingTargetCounts = new Dictionary<TKey, int>();
+        foreach (var row in nextRows)
+        {
+            var key = keySelector(row);
+            remainingTargetCounts[key] = remainingTargetCounts.TryGetValue(key, out var count) ? count + 1 : 1;
+        }
 
         for (var targetIdx = 0; targetIdx < nextRows.Count; targetIdx++)
         {
             var next = nextRows[targetIdx];
             var nextKey = keySelector(next);
-            remainingTargetKeys.Remove(nextKey);
 
             if (targetIdx < currentRows.Count)
             {
@@ -507,11 +511,14 @@ public static class HistoryDiaryPresentation
                         currentRows[targetIdx] = next;
                     }
 
+                    DecrementTargetCount(remainingTargetCounts, nextKey);
                     continue;
                 }
 
-                // Prune any leading stale rows at targetIdx that no longer appear later in nextRows.
-                while (targetIdx < currentRows.Count && !remainingTargetKeys.Contains(keySelector(currentRows[targetIdx])))
+                // Prune any leading stale rows at targetIdx that do not appear in the remaining target suffix;
+                // keeping nextKey in remainingTargetCounts stops pruning cleanly once the matching row is reached.
+                while (targetIdx < currentRows.Count
+                    && !remainingTargetCounts.ContainsKey(keySelector(currentRows[targetIdx])))
                 {
                     currentRows.RemoveAt(targetIdx);
                 }
@@ -524,9 +531,12 @@ public static class HistoryDiaryPresentation
                         currentRows[targetIdx] = next;
                     }
 
+                    DecrementTargetCount(remainingTargetCounts, nextKey);
                     continue;
                 }
             }
+
+            DecrementTargetCount(remainingTargetCounts, nextKey);
 
             var existingMatchIndex = -1;
             for (var scan = targetIdx + 1; scan < currentRows.Count; scan++)
@@ -549,6 +559,23 @@ public static class HistoryDiaryPresentation
         while (currentRows.Count > nextRows.Count)
         {
             currentRows.RemoveAt(currentRows.Count - 1);
+        }
+
+        static void DecrementTargetCount(Dictionary<TKey, int> counts, TKey key)
+        {
+            if (!counts.TryGetValue(key, out var remaining))
+            {
+                return;
+            }
+
+            if (remaining <= 1)
+            {
+                counts.Remove(key);
+            }
+            else
+            {
+                counts[key] = remaining - 1;
+            }
         }
     }
 }

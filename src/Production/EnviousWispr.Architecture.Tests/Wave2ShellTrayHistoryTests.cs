@@ -185,6 +185,18 @@ public sealed class Wave2ShellTrayHistoryTests
             Assert.Equal(new object[] { headerNew, row3, row2, row1 }, collection.ToArray());
             Assert.DoesNotContain(System.Collections.Specialized.NotifyCollectionChangedAction.Reset, actions);
             Assert.Equal(2, actions.Count); // 1 header replace + 1 single Insert for row3; row2 and row1 untouched.
+
+            // Leading removal/filtering check: [A, B, C] -> [B, C] removes only A without disturbing B or C.
+            actions.Clear();
+            var filteredCollection = new ObservableCollection<object> { row3, row2, row1 };
+            filteredCollection.CollectionChanged += (_, args) => actions.Add(args.Action);
+            HistoryDiaryPresentation.ReconcileRows<object>(
+                filteredCollection,
+                [row2, row1],
+                static row => row,
+                static (a, b) => Equals(a, b));
+            Assert.Equal(new object[] { row2, row1 }, filteredCollection.ToArray());
+            Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Remove], actions);
         }
         finally
         {

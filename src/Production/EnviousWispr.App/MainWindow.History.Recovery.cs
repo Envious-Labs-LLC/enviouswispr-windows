@@ -455,7 +455,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void HistoryAppFilterFlyout_Opening(object sender, object e)
+    private void HistoryAppFilterFlyout_Opening(object sender, object e)
     {
         if (_shuttingDownProductWindows || _session.Closing || HistoryAppFilterFlyout is null)
         {
@@ -463,8 +463,42 @@ public sealed partial class MainWindow
         }
 
         var kindAtOpen = _historyKindFilter;
-        var apps = await _session.History.QueryDistinctTargetAppsAsync(kindAtOpen).ConfigureAwait(true);
-        if (_shuttingDownProductWindows || _session.Closing || kindAtOpen != _historyKindFilter)
+        var cachedApps = _cachedHistoryAppsByKind.GetValueOrDefault(kindAtOpen) ?? [];
+        PopulateHistoryAppFilterFlyoutItems(cachedApps);
+
+        if (!_cachedHistoryAppsByKind.ContainsKey(kindAtOpen))
+        {
+            _ = RefreshHistoryAppFilterCacheAsync(kindAtOpen);
+        }
+    }
+
+    private async Task RefreshHistoryAppFilterCacheAsync(HistoryKindFilter kindAtOpen)
+    {
+        IReadOnlyList<string> apps;
+        try
+        {
+            apps = await _session.History.QueryDistinctTargetAppsAsync(kindAtOpen).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            return;
+        }
+
+        _cachedHistoryAppsByKind[kindAtOpen] = apps;
+        if (_shuttingDownProductWindows
+            || _session.Closing
+            || kindAtOpen != _historyKindFilter
+            || HistoryAppFilterFlyout is not { IsOpen: true })
+        {
+            return;
+        }
+
+        PopulateHistoryAppFilterFlyoutItems(apps);
+    }
+
+    private void PopulateHistoryAppFilterFlyoutItems(IReadOnlyList<string> apps)
+    {
+        if (HistoryAppFilterFlyout is null)
         {
             return;
         }

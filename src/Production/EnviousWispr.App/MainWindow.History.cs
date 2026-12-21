@@ -444,12 +444,14 @@ public sealed partial class MainWindow
         }
 
         var query = HistorySearchBox?.Text.Trim() ?? string.Empty;
+        var expectedKind = _historyKindFilter;
         var localNow = DateTimeOffset.Now;
 
         HistoryPageView pageView;
         Dictionary<Guid, string?> resolvedPaths;
         Dictionary<Guid, bool> resolvedTimingPresence;
         IReadOnlyList<Guid>? existingIdsForSelection = null;
+        IReadOnlyList<string>? distinctApps = null;
         try
         {
             pageView = await _session.History
@@ -493,6 +495,20 @@ public sealed partial class MainWindow
                 }
             }
 
+            if (expectedKind != HistoryKindFilter.TranscribeFile)
+            {
+                distinctApps = await _session.History
+                    .QueryDistinctTargetAppsAsync(expectedKind, cts.Token)
+                    .ConfigureAwait(true);
+                if (_session.Closing
+                    || _shuttingDownProductWindows
+                    || cts.IsCancellationRequested
+                    || version != _historyQueryVersion)
+                {
+                    return;
+                }
+            }
+
             var pageEntries = pageView.Entries;
             (resolvedPaths, resolvedTimingPresence) = await Task.Run(
                 () => (ResolveRecordingPathsForPage(pageEntries), ResolveTimingAvailabilityForPage(pageEntries)),
@@ -517,6 +533,11 @@ public sealed partial class MainWindow
             || version != _historyQueryVersion)
         {
             return;
+        }
+
+        if (distinctApps is not null)
+        {
+            _cachedHistoryAppsByKind[expectedKind] = distinctApps;
         }
 
         ApplyHistoryPageView(pageView, query, localNow, resolvedPaths, resolvedTimingPresence, existingIdsForSelection);
@@ -637,6 +658,7 @@ public sealed partial class MainWindow
     private HistoryKindFilter _historyKindFilter = HistoryKindFilter.Dictation;
     private HistoryDateRangeFilter _historyDateRangeFilter = HistoryDateRangeFilter.AnyTime;
     private string? _historyAppFilter;
+    private readonly Dictionary<HistoryKindFilter, IReadOnlyList<string>> _cachedHistoryAppsByKind = [];
     private bool _isHistorySelectionMode;
     private bool _allMatchingSelected;
     private bool _isBulkDeletingHistory;

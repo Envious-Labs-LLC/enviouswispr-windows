@@ -431,7 +431,7 @@ public sealed partial class MainWindow
     private void HistoryHeaderBarGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ApplyResponsiveTwoClusterRowLayout(
             HistoryHeaderBarGrid,
-            HistoryFilterButtonsPanel,
+            HistoryFilterTabsContainer,
             HistoryStatusChipsPanel,
             e.NewSize.Width,
             stackThreshold: 540);
