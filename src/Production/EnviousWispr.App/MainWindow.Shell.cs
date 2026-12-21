@@ -604,10 +604,12 @@ public sealed partial class MainWindow
         {
             AiPolishNavItem.Loaded += (_, _) => UpdateSidebarNavigationVisuals();
         }
+        InitializeNotificationEntrance();
     }
 
     private void ShutdownToolbarPopovers()
     {
+        CancelNotificationEntrance();
         if (_whatsNewFlyout is { } whatsNew)
         {
             _whatsNewFlyout = null;

@@ -437,6 +437,7 @@ public sealed partial class MainWindow
     {
         _selectedHistoryIds.Remove(entryId);
         _expandedTranscriptIds.Remove(entryId);
+        _expandedWaveformIds.Remove(entryId);
         _showingEditsIds.Remove(entryId);
         _editsViewModes.Remove(entryId);
         _copyPrimaryResetVersions.Remove(entryId);

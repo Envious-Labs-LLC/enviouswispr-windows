@@ -101,6 +101,10 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             MessageTextBox.Text = draft.Message;
             EmailTextBox.Text = draft.ContactEmail ?? string.Empty;
         }
+        catch
+        {
+            // Draft loading is best-effort; fallback cleanly to empty draft.
+        }
         finally
         {
             _isRestoringDraft = false;
@@ -109,16 +113,23 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
 
     private void PersistDraft()
     {
-        if (_isRestoringDraft || _draftStore is null)
+        if (_isRestoringDraft || _isSubmitting || _draftStore is null)
         {
             return;
         }
 
-        _draftStore.Save(new FeedbackDraft(
-            Kind: _selectedKind,
-            Message: MessageTextBox.Text ?? string.Empty,
-            ContactEmail: string.IsNullOrWhiteSpace(EmailTextBox.Text) ? null : EmailTextBox.Text,
-            IncludeDiagnostics: IncludeDiagnosticsToggle.IsOn));
+        try
+        {
+            _draftStore.Save(new FeedbackDraft(
+                Kind: _selectedKind,
+                Message: MessageTextBox.Text ?? string.Empty,
+                ContactEmail: string.IsNullOrWhiteSpace(EmailTextBox.Text) ? null : EmailTextBox.Text,
+                IncludeDiagnostics: IncludeDiagnosticsToggle.IsOn));
+        }
+        catch
+        {
+            // Draft persistence is best-effort while typing.
+        }
     }
 
     private void CategoryButton_Click(object sender, RoutedEventArgs e)
