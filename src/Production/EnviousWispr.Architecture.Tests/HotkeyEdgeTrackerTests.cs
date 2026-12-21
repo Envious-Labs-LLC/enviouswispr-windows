@@ -739,6 +739,26 @@ public sealed class SingleModifierFirstPressTests
         Assert.Null(up.Signal);
 
         Thread.Sleep(HotkeyGesturePolicy.MultiTapWindow + TimeSpan.FromMilliseconds(60));
+        Assert.Equal(PushToTalkSignal.Released, tracker.Tick());
+    }
+
+    [Fact]
+    public void ModifierChordDuringExternalRecordingEmitsNeitherDiscardedNorReleased()
+    {
+        const uint letterC = 0x43;
+        var tracker = new HotkeyEdgeTracker(RightControl, HotkeyModifiers.None);
+        tracker.SetRecordingActive(true);
+
+        var down = tracker.Process(RightControl, isKeyDown: true, HotkeyModifiers.None);
+        var chordDown = tracker.Process(letterC, isKeyDown: true, HotkeyModifiers.Control);
+        var chordUp = tracker.Process(letterC, isKeyDown: false, HotkeyModifiers.Control);
+        var up = tracker.Process(RightControl, isKeyDown: false, HotkeyModifiers.None);
+        Assert.Null(down.Signal);
+        Assert.Null(chordDown.Signal);
+        Assert.Null(chordUp.Signal);
+        Assert.Null(up.Signal);
+
+        Thread.Sleep(HotkeyGesturePolicy.MultiTapWindow + TimeSpan.FromMilliseconds(60));
         Assert.Null(tracker.Tick());
     }
 }
