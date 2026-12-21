@@ -1081,8 +1081,9 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     // THE PRESS BRINGS ITS OWN TARGET. Captured at admission, inside the key callback; the
                     // controller is told rather than asked, so the queue's hop cannot move the words.
                     PushToTalkSignal.Pressed when command.StartContext is { } startContext =>
-                        await _controller.PressAsync(startContext, none).ConfigureAwait(false),
-                    PushToTalkSignal.Pressed => await _controller.PressAsync(none).ConfigureAwait(false),
+                        await _controller.PressAsync(startContext, command.HoldDurationOffset, none).ConfigureAwait(false),
+                    PushToTalkSignal.Pressed =>
+                        await _controller.PressAsync(command.HoldDurationOffset, none).ConfigureAwait(false),
                     PushToTalkSignal.Released when command.ReleaseTarget is { } releaseTarget =>
                         await _controller.ReleaseAsync(releaseTarget, allowShortHold, releaseToken).ConfigureAwait(false),
                     PushToTalkSignal.Released => await _controller.ReleaseAsync(releaseContext: null, allowShortHold, releaseToken).ConfigureAwait(false),

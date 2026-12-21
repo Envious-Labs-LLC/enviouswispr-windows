@@ -122,7 +122,8 @@ public sealed record SessionCommand(
     ReleaseTargetContext? ReleaseTarget = null,
     AppError? CaptureError = null,
     DictationPolishIntent PolishIntent = DictationPolishIntent.Configured,
-    DictationTranslationTarget? TranslationTarget = null)
+    DictationTranslationTarget? TranslationTarget = null,
+    TimeSpan HoldDurationOffset = default)
 {
     public SessionCommand(PushToTalkSignal signal, RecordingStartContext? startContext = null)
         : this(SessionCommandKind.PushToTalk, signal, startContext)
@@ -266,6 +267,10 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
 
     /// <summary>Raised outside the admission lock whenever a hold or command leaves the session completely idle.</summary>
     public event Action? BecameIdle;
+
+    /// <summary>Raised outside the admission lock when a command is refused with <see cref="SessionCommandDisposition.Busy"/>.</summary>
+    public event Action<PushToTalkSignal, SessionHolder?>? CommandBusy;
+
     private bool _expiryFaulted;
     private readonly Task _consumer;
     private QueuedCommand? _activeQueued;
@@ -276,6 +281,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     private readonly List<DictationSessionId?> _pendingTerminals = [];
     /// <summary>The recording in flight as the commands' results reported it: set by a press that started one, cleared by the terminal that ended it.</summary>
     private DictationSessionId? _recording;
+    private bool _recordingIsHandsFree;
     private bool _closed;
     /// <summary>How many commands the executor is inside right now: one, or none. Read by the shutdown's report.</summary>
     private int _running;
@@ -435,6 +441,25 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
 
     /// <summary>Whether a finalisation is in flight: a transcription or a delivery under its deadline.</summary>
     public bool IsProcessing => _executor.IsProcessing;
+
+    /// <summary>
+    /// True while a dictation start is queued or running, or a take is active and no terminal has been queued yet.
+    /// </summary>
+    public bool IsStartingOrRecording
+    {
+        get
+        {
+            lock (_admission)
+            {
+                if (_pendingTerminals.Count > 0 || _activeQueued?.Command.IsTerminal == true)
+                {
+                    return false;
+                }
+
+                return _recording is not null || _activeQueued?.Command.IsPress == true;
+            }
+        }
+    }
 
     /// <summary>Cancels the finalisation in flight, if any: the shell's exit policy, made by its lifetime after admission has closed and before the session is asked to shut down.</summary>
     public void CancelProcessing() => _executor.CancelProcessing();
@@ -671,7 +696,9 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         DictationSessionId? forSession,
         bool isHandsFree,
         DictationPolishIntent polishIntent,
-        DictationTranslationTarget? translationTarget = null)
+        DictationTranslationTarget? translationTarget = null,
+        TimeSpan holdDurationOffset = default,
+        RecordingStartContext? startContext = null)
     {
         if (signal is PushToTalkSignal.QuickAdd or PushToTalkSignal.PasteLast or PushToTalkSignal.CopyLast)
         {
@@ -681,12 +708,13 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 "Quick add and the last-dictation shortcuts are not dictation session commands.");
         }
 
-        return Submit(new SessionCommand(signal) with
+        return Submit(new SessionCommand(signal, startContext) with
         {
             ForSession = forSession,
             IsHandsFree = isHandsFree,
             PolishIntent = polishIntent,
             TranslationTarget = translationTarget,
+            HoldDurationOffset = holdDurationOffset,
         });
     }
 
@@ -708,6 +736,8 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     private Task<SessionCommandResult> Submit(SessionCommand command)
     {
         QueuedCommand queued;
+        SessionHolder? refusedBusyHolder = null;
+        var refusedBusy = false;
         lock (_admission)
         {
             if (_closed)
@@ -750,109 +780,125 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 // can slip in between the decision and the start.
                 if (_pendingOrRunning > 0 || !_sessionGate.Wait(0))
                 {
-                    return Task.FromResult(new SessionCommandResult(
-                        SessionCommandDisposition.Busy,
-                        BusyHolder: _holds > 0 ? _heldBy : null));
+                    refusedBusy = true;
+                    refusedBusyHolder = _holds > 0 ? _heldBy : null;
                 }
-
-                gateReserved = true;
-                // STILL INSIDE THE CALLER'S FRAME. The hook reached the target capture synchronously
-                // before this queue existed; capturing here keeps that true. A capture that throws hands
-                // the gate back first: nothing has been queued yet, so nothing else ever would.
-                try
+                else
                 {
-                    startContext = _captureStartContext?.Invoke();
-                    var effectivePolishIntent = command.PolishIntent != DictationPolishIntent.Configured
-                        ? command.PolishIntent
-                        : startContext?.PolishIntent ?? DictationPolishIntent.Configured;
-                    var effectiveTranslationTarget = command.TranslationTarget
-                        ?? _captureTranslationTarget?.Invoke(effectivePolishIntent)
-                        ?? startContext?.TranslationTarget;
-                    if (startContext is not null)
+                    gateReserved = true;
+                    // STILL INSIDE THE CALLER'S FRAME. The hook reached the target capture synchronously
+                    // before this queue existed; capturing here keeps that true. A capture that throws hands
+                    // the gate back first: nothing has been queued yet, so nothing else ever would.
+                    try
                     {
-                        startContext = startContext with
+                        startContext ??= _captureStartContext?.Invoke();
+                        var effectivePolishIntent = command.PolishIntent != DictationPolishIntent.Configured
+                            ? command.PolishIntent
+                            : startContext?.PolishIntent ?? DictationPolishIntent.Configured;
+                        var effectiveTranslationTarget = command.TranslationTarget
+                            ?? _captureTranslationTarget?.Invoke(effectivePolishIntent)
+                            ?? startContext?.TranslationTarget;
+                        if (startContext is not null)
+                        {
+                            startContext = startContext with
+                            {
+                                PolishIntent = effectivePolishIntent,
+                                TranslationTarget = effectiveTranslationTarget,
+                            };
+                        }
+
+                        command = command with
                         {
                             PolishIntent = effectivePolishIntent,
                             TranslationTarget = effectiveTranslationTarget,
                         };
                     }
-
-                    command = command with
+                    catch
                     {
-                        PolishIntent = effectivePolishIntent,
-                        TranslationTarget = effectiveTranslationTarget,
-                    };
-                }
-                catch
-                {
-                    _sessionGate.Release();
-                    throw;
-                }
-            }
-            else if (command.IsTerminal && IsDuplicateTerminal(command))
-            {
-                return Task.FromResult(new SessionCommandResult(SessionCommandDisposition.Ignored));
-            }
-            else if (command.IsTerminal)
-            {
-                if (((command.Kind == SessionCommandKind.PushToTalk &&
-                      command.Signal is PushToTalkSignal.Released or PushToTalkSignal.Cancelled) ||
-                     command.Kind is SessionCommandKind.Timeout or SessionCommandKind.CaptureFault) &&
-                    releaseTarget is null)
-                {
-                    if (_captureReleaseTargetWithOptions is not null)
-                    {
-                        releaseTarget = _captureReleaseTargetWithOptions(_admittedPressDeliveryOptions);
-                    }
-                    else if (_captureReleaseTarget is not null)
-                    {
-                        releaseTarget = _captureReleaseTarget();
+                        _sessionGate.Release();
+                        throw;
                     }
                 }
-
-                _pendingTerminals.Add(command.TerminalIdentity);
             }
 
-            // A terminal admitted while anything is ahead of it has, by definition, waited in the queue.
-            // A press is admitted only when nothing is ahead, so it never has.
-            queued = new QueuedCommand(command with { StartContext = startContext, ReleaseTarget = releaseTarget }, gateReserved)
+            if (!refusedBusy)
             {
-                WaitedInQueue = _pendingOrRunning > 0,
-            };
-            if (!_queue.Writer.TryWrite(queued))
-            {
-                // The writer is completed only by StopAsync, under this same lock and after _closed is
-                // set, so an unbounded channel cannot refuse here. Loud rather than silent if that
-                // ordering ever changes.
-                if (gateReserved)
+                if (!gateReserved && command.IsTerminal && IsDuplicateTerminal(command))
                 {
-                    _sessionGate.Release();
+                    return Task.FromResult(new SessionCommandResult(SessionCommandDisposition.Ignored));
                 }
 
-                throw new InvalidOperationException("The session command queue refused a write while open.");
-            }
+                if (!gateReserved && command.IsTerminal)
+                {
+                    if (((command.Kind == SessionCommandKind.PushToTalk &&
+                          command.Signal is PushToTalkSignal.Released or PushToTalkSignal.Cancelled) ||
+                         command.Kind is SessionCommandKind.Timeout or SessionCommandKind.CaptureFault) &&
+                        releaseTarget is null)
+                    {
+                        if (_captureReleaseTargetWithOptions is not null)
+                        {
+                            releaseTarget = _captureReleaseTargetWithOptions(_admittedPressDeliveryOptions);
+                        }
+                        else if (_captureReleaseTarget is not null)
+                        {
+                            releaseTarget = _captureReleaseTarget();
+                        }
+                    }
 
-            if (command.IsPress && !command.PromotionOnly)
-            {
-                _admittedPressDeliveryOptions = startContext?.DeliveryOptions;
-            }
+                    _pendingTerminals.Add(command.TerminalIdentity);
+                }
 
-            _pendingOrRunning++;
+                // A terminal admitted while anything is ahead of it has, by definition, waited in the queue.
+                // A press is admitted only when nothing is ahead, so it never has.
+                queued = new QueuedCommand(command with { StartContext = startContext, ReleaseTarget = releaseTarget }, gateReserved)
+                {
+                    WaitedInQueue = _pendingOrRunning > 0,
+                };
+                if (!_queue.Writer.TryWrite(queued))
+                {
+                    // The writer is completed only by StopAsync, under this same lock and after _closed is
+                    // set, so an unbounded channel cannot refuse here. Loud rather than silent if that
+                    // ordering ever changes.
+                    if (gateReserved)
+                    {
+                        _sessionGate.Release();
+                    }
 
-            if (command.Kind == SessionCommandKind.Interruption)
-            {
-                // OWNED WORK, NOT FIRE-AND-FORGET, AND OWNED FROM THE SAME LOCK THAT ADMITTED IT: the
-                // stop's snapshot is taken under this lock after admission has closed, so an expiry
-                // registered here is either in that snapshot or was refused before it existed. The
-                // stop waits for every one it started, so a notification that finishes inside the
-                // shutdown's patience lands before the shell tears down what it touches; one that
-                // does not is reported as an unclean stop.
-                _expiries.RemoveAll(expiry => expiry.IsCompleted);
-                _expiries.Add(ExpireIfLateAsync(queued));
+                    if (command.IsTerminal)
+                    {
+                        _pendingTerminals.Remove(command.TerminalIdentity);
+                    }
+
+                    throw new InvalidOperationException("The session command queue refused a write while open.");
+                }
+
+                if (command.IsPress && !command.PromotionOnly)
+                {
+                    _admittedPressDeliveryOptions = startContext?.DeliveryOptions;
+                }
+
+                _pendingOrRunning++;
+
+                if (command.Kind == SessionCommandKind.Interruption)
+                {
+                    // OWNED WORK, NOT FIRE-AND-FORGET, AND OWNED FROM THE SAME LOCK THAT ADMITTED IT: the
+                    // stop's snapshot is taken under this lock after admission has closed, so an expiry
+                    // registered here is either in that snapshot or was refused before it existed. The
+                    // stop waits for every one it started, so a notification that finishes inside the
+                    // shutdown's patience lands before the shell tears down what it touches; one that
+                    // does not is reported as an unclean stop.
+                    _expiries.RemoveAll(expiry => expiry.IsCompleted);
+                    _expiries.Add(ExpireIfLateAsync(queued));
+                }
+
+                return queued.Completion.Task;
             }
         }
 
-        return queued.Completion.Task;
+        CommandBusy?.Invoke(command.Signal, refusedBusyHolder);
+        return Task.FromResult(new SessionCommandResult(
+            SessionCommandDisposition.Busy,
+            BusyHolder: refusedBusyHolder));
     }
 
     /// <summary>
@@ -1266,7 +1312,8 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         command.IsHandsFree &&
         _holds == 0 &&
         _pendingTerminals.Count == 0 &&
-        (_recording is not null || _activeQueued?.Command.IsPress == true);
+        ((_recording is not null && !_recordingIsHandsFree) ||
+         _activeQueued is { Command: { IsPress: true, IsHandsFree: false } });
 
     /// <summary>What a command's result says about the recording in flight, kept for the terminal coalescing above.</summary>
     private void NoteRecording(SessionCommand command, SessionCommandResult result)
@@ -1278,6 +1325,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 if (result.Disposition == SessionCommandDisposition.Applied && result.Session is { } session)
                 {
                     _recording = session.Id;
+                    _recordingIsHandsFree = command.PromotionOnly || command.IsHandsFree;
                 }
             }
             else if (!command.PromotionOnly &&
@@ -1286,6 +1334,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 // A terminal or an interruption that ran ended the take, one way or another; one that
                 // was ignored - for a recording that had already ended - says nothing about this one.
                 _recording = null;
+                _recordingIsHandsFree = false;
                 _admittedPressDeliveryOptions = null;
             }
         }

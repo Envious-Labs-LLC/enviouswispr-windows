@@ -117,7 +117,8 @@ internal sealed class SessionQueue(RuntimeShell shell, IAppLogger logger)
         PushToTalkSignal signal,
         DictationSessionId? forSession,
         bool isHandsFree = false,
-        EnviousWispr.Core.Dictation.DictationPolishIntent polishIntent = EnviousWispr.Core.Dictation.DictationPolishIntent.Configured)
+        EnviousWispr.Core.Dictation.DictationPolishIntent polishIntent = EnviousWispr.Core.Dictation.DictationPolishIntent.Configured,
+        TimeSpan holdDurationOffset = default)
     {
         if (shell.Leaving() || shell.Coordinator() is not { } coordinator)
         {
@@ -126,13 +127,20 @@ internal sealed class SessionQueue(RuntimeShell shell, IAppLogger logger)
 
         try
         {
-            var result = await (polishIntent == EnviousWispr.Core.Dictation.DictationPolishIntent.Configured
+            var result = await (holdDurationOffset == TimeSpan.Zero &&
+                        polishIntent == EnviousWispr.Core.Dictation.DictationPolishIntent.Configured
                     ? coordinator.SubmitAsync(signal, forSession, isHandsFree)
-                    : coordinator.SubmitAsync(signal, forSession, isHandsFree, polishIntent))
+                    : coordinator.SubmitAsync(
+                        signal,
+                        forSession,
+                        isHandsFree,
+                        polishIntent,
+                        holdDurationOffset: holdDurationOffset))
                 .ConfigureAwait(false);
             // A PRESS REFUSED FOR A HOLDER IS SAID, NOT SWALLOWED. A person who pressed the key during a file
             // transcription saw nothing happen at all; macOS names the job on its pill. A press refused for a
-            // dictation's own command stays silent - that dictation's pill is already on screen. Ref: #211.
+            // dictation's own command with no active holder notifies CommandBusy so idle-gap clicks/presses
+            // never vanish silently either. Ref: #211, #483.
             if (result is { Disposition: SessionCommandDisposition.Busy, BusyHolder: { } holder } &&
                 signal == PushToTalkSignal.Pressed)
             {

@@ -12,12 +12,24 @@ public static class RecordToolbarButtonPresentation
         overlayState == DictationOverlayState.Recording ? "Stop" : "Dictate";
 
     public static string TooltipFor(DictationOverlayState overlayState) =>
-        overlayState == DictationOverlayState.Recording
-            ? "Stop dictation recording"
-            : "Start dictation recording";
+        TooltipFor(overlayState, isReadyToDictate: true);
+
+    public static string TooltipFor(DictationOverlayState overlayState, bool isReadyToDictate) =>
+        overlayState switch
+        {
+            DictationOverlayState.Recording => "Stop dictation recording",
+            DictationOverlayState.Processing => "Finishing previous dictation...",
+            DictationOverlayState.Recovering => "Restoring previous dictation...",
+            _ when !isReadyToDictate => "Dictation is starting up...",
+            _ => "Start dictation recording",
+        };
 
     public static string AutomationNameFor(DictationOverlayState overlayState) =>
         overlayState == DictationOverlayState.Recording ? "Stop dictation" : "Dictate";
+
+    public static bool IsInteractive(DictationOverlayState overlayState, bool isReadyToDictate = true) =>
+        overlayState == DictationOverlayState.Recording ||
+        (isReadyToDictate && overlayState is not (DictationOverlayState.Processing or DictationOverlayState.Recovering));
 }
 
 /// <summary>Paired suggested export filenames (&lt;AppName&gt; YYYY-MM-DD HH-mm) for audio and text (#5001).</summary>

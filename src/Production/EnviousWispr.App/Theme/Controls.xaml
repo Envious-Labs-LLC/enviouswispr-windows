@@ -1615,10 +1615,11 @@
         </Setter>
     </Style>
 
-    <!-- Record / Stop top-right toolbar pill button: single ControlTemplate shared via BasedOn so clicking never swaps templates mid-click. -->
+    <!-- Record / Stop top-right toolbar pill button: single ControlTemplate and single Style with VisualStates so clicking never swaps templates mid-click. -->
     <Style x:Key="BrandRecordToolbarButtonStyle" TargetType="Button" BasedOn="{StaticResource BrandPrimaryButtonStyle}">
         <Setter Property="Height" Value="{StaticResource BrandToolbarControlHeight}" />
         <Setter Property="MinHeight" Value="{StaticResource BrandToolbarControlHeight}" />
+        <Setter Property="MinWidth" Value="{StaticResource BrandRecordToolbarButtonMinWidth}" />
         <Setter Property="Padding" Value="{StaticResource BrandRecordToolbarButtonPadding}" />
         <Setter Property="CornerRadius" Value="{ThemeResource BrandButtonRadius}" />
         <Setter Property="BorderThickness" Value="0" />
@@ -1632,6 +1633,14 @@
                           CornerRadius="{TemplateBinding CornerRadius}"
                           Background="{TemplateBinding Background}">
                         <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="RecordingStates">
+                                <VisualState x:Name="Idle" />
+                                <VisualState x:Name="Recording">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootGrid.Background" Value="{ThemeResource BrandErrorBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">

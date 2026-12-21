@@ -31,6 +31,7 @@ public sealed partial class MainWindow
     private Button? _capturingButton;
     private string _capturingPreviousValue = string.Empty;
     private bool _isUpdatingCaptureDisplay;
+    private bool _suppressFocusKeybindCapture;
 
     private enum KeybindCaptureSlot
     {
@@ -91,8 +92,10 @@ public sealed partial class MainWindow
     internal void HandsFreeGestureButton_Click(object sender, RoutedEventArgs e)
     {
         CancelKeybindCapture();
-        HotkeyTextBox.Focus(FocusState.Programmatic);
         HotkeyTextBox.Text = HandsFreeRecordBinding.Suggested;
+        _suppressFocusKeybindCapture = true;
+        DispatcherQueue?.TryEnqueue(() => _suppressFocusKeybindCapture = false);
+        HotkeyTextBox.Focus(FocusState.Programmatic);
         _ = TriggerAutoSaveAsync();
     }
 
@@ -365,29 +368,32 @@ public sealed partial class MainWindow
     {
         var box = _capturingBox;
         var hasSession = _keybindCaptureSession is not null || box is not null;
-        if (!hasSession)
+        if (hasSession)
         {
-            return;
+            var previous = _capturingPreviousValue;
+            StopKeybindCaptureSession();
+
+            if (box is not null)
+            {
+                _isUpdatingCaptureDisplay = true;
+                try
+                {
+                    box.Text = previous;
+                    box.SelectionStart = box.Text.Length;
+                }
+                finally
+                {
+                    _isUpdatingCaptureDisplay = false;
+                }
+            }
+
+            RefreshKeybindConflicts();
+        }
+        else
+        {
+            ForgetKeybindChord();
         }
 
-        var previous = _capturingPreviousValue;
-        StopKeybindCaptureSession();
-
-        if (box is not null)
-        {
-            _isUpdatingCaptureDisplay = true;
-            try
-            {
-                box.Text = previous;
-                box.SelectionStart = box.Text.Length;
-            }
-            finally
-            {
-                _isUpdatingCaptureDisplay = false;
-            }
-        }
-
-        RefreshKeybindConflicts();
         KeybindCaptureActiveChanged?.Invoke(false);
     }
 

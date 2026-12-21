@@ -1,7 +1,9 @@
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 
@@ -14,6 +16,9 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     private const int WmKeyUp = 0x0101;
     private const int WmSystemKeyDown = 0x0104;
     private const int WmSystemKeyUp = 0x0105;
+    private const uint WmQuit = 0x0012;
+    private const uint WmReinstallHook = 0x8001;
+    private const uint PmNoRemove = 0x0000;
     private const int ErrorHotkeyAlreadyRegistered = 1409;
     private const uint VirtualKeyShift = 0x10;
     private const uint VirtualKeyControl = 0x11;
@@ -21,8 +26,12 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     private const uint VirtualKeyLeftWindows = 0x5B;
     private const uint VirtualKeyRightWindows = 0x5C;
     private const uint ModifierNoRepeat = 0x4000;
+    private const int MaxProcessNameCacheEntries = 256;
 
     private static int _probeId = 0x5100;
+    private static readonly TimeSpan WatchdogInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan SlowCallbackThreshold = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan ProcessNameCacheTtl = TimeSpan.FromSeconds(10);
 
     private readonly LowLevelKeyboardProcedure _procedure;
     private readonly HotkeyEdgeTracker _edgeTracker;
@@ -31,12 +40,20 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly Task _dispatchTask;
     private readonly Lock _timerGate = new();
-    private nint _hook;
+    private readonly Lock _hookLifecycleGate = new();
+    private readonly nint _hookModule;
+    private readonly ConcurrentDictionary<(nint Window, uint ProcessId), (string? ProcessName, long ExpiresAtTicks)> _processNameCache = new();
+    private volatile nint _hook;
+    private Thread? _hookThread;
+    private uint _hookThreadId;
     // Fully qualified: this project also sees System.Windows.Forms.Timer, and a Forms timer
-    // needs a message pump, which the hook thread does not have.
+    // needs a message pump, which the timer thread does not have.
     private readonly System.Threading.Timer _gestureTimer;
+    private readonly System.Threading.Timer _watchdogTimer;
     private bool _timerRunning;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private int _disposedFlag;
+    private volatile bool _reinstallRequested;
     private TargetWindowId? _pasteLastPressedWindow;
     private volatile bool _recordTranslateEligible;
 
@@ -46,7 +63,7 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     /// tens of milliseconds to a gesture that already waits two hundred, and recovers any orphaned
     /// physical key whose WM_KEYUP was swallowed by UAC/UIPI/lock within 40 ms.
     /// </remarks>
-    private static readonly TimeSpan GestureTickInterval = TimeSpan.FromMilliseconds(40);
+    private static readonly TimeSpan GestureTickInterval = TimeSpan.FromMilliseconds(15);
 
     private void PumpGesture()
     {
@@ -84,7 +101,7 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     {
         if (decision.ArmPasteLastTarget)
         {
-            _pasteLastPressedWindow = WindowsForegroundTargetProvider.ForegroundWindow();
+            _pasteLastPressedWindow = CaptureForegroundWindowIdLightweight();
         }
 
         if (decision.Signal is { } signal)
@@ -97,13 +114,30 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             }
 
             _signals.Writer.TryWrite(
-                new PushToTalkSignalEvent(signal, decision.IsHandsFree, targetWindow, decision.RecordRole));
+                new PushToTalkSignalEvent(
+                    signal,
+                    decision.IsHandsFree,
+                    targetWindow,
+                    decision.RecordRole,
+                    decision.HoldDurationOffset));
         }
 
         if (decision.MaskMenuKey)
         {
             MenuKeyMask.Send();
         }
+    }
+
+    private static TargetWindowId? CaptureForegroundWindowIdLightweight()
+    {
+        var handle = GetForegroundWindow();
+        if (handle == 0)
+        {
+            return null;
+        }
+
+        _ = GetWindowThreadProcessId(handle, out var processId);
+        return new TargetWindowId(handle, processId);
     }
 
     private void UpdateGestureTimer()
@@ -171,7 +205,39 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             recordTranslate.Binding,
             recordTranslateEligible);
         _procedure = HookCallback;
+        _hookModule = GetModuleHandle(moduleName: null);
         _dispatchTask = Task.Run(DispatchAsync);
+        _gestureTimer = new System.Threading.Timer(
+            _ => PumpGesture(),
+            state: null,
+            dueTime: Timeout.InfiniteTimeSpan,
+            period: Timeout.InfiniteTimeSpan);
+        _watchdogTimer = new System.Threading.Timer(
+            _ => CheckWatchdog(),
+            state: null,
+            dueTime: Timeout.InfiniteTimeSpan,
+            period: Timeout.InfiniteTimeSpan);
+
+        // Install WH_KEYBOARD_LL on a dedicated high-priority Win32 message-pump thread so UI-thread
+        // freezes never stall hook delivery past Windows LowLevelHooksTimeout and cause silent eviction.
+        if (!TryStartHookThread(out var hookError))
+        {
+            _disposed = true;
+            Interlocked.Exchange(ref _disposedFlag, 1);
+            _gestureTimer.Dispose();
+            _watchdogTimer.Dispose();
+            _signals.Writer.TryComplete();
+            try
+            {
+                _dispatchTask.GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // Ignore dispatch shutdown errors on aborted constructor.
+            }
+
+            throw new Win32Exception(hookError, "Global keyboard hook unavailable.");
+        }
 
         // A HOLD COMPLETES ON TIME, NOT ON A KEYSTROKE. Without something looking at the clock, a
         // modifier binding waits for a threshold that never elapses and can never start a recording
@@ -180,23 +246,16 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         // Armed only when a modifier binding is in use, so an ordinary key runs no timer and the
         // common path keeps exactly the cost it has today.
         var startTimer = _edgeTracker.NextDeadline is not null || _edgeTracker.UsesAnyGestureTimer;
-        _timerRunning = startTimer;
-        _gestureTimer = new System.Threading.Timer(
-            _ => PumpGesture(),
-            state: null,
-            dueTime: startTimer ? GestureTickInterval : Timeout.InfiniteTimeSpan,
-            period: startTimer ? GestureTickInterval : Timeout.InfiniteTimeSpan);
-        _hook = SetWindowsHookEx(
-            WhKeyboardLowLevel,
-            _procedure,
-            GetModuleHandle(moduleName: null),
-            threadId: 0);
-
-        if (_hook == 0)
+        lock (_timerGate)
         {
-            _signals.Writer.TryComplete();
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Global keyboard hook unavailable.");
+            if (!_disposed && startTimer)
+            {
+                _timerRunning = true;
+                _gestureTimer.Change(GestureTickInterval, GestureTickInterval);
+            }
         }
+
+        _watchdogTimer.Change(WatchdogInterval, WatchdogInterval);
     }
 
     public event EventHandler<PushToTalkSignalEvent>? Signalled;
@@ -397,15 +456,51 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         }
     }
 
+    /// <summary>
+    /// Ensures the low-level keyboard hook is alive on its dedicated Win32 pump thread, reinstalling it
+    /// if missing or stale (for example after Windows resume, session unlock, or hook eviction).
+    /// </summary>
+    public bool ReinstallIfNeeded(bool force = true)
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        lock (_hookLifecycleGate)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            if (!force && _hook != 0 && !_reinstallRequested && _hookThread is { IsAlive: true })
+            {
+                return true;
+            }
+
+            if (_hookThread is { IsAlive: true } && _hookThreadId != 0)
+            {
+                _reinstallRequested = false;
+                return PostThreadMessage(_hookThreadId, WmReinstallHook, 0, 0);
+            }
+
+            var restarted = TryStartHookThread(out _);
+            if (restarted)
+            {
+                _reinstallRequested = false;
+            }
+
+            return restarted;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
-        var hook = Interlocked.Exchange(ref _hook, 0);
-        if (hook == 0)
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0)
         {
             return;
         }
-
-        UnhookWindowsHookEx(hook);
 
         // Stop the clock BEFORE closing the channel. A tick that lands after the writer completes
         // would try to write to a closed channel, which is a fault raised on a timer thread nobody
@@ -416,10 +511,152 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             _timerRunning = false;
         }
 
+        await _watchdogTimer.DisposeAsync().ConfigureAwait(false);
         await _gestureTimer.DisposeAsync().ConfigureAwait(false);
+
+        Thread? hookThread;
+        uint hookThreadId;
+        lock (_hookLifecycleGate)
+        {
+            hookThread = _hookThread;
+            hookThreadId = _hookThreadId;
+            _hookThread = null;
+            _hookThreadId = 0;
+        }
+
+        if (hookThreadId != 0)
+        {
+            PostThreadMessage(hookThreadId, WmQuit, 0, 0);
+        }
+
+        if (hookThread is { IsAlive: true })
+        {
+            hookThread.Join(TimeSpan.FromSeconds(2));
+        }
+
+        var remainingHook = Interlocked.Exchange(ref _hook, 0);
+        if (remainingHook != 0)
+        {
+            UnhookWindowsHookEx(remainingHook);
+        }
 
         _signals.Writer.TryComplete();
         await _dispatchTask.ConfigureAwait(false);
+    }
+
+    private bool TryStartHookThread(out int win32Error)
+    {
+        using var startup = new HookThreadStartup();
+        var thread = new Thread(RunHookThread)
+        {
+            IsBackground = true,
+            Priority = ThreadPriority.Highest,
+            Name = "EnviousWispr.PushToTalkHook",
+        };
+        thread.Start(startup);
+        startup.Ready.Wait();
+        win32Error = startup.Error;
+        if (startup.Hook == 0)
+        {
+            return false;
+        }
+
+        _hookThread = thread;
+        _hookThreadId = startup.ThreadId;
+        return true;
+    }
+
+    private void RunHookThread(object? state)
+    {
+        var startup = (HookThreadStartup)state!;
+        // Force creation of this thread's Win32 message queue before signaling readiness so
+        // PostThreadMessage(WM_REINSTALL / WM_QUIT) succeeds immediately after constructor returns.
+        _ = PeekMessage(out _, 0, 0, 0, PmNoRemove);
+
+        var installed = SetWindowsHookEx(
+            WhKeyboardLowLevel,
+            _procedure,
+            _hookModule,
+            threadId: 0);
+        if (installed == 0)
+        {
+            startup.Error = Marshal.GetLastWin32Error();
+            startup.Hook = 0;
+            startup.Ready.Set();
+            return;
+        }
+
+        _hook = installed;
+        startup.Hook = installed;
+        startup.ThreadId = GetCurrentThreadId();
+        startup.Ready.Set();
+
+        try
+        {
+            while (!_disposed && GetMessage(out var msg, 0, 0, 0) > 0)
+            {
+                if (msg.Message == WmReinstallHook)
+                {
+                    ReinstallOnHookThread();
+                    continue;
+                }
+
+                _ = TranslateMessage(ref msg);
+                _ = DispatchMessage(ref msg);
+            }
+        }
+        finally
+        {
+            var current = Interlocked.Exchange(ref _hook, 0);
+            if (current != 0)
+            {
+                UnhookWindowsHookEx(current);
+            }
+        }
+    }
+
+    private void ReinstallOnHookThread()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var existing = Interlocked.Exchange(ref _hook, 0);
+        var replacement = SetWindowsHookEx(
+            WhKeyboardLowLevel,
+            _procedure,
+            _hookModule,
+            threadId: 0);
+        if (replacement != 0)
+        {
+            _hook = replacement;
+            if (existing != 0)
+            {
+                UnhookWindowsHookEx(existing);
+            }
+        }
+        else if (existing != 0)
+        {
+            _hook = existing;
+        }
+    }
+
+    private void CheckWatchdog()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var needsRecover = _hook == 0 || _hookThread is not { IsAlive: true };
+        var wantsRefresh = _reinstallRequested && !_heldModifiers.HasAny && !_edgeTracker.HasHeldState;
+        if (!needsRecover && !wantsRefresh)
+        {
+            return;
+        }
+
+        ReinstallIfNeeded(force: true);
     }
 
     public void SetRecordingActive(bool active) => _edgeTracker.SetRecordingActive(active);
@@ -443,6 +680,7 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
 
     private nint HookCallback(int code, nint message, nint data)
     {
+        var startedTicks = Stopwatch.GetTimestamp();
         if (code >= 0 && IsKeyboardEdge(message))
         {
             var keyboard = Marshal.PtrToStructure<LowLevelKeyboardData>(data);
@@ -469,6 +707,11 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             EmitDecision(decision);
             UpdateGestureTimer();
 
+            if (Stopwatch.GetElapsedTime(startedTicks) >= SlowCallbackThreshold)
+            {
+                _reinstallRequested = true;
+            }
+
             if (decision.Consume)
             {
                 return 1;
@@ -484,13 +727,57 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         {
             try
             {
-                Signalled?.Invoke(this, signalEvent);
+                var enriched = signalEvent;
+                if (signalEvent.TargetWindow is { IsValid: true, ProcessName: null } rawTarget &&
+                    ResolveCachedProcessName(rawTarget.Value, rawTarget.ProcessId) is { } processName)
+                {
+                    enriched = signalEvent with
+                    {
+                        TargetWindow = rawTarget with { ProcessName = processName },
+                    };
+                }
+
+                Signalled?.Invoke(this, enriched);
             }
             catch
             {
                 // Subscribers cannot be allowed to tear down the native hook dispatch loop.
             }
         }
+    }
+
+    private string? ResolveCachedProcessName(nint windowHandle, uint processId)
+    {
+        if (windowHandle == 0 || processId == 0)
+        {
+            return null;
+        }
+
+        var nowTicks = Stopwatch.GetTimestamp();
+        var key = (windowHandle, processId);
+        if (_processNameCache.TryGetValue(key, out var cached) && nowTicks <= cached.ExpiresAtTicks)
+        {
+            return cached.ProcessName;
+        }
+
+        if (_processNameCache.Count >= MaxProcessNameCacheEntries)
+        {
+            _processNameCache.Clear();
+        }
+
+        var resolved = WindowsWindowIdentity.TryGetProcessName(processId);
+        var expiresAt = nowTicks + (long)(ProcessNameCacheTtl.TotalSeconds * Stopwatch.Frequency);
+        _processNameCache[key] = (resolved, expiresAt);
+        return resolved;
+    }
+
+    private sealed class HookThreadStartup : IDisposable
+    {
+        public ManualResetEventSlim Ready { get; } = new(false);
+        public nint Hook { get; set; }
+        public uint ThreadId { get; set; }
+        public int Error { get; set; }
+        public void Dispose() => Ready.Dispose();
     }
 
     /// <summary>An optional shortcut as resolved: its state, and the gesture and binding when it is listening.</summary>
@@ -662,6 +949,24 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMessage
+    {
+        public nint Hwnd;
+        public uint Message;
+        public nint WParam;
+        public nint LParam;
+        public uint Time;
+        public NativePoint Point;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private readonly struct LowLevelKeyboardData
     {
         public readonly uint VirtualKey;
@@ -689,6 +994,38 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern nint GetModuleHandle(string? moduleName);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessage(out NativeMessage message, nint window, uint filterMin, uint filterMax);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessage(
+        out NativeMessage message,
+        nint window,
+        uint filterMin,
+        uint filterMax,
+        uint removeFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TranslateMessage(ref NativeMessage message);
+
+    [DllImport("user32.dll")]
+    private static extern nint DispatchMessage(ref NativeMessage message);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostThreadMessage(uint threadId, uint message, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -15,7 +15,8 @@ internal readonly record struct HotkeyEdgeDecision(
     bool MaskMenuKey = false,
     bool IsHandsFree = false,
     bool ArmPasteLastTarget = false,
-    DictationRecordRole RecordRole = DictationRecordRole.Primary);
+    DictationRecordRole RecordRole = DictationRecordRole.Primary,
+    TimeSpan HoldDurationOffset = default);
 
 internal readonly record struct HotkeyBinding(uint VirtualKey, HotkeyModifiers Modifiers);
 
@@ -117,7 +118,8 @@ internal sealed class HotkeyEdgeTracker
 
     private bool IsHandsFreeActive() =>
         _recordingMode == DictationRecordingMode.Toggle ||
-        (_activeRecordTrack?.Gesture?.IsRecordingHandsFree ?? false);
+        (_activeRecordTrack?.Gesture?.IsRecordingHandsFree ?? false) ||
+        (_recordingActive && _activeRecordTrack is null);
 
     /// <summary>
     /// Stands in for "the whole bound modifier set" so one policy handles both shapes.
@@ -508,7 +510,7 @@ internal sealed class HotkeyEdgeTracker
         }
 
         _suppressedSpaceKey = true;
-        var maskMenu = track.RequiresAltMenuMask && !track.AltMaskSentForPress;
+        var maskMenu = track.RequiresAltMenuMask;
         if (maskMenu)
         {
             track.AltMaskSentForPress = true;
@@ -862,6 +864,10 @@ internal sealed class HotkeyEdgeTracker
                 }
 
                 track.ModifierSetEngaged = complete;
+                if (!complete)
+                {
+                    track.AltMaskSentForPress = false;
+                }
                 outcome = gesture.Process(ModifierSetSentinel, complete, _clock.Elapsed);
             }
             else if (!IsModifierKey(virtualKey) || (ModifierSuppliedBy(virtualKey) & track.ModifierSet) == 0)
@@ -893,9 +899,13 @@ internal sealed class HotkeyEdgeTracker
             outcome = gesture.Process(virtualKey, isKeyDown, _clock.Elapsed);
         }
 
+        var isBoundPressEdge = track.ModifierSet != HotkeyModifiers.None
+            ? track.ModifierSetEngaged && isKeyDown && (ModifierSuppliedBy(virtualKey) & track.ModifierSet) != 0
+            : virtualKey == track.Binding.VirtualKey && isKeyDown;
+
         if ((isCrossKeyStop ? CrossKeyStopDecisionFor(track, outcome) : DecisionFor(track, outcome, nonBoundKeyEvent)) is { } decision)
         {
-            if (track.RequiresAltMenuMask && virtualKey == track.Binding.VirtualKey && isKeyDown && decision.MaskMenuKey)
+            if (track.RequiresAltMenuMask && isBoundPressEdge && decision.MaskMenuKey)
             {
                 track.AltMaskSentForPress = true;
             }
@@ -903,7 +913,7 @@ internal sealed class HotkeyEdgeTracker
             return decision;
         }
 
-        if (track.RequiresAltMenuMask && virtualKey == track.Binding.VirtualKey && isKeyDown && !track.AltMaskSentForPress)
+        if (track.RequiresAltMenuMask && isBoundPressEdge && !track.AltMaskSentForPress)
         {
             track.AltMaskSentForPress = true;
             return new HotkeyEdgeDecision(Consume: false, MaskMenuKey: true);
@@ -1059,7 +1069,8 @@ internal sealed class HotkeyEdgeTracker
                     PushToTalkSignal.Pressed,
                     MaskMenuKey: track.RequiresAltMenuMask && !track.AltMaskSentForPress,
                     IsHandsFree: _recordingMode == DictationRecordingMode.Toggle,
-                    RecordRole: track.Role);
+                    RecordRole: track.Role,
+                    HoldDurationOffset: track.Gesture?.ConsumeDeferredHoldElapsed() ?? TimeSpan.Zero);
 
             case HotkeyGestureOutcome.ToggleStarted:
                 if (_recordingMode == DictationRecordingMode.Toggle && track.OwnsActiveRecording)
@@ -1073,7 +1084,7 @@ internal sealed class HotkeyEdgeTracker
                 return new HotkeyEdgeDecision(
                     Consume: false,
                     PushToTalkSignal.Pressed,
-                    MaskMenuKey: track.RequiresAltMenuMask && !track.AltMaskSentForPress,
+                    MaskMenuKey: track.RequiresAltMenuMask && (fromOtherKey || !track.AltMaskSentForPress),
                     IsHandsFree: true,
                     RecordRole: track.Role);
 
@@ -1508,7 +1519,8 @@ internal sealed class HotkeyEdgeTracker
 
         public bool UsesGesture => Gesture is not null;
 
-        public bool RequiresAltMenuMask => SuppliedModifiers.HasFlag(HotkeyModifiers.Alt);
+        public bool RequiresAltMenuMask =>
+            (SuppliedModifiers & (HotkeyModifiers.Alt | HotkeyModifiers.Windows)) != HotkeyModifiers.None;
 
         public bool KeyHeld { get; set; }
 

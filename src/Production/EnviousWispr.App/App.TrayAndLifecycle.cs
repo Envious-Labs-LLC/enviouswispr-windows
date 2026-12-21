@@ -231,6 +231,7 @@ public partial class App
                 SystemLifecycleTransition.Resumed)
             {
                 _pushToTalkHook?.ResetHeldKeys();
+                _pushToTalkHook?.ReinstallIfNeeded();
             }
 
             PostToLiveWindow(window =>
@@ -701,8 +702,8 @@ public partial class App
 
         try
         {
-            var isRecording = _sessionController?.CurrentSession?.State ==
-                EnviousWispr.Core.Sessions.DictationSessionState.Recording;
+            var isRecording = _sessionController?.IsStartingOrRecording == true ||
+                _sessionCoordinator?.IsStartingOrRecording == true;
             if (!isRecording && _foregroundHistory?.LastTarget is { IsValid: true } target)
             {
                 // Clicking the tray moved foreground to the taskbar/menu; reacquire the user's
