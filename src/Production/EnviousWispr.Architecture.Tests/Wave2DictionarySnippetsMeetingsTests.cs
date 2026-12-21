@@ -1,5 +1,7 @@
 using System.Xml.Linq;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -12,6 +14,10 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
     private static readonly string[] ExpectedDictionaryTabLabels = ["Your Words", "Vocabulary Packs", "Learn from...", "Quick Add"];
     private static readonly string[] ExpectedMeetingTabTags = ["general", "models", "summaries", "call-apps", "permissions"];
     private static readonly string[] ExpectedMeetingTabLabels = ["General", "Models", "Summaries", "Call Apps", "Permissions"];
+    private static readonly string[] ExpectedQuickAddAlias = ["envy wisper"];
+    private static readonly string[] ExpectedMergedAliases = ["nvs wispr", "envy wisper"];
+    private static readonly string[] ExpectedBuiltinAlias = ["air podz"];
+    private static readonly string[] ExpectedCompetingAlias = ["other mishear"];
 
     [Fact]
     public void DictionaryAlignsHeaderTabsFlatCardsSingleImportAndQuickAddGuide()
@@ -71,6 +77,8 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.Contains("initialWord: trimmedSelection", dictCs, StringComparison.Ordinal);
         Assert.Contains("initialAlias: trimmedSelection", dictCs, StringComparison.Ordinal);
         Assert.Contains("OpenPage(\"dictionary\", \"quick-add\")", dictCs, StringComparison.Ordinal);
+        var wordsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.WordsAndSnippets.cs"));
+        Assert.Contains("mergeDuplicateCanonical: isQuickAdd", wordsCs, StringComparison.Ordinal);
         Assert.DoesNotContain("DictTabHelp", dictCs, StringComparison.Ordinal);
         Assert.DoesNotContain("DictPanelHelp", dictCs, StringComparison.Ordinal);
     }
@@ -199,6 +207,89 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.Contains("RefreshMeetingsPermissionsUi();", audioCs, StringComparison.Ordinal);
         Assert.DoesNotContain("MeetingsRecordToggleButton", callsCs, StringComparison.Ordinal);
         Assert.DoesNotContain("MeetingsRecordToggleButton", meetingsCs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task QuickAddMergeSaveAppendsMishearingToExistingUserAndBuiltinWordsAndRejectsCompetingAlias()
+    {
+        var store = new MemorySettingsStore();
+        var existingUserWord = new CustomWordEntry(
+            ["nvs wispr"],
+            "EnviousWispr",
+            MatchStrictness.Default,
+            WordCategory.Brand,
+            id: "word-1");
+        var otherUserWord = new CustomWordEntry(
+            ["other mishear"],
+            "OtherTerm",
+            MatchStrictness.Default,
+            WordCategory.General,
+            id: "word-2");
+        var settings = AppSettings.Default with
+        {
+            UserData = new ReusableUserData([existingUserWord, otherUserWord], []),
+        };
+        var presenter = new VocabularyPresenter(new SettingsPresenter(store, settings));
+
+        // 1. Default non-QuickAdd save refuses duplicate canonical word.
+        var nonMerge = await presenter.AddMultiAliasWordAsync(
+            ExpectedQuickAddAlias,
+            "EnviousWispr",
+            MatchStrictness.Default,
+            WordCategory.Brand);
+        Assert.True(nonMerge.Saved);
+        Assert.Equal(WordEditRefusal.DuplicateReplacement, nonMerge.Value.Refusal);
+
+        // 2. Quick Add merge save appends new mishearing onto existing user word without losing prior aliases.
+        var mergedUser = await presenter.AddMultiAliasWordAsync(
+            ExpectedQuickAddAlias,
+            "EnviousWispr",
+            MatchStrictness.Default,
+            WordCategory.General,
+            mergeDuplicateCanonical: true);
+        Assert.True(mergedUser.Saved);
+        Assert.Null(mergedUser.Value.Refusal);
+        var updatedWord = Assert.Single(store.Saved!.UserData.CustomWords, w => w.Id == "word-1");
+        Assert.Equal(ExpectedMergedAliases, updatedWord.Aliases);
+
+        // 3. Quick Add merge save promotes and merges onto an existing built-in pack word.
+        var mergedBuiltin = await presenter.AddMultiAliasWordAsync(
+            ExpectedBuiltinAlias,
+            "AirPods",
+            MatchStrictness.Default,
+            WordCategory.General,
+            mergeDuplicateCanonical: true);
+        Assert.True(mergedBuiltin.Saved);
+        Assert.Null(mergedBuiltin.Value.Refusal);
+        var promotedBuiltin = Assert.Single(store.Saved.UserData.CustomWords, w => w.Replacement == "AirPods");
+        Assert.Contains("air podz", promotedBuiltin.Aliases, StringComparer.OrdinalIgnoreCase);
+
+        // 4. Quick Add still refuses stealing an alias already bound to another word.
+        var clash = await presenter.AddMultiAliasWordAsync(
+            ExpectedCompetingAlias,
+            "EnviousWispr",
+            MatchStrictness.Default,
+            WordCategory.General,
+            mergeDuplicateCanonical: true);
+        Assert.True(clash.Saved);
+        Assert.Equal(WordEditRefusal.DuplicateSpokenForm, clash.Value.Refusal);
+    }
+
+    private sealed class MemorySettingsStore : ISettingsStore
+    {
+        public AppSettings? Saved { get; private set; }
+
+        public Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
+        {
+            Saved = settings;
+            return Task.CompletedTask;
+        }
+
+        public Task<SettingsLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<SettingsResetResult> ResetAsync(AppSettings replacement, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private static string? NameOf(XElement element) => (string?)element.Attribute(XamlNamespace + "Name");

@@ -559,8 +559,9 @@ public sealed partial class MainWindow
                 var replacement = replacementBox.Text.Trim();
                 var category = categoryBox.SelectedValue as WordCategory? ?? WordCategory.General;
 
+                var isQuickAdd = !string.IsNullOrWhiteSpace(initialAlias);
                 var saveResult = existing is null
-                    ? await _session.Vocabulary.AddMultiAliasWordAsync(aliases, replacement, selectedStrictness, category).ConfigureAwait(true)
+                    ? await _session.Vocabulary.AddMultiAliasWordAsync(aliases, replacement, selectedStrictness, category, mergeDuplicateCanonical: isQuickAdd).ConfigureAwait(true)
                     : await _session.Vocabulary.UpdateMultiAliasWordAsync(existing, aliases, replacement, selectedStrictness, category).ConfigureAwait(true);
 
                 if (!saveResult.Saved)
