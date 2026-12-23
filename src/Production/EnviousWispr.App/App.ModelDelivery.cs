@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;

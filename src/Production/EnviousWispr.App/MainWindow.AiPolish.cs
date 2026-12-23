@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;

@@ -6,6 +6,7 @@ using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Feedback;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Distribution;
 using Microsoft.UI.Xaml;
