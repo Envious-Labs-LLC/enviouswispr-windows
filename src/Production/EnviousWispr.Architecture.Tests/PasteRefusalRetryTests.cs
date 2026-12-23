@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Forms;
 using EnviousWispr.Core.Diagnostics;
@@ -181,7 +180,7 @@ public sealed class PasteRefusalRetryTests
             other.SetApartmentState(ApartmentState.STA);
             other.Start();
             other.Join();
-            throw new ExternalException("the clipboard is held");
+            throw new ThreadStateException("the clipboard is held");
         });
 
         Assert.False(result.ClipboardFallback);
