@@ -452,7 +452,7 @@
                                                                 PointerCaptureLost="CardBorder_PointerCaptureLost">
                                                             <StackPanel Spacing="{StaticResource BrandSpacingM}">
                                                                 <!-- Card Header Row -->
-                                                                <Grid ColumnSpacing="0">
+                                                                <Grid>
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="Auto" />
                                                                         <ColumnDefinition Width="*" />
