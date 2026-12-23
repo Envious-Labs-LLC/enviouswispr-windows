@@ -60,8 +60,8 @@ public sealed class RuntimeEnginePreloadTests
     [Fact]
     public async Task AWorkerThatDiesWhileItPreloadsIsNotACrashMidTake()
     {
-        // A negative delay makes the worker leave with a failure code before it is ever ready.
-        var supervisor = Supervisor("--health-delay-ms", "-1");
+        // With no model and no stub, the worker leaves with a failure before it is ever ready.
+        var supervisor = BrokenSupervisor();
         var exits = 0;
         supervisor.WorkerExited += (_, _) => Interlocked.Increment(ref exits);
         await using var engine = Engine(supervisor);
@@ -76,7 +76,7 @@ public sealed class RuntimeEnginePreloadTests
     [Fact]
     public async Task APressDoesNotRestartAFaultedWorker()
     {
-        var supervisor = Supervisor("--health-delay-ms", "-1");
+        var supervisor = BrokenSupervisor();
         await using var engine = Engine(supervisor);
         Assert.False((await engine.StartAsync()).Succeeded);
 
@@ -164,11 +164,16 @@ public sealed class RuntimeEnginePreloadTests
         return new CapturedAudio(DictationSessionId.Create(), speech, 16_000, 1);
     }
 
-    private static RuntimeWorkerSupervisor Supervisor(params string[] arguments)
+    private static RuntimeWorkerSupervisor Supervisor(params string[] arguments) =>
+        new(WorkerPath(), ["--test-transcribe-stub", .. arguments], maximumRestarts: 1);
+
+    private static RuntimeWorkerSupervisor BrokenSupervisor() => new(WorkerPath(), [], maximumRestarts: 1);
+
+    private static string WorkerPath()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
         Assert.True(File.Exists(path), $"Worker apphost missing: {path}");
-        return new RuntimeWorkerSupervisor(path, ["--test-transcribe-stub", .. arguments], maximumRestarts: 1);
+        return path;
     }
 
     private static RuntimeWorkerTranscriptionEngine Engine(
