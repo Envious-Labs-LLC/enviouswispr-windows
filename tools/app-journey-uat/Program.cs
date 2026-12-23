@@ -1524,6 +1524,8 @@ try
         polishDegraded = polishEvidence.Degraded,
         polishErrorCode = polishEvidence.ErrorCode,
         polishElapsedMilliseconds = polishEvidence.ElapsedMilliseconds,
+        // THE LAUNCH AND THE TAKE, TIMED BY THE APP'S OWN LINES, which carry no words.
+        diagnostics = firstTake ? ReadSharedLines(diagnosticPath).ToArray() : null,
         deterministicProfile = deterministicProfile == DeterministicJourneyProfile.None
             ? null
             : deterministicProfile.ToString(),
