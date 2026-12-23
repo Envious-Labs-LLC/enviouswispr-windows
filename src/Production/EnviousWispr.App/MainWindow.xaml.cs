@@ -315,12 +315,25 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         if (_settings.HasCompletedOnboarding)
         {
-            HistoryNavItem.Focus(FocusState.Programmatic);
+            // Pointer focus draws no ring, so a window just opened has none and the first Tab shows it. Before the
+            // sidebar has loaded it cannot take focus, which would leave the ring on the first button of the title bar.
+            var item = ProductNavigation.SelectedItem as Control ?? HistoryNavItem;
+            if (!item.Focus(FocusState.Pointer))
+            {
+                item.Loaded += FocusWhenLoaded;
+            }
         }
         else
         {
             EnsureOnboardingViewLoaded();
         }
+    }
+
+    private static void FocusWhenLoaded(object sender, RoutedEventArgs args)
+    {
+        var item = (Control)sender;
+        item.Loaded -= FocusWhenLoaded;
+        item.Focus(FocusState.Pointer);
     }
 
     private void OnMainAppWindowChanged(

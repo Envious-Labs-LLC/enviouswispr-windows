@@ -64,14 +64,23 @@ public sealed record AppSettings(
 
     public PortableProfile ToPortableProfile() => new(
         PortableProfile.CurrentSchemaVersion,
-        Preferences,
+        // The recording notice is a promise by the person at this PC, so it never leaves in a profile.
+        WithRecordingNotice(Preferences, accepted: false),
         UserData);
 
     public AppSettings Apply(PortableProfile profile) => this with
     {
-        Preferences = profile.Preferences,
+        Preferences = WithRecordingNotice(profile.Preferences, Preferences.EffectiveMeetings.RecordingNoticeAccepted),
         UserData = profile.UserData.HasSeededStarterSnippets
             ? profile.UserData
             : profile.UserData.WithHasSeededStarterSnippets(true),
     };
+
+    private static UserPreferences WithRecordingNotice(UserPreferences preferences, bool accepted) =>
+        preferences.EffectiveMeetings.RecordingNoticeAccepted == accepted
+            ? preferences
+            : preferences with
+            {
+                Meetings = preferences.EffectiveMeetings with { RecordingNoticeAccepted = accepted },
+            };
 }

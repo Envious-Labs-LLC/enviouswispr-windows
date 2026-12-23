@@ -105,4 +105,8 @@ public sealed partial class MeetingsPageView : UserControl
 
     private void MeetingTranscriptLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         Host.MeetingTranscriptLanguageComboBox_SelectionChanged(sender, e);
+
+    private void MeetingsRecordingNoticeCheckBox_Checked(object sender, RoutedEventArgs e) => Host.MeetingsRecordingNoticeCheckBox_Checked(sender, e);
+
+    private void MeetingsRecordingNoticeStartButton_Click(object sender, RoutedEventArgs e) => Host.MeetingsRecordingNoticeStartButton_Click(sender, e);
 }

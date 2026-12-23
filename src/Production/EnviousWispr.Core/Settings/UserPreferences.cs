@@ -525,7 +525,8 @@ public sealed record MeetingPreferences(
     bool LiveWordsEnabled = true,
     bool FollowCallMuteInMeetings = true,
     string? TranscriptEngineId = null,
-    string? TranscriptLanguageCode = null)
+    string? TranscriptLanguageCode = null,
+    bool RecordingNoticeAccepted = false)
 {
     public static MeetingPreferences Default { get; } = new();
 }

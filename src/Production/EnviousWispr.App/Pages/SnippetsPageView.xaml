@@ -79,6 +79,10 @@
                                 </StackPanel>
                                 <TextBox x:Name="SnippetKeywordBox" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind SnippetKeywordLabel, Mode=OneTime}" AutomationProperties.HelpText="A snippet only fires when you say this word first." MinWidth="180" MaxLength="64" VerticalAlignment="Center" KeyDown="SnippetKeywordBox_KeyDown" LostFocus="SnippetKeywordBox_LostFocus" />
                             </Grid>
+                            <StackPanel x:Name="SnippetVoiceExamplePanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
+                                <TextBlock x:Name="SnippetVoiceExampleText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="SnippetVoiceAloneText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

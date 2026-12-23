@@ -1,5 +1,7 @@
+using System.Globalization;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.PostProcessing;
 using EnviousWispr.Services.UserData;
 using EnviousWispr.Services.Snippets;
 using Microsoft.UI.Text;
@@ -806,6 +808,20 @@ public sealed partial class MainWindow
         var exampleExpansion = hasSnippet
             ? new SnippetRow(snippets[0]).BodyPreview
             : "john.doe@example.com";
+
+        if (SnippetVoiceExamplePanel is not null)
+        {
+            // The trigger only: a saved snippet's text can be private.
+            SnippetVoiceExamplePanel.Visibility = hasSnippet ? Visibility.Visible : Visibility.Collapsed;
+            SnippetVoiceExampleText.Text = $"Say \u201C{keyword} {exampleTrigger}\u201D to paste that snippet.";
+            // The matcher decides: a trigger that carries the keyword can fire on its own, so make no promise then.
+            var spokenAlone = new SnippetExpander().Expand(
+                exampleTrigger,
+                SnippetVocabulary.From(_settings.UserData),
+                new SnippetDynamicValues(DateTimeOffset.Now, CultureInfo.CurrentCulture, TimeZoneInfo.Local, Clipboard: null));
+            SnippetVoiceAloneText.Visibility = spokenAlone.DidFire ? Visibility.Collapsed : Visibility.Visible;
+            SnippetVoiceAloneText.Text = $"Saying only \u201C{exampleTrigger}\u201D leaves your dictation as spoken.";
+        }
 
         if (SnippetKeywordExample is not null)
         {

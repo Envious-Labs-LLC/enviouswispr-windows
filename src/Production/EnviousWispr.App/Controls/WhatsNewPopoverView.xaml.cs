@@ -24,7 +24,6 @@ public sealed partial class WhatsNewPopoverView : UserControl
     {
         var showcase = WhatsNewPresentation.BuildShowcase();
         ReleaseVersionText.Text = showcase.ReleaseVersionTitle;
-        ReleaseChipText.Text = showcase.PlatformChipText;
         ReleaseSummaryText.Text = showcase.ReleaseSummaryText;
 
         var sectionTitleStyle = Application.Current.Resources["BrandRowLabelStyle"] as Style;
