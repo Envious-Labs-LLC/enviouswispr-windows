@@ -77,6 +77,7 @@ public static class SessionComposition
         ArgumentNullException.ThrowIfNull(parts);
         var runtime = parts.Runtime;
         var flag = RecordingFlag.Follow(parts.Controller, parts.Shell.RecordingActive, parts.Shell.CancelArmed);
+        TakeEndingLog.Follow(parts.Controller, parts.Logger, parts.Clock);
         var runner = new SessionFinalizationRunner(
             parts.Controller,
             runtime.Finalizer,
@@ -125,6 +126,23 @@ public static class SessionComposition
             captureTranslationTarget: parts.Shell.CaptureTranslationTarget);
         return coordinator;
     }
+}
+
+/// <summary>The one writer of how a take ended. Ref: #498.</summary>
+internal static class TakeEndingLog
+{
+    public static void Follow(PushToTalkSessionController controller, IAppLogger logger, TimeProvider clock) =>
+        controller.SessionEnded += (_, ending) =>
+        {
+            // Some endings are raised outside the take's own flow (a stuck cleanup, the app closing), so the
+            // scope that puts the take's id on the line is opened here.
+            using var dictation = DictationScope.Begin(ending.SessionId.Value);
+            logger.Write(new AppLogEntry(
+                clock.GetUtcNow(),
+                AppEventCode.DictationEnded,
+                ErrorCode: ending.ErrorCode,
+                TakeOutcome: ending.Outcome));
+        };
 }
 
 /// <summary>Tells the hook whether a recording is running, and whether cancel is armed, read from the controller's own session changes. Ref: #86.</summary>

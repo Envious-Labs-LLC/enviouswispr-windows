@@ -3,6 +3,7 @@ using System.Text.Json;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.Diagnostics;
 
@@ -338,13 +339,14 @@ public sealed class PrivacySafeObservabilityTests
                 DiagnosticSnippetImportSource.WisprFlow, DiagnosticSnippetImportOutcome.Completed, null, 5, 3, 1, 1, 0, 9),
             WordImport: new DiagnosticWordImport(
                 DiagnosticWordImportSource.Handy, DiagnosticWordImportOutcome.Completed, null, 6, 3, 1, 1, 1, 2),
-            CaseRepairDecision: CaseRepairDecision.LowercasedFirst);
+            CaseRepairDecision: CaseRepairDecision.LowercasedFirst,
+            TakeOutcome: DictationTakeOutcome.NoSound);
 
         var populated = typeof(PrivacySafeDiagnosticRecord)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.Name != "EqualityContract")
             .ToArray();
-        Assert.Equal(18, populated.Length);
+        Assert.Equal(19, populated.Length);
 
         var line = LocalDiagnosticLine.From(record, Guid.NewGuid());
         foreach (var property in populated)

@@ -161,6 +161,7 @@ public sealed class JsonLineFileLogger : IAppLogger
                 (record.Fault is null || Enum.IsDefined(record.Fault.Value)) &&
                 (record.RecognitionLanguage is null || Enum.IsDefined(record.RecognitionLanguage.Value)) &&
                 (record.CaseRepairDecision is null || Enum.IsDefined(record.CaseRepairDecision.Value)) &&
+                (record.TakeOutcome is null || Enum.IsDefined(record.TakeOutcome.Value)) &&
                 (record.SnippetImport is null || record.SnippetImport.IsWithinBounds()) &&
                 (record.WordImport is null || record.WordImport.IsWithinBounds()) &&
                 record.ElapsedMilliseconds is null or

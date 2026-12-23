@@ -4,6 +4,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.App.Composition;
@@ -224,10 +225,12 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
     public void NotifyPasteCompleted(PasteCompletedEvent paste) =>
         parts.Shell.OnPasteCompleted?.Invoke(paste);
 
+    public bool LastCaptureWasMuted =>
+        parts.Capture is EnviousWispr.Core.Audio.ISilentMicSampleSource { LastCaptureWasEndpointMuted: true };
+
     public void ShowZeroSignalAdvisory()
     {
-        var isMuted = parts.Capture is EnviousWispr.Core.Audio.ISilentMicSampleSource { LastCaptureWasEndpointMuted: true };
-        if (isMuted)
+        if (LastCaptureWasMuted)
         {
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
@@ -339,12 +342,13 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _view.ShowStatus(status);
     }
 
-    public void RecordDictationCompleted(long waitMilliseconds) =>
+    public void RecordDictationCompleted(long waitMilliseconds, DictationTakeOutcome? accepted) =>
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
-            AppEventCode.DictationCompleted,
+            accepted is null ? AppEventCode.DictationFinalizationWait : AppEventCode.DictationCompleted,
             AppFailureCategory.None,
-            waitMilliseconds));
+            waitMilliseconds,
+            TakeOutcome: accepted));
 
     private static string PolishFallbackStatus(PolishResult result, string? providerId) =>
         string.Equals(providerId, "ollama", StringComparison.Ordinal)

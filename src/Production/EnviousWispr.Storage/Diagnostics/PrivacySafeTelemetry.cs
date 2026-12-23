@@ -155,6 +155,14 @@ public sealed class PrivacySafeObservabilityLogger : IAppLogger, IAsyncDisposabl
         ArgumentNullException.ThrowIfNull(entry);
         var record = PrivacySafeDiagnosticRecord.From(entry);
         _localLogger.WriteRecord(record);
+
+        // THE TAKE'S OWN ENDING AND ITS UNCOUNTED WAIT STAY ON THIS PC (#498): they reach neither the HTTP
+        // queue nor the observer, and leave only in a diagnostic export the person asks for.
+        if (record.Event is AppEventCode.DictationEnded or AppEventCode.DictationFinalizationWait)
+        {
+            return;
+        }
+
         if (_shareAnonymousTelemetry)
         {
             _telemetryQueue.Writer.TryWrite(record);

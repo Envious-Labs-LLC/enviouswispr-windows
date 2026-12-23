@@ -598,7 +598,7 @@ public sealed class SessionFinalizationRunnerTests
 
         public void ShowHeldStatus(FinalizationReport report) => Trace.Add($"ShowHeldStatus:{report.Outcome}");
 
-        public void RecordDictationCompleted(long waitMilliseconds) => Trace.Add("RecordDictationCompleted");
+        public void RecordDictationCompleted(long waitMilliseconds, DictationTakeOutcome? accepted) => Trace.Add("RecordDictationCompleted");
 
         // Finalizer effects: only the recovery save is traced; the log lines are the finalizer's own tests' business.
         public void RecordDeterministicProcessingStarted()

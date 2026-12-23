@@ -46,6 +46,8 @@ public sealed record ReleaseTargetContext(TargetWindowId? Target);
 
 public sealed class PushToTalkSessionController : IAsyncDisposable
 {
+    private readonly Lock _endingSync = new();
+    private DictationSessionId? _endedSession;
     private readonly IAudioCapture _audioCapture;
     private readonly IForegroundTargetProvider _targetProvider;
     private readonly TimeProvider _timeProvider;
@@ -92,6 +94,9 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
     }
 
     public event EventHandler<DictationSessionSnapshot>? SessionChanged;
+
+    /// <summary>Raised once for every take that started, when it ends, with how it ended.</summary>
+    public event EventHandler<DictationTakeEnding>? SessionEnded;
 
     public DictationSessionSnapshot? CurrentSession { get; private set; }
 
@@ -338,13 +343,19 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                 var heldFor = _timeProvider.GetUtcNow() - holdStartedAt;
                 if (heldFor < _minimumHoldDuration)
                 {
-                    await _audioCapture.CancelAsync(cancellationToken).ConfigureAwait(false);
+                    var dropped = await _audioCapture.CancelAsync(cancellationToken).ConfigureAwait(false);
                     CurrentSession = CurrentSession with
                     {
                         State = DictationSessionState.Cancelled,
                         FinishedAt = _timeProvider.GetUtcNow(),
                     };
                     RaiseChanged();
+                    // The person sees the same nothing either way; the line must not call a microphone
+                    // that would not stop a short tap.
+                    End(
+                        CurrentSession.Id,
+                        dropped.Succeeded ? DictationTakeOutcome.TooShort : DictationTakeOutcome.Failed,
+                        dropped.Error?.Code);
                     return new SessionTransitionResult(SessionTransitionKind.Discarded, CurrentSession);
                 }
             }
@@ -383,6 +394,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                     Error = audio.Error,
                 };
                 RaiseChanged();
+                End(CurrentSession.Id, DictationTakeOutcome.Failed, audio.Error.Code);
                 return new SessionTransitionResult(
                     SessionTransitionKind.Failed,
                     CurrentSession,
@@ -402,8 +414,39 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
         }
     }
 
-    public async Task<SessionTransitionResult> CancelAsync(
-        CancellationToken cancellationToken = default)
+    public Task<SessionTransitionResult> CancelAsync(
+        CancellationToken cancellationToken = default) =>
+        CancelCoreAsync(DictationTakeOutcome.Cancelled, cancellationToken);
+
+    /// <summary>Cancels a take the press itself threw away (a brief tap), which ends as too short rather than cancelled.</summary>
+    public Task<SessionTransitionResult> DiscardAsync(
+        CancellationToken cancellationToken = default) =>
+        CancelCoreAsync(DictationTakeOutcome.TooShort, cancellationToken);
+
+    /// <summary>
+    /// Records that the current take is waiting on work that will not stop. The session keeps its state:
+    /// the line is written now because a person who quits to get out would otherwise leave none.
+    /// </summary>
+    public void ReportStuck(AppErrorCode reason)
+    {
+        if (CurrentSession is { } session)
+        {
+            End(session.Id, DictationTakeOutcome.Stuck, reason);
+        }
+    }
+
+    /// <summary>Records that the app is being closed under the current take, whatever the cancellation that follows is called.</summary>
+    public void ReportInterrupted()
+    {
+        if (CurrentSession is { } session)
+        {
+            End(session.Id, DictationTakeOutcome.Interrupted);
+        }
+    }
+
+    private async Task<SessionTransitionResult> CancelCoreAsync(
+        DictationTakeOutcome outcome,
+        CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -426,6 +469,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                 Error = cancelled.Error,
             };
             RaiseChanged();
+            End(CurrentSession.Id, failed ? DictationTakeOutcome.Failed : outcome, cancelled.Error?.Code);
             return new SessionTransitionResult(
                 failed ? SessionTransitionKind.Failed : SessionTransitionKind.Cancelled,
                 CurrentSession,
@@ -465,6 +509,8 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
 
     public async Task<SessionTransitionResult> CompleteAsync(
         DictationSessionId sessionId,
+        DictationTakeOutcome outcome,
+        AppErrorCode? errorCode = null,
         CancellationToken cancellationToken = default)
     {
         using var dictation = DictationScope.Begin(sessionId.Value);
@@ -485,6 +531,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                 FinishedAt = _timeProvider.GetUtcNow(),
             };
             RaiseChanged();
+            End(sessionId, outcome, errorCode);
             return new SessionTransitionResult(SessionTransitionKind.Completed, CurrentSession);
         }
         finally
@@ -519,6 +566,7 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                 Error = error,
             };
             RaiseChanged();
+            End(CurrentSession.Id, DictationTakeOutcome.Failed, error.Code);
             return new SessionTransitionResult(
                 SessionTransitionKind.Failed,
                 CurrentSession,
@@ -561,7 +609,11 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
 
         if (CurrentSession?.State == DictationSessionState.Recording)
         {
-            await CancelAsync().ConfigureAwait(false);
+            await CancelCoreAsync(DictationTakeOutcome.Interrupted, CancellationToken.None).ConfigureAwait(false);
+        }
+        else if (CurrentSession is { State: DictationSessionState.Finalizing or DictationSessionState.Delivering } live)
+        {
+            End(live.Id, DictationTakeOutcome.Interrupted);
         }
 
         _disposed = true;
@@ -570,6 +622,30 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
     }
 
     private void RaiseChanged() => SessionChanged?.Invoke(this, CurrentSession!);
+
+    // THE FIRST ENDING WINS. A late completion after a timeout's abort, a second abort, or a stuck take that
+    // finishes after all finds the take already named and adds nothing.
+    private void End(DictationSessionId sessionId, DictationTakeOutcome outcome, AppErrorCode? errorCode = null)
+    {
+        lock (_endingSync)
+        {
+            if (_endedSession == sessionId)
+            {
+                return;
+            }
+
+            _endedSession = sessionId;
+        }
+
+        try
+        {
+            SessionEnded?.Invoke(this, new DictationTakeEnding(sessionId, outcome, errorCode));
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            // Writing the line is a limb: it cannot fail the transition that ended the take.
+        }
+    }
 
     private SessionTransitionResult Ignored() => new(
         SessionTransitionKind.Ignored,
