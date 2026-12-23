@@ -130,6 +130,8 @@ public sealed partial class MainWindow
         // THE BUTTONS STAY LIVE. The app is on its way out, and a second press is answered by the hold
         // it already has - "already deleting", or "closing" - rather than by a control nothing re-enables.
         DeletionLeftoverInfoBar.IsOpen = false;
+        // A closed bar still takes its margin, which cut off the bottom of full pages.
+        DeletionLeftoverInfoBar.Visibility = Visibility.Collapsed;
         ShowMessage("Deleting your data", "EnviousWispr is closing to remove everything it keeps.", InfoBarSeverity.Informational);
     }
 
@@ -176,6 +178,7 @@ public sealed partial class MainWindow
         DeletionLeftoverInfoBar.Title = title;
         DeletionLeftoverInfoBar.Message = message;
         DeletionLeftoverInfoBar.IsOpen = true;
+        DeletionLeftoverInfoBar.Visibility = Visibility.Visible;
         SetOnboardingReliabilityNotice(title, message);
     }
 
@@ -334,4 +337,7 @@ public sealed partial class MainWindow
 
         await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
     }
+
+    private void DeletionLeftoverInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) =>
+        DeletionLeftoverInfoBar.Visibility = Visibility.Collapsed;
 }

@@ -311,6 +311,7 @@ public sealed partial class MainWindow
         UpdateCallDetectionControls(mode);
         await _meetingHost.SaveMeetingPreferencesAsync(p => p with { CallDetectionMode = mode })
             .ConfigureAwait(true);
+        RefreshRecordingNotice();
     }
 
     public bool TryShowMeetingCallAskCard(string? appName)
@@ -390,6 +391,7 @@ public sealed partial class MainWindow
         view.MeetingsPanelPermissions.Visibility = normalized == "permissions" ? Visibility.Visible : Visibility.Collapsed;
 
         ApplyResponsiveTabStripLayout(view.MeetingsTabStrip);
+        RefreshRecordingNotice();
         if (normalized == "permissions")
         {
             RefreshMeetingsPermissionsUi();

@@ -4,6 +4,8 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace EnviousWispr.App;
 
@@ -567,6 +569,54 @@ public sealed partial class MainWindow
 
         CommitNavigationRouteState(route);
         ShowPage(route.PageTag, route.TabKey);
+        var searching = _pendingSettingsSearch is not null;
         CompletePendingSettingsSearchNavigation(route);
+        var fromSidebar = _switchFromSidebar;
+        // Low priority, so the new page has been laid out and its controls can take focus.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SettleFocusAfterPageSwitch(fromSidebar, searching));
+    }
+
+    /// <summary>Whether the page now showing was chosen in the sidebar, which then keeps the focus.</summary>
+    private bool _switchFromSidebar;
+
+    /// <summary>
+    /// Keeps a page switch from dropping focus on the sidebar's resize handle. The element that had it leaves with the
+    /// old page or with the leave prompt. Programmatic focus keeps the last input's kind, so a box shows only for keys.
+    /// </summary>
+    private void SettleFocusAfterPageSwitch(bool fromSidebar, bool searching)
+    {
+        if (_shuttingDownProductWindows || Content?.XamlRoot is not { } root || OnboardingView?.Visibility == Visibility.Visible)
+        {
+            return;
+        }
+
+        var focused = FocusManager.GetFocusedElement(root) as DependencyObject;
+        if (fromSidebar)
+        {
+            // Sending a sidebar choice into the page would stop the arrow keys moving through pages.
+            if (focused is null || ReferenceEquals(focused, SidebarResizeHandle))
+            {
+                (ProductNavigation.SelectedItem as Control)?.Focus(FocusState.Programmatic);
+            }
+
+            return;
+        }
+
+        // A settings search lands on the exact setting itself; leave it there.
+        if (searching && focused is not null && !ReferenceEquals(focused, SidebarResizeHandle))
+        {
+            return;
+        }
+
+        // Every page's host stays visible and only its content collapses, so search the whole content area.
+        // A caller that already put focus on a control of the new page, or a dialog that is open, keeps it.
+        MainContentGrid.UpdateLayout();
+        if ((focused is not null && IsInside(focused, MainContentGrid)) ||
+            VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is ContentDialog))
+        {
+            return;
+        }
+
+        (FocusManager.FindFirstFocusableElement(MainContentGrid) as Control)?.Focus(FocusState.Programmatic);
     }
 }

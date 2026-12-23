@@ -196,11 +196,9 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
                 <TextBlock Grid.Column="1" x:Name="RecordingPillBlockerText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Reading Well needs Live Preview turned on." TextWrapping="Wrap" VerticalAlignment="Center" />
-                <Button Grid.Column="2" x:Name="OpenLivePreviewFromPillButton" x:FieldModifier="internal" Click="OpenLivePreviewFromPillButton_Click" Content="Open Live Preview" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
             </Grid>
         </Border>
         <HyperlinkButton x:Name="ConfigureLivePreviewLink" x:FieldModifier="internal" AutomationProperties.HelpText="Opens the Live Preview settings, where you choose the engine that shows your words while you speak." Click="ConfigureLivePreviewLink_Click" Content="Configure Live Preview" HorizontalAlignment="Left" Style="{StaticResource BrandHyperlinkButtonStyle}" />

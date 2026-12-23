@@ -257,7 +257,11 @@ public sealed partial class MainWindow
 
         UpdateHistoryMeetingToolbarState();
         RefreshMeetingsPage();
-        if (!startResult.Succeeded)
+        if (!startResult.Succeeded && !_meetingHost.GetRuntimeSnapshot().Preferences.RecordingNoticeAccepted)
+        {
+            ShowRecordingNoticeForHandStart();
+        }
+        else if (!startResult.Succeeded)
         {
             ShowMessage(
                 "Meeting recording could not start",
@@ -313,6 +317,7 @@ public sealed partial class MainWindow
 
     private void RefreshMeetingsPage()
     {
+        RefreshRecordingNotice();
         var view = _meetingsPageView;
         if (view is null || _meetingHost is null)
         {

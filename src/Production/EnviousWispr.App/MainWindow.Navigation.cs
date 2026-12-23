@@ -50,6 +50,7 @@ public sealed partial class MainWindow
         var wasOnboardingVisible = OnboardingView?.Visibility == Visibility.Visible;
         BringToFront();
         ShowOnboarding(show: false);
+        _switchFromSidebar = false;
 
         var (resolvedTag, resolvedTab) = ResolvePageAndTab(tag);
         var targetTab = tabKey ?? resolvedTab;
@@ -143,6 +144,7 @@ public sealed partial class MainWindow
         _pendingTabKey = null;
 
         var targetRoute = SettingsRoute.Normalize(tag, tabKey);
+        _switchFromSidebar = true;
         if (TryBeginGuardedLeave(targetRoute, revertSidebarSelection: true))
         {
             return;
@@ -272,7 +274,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Switches between the focused solo setup window geometry (580x780 DIP, 480 DIP minimum)
+    /// Switches between the focused solo setup window geometry (580x900 DIP, 480 DIP minimum)
     /// and the full two-pane shell geometry, clamped strictly to 94% of the active WorkArea and centered.
     /// </summary>
     private void ApplyOnboardingWindowGeometry(bool onboarding)
@@ -327,6 +329,10 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>Whether the page's root is its own scroller, which carries the bottom gap inside its content.</summary>
+    private static bool ScrollsItself(string resolvedTag) => PageKeyForTag(resolvedTag) is
+        Pages.WindowPageKey.Settings or Pages.WindowPageKey.Meetings or Pages.WindowPageKey.MeetingDetail or Pages.WindowPageKey.WhatsNew;
+
     private void ShowPage(string tag) => ShowPage(tag, null);
 
     private void ShowPage(string tag, string? tabKey)
@@ -339,13 +345,15 @@ public sealed partial class MainWindow
         var isHistoryPage = resolvedTag == "history";
         MainContentGrid.Padding = isHistoryPage
             ? new Thickness(0)
-            : new Thickness(28, 18, 28, 32);
+            : new Thickness(28, 18, 28, ScrollsItself(resolvedTag) ? 0 : 32);
         OperationInfoBar.Margin = isHistoryPage
             ? new Thickness(16, 12, 16, 8)
             : new Thickness(0, 0, 0, 12);
         DeletionLeftoverInfoBar.Margin = isHistoryPage
             ? new Thickness(16, 8, 16, 12)
-            : new Thickness(0, 12, 0, 0);
+            : new Thickness(0, 12, 0, ScrollsItself(resolvedTag) ? 16 : 0);
+
+        AlignRecordingNoticeBanner(isHistoryPage, resolvedTag == "meetings");
 
         var pageKey = PageKeyForTag(resolvedTag);
         _pageRegistry.ActivateContentPage(pageKey);
@@ -360,6 +368,8 @@ public sealed partial class MainWindow
             if (!string.IsNullOrWhiteSpace(targetTab)) SelectMeetingsTab(targetTab);
             if (MeetingsTabStrip is not null) ApplyResponsiveTabStripLayout(MeetingsTabStrip);
             RefreshMeetingsPage();
+            // A link or a refused start lands on the recording notice, not on wherever the tab was left scrolled.
+            if (targetTab == "general" && MeetingsPage is { } meetingsPage) ScrollPageToTop(meetingsPage);
         }
         else if (pageKey == Pages.WindowPageKey.WhatsNew)
         {

@@ -7,6 +7,7 @@
     <x:Double x:Key="BrandContentCardMinimumWidth">480</x:Double>
     <CornerRadius x:Key="BrandSectionRadius">14</CornerRadius>
     <CornerRadius x:Key="BrandButtonRadius">8</CornerRadius>
+    <CornerRadius x:Key="BrandCheckBoxRadius">4</CornerRadius>
     <CornerRadius x:Key="BrandSegmentRadius">7</CornerRadius>
     <!-- Pills and tags: a radius larger than any pill is tall, so the ends are always round. -->
     <CornerRadius x:Key="BrandPillRadius">100</CornerRadius>
@@ -80,8 +81,11 @@
     <x:Double x:Key="BrandNavRowHeight">30</x:Double>
     <Thickness x:Key="BrandNavGroupHeaderMargin">0,2,0,0</Thickness>
     <x:Double x:Key="BrandOnboardingContentMaxWidth">1040</x:Double>
+    <!-- A scrolling page keeps its bottom gap inside what scrolls, so content runs to the panel edge instead of being sliced above it. -->
+    <Thickness x:Key="BrandScrollPageContentMargin">0,0,16,16</Thickness>
     <x:Double x:Key="BrandOnboardingWindowWidth">580</x:Double>
-    <x:Double x:Key="BrandOnboardingWindowHeight">780</x:Double>
+    <x:Double x:Key="BrandOnboardingWindowHeight">900</x:Double>
+    <x:Double x:Key="BrandOnboardingMoreBelowHeight">32</x:Double>
     <x:Double x:Key="BrandOnboardingWindowMinWidth">480</x:Double>
     <x:Double x:Key="BrandOnboardingStageMaxWidth">500</x:Double>
     <x:Double x:Key="BrandOnboardingPrimaryButtonMaxWidth">360</x:Double>
@@ -91,7 +95,8 @@
     <x:Double x:Key="BrandOnboardingLipsHeroSize">104</x:Double>
     <x:Double x:Key="BrandOnboardingLipsStepSize">72</x:Double>
     <x:Double x:Key="BrandOnboardingLipsCompactSize">60</x:Double>
-    <x:Double x:Key="BrandOnboardingCompactHeightThreshold">680</x:Double>
+    <x:Double x:Key="BrandOnboardingCompactHeightThreshold">840</x:Double>
+    <Thickness x:Key="BrandOnboardingCompactContentPadding">28,4,28,8</Thickness>
     <x:Double x:Key="BrandOnboardingGreetingBubbleMaxWidth">210</x:Double>
     <x:Double x:Key="BrandOnboardingValueIconSize">34</x:Double>
     <CornerRadius x:Key="BrandOnboardingValueIconRadius">10</CornerRadius>
@@ -146,6 +151,8 @@
     <x:Double x:Key="BrandSearchPopupMaxWidth">460</x:Double>
     <x:Double x:Key="BrandPopoverFlyoutWidth">400</x:Double>
     <x:Double x:Key="BrandPopoverFlyoutMaxHeight">560</x:Double>
+    <x:Double x:Key="BrandPopoverPresenterMaxWidth">402</x:Double>
+    <x:Double x:Key="BrandPopoverPresenterMaxHeight">562</x:Double>
     <Thickness x:Key="BrandNavBetaPadding">6,1,6,1</Thickness>
     <Thickness x:Key="BrandNavSetupPadding">7,1,7,1</Thickness>
     <Thickness x:Key="BrandStatusBadgePadding">10,4,10,4</Thickness>

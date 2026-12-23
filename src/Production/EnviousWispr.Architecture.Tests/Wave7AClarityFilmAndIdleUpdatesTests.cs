@@ -173,7 +173,8 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
 
         var meetingsAppSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "App.Meetings.cs"));
-        Assert.Contains("GetExternalStartBlocker: GetUpdateInstallMeetingStartBlocker", meetingsAppSource, StringComparison.Ordinal);
+        Assert.Contains("GetExternalStartBlocker: GetMeetingStartBlocker", meetingsAppSource, StringComparison.Ordinal);
+        Assert.Contains("?? GetUpdateInstallMeetingStartBlocker();", meetingsAppSource, StringComparison.Ordinal);
 
         var meetingCoordinatorSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.Pipeline", "Meetings", "MeetingCoordinator.cs"));
@@ -276,8 +277,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         var root = FindRepositoryRoot();
         var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         Assert.NotNull(Assert.Single(settingsDoc.Descendants(), e => NameOf(e) == "RecordingPillBlockerBanner"));
-        var openLivePreviewButton = Assert.Single(settingsDoc.Descendants(), e => NameOf(e) == "OpenLivePreviewFromPillButton");
-        Assert.Equal("Open Live Preview", (string?)openLivePreviewButton.Attribute("Content"));
+        Assert.DoesNotContain(settingsDoc.Descendants(), e => NameOf(e) == "OpenLivePreviewFromPillButton");
         Assert.NotNull(Assert.Single(settingsDoc.Descendants(), e => NameOf(e) == "LivePreviewActionButton"));
 
         var pausedNotes = settingsDoc.Descendants()
@@ -285,11 +285,6 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
             .ToArray();
         Assert.Equal(3, pausedNotes.Length);
         Assert.All(pausedNotes, n => Assert.Equal("Paused while copy-only mode is on.", (string?)n.Attribute("Text")));
-
-        var shellSource = File.ReadAllText(Path.Combine(
-            root, "src", "Production", "EnviousWispr.App", "MainWindow.Shell.cs"));
-        Assert.Contains("OpenLivePreviewFromPillButton_Click", shellSource, StringComparison.Ordinal);
-        Assert.Contains("NavigateToDictationTab(\"live-preview\")", shellSource, StringComparison.Ordinal);
 
         var engineSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.SpeechEngine.cs"));
