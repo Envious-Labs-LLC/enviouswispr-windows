@@ -410,13 +410,10 @@ internal sealed class OverlayWin32Host : IDisposable
         await WithinFrameWaitLimitAsync(commit).ConfigureAwait(true);
     }
 
-    // Returns when the work ends or the limit passes, and stops the timer either way.
-    private static async Task WithinFrameWaitLimitAsync(Task work)
-    {
-        using var timer = new CancellationTokenSource();
-        await Task.WhenAny(work, Task.Delay(FrameWaitLimit, timer.Token)).ConfigureAwait(true);
-        await timer.CancelAsync().ConfigureAwait(true);
-    }
+    // Returns when the work ends or the limit passes, on the window thread, and throws for neither.
+    private static async Task WithinFrameWaitLimitAsync(Task work) =>
+        await work.WaitAsync(FrameWaitLimit).ConfigureAwait(
+            ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
 
     public void BeginDrag(uint pointerId)
     {
