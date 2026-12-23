@@ -1454,9 +1454,9 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     maxDurationReached,
                     polishIntent,
                     translationTarget,
+                    escapeRecoveryRequested: recoveryOnly || _finalization.IsPromotedToEscapeRecovery,
                     takeFence,
-                    processing.Token,
-                    escapeRecoveryRequested: recoveryOnly || _finalization.IsPromotedToEscapeRecovery)
+                    processing.Token)
                 .ConfigureAwait(false);
         }
         finally

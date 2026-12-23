@@ -254,9 +254,9 @@ public interface ISessionFinalization
         bool maxDurationReached,
         DictationPolishIntent polishIntent,
         DictationTranslationTarget? translationTarget,
+        bool escapeRecoveryRequested,
         PublicationFence? takeFence,
-        CancellationToken cancellationToken,
-        bool escapeRecoveryRequested) =>
+        CancellationToken cancellationToken) =>
         RunAsync(
             sessionId,
             audio,
@@ -485,9 +485,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             maxDurationReached,
             polishIntent,
             translationTarget,
+            escapeRecoveryRequested: recoveryOnly,
             takeFence,
-            cancellationToken,
-            escapeRecoveryRequested: recoveryOnly);
+            cancellationToken);
 
     public async Task<FinalizationReport> RunAsync(
         DictationSessionId sessionId,
@@ -496,9 +496,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         bool maxDurationReached,
         DictationPolishIntent polishIntent,
         DictationTranslationTarget? translationTarget,
+        bool escapeRecoveryRequested,
         PublicationFence? takeFence,
-        CancellationToken cancellationToken,
-        bool escapeRecoveryRequested)
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audio);
         using var dictation = DictationScope.Begin(sessionId.Value);
