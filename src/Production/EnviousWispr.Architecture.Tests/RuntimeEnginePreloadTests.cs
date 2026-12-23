@@ -51,7 +51,8 @@ public sealed class RuntimeEnginePreloadTests
 
         await engine.PreloadAsync().WaitAsync(Patience);
         Assert.Equal(RuntimeWorkerState.Stopped, supervisor.State);
-        await engine.TranscribeAsync(Take()).WaitAsync(Patience);
+        // The single attempt is the path that refuses a worker which stopped unexpectedly.
+        await engine.TranscribeSingleAttemptAsync(Take()).WaitAsync(Patience);
 
         Assert.Equal(RuntimeWorkerState.Ready, supervisor.State);
         Assert.Equal(0, Volatile.Read(ref exits));

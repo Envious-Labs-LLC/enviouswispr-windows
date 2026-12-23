@@ -242,11 +242,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         {
             lock (_preloadLock)
             {
-                if (ReferenceEquals(_preloadCancellation, cancellation))
-                {
-                    _preloadCancellation = null;
-                }
-
+                // No newer preload can have replaced it: one starts only after this task completes.
+                _preloadCancellation = null;
                 cancellation.Dispose();
             }
         }

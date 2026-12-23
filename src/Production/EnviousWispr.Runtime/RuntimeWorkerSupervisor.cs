@@ -138,7 +138,14 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             {
                 if (!succeeded && !Volatile.Read(ref _aborted))
                 {
-                    State = WorkerGone ? RuntimeWorkerState.Stopped : RuntimeWorkerState.Faulted;
+                    var gone = WorkerGone;
+                    if (gone)
+                    {
+                        // A deliberate stop, so a recording's single attempt may still start the worker.
+                        Volatile.Read(ref _generation)?.MarkExpectedShutdown();
+                    }
+
+                    State = gone ? RuntimeWorkerState.Stopped : RuntimeWorkerState.Faulted;
                 }
             }
         }
