@@ -166,7 +166,7 @@ public sealed class WhisperNonSpeechAndSeamTests
         var effects = new CapturingPreviewEffects { Engine = engine, Audio = audio };
         var clock = new Deterministic.ManualClock();
         var logger = new CapturingLogger();
-        var controller = new LivePreviewController(effects, logger, clock);
+        var controller = new LivePreviewController(effects, logger, clock, holdOpeningWords: false);
 
         await controller.StartAsync(session);
 

@@ -516,6 +516,22 @@ public sealed class LivePreviewControllerTests
         await world.Controller.StopAsync();
     }
 
+    [Fact]
+    public async Task TheFirstWordsReachTheScreenOnTheSecondPassThatAgrees()
+    {
+        var world = World.Build(holdOpeningWords: true);
+        world.Engine.NextText = "hello there";
+
+        await world.Controller.StartAsync(world.Session);
+        await world.Clock.WhenRegistered(1).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Previews);
+        world.Clock.Advance(LivePreviewCadence.Floor);
+        await world.Effects.WhenShown(1).WaitAsync(Patience);
+
+        Assert.Equal([(world.Session, "hello there")], world.Effects.Previews);
+        await world.Controller.StopAsync().WaitAsync(Patience);
+    }
+
     private sealed class World
     {
         public required LivePreviewController Controller { get; init; }
@@ -526,7 +542,7 @@ public sealed class LivePreviewControllerTests
         public required Deterministic.ManualClock Clock { get; init; }
         public required DictationSessionId Session { get; init; }
 
-        public static World Build()
+        public static World Build(bool holdOpeningWords = false)
         {
             var session = DictationSessionId.Create();
             var engine = new FakeEngine();
@@ -536,7 +552,7 @@ public sealed class LivePreviewControllerTests
             var clock = new Deterministic.ManualClock();
             return new World
             {
-                Controller = new LivePreviewController(effects, log, clock),
+                Controller = new LivePreviewController(effects, log, clock, holdOpeningWords),
                 Effects = effects,
                 Engine = engine,
                 Audio = audio,

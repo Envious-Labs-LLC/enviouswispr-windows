@@ -121,8 +121,14 @@ public sealed class LivePreviewController : IAsyncDisposable
     private int _stopRequests;
     private bool _started;
     private bool _disposed;
+    private readonly bool _holdOpeningWords;
 
-    public LivePreviewController(ILivePreviewEffects effects, IAppLogger logger, TimeProvider clock)
+    /// <param name="holdOpeningWords">Off only for a test of the loop itself, so one pass can put words up.</param>
+    public LivePreviewController(
+        ILivePreviewEffects effects,
+        IAppLogger logger,
+        TimeProvider clock,
+        bool holdOpeningWords = true)
     {
         ArgumentNullException.ThrowIfNull(effects);
         ArgumentNullException.ThrowIfNull(logger);
@@ -130,6 +136,7 @@ public sealed class LivePreviewController : IAsyncDisposable
         _effects = effects;
         _logger = logger;
         _clock = clock;
+        _holdOpeningWords = holdOpeningWords;
     }
 
     /// <summary>Whether a preview has been started - its engine may still be starting - and not yet stopped.</summary>
@@ -301,7 +308,7 @@ public sealed class LivePreviewController : IAsyncDisposable
             var onProcessor = engine is IRuntimeResourceScoped { ResourceKind: RuntimeResourceKind.Cpu };
             var calm = !onProcessor && engine.EngineId.Contains("whisper", StringComparison.OrdinalIgnoreCase);
             TimeSpan? floor = calm ? LivePreviewCadence.CalmFloor : null;
-            var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: true, holdNewestWord: calm);
+            var stabilizer = new LivePreviewAgreementStabilizer(_holdOpeningWords, holdNewestWord: calm);
             var listening = _clock.GetTimestamp();
             string? lastPublishedText = null;
             while (true)

@@ -364,7 +364,7 @@ public sealed class LivePreviewTwoEngineParityTests
             EnglishSpelling = EnglishSpelling.British,
         };
 
-        await using var controller = new LivePreviewController(effects, log, clock);
+        await using var controller = new LivePreviewController(effects, log, clock, holdOpeningWords: false);
         var sessionId = effects.RecordingSessionId!.Value;
         await controller.StartAsync(sessionId);
         await effects.FirstFrameShown.Task.WaitAsync(TimeSpan.FromSeconds(5));
