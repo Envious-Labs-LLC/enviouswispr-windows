@@ -335,6 +335,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         _retainedKind = kind;
         var alreadyRetained = HasRetainedCleanup;
         Volatile.Write(ref _retainedCleanup, true);
+        _controller.ReportStuck(failure.Code);
         if (!alreadyRetained)
         {
             _effects.ShowCleanupPending();
@@ -849,15 +850,31 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
     {
         _activeTakePolishIntent = DictationPolishIntent.Configured;
         _activeTakeTranslationTarget = null;
+        // Quitting cancels the processing and lands here looking like a timeout. Nothing the log says
+        // about this take may call it one.
+        var quitting = _persistence.IsExitPreservationActive && failure.Code == AppErrorCode.SessionTimedOut;
+        if (quitting)
+        {
+            failure = new AppError(AppErrorCode.Cancelled, AppErrorStage.Session, CanRetry: true);
+        }
+
         if (_controller.CurrentSession is not null)
         {
+            if (_persistence.IsExitPreservationActive)
+            {
+                _controller.ReportInterrupted();
+            }
+
             await _controller.AbortAsync(failure, CancellationToken.None).ConfigureAwait(false);
             await _controller.ResetAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
         _effects.RecordSessionRecovered(failure);
         _persistence.ShowPendingRecovery();
-        _effects.ShowSessionRecovered(kind);
+        if (!quitting)
+        {
+            _effects.ShowSessionRecovered(kind);
+        }
     }
 
     /// <summary>
@@ -1092,7 +1109,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     PushToTalkSignal.Cancelled when recoverCancelledRecording =>
                         await _controller.ReleaseAsync(releaseContext: null, allowShortHold: true, releaseToken).ConfigureAwait(false),
                     PushToTalkSignal.Cancelled => await _controller.CancelAsync(none).ConfigureAwait(false),
-                    PushToTalkSignal.Discarded => await _controller.CancelAsync(none).ConfigureAwait(false),
+                    PushToTalkSignal.Discarded => await _controller.DiscardAsync(none).ConfigureAwait(false),
                     _ => throw new InvalidOperationException("Unsupported push-to-talk signal."),
                 };
 
@@ -1453,6 +1470,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     maxDurationReached,
                     polishIntent,
                     translationTarget,
+                    escapeRecoveryRequested: recoveryOnly || _finalization.IsPromotedToEscapeRecovery,
                     takeFence,
                     processing.Token)
                 .ConfigureAwait(false);

@@ -4,6 +4,7 @@ using EnviousWispr.ASR;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.ModelDelivery;
@@ -157,6 +158,13 @@ var polishProvider = polishArgument?.ToLowerInvariant() switch
 };
 var egOneServerExecutable = ArgumentValue(args, "--eg1-server");
 var egOneModelFile = ArgumentValue(args, "--eg1-model");
+// A MODEL AS DELIVERY INSTALLS IT, rather than a file handed to the app through an override. `--eg1-model`
+// sets ENVIOUSWISPR_EG1_MODEL_PATH, which skips the whole search a user's launch runs.
+var egOneStore = ArgumentValue(args, "--eg1-store");
+// THE TAKE A PERSON MAKES THE MOMENT THE KEY WORKS: no wait for the polish engine first, so the result's
+// polish time holds whatever that take had to wait for.
+var firstTake = args.Any(argument => string.Equals(argument, "--first-take", StringComparison.OrdinalIgnoreCase));
+var theme = ArgumentValue(args, "--theme");
 var ollamaEndpoint = ArgumentValue(args, "--ollama-endpoint") ?? "http://localhost:11434";
 var ollamaModel = ArgumentValue(args, "--ollama-model");
 var escapeRecovery = args.Any(argument => string.Equals(
@@ -364,14 +372,33 @@ if (polishProvider == PolishProvider.EgOne)
             expectedFileName: "llama-server.exe");
     }
 
-    RequireAbsoluteFileArgument(
-        egOneModelFile,
-        "--eg1-model must identify an existing fully qualified GGUF model.",
-        expectedExtension: ".gguf");
+    // THE DELIVERED MODEL UNLESS SOMEBODY ASKS OTHERWISE: an override skips the search every user's launch
+    // runs, which is how a launch that never found its model passed this journey. Read, never written.
+    if (egOneStore is null && egOneModelFile is null && !packaged)
+    {
+        egOneStore = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Envious Labs", "EnviousWispr", "models", "eg-1-mini");
+    }
+
+    if (egOneStore is null)
+    {
+        RequireAbsoluteFileArgument(
+            egOneModelFile,
+            "--eg1-model must identify an existing fully qualified GGUF model.",
+            expectedExtension: ".gguf");
+    }
+    else if (egOneModelFile is not null || packaged || !Path.IsPathFullyQualified(egOneStore) ||
+             !File.Exists(Path.Combine(egOneStore, "active.json")) ||
+             !EgOneModelCatalog.IsKnown(Path.GetFileName(Path.TrimEndingDirectorySeparator(egOneStore))))
+    {
+        throw new JourneyExpectationException(
+            "--eg1-store must be a fully qualified installed EG-1 model folder, without --eg1-model or --packaged.");
+    }
 }
-else if (egOneServerExecutable is not null || egOneModelFile is not null)
+else if (egOneServerExecutable is not null || egOneModelFile is not null || egOneStore is not null)
 {
-    throw new JourneyExpectationException("--eg1-server and --eg1-model require --polish eg-1.");
+    throw new JourneyExpectationException("--eg1-server, --eg1-model and --eg1-store require --polish eg-1.");
 }
 if (polishProvider == PolishProvider.Ollama)
 {
@@ -565,6 +592,8 @@ var journeyDefaults = AppSettings.Default with
     Preferences = AppSettings.Default.Preferences with
     {
         Dictation = AppSettings.Default.Preferences.Dictation with { PushToTalkGesture = "F8" },
+        // A TEST TAKE MAKES NO SOUND: the machine's speaker is in somebody's room.
+        PlayRecordingSounds = false,
     },
 };
 if (quickAdd)
@@ -653,12 +682,41 @@ else if (audioRoute is not null)
     await CreateProfileSettingsStore(profileDirectory)
         .SaveAsync(journeyDefaults with { PreferredMicrophoneId = audioRoute.CaptureId });
 }
-else if (liveMicrophone || syntheticHotkey)
+else if (!packaged)
 {
-    // A JOURNEY THAT PRESSES THE KEY ALWAYS HAS A PROFILE: without one the app would start on the product default and
-    // the harness would press a key nobody bound. Otherwise the default profile, as the silent journey above keeps.
+    // EVERY JOURNEY HAS A PROFILE: without one the app starts on the product default, which plays recording sounds,
+    // and a journey that presses the key would press one nobody bound.
     await CreateProfileSettingsStore(profileDirectory)
         .SaveAsync(journeyDefaults);
+}
+
+if (egOneStore is not null)
+{
+    var egOneModelId = Path.GetFileName(Path.TrimEndingDirectorySeparator(egOneStore));
+    var installedModel = Path.Combine(profileDirectory, "models", egOneModelId);
+    foreach (var file in Directory.EnumerateFiles(egOneStore, "*", SearchOption.AllDirectories))
+    {
+        var copy = Path.Combine(installedModel, Path.GetRelativePath(egOneStore, file));
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        File.Copy(file, copy);
+    }
+
+    await CreateProfileSettingsStore(profileDirectory)
+        .SaveAsync(journeyDefaults with
+        {
+            HasCompletedOnboarding = true,
+            Preferences = journeyDefaults.Preferences with
+            {
+                Polish = journeyDefaults.Preferences.Polish with
+                {
+                    Provider = PolishProvider.EgOne,
+                    EgOneModelId = egOneModelId,
+                },
+                Theme = theme is null
+                    ? journeyDefaults.Preferences.Theme
+                    : Enum.Parse<AppTheme>(theme, ignoreCase: true),
+            },
+        });
 }
 
 var diagnosticPath = Path.Combine(profileDirectory, "diagnostics", "app.jsonl");
@@ -793,7 +851,14 @@ try
             appStart.Environment["ENVIOUSWISPR_EG1_SERVER_EXE"] = egOneServerExecutable!;
         }
 
-        appStart.Environment["ENVIOUSWISPR_EG1_MODEL_PATH"] = egOneModelFile!;
+        if (egOneStore is null)
+        {
+            appStart.Environment["ENVIOUSWISPR_EG1_MODEL_PATH"] = egOneModelFile!;
+        }
+        else
+        {
+            appStart.Environment.Remove("ENVIOUSWISPR_EG1_MODEL_PATH");
+        }
         appStart.Environment.Remove("ENVIOUSWISPR_EG1_GPU_LAYERS");
     }
     else if (polishProvider == PolishProvider.Ollama)
@@ -918,7 +983,7 @@ try
             $"expected {expectedWorkerCount}.");
     }
 
-    if (IsLocalPolishProvider(polishProvider))
+    if (IsLocalPolishProvider(polishProvider) && !firstTake)
     {
         var polishReady = WaitForPolishRuntimeReady(
             diagnosticPath,
@@ -1461,6 +1526,8 @@ try
         polishDegraded = polishEvidence.Degraded,
         polishErrorCode = polishEvidence.ErrorCode,
         polishElapsedMilliseconds = polishEvidence.ElapsedMilliseconds,
+        // THE LAUNCH AND THE TAKE, TIMED BY THE APP'S OWN LINES, which carry no words.
+        diagnostics = firstTake ? ReadSharedLines(diagnosticPath).ToArray() : null,
         deterministicProfile = deterministicProfile == DeterministicJourneyProfile.None
             ? null
             : deterministicProfile.ToString(),
@@ -4437,12 +4504,12 @@ static void RequireKnownArguments(string[] arguments)
         "--live-microphone", "--manual-microphone", "--english-parakeet", "--live-preview",
         "--head-start", "--escape-recovery", "--synthesized-acoustic", "--synthetic-hotkey",
         "--quick-tap", "--virtual-cable", "--language-change", "--onboarding-practice", "--quick-add",
-        "--packaged", "--clean-user",
+        "--packaged", "--clean-user", "--first-take",
     ];
     string[] valuedFlags =
     [
-        "--acoustic-gain", "--app-executable", "--deterministic-profile", "--eg1-model", "--eg1-server",
-        "--escape-action", "--failure", "--ollama-endpoint", "--ollama-model", "--polish", "--target-mode",
+        "--acoustic-gain", "--app-executable", "--deterministic-profile", "--eg1-model", "--eg1-server", "--eg1-store",
+        "--escape-action", "--failure", "--ollama-endpoint", "--ollama-model", "--polish", "--target-mode", "--theme",
     ];
     for (var index = 0; index < arguments.Length; index++)
     {

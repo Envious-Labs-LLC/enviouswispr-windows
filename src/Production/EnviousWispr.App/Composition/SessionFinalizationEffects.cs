@@ -4,6 +4,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.App.Composition;
@@ -195,7 +196,13 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         }
     }
 
-    public void ReportDelivery(DeliveryResult delivery, string? language)
+    public void ReportDelivery(DeliveryResult delivery, string? language) =>
+        Report(delivery, language, polishFailed: false);
+
+    public void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language) =>
+        Report(delivery, language, polishFailed: true);
+
+    private void Report(DeliveryResult delivery, string? language, bool polishFailed)
     {
         LanguageQualityObservation? observation;
         lock (_languageQualityLock)
@@ -210,17 +217,20 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             DeliveryReport.For(
                 delivery,
                 matches ? observation!.Confidence : null,
-                matches ? observation!.Margin : null),
+                matches ? observation!.Margin : null,
+                polishFailed),
             language);
     }
 
     public void NotifyPasteCompleted(PasteCompletedEvent paste) =>
         parts.Shell.OnPasteCompleted?.Invoke(paste);
 
+    public bool LastCaptureWasMuted =>
+        parts.Capture is EnviousWispr.Core.Audio.ISilentMicSampleSource { LastCaptureWasEndpointMuted: true };
+
     public void ShowZeroSignalAdvisory()
     {
-        var isMuted = parts.Capture is EnviousWispr.Core.Audio.ISilentMicSampleSource { LastCaptureWasEndpointMuted: true };
-        if (isMuted)
+        if (LastCaptureWasMuted)
         {
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
@@ -317,7 +327,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
                 : processed.IsDegraded
                 ? DictationStatus.Quiet("Transcribed and cleaned locally with a safe fallback")
                 : polishResult is { UsedFallback: true }
-                    ? DictationStatus.Quiet(PolishFallbackStatus(polishResult))
+                    ? DictationStatus.Quiet(PolishFallbackStatus(polishResult, report.PolishProviderId))
                 : polishResult is { UsedFallback: false }
                     ? cloudProvider is null
                         ? DictationStatus.Quiet("Transcribed and polished locally")
@@ -332,14 +342,26 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _view.ShowStatus(status);
     }
 
-    public void RecordDictationCompleted(long waitMilliseconds) =>
+    public void RecordDictationCompleted(long waitMilliseconds, DictationTakeOutcome? accepted) =>
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
-            AppEventCode.DictationCompleted,
+            accepted is null ? AppEventCode.DictationFinalizationWait : AppEventCode.DictationCompleted,
             AppFailureCategory.None,
-            waitMilliseconds));
+            waitMilliseconds,
+            TakeOutcome: accepted));
 
-    private static string PolishFallbackStatus(PolishResult result) => result.Error?.Code switch
+    private static string PolishFallbackStatus(PolishResult result, string? providerId) =>
+        string.Equals(providerId, "ollama", StringComparison.Ordinal)
+            ? OllamaFallbackStatus(result)
+            : result.Error?.Code switch
+            {
+                AppErrorCode.PolishProviderUnavailable => "Cleaned locally; AI polish is not available",
+                AppErrorCode.PolishTimedOut => "Cleaned locally; AI polish timed out",
+                AppErrorCode.PolishOutputTruncated => "Cleaned locally; AI polish returned incomplete text",
+                _ => "Cleaned locally; AI polish failed safely",
+            };
+
+    private static string OllamaFallbackStatus(PolishResult result) => result.Error?.Code switch
     {
         AppErrorCode.PolishEndpointInvalid =>
             "Cleaned locally; Ollama endpoint must point to this PC",
@@ -364,6 +386,10 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 /// </remarks>
 public static class StatusActions
 {
+    /// <summary>The button an advisory about the cleanup provider carries.</summary>
+    public static readonly PillAction OpenPolish =
+        new("Open settings", PillActionKind.OpenPolishSettings, "Open AI polish settings");
+
     /// <summary>The button an advisory about the speech engine carries.</summary>
     public static readonly PillAction OpenTranscription =
         new("Open settings", PillActionKind.OpenTranscriptionSettings, "Open transcription settings");

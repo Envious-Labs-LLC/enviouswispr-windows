@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Sessions;
 using System.Diagnostics;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
@@ -40,7 +41,8 @@ public sealed record FinalizationReport(
     FinalizedTranscript? Finalized = null,
     DeliveryResult? Delivery = null,
     AppError? TranscriptionError = null,
-    long TranscriptionMilliseconds = 0);
+    long TranscriptionMilliseconds = 0,
+    string? PolishProviderId = null);
 
 /// <summary>
 /// The shell's half of a finalisation: what is rendered, what is logged, and the one operation that
@@ -97,6 +99,9 @@ public interface ISessionFinalizationEffects
     /// <summary>The delivered outcome on screen, with the language offer that may follow it.</summary>
     void ReportDelivery(DeliveryResult delivery, string? language);
 
+    /// <summary>A delivery whose text a local polish engine was asked for and did not produce.</summary>
+    void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language) => ReportDelivery(delivery, language);
+
     /// <summary>Notifies the Self-Learning Dictionary watcher when dictated text was pasted into a target.</summary>
     void NotifyPasteCompleted(PasteCompletedEvent paste)
     {
@@ -107,6 +112,9 @@ public interface ISessionFinalizationEffects
 
     /// <summary>The final status line for a dictation that was not delivered.</summary>
     void ShowHeldStatus(FinalizationReport report);
+
+    /// <summary>Whether Windows reported the microphone muted for the capture just ended.</summary>
+    bool LastCaptureWasMuted => false;
 
     /// <summary>Surfaces an advisory when the completed capture delivered only exact digital silence.</summary>
     void ShowZeroSignalAdvisory() => ShowHeldStatus(new FinalizationReport(FinalizationOutcome.Held));
@@ -129,8 +137,11 @@ public interface ISessionFinalizationEffects
     {
     }
 
-    /// <summary>The whole wait, whichever way the finalisation left.</summary>
-    void RecordDictationCompleted(long waitMilliseconds);
+    /// <summary>
+    /// One sample of how long a release was waited on, for every exit that started the wait. The take counts
+    /// as a completed dictation only when <paramref name="accepted"/> says the words were pasted or copied.
+    /// </summary>
+    void RecordDictationCompleted(long waitMilliseconds, DictationTakeOutcome? accepted);
 }
 
 /// <summary>What the runner needs from the shell's settings at the moment a finalisation starts.</summary>
@@ -236,6 +247,27 @@ public interface ISessionFinalization
             maxDurationReached,
             polishIntent,
             translationTarget,
+            cancellationToken);
+
+    /// <summary>The same, told whether Escape Recovery was asked for: <c>recoveryOnly</c> is also set when the app is leaving.</summary>
+    Task<FinalizationReport> RunAsync(
+        DictationSessionId sessionId,
+        CapturedAudio audio,
+        bool recoveryOnly,
+        bool maxDurationReached,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
+        bool escapeRecoveryRequested,
+        PublicationFence? takeFence,
+        CancellationToken cancellationToken) =>
+        RunAsync(
+            sessionId,
+            audio,
+            recoveryOnly,
+            maxDurationReached,
+            polishIntent,
+            translationTarget,
+            takeFence,
             cancellationToken);
 }
 
@@ -440,6 +472,26 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             takeFence: null,
             cancellationToken);
 
+    public Task<FinalizationReport> RunAsync(
+        DictationSessionId sessionId,
+        CapturedAudio audio,
+        bool recoveryOnly,
+        bool maxDurationReached,
+        DictationPolishIntent polishIntent,
+        DictationTranslationTarget? translationTarget,
+        PublicationFence? takeFence,
+        CancellationToken cancellationToken) =>
+        RunAsync(
+            sessionId,
+            audio,
+            recoveryOnly,
+            maxDurationReached,
+            polishIntent,
+            translationTarget,
+            escapeRecoveryRequested: recoveryOnly,
+            takeFence,
+            cancellationToken);
+
     public async Task<FinalizationReport> RunAsync(
         DictationSessionId sessionId,
         CapturedAudio audio,
@@ -447,6 +499,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         bool maxDurationReached,
         DictationPolishIntent polishIntent,
         DictationTranslationTarget? translationTarget,
+        bool escapeRecoveryRequested,
         PublicationFence? takeFence,
         CancellationToken cancellationToken)
     {
@@ -461,7 +514,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _salvageBuffer?.Clear(sessionId);
             await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
             _effects.RecordTranscriptionUnavailable();
-            await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
+            await CompleteAndResetAsync(sessionId, DictationTakeOutcome.Failed, AppErrorCode.ModelPackUnavailable).ConfigureAwait(false);
             _effects.ShowTranscriptionUnavailable();
             return new FinalizationReport(FinalizationOutcome.EngineUnavailable);
         }
@@ -478,8 +531,12 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                 _salvageBuffer?.Clear(sessionId);
                 await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
                 _effects.ArchiveAudio(audioForTranscription);
+                var muted = _effects.LastCaptureWasMuted;
                 await _effects.RetireWarmCaptureAsync().ConfigureAwait(false);
-                await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
+                await CompleteAndResetAsync(
+                    sessionId,
+                    DictationTakeOutcome.NoSound,
+                    muted ? AppErrorCode.AudioDeviceMuted : null).ConfigureAwait(false);
                 _effects.ShowZeroSignalAdvisory();
                 return new FinalizationReport(FinalizationOutcome.Held);
             }
@@ -511,6 +568,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
 
         _effects.RecordTranscriptionStarted();
         var waitTimer = Stopwatch.StartNew();
+        DictationTakeOutcome? accepted = null;
         _effects.ArchiveAudio(audioForTranscription);
         var timer = Stopwatch.StartNew();
         try
@@ -531,6 +589,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                 throw new OperationCanceledException(cancellationToken);
             }
 
+            var escapeRequested = escapeRecoveryRequested || promotedToRecovery;
             recoveryOnly |= promotedToRecovery;
             _effects.DisarmCancel();
             _effects.RecordTranscriptionFinished(transcript, timer.ElapsedMilliseconds);
@@ -612,8 +671,27 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                         _persistence.ShowPendingRecovery();
                     }
 
-                    await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
-                    _effects.ReportDelivery(result, language);
+                    var outcome = result switch
+                    {
+                        { ClipboardFallback: true } => DictationTakeOutcome.ClipboardOnly,
+                        { Delivered: true, Route: TextDeliveryRoute.ClipboardOnly } => DictationTakeOutcome.ClipboardOnly,
+                        { Delivered: true } => DictationTakeOutcome.Pasted,
+                        // A delivery the quit cut short is not a delivery that refused the words.
+                        { RefusalReason: TextDeliveryRefusalReason.Cancelled or TextDeliveryRefusalReason.DeliveryDisposed }
+                            when _persistence.IsExitPreservationActive => DictationTakeOutcome.Interrupted,
+                        _ => DictationTakeOutcome.NotDelivered,
+                    };
+                    accepted = outcome is DictationTakeOutcome.Pasted or DictationTakeOutcome.ClipboardOnly ? outcome : null;
+                    await CompleteAndResetAsync(sessionId, outcome, DeliveryErrorCodes.For(result.RefusalReason)).ConfigureAwait(false);
+                    if (LocalPolishFailed(finalized.Polish, options.Polish?.Provider.ProviderId))
+                    {
+                        _effects.ReportDeliveryWithoutPolish(result, language);
+                    }
+                    else
+                    {
+                        _effects.ReportDelivery(result, language);
+                    }
+
                     if (result.Delivered &&
                         result.Route is TextDeliveryRoute.ClipboardPaste or TextDeliveryRoute.UiAutomationValue &&
                         result.ArrivalStatus != PasteArrivalStatus.Unreadable &&
@@ -679,7 +757,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                 await _persistence.DeleteAudioSpoolAfterPersistenceAsync(sessionId, entryId).ConfigureAwait(false);
             }
 
-            await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
+            await CompleteAndResetAsync(
+                sessionId,
+                string.IsNullOrWhiteSpace(processed.Output.Text) ? DictationTakeOutcome.NoSpeech
+                    : escapeRequested && entryId is not null ? DictationTakeOutcome.SavedAfterCancel
+                    : DictationTakeOutcome.HeldForRecovery).ConfigureAwait(false);
 
             // UNDO IS OFFERED ONLY FOR WORDS DURABLY SAVED, beside their own copy on Home. A History write
             // that failed leaves nothing to read back at the press, and macOS never offers a restore for
@@ -698,7 +780,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                 recoveryOnly ? FinalizationOutcome.EscapeRecovery : FinalizationOutcome.Held,
                 transcript,
                 finalized,
-                TranscriptionMilliseconds: timer.ElapsedMilliseconds);
+                TranscriptionMilliseconds: timer.ElapsedMilliseconds,
+                PolishProviderId: options.Polish?.Provider.ProviderId);
             _effects.ShowHeldStatus(report);
             return report;
         }
@@ -738,7 +821,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
 
             timer.Stop();
             _effects.RecordTranscriptionFailed(exception.Error, timer.ElapsedMilliseconds);
-            await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
+            await CompleteAndResetAsync(sessionId, DictationTakeOutcome.Failed, exception.Error.Code).ConfigureAwait(false);
             _effects.ShowTranscriptionFailed();
             if (salvageAttempted && _persistence.HasPendingRecovery)
             {
@@ -753,16 +836,24 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         finally
         {
             waitTimer.Stop();
-            _effects.RecordDictationCompleted(waitTimer.ElapsedMilliseconds);
+            _effects.RecordDictationCompleted(waitTimer.ElapsedMilliseconds, accepted);
         }
     }
 
-    private async Task CompleteAndResetAsync(DictationSessionId sessionId)
+    /// <summary>A local engine was asked to polish this take and could not; a skipped or disabled polish is not one.</summary>
+    internal static bool LocalPolishFailed(PolishResult? polish, string? providerId) =>
+        providerId is "eg-one" or "ollama" &&
+        polish is { Status: PolishAttemptStatus.Unavailable or PolishAttemptStatus.TimedOut or PolishAttemptStatus.Failed };
+
+    private async Task CompleteAndResetAsync(
+        DictationSessionId sessionId,
+        DictationTakeOutcome outcome,
+        AppErrorCode? errorCode = null)
     {
         // Already inside the run's scope today; opened again because the rule is one line per flow,
         // and a caller added later that is not inside it would otherwise write joined to nothing.
         using var dictation = DictationScope.Begin(sessionId.Value);
-        await _controller.CompleteAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
+        await _controller.CompleteAsync(sessionId, outcome, errorCode, CancellationToken.None).ConfigureAwait(false);
         await _controller.ResetAsync(CancellationToken.None).ConfigureAwait(false);
     }
 }

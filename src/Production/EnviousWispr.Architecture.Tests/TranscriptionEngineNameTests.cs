@@ -628,10 +628,15 @@ public sealed partial class DesignSystemTokenTests
             .ToArray();
         var writer = Assert.Single(writers);
         Assert.Equal("RecordDictationCompleted", writer.Identifier.ValueText);
-        var parameter = Assert.Single(writer.ParameterList.Parameters).Identifier.ValueText;
-        Assert.Contains(
-            writer.DescendantNodes().OfType<IdentifierNameSyntax>(),
-            name => name.Identifier.ValueText == parameter);
+        // Both arguments reach the line: the number that was waited, and whether the take counted.
+        Assert.Equal(2, writer.ParameterList.Parameters.Count);
+        foreach (var parameter in writer.ParameterList.Parameters.Select(item => item.Identifier.ValueText))
+        {
+            Assert.Contains(
+                writer.DescendantNodes().OfType<IdentifierNameSyntax>(),
+                name => name.Identifier.ValueText == parameter);
+        }
+
         var writesInShell = shell.ToFullString().Split("AppEventCode.DictationCompleted").Length - 1;
         Assert.True(writesInShell == 1, $"Expected exactly one place to write the event, found {writesInShell}.");
     }

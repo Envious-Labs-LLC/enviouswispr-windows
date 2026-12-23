@@ -604,6 +604,7 @@ public partial class App
         _sessionCoordinator.HoldReleased += () =>
             PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
         _sessionCoordinator.BecameIdle += OnSessionBecameIdleForIdleUpdate;
+        _sessionCoordinator.BecameIdle += () => PostToLiveWindow(_ => _polishWarmupRequest?.OnIdle());
         _sessionCoordinator.CommandBusy += OnSessionCommandBusy;
         if (_pushToTalkHook is not null)
         {

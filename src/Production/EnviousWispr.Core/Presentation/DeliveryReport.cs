@@ -28,15 +28,18 @@ public enum DeliveryLanding
 public sealed class DeliveryReport
 {
     private readonly DeliveryResult _result;
+    private readonly bool _polishFailed;
 
     private DeliveryReport(
         DeliveryResult result,
         DeliveryLanding landing,
         bool invitesLanguageOffer,
+        bool polishFailed,
         double? detectedLanguageConfidence = null,
         double? detectedLanguageMargin = null)
     {
         _result = result;
+        _polishFailed = polishFailed;
         Landing = landing;
         InvitesLanguageOffer = invitesLanguageOffer;
         DetectedLanguageConfidence = detectedLanguageConfidence;
@@ -69,7 +72,8 @@ public sealed class DeliveryReport
     public static DeliveryReport For(
         DeliveryResult result,
         double? detectedLanguageConfidence = null,
-        double? detectedLanguageMargin = null)
+        double? detectedLanguageMargin = null,
+        bool polishFailed = false)
     {
         ArgumentNullException.ThrowIfNull(result);
         var landing = result switch
@@ -82,13 +86,15 @@ public sealed class DeliveryReport
         return new DeliveryReport(
             result,
             landing,
-            invitesLanguageOffer: result is { Delivered: true, ClipboardUncertain: false },
+            // A take that lost its polish keeps its own sentence; a language question does not take its place.
+            invitesLanguageOffer: result is { Delivered: true, ClipboardUncertain: false } && !polishFailed,
+            polishFailed,
             detectedLanguageConfidence,
             detectedLanguageMargin);
     }
 
     /// <summary>The sentence for the status line, and the pill when one is due.</summary>
-    public DictationStatus Status() => DeliveryStatusReport.For(_result);
+    public DictationStatus Status() => DeliveryStatusReport.For(_result, _polishFailed);
 
     /// <summary>The sentence a suggestion pill carries when it takes this delivery's place.</summary>
     /// <remarks>

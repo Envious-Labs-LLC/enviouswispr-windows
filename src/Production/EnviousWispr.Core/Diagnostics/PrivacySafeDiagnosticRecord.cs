@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Diagnostics;
@@ -140,7 +141,8 @@ public sealed record PrivacySafeDiagnosticRecord(
     DiagnosticRecognitionLanguage? RecognitionLanguage = null,
     DiagnosticSnippetImport? SnippetImport = null,
     DiagnosticWordImport? WordImport = null,
-    CaseRepairDecision? CaseRepairDecision = null)
+    CaseRepairDecision? CaseRepairDecision = null,
+    DictationTakeOutcome? TakeOutcome = null)
 {
     public const long MaximumElapsedMilliseconds = 86_400_000;
 
@@ -184,6 +186,7 @@ public sealed record PrivacySafeDiagnosticRecord(
             entry.WordImport is { } wordImport && wordImport.IsWithinBounds() ? wordImport : null,
             entry.CaseRepairDecision is { } caseRepairDecision && Enum.IsDefined(caseRepairDecision)
                 ? caseRepairDecision
-                : null);
+                : null,
+            entry.TakeOutcome is { } takeOutcome && Enum.IsDefined(takeOutcome) ? takeOutcome : null);
     }
 }

@@ -2,6 +2,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Services.Diagnostics;
@@ -542,7 +543,9 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
                     inputMode: inputMode,
                     asrBackend: asrBackend,
                     llmProvider: llmProvider,
-                    deliveryOutcome: "completed",
+                    deliveryOutcome: record.TakeOutcome == DictationTakeOutcome.ClipboardOnly
+                        ? "clipboard_only"
+                        : "pasted",
                     elapsedMs: record.ElapsedMilliseconds,
                     recognitionLanguage: record.RecognitionLanguage?.ToString().ToLowerInvariant());
                 break;

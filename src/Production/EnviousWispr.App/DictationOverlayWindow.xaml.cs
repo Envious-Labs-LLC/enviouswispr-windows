@@ -1180,6 +1180,10 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             ? RichErrorCardWidth
             : Math.Clamp(computedWidth, isEscapeRecovery ? 240 : 180, maxOuterWidth);
 
+        // THE FRAME SITS INSIDE A BLEED THE SIZE BELOW NEVER COUNTED (FrameBorder's margin), so a notice of
+        // several lines came out that much too short and lost the bottom of its last line. Counted for the
+        // advisory notice only (#498); the other notices keep the size they have.
+        var bleed = state == DictationOverlayState.Advisory ? FrameBorder.Margin.Top + FrameBorder.Margin.Bottom : 0d;
         var finalTextWidth = Math.Max(100d, width - FrameBorderThickness * 2 - horizontalPad * 2 - leadingReserved - actionReserved - (isRichError ? 6 : 2));
         StateTitle.MaxWidth = finalTextWidth;
         StateSubtitle.MaxWidth = finalTextWidth;
@@ -1204,7 +1208,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         var contentHeight = Math.Max(textH, Math.Max(actionHeight, isRichError ? 40 : 24));
         var height = isEscapeRecovery
             ? Math.Max(46, (int)Math.Ceiling(FrameBorderThickness * 2 + verticalPad * 2 + 2 + contentHeight))
-            : Math.Max(RecordingCapsuleHeight, (int)Math.Ceiling(FrameBorderThickness * 2 + verticalPad * 2 + contentHeight));
+            : Math.Max(RecordingCapsuleHeight, (int)Math.Ceiling(bleed + FrameBorderThickness * 2 + verticalPad * 2 + contentHeight));
 
         var cornerRadius = isRichError || height > 58 ? NoticeCapsuleRadius : height / 2.0;
 
