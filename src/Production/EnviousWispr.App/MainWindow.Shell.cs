@@ -99,8 +99,9 @@ public sealed partial class MainWindow
 
         if (!isOpen && isPointerOver)
         {
-            card.BorderBrush = Application.Current.Resources["BrandAccentBrush"] as Brush;
-            card.Background = Application.Current.Resources["BrandAccentLightBrush"] as Brush;
+            // A hovered card is on screen, so its own theme is the one to draw in.
+            card.BorderBrush = ThemeResourceLookup.Resolve<Brush>(card, "BrandAccentBrush");
+            card.Background = ThemeResourceLookup.Resolve<Brush>(card, "BrandAccentLightBrush");
         }
         else
         {

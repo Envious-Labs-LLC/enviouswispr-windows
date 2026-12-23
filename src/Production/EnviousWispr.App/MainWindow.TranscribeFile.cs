@@ -559,6 +559,8 @@ public sealed partial class MainWindow
             isOllamaHosted);
     }
 
+    private bool? _transcribeFilePrivacyIsLocalOnly;
+
     private void UpdateTranscribeFilePrivacyBannerUi(
         FileTranscriptionPolishToggleState toggleState,
         bool isOllamaHosted)
@@ -576,22 +578,23 @@ public sealed partial class MainWindow
         TranscribeFilePrivacyTitleText.Text = notice.Title;
         TranscribeFilePrivacyBodyText.Text = notice.Body;
 
-        var backgroundKey = notice.IsLocalOnly ? "BrandAccentLightBrush" : "BrandWarningSoftBrush";
-        var foregroundKey = notice.IsLocalOnly ? "BrandSuccessBrush" : "BrandWarningBrush";
-        if (TranscribeFilePrivacyBanner is not null &&
-            Application.Current.Resources[backgroundKey] is Brush backgroundBrush)
+        _transcribeFilePrivacyIsLocalOnly = notice.IsLocalOnly;
+        PaintTranscribeFilePrivacyBanner();
+    }
+
+    private void PaintTranscribeFilePrivacyBanner()
+    {
+        if (TranscribeFilePrivacyTitleText is null || _transcribeFilePrivacyIsLocalOnly is not { } isLocalOnly)
         {
-            TranscribeFilePrivacyBanner.Background = backgroundBrush;
+            return;
         }
 
-        if (Application.Current.Resources[foregroundKey] is Brush foregroundBrush)
-        {
-            TranscribeFilePrivacyTitleText.Foreground = foregroundBrush;
-            if (TranscribeFilePrivacyIcon is not null)
-            {
-                TranscribeFilePrivacyIcon.Foreground = foregroundBrush;
-            }
-        }
+        TranscribeFilePrivacyBanner.Background = ResolveWindowThemeBrush(
+            isLocalOnly ? "BrandAccentLightBrush" : "BrandWarningSoftBrush");
+
+        var foreground = ResolveWindowThemeBrush(isLocalOnly ? "BrandSuccessBrush" : "BrandWarningBrush");
+        TranscribeFilePrivacyTitleText.Foreground = foreground;
+        TranscribeFilePrivacyIcon.Foreground = foreground;
     }
 
     private FileTranscriptionPolishConsent BuildCurrentFilePolishConsent()
