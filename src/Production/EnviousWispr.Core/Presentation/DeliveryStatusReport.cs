@@ -34,7 +34,8 @@ public static class DeliveryStatusReport
             DictationStatus.Warning("Clipboard unavailable and could not be restored. Text is held safely in memory"),
         // THE MAC'S LINE, FOUNDER-LOCKED THERE (`DictationNarrator`, `.polishFailed`). Only where the words
         // went into the app: a copy-only ending has its own sentence, which is the one the person must act on.
-        { Delivered: true, Route: not TextDeliveryRoute.ClipboardOnly } when polishFailed =>
+        // Not for a remote desktop: the keystroke was sent and whether it arrived is unknown, which its own line says.
+        { Delivered: true, Route: not TextDeliveryRoute.ClipboardOnly, RemoteDesktopAppName: null or "" } when polishFailed =>
             DictationStatus.Warning("Pasted without AI polish."),
         { Delivered: true, Route: TextDeliveryRoute.UiAutomationValue } =>
             DictationStatus.Quiet("Inserted safely in the app you started in"),

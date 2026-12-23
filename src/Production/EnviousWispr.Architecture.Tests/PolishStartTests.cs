@@ -9,34 +9,52 @@ public sealed class PolishStartTests
 {
     // #495: the engine was rebuilt while holding the session, and the warm-up it asked for saw that hold.
     [Fact]
-    public void AWarmUpAskedForWhileBusyRunsOnceWhenIdle()
+    public void AWarmUpAskedForWhileBlockedRunsOnceWhenNothingIsInTheWay()
     {
-        var busy = true;
-        var started = 0;
+        var blocked = true;
+        var runs = 0;
         var deferred = 0;
-        var warmup = new PolishWarmup(() => busy, () => started++, () => deferred++);
+        var warmup = new PolishWarmup(() => blocked, () => Task.FromResult(++runs > 0), () => deferred++);
 
         warmup.Request();
         warmup.OnIdle();
-        Assert.Equal((0, 1, true), (started, deferred, warmup.IsPending));
+        Assert.Equal((0, 1, true), (runs, deferred, warmup.IsPending));
 
-        busy = false;
+        blocked = false;
         warmup.OnIdle();
         warmup.OnIdle();
-        Assert.Equal((1, false), (started, warmup.IsPending));
+        Assert.Equal((1, false), (runs, warmup.IsPending));
     }
 
     [Fact]
-    public void AWarmUpThatCouldNotRunAfterStartingRunsAtTheNextIdle()
+    public void AnInterruptedWarmUpRunsAgainAtTheNextIdleAndNotBefore()
     {
-        var started = 0;
-        var warmup = new PolishWarmup(() => false, () => started++, () => { });
+        var runs = 0;
+        var current = new TaskCompletionSource<bool>();
+        var warmup = new PolishWarmup(
+            () => false,
+            () =>
+            {
+                runs++;
+                current = new TaskCompletionSource<bool>();
+                return current.Task;
+            },
+            () => { });
 
         warmup.Request();
-        warmup.Requeue();
-        warmup.OnIdle();
+        current.SetResult(false);
+        Assert.Equal((1, true), (runs, warmup.IsPending));
 
-        Assert.Equal(2, started);
+        warmup.OnIdle();
+        Assert.Equal((2, false), (runs, warmup.IsPending));
+
+        // The take that interrupted it can end before the interruption is reported.
+        warmup.OnIdle();
+        current.SetResult(false);
+        Assert.Equal(3, runs);
+        current.SetResult(true);
+        warmup.OnIdle();
+        Assert.Equal((3, false), (runs, warmup.IsPending));
     }
 
     // #495: the server was given `active.gguf` in the data folder; a delivered model is not there.

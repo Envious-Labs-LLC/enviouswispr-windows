@@ -598,7 +598,6 @@ public partial class App
 
     private void OnDictationEnded()
     {
-        _polishWarmupRequest?.OnIdle();
         TrySchedulePendingModelRefresh();
         TryStartSilentParakeetUpgrade();
     }

@@ -410,6 +410,8 @@ public partial class App
             return;
         }
 
+        _polishWarmupRequest?.OnIdle();
+
         if (_pendingUpdateInstallExit)
         {
             _pendingUpdateInstallExit = false;

@@ -234,7 +234,7 @@ public partial class App
     private ModelFileResolution? _egOneModelResolution;
 
     private PolishWarmup PolishWarmupRequest => _polishWarmupRequest ??= new(
-        () => Leaving || IsSpeechEngineBusy,
+        () => IsPolishWarmupBlocked,
         StartPolishWarmup,
         () =>
         {
@@ -243,6 +243,10 @@ public partial class App
                 _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.PolishRuntimeDeferred));
             }
         });
+
+    // A meeting's final transcription must not find the engine's resource taken by a warm-up.
+    private bool IsPolishWarmupBlocked =>
+        Leaving || IsSpeechEngineBusy || _meetingCoordinator?.HasPendingWork == true;
 
     /// <summary>Asks for the polish engine to be warmed, now or as soon as the app is idle.</summary>
     private void RequestPolishWarmup() => PolishWarmupRequest.Request();
@@ -261,7 +265,7 @@ public partial class App
                 _ => AppErrorCode.PolishServerExited,
             }));
 
-    private void StartPolishWarmup()
+    private Task<bool> StartPolishWarmup()
     {
         CancellationTokenSource? previous;
         CancellationTokenSource? next = null;
@@ -291,17 +295,17 @@ public partial class App
 
         if (next is null)
         {
-            return;
+            return Task.FromResult(true);
         }
 
-        if (_polishProvider is EgOnePolishProvider polishProvider)
+        var warmup = _polishProvider switch
         {
-            _polishWarmup = WarmPolishRuntimeAsync(polishProvider, next.Token);
-        }
-        else if (_polishProvider is OllamaPolishProvider ollamaProvider)
-        {
-            _polishWarmup = ProbeOllamaRuntimeAsync(ollamaProvider, next.Token);
-        }
+            EgOnePolishProvider egOne => WarmPolishRuntimeAsync(egOne, next.Token),
+            OllamaPolishProvider ollama => ProbeOllamaRuntimeAsync(ollama, next.Token),
+            _ => Task.FromResult(true),
+        };
+        _polishWarmup = warmup;
+        return warmup;
     }
 
     private async Task<string> ResolveEgOneConfiguredModelFileAsync(
@@ -780,7 +784,21 @@ public partial class App
     private void NotifyWindowEgOneActivityChanged() =>
         PostToLiveWindow(window => window.NotifyEgOneActivityChanged());
 
-    private async Task ProbeOllamaRuntimeAsync(
+    private async Task<bool> ProbeOllamaRuntimeAsync(
+        OllamaPolishProvider provider,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ProbeAndWarmOllamaAsync(provider, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task<bool> ProbeAndWarmOllamaAsync(
         OllamaPolishProvider provider,
         CancellationToken cancellationToken)
     {
@@ -821,58 +839,68 @@ public partial class App
                 window.SetSessionStatus(OllamaHealthStatus(health.Health));
             }
         });
-        if (health.Health == OllamaHealth.Ready &&
-            !Leaving &&
-            !IsSpeechEngineBusy &&
-            _cloudPolishConsent is null)
+        if (health.Health != OllamaHealth.Ready || _cloudPolishConsent is not null)
         {
-            CancellationTokenSource? linked = null;
-            RuntimeResourceAcquireResult acquired;
-            try
+            return true;
+        }
+
+        if (IsPolishWarmupBlocked)
+        {
+            return false;
+        }
+
+        CancellationTokenSource? linked = null;
+        RuntimeResourceAcquireResult acquired;
+        try
+        {
+            linked = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                _resourceArbiter.CurrentBackgroundToken);
+            acquired = await _resourceArbiter.AcquireAsync(
+                RuntimeResourceKind.Cpu,
+                RuntimeWorkloadKind.LocalPolishBackground,
+                TimeSpan.Zero,
+                linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            linked?.Dispose();
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            linked?.Dispose();
+            return false;
+        }
+
+        using (linked)
+        {
+            if (!acquired.Succeeded || acquired.Lease is null)
             {
-                linked = CancellationTokenSource.CreateLinkedTokenSource(
-                    cancellationToken,
-                    _resourceArbiter.CurrentBackgroundToken);
-                acquired = await _resourceArbiter.AcquireAsync(
-                    RuntimeResourceKind.Cpu,
-                    RuntimeWorkloadKind.LocalPolishBackground,
-                    TimeSpan.Zero,
-                    linked.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                linked?.Dispose();
-                return;
-            }
-            catch (ObjectDisposedException)
-            {
-                linked?.Dispose();
-                return;
+                return false;
             }
 
-            using (linked)
+            await using (acquired.Lease.ConfigureAwait(false))
             {
-                if (acquired.Succeeded && acquired.Lease is not null)
+                if (IsPolishWarmupBlocked)
                 {
-                    await using (acquired.Lease.ConfigureAwait(false))
-                    {
-                        if (!Leaving && !IsSpeechEngineBusy)
-                        {
-                            try
-                            {
-                                _ = await provider.WarmUpAsync(linked.Token).ConfigureAwait(false);
-                            }
-                            catch (OperationCanceledException) when (linked.IsCancellationRequested)
-                            {
-                            }
-                        }
-                    }
+                    return false;
+                }
+
+                try
+                {
+                    _ = await provider.WarmUpAsync(linked.Token).ConfigureAwait(false);
+                    return true;
+                }
+                catch (OperationCanceledException) when (linked.IsCancellationRequested)
+                {
+                    return false;
                 }
             }
         }
     }
 
-    private async Task WarmPolishRuntimeAsync(
+    private async Task<bool> WarmPolishRuntimeAsync(
         EgOnePolishProvider provider,
         CancellationToken cancellationToken)
     {
@@ -892,28 +920,26 @@ public partial class App
         catch (OperationCanceledException)
         {
             linked?.Dispose();
-            return;
+            return false;
         }
         catch (ObjectDisposedException)
         {
             linked?.Dispose();
-            return;
+            return false;
         }
 
         using (linked)
         {
             if (!acquired.Succeeded || acquired.Lease is null)
             {
-                PostToLiveWindow(_ => PolishWarmupRequest.Requeue());
-                return;
+                return false;
             }
 
             await using (acquired.Lease.ConfigureAwait(false))
             {
-                if (Leaving || IsSpeechEngineBusy)
+                if (IsPolishWarmupBlocked)
                 {
-                    PostToLiveWindow(_ => PolishWarmupRequest.Requeue());
-                    return;
+                    return false;
                 }
 
                 _logger.Write(new AppLogEntry(
@@ -929,7 +955,7 @@ public partial class App
                 }
                 catch (OperationCanceledException) when (linked.IsCancellationRequested)
                 {
-                    return;
+                    return false;
                 }
                 finally
                 {
@@ -955,6 +981,8 @@ public partial class App
                     PostToLiveWindow(window => window.SetSessionStatus(
                         DictationStatus.Advisory("Local AI polish could not start", StatusActions.OpenPolish)));
                 }
+
+                return true;
             }
         }
     }

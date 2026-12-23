@@ -365,12 +365,12 @@ public sealed class EgOneServerManager : IEgOneRuntime
             }
 
             var initialOptions = options with { StartupTimeout = ResolveInitialAttemptTimeout(options) };
-            var endpoint = await StartWithOptionsAsync(initialOptions, cancellationToken).ConfigureAwait(false);
+            var endpoint = await StartWithOptionsAsync(initialOptions, terminations, cancellationToken).ConfigureAwait(false);
             if (terminations == Volatile.Read(ref _terminations) &&
                 ShouldRetryOnCpuFallback(options, endpoint, cancellationToken.IsCancellationRequested))
             {
                 var cpuOptions = options with { GpuLayers = 0, AllowCpuFallback = false };
-                endpoint = await StartWithOptionsAsync(cpuOptions, cancellationToken).ConfigureAwait(false);
+                endpoint = await StartWithOptionsAsync(cpuOptions, terminations, cancellationToken).ConfigureAwait(false);
             }
 
             return endpoint;
@@ -408,6 +408,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
     private async Task<EgOneEndpoint?> StartWithOptionsAsync(
         EgOneServerOptions attemptOptions,
+        int terminations,
         CancellationToken cancellationToken)
     {
         var port = FindFreePort();
@@ -424,7 +425,6 @@ public sealed class EgOneServerManager : IEgOneRuntime
             startInfo.ArgumentList.Add(argument);
         }
 
-        var terminations = Volatile.Read(ref _terminations);
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         process.Exited += OnOwnedProcessExited;
         try
