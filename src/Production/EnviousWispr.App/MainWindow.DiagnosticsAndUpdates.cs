@@ -170,7 +170,7 @@ public sealed partial class MainWindow
 
         // WINDOWS IS ABOUT TO CLOSE THE APP ONCE THE STORE IS INSTALLING, so nothing is offered after it.
         var installing = effectiveResult.Status == UpdateOperationStatus.Installing;
-        CheckForUpdatesButton.IsEnabled = _installOrigin.IsReleased() && !installing;
+        CheckForUpdatesButton.IsEnabled = IsStoreCopy && !installing;
         ApplyUpdateButton.IsEnabled = IsStoreCopy && _updateOffered && !installing;
         SetLiveText(
             UpdateStatusText,
@@ -628,6 +628,9 @@ public sealed partial class MainWindow
                 : "The destination was left untouched or replaced only with a valid content-free export.",
             result.Succeeded ? InfoBarSeverity.Success : InfoBarSeverity.Error);
     }
+
+    internal void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e) =>
+        UpdateCheckRequested?.Invoke();
 
     internal void ApplyUpdateButton_Click(object sender, RoutedEventArgs e) =>
         UpdateApplyRequested?.Invoke();

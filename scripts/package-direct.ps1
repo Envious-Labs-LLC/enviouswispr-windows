@@ -85,12 +85,7 @@ try {
         throw "The installer payload is missing required files: $($missing -join ', ')"
     }
 
-    # CUDA AND cuDNN ARE DELIVERED ON DEMAND (models/manifests/cuda-runtime.json), never inside a package.
-    $bundledCuda = @(Get-ChildItem -LiteralPath $publishDirectory -Recurse -File |
-        Where-Object { $_.Name -match '^(cublas|cudnn|cudart|cufft).*\.dll$' })
-    if ($bundledCuda.Count -gt 0) {
-        throw "The installer must not bundle NVIDIA CUDA/cuDNN files: $($bundledCuda.Name -join ', ')"
-    }
+    Assert-NoBundledCuda -Paths @(Get-ChildItem -LiteralPath $publishDirectory -Recurse -File | ForEach-Object { $_.Name })
 
     # Both helper programs must start from the payload alone. The worker answers 2 when it is given no work.
     $previousPreference = $ErrorActionPreference

@@ -304,14 +304,7 @@ try {
         throw "The Store package carries a path more than once: $($duplicates -join ', ')"
     }
 
-    # CUDA AND cuDNN ARE DELIVERED ON DEMAND (models/manifests/cuda-runtime.json), NEVER IN THE STORE MSIX.
-    $forbiddenCudaEntries = @($entries | Where-Object {
-        $leaf = [IO.Path]::GetFileName($_)
-        $leaf -like 'cublas*.dll' -or $leaf -like 'cudnn*.dll' -or $leaf -like 'cudart*.dll' -or $leaf -like 'cufft*.dll'
-    })
-    if ($forbiddenCudaEntries.Count -gt 0) {
-        throw "The Store package must not bundle NVIDIA CUDA/cuDNN redistributables ($($forbiddenCudaEntries -join ', ')); they ship via the on-demand cuda-runtime manifest."
-    }
+    Assert-NoBundledCuda -Paths $entries
 
     # THE WORKER IS JUDGED FROM THE PACKAGE, NOT FROM THE PUBLISH FOLDER, for the same reason the payload
     # is: the two have already disagreed once. A self-contained worker says so in its own config (a

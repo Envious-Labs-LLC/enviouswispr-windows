@@ -1,6 +1,5 @@
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Audio;
-using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -462,7 +461,7 @@ public sealed partial class MainWindow
             {
                 SetLiveText(UpdateStatusText, UpdateSourcePresentation.InstalledSentence(_installOrigin, _installedVersionDisplay));
             }
-            if (CheckForUpdatesButton is not null) CheckForUpdatesButton.IsEnabled = _installOrigin.IsReleased();
+            if (CheckForUpdatesButton is not null) CheckForUpdatesButton.IsEnabled = IsStoreCopy;
         }
     }
 

@@ -431,9 +431,7 @@ public sealed class DistributionTests
 
         Assert.Contains("0.19.1-beta.1", direct, StringComparison.Ordinal);
         Assert.DoesNotContain("Store", direct, StringComparison.Ordinal);
-        Assert.DoesNotContain("Store", UpdateSourcePresentation.UpdateSourceText, StringComparison.Ordinal);
-        Assert.DoesNotContain("Store", UpdateSourcePresentation.CheckButtonHelpText, StringComparison.Ordinal);
-        Assert.Equal(Uri.UriSchemeHttps, new Uri(UpdateSourcePresentation.ReleasesPageUrl).Scheme);
+        Assert.DoesNotContain("Store", UpdateSourcePresentation.DirectDownloadSourceText, StringComparison.Ordinal);
         Assert.Contains(
             "Microsoft Store",
             UpdateSourcePresentation.InstalledSentence(InstallOrigin.MicrosoftStore, "0.19.1.0"),

@@ -62,7 +62,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private readonly bool _launchedCrashReports;
 
-    // Where this copy came from. Only a Store copy checks the Store; a direct download opens the releases page.
+    // Where this copy came from. Only a Store copy can check for updates.
     private readonly InstallOrigin _installOrigin;
 
     private bool IsStoreCopy => _installOrigin == InstallOrigin.MicrosoftStore;

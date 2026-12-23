@@ -60,3 +60,15 @@ function Resolve-DotNet10 {
 
     throw '.NET 10 SDK is required to package the Windows application.'
 }
+
+# CUDA AND cuDNN ARE DELIVERED ON DEMAND (models/manifests/cuda-runtime.json), NEVER INSIDE A PACKAGE.
+function Assert-NoBundledCuda {
+    param(
+        [string[]]$Paths
+    )
+
+    $bundled = @($Paths | Where-Object { [IO.Path]::GetFileName($_) -match '^(cublas|cudnn|cudart|cufft).*\.dll$' })
+    if ($bundled.Count -gt 0) {
+        throw "A release package must not bundle NVIDIA CUDA/cuDNN redistributables ($($bundled -join ', ')); they ship via the on-demand cuda-runtime manifest."
+    }
+}

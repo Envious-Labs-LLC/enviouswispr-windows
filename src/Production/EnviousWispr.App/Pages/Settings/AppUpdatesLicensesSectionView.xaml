@@ -17,7 +17,7 @@
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
                         <StackPanel Spacing="{StaticResource BrandSpacingS}">
                             <TextBlock x:Name="UpdateStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid x:Name="StoreUpdateActions" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
