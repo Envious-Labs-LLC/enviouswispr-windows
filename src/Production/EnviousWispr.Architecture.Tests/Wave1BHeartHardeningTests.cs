@@ -450,7 +450,7 @@ public sealed class Wave1BHeartHardeningTests
             },
             wait => events.Add($"wait:{wait.TotalMilliseconds}"));
 
-        Assert.True(succeeded);
+        Assert.True(succeeded.Sent);
         Assert.Equal(["down:2", "wait:20", "up:2"], events);
 
         var releaseEvents = new List<string>();
@@ -483,7 +483,7 @@ public sealed class Wave1BHeartHardeningTests
                 return retryUpCount > 1;
             },
             _ => { });
-        Assert.False(failedUpResult);
+        Assert.False(failedUpResult.Sent);
         Assert.Equal(2, retryUpCount);
 
         Assert.True(WindowsTextDeliveryPolicy.ShouldRetryColdChromiumFocus(null, "Chrome_WidgetWin_1"));

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using EnviousWispr.Core.Diagnostics;
 
 namespace EnviousWispr.Services.Input;
 
@@ -14,12 +15,27 @@ internal static partial class WindowsClipboardPaste
 
     internal static readonly TimeSpan SyntheticPasteKeyHoldDuration = TimeSpan.FromMilliseconds(20);
 
-    private static bool SendCtrlC() => SendInputs(BuildCtrlCInputs());
+    /// <summary>What one SendInput call took: all of it, or how far it got (-1 when there is no count) and why.</summary>
+    internal readonly record struct KeyEvents(bool Complete, int Inserted, int Win32Error)
+    {
+        public static implicit operator KeyEvents(bool complete) => new(complete, complete ? 0 : -1, 0);
+    }
 
-    private static bool SendCtrlV() =>
+    /// <summary>What the whole paste chord did; Failure is null when it went in.</summary>
+    internal readonly record struct PasteKeySend(PasteSendFailure? Failure, int Inserted, int Win32Error)
+    {
+        public bool Sent => Failure is null;
+
+        public static implicit operator PasteKeySend(bool sent) =>
+            sent ? default : new(PasteSendFailure.Unavailable, 0, 0);
+    }
+
+    private static bool SendCtrlC() => SendInputs(BuildCtrlCInputs()).Complete;
+
+    private static PasteKeySend SendCtrlV() =>
         SendHoldAndReleaseChord(BuildCtrlVInputs(), SyntheticPasteKeyHoldDuration, SendInputs, PumpingWait);
 
-    private static bool SendShiftInsert() =>
+    private static PasteKeySend SendShiftInsert() =>
         SendHoldAndReleaseChord(BuildShiftInsertInputs(), SyntheticPasteKeyHoldDuration, SendInputs, PumpingWait);
 
     /// <summary>
@@ -27,33 +43,50 @@ internal static partial class WindowsClipboardPaste
     /// <see cref="PumpingWait"/>, then release key-up so Chromium/Electron/TinyMCE editors
     /// observe a distinct key press rather than a zero-duration chord.
     /// </summary>
-    internal static bool SendHoldAndReleaseChord(
+    /// <remarks>
+    /// A KEY-DOWN THAT PUT IN NOTHING IS NOT RELEASED (#499): no key is held, a key-up is one more thing a
+    /// target could answer, and the caller may try the chord again.
+    /// </remarks>
+    internal static PasteKeySend SendHoldAndReleaseChord(
         NativeInput[] fullChord,
         TimeSpan holdDuration,
-        Func<NativeInput[], bool> send,
+        Func<NativeInput[], KeyEvents> send,
         Action<TimeSpan> wait)
     {
         if (fullChord.Length < 2 || fullChord.Length % 2 != 0)
         {
-            return send(fullChord);
+            var whole = send(fullChord);
+            return whole.Complete ? true : Failed(PasteSendFailure.Unavailable, whole);
         }
 
         var mid = fullChord.Length / 2;
         var down = fullChord[..mid];
         var up = fullChord[mid..];
-        if (!send(down))
+        var pressed = send(down);
+        if (!pressed.Complete)
         {
-            _ = send(up);
-            return false;
+            if (pressed.Inserted != 0)
+            {
+                _ = send(up);
+            }
+
+            return Failed(
+                pressed.Inserted switch
+                {
+                    0 => PasteSendFailure.KeyDownNothingSent,
+                    > 0 => PasteSendFailure.KeyDownPartlySent,
+                    _ => PasteSendFailure.Unavailable,
+                },
+                pressed);
         }
 
         var released = false;
         try
         {
             wait(holdDuration);
-            var ok = send(up);
-            released = ok;
-            return ok;
+            var lifted = send(up);
+            released = lifted.Complete;
+            return released ? true : Failed(PasteSendFailure.KeyUpFailed, lifted);
         }
         finally
         {
@@ -61,6 +94,37 @@ internal static partial class WindowsClipboardPaste
             {
                 _ = send(up);
             }
+        }
+
+        static PasteKeySend Failed(PasteSendFailure failure, KeyEvents events) =>
+            new(failure, Math.Max(0, events.Inserted), events.Win32Error);
+    }
+
+    /// <summary>The kind of desktop that is receiving input now. Its name is compared here and never kept.</summary>
+    internal static PasteDesktopKind ReadInputDesktopKind()
+    {
+        var desktop = OpenInputDesktop(0, false, DesktopReadObjects);
+        if (desktop == IntPtr.Zero)
+        {
+            return PasteDesktopKind.CouldNotOpen;
+        }
+
+        try
+        {
+            var name = new char[64];
+            if (!GetUserObjectInformation(desktop, UserObjectName, name, name.Length * sizeof(char), out _))
+            {
+                return PasteDesktopKind.CouldNotOpen;
+            }
+
+            var length = Array.IndexOf(name, '\0');
+            return name.AsSpan(0, length < 0 ? name.Length : length).Equals("Default", StringComparison.OrdinalIgnoreCase)
+                ? PasteDesktopKind.Ordinary
+                : PasteDesktopKind.Other;
+        }
+        finally
+        {
+            _ = CloseDesktop(desktop);
         }
     }
 
@@ -88,12 +152,19 @@ internal static partial class WindowsClipboardPaste
         MakeInput(VkShift, keyUp: true),
     ];
 
-    private static bool SendInputs(NativeInput[] inputs) =>
-        NativeInputSize == 40 &&
-        SendInput(
-            checked((uint)inputs.Length),
-            inputs,
-            NativeInputSize) == inputs.Length;
+    private static KeyEvents SendInputs(NativeInput[] inputs)
+    {
+        if (NativeInputSize != 40)
+        {
+            return false;
+        }
+
+        var inserted = (int)SendInput(checked((uint)inputs.Length), inputs, NativeInputSize);
+        // READ AT ONCE, before the release send or anything else can set its own.
+        return inserted == inputs.Length
+            ? true
+            : new KeyEvents(false, inserted, Marshal.GetLastWin32Error());
+    }
 
     private static NativeInput MakeInput(ushort virtualKey, bool keyUp, bool extended = false) => new()
     {
@@ -156,6 +227,20 @@ internal static partial class WindowsClipboardPaste
         uint inputCount,
         NativeInput[] inputs,
         int inputSize);
+
+    private const uint DesktopReadObjects = 0x0001;
+    private const int UserObjectName = 2;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr OpenInputDesktop(uint flags, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint desiredAccess);
+
+    [DllImport("user32.dll", EntryPoint = "GetUserObjectInformationW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetUserObjectInformation(IntPtr userObject, int index, [Out] char[] information, int length, out int needed);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseDesktop(IntPtr desktop);
 
     [DllImport("user32.dll")]
     private static extern uint GetClipboardSequenceNumber();

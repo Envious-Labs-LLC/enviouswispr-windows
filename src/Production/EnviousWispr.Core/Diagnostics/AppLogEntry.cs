@@ -23,4 +23,5 @@ public sealed record AppLogEntry(
     DiagnosticSnippetImport? SnippetImport = null,
     DiagnosticWordImport? WordImport = null,
     CaseRepairDecision? CaseRepairDecision = null,
-    DictationTakeOutcome? TakeOutcome = null);
+    DictationTakeOutcome? TakeOutcome = null,
+    PasteKeyDiagnostic? PasteKeys = null);
