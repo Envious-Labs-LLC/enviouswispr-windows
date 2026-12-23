@@ -9,7 +9,7 @@ public sealed class PolishStartTests
 {
     // #495: the engine was rebuilt while holding the session, and the warm-up it asked for saw that hold.
     [Fact]
-    public void A_warm_up_asked_for_while_busy_runs_once_when_idle()
+    public void AWarmUpAskedForWhileBusyRunsOnceWhenIdle()
     {
         var busy = true;
         var started = 0;
@@ -27,7 +27,7 @@ public sealed class PolishStartTests
     }
 
     [Fact]
-    public void A_warm_up_that_could_not_run_after_starting_runs_at_the_next_idle()
+    public void AWarmUpThatCouldNotRunAfterStartingRunsAtTheNextIdle()
     {
         var started = 0;
         var warmup = new PolishWarmup(() => false, () => started++, () => { });
@@ -41,7 +41,7 @@ public sealed class PolishStartTests
 
     // #495: the server was given `active.gguf` in the data folder; a delivered model is not there.
     [Fact]
-    public async Task A_model_installed_after_the_first_lookup_is_found_by_the_next_one()
+    public async Task AModelInstalledAfterTheFirstLookupIsFoundByTheNextOne()
     {
         var installed = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         var lookups = 0;
@@ -71,7 +71,7 @@ public sealed class PolishStartTests
     }
 
     [Fact]
-    public async Task A_cancelled_wait_leaves_the_lookup_running_for_the_next_caller()
+    public async Task ACancelledWaitLeavesTheLookupRunningForTheNextCaller()
     {
         var found = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var lookups = 0;
@@ -95,7 +95,7 @@ public sealed class PolishStartTests
     }
 
     [Fact]
-    public async Task The_server_waits_for_the_lookup_and_a_missing_model_costs_no_attempt()
+    public async Task TheServerWaitsForTheLookupAndAMissingModelCostsNoAttempt()
     {
         var server = Path.GetTempFileName();
         var lookups = 0;
@@ -125,7 +125,7 @@ public sealed class PolishStartTests
     }
 
     [Fact]
-    public async Task A_terminate_during_the_lookup_starts_no_server()
+    public async Task ATerminateDuringTheLookupStartsNoServer()
     {
         var server = Path.GetTempFileName();
         var model = Path.GetTempFileName();
@@ -158,7 +158,7 @@ public sealed class PolishStartTests
     [InlineData(true, TextDeliveryRoute.UiAutomationValue, "Pasted without AI polish.")]
     [InlineData(true, TextDeliveryRoute.ClipboardOnly, "Copied to your clipboard")]
     [InlineData(false, TextDeliveryRoute.ClipboardPaste, "Pasted safely")]
-    public void A_pasted_take_that_lost_its_polish_says_so(bool polishFailed, TextDeliveryRoute route, string expected)
+    public void APastedTakeThatLostItsPolishSaysSo(bool polishFailed, TextDeliveryRoute route, string expected)
     {
         var report = DeliveryReport.For(new DeliveryResult(DictationSessionId.Create(), Delivered: true, ClipboardFallback: false, route), polishFailed: polishFailed);
 
