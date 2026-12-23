@@ -60,6 +60,11 @@
             <StaticResource x:Key="ToggleSwitchStrokeOffPressed" ResourceKey="BrandToggleOffColor" />
             <StaticResource x:Key="ToggleSwitchFillOffDisabled" ResourceKey="BrandCardBgColor" />
             <StaticResource x:Key="ToggleSwitchStrokeOffDisabled" ResourceKey="BrandToggleOffColor" />
+            <!-- The same looks as brushes, for BrandToggleSwitchStyle, which sets whole brushes (Theme/Controls.xaml).
+                 Active is both hover and pressed. -->
+            <SolidColorBrush x:Key="BrandToggleOffActiveFillBrush" Color="{StaticResource BrandToggleOffColor}" />
+            <SolidColorBrush x:Key="BrandToggleOffActiveStrokeBrush" Color="{StaticResource BrandToggleOffColor}" />
+            <SolidColorBrush x:Key="BrandToggleOffDisabledFillBrush" Color="{StaticResource BrandCardBgColor}" />
             <SolidColorBrush x:Key="BrandToggleOffBrush" Color="#9B8EB8" />
             <!--
                 A CONTROL BOUNDARY IS NOT A DIVIDER, AND SHARING A TOKEN MADE THEM ONE. A
@@ -233,6 +238,11 @@
             <StaticResource x:Key="ToggleSwitchStrokeOffPressed" ResourceKey="BrandToggleOffColor" />
             <StaticResource x:Key="ToggleSwitchFillOffDisabled" ResourceKey="BrandCardBgColor" />
             <StaticResource x:Key="ToggleSwitchStrokeOffDisabled" ResourceKey="BrandToggleOffColor" />
+            <!-- The same looks as brushes, for BrandToggleSwitchStyle, which sets whole brushes (Theme/Controls.xaml).
+                 Active is both hover and pressed. -->
+            <SolidColorBrush x:Key="BrandToggleOffActiveFillBrush" Color="{StaticResource BrandToggleOffColor}" />
+            <SolidColorBrush x:Key="BrandToggleOffActiveStrokeBrush" Color="{StaticResource BrandToggleOffColor}" />
+            <SolidColorBrush x:Key="BrandToggleOffDisabledFillBrush" Color="{StaticResource BrandCardBgColor}" />
             <SolidColorBrush x:Key="BrandToggleOffBrush" Color="#4A4360" />
             <!-- 3.55:1 on the card, 3.99:1 on the field fill. See the light block. -->
             <Color x:Key="BrandControlBorderColor">#75708C</Color>
@@ -369,6 +379,11 @@
             <StaticResource x:Key="ToggleSwitchStrokeOffPressed" ResourceKey="SystemColorHighlightColor" />
             <StaticResource x:Key="ToggleSwitchFillOffDisabled" ResourceKey="SystemColorWindowColor" />
             <StaticResource x:Key="ToggleSwitchStrokeOffDisabled" ResourceKey="SystemColorGrayTextColor" />
+            <!-- The same looks as brushes, for BrandToggleSwitchStyle, which sets whole brushes (Theme/Controls.xaml).
+                 Active is both hover and pressed. -->
+            <SolidColorBrush x:Key="BrandToggleOffActiveFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="BrandToggleOffActiveStrokeBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BrandToggleOffDisabledFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="BrandToggleOffBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <StaticResource x:Key="BrandControlBorderColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="BrandControlBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

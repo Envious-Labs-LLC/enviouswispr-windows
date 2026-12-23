@@ -359,11 +359,18 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
             .Single(e => (string?)e.Attribute(XamlNs + "Key") == "BrandToggleSwitchStyle");
         var disabledState = toggleStyle.Descendants(PresentationNs + "VisualState")
             .Single(e => (string?)e.Attribute(XamlNs + "Name") == "Disabled");
-        var outerBorderStrokeAnim = disabledState.Descendants(PresentationNs + "ColorAnimationUsingKeyFrames")
+        var outerBorderStrokeAnim = disabledState.Descendants(PresentationNs + "ObjectAnimationUsingKeyFrames")
             .Single(e => (string?)e.Attribute("Storyboard.TargetName") == "OuterBorder"
-                && ((string?)e.Attribute("Storyboard.TargetProperty"))?.Contains("Stroke", StringComparison.Ordinal) == true);
-        var keyFrame = outerBorderStrokeAnim.Descendants(PresentationNs + "LinearColorKeyFrame").Single();
-        Assert.Equal("{ThemeResource BrandControlBorderColor}", (string?)keyFrame.Attribute("Value"));
+                && (string?)e.Attribute("Storyboard.TargetProperty") == "Stroke");
+        var keyFrame = outerBorderStrokeAnim.Descendants(PresentationNs + "DiscreteObjectKeyFrame").Single();
+        Assert.Equal("{ThemeResource BrandControlBorderBrush}", (string?)keyFrame.Attribute("Value"));
+
+        // A {ThemeResource} colour in a key frame resolves against the Windows theme, not the theme the window
+        // asks for (#502). The template sets whole brushes instead.
+        Assert.DoesNotContain(
+            toggleStyle.Descendants(),
+            e => (e.Name.LocalName.Contains("ColorKeyFrame", StringComparison.Ordinal) || e.Name.LocalName == "ColorAnimation")
+                && e.Attributes().Any(a => a.Value.StartsWith("{ThemeResource ", StringComparison.Ordinal)));
 
         var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         foreach (var descName in new[]

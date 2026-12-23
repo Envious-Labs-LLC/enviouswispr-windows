@@ -3453,7 +3453,7 @@ public sealed partial class DesignSystemTokenTests
         Assert.Contains(
             capsule.Descendants(),
             element => element.Name.LocalName == "Image"
-                && string.Equals((string?)element.Attribute("Source"), "Assets/Brand/EnviousWisprMark.svg", StringComparison.Ordinal));
+                && string.Equals((string?)element.Attribute("Source"), "/Assets/Brand/EnviousWisprMark.svg", StringComparison.Ordinal));
 
         var readingWellCard = FindNamedElement(window, "ReadingWellPillButton");
         Assert.DoesNotContain(

@@ -340,7 +340,7 @@ public sealed partial class MainWindow
             : new Thickness(0, 12, 0, 0);
 
         var pageKey = PageKeyForTag(resolvedTag);
-        var activePage = _pageRegistry.ActivateContentPage(pageKey);
+        _pageRegistry.ActivateContentPage(pageKey);
 
         if (pageKey == Pages.WindowPageKey.History)
         {
@@ -386,11 +386,6 @@ public sealed partial class MainWindow
         }
 
         UpdateTranscribeFileJourneyScreenVisibility();
-
-        if (activePage is not null)
-        {
-            PlayPageEntrance(activePage);
-        }
 
         UpdateOllamaLivePollTimer();
         UpdateEgOneMemoryTimer(tickImmediately: resolvedTag == "settings-ai-polish");
