@@ -246,7 +246,7 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Width="3" CornerRadius="2" Background="{ThemeResource BrandWarningBrush}" Margin="0,2" IsHitTestVisible="False" />
+                                        <Border Width="3" CornerRadius="2" Background="{ThemeResource BrandGraphicWarningBrush}" Margin="0,2" IsHitTestVisible="False" />
                                         <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                                             <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
                                                 <Grid.ColumnDefinitions>
@@ -561,7 +561,7 @@
                                                                         <FontIcon FontSize="12" Glyph="{Binding PlaybackButtonGlyph}" />
                                                                     </Button>
                                                                     <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding PlaybackCurrentClockText}" VerticalAlignment="Center" />
-                                                                    <controls:HistoryWaveformScrubber Grid.Column="2" Height="24" MinWidth="100" VerticalAlignment="Center" Peaks="{Binding WaveformPeaks}" ProgressFraction="{Binding PlaybackProgress}" IsPlaybackActive="{Binding IsPlaybackActive}" PlayedBrush="{ThemeResource BrandAccentBrush}" UnplayedBrush="{ThemeResource BrandTextTertiaryBrush}" NeedleBrush="{ThemeResource BrandAccentSolidBrush}" SeekRequested="CardWaveform_SeekRequested" AutomationProperties.Name="{Binding PlaybackScrubberLabel}" ToolTipService.ToolTip="Click or drag to jump in recording" />
+                                                                    <controls:HistoryWaveformScrubber Grid.Column="2" Height="24" MinWidth="100" VerticalAlignment="Center" Peaks="{Binding WaveformPeaks}" ProgressFraction="{Binding PlaybackProgress}" IsPlaybackActive="{Binding IsPlaybackActive}" PlayedBrush="{ThemeResource BrandAccentBrush}" UnplayedBrush="{ThemeResource BrandGraphicQuietBrush}" NeedleBrush="{ThemeResource BrandAccentSolidBrush}" SeekRequested="CardWaveform_SeekRequested" AutomationProperties.Name="{Binding PlaybackScrubberLabel}" ToolTipService.ToolTip="Click or drag to jump in recording" />
                                                                     <TextBlock Grid.Column="3" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource BrandTextTertiaryBrush}" Text="{Binding PlaybackTotalClockText}" VerticalAlignment="Center" />
                                                                     <Button Grid.Column="4" Style="{StaticResource BrandQuietButtonStyle}" Padding="6,3" Click="CardToggleWaveformButton_Click" IsEnabled="{Binding CanTogglePlaybackCollapse}" Visibility="{Binding WaveformCollapseButtonVisibility}" AutomationProperties.Name="Hide audio waveform" ToolTipService.ToolTip="Hide audio waveform">
                                                                         <FontIcon FontSize="12" Glyph="&#xE70E;" />

@@ -70,17 +70,18 @@ public sealed partial class DesignSystemTokenTests
         ["BrandTextPrimary"] = new("#0F0A1A", "#ECE9F4"),
         ["BrandTextBody"] = new("#332D47", "#D5D1E2"),
         ["BrandTextSecondary"] = new("#4A3D60", "#AAA2BF"),
-        // Dark raised from #7A7290, which measured 3.70:1 on the card against a 4.5:1 floor.
-        // TextContrastTests owns the reason and asserts the arithmetic.
-        ["BrandTextTertiary"] = new("#6B5E86", "#9289AD"),
-        ["BrandAccent"] = new("#7C3AED", "#A78BFA"),
+        ["BrandTextTertiary"] = new("#605479", "#928CA4"),
+        ["BrandAccent"] = new("#6C22EB", "#A78BFA"),
         ["BrandAccentSolid"] = new("#7C3AED", "#8B46F0"),
         ["BrandOnAccent"] = new("#FFFFFF", "#FFFFFF"),
         ["BrandAccentLight"] = new("#177C3AED", "#29A78BFA"),
-        ["BrandSuccess"] = new("#00A366", "#5CC99A"),
-        ["BrandWarning"] = new("#CC7000", "#E6B766"),
+        ["BrandSuccess"] = new("#006841", "#5CC99A"),
+        ["BrandWarning"] = new("#884B00", "#E6B766"),
         ["BrandWarningSoft"] = new("#1ACC7000", "#24E6B766"),
-        ["BrandError"] = new("#C0392B", "#EF7C89"),
+        ["BrandError"] = new("#A43125", "#EF7C89"),
+        // Bars, dots and icon discs keep the value the text colour had before it was deepened.
+        ["BrandGraphicQuiet"] = new("#6B5E86", "#9289AD"),
+        ["BrandGraphicWarning"] = new("#CC7000", "#E6B766"),
         ["BrandToggleOn"] = new("#00A366", "#5CC99A"),
         ["BrandToggleOff"] = new("#9B8EB8", "#4A4360"),
         ["BrandCardBorder"] = new("#DDD6EC", "#3A334A"),
@@ -183,12 +184,6 @@ public sealed partial class DesignSystemTokenTests
     /// </remarks>
     private static readonly Dictionary<string, string> AllowedDeviationsFromMac = new(StringComparer.Ordinal)
     {
-        ["BrandTextTertiary"] = "Dark only. The shared value #7A7290 measures 3.70:1 on the card and "
-            + "4.16:1 on the page, below the 4.5:1 WCAG AA floor for normal-size text, and it is the "
-            + "colour every helper line in the window is painted in. Windows uses #9289AD, which "
-            + "clears every dark surface. The macOS app has the same failing value and should be "
-            + "raised too; until it is, matching it would mean shipping text that is hard to read in "
-            + "order to keep a table green. Ref: dark-theme contrast audit, 2026-08-27.",
         ["PillSurface"] = "Windows floating recording pills use dark-first styling (#EB110F18 Light, "
             + "#F014111C Dark) on desktop backgrounds per founder requirement #282 rather than light surface.",
         ["PillBorder"] = "Windows floating recording pills use subtle #26FFFFFF borders across Light "

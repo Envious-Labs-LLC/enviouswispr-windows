@@ -149,7 +149,7 @@
                                     </Grid>
                                     <Border x:Name="EgOneFullMemoryTrack" x:FieldModifier="internal" Height="6" CornerRadius="3" Background="{ThemeResource BrandDividerBrush}" HorizontalAlignment="Stretch" AutomationProperties.AccessibilityView="Raw">
                                         <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                            <Border x:Name="EgOneFullMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandTextTertiaryBrush}" Width="0" Visibility="Collapsed" />
+                                            <Border x:Name="EgOneFullMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandGraphicQuietBrush}" Width="0" Visibility="Collapsed" />
                                             <Border x:Name="EgOneFullMemoryPeakBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Style="{StaticResource BrandMemoryAccentFillStyle}" Width="0" />
                                         </Grid>
                                     </Border>
@@ -259,7 +259,7 @@
                                     </Grid>
                                     <Border x:Name="EgOneMiniMemoryTrack" x:FieldModifier="internal" Height="6" CornerRadius="3" Background="{ThemeResource BrandDividerBrush}" HorizontalAlignment="Stretch" AutomationProperties.AccessibilityView="Raw">
                                         <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                            <Border x:Name="EgOneMiniMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandTextTertiaryBrush}" Width="0" Visibility="Collapsed" />
+                                            <Border x:Name="EgOneMiniMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandGraphicQuietBrush}" Width="0" Visibility="Collapsed" />
                                             <Border x:Name="EgOneMiniMemoryPeakBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Style="{StaticResource BrandMemoryAccentFillStyle}" Width="0" />
                                         </Grid>
                                     </Border>
@@ -369,7 +369,7 @@
                                     </Grid>
                                     <Border x:Name="EgOneMicroMemoryTrack" x:FieldModifier="internal" Height="6" CornerRadius="3" Background="{ThemeResource BrandDividerBrush}" HorizontalAlignment="Stretch" AutomationProperties.AccessibilityView="Raw">
                                         <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                            <Border x:Name="EgOneMicroMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandTextTertiaryBrush}" Width="0" Visibility="Collapsed" />
+                                            <Border x:Name="EgOneMicroMemoryUsedBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Background="{ThemeResource BrandGraphicQuietBrush}" Width="0" Visibility="Collapsed" />
                                             <Border x:Name="EgOneMicroMemoryPeakBar" x:FieldModifier="internal" HorizontalAlignment="Left" Height="6" CornerRadius="3" Style="{StaticResource BrandMemoryAccentFillStyle}" Width="0" />
                                         </Grid>
                                     </Border>
@@ -427,7 +427,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel x:Name="EgOneSharedLegendPanel" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingM}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                            <Border Width="7" Height="7" CornerRadius="3.5" Background="{ThemeResource BrandTextTertiaryBrush}" VerticalAlignment="Center" />
+                            <Border Width="7" Height="7" CornerRadius="3.5" Background="{ThemeResource BrandGraphicQuietBrush}" VerticalAlignment="Center" />
                             <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Other apps" VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
