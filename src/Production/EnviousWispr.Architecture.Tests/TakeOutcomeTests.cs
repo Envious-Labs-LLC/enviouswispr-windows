@@ -25,7 +25,7 @@ public sealed class TakeOutcomeTests
         Cancelled,
         BriefTap,
         EscapeRecovery,
-        EscapeRecoveryWithHistoryOff,
+        EscapeRecoveryNotSaved,
         NoEngine,
         EngineThrows,
         CaptureStopFailed,
@@ -41,7 +41,7 @@ public sealed class TakeOutcomeTests
     [InlineData(Ending.Cancelled, DictationTakeOutcome.Cancelled, null)]
     [InlineData(Ending.BriefTap, DictationTakeOutcome.TooShort, null)]
     [InlineData(Ending.EscapeRecovery, DictationTakeOutcome.SavedAfterCancel, null)]
-    [InlineData(Ending.EscapeRecoveryWithHistoryOff, DictationTakeOutcome.HeldForRecovery, null)]
+    [InlineData(Ending.EscapeRecoveryNotSaved, DictationTakeOutcome.HeldForRecovery, null)]
     [InlineData(Ending.NoEngine, DictationTakeOutcome.Failed, AppErrorCode.ModelPackUnavailable)]
     [InlineData(Ending.EngineThrows, DictationTakeOutcome.Failed, AppErrorCode.TranscriptionFailed)]
     [InlineData(Ending.CaptureStopFailed, DictationTakeOutcome.Failed, AppErrorCode.AudioDeviceLost)]
@@ -72,12 +72,9 @@ public sealed class TakeOutcomeTests
                 signal = PushToTalkSignal.Discarded;
                 break;
             case Ending.EscapeRecovery:
-            case Ending.EscapeRecoveryWithHistoryOff:
+            case Ending.EscapeRecoveryNotSaved:
                 world.Dictation = DictationPreferences.Default with { EscapeRecoveryEnabled = true };
-                if (ending == Ending.EscapeRecoveryWithHistoryOff)
-                {
-                    world.History = new HistoryPreferences(IsEnabled: false, RetentionDays: 30);
-                }
+                world.HistoryStore.Reject = ending == Ending.EscapeRecoveryNotSaved;
 
                 signal = PushToTalkSignal.Cancelled;
                 break;
