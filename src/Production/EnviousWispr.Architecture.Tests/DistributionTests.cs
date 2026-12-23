@@ -335,6 +335,27 @@ public sealed class DistributionTests
     }
 
     [Fact]
+    public void PackageManifestRequiresTheVisualCppRuntimeTheNativeEnginesNeed()
+    {
+        var document = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(),
+            "src",
+            "Production",
+            "EnviousWispr.App",
+            "Package.appxmanifest"));
+        XNamespace foundation = "http://schemas.microsoft.com/appx/manifest/foundation/windows10";
+
+        var runtime = document.Descendants(foundation + "PackageDependency")
+            .Single(dependency => (string?)dependency.Attribute("Name") == "Microsoft.VCLibs.140.00.UWPDesktop");
+        Assert.Equal(
+            "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+            (string?)runtime.Attribute("Publisher"));
+
+        // ONNX Runtime and llama.cpp rely on the 14.40 mutex layout, so an older runtime can crash them.
+        Assert.True(Version.Parse((string)runtime.Attribute("MinVersion")!) >= new Version(14, 0, 33728, 0));
+    }
+
+    [Fact]
     public void EgOneRuntimeLocatorEnforcesBundledServerForStoreInstallAndPreservesUnpackagedFallback()
     {
         const string baseDir = @"C:\Program Files\WindowsApps\EnviousLabsLLC.EnviousWispr_0.19.0.0_x64";

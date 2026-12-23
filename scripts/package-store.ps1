@@ -341,6 +341,16 @@ try {
         throw 'The packaged runtime\llama.dll is a synthetic CI fixture rather than the production llama.cpp runtime; refusing -ForStoreUpload.'
     }
 
+    # THE LAUNCH CHECKS ABOVE CANNOT SEE A MISSING VISUAL C++ RUNTIME: every build machine has it in System32
+    # and a customer's clean PC does not. So the built package must declare it. The reason for the floor is
+    # beside the declaration in Package.appxmanifest.
+    $minimumVisualCppRuntime = [version]'14.0.33728.0'
+    $visualCppRuntime = @($packagedManifest.Package.Dependencies.PackageDependency |
+        Where-Object { $_.Name -eq 'Microsoft.VCLibs.140.00.UWPDesktop' })
+    if ($visualCppRuntime.Count -ne 1 -or [version]$visualCppRuntime[0].MinVersion -lt $minimumVisualCppRuntime) {
+        throw "The Store package must declare Microsoft.VCLibs.140.00.UWPDesktop $minimumVisualCppRuntime or newer; speech recognition and EG-1 cannot load without it."
+    }
+
     $identity = $packagedManifest.Package.Identity
     if ($identity.Version -notmatch '^\d+\.\d+\.\d+\.0$') {
         throw "The package version $($identity.Version) must have a revision of 0; the Store assigns the revision."
