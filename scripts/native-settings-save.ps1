@@ -57,6 +57,8 @@ if ($seed.ExitCode -ne 0) { throw "The seeding launch exited with $($seed.ExitCo
 $settingsPath = Join-Path $data 'settings.json'
 $seeded = Get-Content $settingsPath -Raw | ConvertFrom-Json
 $seeded.hasCompletedOnboarding = $true
+# A TEST PROFILE MAKES NO SOUND: the machine's speaker is in somebody's room.
+$seeded.preferences.playRecordingSounds = $false
 $seeded | ConvertTo-Json -Depth 12 | Set-Content $settingsPath -Encoding utf8
 
 # ONLY WHAT THE TESTED LAUNCH WRITES COUNTS. The seeding launch has already logged a clean shutdown to
