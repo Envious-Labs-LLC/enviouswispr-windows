@@ -368,6 +368,8 @@ public sealed partial class MainWindow
             if (!string.IsNullOrWhiteSpace(targetTab)) SelectMeetingsTab(targetTab);
             if (MeetingsTabStrip is not null) ApplyResponsiveTabStripLayout(MeetingsTabStrip);
             RefreshMeetingsPage();
+            // A link or a refused start lands on the recording notice, not on wherever the tab was left scrolled.
+            if (targetTab == "general" && MeetingsPage is { } meetingsPage) ScrollPageToTop(meetingsPage);
         }
         else if (pageKey == Pages.WindowPageKey.WhatsNew)
         {
