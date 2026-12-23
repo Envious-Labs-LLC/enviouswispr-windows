@@ -111,8 +111,9 @@ try {
         throw 'The Velopack packaging tool could not be restored.'
     }
 
-    # vcredist143: speech recognition and EG-1 are native code that needs the Microsoft Visual C++ runtime,
-    # which a new PC does not have. Setup downloads it from Microsoft only when it is missing.
+    # vcredist144: speech recognition and EG-1 are native code that needs the Microsoft Visual C++ runtime,
+    # which a new PC does not have. Setup downloads it from Microsoft when it is missing or older than 14.40;
+    # vcredist143 would accept 14.30, which those libraries can crash on.
     $brand = Join-Path $publishDirectory 'Assets\Brand'
     & $dotnet10 tool run vpk -- pack `
         --packId $packageId `
@@ -123,7 +124,7 @@ try {
         --packAuthors 'Envious Labs LLC' `
         --icon (Join-Path $brand 'EnviousWispr.ico') `
         --splashImage (Join-Path $brand 'EnviousWisprAppIcon.png') `
-        --framework 'vcredist143-x64' `
+        --framework 'vcredist144-x64' `
         --shortcuts 'StartMenuRoot' `
         --channel $channel `
         --runtime 'win-x64' `
