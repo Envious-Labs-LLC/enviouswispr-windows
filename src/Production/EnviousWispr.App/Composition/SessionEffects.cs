@@ -254,6 +254,8 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
 
     public ISalvageableWorkerEngine? SalvageWorker => parts.Shell.Engine() as ISalvageableWorkerEngine;
 
+    public void PreloadSpeechEngine() => _ = (parts.Shell.Engine() as IPreloadableTranscriptionEngine)?.PreloadAsync();
+
     public IAudioSnapshotSource? AudioSnapshotSource => parts.Capture as IAudioSnapshotSource;
 
     public void RecordPreviewStillRunning() =>

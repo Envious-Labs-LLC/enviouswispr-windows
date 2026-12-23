@@ -121,6 +121,11 @@ public interface IDictationSessionEffects
     /// <summary>Active salvage-capable worker engine for observing mid-take worker exit and cancelling stalled restarts.</summary>
     ISalvageableWorkerEngine? SalvageWorker => null;
 
+    /// <summary>Starts loading an unloaded speech engine as a recording starts, without waiting for it (#512).</summary>
+    void PreloadSpeechEngine()
+    {
+    }
+
     /// <summary>Active audio snapshot source for synchronously freezing captured PCM on unexpected mid-take worker exit.</summary>
     IAudioSnapshotSource? AudioSnapshotSource => null;
 }
@@ -1127,6 +1132,8 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                 {
                     result = result with { IsHandsFree = command.IsHandsFree };
                     transition = result;
+                    // The microphone is already open; the load runs beside it (#512).
+                    _effects.PreloadSpeechEngine();
                     // A NEW RECORDING SUPERSEDES THE WAITING RECOVERY ONLY ONCE IT HAS STARTED. Clearing
                     // before admission or capture opened would destroy the last copy when low memory or
                     // a microphone refusal turns the press away with no replacement recording.

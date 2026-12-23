@@ -110,6 +110,51 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         }
     }
 
+    /// <summary>Loads a worker that was stopped on purpose ahead of the take that will need it (#512).</summary>
+    /// <remarks>
+    /// NEVER RECOVERY. Only <see cref="RuntimeWorkerState.Stopped"/> is started, so the restart budget is neither read nor
+    /// spent, and a preload that fails leaves the stop as it found it: the take that follows starts the worker exactly as
+    /// it would have with no preload. A worker that could not be seen to exit stays Faulted, with its handle.
+    /// </remarks>
+    internal async Task<bool> PreloadAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        ValidateTimeout(timeout);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_disposed || Volatile.Read(ref _aborted) || State != RuntimeWorkerState.Stopped)
+            {
+                return false;
+            }
+
+            var succeeded = false;
+            try
+            {
+                succeeded = (await StartCoreAsync(timeout, retireOnCancel: true, quietStartup: true, cancellationToken)
+                    .ConfigureAwait(false)).Succeeded;
+                return succeeded;
+            }
+            finally
+            {
+                if (!succeeded && !Volatile.Read(ref _aborted))
+                {
+                    var gone = WorkerGone;
+                    if (gone)
+                    {
+                        // A deliberate stop, so a recording's single attempt may still start the worker.
+                        Volatile.Read(ref _generation)?.MarkExpectedShutdown();
+                    }
+
+                    State = gone ? RuntimeWorkerState.Stopped : RuntimeWorkerState.Faulted;
+                }
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<RuntimeWorkerResult> CheckHealthAsync(
         TimeSpan timeout,
         CancellationToken cancellationToken = default)
@@ -404,9 +449,16 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         CancellationToken cancellationToken) =>
         StartCoreAsync(timeout, retireOnCancel: false, cancellationToken);
 
+    private Task<RuntimeWorkerResult> StartCoreAsync(
+        TimeSpan timeout,
+        bool retireOnCancel,
+        CancellationToken cancellationToken) =>
+        StartCoreAsync(timeout, retireOnCancel, quietStartup: false, cancellationToken);
+
     private async Task<RuntimeWorkerResult> StartCoreAsync(
         TimeSpan timeout,
         bool retireOnCancel,
+        bool quietStartup,
         CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _aborted))
@@ -432,6 +484,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         var generation = new WorkerGeneration
         {
             GenerationNumber = Interlocked.Increment(ref _generationSequence),
+            QuietStartup = quietStartup,
         };
         lock (_lifecycle)
         {

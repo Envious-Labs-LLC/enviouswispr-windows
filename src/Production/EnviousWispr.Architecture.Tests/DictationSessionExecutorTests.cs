@@ -54,6 +54,19 @@ public sealed class DictationSessionExecutorTests
     }
 
     [Fact]
+    public async Task EveryStartedRecordingPreloadsTheSpeechEngineAndARefusedOneDoesNot()
+    {
+        var (executor, capture, effects, _, _) = BuildWithFinalization();
+        capture.StartResultFactory = _ => new AudioOperationResult(Succeeded: false);
+        await executor.ExecuteAsync(Press(), CancellationToken.None);
+        Assert.Equal(0, effects.Preloads);
+
+        capture.StartResultFactory = _ => new AudioOperationResult(Succeeded: true);
+        await executor.ExecuteAsync(Press(), CancellationToken.None);
+        Assert.Equal(1, effects.Preloads);
+    }
+
+    [Fact]
     public async Task CriticalMemoryOrFailedStartKeepsPendingRecoveryIntact()
     {
         // A press that never opens a replacement recording must never delete the waiting copy.
@@ -1172,6 +1185,10 @@ public sealed class DictationSessionExecutorTests
     {
         public List<string> Trace { get; } = [];
 
+
+        public int Preloads { get; private set; }
+
+        public void PreloadSpeechEngine() => Preloads++;
 
         public bool FinalizeThrows { get; set; }
 

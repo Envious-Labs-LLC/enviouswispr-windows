@@ -54,7 +54,7 @@ internal interface IWorkerTranscriptionRuntime : ITranscriptionEngine, IAsyncDis
     Task<RuntimeWorkerAbortResult> AbortAsync(TimeSpan deadline);
 }
 
-public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRuntime, IBackgroundTranscriptionEngine, IRuntimeResourceScoped, ISalvageableWorkerEngine, ITranscriptionFallback
+public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscriptionRuntime, IBackgroundTranscriptionEngine, IRuntimeResourceScoped, ISalvageableWorkerEngine, ITranscriptionFallback, IPreloadableTranscriptionEngine
 {
     private const int RequiredSampleRate = 16_000;
     private static readonly TimeSpan DefaultResourceWaitTimeout = TimeSpan.FromSeconds(2);
@@ -80,6 +80,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     private readonly SemaphoreSlim _unloadGate = new(1, 1);
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly Task? _idleMonitorTask;
+    private readonly object _preloadLock = new();
+    private CancellationTokenSource? _preloadCancellation;
+    private Task _preload = Task.CompletedTask;
     private long _lastUsedUtcTicks;
     private int _activeTranscriptions;
     private bool _disposed;
@@ -179,8 +182,80 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         return await _supervisor.StartAsync(_startupTimeout, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<RuntimeWorkerResult> StopAsync(CancellationToken cancellationToken = default) =>
-        await _supervisor.StopAsync(cancellationToken).ConfigureAwait(false);
+    public async Task<RuntimeWorkerResult> StopAsync(CancellationToken cancellationToken = default)
+    {
+        // A stop does not wait out a load nobody will use.
+        CancelPreload();
+        return await _supervisor.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Starts loading an engine that was unloaded, beside the recording that will need it (#512).</summary>
+    /// <remarks>
+    /// NOTHING WAITS FOR THIS AND IT NEVER THROWS. The load has the engine's own lifetime, not the take's, so a cancelled
+    /// take leaves it running. It claims no resource: while polish holds the graphics card it does not start at all,
+    /// because a load that lost the card could settle on the processor, and the take claims the card before it loads.
+    /// </remarks>
+    public Task PreloadAsync()
+    {
+        lock (_preloadLock)
+        {
+            if (_disposed || !_preload.IsCompleted || IsAcceleratorTaken())
+            {
+                return _preload;
+            }
+
+            TouchLastUsed();
+            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCancellation.Token);
+            _preloadCancellation = cancellation;
+            _preload = Task.Run(() => PreloadCoreAsync(cancellation));
+            return _preload;
+        }
+    }
+
+    private bool IsAcceleratorTaken() =>
+        _resourceKind == RuntimeResourceKind.Accelerator &&
+        _resourceAdmission is RuntimeResourceArbiter arbiter &&
+        arbiter.ActiveOwners.TryGetValue(RuntimeResourceKind.Accelerator, out var owner) &&
+        owner is RuntimeWorkloadKind.LocalPolish or RuntimeWorkloadKind.LocalPolishBackground;
+
+    private async Task PreloadCoreAsync(CancellationTokenSource cancellation)
+    {
+        try
+        {
+            // The unload's gate: a press that lands during an unload loads after it, not underneath it.
+            await _unloadGate.WaitAsync(cancellation.Token).ConfigureAwait(false);
+            try
+            {
+                await _supervisor.PreloadAsync(_startupTimeout, cancellation.Token).ConfigureAwait(false);
+                TouchLastUsed();
+            }
+            finally
+            {
+                _unloadGate.Release();
+            }
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            // The take that follows loads the engine itself, and reports what it meets.
+        }
+        finally
+        {
+            lock (_preloadLock)
+            {
+                // No newer preload can have replaced it: one starts only after this task completes.
+                _preloadCancellation = null;
+                cancellation.Dispose();
+            }
+        }
+    }
+
+    private void CancelPreload()
+    {
+        lock (_preloadLock)
+        {
+            _preloadCancellation?.Cancel();
+        }
+    }
 
     public Task<RuntimeWorkerAbortResult> AbortAsync(TimeSpan deadline) => _supervisor.AbortAsync(deadline);
 
@@ -216,7 +291,6 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         if (isRecording)
         {
             TouchLastUsed();
-            _ = ModelUnloadPolicy.Decide(isRecording: true, TimeSpan.Zero, snapshot: null);
             return false;
         }
 
@@ -239,7 +313,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             }
         }
 
-        if (ModelUnloadPolicy.Decide(isRecording: false, idle, snapshot) != ModelUnloadDecision.Unload)
+        var holdsGraphicsMemory = _provider != RuntimeProviderKind.Cpu;
+        if (ModelUnloadPolicy.Decide(isRecording: false, idle, snapshot, holdsGraphicsMemory) != ModelUnloadDecision.Unload)
         {
             return false;
         }
@@ -257,7 +332,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
 
             var recheckedIdle = _clock.GetUtcNow() -
                 new DateTimeOffset(Interlocked.Read(ref _lastUsedUtcTicks), TimeSpan.Zero);
-            if (ModelUnloadPolicy.Decide(isRecording: false, recheckedIdle, snapshot) != ModelUnloadDecision.Unload)
+            if (ModelUnloadPolicy.Decide(isRecording: false, recheckedIdle, snapshot, holdsGraphicsMemory) != ModelUnloadDecision.Unload)
             {
                 return false;
             }
@@ -565,8 +640,16 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             return;
         }
 
-        _disposed = true;
+        Task preload;
+        lock (_preloadLock)
+        {
+            _disposed = true;
+            preload = _preload;
+        }
+
+        // Cancels a preload in flight too, so the disposal below does not wait out its load.
         _lifetimeCancellation.Cancel();
+        await preload.ConfigureAwait(false);
         if (_idleMonitorTask is not null)
         {
             await _idleMonitorTask.ConfigureAwait(false);

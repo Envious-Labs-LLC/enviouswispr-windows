@@ -208,7 +208,8 @@ public sealed partial class RuntimeWorkerSupervisor
 
     private void OnGenerationProcessExited(WorkerGeneration generation, Process process)
     {
-        if (generation.IsExpectedShutdown || _disposed || Volatile.Read(ref _aborted))
+        if (generation.IsExpectedShutdown || _disposed || Volatile.Read(ref _aborted) ||
+            (generation.QuietStartup && !generation.IsReady))
         {
             return;
         }

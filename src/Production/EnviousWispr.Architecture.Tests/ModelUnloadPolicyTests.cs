@@ -16,7 +16,7 @@ public sealed class ModelUnloadPolicyTests
             IsAvailable: true);
 
     private static readonly SystemResourceSnapshot Plenty =
-        Memory(ModelUnloadPolicy.MemoryPressureBytes * 4);
+        Memory(ModelUnloadPolicy.KeepLoadedMemoryBytes * 2);
 
     private static readonly SystemResourceSnapshot Tight =
         Memory(ModelUnloadPolicy.MemoryPressureBytes / 2);
@@ -30,7 +30,7 @@ public sealed class ModelUnloadPolicyTests
     {
         Assert.Equal(
             ModelUnloadDecision.Keep,
-            ModelUnloadPolicy.Decide(isRecording: true, TimeSpan.FromHours(1), Tight));
+            ModelUnloadPolicy.Decide(isRecording: true, TimeSpan.FromHours(1), Tight, holdsGraphicsMemory: true));
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public sealed class ModelUnloadPolicyTests
     {
         Assert.Equal(
             ModelUnloadDecision.Keep,
-            ModelUnloadPolicy.Decide(isRecording: false, TimeSpan.FromMinutes(2), Plenty));
+            ModelUnloadPolicy.Decide(isRecording: false, TimeSpan.FromMinutes(2), Plenty, holdsGraphicsMemory: true));
     }
 
     /// <summary>
@@ -53,7 +53,7 @@ public sealed class ModelUnloadPolicyTests
             ModelUnloadPolicy.Decide(
                 isRecording: false,
                 ModelUnloadPolicy.IdleBeforeUnload,
-                Plenty));
+                Plenty, holdsGraphicsMemory: true));
     }
 
     /// <summary>
@@ -65,8 +65,8 @@ public sealed class ModelUnloadPolicyTests
     {
         var idle = ModelUnloadPolicy.IdleBeforeUnloadUnderPressure;
 
-        Assert.Equal(ModelUnloadDecision.Unload, ModelUnloadPolicy.Decide(false, idle, Tight));
-        Assert.Equal(ModelUnloadDecision.Keep, ModelUnloadPolicy.Decide(false, idle, Plenty));
+        Assert.Equal(ModelUnloadDecision.Unload, ModelUnloadPolicy.Decide(false, idle, Tight, true));
+        Assert.Equal(ModelUnloadDecision.Keep, ModelUnloadPolicy.Decide(false, idle, Plenty, true));
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ public sealed class ModelUnloadPolicyTests
     {
         Assert.Equal(
             ModelUnloadDecision.Keep,
-            ModelUnloadPolicy.Decide(isRecording: false, TimeSpan.FromSeconds(5), Tight));
+            ModelUnloadPolicy.Decide(isRecording: false, TimeSpan.FromSeconds(5), Tight, holdsGraphicsMemory: true));
     }
 
     /// <summary>
@@ -101,11 +101,11 @@ public sealed class ModelUnloadPolicyTests
 
         var idle = ModelUnloadPolicy.IdleBeforeUnloadUnderPressure;
 
-        Assert.Equal(ModelUnloadDecision.Keep, ModelUnloadPolicy.Decide(false, idle, snapshot));
+        Assert.Equal(ModelUnloadDecision.Keep, ModelUnloadPolicy.Decide(false, idle, snapshot, true));
         // And the ordinary threshold still applies, so it is not simply never unloading.
         Assert.Equal(
             ModelUnloadDecision.Unload,
-            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnload, snapshot));
+            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnload, snapshot, true));
     }
 
     /// <summary>
@@ -119,17 +119,47 @@ public sealed class ModelUnloadPolicyTests
 
         Assert.Equal(
             ModelUnloadDecision.Keep,
-            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnload - tick, Plenty));
+            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnload - tick, Plenty, true));
         Assert.Equal(
             ModelUnloadDecision.Unload,
-            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnload, Plenty));
+            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnload, Plenty, true));
 
         Assert.Equal(
             ModelUnloadDecision.Keep,
-            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnloadUnderPressure - tick, Tight));
+            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnloadUnderPressure - tick, Tight, true));
         Assert.Equal(
             ModelUnloadDecision.Unload,
-            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnloadUnderPressure, Tight));
+            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnloadUnderPressure, Tight, true));
+    }
+
+    /// <summary>A model on the processor, with room to spare, is never unloaded for being idle (#512).</summary>
+    [Fact]
+    public void AProcessorModelWithPlentyFreeIsKeptHoweverLongTheIdle()
+    {
+        var day = TimeSpan.FromDays(1);
+
+        Assert.Equal(ModelUnloadDecision.Keep, ModelUnloadPolicy.Decide(false, day, Plenty, holdsGraphicsMemory: false));
+        Assert.Equal(ModelUnloadDecision.Unload, ModelUnloadPolicy.Decide(false, day, Plenty, holdsGraphicsMemory: true));
+    }
+
+    [Fact]
+    public void TheKeepLineIsReachedFromBothSides()
+    {
+        var idle = ModelUnloadPolicy.IdleBeforeUnload;
+        var atLine = Memory(ModelUnloadPolicy.KeepLoadedMemoryBytes);
+        var below = Memory(ModelUnloadPolicy.KeepLoadedMemoryBytes - 1);
+
+        Assert.Equal(ModelUnloadDecision.Keep, ModelUnloadPolicy.Decide(false, idle, atLine, holdsGraphicsMemory: false));
+        Assert.Equal(ModelUnloadDecision.Unload, ModelUnloadPolicy.Decide(false, idle, below, holdsGraphicsMemory: false));
+        Assert.Equal(ModelUnloadDecision.Keep, ModelUnloadPolicy.Decide(false, idle - TimeSpan.FromMilliseconds(1), below, holdsGraphicsMemory: false));
+    }
+
+    [Fact]
+    public void AMemoryReadingThatFailsDoesNotGrantKeeping()
+    {
+        Assert.Equal(
+            ModelUnloadDecision.Unload,
+            ModelUnloadPolicy.Decide(false, ModelUnloadPolicy.IdleBeforeUnload, snapshot: null, holdsGraphicsMemory: false));
     }
 
     /// <summary>
