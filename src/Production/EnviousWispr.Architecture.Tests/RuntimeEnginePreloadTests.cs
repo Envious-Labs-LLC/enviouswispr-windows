@@ -60,7 +60,7 @@ public sealed class RuntimeEnginePreloadTests
     [Fact]
     public async Task AWorkerThatDiesWhileItPreloadsIsNotACrashMidTake()
     {
-        // With no model and no stub, the worker leaves with a failure before it is ever ready.
+        // A program that is no worker leaves with a failure code before it is ever ready.
         var supervisor = BrokenSupervisor();
         var exits = 0;
         supervisor.WorkerExited += (_, _) => Interlocked.Increment(ref exits);
@@ -167,7 +167,9 @@ public sealed class RuntimeEnginePreloadTests
     private static RuntimeWorkerSupervisor Supervisor(params string[] arguments) =>
         new(WorkerPath(), ["--test-transcribe-stub", .. arguments], maximumRestarts: 1);
 
-    private static RuntimeWorkerSupervisor BrokenSupervisor() => new(WorkerPath(), [], maximumRestarts: 1);
+    // Windows' own file finder rejects the worker's arguments and exits with an error at once.
+    private static RuntimeWorkerSupervisor BrokenSupervisor() =>
+        new(Path.Combine(Environment.SystemDirectory, "where.exe"), [], maximumRestarts: 1);
 
     private static string WorkerPath()
     {
