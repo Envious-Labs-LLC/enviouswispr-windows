@@ -501,9 +501,10 @@ public sealed partial class MainWindow
         }
         else
         {
-            TranscribeFileDashedBorder.ClearValue(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty);
+            // Set, not cleared: the markup's colours are this element's own values, so clearing them left no outline.
+            TranscribeFileDashedBorder.Stroke = ResolveWindowThemeBrush("BrandControlBorderBrush");
             TranscribeFileDashedBorder.StrokeThickness = 1.5;
-            TranscribeFileDropZone.ClearValue(Panel.BackgroundProperty);
+            TranscribeFileDropZone.Background = ResolveWindowThemeBrush("BrandPageBgBrush");
         }
     }
 
