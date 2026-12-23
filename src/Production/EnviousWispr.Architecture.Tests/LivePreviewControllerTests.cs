@@ -335,7 +335,7 @@ public sealed class LivePreviewControllerTests
     }
 
     [Fact]
-    public async Task TheCadenceIsAFloorOnTheGapBetweenPassesAndTheSequenceCounts()
+    public async Task TheCadenceHasAFloorOnTheGapBetweenPassesAndTheSequenceCounts()
     {
         var world = World.Build();
         world.Engine.AppendSequenceToText = true;
@@ -345,11 +345,11 @@ public sealed class LivePreviewControllerTests
         await world.Effects.WhenShown(1).WaitAsync(Patience);
         await world.Clock.WhenRegistered(1).WaitAsync(Patience);
 
-        // A pass that cost nothing waits the whole interval, to the tick: the due time the loop
-        // registered is the interval itself.
+        // A pass that cost nothing waits the whole floor, to the tick: the due time the loop
+        // registered is the floor itself.
         Assert.Equal(1, world.Engine.Passes);
-        Assert.Equal(LivePreviewCadence.Interval, world.Clock.NextDue);
-        world.Clock.Advance(LivePreviewCadence.Interval);
+        Assert.Equal(LivePreviewCadence.Floor, world.Clock.NextDue);
+        world.Clock.Advance(LivePreviewCadence.Floor);
         await world.Effects.WhenShown(2).WaitAsync(Patience);
 
         Assert.Equal([1L, 2L], world.Engine.Sequences);
@@ -358,7 +358,7 @@ public sealed class LivePreviewControllerTests
     }
 
     [Fact]
-    public async Task APassSlowerThanTheIntervalIsFollowedAtOnce()
+    public async Task APassSlowerThanTheCeilingIsFollowedAtOnce()
     {
         var world = World.Build();
         world.Engine.AppendSequenceToText = true;
@@ -516,6 +516,22 @@ public sealed class LivePreviewControllerTests
         await world.Controller.StopAsync();
     }
 
+    [Fact]
+    public async Task TheFirstWordsReachTheScreenOnTheSecondPassThatAgrees()
+    {
+        var world = World.Build(holdUnsettledWords: true);
+        world.Engine.NextText = "hello there";
+
+        await world.Controller.StartAsync(world.Session);
+        await world.Clock.WhenRegistered(1).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Previews);
+        world.Clock.Advance(LivePreviewCadence.Floor);
+        await world.Effects.WhenShown(1).WaitAsync(Patience);
+
+        Assert.Equal([(world.Session, "hello there")], world.Effects.Previews);
+        await world.Controller.StopAsync().WaitAsync(Patience);
+    }
+
     private sealed class World
     {
         public required LivePreviewController Controller { get; init; }
@@ -526,7 +542,7 @@ public sealed class LivePreviewControllerTests
         public required Deterministic.ManualClock Clock { get; init; }
         public required DictationSessionId Session { get; init; }
 
-        public static World Build()
+        public static World Build(bool holdUnsettledWords = false)
         {
             var session = DictationSessionId.Create();
             var engine = new FakeEngine();
@@ -536,7 +552,7 @@ public sealed class LivePreviewControllerTests
             var clock = new Deterministic.ManualClock();
             return new World
             {
-                Controller = new LivePreviewController(effects, log, clock),
+                Controller = new LivePreviewController(effects, log, clock, holdUnsettledWords),
                 Effects = effects,
                 Engine = engine,
                 Audio = audio,

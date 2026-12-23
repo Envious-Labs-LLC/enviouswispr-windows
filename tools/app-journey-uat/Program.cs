@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.AppJourney.Uat;
 using EnviousWispr.Audio;
 using EnviousWispr.ASR;
@@ -835,6 +836,12 @@ try
     if (livePreview)
     {
         appStart.Environment["ENVIOUSWISPR_UAT_LIVE_PREVIEW"] = "1";
+        // The app's own phase journal times the release; it admits only this run's profile (#497).
+        if (!packaged)
+        {
+            appStart.Environment[UatRuntimePhaseJournal.DirectoryVariable] =
+                Path.Combine(uatDirectory, "runtime-phases");
+        }
     }
     if (escapeRecovery)
     {
@@ -1464,6 +1471,11 @@ try
         escapeAction = escapeActionEvidence,
         productionStagesObserved,
         livePreview,
+        // WHAT THE TAKE COST THE PERSON, AND WHAT THEY SAW: key release to delivered words, and the gaps
+        // between preview updates. Null without Live Preview. Ref: #497.
+        releaseTiming = livePreview && !packaged
+            ? ReadReleaseTiming(Path.Combine(uatDirectory, "runtime-phases"), diagnosticPath)
+            : null,
         livePreviewUpdated = livePreview && diagnosticEvents.Any(value => value.StartsWith(
             "LivePreviewUpdated/",
             StringComparison.Ordinal)),
@@ -1901,6 +1913,74 @@ static IEnumerable<string> ReadSharedLines(string path)
     {
         yield return line;
     }
+}
+
+static object ReadReleaseTiming(string phaseDirectory, string diagnosticPath)
+{
+    var phases = new List<(string Phase, long Timestamp, long Frequency, string? Request)>();
+    if (Directory.Exists(phaseDirectory))
+    {
+        foreach (var file in Directory.EnumerateFiles(phaseDirectory, "*.jsonl"))
+        {
+            foreach (var line in ReadSharedLines(file))
+            {
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement;
+                phases.Add((
+                    root.GetProperty("phase").GetString() ?? string.Empty,
+                    root.GetProperty("timestamp").GetInt64(),
+                    root.GetProperty("frequency").GetInt64(),
+                    root.TryGetProperty("requestId", out var request) ? request.GetString() : null));
+            }
+        }
+    }
+
+    double? Between(string from, string to)
+    {
+        var start = phases.FirstOrDefault(value => value.Phase == from);
+        var end = phases.FirstOrDefault(value => value.Phase == to && value.Timestamp >= start.Timestamp);
+        return start.Frequency == 0 || end.Frequency == 0
+            ? null
+            : Math.Round((end.Timestamp - start.Timestamp) * 1000d / start.Frequency, 1);
+    }
+
+    // A RELEASE LANDED MID-PASS when a request issued before it had no answer yet. Read from the request's
+    // own interval: a build that stops waiting for a pass records no cancellation to look for.
+    var release = phases.FirstOrDefault(value => value.Phase == "ordinaryReleaseEntered");
+    var releasedMidPass = release.Frequency != 0 && phases.Any(issued =>
+        issued.Phase == "parentRequestIssued" &&
+        issued.Request is not null &&
+        issued.Timestamp < release.Timestamp &&
+        !phases.Any(done =>
+            done.Request == issued.Request &&
+            done.Phase is "responseConsumed" or "responseFailureConsumed" &&
+            done.Timestamp <= release.Timestamp));
+
+    var updates = new List<DateTimeOffset>();
+    var passMilliseconds = new List<long>();
+    if (File.Exists(diagnosticPath))
+    {
+        foreach (var line in ReadSharedLines(diagnosticPath))
+        {
+            using var document = JsonDocument.Parse(line);
+            var root = document.RootElement;
+            if (root.GetProperty("event").GetString() == "LivePreviewUpdated")
+            {
+                updates.Add(root.GetProperty("timestamp").GetDateTimeOffset());
+                passMilliseconds.Add(root.GetProperty("elapsedMilliseconds").GetInt64());
+            }
+        }
+    }
+
+    return new
+    {
+        releaseToDeliveredMilliseconds = Between("ordinaryReleaseEntered", "deliveryReturned"),
+        releaseToBackgroundStoppedMilliseconds = Between("ordinaryReleaseEntered", "backgroundCleanupCompleted"),
+        releasedMidPass,
+        finalTranscriptionMilliseconds = Between("finalWholeAudioDispatched", "finalWholeAudioReturned"),
+        passMilliseconds,
+        passGapMilliseconds = updates.Zip(updates.Skip(1), (a, b) => (long)(b - a).TotalMilliseconds).ToArray(),
+    };
 }
 
 static IReadOnlyList<string> ReadDiagnosticEvents(string path)

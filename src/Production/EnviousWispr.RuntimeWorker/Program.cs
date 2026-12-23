@@ -291,7 +291,8 @@ static TranscriptionEngineCreation? CreateTranscriptionEngine(
         maximumTokensPerStep,
         CudaRuntimeDirectory: cudaRuntimeDirectory,
         AllowFullPrecisionFallback: allowFullPrecisionFallback,
-        OnInitStage: onStage);
+        OnInitStage: onStage,
+        AllowThreadSpinning: !arguments.Contains("--asr-disable-thread-spinning", StringComparer.Ordinal));
     var fallback = provider == RuntimeProviderKind.Cpu
         ? null
         : new ParakeetEngineOptions(
