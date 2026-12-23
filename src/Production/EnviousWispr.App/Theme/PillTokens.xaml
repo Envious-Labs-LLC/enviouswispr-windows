@@ -46,10 +46,12 @@
             <!--
                 THE RECORDING CAPSULE IS CHARCOAL IN BOTH THEMES, as macOS draws it: Classic, Level
                 Rail and Processing float over somebody else's document and carry white ink, so they
-                never follow the app's theme. OverlayCapsuleBackground.swift: #14141C at 0.82.
+                never follow the app's theme. OverlayCapsuleBackground.swift is #14141C at 0.82 over a blur.
+                A Windows pill has no blur behind it, so text underneath read through at that
+                strength: both themes use 0.96.
             -->
-            <Color x:Key="PillCapsuleSurfaceColor">#D114141C</Color>
-            <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#D114141C" />
+            <Color x:Key="PillCapsuleSurfaceColor">#F514141C</Color>
+            <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#F514141C" />
             <SolidColorBrush x:Key="PillShadowBrush" Color="#66000000" />
             <SolidColorBrush x:Key="PillBackdropFallbackBrush" Color="#FF14141C" />
             <Color x:Key="PillCapsuleBorderColor">#1AFFFFFF</Color>
@@ -140,12 +142,12 @@
                 THE READING WELL FOLLOWS THE APP'S THEME, and Light is not an inversion of Dark.
                 PreviewPillPalette.swift, light column: a warm near-white surface with violet-black ink.
             -->
-            <Color x:Key="PillWellSurfaceColor">#F0FCFAFF</Color>
-            <SolidColorBrush x:Key="PillWellSurfaceBrush" Color="#F0FCFAFF" />
+            <Color x:Key="PillWellSurfaceColor">#F5FCFAFF</Color>
+            <SolidColorBrush x:Key="PillWellSurfaceBrush" Color="#F5FCFAFF" />
             <Color x:Key="PillWellSurfaceClearColor">#00FCFAFF</Color>
             <SolidColorBrush x:Key="PillWellSurfaceClearBrush" Color="#00FCFAFF" />
             <LinearGradientBrush x:Key="PillWellFadeBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Offset="0" Color="#F0FCFAFF" />
+                <GradientStop Offset="0" Color="#F5FCFAFF" />
                 <GradientStop Offset="1" Color="#00FCFAFF" />
             </LinearGradientBrush>
             <Color x:Key="PillWellBorderColor">#240F0A1A</Color>
@@ -239,9 +241,9 @@
             <Color x:Key="PillDistressWashColor">#4AEF7C89</Color>
             <SolidColorBrush x:Key="PillDistressWashBrush" Color="#4AEF7C89" />
 
-            <!-- Slightly denser than Light: there is no blur behind a Windows pill to carry it on a dark desktop. -->
-            <Color x:Key="PillCapsuleSurfaceColor">#E014141C</Color>
-            <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#E014141C" />
+            <!-- The same 0.96 as Light, for the same reason: nothing blurs what is behind a Windows pill. -->
+            <Color x:Key="PillCapsuleSurfaceColor">#F514141C</Color>
+            <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#F514141C" />
             <SolidColorBrush x:Key="PillShadowBrush" Color="#66000000" />
             <SolidColorBrush x:Key="PillBackdropFallbackBrush" Color="#FF14141C" />
             <Color x:Key="PillCapsuleBorderColor">#1AFFFFFF</Color>
@@ -329,12 +331,12 @@
             <SolidColorBrush x:Key="PillCardFooterBrush" Color="#FFAAA2BF" />
 
             <!-- PreviewPillPalette.swift, dark column. -->
-            <Color x:Key="PillWellSurfaceColor">#E6110F18</Color>
-            <SolidColorBrush x:Key="PillWellSurfaceBrush" Color="#E6110F18" />
+            <Color x:Key="PillWellSurfaceColor">#F5110F18</Color>
+            <SolidColorBrush x:Key="PillWellSurfaceBrush" Color="#F5110F18" />
             <Color x:Key="PillWellSurfaceClearColor">#00110F18</Color>
             <SolidColorBrush x:Key="PillWellSurfaceClearBrush" Color="#00110F18" />
             <LinearGradientBrush x:Key="PillWellFadeBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Offset="0" Color="#E6110F18" />
+                <GradientStop Offset="0" Color="#F5110F18" />
                 <GradientStop Offset="1" Color="#00110F18" />
             </LinearGradientBrush>
             <Color x:Key="PillWellBorderColor">#21FFFFFF</Color>
