@@ -49,3 +49,9 @@ public interface ISalvageableWorkerEngine : ITranscriptionEngine, IRuntimeWorker
         CancellationToken cancellationToken = default) =>
         TranscribeAsync(audio, cancellationToken);
 }
+
+/// <summary>An engine that can load ahead of the take that needs it (#512). Never throws.</summary>
+public interface IPreloadableTranscriptionEngine
+{
+    Task PreloadAsync();
+}

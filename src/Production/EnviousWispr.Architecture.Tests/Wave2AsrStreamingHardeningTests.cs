@@ -207,7 +207,7 @@ public sealed class Wave2AsrStreamingHardeningTests
             TimeSpan.FromSeconds(10),
             TimeSpan.FromSeconds(10),
             engine: FinalAsrEngine.Parakeet,
-            provider: RuntimeProviderKind.Cpu,
+            provider: RuntimeProviderKind.Cuda,
             resourceProbe: probe,
             isSessionActive: static () => false,
             clock: clock,

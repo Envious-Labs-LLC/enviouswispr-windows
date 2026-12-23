@@ -276,6 +276,9 @@ public sealed partial class RuntimeWorkerSupervisor
 
         public long GenerationNumber { get; init; }
 
+        /// <summary>A preload's generation: dying before it is ready is not a crash anybody's take met (#512).</summary>
+        public bool QuietStartup { get; init; }
+
         public bool IsExpectedShutdown => Volatile.Read(ref _expectedShutdown) != 0;
 
         public bool HasUnexpectedExit => Volatile.Read(ref _unexpectedExitNotified) != 0;

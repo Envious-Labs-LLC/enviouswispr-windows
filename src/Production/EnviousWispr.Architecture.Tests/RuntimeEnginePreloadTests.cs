@@ -1,0 +1,199 @@
+using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Reliability;
+using EnviousWispr.Core.Runtime;
+using EnviousWispr.Services.Runtime;
+
+namespace EnviousWispr.Architecture.Tests;
+
+/// <summary>A press loads an engine that was unloaded, beside the recording (#512).</summary>
+public sealed class RuntimeEnginePreloadTests
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+
+    [Fact]
+    public async Task APressLoadsAnUnloadedEngineOnceAndALaterPressAddsNoWorker()
+    {
+        var supervisor = Supervisor();
+        await using var engine = Engine(supervisor);
+
+        await engine.PreloadAsync().WaitAsync(Patience);
+        var loaded = supervisor.WorkerProcessId;
+        await engine.PreloadAsync().WaitAsync(Patience);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(loaded, supervisor.WorkerProcessId);
+        Assert.Equal(0, supervisor.HandlesClosed);
+    }
+
+    [Fact]
+    public async Task ATakeReleasedWhileThePreloadRunsUsesThatOneStart()
+    {
+        var supervisor = Supervisor("--health-delay-ms", "800");
+        await using var engine = Engine(supervisor);
+
+        var preload = engine.PreloadAsync();
+        await engine.TranscribeAsync(Take()).WaitAsync(Patience);
+        await preload.WaitAsync(Patience);
+
+        Assert.NotNull(supervisor.WorkerProcessId);
+        Assert.Equal(0, supervisor.HandlesClosed);
+    }
+
+    [Fact]
+    public async Task APreloadThatFailsLeavesTheTakeToLoadTheEngineAndReportsNoCrash()
+    {
+        // The load is slower than the preload's limit and well inside the take's.
+        var supervisor = Supervisor("--health-delay-ms", "1500");
+        var exits = 0;
+        supervisor.WorkerExited += (_, _) => Interlocked.Increment(ref exits);
+        await using var engine = Engine(supervisor, startupTimeout: TimeSpan.FromMilliseconds(200));
+
+        await engine.PreloadAsync().WaitAsync(Patience);
+        Assert.Equal(RuntimeWorkerState.Stopped, supervisor.State);
+        await engine.TranscribeAsync(Take()).WaitAsync(Patience);
+
+        Assert.Equal(RuntimeWorkerState.Ready, supervisor.State);
+        Assert.Equal(0, Volatile.Read(ref exits));
+    }
+
+    [Fact]
+    public async Task AWorkerThatDiesWhileItPreloadsIsNotACrashMidTake()
+    {
+        // A negative delay makes the worker leave with a failure code before it is ever ready.
+        var supervisor = Supervisor("--health-delay-ms", "-1");
+        var exits = 0;
+        supervisor.WorkerExited += (_, _) => Interlocked.Increment(ref exits);
+        await using var engine = Engine(supervisor);
+
+        await engine.PreloadAsync().WaitAsync(Patience);
+        await Task.Delay(200);
+
+        Assert.Equal(RuntimeWorkerState.Stopped, supervisor.State);
+        Assert.Equal(0, Volatile.Read(ref exits));
+    }
+
+    [Fact]
+    public async Task APressDoesNotRestartAFaultedWorker()
+    {
+        var supervisor = Supervisor("--health-delay-ms", "-1");
+        await using var engine = Engine(supervisor);
+        Assert.False((await engine.StartAsync()).Succeeded);
+
+        await engine.PreloadAsync().WaitAsync(Patience);
+
+        Assert.Equal(RuntimeWorkerState.Faulted, supervisor.State);
+    }
+
+    [Fact]
+    public async Task APressDuringAnUnloadEndsWithTheEngineLoaded()
+    {
+        var clock = new Deterministic.ManualClock();
+        var supervisor = Supervisor("--shutdown-delay-ms", "500");
+        await using var engine = Engine(
+            supervisor,
+            probe: new TightMemory(),
+            clock: clock,
+            idleCheckInterval: TimeSpan.FromHours(1));
+        await engine.StartAsync();
+        var first = supervisor.WorkerProcessId;
+        clock.Advance(TimeSpan.FromMinutes(2));
+
+        var unload = engine.CheckIdleUnloadAsync();
+        await engine.PreloadAsync().WaitAsync(Patience);
+
+        Assert.True(await unload.WaitAsync(Patience));
+        Assert.NotNull(supervisor.WorkerProcessId);
+        Assert.NotEqual(first, supervisor.WorkerProcessId);
+    }
+
+    [Fact]
+    public async Task AStopCancelsThePreloadAndAPressAfterItLoadsAgain()
+    {
+        // A PC going to sleep stops the worker; the first press after it wakes loads it.
+        var supervisor = Supervisor("--health-delay-ms", "3000");
+        await using var engine = Engine(supervisor);
+        var preload = engine.PreloadAsync();
+        await Task.Delay(300);
+
+        Assert.True((await engine.StopAsync().WaitAsync(Patience)).Succeeded);
+        await preload.WaitAsync(Patience);
+        Assert.Null(supervisor.WorkerProcessId);
+
+        await engine.PreloadAsync().WaitAsync(Patience);
+        Assert.NotNull(supervisor.WorkerProcessId);
+    }
+
+    [Fact]
+    public async Task QuittingDoesNotWaitOutAPreload()
+    {
+        var supervisor = Supervisor("--health-delay-ms", "60000");
+        var engine = Engine(supervisor, startupTimeout: TimeSpan.FromSeconds(90));
+        var preload = engine.PreloadAsync();
+        await Task.Delay(300);
+
+        await engine.DisposeAsync().AsTask().WaitAsync(Patience);
+
+        Assert.True(preload.IsCompleted);
+        Assert.True(supervisor.WorkerGone);
+    }
+
+    [Theory]
+    [InlineData(RuntimeWorkloadKind.LocalPolishBackground, false)]
+    [InlineData(RuntimeWorkloadKind.LocalPolish, false)]
+    [InlineData(RuntimeWorkloadKind.LivePreview, true)]
+    public async Task APreloadStandsAsideWhilePolishHoldsTheGraphicsCard(RuntimeWorkloadKind holder, bool loads)
+    {
+        using var arbiter = new RuntimeResourceArbiter();
+        var held = await arbiter.AcquireAsync(RuntimeResourceKind.Accelerator, holder, TimeSpan.Zero);
+        var supervisor = Supervisor();
+        await using var engine = Engine(supervisor, arbiter: arbiter);
+
+        await engine.PreloadAsync().WaitAsync(Patience);
+
+        Assert.Equal(loads, supervisor.WorkerProcessId is not null);
+        // It claims nothing of its own.
+        Assert.Equal(holder, arbiter.ActiveOwners[RuntimeResourceKind.Accelerator]);
+        await held.Lease!.DisposeAsync();
+    }
+
+    private static CapturedAudio Take()
+    {
+        var speech = new float[1600];
+        Array.Fill(speech, 0.2f);
+        return new CapturedAudio(DictationSessionId.Create(), speech, 16_000, 1);
+    }
+
+    private static RuntimeWorkerSupervisor Supervisor(params string[] arguments)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+        Assert.True(File.Exists(path), $"Worker apphost missing: {path}");
+        return new RuntimeWorkerSupervisor(path, ["--test-transcribe-stub", .. arguments], maximumRestarts: 1);
+    }
+
+    private static RuntimeWorkerTranscriptionEngine Engine(
+        RuntimeWorkerSupervisor supervisor,
+        TimeSpan? startupTimeout = null,
+        ISystemResourceProbe? probe = null,
+        TimeProvider? clock = null,
+        TimeSpan? idleCheckInterval = null,
+        RuntimeResourceArbiter? arbiter = null) => new(
+        supervisor,
+        "test:preload",
+        startupTimeout ?? TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(10),
+        resourceAdmission: arbiter,
+        resourceKind: arbiter is null ? RuntimeResourceKind.Cpu : RuntimeResourceKind.Accelerator,
+        resourceProbe: probe,
+        clock: clock,
+        idleCheckInterval: idleCheckInterval);
+
+    private sealed class TightMemory : ISystemResourceProbe
+    {
+        public SystemResourceSnapshot Probe() => new(
+            AvailableDiskBytes: long.MaxValue,
+            AvailablePhysicalMemoryBytes: ModelUnloadPolicy.MemoryPressureBytes / 2,
+            MemoryLoadPercent: 95,
+            IsAvailable: true);
+    }
+}
