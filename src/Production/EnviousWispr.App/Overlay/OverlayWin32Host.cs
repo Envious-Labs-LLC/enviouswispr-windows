@@ -333,7 +333,7 @@ internal sealed class OverlayWin32Host : IDisposable
         }
 
         _wanted = true;
-        _ = UncloakAfterCommitAsync(++_visibilityGeneration);
+        _ = CloakAfterCommitAsync(cloaked: false, ++_visibilityGeneration);
     }
 
     public void Hide()
@@ -345,7 +345,7 @@ internal sealed class OverlayWin32Host : IDisposable
 
         _wanted = false;
         _surface.Opacity = 0;
-        _ = CloakAfterCommitAsync(++_visibilityGeneration);
+        _ = CloakAfterCommitAsync(cloaked: true, ++_visibilityGeneration);
     }
 
     private void EnsureShown()
@@ -359,19 +359,17 @@ internal sealed class OverlayWin32Host : IDisposable
         _appWindow.Show(activateWindow: false);
     }
 
-    private async Task UncloakAfterCommitAsync(int generation)
+    // Reveals or conceals once the frame that goes with it is committed, unless a later show or hide
+    // has taken over.
+    private async Task CloakAfterCommitAsync(bool cloaked, int generation)
     {
         await FrameCommittedAsync().ConfigureAwait(true);
-        if (generation == _visibilityGeneration && !_disposed)
+        if (generation != _visibilityGeneration || _disposed)
         {
-            _ = SetCloaked(false);
+            return;
         }
-    }
 
-    private async Task CloakAfterCommitAsync(int generation)
-    {
-        await FrameCommittedAsync().ConfigureAwait(true);
-        if (generation == _visibilityGeneration && !_disposed && !SetCloaked(true))
+        if (!SetCloaked(cloaked) && cloaked)
         {
             // Invisible either way; hiding outright keeps it from taking clicks.
             _shown = false;
