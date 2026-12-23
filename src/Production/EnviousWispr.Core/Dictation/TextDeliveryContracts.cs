@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
 
@@ -301,7 +302,8 @@ public sealed record TextCommitResult(
     PasteArrivalStatus ArrivalStatus = PasteArrivalStatus.NotAttempted,
     int? ArrivalElapsedMilliseconds = null,
     bool ClipboardCleanupPending = false,
-    string? RemoteDesktopAppName = null);
+    string? RemoteDesktopAppName = null,
+    PasteKeyDiagnostic? PasteKeys = null);
 
 /// <param name="Fault">The defect that stopped the delivery, for <see cref="TextDeliveryRefusalReason.DeliveryFaulted"/> and <see cref="TextDeliveryRefusalReason.DeliveryDisposed"/>; null otherwise.</param>
 /// <param name="ClipboardUncertain">Carried from <see cref="TextCommitResult.ClipboardUncertain"/>: the clipboard could not be given back, and the person is told.</param>
@@ -323,7 +325,8 @@ public sealed record DeliveryResult(
     CaseRepairDecision CaseDecision = CaseRepairDecision.None,
     bool CandidateDeletesDictatedText = false,
     bool ClipboardCleanupPending = false,
-    string? RemoteDesktopAppName = null);
+    string? RemoteDesktopAppName = null,
+    PasteKeyDiagnostic? PasteKeys = null);
 
 public interface ITextTargetAdapter
 {

@@ -142,7 +142,8 @@ public sealed record PrivacySafeDiagnosticRecord(
     DiagnosticSnippetImport? SnippetImport = null,
     DiagnosticWordImport? WordImport = null,
     CaseRepairDecision? CaseRepairDecision = null,
-    DictationTakeOutcome? TakeOutcome = null)
+    DictationTakeOutcome? TakeOutcome = null,
+    PasteKeyDiagnostic? PasteKeys = null)
 {
     public const long MaximumElapsedMilliseconds = 86_400_000;
 
@@ -187,6 +188,8 @@ public sealed record PrivacySafeDiagnosticRecord(
             entry.CaseRepairDecision is { } caseRepairDecision && Enum.IsDefined(caseRepairDecision)
                 ? caseRepairDecision
                 : null,
-            entry.TakeOutcome is { } takeOutcome && Enum.IsDefined(takeOutcome) ? takeOutcome : null);
+            entry.TakeOutcome is { } takeOutcome && Enum.IsDefined(takeOutcome) ? takeOutcome : null,
+            // A SHORT PASTE KEYSTROKE AS CATEGORIES AND BOUNDED NUMBERS (#499), dropped whole when out of range.
+            entry.PasteKeys is { } pasteKeys && pasteKeys.IsWithinBounds() ? pasteKeys : null);
     }
 }

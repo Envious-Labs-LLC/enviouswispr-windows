@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
 
@@ -472,11 +473,13 @@ internal static partial class WindowsClipboardPaste
         bool restoreClipboard,
         Func<TextDeliveryRefusalReason> preflight,
         Action<string> writeText,
-        Func<bool> sendPaste,
+        Func<PasteKeySend> sendPaste,
         CancellationToken cancellationToken,
         TimeSpan? settleDelay = null,
         Action<string>? writeFallbackText = null,
-        Action? onPasteDispatched = null)
+        Action? onPasteDispatched = null,
+        Func<PasteDesktopKind>? readDesktop = null,
+        Action<TimeSpan>? retryWait = null)
     {
         ArgumentNullException.ThrowIfNull(preflight);
         ArgumentNullException.ThrowIfNull(writeText);
@@ -494,7 +497,9 @@ internal static partial class WindowsClipboardPaste
                 settleDelay ?? PasteSettle,
                 onPasteDispatched,
                 deferRestore: false,
-                cancellationToken).Result,
+                cancellationToken,
+                readDesktop,
+                retryWait).Result,
             cancellationToken);
     }
 
@@ -505,11 +510,13 @@ internal static partial class WindowsClipboardPaste
         Func<TextDeliveryRefusalReason> preflight,
         Action<string> writeText,
         Action<string> writeFallbackText,
-        Func<bool> sendPaste,
+        Func<PasteKeySend> sendPaste,
         TimeSpan settleDelay,
         Action? onPasteDispatched,
         bool deferRestore,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<PasteDesktopKind>? readDesktop = null,
+        Action<TimeSpan>? retryWait = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ClipboardSnapshot? snapshot = null;
@@ -606,8 +613,34 @@ internal static partial class WindowsClipboardPaste
                 fallbackText);
         }
 
-        if (!sendPaste())
+        var (sent, pasteKeys, boardLost) = SendWithRetry(
+            sendPaste,
+            ourSequence,
+            preflight,
+            readDesktop ?? ReadInputDesktopKind,
+            // A cancel ends the wait at once; the wait pumps on this STA thread, as PumpingWait does.
+            retryWait ?? (delay => cancellationToken.WaitHandle.WaitOne(delay)),
+            cancellationToken);
+
+        if (!sent)
         {
+            // THE CLIPBOARD BECAME SOMEBODY ELSE'S DURING A RETRY WAIT (#499): what is there is their newer copy, so
+            // nothing is written or restored over it, and no clipboard fallback is claimed. Recovery keeps the words.
+            if (boardLost)
+            {
+                return new DeferredPasteDispatch(
+                    new TextCommitResult(
+                        TextDeliveryRoute.None,
+                        Delivered: false,
+                        ClipboardFallback: false,
+                        ClipboardRestored: false,
+                        TextDeliveryRefusalReason.InputBlocked,
+                        PasteKeys: pasteKeys),
+                    Snapshot: null,
+                    OwnedSequence: null,
+                    fallbackText);
+            }
+
             if (writeFallbackText != writeText)
             {
                 var unmarkedFallback = WriteClipboardText(fallbackText, writeFallbackText);
@@ -621,7 +654,8 @@ internal static partial class WindowsClipboardPaste
                             ClipboardFallback: false,
                             ClipboardRestored: restored,
                             TextDeliveryRefusalReason.ClipboardUnavailable,
-                            ClipboardUncertain: uncertain),
+                            ClipboardUncertain: uncertain,
+                            PasteKeys: pasteKeys),
                         Snapshot: null,
                         OwnedSequence: null,
                         fallbackText);
@@ -634,7 +668,8 @@ internal static partial class WindowsClipboardPaste
                     Delivered: false,
                     ClipboardFallback: true,
                     ClipboardRestored: false,
-                    TextDeliveryRefusalReason.InputBlocked),
+                    TextDeliveryRefusalReason.InputBlocked,
+                    PasteKeys: pasteKeys),
                 Snapshot: null,
                 OwnedSequence: null,
                 fallbackText);
@@ -650,7 +685,8 @@ internal static partial class WindowsClipboardPaste
                     Delivered: true,
                     ClipboardFallback: false,
                     ClipboardRestored: false,
-                    ClipboardCleanupPending: true),
+                    ClipboardCleanupPending: true,
+                    PasteKeys: pasteKeys),
                 snapshot,
                 ourSequence,
                 fallbackText);
@@ -668,10 +704,103 @@ internal static partial class WindowsClipboardPaste
                 Delivered: true,
                 ClipboardFallback: false,
                 ClipboardRestored: pastedRestored,
-                ClipboardUncertain: pastedUncertain),
+                ClipboardUncertain: pastedUncertain,
+                PasteKeys: pasteKeys),
             Snapshot: null,
             OwnedSequence: null,
             fallbackText);
+    }
+
+    /// <summary>The waits before each further try of a paste whose key-down put in nothing.</summary>
+    /// <remarks>Half a second in all: the person is waiting for a paste that has already failed (#499).</remarks>
+    internal static readonly IReadOnlyList<TimeSpan> PasteRetryDelays =
+    [
+        TimeSpan.FromMilliseconds(50),
+        TimeSpan.FromMilliseconds(150),
+        TimeSpan.FromMilliseconds(300),
+    ];
+
+    /// <summary>Sends the paste chord, and sends it again only while nothing at all went in and nothing has changed.</summary>
+    /// <remarks>
+    /// A SECOND PASTE OF THE SAME WORDS IS WORSE THAN A REFUSED ONE (#499). Only a key-down that SendInput counted as
+    /// zero is tried again. Before each try the take is not cancelled, the clipboard is still our write, and the
+    /// preflight passes; a preflight that throws is a no. Any doubt ends the tries.
+    /// </remarks>
+    private static (bool Sent, PasteKeyDiagnostic? Keys, bool BoardLost) SendWithRetry(
+        Func<PasteKeySend> sendPaste,
+        uint? ourSequence,
+        Func<TextDeliveryRefusalReason> preflight,
+        Func<PasteDesktopKind> readDesktop,
+        Action<TimeSpan> wait,
+        CancellationToken cancellationToken)
+    {
+        var send = sendPaste();
+        if (send.Sent)
+        {
+            return (true, null, false);
+        }
+
+        var first = Describe(send);
+        var last = first;
+        var tries = 1;
+        var boardLost = false;
+        foreach (var delay in PasteRetryDelays)
+        {
+            if (send.Failure != PasteSendFailure.KeyDownNothingSent || cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            wait(delay);
+            if (GetClipboardSequenceNumber() != ourSequence)
+            {
+                boardLost = true;
+                break;
+            }
+
+            if (cancellationToken.IsCancellationRequested || !StillPasteable())
+            {
+                break;
+            }
+
+            // Asked again after the preflight, which reads the target and takes time of its own.
+            if (GetClipboardSequenceNumber() != ourSequence)
+            {
+                boardLost = true;
+                break;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            send = sendPaste();
+            tries++;
+            if (send.Sent)
+            {
+                return (true, first with { Tries = tries }, false);
+            }
+
+            last = Describe(send);
+        }
+
+        return (false, last with { Tries = tries }, boardLost);
+
+        PasteKeyDiagnostic Describe(PasteKeySend failed) =>
+            new(failed.Failure!.Value, failed.Inserted, failed.Win32Error, readDesktop(), Tries: 1);
+
+        bool StillPasteable()
+        {
+            try
+            {
+                return preflight() == TextDeliveryRefusalReason.None;
+            }
+            catch (Exception exception) when (exception is not (StackOverflowException or OutOfMemoryException))
+            {
+                return false;
+            }
+        }
     }
 
     /// <summary>Puts the snapshot back if the clipboard still holds our write; says whether it did, and whether a restore that was ours to make failed.</summary>

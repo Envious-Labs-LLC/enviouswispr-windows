@@ -285,6 +285,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             CaseDecision: repair.CaseDecision,
             CandidateDeletesDictatedText: repair.CandidateDeletesDictatedText,
             ClipboardCleanupPending: commit.ClipboardCleanupPending,
+            PasteKeys: commit.PasteKeys,
             RemoteDesktopAppName: commit.RemoteDesktopAppName
                 ?? (commit.RefusalReason == TextDeliveryRefusalReason.RemoteDesktopTarget
                     ? RemoteDesktopTargetCatalog.DescribeAppName(request.Target.ProcessName)

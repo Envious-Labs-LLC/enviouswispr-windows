@@ -24,6 +24,19 @@ public sealed class ClipboardFactAttribute : FactAttribute
     }
 }
 
+/// <summary>The theory form of <see cref="ClipboardFactAttribute"/>.</summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+public sealed class ClipboardTheoryAttribute : TheoryAttribute
+{
+    public ClipboardTheoryAttribute()
+    {
+        if (!WindowsTextDeliverySafetyTests.ClipboardAvailable())
+        {
+            Skip = "No clipboard can be reached from this session; the production-paste half did not run.";
+        }
+    }
+}
+
 [Collection("SystemClipboard")]
 public sealed class WindowsTextDeliverySafetyTests
 {
