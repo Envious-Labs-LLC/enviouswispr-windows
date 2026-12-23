@@ -109,10 +109,10 @@ public interface ISessionFinalizationEffects
     /// <summary>The final status line for a dictation that was not delivered.</summary>
     void ShowHeldStatus(FinalizationReport report);
 
-    /// <summary>Surfaces an advisory when the completed capture delivered only exact digital silence.</summary>
     /// <summary>Whether Windows reported the microphone muted for the capture just ended.</summary>
     bool LastCaptureWasMuted => false;
 
+    /// <summary>Surfaces an advisory when the completed capture delivered only exact digital silence.</summary>
     void ShowZeroSignalAdvisory() => ShowHeldStatus(new FinalizationReport(FinalizationOutcome.Held));
 
     /// <summary>Tears down any warm-idle capture after a whole-zero recording so the next take opens cleanly.</summary>
@@ -133,7 +133,6 @@ public interface ISessionFinalizationEffects
     {
     }
 
-    /// <summary>The whole wait, whichever way the finalisation left.</summary>
     /// <summary>
     /// One sample of how long a release was waited on, for every exit that started the wait. The take counts
     /// as a completed dictation only when <paramref name="accepted"/> says the words were pasted or copied.
