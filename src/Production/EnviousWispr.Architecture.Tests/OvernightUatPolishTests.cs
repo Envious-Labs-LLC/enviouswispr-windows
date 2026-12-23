@@ -111,7 +111,7 @@ public sealed class OvernightUatPolishTests
     }
 
     [Fact]
-    public void ReadingWellUsesSquareBleedRootExactRegionClipAndNonOverlappingBadgeSpacing()
+    public void OverlayRoundsItsOwnPillInsideTheWindowShapeAndKeepsBadgesApart()
     {
         var root = FindRepositoryRoot();
         var xamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "DictationOverlayWindow.xaml");
@@ -135,20 +135,13 @@ public sealed class OvernightUatPolishTests
             .OfType<MethodDeclarationSyntax>()
             .Single(m => m.Identifier.ValueText == "ApplySurface")
             .ToString();
-        Assert.Contains("_overlayRoot.CornerRadius = new CornerRadius(0);", applySurface, StringComparison.Ordinal);
-        Assert.DoesNotContain("radius + WindowBleed", applySurface, StringComparison.Ordinal);
+        // The window is transparent and larger than the pill, so the pill's own surface is rounded and the
+        // window shape sits a ring outside it (OverlayHostGeometry), never on its drawn edge.
+        Assert.Contains("_overlayRoot.CornerRadius = innerCorners;", applySurface, StringComparison.Ordinal);
 
         var hostText = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "Overlay", "OverlayWin32Host.cs"));
-        var hostTree = CSharpSyntaxTree.ParseText(hostText).GetRoot();
-        var clipMethod = hostTree.DescendantNodes()
-            .OfType<MethodDeclarationSyntax>()
-            .Single(m => m.Identifier.ValueText == "ClipToPillShape")
-            .ToString();
-        Assert.Contains("_overlayWidth - fringe,", clipMethod, StringComparison.Ordinal);
-        Assert.Contains("_overlayHeight - fringe,", clipMethod, StringComparison.Ordinal);
-        Assert.DoesNotContain("_overlayWidth - fringe + 1", clipMethod, StringComparison.Ordinal);
-        Assert.DoesNotContain("_overlayHeight - fringe + 1", clipMethod, StringComparison.Ordinal);
+        Assert.Contains("ApplyShape(OverlayHostGeometry.WindowShape(pill, _rasterScale));", hostText, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -46,10 +46,14 @@
             <!--
                 THE RECORDING CAPSULE IS CHARCOAL IN BOTH THEMES, as macOS draws it: Classic, Level
                 Rail and Processing float over somebody else's document and carry white ink, so they
-                never follow the app's theme. OverlayCapsuleBackground.swift: #14141C at 0.82.
+                never follow the app's theme. OverlayCapsuleBackground.swift is #14141C at 0.82 over a blur.
+                A Windows pill has no blur behind it, so any transparency lets the text underneath read
+                through: the capsule, the preview panel and the learned card are fully solid.
             -->
-            <Color x:Key="PillCapsuleSurfaceColor">#D114141C</Color>
-            <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#D114141C" />
+            <Color x:Key="PillCapsuleSurfaceColor">#FF14141C</Color>
+            <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#FF14141C" />
+            <SolidColorBrush x:Key="PillShadowBrush" Color="#66000000" />
+            <SolidColorBrush x:Key="PillBackdropFallbackBrush" Color="#FF14141C" />
             <Color x:Key="PillCapsuleBorderColor">#1AFFFFFF</Color>
             <SolidColorBrush x:Key="PillCapsuleBorderBrush" Color="#1AFFFFFF" />
             <Color x:Key="PillCapsuleTextColor">#FFFFFFFF</Color>
@@ -138,12 +142,12 @@
                 THE READING WELL FOLLOWS THE APP'S THEME, and Light is not an inversion of Dark.
                 PreviewPillPalette.swift, light column: a warm near-white surface with violet-black ink.
             -->
-            <Color x:Key="PillWellSurfaceColor">#F0FCFAFF</Color>
-            <SolidColorBrush x:Key="PillWellSurfaceBrush" Color="#F0FCFAFF" />
+            <Color x:Key="PillWellSurfaceColor">#FFFCFAFF</Color>
+            <SolidColorBrush x:Key="PillWellSurfaceBrush" Color="#FFFCFAFF" />
             <Color x:Key="PillWellSurfaceClearColor">#00FCFAFF</Color>
             <SolidColorBrush x:Key="PillWellSurfaceClearBrush" Color="#00FCFAFF" />
             <LinearGradientBrush x:Key="PillWellFadeBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Offset="0" Color="#F0FCFAFF" />
+                <GradientStop Offset="0" Color="#FFFCFAFF" />
                 <GradientStop Offset="1" Color="#00FCFAFF" />
             </LinearGradientBrush>
             <Color x:Key="PillWellBorderColor">#240F0A1A</Color>
@@ -178,8 +182,8 @@
             <SolidColorBrush x:Key="PillWheelPurpleBrush" Color="#FFBF5AF2" />
 
             <!-- Self-Learning Dictionary Undo pill: Light theme matches macOS atlas notice-correction-learned-light.png -->
-            <Color x:Key="PillLearnedSurfaceColor">#FAFCFAFF</Color>
-            <SolidColorBrush x:Key="PillLearnedSurfaceBrush" Color="#FAFCFAFF" />
+            <Color x:Key="PillLearnedSurfaceColor">#FFFCFAFF</Color>
+            <SolidColorBrush x:Key="PillLearnedSurfaceBrush" Color="#FFFCFAFF" />
             <Color x:Key="PillLearnedBorderColor">#330F0A1A</Color>
             <SolidColorBrush x:Key="PillLearnedBorderBrush" Color="#330F0A1A" />
             <Color x:Key="PillLearnedTextColor">#FF0F0A1A</Color>
@@ -237,9 +241,11 @@
             <Color x:Key="PillDistressWashColor">#4AEF7C89</Color>
             <SolidColorBrush x:Key="PillDistressWashBrush" Color="#4AEF7C89" />
 
-            <!-- Slightly denser than Light: there is no blur behind a Windows pill to carry it on a dark desktop. -->
-            <Color x:Key="PillCapsuleSurfaceColor">#E014141C</Color>
-            <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#E014141C" />
+            <!-- Fully solid, as in Light: nothing blurs what is behind a Windows pill. -->
+            <Color x:Key="PillCapsuleSurfaceColor">#FF14141C</Color>
+            <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#FF14141C" />
+            <SolidColorBrush x:Key="PillShadowBrush" Color="#66000000" />
+            <SolidColorBrush x:Key="PillBackdropFallbackBrush" Color="#FF14141C" />
             <Color x:Key="PillCapsuleBorderColor">#1AFFFFFF</Color>
             <SolidColorBrush x:Key="PillCapsuleBorderBrush" Color="#1AFFFFFF" />
             <Color x:Key="PillCapsuleTextColor">#FFFFFFFF</Color>
@@ -325,12 +331,12 @@
             <SolidColorBrush x:Key="PillCardFooterBrush" Color="#FFAAA2BF" />
 
             <!-- PreviewPillPalette.swift, dark column. -->
-            <Color x:Key="PillWellSurfaceColor">#E6110F18</Color>
-            <SolidColorBrush x:Key="PillWellSurfaceBrush" Color="#E6110F18" />
+            <Color x:Key="PillWellSurfaceColor">#FF110F18</Color>
+            <SolidColorBrush x:Key="PillWellSurfaceBrush" Color="#FF110F18" />
             <Color x:Key="PillWellSurfaceClearColor">#00110F18</Color>
             <SolidColorBrush x:Key="PillWellSurfaceClearBrush" Color="#00110F18" />
             <LinearGradientBrush x:Key="PillWellFadeBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Offset="0" Color="#E6110F18" />
+                <GradientStop Offset="0" Color="#FF110F18" />
                 <GradientStop Offset="1" Color="#00110F18" />
             </LinearGradientBrush>
             <Color x:Key="PillWellBorderColor">#21FFFFFF</Color>
@@ -363,8 +369,8 @@
             <SolidColorBrush x:Key="PillWheelPurpleBrush" Color="#FFBF5AF2" />
 
             <!-- Self-Learning Dictionary Undo pill: Dark theme matches macOS atlas notice-correction-learned-dark.png -->
-            <Color x:Key="PillLearnedSurfaceColor">#F514111C</Color>
-            <SolidColorBrush x:Key="PillLearnedSurfaceBrush" Color="#F514111C" />
+            <Color x:Key="PillLearnedSurfaceColor">#FF14111C</Color>
+            <SolidColorBrush x:Key="PillLearnedSurfaceBrush" Color="#FF14111C" />
             <Color x:Key="PillLearnedBorderColor">#33FFFFFF</Color>
             <SolidColorBrush x:Key="PillLearnedBorderBrush" Color="#33FFFFFF" />
             <Color x:Key="PillLearnedTextColor">#F7FFFFFF</Color>
@@ -424,6 +430,8 @@
 
             <StaticResource x:Key="PillCapsuleSurfaceColor" ResourceKey="SystemColorWindowColor" />
             <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="PillShadowBrush" Color="#00000000" />
+            <SolidColorBrush x:Key="PillBackdropFallbackBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <StaticResource x:Key="PillCapsuleBorderColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="PillCapsuleBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="PillCapsuleTextColor" ResourceKey="SystemColorWindowTextColor" />

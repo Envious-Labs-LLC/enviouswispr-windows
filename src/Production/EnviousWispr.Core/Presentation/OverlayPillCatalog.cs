@@ -123,6 +123,15 @@ public static class OverlayPillCatalog
             _ => "PillCapsuleEdgeStyle",
         };
 
+    // The icon says what the advisory is about, which is what its button opens.
+    private static string AdvisoryGlyph(PillActionKind? action) => action switch
+    {
+        PillActionKind.OpenMicrophoneSettings or PillActionKind.OpenMicrophonePrivacySettings => "\uF781",
+        PillActionKind.OpenPolishSettings => "\uE70F",
+        PillActionKind.OpenTranscriptionSettings => "\uE950",
+        _ => "\uE946",
+    };
+
     public static (string Title, string IconGlyph) ResolvePresentation(DictationStatus status)
     {
         var detail = status.Text;
@@ -135,7 +144,7 @@ public static class OverlayPillCatalog
             DictationOverlayState.EngineReady => (string.IsNullOrWhiteSpace(detail) ? "Ready, press to dictate" : detail, string.Empty),
             DictationOverlayState.ImportStatus => (fallback, "\uE895"),
             DictationOverlayState.Success => (string.IsNullOrWhiteSpace(detail) ? "Copied to your clipboard" : detail, string.Empty),
-            DictationOverlayState.Advisory => (fallback, "\uF781"),
+            DictationOverlayState.Advisory => (fallback, AdvisoryGlyph(status.Action?.Kind)),
             DictationOverlayState.Suggestion => (fallback, "\uE774"),
             DictationOverlayState.Warning => (fallback, string.Empty),
             DictationOverlayState.RetainedPaste => (string.IsNullOrWhiteSpace(detail) ? "Paste did not land. Text kept on clipboard. Press Ctrl+V" : detail, string.Empty),
