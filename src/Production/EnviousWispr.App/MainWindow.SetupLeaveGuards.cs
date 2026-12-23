@@ -571,7 +571,8 @@ public sealed partial class MainWindow
         var searching = _pendingSettingsSearch is not null;
         CompletePendingSettingsSearchNavigation(route);
         var fromSidebar = _switchFromSidebar;
-        DispatcherQueue.TryEnqueue(() => SettleFocusAfterPageSwitch(fromSidebar, searching));
+        // Low priority, so the new page has been laid out and its controls can take focus.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SettleFocusAfterPageSwitch(fromSidebar, searching));
     }
 
     /// <summary>Whether the page now showing was chosen in the sidebar, which then keeps the focus.</summary>
@@ -601,11 +602,13 @@ public sealed partial class MainWindow
         }
 
         // A settings search lands on the exact setting itself; leave it there.
-        if (FindVisibleContentRowPage() is not { } page || (searching && focused is not null && !ReferenceEquals(focused, SidebarResizeHandle)))
+        if (searching && focused is not null && !ReferenceEquals(focused, SidebarResizeHandle))
         {
             return;
         }
 
-        (FocusManager.FindFirstFocusableElement(page) as Control)?.Focus(FocusState.Programmatic);
+        // Every page's host stays visible and only its content collapses, so search the whole content area.
+        MainContentGrid.UpdateLayout();
+        (FocusManager.FindFirstFocusableElement(MainContentGrid) as Control)?.Focus(FocusState.Programmatic);
     }
 }
