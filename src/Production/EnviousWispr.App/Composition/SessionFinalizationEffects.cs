@@ -164,7 +164,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             // A FAULT SAYS WHERE AND WHAT FAMILY, AND NOTHING ELSE: the stage it was thrown in and the
             // exception's kind, both fixed enums; never its type name or message.
             DeliveryStage: delivery.Fault?.Stage,
-            Fault: delivery.Fault?.Kind));
+            Fault: delivery.Fault?.Kind,
+            PasteKeys: delivery.PasteKeys));
         if (delivery.CaseDecision != CaseRepairDecision.None)
         {
             _logger.Write(new AppLogEntry(

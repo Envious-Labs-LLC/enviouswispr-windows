@@ -49,7 +49,8 @@ public sealed record LocalDiagnosticLine(
     DiagnosticSnippetImport? SnippetImport = null,
     DiagnosticWordImport? WordImport = null,
     CaseRepairDecision? CaseRepairDecision = null,
-    DictationTakeOutcome? TakeOutcome = null)
+    DictationTakeOutcome? TakeOutcome = null,
+    PasteKeyDiagnostic? PasteKeys = null)
 {
     /// <summary>Takes a line that is safe to send and adds what only this machine may know.</summary>
     public static LocalDiagnosticLine From(PrivacySafeDiagnosticRecord record, Guid? dictationId)
@@ -75,6 +76,7 @@ public sealed record LocalDiagnosticLine(
             record.SnippetImport,
             record.WordImport,
             record.CaseRepairDecision,
-            record.TakeOutcome);
+            record.TakeOutcome,
+            record.PasteKeys);
     }
 }

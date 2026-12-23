@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
 
@@ -301,8 +302,11 @@ public sealed record TextCommitResult(
     PasteArrivalStatus ArrivalStatus = PasteArrivalStatus.NotAttempted,
     int? ArrivalElapsedMilliseconds = null,
     bool ClipboardCleanupPending = false,
-    string? RemoteDesktopAppName = null);
+    string? RemoteDesktopAppName = null,
+    PasteKeyDiagnostic? PasteKeys = null,
+    bool PasteStopped = false);
 
+/// <param name="PasteStopped">The clipboard stopped being ours while a paste was being tried again (#499): nothing was sent, written or restored after that.</param>
 /// <param name="Fault">The defect that stopped the delivery, for <see cref="TextDeliveryRefusalReason.DeliveryFaulted"/> and <see cref="TextDeliveryRefusalReason.DeliveryDisposed"/>; null otherwise.</param>
 /// <param name="ClipboardUncertain">Carried from <see cref="TextCommitResult.ClipboardUncertain"/>: the clipboard could not be given back, and the person is told.</param>
 /// <param name="DeliveredText">The actual text delivered into the target (after seam repair), when delivered; never logged.</param>
@@ -323,7 +327,9 @@ public sealed record DeliveryResult(
     CaseRepairDecision CaseDecision = CaseRepairDecision.None,
     bool CandidateDeletesDictatedText = false,
     bool ClipboardCleanupPending = false,
-    string? RemoteDesktopAppName = null);
+    string? RemoteDesktopAppName = null,
+    PasteKeyDiagnostic? PasteKeys = null,
+    bool PasteStopped = false);
 
 public interface ITextTargetAdapter
 {

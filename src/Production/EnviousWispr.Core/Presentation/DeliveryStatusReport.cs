@@ -66,6 +66,9 @@ public static class DeliveryStatusReport
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.AccessibilityUnavailable } =>
             DictationStatus.Warning("Windows accessibility did not answer, so the text was copied only. Press Ctrl+V"),
         { ClipboardFallback: true } => DictationStatus.Warning("Copied. Press Ctrl+V"),
+        // NOT "COPIED" AND NOT CTRL+V (#499): the clipboard holds the person's own newer copy, and pasting would
+        // put that down instead of what they said.
+        { PasteStopped: true } => DictationStatus.Warning("Paste stopped. Text is held safely in memory"),
         { RefusalReason: TextDeliveryRefusalReason.ClipboardUnavailable } =>
             DictationStatus.Warning("Clipboard unavailable. Text is held safely in memory"),
         { RefusalReason: TextDeliveryRefusalReason.DirectWriteUnverified } =>
