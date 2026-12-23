@@ -31,6 +31,16 @@ public sealed partial class OnboardingPageView : UserControl
         }
     }
 
+    private void OnboardingScroll_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e) => RefreshMoreBelow();
+
+    private void OnboardingScroll_SizeChanged(object sender, SizeChangedEventArgs e) => RefreshMoreBelow();
+
+    private void RefreshMoreBelow() =>
+        OnboardingMoreBelowFade.Visibility =
+            OnboardingScroll.ScrollableHeight - OnboardingScroll.VerticalOffset > 1
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
     private void FinishOnboardingButton_Click(object sender, RoutedEventArgs e) => Host.FinishOnboardingButton_Click(sender, e);
 
     private void OnboardingBackButton_Click(object sender, RoutedEventArgs e) => Host.OnboardingBackButton_Click(sender, e);

@@ -96,8 +96,10 @@
             Grid.Row="1"
             AutomationProperties.Name="EnviousWispr setup"
             HorizontalScrollMode="Disabled"
-            VerticalScrollBarVisibility="Auto">
-            <Grid x:Name="OnboardingContent" x:FieldModifier="internal" Padding="{StaticResource BrandOnboardingContentPadding}">
+            VerticalScrollBarVisibility="Auto"
+            ViewChanged="OnboardingScroll_ViewChanged"
+            SizeChanged="OnboardingScroll_SizeChanged">
+            <Grid x:Name="OnboardingContent" x:FieldModifier="internal" SizeChanged="OnboardingScroll_SizeChanged" Padding="{StaticResource BrandOnboardingContentPadding}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="100*" MaxWidth="{StaticResource BrandOnboardingStageMaxWidth}" />
@@ -929,6 +931,17 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
+
+        <!-- Says there is more below: the scroll bar hides itself, and the footer line alone reads as the end. -->
+        <Border
+            x:Name="OnboardingMoreBelowFade"
+            Grid.Row="1"
+            Height="{StaticResource BrandOnboardingMoreBelowHeight}"
+            VerticalAlignment="Bottom"
+            Background="{ThemeResource BrandOnboardingMoreBelowBrush}"
+            IsHitTestVisible="False"
+            Visibility="Collapsed"
+            AutomationProperties.AccessibilityView="Raw" />
 
         <Border
             x:Name="OnboardingFooter"

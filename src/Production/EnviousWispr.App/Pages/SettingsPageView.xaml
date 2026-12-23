@@ -8,7 +8,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" />
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,16,0" Spacing="{StaticResource BrandSpacingL}">
+            <StackPanel Margin="{StaticResource BrandScrollPageContentMargin}" Spacing="{StaticResource BrandSpacingL}">
                 <Border x:Name="SettingsTabStrip" x:FieldModifier="internal" Style="{StaticResource BrandTabStripContainerStyle}" Visibility="Collapsed">
                     <Grid>
                         <Grid x:Name="DictationTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged" Visibility="Collapsed">

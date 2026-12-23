@@ -23,9 +23,6 @@
             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                     <TextBlock x:Name="ReleaseVersionText" Style="{StaticResource BrandRowTitleStyle}" Text="Version 0.19.0" VerticalAlignment="Center" />
-                    <Border Style="{StaticResource BrandAccentChipStyle}" Padding="6,2">
-                        <TextBlock x:Name="ReleaseChipText" Style="{StaticResource BrandAccentChipTextStyle}" />
-                    </Border>
                 </StackPanel>
                 <TextBlock x:Name="ReleaseSummaryText" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
             </StackPanel>

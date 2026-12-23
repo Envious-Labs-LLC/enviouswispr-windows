@@ -16,7 +16,6 @@ public sealed record WhatsNewSectionGroup(
 /// <summary>Complete structured showcase for the Windows What's New page.</summary>
 public sealed record WhatsNewShowcase(
     string ReleaseVersionTitle,
-    string PlatformChipText,
     string ReleaseSummaryText,
     IReadOnlyList<WhatsNewSectionGroup> Sections);
 
@@ -24,7 +23,6 @@ public sealed record WhatsNewShowcase(
 public static class WhatsNewPresentation
 {
     public const string CurrentVersionTitle = "Version 0.19.0";
-    public const string CurrentPlatformChipText = "Windows 11 Fluent";
     public const string CurrentReleaseSummaryText =
         "What's new in 2026 for Windows 11: EnviousMeet call recording and summaries, instant Control+F settings search, ChatGPT sign-in, Faster Polish, single-drop file transcription with subtitles, and refined audio, shortcut, and update controls.";
 
@@ -129,7 +127,6 @@ public static class WhatsNewPresentation
 
     private static readonly WhatsNewShowcase CachedShowcase = new(
         CurrentVersionTitle,
-        CurrentPlatformChipText,
         CurrentReleaseSummaryText,
         CachedSections);
 

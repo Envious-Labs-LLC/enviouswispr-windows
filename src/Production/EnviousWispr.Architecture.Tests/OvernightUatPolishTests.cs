@@ -172,7 +172,9 @@ public sealed class OvernightUatPolishTests
             var containerMargin = (string?)container.Attribute("Margin");
             Assert.True(
                 string.Equals(pagePadding, "0,0,16,0", StringComparison.Ordinal) ||
-                string.Equals(containerMargin, "0,0,16,0", StringComparison.Ordinal),
+                string.Equals(containerMargin, "0,0,16,0", StringComparison.Ordinal) ||
+                // Scrolling pages: the same right gutter, plus the bottom gap that now scrolls with the content.
+                string.Equals(containerMargin, "{StaticResource BrandScrollPageContentMargin}", StringComparison.Ordinal),
                 $"{pageName} must reserve 16 DIP on the right edge so overlay vertical scrollbars do not overlap text.");
         }
     }
