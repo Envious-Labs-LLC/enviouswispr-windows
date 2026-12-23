@@ -589,18 +589,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (TranscribeFilePrivacyBanner is not null)
-        {
-            TranscribeFilePrivacyBanner.Background = ResolveWindowThemeBrush(
-                isLocalOnly ? "BrandAccentLightBrush" : "BrandWarningSoftBrush");
-        }
+        TranscribeFilePrivacyBanner.Background = ResolveWindowThemeBrush(
+            isLocalOnly ? "BrandAccentLightBrush" : "BrandWarningSoftBrush");
 
         var foreground = ResolveWindowThemeBrush(isLocalOnly ? "BrandSuccessBrush" : "BrandWarningBrush");
         TranscribeFilePrivacyTitleText.Foreground = foreground;
-        if (TranscribeFilePrivacyIcon is not null)
-        {
-            TranscribeFilePrivacyIcon.Foreground = foreground;
-        }
+        TranscribeFilePrivacyIcon.Foreground = foreground;
     }
 
     private FileTranscriptionPolishConsent BuildCurrentFilePolishConsent()
