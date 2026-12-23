@@ -50,7 +50,7 @@ public sealed class LivePreviewReleaseTests
         await preview.StartAsync();
 
         var second = preview.PreviewAsync(Snapshot(), 1);
-        Assert.Single(runtime.Passes);
+        _ = Assert.Single(runtime.Passes);
         runtime.Finish();
         await runtime.SecondPass.Task.WaitAsync(TimeSpan.FromSeconds(5));
         runtime.Finish();
