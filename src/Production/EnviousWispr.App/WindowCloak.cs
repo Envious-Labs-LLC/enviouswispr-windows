@@ -1,0 +1,52 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml.Media;
+
+namespace EnviousWispr.App;
+
+/// <summary>Keeps a window off the screen until what it holds is drawn. The pill and the main window both use it.</summary>
+/// <remarks>
+/// A cloaked window is shown, laid out and drawn as usual, and Windows simply does not put it on the screen.
+/// </remarks>
+internal static class WindowCloak
+{
+    private const int DwmwaCloak = 13;
+
+    /// <summary>Cloaks or reveals the window. False when Windows refused, which leaves the window as it was.</summary>
+    public static bool TrySet(nint windowHandle, bool cloaked)
+    {
+        var value = cloaked ? 1u : 0u;
+        return DwmSetWindowAttribute(windowHandle, DwmwaCloak, ref value, sizeof(uint)) >= 0;
+    }
+
+    /// <summary>
+    /// Completes once XAML has drawn the current content AND the compositor has committed it, or once each
+    /// of those has had <paramref name="limit"/> and not reported. Call it on the window thread, before the
+    /// change whose frame is wanted can be drawn.
+    /// </summary>
+    public static async Task FrameCommittedAsync(TimeSpan limit)
+    {
+        var rendered = new TaskCompletionSource();
+        EventHandler<RenderedEventArgs> onRendered = (_, _) => rendered.TrySetResult();
+        CompositionTarget.Rendered += onRendered;
+        try
+        {
+            await WithinAsync(rendered.Task, limit).ConfigureAwait(true);
+        }
+        finally
+        {
+            CompositionTarget.Rendered -= onRendered;
+        }
+
+        var commit = CompositionTarget.GetCompositorForCurrentThread().RequestCommitAsync().AsTask();
+        await WithinAsync(commit, limit).ConfigureAwait(true);
+    }
+
+    // Returns when the work ends or the limit passes, on the window thread, and throws for neither.
+    private static async Task WithinAsync(Task work, TimeSpan limit) =>
+        await work.WaitAsync(limit).ConfigureAwait(
+            ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(
+        nint windowHandle, int attribute, ref uint value, int size);
+}

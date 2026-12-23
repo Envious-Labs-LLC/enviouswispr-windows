@@ -14,12 +14,71 @@ namespace EnviousWispr.App;
 /// <summary>The window shell: the resizable sidebar, the section eyebrows and the pill page's link to Live Preview.</summary>
 public sealed partial class MainWindow
 {
+    // Per step (drawn, then committed). A frame that is never reported must not leave the window unseen.
+    private static readonly TimeSpan FirstFrameWaitLimit = TimeSpan.FromMilliseconds(750);
+
+    private Action? _firstShow;
+
+    /// <summary>
+    /// The launch's first show. The window is activated at once but stays cloaked until its first frame is
+    /// committed, so no blank window is seen; <paramref name="shown"/> runs once, when it is on screen.
+    /// </summary>
+    public void ActivateWhenDrawn(Action shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (hwnd == 0 || !WindowCloak.TrySet(hwnd, cloaked: true))
+        {
+            Activate();
+            shown();
+            return;
+        }
+
+        _firstShow = () =>
+        {
+            _ = WindowCloak.TrySet(hwnd, cloaked: false);
+            shown();
+        };
+        try
+        {
+            var drawn = WindowCloak.FrameCommittedAsync(FirstFrameWaitLimit);
+            Activate();
+            _ = RevealAfterAsync(drawn);
+        }
+        catch
+        {
+            Reveal();
+            throw;
+        }
+    }
+
+    private async Task RevealAfterAsync(Task drawn)
+    {
+        try
+        {
+            await drawn.ConfigureAwait(true);
+        }
+        finally
+        {
+            Reveal();
+        }
+    }
+
+    // The first of the committed frame, the time limit, a failure and a request to come to the front wins.
+    private void Reveal()
+    {
+        var firstShow = _firstShow;
+        _firstShow = null;
+        firstShow?.Invoke();
+    }
+
     /// <summary>
     /// Shows the window if hidden in the notification area, restores it if minimized,
     /// and brings it to the foreground.
     /// </summary>
     public void BringToFront()
     {
+        Reveal();
         AppWindow.Show();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
         {
