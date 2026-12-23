@@ -299,6 +299,7 @@ public sealed class LivePreviewController : IAsyncDisposable
             _started = true;
             _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.LivePreviewStarted));
             var stabilizer = new LivePreviewAgreementStabilizer();
+            var listening = _clock.GetTimestamp();
             string? lastPublishedText = null;
             while (true)
             {
@@ -436,7 +437,8 @@ public sealed class LivePreviewController : IAsyncDisposable
                         stabilizedText = stabilizer.Stabilize(
                             update.Text,
                             snapshotPrefix,
-                            snapshotBaseSample);
+                            snapshotBaseSample,
+                            heardAt: _clock.GetElapsedTime(listening, started));
                     }
 
                     var displayText = LivePreviewTextFormatter.Format(

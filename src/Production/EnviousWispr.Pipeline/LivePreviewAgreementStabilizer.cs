@@ -28,6 +28,19 @@ public sealed class LivePreviewAgreementStabilizer
     private string _anchoredPrefix = string.Empty;
     private readonly List<WordUnit> _agreedTail = [];
     private List<WordUnit> _previousHypothesis = [];
+    private TimeSpan? _previousHeardAt;
+    private readonly TimeSpan _agreementSpan;
+
+    /// <summary>Recording time that must separate two hypotheses before their agreement locks a word.</summary>
+    /// <remarks>
+    /// AGREEMENT IS EVIDENCE ONLY WHEN THE SECOND PASS HEARD SOMETHING NEW. Two passes half a second
+    /// apart decode nearly the same audio and agree on a half-heard word, which then never changes
+    /// again. Faster updates (#497) still show every new word at once; only the locking waits.
+    /// </remarks>
+    public static readonly TimeSpan DefaultAgreementSpan = TimeSpan.FromMilliseconds(2_400);
+
+    public LivePreviewAgreementStabilizer(TimeSpan? agreementSpan = null) =>
+        _agreementSpan = agreementSpan ?? DefaultAgreementSpan;
 
     public IReadOnlyList<WordUnit> AgreedTail => _agreedTail;
 
@@ -38,7 +51,12 @@ public sealed class LivePreviewAgreementStabilizer
     /// <summary>
     /// Advances stabilization with a newly decoded trailing hypothesis and optional committed-prefix mark.
     /// </summary>
-    public string Stabilize(string rawTrailingHypothesis, string? committedPrefix = null, int committedThroughSample = 0)
+    /// <param name="heardAt">How far into the recording this hypothesis heard; null locks on any two calls.</param>
+    public string Stabilize(
+        string rawTrailingHypothesis,
+        string? committedPrefix = null,
+        int committedThroughSample = 0,
+        TimeSpan? heardAt = null)
     {
         if (committedThroughSample > _lastAnchoredSample)
         {
@@ -47,6 +65,7 @@ public sealed class LivePreviewAgreementStabilizer
             // Committed chunks moved out of the trailing preview slice; start trailing agreement fresh.
             _agreedTail.Clear();
             _previousHypothesis.Clear();
+            _previousHeardAt = null;
         }
         else if (!string.IsNullOrWhiteSpace(committedPrefix) && string.IsNullOrEmpty(_anchoredPrefix))
         {
@@ -63,6 +82,15 @@ public sealed class LivePreviewAgreementStabilizer
         var cut = ComputeCommittedCutIndex(_agreedTail, units, _previousHypothesis);
         var fresh = units.GetRange(cut, units.Count - cut);
 
+        // TOO SOON TO LOCK: show the newest words and keep the older hypothesis as the witness.
+        if (heardAt is { } now &&
+            _previousHeardAt is { } witnessed &&
+            _previousHypothesis.Count > 0 &&
+            now - witnessed < _agreementSpan)
+        {
+            return CombineAnchoredAndTail(_anchoredPrefix, JoinUnits(_agreedTail, fresh));
+        }
+
         var agreed = 0;
         while (agreed < fresh.Count &&
                agreed < _previousHypothesis.Count &&
@@ -77,6 +105,7 @@ public sealed class LivePreviewAgreementStabilizer
         }
 
         _previousHypothesis = fresh.GetRange(agreed, fresh.Count - agreed);
+        _previousHeardAt = heardAt;
 
         var tailText = JoinUnits(_agreedTail, _previousHypothesis);
         return CombineAnchoredAndTail(_anchoredPrefix, tailText);
