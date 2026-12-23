@@ -83,6 +83,9 @@ public interface ISessionRecoveryState
     /// <summary>Recovered text from an earlier run is still waiting on Home.</summary>
     bool HasPendingRecovery { get; }
 
+    /// <summary>Whether the app is quitting and keeping the live take for the next launch.</summary>
+    bool IsExitPreservationActive => false;
+
     /// <summary>Whether a recovery copy may be written; false when the disk is too low, decided at admission.</summary>
     bool CanPersistRecovery { get; set; }
 

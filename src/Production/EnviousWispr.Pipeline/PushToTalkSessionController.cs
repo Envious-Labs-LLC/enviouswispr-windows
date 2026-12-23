@@ -343,14 +343,19 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                 var heldFor = _timeProvider.GetUtcNow() - holdStartedAt;
                 if (heldFor < _minimumHoldDuration)
                 {
-                    await _audioCapture.CancelAsync(cancellationToken).ConfigureAwait(false);
+                    var dropped = await _audioCapture.CancelAsync(cancellationToken).ConfigureAwait(false);
                     CurrentSession = CurrentSession with
                     {
                         State = DictationSessionState.Cancelled,
                         FinishedAt = _timeProvider.GetUtcNow(),
                     };
                     RaiseChanged();
-                    End(CurrentSession.Id, DictationTakeOutcome.TooShort);
+                    // The person sees the same nothing either way; the line must not call a microphone
+                    // that would not stop a short tap.
+                    End(
+                        CurrentSession.Id,
+                        dropped.Succeeded ? DictationTakeOutcome.TooShort : DictationTakeOutcome.Failed,
+                        dropped.Error?.Code);
                     return new SessionTransitionResult(SessionTransitionKind.Discarded, CurrentSession);
                 }
             }
@@ -427,6 +432,15 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
         if (CurrentSession is { } session)
         {
             End(session.Id, DictationTakeOutcome.Stuck, reason);
+        }
+    }
+
+    /// <summary>Records that the app is being closed under the current take, whatever the cancellation that follows is called.</summary>
+    public void ReportInterrupted()
+    {
+        if (CurrentSession is { } session)
+        {
+            End(session.Id, DictationTakeOutcome.Interrupted);
         }
     }
 

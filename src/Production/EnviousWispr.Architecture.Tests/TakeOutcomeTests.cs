@@ -170,6 +170,27 @@ public sealed class TakeOutcomeTests
     }
 
     [Fact]
+    public async Task QuittingDuringATranscriptionThatIsCancelledEndsItAsInterruptedNotTimedOut()
+    {
+        var world = ComposedSessionWorld.Create("hello world");
+        world.Capture.Take = FakeAudioCapture.Script((true, 1000));
+        world.Capture.ReturnTake = true;
+        world.Engine.Hold = true;
+        await world.PressAsync();
+        var release = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
+        await world.Engine.Entered.Task.WaitAsync(Patience);
+
+        // What the shell does when its quit grace runs out.
+        world.Persistence.SetExitPreservationMode(true);
+        world.Coordinator.CloseForExitPreservation();
+        world.Coordinator.CancelProcessing();
+        await release.WaitAsync(Patience);
+
+        var line = Assert.Single(Endings(world));
+        Assert.Equal(DictationTakeOutcome.Interrupted, line.TakeOutcome);
+    }
+
+    [Fact]
     public async Task TheTakesEndingStaysOnThisPcEvenWithUsageMetricsOn()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>

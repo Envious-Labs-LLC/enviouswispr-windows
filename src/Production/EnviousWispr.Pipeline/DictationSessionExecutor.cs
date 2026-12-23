@@ -852,6 +852,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         _activeTakeTranslationTarget = null;
         if (_controller.CurrentSession is not null)
         {
+            // Quitting cancels the processing and lands here looking like a timeout; the take's line says which.
+            if (Volatile.Read(ref _closed) && _persistence.IsExitPreservationActive)
+            {
+                _controller.ReportInterrupted();
+            }
+
             await _controller.AbortAsync(failure, CancellationToken.None).ConfigureAwait(false);
             await _controller.ResetAsync(CancellationToken.None).ConfigureAwait(false);
         }
