@@ -691,6 +691,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     {
                         _effects.ReportDelivery(result, language);
                     }
+
                     if (result.Delivered &&
                         result.Route is TextDeliveryRoute.ClipboardPaste or TextDeliveryRoute.UiAutomationValue &&
                         result.ArrivalStatus != PasteArrivalStatus.Unreadable &&
