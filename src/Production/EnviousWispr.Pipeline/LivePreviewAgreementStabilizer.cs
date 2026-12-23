@@ -163,6 +163,14 @@ public sealed class LivePreviewAgreementStabilizer
             }
         }
 
+        // A SLID WINDOW WHOSE LOCKED ENDING WAS REWORDED has no exact ending to overlap, so the whole
+        // hypothesis read as new and the locked words were said twice (#497). The longest shared run
+        // near the end of the locked words says where the new decode has got to.
+        if (CutAfterSharedRun(committed, hypothesis) is { } resumed)
+        {
+            return resumed;
+        }
+
         // When a sliding window trimmed off older committed words, look for suffix-of-committed == prefix-of-hypothesis.
         var maxOverlap = Math.Min(committed.Count, hypothesis.Count);
         for (var overlap = maxOverlap; overlap >= 1; overlap--)
@@ -185,6 +193,62 @@ public sealed class LivePreviewAgreementStabilizer
         }
 
         return exact;
+    }
+
+    private const int MinimumSharedRun = 3;
+    private const int MaximumRewordedTail = 4;
+
+    private static int? CutAfterSharedRun(IReadOnlyList<WordUnit> committed, IReadOnlyList<WordUnit> hypothesis)
+    {
+        var longest = 0;
+        int? cut = null;
+        for (var i = 0; i < committed.Count; i++)
+        {
+            for (var j = 0; j < hypothesis.Count; j++)
+            {
+                var length = 0;
+                while (i + length < committed.Count && j + length < hypothesis.Count &&
+                       string.Equals(committed[i + length].Key, hypothesis[j + length].Key, StringComparison.Ordinal))
+                {
+                    length++;
+                }
+
+                var rewordedTail = committed.Count - (i + length);
+                if (length >= MinimumSharedRun && rewordedTail <= MaximumRewordedTail && length > longest &&
+                    FollowsLockedText(committed, i, hypothesis, j))
+                {
+                    longest = length;
+                    cut = Math.Min(hypothesis.Count, j + length + rewordedTail);
+                }
+            }
+        }
+
+        return cut;
+    }
+
+    // NEW SPEECH AHEAD OF THE RUN MEANS THE SPEAKER SAID IT AGAIN, and cutting there would swallow it.
+    // What precedes a resumed run must itself be mostly the locked words at the same distance back.
+    private static bool FollowsLockedText(
+        IReadOnlyList<WordUnit> committed,
+        int committedStart,
+        IReadOnlyList<WordUnit> hypothesis,
+        int hypothesisStart)
+    {
+        if (hypothesisStart > committedStart)
+        {
+            return false;
+        }
+
+        var matches = 0;
+        for (var back = 1; back <= hypothesisStart; back++)
+        {
+            if (string.Equals(committed[committedStart - back].Key, hypothesis[hypothesisStart - back].Key, StringComparison.Ordinal))
+            {
+                matches++;
+            }
+        }
+
+        return 2 * matches >= hypothesisStart;
     }
 
     internal static List<WordUnit> TokenizeUnits(string? text)
