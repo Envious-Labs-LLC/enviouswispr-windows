@@ -121,8 +121,14 @@ public sealed class LivePreviewController : IAsyncDisposable
     private int _stopRequests;
     private bool _started;
     private bool _disposed;
+    private readonly bool _holdUnsettledWords;
 
-    public LivePreviewController(ILivePreviewEffects effects, IAppLogger logger, TimeProvider clock)
+    /// <param name="holdUnsettledWords">Off only for a test of the loop itself, so one pass can put words up.</param>
+    public LivePreviewController(
+        ILivePreviewEffects effects,
+        IAppLogger logger,
+        TimeProvider clock,
+        bool holdUnsettledWords = true)
     {
         ArgumentNullException.ThrowIfNull(effects);
         ArgumentNullException.ThrowIfNull(logger);
@@ -130,6 +136,7 @@ public sealed class LivePreviewController : IAsyncDisposable
         _effects = effects;
         _logger = logger;
         _clock = clock;
+        _holdUnsettledWords = holdUnsettledWords;
     }
 
     /// <summary>Whether a preview has been started - its engine may still be starting - and not yet stopped.</summary>
@@ -298,7 +305,11 @@ public sealed class LivePreviewController : IAsyncDisposable
             // close: a startup that was cancelled or refused never started, and says nothing more.
             _started = true;
             _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.LivePreviewStarted));
-            var stabilizer = new LivePreviewAgreementStabilizer();
+            var onProcessor = engine is IRuntimeResourceScoped { ResourceKind: RuntimeResourceKind.Cpu };
+            var calm = !onProcessor && engine.EngineId.Contains("whisper", StringComparison.OrdinalIgnoreCase);
+            TimeSpan? floor = calm ? LivePreviewCadence.CalmFloor : null;
+            var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: _holdUnsettledWords, holdNewestWord: calm && _holdUnsettledWords);
+            var listening = _clock.GetTimestamp();
             string? lastPublishedText = null;
             while (true)
             {
@@ -436,7 +447,8 @@ public sealed class LivePreviewController : IAsyncDisposable
                         stabilizedText = stabilizer.Stabilize(
                             update.Text,
                             snapshotPrefix,
-                            snapshotBaseSample);
+                            snapshotBaseSample,
+                            heardAt: _clock.GetElapsedTime(listening, started));
                     }
 
                     var displayText = LivePreviewTextFormatter.Format(
@@ -469,7 +481,7 @@ public sealed class LivePreviewController : IAsyncDisposable
                 // A FLOOR, NOT AN ADDITION. A pass slower than the interval waits nothing and the next
                 // one starts immediately; a fast one still cannot flood the screen. The engine is a
                 // limb and must not spend the machine the final transcript is waiting on.
-                await Task.Delay(LivePreviewCadence.DelayAfter(passCost), _clock, cancellationToken)
+                await Task.Delay(LivePreviewCadence.DelayAfter(passCost, onProcessor, floor), _clock, cancellationToken)
                     .ConfigureAwait(false);
             }
         }

@@ -490,11 +490,23 @@ public sealed class SessionCompositionTests
         world.CustomWords.Add(new CustomWordEntry("envy wisper", "EnviousWispr"));
         world.Polish = new PolishSetup(polish, UsesLocalRuntime: true, RuntimeResourceKind.Cpu);
 
+        // Speech with no pause, so the streaming loop has nothing to commit while the clock moves.
+        secondAudio.Take = FakeAudioCapture.Script((true, 3_000));
         await world.SubmitAsync(PushToTalkSignal.Pressed);
-        // With preview enabled, streaming coordinates alongside live preview instead of standing down;
-        // without advancing the manual clock, its poll loop has not dispatched yet so the release stays unaffected.
         Assert.True(world.Runtime.Streaming.IsRunning, "streaming coordinates with live preview");
-        await Eventually(() => world.RuntimeView.Previews.Contains("preview words"), "the preview to reach the window");
+        // The first words wait for a second preview pass, so the clock moves until they are up.
+        await Eventually(
+            () =>
+            {
+                if (world.RuntimeView.Previews.Contains("preview words"))
+                {
+                    return true;
+                }
+
+                clock.Advance(LivePreviewCadence.Floor);
+                return false;
+            },
+            "the preview to reach the window");
         Assert.Equal(0, thirdEngine.Calls);
         await world.SubmitAsync(PushToTalkSignal.Released);
 

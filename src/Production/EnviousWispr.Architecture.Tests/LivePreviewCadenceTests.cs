@@ -5,24 +5,44 @@ namespace EnviousWispr.Architecture.Tests;
 /// <summary>Live Preview keeps up, and the arithmetic that stopped it is asserted directly.</summary>
 public sealed class LivePreviewCadenceTests
 {
-    [Fact]
-    public void TheIntervalIsTheFloorRatherThanAnAddition()
+    /// <summary>The gap follows the pass: a rest as long as the pass, between the floor and the ceiling.</summary>
+    [Theory]
+    [InlineData(150, 350)]
+    [InlineData(300, 600)]
+    [InlineData(900, 1_600)]
+    [InlineData(3_000, 0)]
+    public void APassOnTheProcessorRunsRarerAndASlowOneAtTheOldPace(int passMilliseconds, int delayMilliseconds) =>
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(delayMilliseconds),
+            LivePreviewCadence.DelayAfter(TimeSpan.FromMilliseconds(passMilliseconds), onProcessor: true));
+
+    [Theory]
+    [InlineData(0, 500)]
+    [InlineData(100, 400)]
+    [InlineData(250, 250)]
+    [InlineData(360, 360)]
+    [InlineData(1_000, 1_000)]
+    [InlineData(1_250, 1_250)]
+    [InlineData(1_300, 1_200)]
+    [InlineData(2_374, 126)]
+    public void TheRestAfterAPassFollowsWhatThePassCost(int passMilliseconds, int delayMilliseconds)
     {
-        Assert.Equal(TimeSpan.FromMilliseconds(1_500), LivePreviewCadence.DelayAfter(TimeSpan.FromMilliseconds(1_000)));
-        Assert.Equal(TimeSpan.FromMilliseconds(2_500), LivePreviewCadence.DelayAfter(TimeSpan.Zero));
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(delayMilliseconds),
+            LivePreviewCadence.DelayAfter(TimeSpan.FromMilliseconds(passMilliseconds)));
     }
 
-    /// <summary>A pass slower than the interval waits no time at all, and never a negative span.</summary>
+    /// <summary>A pass slower than the ceiling waits no time at all, and never a negative span.</summary>
     /// <remarks>
     /// THE NORMAL CASE ON A PROCESSOR, NOT AN EDGE ONE. The measured pass cost 2374 ms against a
-    /// 2500 ms interval on the machine this shipped from; anything slower exceeds it outright. A
+    /// 2500 ms gap on the machine this shipped from; anything slower exceeds it outright. A
     /// negative span thrown into the delay would stop the preview loop rather than slow it.
     /// </remarks>
     [Theory]
     [InlineData(2_500)]
     [InlineData(2_501)]
     [InlineData(11_000)]
-    public void APassSlowerThanTheIntervalWaitsNothingAndNeverGoesNegative(int passMilliseconds)
+    public void APassSlowerThanTheCeilingWaitsNothingAndNeverGoesNegative(int passMilliseconds)
     {
         var delay = LivePreviewCadence.DelayAfter(TimeSpan.FromMilliseconds(passMilliseconds));
 
@@ -47,7 +67,7 @@ public sealed class LivePreviewCadenceTests
     [InlineData(7_873, 1, 2)]
     [InlineData(10_000, 1, 3)]
     [InlineData(15_000, 2, 5)]
-    public void TheSameTakeProducesMoreUpdatesWhenTheIntervalIsAFloor(
+    public void TheSameTakeProducesMoreUpdatesWhenTheGapIsNotAddedToThePass(
         int captureMilliseconds,
         int before,
         int after)
@@ -73,7 +93,7 @@ public sealed class LivePreviewCadenceTests
         {
             if (waitBeforeWorking)
             {
-                now += LivePreviewCadence.Interval;
+                now += LivePreviewCadence.Ceiling;
             }
 
             now += pass;
