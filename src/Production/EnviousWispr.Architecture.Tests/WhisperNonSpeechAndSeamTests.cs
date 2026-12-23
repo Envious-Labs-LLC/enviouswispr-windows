@@ -166,35 +166,35 @@ public sealed class WhisperNonSpeechAndSeamTests
         var effects = new CapturingPreviewEffects { Engine = engine, Audio = audio };
         var clock = new Deterministic.ManualClock();
         var logger = new CapturingLogger();
-        var controller = new LivePreviewController(effects, logger, clock, holdOpeningWords: false);
+        var controller = new LivePreviewController(effects, logger, clock, holdUnsettledWords: false);
 
         await controller.StartAsync(session);
 
         // Pass 1: "[BLANK_AUDIO]" -> suppressed
         await clock.WhenRegistered(1).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Empty(effects.Texts);
-        clock.Advance(LivePreviewCadence.Floor);
+        clock.Advance(LivePreviewCadence.CalmFloor);
 
         // Pass 2: "   " -> suppressed
         await clock.WhenRegistered(2).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Empty(effects.Texts);
-        clock.Advance(LivePreviewCadence.Floor);
+        clock.Advance(LivePreviewCadence.CalmFloor);
 
         // Pass 3: "Hello world" -> shown (1)
         await effects.WaitForCountAsync(1);
         Assert.Equal(["Hello world"], effects.Texts);
         await clock.WhenRegistered(3).WaitAsync(TimeSpan.FromSeconds(10));
-        clock.Advance(LivePreviewCadence.Floor);
+        clock.Advance(LivePreviewCadence.CalmFloor);
 
         // Pass 4: duplicate "Hello world" -> skipped
         await clock.WhenRegistered(4).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(["Hello world"], effects.Texts);
-        clock.Advance(LivePreviewCadence.Floor);
+        clock.Advance(LivePreviewCadence.CalmFloor);
 
         // Pass 5: transient "[MUSIC]" -> suppressed, does not wipe "Hello world"
         await clock.WhenRegistered(5).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(["Hello world"], effects.Texts);
-        clock.Advance(LivePreviewCadence.Floor);
+        clock.Advance(LivePreviewCadence.CalmFloor);
 
         // Pass 6: "Hello world again" -> shown (2)
         await effects.WaitForCountAsync(2);
