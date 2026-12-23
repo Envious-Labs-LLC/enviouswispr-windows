@@ -121,11 +121,8 @@ public partial class App
         ?? GetUpdateInstallMeetingStartBlocker();
 
     /// <summary>A start by hand was refused: take the person to the box they have to tick.</summary>
-    private void ShowRecordingNoticeForHandStart()
-    {
-        ShowMainWindow(openSettings: false);
+    private void ShowRecordingNoticeForHandStart() =>
         PostToLiveWindow(window => window.ShowRecordingNoticeForHandStart());
-    }
 
     private bool TryRefuseDictationDuringMeeting(PushToTalkSignal signal)
     {

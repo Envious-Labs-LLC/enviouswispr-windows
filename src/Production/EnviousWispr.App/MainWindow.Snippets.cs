@@ -812,6 +812,11 @@ public sealed partial class MainWindow
             // The trigger only: a saved snippet's text can be private.
             SnippetVoiceExamplePanel.Visibility = hasSnippet ? Visibility.Visible : Visibility.Collapsed;
             SnippetVoiceExampleText.Text = $"Say \u201C{keyword} {exampleTrigger}\u201D to paste that snippet.";
+            // A trigger that itself begins with the keyword can fire on its own, so make no promise then.
+            SnippetVoiceAloneText.Visibility =
+                exampleTrigger.StartsWith(keyword + " ", StringComparison.OrdinalIgnoreCase)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
             SnippetVoiceAloneText.Text = $"Saying only \u201C{exampleTrigger}\u201D leaves your dictation as spoken.";
         }
 

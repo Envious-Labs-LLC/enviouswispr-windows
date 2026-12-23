@@ -17,7 +17,7 @@ public sealed class MeetingRecordingNoticeTests
 
     [Theory]
     [InlineData(MeetingCallDetectionMode.Off, false, false)]
-    [InlineData(MeetingCallDetectionMode.AskBeforeRecording, false, true)]
+    [InlineData(MeetingCallDetectionMode.Ask, false, true)]
     [InlineData(MeetingCallDetectionMode.AutoStart, false, true)]
     [InlineData(MeetingCallDetectionMode.AutoStart, true, false)]
     public void BannerShowsOnlyWhileACallCouldComeBeforeTheNotice(

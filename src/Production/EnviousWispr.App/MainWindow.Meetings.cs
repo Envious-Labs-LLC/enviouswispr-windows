@@ -368,6 +368,19 @@ public sealed partial class MainWindow
         await _meetingHost.SaveMeetingPreferencesAsync(p => p with { RecordingNoticeAccepted = true })
             .ConfigureAwait(true);
         RefreshRecordingNotice();
+        if (!_meetingHost.GetRuntimeSnapshot().Preferences.RecordingNoticeAccepted)
+        {
+            // The box has unticked itself; say why.
+            ShowSettingsRefusal(SettingsSaveRefusal.StorageUnavailable);
+            return;
+        }
+
+        // The refusal that sent the person here has been answered.
+        if (OperationInfoBar.Title == MeetingRecordingNotice.RefusedTitle)
+        {
+            OperationInfoBar.IsOpen = false;
+        }
+
         if (_offerStartFromRecordingNotice)
         {
             // The box has just gone; keep the keyboard on what comes next.
