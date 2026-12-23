@@ -20,6 +20,8 @@ PINNED TOOLCHAIN (verified before packaging):
 
 A test package is unsigned: install it on a development machine by registering its unpacked layout in
 Developer Mode, or sign it with the development certificate (distribution.md). The Store signs the upload.
+Only the Store installs the Visual C++ package this one depends on. For a local install on a PC without it, run
+`winget install --id Microsoft.VCLibs.Desktop.14 --exact` first.
 #>
 param(
     [string]$OutputDirectory,

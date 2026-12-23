@@ -56,6 +56,14 @@ requires the package to declare the Microsoft Visual C++ runtime (`Microsoft.VCL
 ensures both the extracted `EnviousWispr.RuntimeWorker.exe` and `runtime\llama-server.exe` launch from the extracted
 MSIX payload.
 
+The Store installs that Visual C++ package with the app. A local install does not, and Windows refuses the app when it
+is missing or older than 14.0.33728.0. On such a PC, install it before registering the unpacked layout or a signed test
+package. Microsoft's direct `aka.ms` download was older than this on 2026-12-23, so use winget:
+
+```powershell
+winget install --id Microsoft.VCLibs.Desktop.14 --exact
+```
+
 Build the direct-download installer:
 
 ```powershell
@@ -64,7 +72,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\package-direct.ps1 -Version 0
 
 The script publishes the same self-contained app with its own .NET, Windows App SDK, and `runtime\llama-server.exe`,
 checks that both helper programs start, and wraps the result in one per-user `Setup.exe` with Velopack. Setup
-downloads the Microsoft Visual C++ runtime from Microsoft when the PC does not have version 14.40 or newer.
+downloads the Microsoft Visual C++ runtime from Microsoft when the PC does not have version 14.40.33810 or newer.
 
 ## Direct-download release acceptance checklist
 

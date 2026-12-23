@@ -55,7 +55,8 @@
 
       The floor is 14.40, not the 14.0.24217.0 in Microsoft's sample: those libraries are built against the
       14.40 mutex layout and can crash on an older msvcp140.dll. Windows searches this package before
-      System32, so a newer runtime already on the PC does not make up for an older one here.
+      System32, so a newer runtime already on the PC does not make up for an older one here. The Store supplies
+      this version: Notepad and Paint require the same one.
     -->
     <PackageDependency
       Name="Microsoft.VCLibs.140.00.UWPDesktop"
