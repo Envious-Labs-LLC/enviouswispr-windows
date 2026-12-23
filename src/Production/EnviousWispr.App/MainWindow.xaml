@@ -84,7 +84,7 @@
             <Grid x:Name="TwoCardShellGrid" Margin="{StaticResource BrandWindowFrameInset}">
             <Border x:Name="SidebarFloatingCard" Style="{StaticResource BrandWindowCardStyle}" Background="{ThemeResource BrandSidebarBgBrush}" HorizontalAlignment="Left" Width="{Binding OpenPaneLength, ElementName=ProductNavigation}" Visibility="{x:Bind ProductNavigation.Visibility, Mode=OneWay}" IsHitTestVisible="False" />
 
-            <NavigationView x:Name="ProductNavigation" AutomationProperties.Name="EnviousWispr navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="220" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged">
+            <NavigationView x:Name="ProductNavigation" KeyboardAcceleratorPlacementMode="Hidden" AutomationProperties.Name="EnviousWispr navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="220" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged">
                 <NavigationView.KeyboardAccelerators>
                     <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SettingsSearchAccelerator_Invoked" />
                 </NavigationView.KeyboardAccelerators>
@@ -108,7 +108,9 @@
                     <SolidColorBrush x:Key="NavigationViewItemHeaderForeground" Color="{ThemeResource BrandTextSecondaryColor}" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource BrandOnAccentColor}" Opacity="0" />
                     <CornerRadius x:Key="ControlCornerRadius">9</CornerRadius>
-                    <x:Double x:Key="NavigationViewItemOnLeftMinHeight">32</x:Double>
+                    <!-- 26 is what a 30 row leaves inside WinUI's 2 top and bottom button margin. A larger minimum makes the
+                         selected pill taller than its row, and the row clips its lower edge. -->
+                    <x:Double x:Key="NavigationViewItemOnLeftMinHeight">26</x:Double>
                     <Thickness x:Key="NavigationViewItemMargin">4,1,4,1</Thickness>
                     <Style TargetType="NavigationViewItem">
                         <Setter Property="Height" Value="{StaticResource BrandNavRowHeight}" />
@@ -450,13 +452,13 @@
                                                                 PointerCaptureLost="CardBorder_PointerCaptureLost">
                                                             <StackPanel Spacing="{StaticResource BrandSpacingM}">
                                                                 <!-- Card Header Row -->
-                                                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                                                <Grid ColumnSpacing="0">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="Auto" />
                                                                         <ColumnDefinition Width="*" />
                                                                         <ColumnDefinition Width="Auto" />
                                                                     </Grid.ColumnDefinitions>
-                                                                    <CheckBox Grid.Column="0" Visibility="{Binding SelectionCheckBoxVisibility}" IsChecked="{Binding IsSelected, Mode=OneWay}" Click="CardSelectCheckBox_Click" MinWidth="0" Padding="4,0,6,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding SelectionCheckBoxLabel}" />
+                                                                    <CheckBox Margin="0,0,8,0" Grid.Column="0" Visibility="{Binding SelectionCheckBoxVisibility}" IsChecked="{Binding IsSelected, Mode=OneWay}" Click="CardSelectCheckBox_Click" MinWidth="0" Padding="4,0,6,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding SelectionCheckBoxLabel}" />
                                                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                                                         <Border Visibility="{Binding SelectedAccentVisibility}" Width="4" Height="16" CornerRadius="2" Background="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" />
                                                                         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding TimeDisplay}" VerticalAlignment="Center" />
@@ -473,7 +475,7 @@
                                                                             <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Held safely" />
                                                                         </Border>
                                                                     </StackPanel>
-                                                                    <StackPanel Grid.Column="2" Visibility="{Binding HasPolishEditsVisibility}" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <StackPanel Grid.Column="2" Margin="8,0,0,0" Visibility="{Binding HasPolishEditsVisibility}" Orientation="Horizontal" VerticalAlignment="Center">
                                                                         <Button Content="Show edits" Visibility="{Binding ShowEditsInactiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="Show AI polish edits" />
                                                                         <Button Content="Hide edits" Visibility="{Binding ShowEditsActiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="Hide AI polish edits" />
                                                                     </StackPanel>

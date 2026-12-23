@@ -16,6 +16,12 @@
         <SolidColorBrush x:Key="ToggleSwitchStrokeOnDisabled" Color="{ThemeResource BrandToggleOnColor}" Opacity="0.45" />
         <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="{ThemeResource BrandToggleOffFillColor}" />
         <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="{ThemeResource BrandToggleOffStrokeColor}" />
+        <!-- A switched-off knob is white, as on the Mac. Disabled, it takes the control border colour so it cannot
+             vanish into the card-coloured track. High Contrast keeps the Windows knobs. -->
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="White" />
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="White" />
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="White" />
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOffDisabled" Color="{ThemeResource BrandControlBorderColor}" />
         <!-- The off track's hover, pressed and disabled looks are COLOURS in WinUI's template, so they live in the theme
              dictionaries in Theme/DesignTokens.xaml, not here as brushes. -->
         <SolidColorBrush x:Key="ToggleSwitchContentForeground" Color="{ThemeResource BrandTextPrimaryColor}" />
@@ -140,6 +146,12 @@
         <SolidColorBrush x:Key="ToggleSwitchStrokeOnDisabled" Color="{ThemeResource BrandToggleOnColor}" Opacity="0.45" />
         <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="{ThemeResource BrandToggleOffFillColor}" />
         <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="{ThemeResource BrandToggleOffStrokeColor}" />
+        <!-- A switched-off knob is white, as on the Mac. Disabled, it takes the control border colour so it cannot
+             vanish into the card-coloured track. High Contrast keeps the Windows knobs. -->
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="White" />
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="White" />
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="White" />
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOffDisabled" Color="{ThemeResource BrandControlBorderColor}" />
         <!-- The off track's hover, pressed and disabled looks are COLOURS in WinUI's template, so they live in the theme
              dictionaries in Theme/DesignTokens.xaml, not here as brushes. -->
         <SolidColorBrush x:Key="ToggleSwitchContentForeground" Color="{ThemeResource BrandTextPrimaryColor}" />

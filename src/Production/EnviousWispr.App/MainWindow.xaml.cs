@@ -35,12 +35,6 @@ public sealed partial class MainWindow : Window, IDisposable
     /// </summary>
     private readonly bool _animationsEnabled = new UISettings().AnimationsEnabled;
 
-    /// <summary>How far a page rises as it arrives, in device-independent pixels.</summary>
-    private const double PageEntranceOffsetPixels = 12;
-
-    /// <summary>Fluent's short-duration band. Long enough to read as motion, short enough to feel instant.</summary>
-    private const double PageEntranceMilliseconds = 180;
-
     /// <summary>Every settings write this window makes, and the answer when one is refused.</summary>
     /// <remarks>
     /// THE RULES LIVE OUTSIDE THE WINDOW SO THEY CAN BE PROVEN. Two saves overlapping, a storage
