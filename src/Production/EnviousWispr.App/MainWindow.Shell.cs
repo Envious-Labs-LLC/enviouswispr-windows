@@ -79,6 +79,13 @@ public sealed partial class MainWindow
     public void BringToFront()
     {
         Reveal();
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (hwnd != 0)
+        {
+            // Every time, in case Windows refused the first uncloak: it changes nothing on a visible window.
+            _ = WindowCloak.TrySet(hwnd, cloaked: false);
+        }
+
         AppWindow.Show();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
         {
@@ -86,7 +93,6 @@ public sealed partial class MainWindow
         }
 
         Activate();
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (hwnd != 0)
         {
             _ = WindowForegroundActivator.TryRestoreAndFocus(hwnd);
