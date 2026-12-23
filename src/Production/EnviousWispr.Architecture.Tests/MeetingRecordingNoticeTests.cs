@@ -45,7 +45,7 @@ public sealed class MeetingRecordingNoticeTests
         var notice = Assert.Single(document.Descendants(), e => NameOf(e) == "MeetingsRecordingNotice");
         var words = notice.Descendants()
             .Select(e => (string?)e.Attribute("Text") ?? (string?)e.Attribute("Content"))
-            .Where(text => text is not null)
+            .OfType<string>()
             .ToArray();
 
         Assert.Equal(
