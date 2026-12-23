@@ -173,28 +173,28 @@ public sealed class WhisperNonSpeechAndSeamTests
         // Pass 1: "[BLANK_AUDIO]" -> suppressed
         await clock.WhenRegistered(1).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Empty(effects.Texts);
-        clock.Advance(LivePreviewCadence.Interval);
+        clock.Advance(LivePreviewCadence.Floor);
 
         // Pass 2: "   " -> suppressed
         await clock.WhenRegistered(2).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Empty(effects.Texts);
-        clock.Advance(LivePreviewCadence.Interval);
+        clock.Advance(LivePreviewCadence.Floor);
 
         // Pass 3: "Hello world" -> shown (1)
         await effects.WaitForCountAsync(1);
         Assert.Equal(["Hello world"], effects.Texts);
         await clock.WhenRegistered(3).WaitAsync(TimeSpan.FromSeconds(10));
-        clock.Advance(LivePreviewCadence.Interval);
+        clock.Advance(LivePreviewCadence.Floor);
 
         // Pass 4: duplicate "Hello world" -> skipped
         await clock.WhenRegistered(4).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(["Hello world"], effects.Texts);
-        clock.Advance(LivePreviewCadence.Interval);
+        clock.Advance(LivePreviewCadence.Floor);
 
         // Pass 5: transient "[MUSIC]" -> suppressed, does not wipe "Hello world"
         await clock.WhenRegistered(5).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(["Hello world"], effects.Texts);
-        clock.Advance(LivePreviewCadence.Interval);
+        clock.Advance(LivePreviewCadence.Floor);
 
         // Pass 6: "Hello world again" -> shown (2)
         await effects.WaitForCountAsync(2);
