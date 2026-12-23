@@ -57,6 +57,27 @@
 
                 <!-- Tab 1: General -->
                 <StackPanel x:Name="MeetingsPanelGeneral" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingL}">
+                    <Border x:Name="MeetingsRecordingNotice" x:FieldModifier="internal" Padding="12" CornerRadius="10" Background="{ThemeResource BrandAccentLightBrush}">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <!-- A shield with a tick, as on macOS. -->
+                            <Grid Width="20" Height="20" VerticalAlignment="Top">
+                                <FontIcon FontSize="19" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xEA18;" AutomationProperties.AccessibilityView="Raw" />
+                                <FontIcon FontSize="9" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE73E;" AutomationProperties.AccessibilityView="Raw" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Recording laws differ by place. In some places, everyone in a call or a room must agree before you record." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="You are responsible for telling people and getting their consent where the law requires it. Envious Labs is not responsible for recordings you make without consent." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Check the laws that apply to you and to the people you record." TextWrapping="Wrap" />
+                                <CheckBox x:Name="MeetingsRecordingNoticeCheckBox" x:FieldModifier="internal" Content="Got it. I'll get consent where the law needs it." Checked="MeetingsRecordingNoticeCheckBox_Checked" Visibility="Collapsed" />
+                                <Button x:Name="MeetingsRecordingNoticeStartButton" x:FieldModifier="internal" Content="Record a meeting" Click="MeetingsRecordingNoticeStartButton_Click" Style="{StaticResource BrandPrimaryButtonStyle}" HorizontalAlignment="Left" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
                     <Border x:Name="MeetingsIntroBanner" x:FieldModifier="internal" Padding="16,12" Style="{StaticResource BrandSettingsCardStyle}">
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>

@@ -464,10 +464,25 @@ public partial class App
                 _nextMeetingStartOwnedByCallDetector = false;
                 _activeMeetingIsGoogleVoiceCall = false;
                 _callDetector?.NotifyRecordingStopped();
-                NotifyMeetingActionNotice(
-                    "Meeting recording could not start",
-                    startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
-                    isError: true);
+                if (!IsRecordingNoticePending)
+                {
+                    NotifyMeetingActionNotice(
+                        "Meeting recording could not start",
+                        startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
+                        isError: true);
+                }
+                else if (isAutoStart)
+                {
+                    // Nobody clicked, so no window is pulled over the call.
+                    NotifyMeetingActionNotice(
+                        MeetingRecordingNotice.RefusedTitle,
+                        MeetingRecordingNotice.AutoStartBody,
+                        isError: false);
+                }
+                else
+                {
+                    ShowRecordingNoticeForHandStart();
+                }
             }
         }
         catch (OperationCanceledException)

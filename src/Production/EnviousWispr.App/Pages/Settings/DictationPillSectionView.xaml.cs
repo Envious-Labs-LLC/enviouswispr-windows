@@ -20,7 +20,6 @@ public sealed partial class DictationPillSectionView : UserControl
 
     private void ConfigureLivePreviewLink_Click(object sender, RoutedEventArgs e) => Host.ConfigureLivePreviewLink_Click(sender, e);
 
-    private void OpenLivePreviewFromPillButton_Click(object sender, RoutedEventArgs e) => Host.OpenLivePreviewFromPillButton_Click(sender, e);
 
     private void PillStyleCardChecked(object sender, RoutedEventArgs e) => Host.PillStyleCardChecked(sender, e);
 

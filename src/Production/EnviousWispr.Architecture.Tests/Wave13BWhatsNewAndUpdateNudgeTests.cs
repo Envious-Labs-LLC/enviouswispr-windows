@@ -269,7 +269,6 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
     {
         var showcase = WhatsNewPresentation.BuildShowcase();
         Assert.Equal("Version 0.19.0", showcase.ReleaseVersionTitle);
-        Assert.Equal("Windows 11 Fluent", showcase.PlatformChipText);
         Assert.Equal(WhatsNewPresentation.GetHighlightSections(), showcase.Sections);
 
         Assert.Equal(ExpectedSectionIds, showcase.Sections.Select(section => section.Id).ToArray());

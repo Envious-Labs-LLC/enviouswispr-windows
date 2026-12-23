@@ -51,7 +51,6 @@ public sealed partial class WhatsNewPageView : UserControl
     {
         var showcase = WhatsNewPresentation.BuildShowcase();
         WhatsNewReleaseVersionText.Text = showcase.ReleaseVersionTitle;
-        WhatsNewReleaseChipText.Text = showcase.PlatformChipText;
         WhatsNewReleaseSummaryText.Text = showcase.ReleaseSummaryText;
 
         var cardStyle = (Style)Application.Current.Resources["BrandSectionCardStyle"];

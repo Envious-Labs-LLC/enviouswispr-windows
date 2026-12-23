@@ -257,7 +257,11 @@ public sealed partial class MainWindow
 
         UpdateHistoryMeetingToolbarState();
         RefreshMeetingsPage();
-        if (!startResult.Succeeded)
+        if (!startResult.Succeeded && !_meetingHost.GetRuntimeSnapshot().Preferences.RecordingNoticeAccepted)
+        {
+            ShowRecordingNoticeForHandStart();
+        }
+        else if (!startResult.Succeeded)
         {
             ShowMessage(
                 "Meeting recording could not start",
@@ -311,8 +315,82 @@ public sealed partial class MainWindow
         RefreshMeetingsPage();
     }
 
+    /// <summary>Whether the notice card offers "Record a meeting", because a start by hand led here.</summary>
+    private bool _offerStartFromRecordingNotice;
+
+    /// <summary>A start by hand was refused: open the notice and offer the start beside it.</summary>
+    internal void ShowRecordingNoticeForHandStart()
+    {
+        _offerStartFromRecordingNotice = true;
+        OpenPage("meetings", "general");
+        RefreshRecordingNotice();
+        ShowMessage(MeetingRecordingNotice.RefusedTitle, MeetingRecordingNotice.HandStartBody, InfoBarSeverity.Warning);
+    }
+
+    /// <summary>The window-wide banner and the card on EnviousMeet General.</summary>
+    private void RefreshRecordingNotice()
+    {
+        if (_meetingHost is null)
+        {
+            return;
+        }
+
+        var snapshot = _meetingHost.GetRuntimeSnapshot();
+        var prefs = snapshot.Preferences;
+        _offerStartFromRecordingNotice &= !snapshot.IsRecording;
+        MeetingNoticeBanner.IsOpen = MeetingRecordingNotice.NeedsAttention(prefs);
+        if (_meetingsPageView is not { } view)
+        {
+            return;
+        }
+
+        var wasUpdating = _isUpdatingMeetingControls;
+        _isUpdatingMeetingControls = true;
+        view.MeetingsRecordingNoticeCheckBox.IsChecked = prefs.RecordingNoticeAccepted;
+        view.MeetingsRecordingNoticeCheckBox.Visibility = prefs.RecordingNoticeAccepted
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        _isUpdatingMeetingControls = wasUpdating;
+        view.MeetingsRecordingNoticeStartButton.Visibility = _offerStartFromRecordingNotice
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        view.MeetingsRecordingNoticeStartButton.IsEnabled = prefs.RecordingNoticeAccepted;
+    }
+
+    /// <summary>Ticking only records the acceptance. It never starts a recording.</summary>
+    internal async void MeetingsRecordingNoticeCheckBox_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingMeetingControls || _meetingHost is null || _shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        await _meetingHost.SaveMeetingPreferencesAsync(p => p with { RecordingNoticeAccepted = true })
+            .ConfigureAwait(true);
+        RefreshRecordingNotice();
+        if (_offerStartFromRecordingNotice)
+        {
+            // The box has just gone; keep the keyboard on what comes next.
+            _meetingsPageView?.MeetingsRecordingNoticeStartButton.Focus(FocusState.Programmatic);
+        }
+    }
+
+    internal async void MeetingsRecordingNoticeStartButton_Click(object sender, RoutedEventArgs e)
+    {
+        _offerStartFromRecordingNotice = false;
+        RefreshRecordingNotice();
+        if (_meetingHost?.GetRuntimeSnapshot().IsRecording == false)
+        {
+            await ToggleMeetingRecordingFromUiAsync().ConfigureAwait(true);
+        }
+    }
+
+    private void MeetingNoticeBannerButton_Click(object sender, RoutedEventArgs e) =>
+        OpenPage("meetings", "general");
+
     private void RefreshMeetingsPage()
     {
+        RefreshRecordingNotice();
         var view = _meetingsPageView;
         if (view is null || _meetingHost is null)
         {

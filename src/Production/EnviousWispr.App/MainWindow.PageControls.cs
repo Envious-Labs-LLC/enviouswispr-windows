@@ -245,6 +245,9 @@ public sealed partial class MainWindow
     // SnippetsPageView
     private global::Microsoft.UI.Xaml.Controls.Grid SnippetsPage => _snippetsPageView?.SnippetsPage;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetKeywordExample => _snippetsPageView?.SnippetKeywordExample;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel SnippetVoiceExamplePanel => _snippetsPageView?.SnippetVoiceExamplePanel;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetVoiceExampleText => _snippetsPageView?.SnippetVoiceExampleText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetVoiceAloneText => _snippetsPageView?.SnippetVoiceAloneText;
     private global::Microsoft.UI.Xaml.Controls.TextBox SnippetKeywordBox => _snippetsPageView?.SnippetKeywordBox;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SnippetCountText => _snippetsPageView?.SnippetCountText;
     private global::Microsoft.UI.Xaml.Controls.Grid SnippetsToolbarGrid => _snippetsPageView?.SnippetsToolbarGrid;

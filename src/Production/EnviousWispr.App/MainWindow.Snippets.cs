@@ -807,6 +807,14 @@ public sealed partial class MainWindow
             ? new SnippetRow(snippets[0]).BodyPreview
             : "john.doe@example.com";
 
+        if (SnippetVoiceExamplePanel is not null)
+        {
+            // The trigger only: a saved snippet's text can be private.
+            SnippetVoiceExamplePanel.Visibility = hasSnippet ? Visibility.Visible : Visibility.Collapsed;
+            SnippetVoiceExampleText.Text = $"Say \u201C{keyword} {exampleTrigger}\u201D to paste that snippet.";
+            SnippetVoiceAloneText.Text = $"Saying only \u201C{exampleTrigger}\u201D leaves your dictation as spoken.";
+        }
+
         if (SnippetKeywordExample is not null)
         {
             SnippetKeywordExample.Text = hasSnippet

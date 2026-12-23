@@ -218,7 +218,15 @@
                 <Grid x:Name="ProductNavigationContentHost">
                     <Grid x:Name="MainContentGrid" Padding="28,18,28,32">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                    <InfoBar Grid.Row="0" x:Name="OperationInfoBar" Margin="0,0,0,12" IsOpen="False" IsClosable="True" VerticalAlignment="Top" />
+                    <StackPanel Grid.Row="0" VerticalAlignment="Top">
+                        <!-- Stays until the recording notice is ticked, when call detection is on. -->
+                        <InfoBar x:Name="MeetingNoticeBanner" Margin="0,0,0,12" Severity="Warning" IsOpen="False" IsClosable="False" Title="Read the recording notice before your next call" Message="Call detection is on, but nothing records until you tick the box on EnviousMeet.">
+                            <InfoBar.ActionButton>
+                                <Button Content="Open EnviousMeet" Click="MeetingNoticeBannerButton_Click" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <InfoBar x:Name="OperationInfoBar" Margin="0,0,0,12" IsOpen="False" IsClosable="True" />
+                    </StackPanel>
 
 
                     <Grid Grid.Row="1" x:Name="HistoryPage" AutomationProperties.Name="History page" Background="{ThemeResource BrandPageBgBrush}" Visibility="Collapsed">

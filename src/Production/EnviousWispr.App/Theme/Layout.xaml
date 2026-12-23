@@ -146,6 +146,8 @@
     <x:Double x:Key="BrandSearchPopupMaxWidth">460</x:Double>
     <x:Double x:Key="BrandPopoverFlyoutWidth">400</x:Double>
     <x:Double x:Key="BrandPopoverFlyoutMaxHeight">560</x:Double>
+    <x:Double x:Key="BrandPopoverPresenterMaxWidth">402</x:Double>
+    <x:Double x:Key="BrandPopoverPresenterMaxHeight">562</x:Double>
     <Thickness x:Key="BrandNavBetaPadding">6,1,6,1</Thickness>
     <Thickness x:Key="BrandNavSetupPadding">7,1,7,1</Thickness>
     <Thickness x:Key="BrandStatusBadgePadding">10,4,10,4</Thickness>

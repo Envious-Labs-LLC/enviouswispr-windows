@@ -1200,6 +1200,7 @@ public sealed partial class MainWindow
 
     private void ApplySettingsToControls()
     {
+        RefreshRecordingNotice();
         _isApplyingSettings = true;
         try
         {
@@ -1825,11 +1826,10 @@ public sealed partial class MainWindow
         var livePreviewEnabled = livePreviewEnabledOverride
             ?? LivePreviewToggle?.IsOn
             ?? (_settings?.Preferences.LivePreviewEnabled ?? false);
-        if (!livePreviewEnabled)
+        // Only Reading Well needs Live Preview, and choosing it turns Live Preview on.
+        if (!livePreviewEnabled || ReadingWellPillButton?.IsChecked != true)
         {
-            RecordingPillBlockerText.Text =
-                "Reading Well needs Live Preview turned on. Choose Reading Well above to turn it on, or open Live Preview without changing settings.";
-            RecordingPillBlockerBanner.Visibility = Visibility.Visible;
+            RecordingPillBlockerBanner.Visibility = Visibility.Collapsed;
             return;
         }
 
