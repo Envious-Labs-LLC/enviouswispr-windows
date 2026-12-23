@@ -353,7 +353,7 @@ public sealed partial class MainWindow
             ? new Thickness(16, 8, 16, 12)
             : new Thickness(0, 12, 0, ScrollsItself(resolvedTag) ? 16 : 0);
 
-        AlignRecordingNoticeBanner(isHistoryPage);
+        AlignRecordingNoticeBanner(isHistoryPage, resolvedTag == "meetings");
 
         var pageKey = PageKeyForTag(resolvedTag);
         _pageRegistry.ActivateContentPage(pageKey);

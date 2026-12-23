@@ -218,7 +218,7 @@
                 <Grid x:Name="ProductNavigationContentHost">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <!-- Stays until the recording notice is ticked, when call detection is on. -->
-                    <Grid x:Name="MeetingNoticeBannerFrame" Margin="28,12,28,0">
+                    <Grid x:Name="MeetingNoticeBannerFrame" Margin="28,12,28,0" Visibility="Collapsed">
                     <Grid.ColumnDefinitions><ColumnDefinition x:Name="MeetingNoticeBannerColumn" Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
                     <InfoBar x:Name="MeetingNoticeBanner" Margin="0,0,16,0" Severity="Warning" IsOpen="False" IsClosable="False">
                         <InfoBar.ActionButton>

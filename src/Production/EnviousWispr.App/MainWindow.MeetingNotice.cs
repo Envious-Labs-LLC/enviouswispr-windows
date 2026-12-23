@@ -25,9 +25,14 @@ public sealed partial class MainWindow
         RefreshRecordingNotice();
     }
 
-    /// <summary>Gives the banner the same left and right edges as the page under it.</summary>
-    private void AlignRecordingNoticeBanner(bool isHistoryPage)
+    /// <summary>Whether the page showing is EnviousMeet, the one with the box "below" the banner.</summary>
+    private bool _noticeBoxIsOnPage;
+
+    /// <summary>Gives the banner the same left and right edges as the page under it, and words that fit that page.</summary>
+    private void AlignRecordingNoticeBanner(bool isHistoryPage, bool isMeetingsPage)
     {
+        _noticeBoxIsOnPage = isMeetingsPage;
+        RefreshRecordingNotice();
         // History is centred between two 24px margins; every other page starts at the left and keeps 16px clear.
         MeetingNoticeBannerFrame.Margin = isHistoryPage ? new Thickness(0, 12, 0, 0) : new Thickness(28, 12, 28, 0);
         var pageWidth = (double)Application.Current.Resources["BrandFluentPageMaxWidth"];
@@ -57,8 +62,13 @@ public sealed partial class MainWindow
         _offerStartFromRecordingNotice &= !snapshot.IsRecording;
         _refusedStartBody = prefs.RecordingNoticeAccepted ? null : _refusedStartBody;
         MeetingNoticeBanner.Title = _refusedStartBody is null ? MeetingRecordingNotice.BannerTitle : MeetingRecordingNotice.RefusedTitle;
-        MeetingNoticeBanner.Message = _refusedStartBody ?? MeetingRecordingNotice.BannerBody;
-        MeetingNoticeBanner.IsOpen = _refusedStartBody is not null || MeetingRecordingNotice.NeedsAttention(prefs);
+        MeetingNoticeBanner.Message = _refusedStartBody is null ? MeetingRecordingNotice.BannerBody
+            : _noticeBoxIsOnPage ? _refusedStartBody
+            : MeetingRecordingNotice.AutoStartBody;
+        var show = _refusedStartBody is not null || MeetingRecordingNotice.NeedsAttention(prefs);
+        // A closed bar still takes its margin, so the whole row goes with it.
+        MeetingNoticeBannerFrame.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        MeetingNoticeBanner.IsOpen = show;
         if (_meetingsPageView is not { } view)
         {
             return;
