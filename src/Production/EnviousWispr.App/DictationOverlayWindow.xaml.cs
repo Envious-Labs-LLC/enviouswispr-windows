@@ -40,6 +40,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private const int FloatingCardWidth = 320;
 
     private readonly OverlayWin32Host _win32Host;
+    private readonly OverlayShadow _shadow;
     private readonly OverlayExpiryDriver _expiryDriver;
     private readonly OverlayChromeAnimator _chrome;
     private readonly OverlayRecordingSurface _recordingSurface;
@@ -88,7 +89,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     {
         InitializeComponent();
 
-        _win32Host = new OverlayWin32Host(this, AppWindow);
+        _win32Host = new OverlayWin32Host(this, AppWindow, HostSurface);
+        _shadow = new OverlayShadow(ShadowHost);
         _expiryDriver = new OverlayExpiryDriver(() => _win32Host.AnimationsEnabled);
         _expiryDriver.RailProgressChanged += OnExpiryRailProgressChanged;
         _expiryDriver.Expired += OnExpiryExpired;
@@ -119,7 +121,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _noticeContentSpacing = ContentPanel.Spacing;
 
         var initialWidth = CapsulePillWidth();
-        _win32Host.Resize(initialWidth, RecordingCapsuleHeight, RecordingCapsuleRadius);
+        SizePill(initialWidth, RecordingCapsuleHeight, RecordingCapsuleRadius);
+        _win32Host.MoveAndResize(initialWidth, RecordingCapsuleHeight, RecordingCapsuleRadius, position: null);
         _recordingSurface.DrawLips(0f, force: true);
         OverlayRoot.Measure(new Windows.Foundation.Size(initialWidth, RecordingCapsuleHeight));
 
@@ -159,7 +162,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     public void ApplyTheme(ElementTheme theme)
     {
-        OverlayRoot.RequestedTheme = theme;
+        // The window root, so everything inside it follows, the pill included.
+        HostSurface.RequestedTheme = theme;
         var silentMic = _state == DictationOverlayState.Recording && IsSilentMicNotice(_recordingNotice);
         _recordingSurface.ApplySpectrumSweep(silentMic: silentMic);
         _recordingSurface.ApplyLipsColoring(distress: _state == DictationOverlayState.Distress, silentMic: silentMic);
@@ -177,9 +181,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
 
         _preWarmed = true;
-        _win32Host.MoveOffscreenForPreWarm();
-        _win32Host.ShowUnactivated();
-        _win32Host.Hide();
+        _win32Host.PreWarm();
     }
 
     /// <summary>Renders an isolated preview entry from the Diagnostics Pill Preview gallery.</summary>
@@ -358,7 +360,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         _learnedModel = model;
         RenderLearnedPill(model, announceNow: true);
-        _win32Host.PositionOnForegroundMonitor(_position);
 
         if (_isPreviewSession && _previewHoldOpen)
         {
@@ -1162,6 +1163,12 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             actionHeight = InlineActionRow.DesiredSize.Height;
         }
 
+        // The advisory's button is added beside its text column, never taken out of it.
+        if (state == DictationOverlayState.Advisory)
+        {
+            maxOuterWidth += (int)Math.Ceiling(actionReserved);
+        }
+
         var maxTextWidth = Math.Max(110d, maxOuterWidth - horizontalPad * 2 - FrameBorderThickness * 2 - leadingReserved - actionReserved);
         StateTitle.MaxWidth = maxTextWidth;
         StateSubtitle.MaxWidth = maxTextWidth;
@@ -1180,10 +1187,6 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             ? RichErrorCardWidth
             : Math.Clamp(computedWidth, isEscapeRecovery ? 240 : 180, maxOuterWidth);
 
-        // THE FRAME SITS INSIDE A BLEED THE SIZE BELOW NEVER COUNTED (FrameBorder's margin), so a notice of
-        // several lines came out that much too short and lost the bottom of its last line. Counted for the
-        // advisory notice only (#498); the other notices keep the size they have.
-        var bleed = state == DictationOverlayState.Advisory ? FrameBorder.Margin.Top + FrameBorder.Margin.Bottom : 0d;
         var finalTextWidth = Math.Max(100d, width - FrameBorderThickness * 2 - horizontalPad * 2 - leadingReserved - actionReserved - (isRichError ? 6 : 2));
         StateTitle.MaxWidth = finalTextWidth;
         StateSubtitle.MaxWidth = finalTextWidth;
@@ -1208,7 +1211,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         var contentHeight = Math.Max(textH, Math.Max(actionHeight, isRichError ? 40 : 24));
         var height = isEscapeRecovery
             ? Math.Max(46, (int)Math.Ceiling(FrameBorderThickness * 2 + verticalPad * 2 + 2 + contentHeight))
-            : Math.Max(RecordingCapsuleHeight, (int)Math.Ceiling(bleed + FrameBorderThickness * 2 + verticalPad * 2 + contentHeight));
+            : Math.Max(RecordingCapsuleHeight, (int)Math.Ceiling(FrameBorderThickness * 2 + verticalPad * 2 + contentHeight));
 
         var cornerRadius = isRichError || height > 58 ? NoticeCapsuleRadius : height / 2.0;
 
@@ -1360,8 +1363,23 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         MoveAndResize(width, height);
     }
 
-    private void MoveAndResize(int width, int height) =>
-        _win32Host.MoveAndResize(width, height, FrameBorder.CornerRadius.TopLeft, _position);
+    private void MoveAndResize(int width, int height)
+    {
+        var radius = FrameBorder.CornerRadius.TopLeft;
+        SizePill(width, height, radius);
+        _win32Host.MoveAndResize(width, height, radius, _position);
+    }
+
+    private void SizePill(int width, int height, double cornerRadius)
+    {
+        PillHost.Width = width;
+        PillHost.Height = height;
+        PillHost.Margin = new Thickness(OverlayHostGeometry.ShadowMargin);
+        PillHost.VerticalAlignment = _position == OverlayPillPosition.Bottom
+            ? VerticalAlignment.Bottom
+            : VerticalAlignment.Top;
+        _shadow.Update(width, height, cornerRadius);
+    }
 
     private static double TrackWidthForLogicalWidth(int logicalWidth) =>
         Math.Max(0, logicalWidth - 40 - FrameBorderThickness * 2);

@@ -33,6 +33,7 @@ public static class Shot {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetWindowRgnBox(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
@@ -91,6 +92,15 @@ $dc = $graphics.GetHdc()
 $ok = [Shot]::PrintWindow($script:target, $dc, 2)
 $graphics.ReleaseHdc($dc)
 $graphics.Dispose()
+
+# The overlay window is larger than the pill; keep only its shape (the pill and its shadow ring).
+$shape = New-Object Shot+RECT
+if ([Shot]::GetWindowRgnBox($script:target, [ref] $shape) -ne 0) {
+    $crop = New-Object System.Drawing.Rectangle $shape.Left, $shape.Top, ([Math]::Min($width, $shape.Right) - $shape.Left), ([Math]::Min($height, $shape.Bottom) - $shape.Top)
+    $whole = $bitmap
+    $bitmap = $whole.Clone($crop, $whole.PixelFormat)
+    $whole.Dispose()
+}
 $bitmap.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
 $bitmap.Dispose()
 Write-Host "PrintWindow returned $ok -> $OutputPath"

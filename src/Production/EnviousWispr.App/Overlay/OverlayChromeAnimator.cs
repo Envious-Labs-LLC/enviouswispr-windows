@@ -53,8 +53,8 @@ internal sealed class OverlayChromeAnimator
     public void ApplySurface(string surfaceStyle, double radius)
     {
         _overlayRoot.Style = GetPillStyle(surfaceStyle);
-        _overlayRoot.CornerRadius = new CornerRadius(0);
         var innerCorners = new CornerRadius(radius);
+        _overlayRoot.CornerRadius = innerCorners;
         _frameBorder.CornerRadius = innerCorners;
         _severityWash.CornerRadius = innerCorners;
     }

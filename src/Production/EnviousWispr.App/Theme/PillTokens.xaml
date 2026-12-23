@@ -50,6 +50,8 @@
             -->
             <Color x:Key="PillCapsuleSurfaceColor">#D114141C</Color>
             <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#D114141C" />
+            <Color x:Key="PillShadowColor">#66000000</Color>
+            <SolidColorBrush x:Key="PillBackdropFallbackBrush" Color="#FF14141C" />
             <Color x:Key="PillCapsuleBorderColor">#1AFFFFFF</Color>
             <SolidColorBrush x:Key="PillCapsuleBorderBrush" Color="#1AFFFFFF" />
             <Color x:Key="PillCapsuleTextColor">#FFFFFFFF</Color>
@@ -240,6 +242,8 @@
             <!-- Slightly denser than Light: there is no blur behind a Windows pill to carry it on a dark desktop. -->
             <Color x:Key="PillCapsuleSurfaceColor">#E014141C</Color>
             <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="#E014141C" />
+            <Color x:Key="PillShadowColor">#66000000</Color>
+            <SolidColorBrush x:Key="PillBackdropFallbackBrush" Color="#FF14141C" />
             <Color x:Key="PillCapsuleBorderColor">#1AFFFFFF</Color>
             <SolidColorBrush x:Key="PillCapsuleBorderBrush" Color="#1AFFFFFF" />
             <Color x:Key="PillCapsuleTextColor">#FFFFFFFF</Color>
@@ -424,6 +428,8 @@
 
             <StaticResource x:Key="PillCapsuleSurfaceColor" ResourceKey="SystemColorWindowColor" />
             <SolidColorBrush x:Key="PillCapsuleSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <Color x:Key="PillShadowColor">#00000000</Color>
+            <SolidColorBrush x:Key="PillBackdropFallbackBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <StaticResource x:Key="PillCapsuleBorderColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="PillCapsuleBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="PillCapsuleTextColor" ResourceKey="SystemColorWindowTextColor" />
