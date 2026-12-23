@@ -1184,7 +1184,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         // several lines came out that much too short and lost the bottom of its last line. Counted for the
         // advisory notice only (#498); the other notices keep the size they have.
         var bleed = state == DictationOverlayState.Advisory ? FrameBorder.Margin.Top + FrameBorder.Margin.Bottom : 0d;
-        var finalTextWidth = Math.Max(100d, width - bleed - FrameBorderThickness * 2 - horizontalPad * 2 - leadingReserved - actionReserved - (isRichError ? 6 : 2));
+        var finalTextWidth = Math.Max(100d, width - FrameBorderThickness * 2 - horizontalPad * 2 - leadingReserved - actionReserved - (isRichError ? 6 : 2));
         StateTitle.MaxWidth = finalTextWidth;
         StateSubtitle.MaxWidth = finalTextWidth;
         StateTitle.InvalidateMeasure();
