@@ -33,6 +33,8 @@ public static class Shot {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetWindowRgnBox(IntPtr h, out RECT r);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
@@ -66,6 +68,10 @@ $callback = [Shot+EnumProc] {
     $owner = 0
     $null = [Shot]::GetWindowThreadProcessId($h, [ref] $owner)
     if ($owner -ne $app.Id -or -not [Shot]::IsWindowVisible($h)) { return $true }
+    # A dismissed overlay is cloaked (DWMWA_CLOAKED), not hidden.
+    $cloaked = 0
+    $null = [Shot]::DwmGetWindowAttribute($h, 14, [ref] $cloaked, 4)
+    if ($cloaked -ne 0) { return $true }
     $title = New-Object System.Text.StringBuilder 200
     $null = [Shot]::GetWindowTextW($h, $title, $title.Capacity)
     if ($title.ToString() -notmatch $WindowTitleMatch) { return $true }
@@ -91,6 +97,15 @@ $dc = $graphics.GetHdc()
 $ok = [Shot]::PrintWindow($script:target, $dc, 2)
 $graphics.ReleaseHdc($dc)
 $graphics.Dispose()
+
+# The overlay window is larger than the pill; keep only its shape (the pill and its shadow ring).
+$shape = New-Object Shot+RECT
+if ([Shot]::GetWindowRgnBox($script:target, [ref] $shape) -ne 0) {
+    $crop = New-Object System.Drawing.Rectangle $shape.Left, $shape.Top, ([Math]::Min($width, $shape.Right) - $shape.Left), ([Math]::Min($height, $shape.Bottom) - $shape.Top)
+    $whole = $bitmap
+    $bitmap = $whole.Clone($crop, $whole.PixelFormat)
+    $whole.Dispose()
+}
 $bitmap.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
 $bitmap.Dispose()
 Write-Host "PrintWindow returned $ok -> $OutputPath"

@@ -36,6 +36,8 @@ public static class RealMouse {
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetWindowRgnBox(IntPtr h, out RECT r);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
@@ -75,6 +77,10 @@ function Find-Pill([int] $ownerPid) {
         $owner = 0
         $null = [RealMouse]::GetWindowThreadProcessId($h, [ref] $owner)
         if ($owner -ne $ownerPid -or -not [RealMouse]::IsWindowVisible($h)) { return $true }
+        # The overlay stays "visible" to Win32 between dictations; it is cloaked (DWMWA_CLOAKED).
+        $cloaked = 0
+        $null = [RealMouse]::DwmGetWindowAttribute($h, 14, [ref] $cloaked, 4)
+        if ($cloaked -ne 0) { return $true }
         $title = New-Object System.Text.StringBuilder 200
         $null = [RealMouse]::GetWindowTextW($h, $title, $title.Capacity)
         if ($title.ToString() -notmatch $WindowTitleMatch) { return $true }
@@ -100,8 +106,16 @@ function Measure-Dwell([bool] $hover) {
         throw "No window matching '$WindowTitleMatch' at settle time, so there is no dwell to measure. A notice with no action dismisses itself quickly - shorten the settle."
     }
 
+    # The window is larger than the pill; its SHAPE is the pill plus the shadow ring.
     $rect = New-Object RealMouse+RECT
     $null = [RealMouse]::GetWindowRect($pill, [ref] $rect)
+    $shape = New-Object RealMouse+RECT
+    if ([RealMouse]::GetWindowRgnBox($pill, [ref] $shape) -ne 0) {
+        $rect.Right = $rect.Left + $shape.Right
+        $rect.Bottom = $rect.Top + $shape.Bottom
+        $rect.Left += $shape.Left
+        $rect.Top += $shape.Top
+    }
     $x = [int](($rect.Left + $rect.Right) / 2)
     $y = [int](($rect.Top + $rect.Bottom) / 2)
 

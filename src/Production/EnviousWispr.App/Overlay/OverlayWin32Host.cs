@@ -9,28 +9,45 @@ using Windows.Graphics;
 namespace EnviousWispr.App.Overlay;
 
 /// <summary>
-/// Owns Win32 window styling, DWM border removal, DPI scaling, GDI rounded-region clipping,
-/// pointer drag positioning, and cached system animation preference for <see cref="DictationOverlayWindow"/>.
+/// Owns the overlay's window: one transparent window that keeps its size while the pill inside it
+/// changes, its click shape, its position and drag, how it appears and disappears, and the cached
+/// system animation preference for <see cref="DictationOverlayWindow"/>.
 /// </summary>
+/// <remarks>
+/// The window is shown once and then CLOAKED between dictations rather than hidden, so there is always a
+/// composed frame to reveal. It is uncloaked only after the new content has been committed, and cloaked
+/// only after the empty content has, which is what keeps a blank or stale frame off the screen.
+/// </remarks>
 internal sealed class OverlayWin32Host : IDisposable
 {
-    internal const int WindowBleed = 2;
     private const int WorkAreaMargin = 28;
     private const uint MonitorDefaultToNearest = 2;
 
     private const uint WmGetMinMaxInfo = 0x0024;
     private const uint WmSettingChange = 0x001A;
     private const uint WmNcDestroy = 0x0082;
+    private const uint WmEraseBkgnd = 0x0014;
     private const nuint OverlaySubclassId = 0x45573335;
 
     private const uint SpiGetClientAreaAnimation = 0x1042;
     private const uint DwmColorNone = 0xFFFFFFFE;
     private const int DwmwaBorderColor = 34;
+    private const int DwmwaNcRenderingPolicy = 2;
+    private const int DwmwaCloak = 13;
+    private const int DwmwaWindowCornerPreference = 33;
+    private const int GwlStyle = -16;
+    private const uint WsPopup = 0x80000000;
+    private const int BlackBrush = 4;
+    private const uint SwpFrameChanged = 0x0020;
+
+    // A frame the compositor never reports must not leave the pill stuck in or out of sight.
+    private static readonly TimeSpan FrameWaitLimit = TimeSpan.FromMilliseconds(100);
 
     private delegate nint SubclassProc(
         nint hWnd, uint uMsg, nint wParam, nint lParam, nuint uIdSubclass, nuint dwRefData);
 
     private readonly AppWindow _appWindow;
+    private readonly FrameworkElement _surface;
     private readonly nint _windowHandle;
     private SubclassProc? _subclassProc;
     private nint _subclassedHandle;
@@ -39,30 +56,40 @@ internal sealed class OverlayWin32Host : IDisposable
     private double _rasterScale;
     private int _logicalWidth;
     private int _logicalHeight;
-    private int _overlayWidth;
-    private int _overlayHeight;
-    private double _lastClipCornerRadius = -1;
-    private double _lastClipScale = -1;
-    private bool _hasClipped;
+    private double _cornerRadius;
+    private bool _bottomAnchored;
+    private int _hostWidth;
+    private int _hostHeight;
     private int _lastWindowX = int.MinValue;
     private int _lastWindowY = int.MinValue;
     private bool _hasWindowPosition;
+    private OverlayRect _shape;
+    private int _shapeRadius;
+    private bool _hasShape;
+    private bool _shown;
+    private bool _wanted;
+    private bool _cloaked;
+    private int _visibilityGeneration;
+    private int _shapeGeneration;
 
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
+    private const nint HwndTopmost = -1;
 
     private uint? _dragPointer;
     private PointInt32 _dragFromWindow;
     private NativePoint _dragFromCursor;
     private bool _disposed;
 
-    public OverlayWin32Host(Window window, AppWindow appWindow)
+    public OverlayWin32Host(Window window, AppWindow appWindow, Microsoft.UI.Xaml.Controls.Panel surface)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(appWindow);
+        ArgumentNullException.ThrowIfNull(surface);
         _appWindow = appWindow;
+        _surface = surface;
         _windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(window);
 
         var dpi = GetDpiForWindow(_windowHandle);
@@ -83,6 +110,37 @@ internal sealed class OverlayWin32Host : IDisposable
         var borderColour = DwmColorNone;
         _ = DwmSetWindowAttribute(_windowHandle, DwmwaBorderColor, ref borderColour, sizeof(uint));
         InstallMinTrackOverride();
+        MakeTransparent(window, surface);
+        _surface.Opacity = 0;
+        _ = SetCloaked(true);
+    }
+
+    private void MakeTransparent(Window window, Microsoft.UI.Xaml.Controls.Panel surface)
+    {
+        window.SystemBackdrop = new TransparentOverlayBackdrop(() =>
+            surface.Background =
+                ThemeResourceLookup.Resolve<Microsoft.UI.Xaml.Media.Brush>(surface, "PillBackdropFallbackBrush"));
+
+        // A plain popup has no frame, so the client area is the window and Windows draws nothing around it.
+        _ = SetWindowLongPtr(_windowHandle, GwlStyle, unchecked((nint)WsPopup));
+        var off = 1u;
+        _ = DwmSetWindowAttribute(_windowHandle, DwmwaNcRenderingPolicy, ref off, sizeof(uint));
+        _ = DwmSetWindowAttribute(_windowHandle, DwmwaWindowCornerPreference, ref off, sizeof(uint));
+        var margins = default(Margins);
+        _ = DwmExtendFrameIntoClientArea(_windowHandle, ref margins);
+
+        // Per-pixel transparency: blur-behind over an empty region, with black as the clear colour.
+        var empty = CreateRectRgn(-2, -2, -1, -1);
+        var blur = new BlurBehind { Flags = 3, Enable = 1, Region = empty };
+        _ = DwmEnableBlurBehindWindow(_windowHandle, ref blur);
+        if (empty != nint.Zero)
+        {
+            _ = DeleteObject(empty);
+        }
+
+        _ = SetWindowPos(
+            _windowHandle, nint.Zero, 0, 0, 0, 0,
+            SwpFrameChanged | SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate);
     }
 
     public int LogicalWidth => _logicalWidth;
@@ -104,86 +162,61 @@ internal sealed class OverlayWin32Host : IDisposable
         _dragPointer = null;
     }
 
-    public void Resize(int width, int height, double frameCornerRadius) =>
-        MoveAndResize(width, height, frameCornerRadius, position: null);
-
-    public void MoveAndResize(int width, int height, double frameCornerRadius, OverlayPillPosition? position)
+    /// <summary>
+    /// Places a pill of this logical size: sizes the window only if it must, anchors the PILL to the
+    /// requested screen edge, and gives the window the pill's shape.
+    /// </summary>
+    public void MoveAndResize(int width, int height, double cornerRadius, OverlayPillPosition? position)
     {
-        var scaleChanged = Math.Abs(_rasterScale - _lastClipScale) >= 0.001;
-        var sizeChanged = width != _logicalWidth || height != _logicalHeight;
-        var radiusChanged = Math.Abs(frameCornerRadius - _lastClipCornerRadius) >= 0.01;
-        var targetPhysicalW = Math.Max(1, (int)Math.Ceiling((width + WindowBleed * 2) * _rasterScale));
-        var targetPhysicalH = Math.Max(1, (int)Math.Ceiling((height + WindowBleed * 2) * _rasterScale));
-        var physicalSizeChanged = !_hasClipped || targetPhysicalW != _overlayWidth || targetPhysicalH != _overlayHeight;
-
-        int targetX = _lastWindowX;
-        int targetY = _lastWindowY;
-        var moveRequested = false;
-        if (position is { } targetPosition &&
-            !DraggedThisPresentation &&
-            TryComputeTargetOrigin(targetPosition, targetPhysicalW, targetPhysicalH, out var computedX, out var computedY))
-        {
-            targetX = computedX;
-            targetY = computedY;
-            moveRequested = !_hasWindowPosition || targetX != _lastWindowX || targetY != _lastWindowY;
-        }
-
-        if (!NeedsWindowGeometryUpdate(sizeChanged, scaleChanged, radiusChanged, physicalSizeChanged, moveRequested))
-        {
-            return;
-        }
-
         _logicalWidth = width;
         _logicalHeight = height;
-        _overlayWidth = targetPhysicalW;
-        _overlayHeight = targetPhysicalH;
-
-        if (physicalSizeChanged || moveRequested)
+        _cornerRadius = cornerRadius;
+        if (position is { } requested)
         {
-            var flags = SwpNoActivate | SwpNoZOrder |
-                (moveRequested ? 0u : SwpNoMove) |
-                (physicalSizeChanged ? 0u : SwpNoSize);
-            _ = SetWindowPos(_windowHandle, nint.Zero, targetX, targetY, targetPhysicalW, targetPhysicalH, flags);
-            if (moveRequested)
+            _bottomAnchored = requested == OverlayPillPosition.Bottom;
+        }
+
+        var host = OverlayHostGeometry.HostSize(width, height);
+        var hostWidth = (int)Math.Ceiling(host.Width * _rasterScale);
+        var hostHeight = (int)Math.Ceiling(host.Height * _rasterScale);
+        var pill = OverlayHostGeometry.PillRect(hostWidth, hostHeight, width, height, _rasterScale, _bottomAnchored);
+
+        var flags = SwpNoActivate | SwpNoZOrder | SwpNoMove | SwpNoSize;
+        var x = 0;
+        var y = 0;
+        if (hostWidth != _hostWidth || hostHeight != _hostHeight)
+        {
+            _hostWidth = hostWidth;
+            _hostHeight = hostHeight;
+            flags &= ~SwpNoSize;
+        }
+
+        if (position is { } target && !DraggedThisPresentation &&
+            TryComputeTargetOrigin(target, pill.Width, pill.Height, out var pillX, out var pillY))
+        {
+            x = pillX - pill.Left;
+            y = pillY - pill.Top;
+            if (!_hasWindowPosition || x != _lastWindowX || y != _lastWindowY)
             {
-                _lastWindowX = targetX;
-                _lastWindowY = targetY;
+                _lastWindowX = x;
+                _lastWindowY = y;
                 _hasWindowPosition = true;
+                flags &= ~SwpNoMove;
             }
         }
 
-        if (NeedsRegionClipUpdate(_hasClipped, physicalSizeChanged, scaleChanged, radiusChanged))
+        if (NeedsWindowGeometryUpdate(flags))
         {
-            var actualSize = _appWindow.Size;
-            if (actualSize.Width > 0 && actualSize.Height > 0)
-            {
-                _overlayWidth = actualSize.Width;
-                _overlayHeight = actualSize.Height;
-            }
-
-            ClipToPillShape(frameCornerRadius);
-            _lastClipCornerRadius = frameCornerRadius;
-            _lastClipScale = _rasterScale;
-            _hasClipped = true;
+            _ = SetWindowPos(_windowHandle, nint.Zero, x, y, hostWidth, hostHeight, flags);
         }
+
+        ApplyShape(OverlayHostGeometry.WindowShape(pill, _rasterScale));
     }
 
-    internal static bool NeedsWindowGeometryUpdate(
-        bool logicalSizeChanged,
-        bool scaleChanged,
-        bool radiusChanged,
-        bool physicalSizeChanged,
-        bool positionChanged) =>
-        logicalSizeChanged || scaleChanged || radiusChanged || physicalSizeChanged || positionChanged;
+    private static bool NeedsWindowGeometryUpdate(uint flags) =>
+        (flags & (SwpNoMove | SwpNoSize)) != (SwpNoMove | SwpNoSize);
 
-    internal static bool NeedsRegionClipUpdate(
-        bool hasClipped,
-        bool physicalSizeChanged,
-        bool scaleChanged,
-        bool radiusChanged) =>
-        !hasClipped || physicalSizeChanged || scaleChanged || radiusChanged;
-
-    public bool ApplyScale(double scale, double frameCornerRadius, OverlayPillPosition? position = null)
+    public bool ApplyScale(double scale, double cornerRadius, OverlayPillPosition? position = null)
     {
         if (scale <= 0 || Math.Abs(scale - _rasterScale) < 0.001)
         {
@@ -191,35 +224,65 @@ internal sealed class OverlayWin32Host : IDisposable
         }
 
         _rasterScale = scale;
+        _hasShape = false;
         if (_logicalWidth > 0 && _logicalHeight > 0)
         {
-            MoveAndResize(_logicalWidth, _logicalHeight, frameCornerRadius, position);
+            MoveAndResize(_logicalWidth, _logicalHeight, cornerRadius, position);
         }
 
         return true;
     }
 
-    public void PositionOnForegroundMonitor(OverlayPillPosition position)
+    // While the pill is changing size the window takes both shapes, so neither the old frame nor the
+    // new one is ever cut; it narrows once the new frame is on screen.
+    private void ApplyShape(OverlayRect shape)
     {
-        if (DraggedThisPresentation)
+        // Cancels a narrowing still waiting for an older size.
+        var generation = ++_shapeGeneration;
+        var radius = (int)Math.Ceiling((_cornerRadius + OverlayHostGeometry.ShadowMargin) * _rasterScale * 2);
+        if (!NeedsRegionClipUpdate(shape, radius))
         {
             return;
         }
 
-        if (!TryComputeTargetOrigin(position, _overlayWidth, _overlayHeight, out var targetX, out var targetY))
+        if (!_hasShape || _cloaked || !_wanted)
+        {
+            SetShape(shape, radius);
+            return;
+        }
+
+        // The tighter of the two roundings, so neither pill's corners are cut.
+        SetShape(_shape.Union(shape), Math.Min(_shapeRadius, radius));
+        _ = NarrowShapeAfterCommitAsync(shape, radius, generation);
+    }
+
+    private bool NeedsRegionClipUpdate(OverlayRect shape, int radius) =>
+        !_hasShape || shape != _shape || radius != _shapeRadius;
+
+    private async Task NarrowShapeAfterCommitAsync(OverlayRect shape, int radius, int generation)
+    {
+        await FrameCommittedAsync().ConfigureAwait(true);
+        if (generation == _shapeGeneration && !_disposed)
+        {
+            SetShape(shape, radius);
+        }
+    }
+
+    private void SetShape(OverlayRect shape, int radius)
+    {
+        _shape = shape;
+        _shapeRadius = radius;
+        _hasShape = true;
+        var region = CreateRoundRectRgn(shape.Left, shape.Top, shape.Right + 1, shape.Bottom + 1, radius, radius);
+        if (region == nint.Zero)
         {
             return;
         }
 
-        if (_hasWindowPosition && targetX == _lastWindowX && targetY == _lastWindowY)
+        if (SetWindowRgn(_windowHandle, region, bRedraw: false) == 0)
         {
-            return;
+            _ = DeleteObject(region);
         }
-
-        _ = SetWindowPos(_windowHandle, nint.Zero, targetX, targetY, 0, 0, SwpNoActivate | SwpNoZOrder | SwpNoSize);
-        _lastWindowX = targetX;
-        _lastWindowY = targetY;
-        _hasWindowPosition = true;
     }
 
     private bool TryComputeTargetOrigin(
@@ -253,15 +316,104 @@ internal sealed class OverlayWin32Host : IDisposable
         return true;
     }
 
-    public void MoveOffscreenForPreWarm()
+    /// <summary>Composes the window once while cloaked, so the first real show has nothing left to create.</summary>
+    public void PreWarm() => EnsureShown();
+
+    /// <summary>Reveals the pill, never taking focus. Call after its content has been set.</summary>
+    public void ShowUnactivated()
     {
-        _hasWindowPosition = false;
-        _ = SetWindowPos(_windowHandle, nint.Zero, -32000, -32000, 0, 0, SwpNoActivate | SwpNoZOrder | SwpNoSize);
+        EnsureShown();
+        _surface.Opacity = 1;
+
+        // Other topmost windows may have arrived since the last dictation.
+        _ = SetWindowPos(
+            _windowHandle, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        if (_wanted)
+        {
+            return;
+        }
+
+        _wanted = true;
+        _ = CloakAfterCommitAsync(cloaked: false, ++_visibilityGeneration);
     }
 
-    public void ShowUnactivated() => _appWindow.Show(activateWindow: false);
+    public void Hide()
+    {
+        if (!_wanted)
+        {
+            return;
+        }
 
-    public void Hide() => _appWindow.Hide();
+        _wanted = false;
+        _surface.Opacity = 0;
+        _ = CloakAfterCommitAsync(cloaked: true, ++_visibilityGeneration);
+    }
+
+    private void EnsureShown()
+    {
+        if (_shown)
+        {
+            return;
+        }
+
+        _shown = true;
+        _appWindow.Show(activateWindow: false);
+    }
+
+    // Reveals or conceals once the frame that goes with it is committed, unless a later show or hide
+    // has taken over.
+    private async Task CloakAfterCommitAsync(bool cloaked, int generation)
+    {
+        await FrameCommittedAsync().ConfigureAwait(true);
+        if (generation != _visibilityGeneration || _disposed)
+        {
+            return;
+        }
+
+        if (!SetCloaked(cloaked) && cloaked)
+        {
+            // Invisible either way; hiding outright keeps it from taking clicks.
+            _shown = false;
+            _appWindow.Hide();
+        }
+    }
+
+    private bool SetCloaked(bool cloaked)
+    {
+        var value = cloaked ? 1u : 0u;
+        var applied = DwmSetWindowAttribute(_windowHandle, DwmwaCloak, ref value, sizeof(uint)) >= 0;
+        if (applied)
+        {
+            _cloaked = cloaked;
+        }
+
+        return applied;
+    }
+
+    // Completes once XAML has drawn the current content AND the compositor has committed it.
+    private static async Task FrameCommittedAsync()
+    {
+        var rendered = new TaskCompletionSource();
+        EventHandler<Microsoft.UI.Xaml.Media.RenderedEventArgs> onRendered = (_, _) => rendered.TrySetResult();
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendered += onRendered;
+        try
+        {
+            await WithinFrameWaitLimitAsync(rendered.Task).ConfigureAwait(true);
+        }
+        finally
+        {
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendered -= onRendered;
+        }
+
+        var commit = Microsoft.UI.Xaml.Media.CompositionTarget.GetCompositorForCurrentThread()
+            .RequestCommitAsync().AsTask();
+        await WithinFrameWaitLimitAsync(commit).ConfigureAwait(true);
+    }
+
+    // Returns when the work ends or the limit passes, on the window thread, and throws for neither.
+    private static async Task WithinFrameWaitLimitAsync(Task work) =>
+        await work.WaitAsync(FrameWaitLimit).ConfigureAwait(
+            ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
 
     public void BeginDrag(uint pointerId)
     {
@@ -319,30 +471,6 @@ internal sealed class OverlayWin32Host : IDisposable
         _subclassProc = null;
     }
 
-    private void ClipToPillShape(double frameCornerRadius)
-    {
-        var fringe = Math.Max(0, Math.Min(
-            (int)Math.Floor(WindowBleed * _rasterScale),
-            (Math.Min(_overlayWidth, _overlayHeight) - 1) / 2));
-        var radius = Math.Max(0, (int)Math.Ceiling(frameCornerRadius * _rasterScale * 2));
-        var region = CreateRoundRectRgn(
-            fringe,
-            fringe,
-            _overlayWidth - fringe,
-            _overlayHeight - fringe,
-            radius,
-            radius);
-        if (region == nint.Zero)
-        {
-            return;
-        }
-
-        if (SetWindowRgn(_windowHandle, region, bRedraw: false) == 0)
-        {
-            DeleteObject(region);
-        }
-    }
-
     private static bool QueryAnimationsEnabled()
     {
         try
@@ -381,6 +509,13 @@ internal sealed class OverlayWin32Host : IDisposable
     private nint OnOverlayWindowMessage(
         nint hWnd, uint uMsg, nint wParam, nint lParam, nuint uIdSubclass, nuint dwRefData)
     {
+        if (uMsg == WmEraseBkgnd && GetClientRect(hWnd, out var client))
+        {
+            // Black is the clear colour under blur-behind; the theme's own brush is white in Light.
+            _ = FillRect(wParam, ref client, GetStockObject(BlackBrush));
+            return 1;
+        }
+
         if (uMsg == WmGetMinMaxInfo && lParam != nint.Zero)
         {
             var result = DefSubclassProc(hWnd, uMsg, wParam, lParam);
@@ -412,6 +547,28 @@ internal sealed class OverlayWin32Host : IDisposable
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(
         nint windowHandle, int attribute, ref uint value, int size);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmEnableBlurBehindWindow(nint windowHandle, ref BlurBehind blur);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(nint windowHandle, ref Margins margins);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern nint SetWindowLongPtr(nint windowHandle, int index, nint value);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetClientRect(nint windowHandle, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern int FillRect(nint deviceContext, ref NativeRect rect, nint brush);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint GetStockObject(int index);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
 
     [DllImport("gdi32.dll")]
     private static extern nint CreateRoundRectRgn(
@@ -465,6 +622,24 @@ internal sealed class OverlayWin32Host : IDisposable
     {
         public int X;
         public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BlurBehind
+    {
+        public uint Flags;
+        public int Enable;
+        public nint Region;
+        public int TransitionOnMaximized;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Margins
+    {
+        public int Left;
+        public int Right;
+        public int Top;
+        public int Bottom;
     }
 
     [StructLayout(LayoutKind.Sequential)]
