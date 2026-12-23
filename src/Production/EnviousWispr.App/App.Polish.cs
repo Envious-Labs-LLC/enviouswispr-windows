@@ -889,8 +889,9 @@ public partial class App
 
                 try
                 {
-                    _ = await provider.WarmUpAsync(linked.Token).ConfigureAwait(false);
-                    return true;
+                    // A take interrupts this by returning an outcome, not by throwing.
+                    return await provider.WarmUpAsync(linked.Token).ConfigureAwait(false) !=
+                        OllamaWarmupOutcome.Cancelled;
                 }
                 catch (OperationCanceledException) when (linked.IsCancellationRequested)
                 {
