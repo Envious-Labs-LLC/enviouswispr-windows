@@ -298,7 +298,10 @@ public sealed class LivePreviewController : IAsyncDisposable
             // close: a startup that was cancelled or refused never started, and says nothing more.
             _started = true;
             _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.LivePreviewStarted));
-            var stabilizer = new LivePreviewAgreementStabilizer();
+            var onProcessor = engine is IRuntimeResourceScoped { ResourceKind: RuntimeResourceKind.Cpu };
+            var calm = !onProcessor && engine.EngineId.Contains("whisper", StringComparison.OrdinalIgnoreCase);
+            TimeSpan? floor = calm ? LivePreviewCadence.CalmFloor : null;
+            var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: true, holdNewestWord: calm);
             var listening = _clock.GetTimestamp();
             string? lastPublishedText = null;
             while (true)
@@ -471,8 +474,7 @@ public sealed class LivePreviewController : IAsyncDisposable
                 // A FLOOR, NOT AN ADDITION. A pass slower than the interval waits nothing and the next
                 // one starts immediately; a fast one still cannot flood the screen. The engine is a
                 // limb and must not spend the machine the final transcript is waiting on.
-                var onProcessor = engine is IRuntimeResourceScoped { ResourceKind: RuntimeResourceKind.Cpu };
-                await Task.Delay(LivePreviewCadence.DelayAfter(passCost, onProcessor), _clock, cancellationToken)
+                await Task.Delay(LivePreviewCadence.DelayAfter(passCost, onProcessor, floor), _clock, cancellationToken)
                     .ConfigureAwait(false);
             }
         }

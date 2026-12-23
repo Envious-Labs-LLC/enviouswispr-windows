@@ -24,6 +24,9 @@ public static class LivePreviewCadence
     /// <summary>The shortest period, however fast a pass is.</summary>
     public static readonly TimeSpan Floor = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>The floor for Whisper on a graphics card, which rewrites its newest words on most passes.</summary>
+    public static readonly TimeSpan CalmFloor = TimeSpan.FromMilliseconds(750);
+
     /// <summary>The longest period the pacing asks for; a pass slower than this is followed at once.</summary>
     public static readonly TimeSpan Ceiling = TimeSpan.FromMilliseconds(2_500);
 
@@ -33,7 +36,7 @@ public static class LivePreviewCadence
     /// Whisper on a processor, and a negative span handed to `Task.Delay` would throw inside the
     /// loop, turning a slow engine into a preview that stops entirely.
     /// </remarks>
-    public static TimeSpan DelayAfter(TimeSpan passCost, bool onProcessor = false)
+    public static TimeSpan DelayAfter(TimeSpan passCost, bool onProcessor = false, TimeSpan? floor = null)
     {
         if (passCost >= Ceiling)
         {
@@ -41,9 +44,10 @@ public static class LivePreviewCadence
         }
 
         var period = passCost * (onProcessor ? 3 : 2);
-        if (period < Floor)
+        var shortest = floor ?? Floor;
+        if (period < shortest)
         {
-            period = Floor;
+            period = shortest;
         }
         else if (period > Ceiling)
         {

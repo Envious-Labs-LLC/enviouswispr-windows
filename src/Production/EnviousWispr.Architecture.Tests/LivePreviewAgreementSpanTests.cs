@@ -100,5 +100,50 @@ public sealed class LivePreviewAgreementSpanTests
         Assert.Equal(first + " me back about the quote", shown);
     }
 
+    [Fact]
+    public void TheFirstWordsWaitForASecondPassThatStartsTheSameWay()
+    {
+        var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: true);
+
+        Assert.Equal(string.Empty, stabilizer.Stabilize("Okay, you look", heardAt: At(1_000)));
+        Assert.Equal(string.Empty, stabilizer.Stabilize("I would", heardAt: At(1_500)));
+        Assert.Equal("I would like", stabilizer.Stabilize("I would like", heardAt: At(2_000)));
+    }
+
+    [Fact]
+    public void ASlowSecondPassShowsItsWordsWithoutAgreement()
+    {
+        var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: true);
+        stabilizer.Stabilize("Okay", heardAt: At(500));
+
+        Assert.Equal("I would like", stabilizer.Stabilize("I would like", heardAt: At(3_000)));
+    }
+
+    [Theory]
+    [InlineData("set up a join.", "set up a join")]
+    [InlineData("how do I proceed?", "how do I proceed")]
+    [InlineData("my partner. How do", "my partner. How do")]
+    public void TheOpenEndOfTheTextCarriesNoSentenceEnd(string heard, string shown) =>
+        Assert.Equal(shown, new LivePreviewAgreementStabilizer().Stabilize(heard, heardAt: At(1_000)));
+
+    [Fact]
+    public void ALockedSentenceKeepsItsFullStop()
+    {
+        var stabilizer = new LivePreviewAgreementStabilizer();
+        stabilizer.Stabilize("my partner.", heardAt: At(1_000));
+
+        Assert.Equal("my partner.", stabilizer.Stabilize("my partner.", heardAt: At(4_000)));
+    }
+
+    [Fact]
+    public void TheNewestWordWaitsUntilItIsHeardTwice()
+    {
+        var stabilizer = new LivePreviewAgreementStabilizer(holdNewestWord: true);
+
+        Assert.Equal("set up", stabilizer.Stabilize("set up a", heardAt: At(1_000)));
+        Assert.Equal("set up a", stabilizer.Stabilize("set up a joint", heardAt: At(1_750)));
+        Assert.Equal("set up a joint", stabilizer.Stabilize("set up a joint", heardAt: At(2_500)));
+    }
+
     private static TimeSpan At(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
 }

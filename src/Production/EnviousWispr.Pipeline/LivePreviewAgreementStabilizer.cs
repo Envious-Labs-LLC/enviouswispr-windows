@@ -39,8 +39,29 @@ public sealed class LivePreviewAgreementStabilizer
     /// </remarks>
     public static readonly TimeSpan DefaultAgreementSpan = TimeSpan.FromMilliseconds(2_400);
 
-    public LivePreviewAgreementStabilizer(TimeSpan? agreementSpan = null) =>
+    /// <summary>After this much recording the first words show whether or not two passes agree.</summary>
+    /// <remarks>A slow engine's second pass is seconds away, and nothing on screen reads as broken.</remarks>
+    public static readonly TimeSpan OpeningHoldLimit = TimeSpan.FromSeconds(3);
+
+    private readonly bool _holdOpeningWords;
+    private readonly bool _holdNewestWord;
+    private bool _opened;
+    private string? _openingKey;
+    private List<WordUnit> _lastUnlocked = [];
+
+    /// <param name="holdOpeningWords">Show nothing until two passes agree on the first word: a guess from
+    /// a fraction of a second of audio is often a different sentence.</param>
+    /// <param name="holdNewestWord">Leave the newest unlocked word off until the next pass repeats it, for
+    /// an engine that rewrites its last word on most passes.</param>
+    public LivePreviewAgreementStabilizer(
+        TimeSpan? agreementSpan = null,
+        bool holdOpeningWords = false,
+        bool holdNewestWord = false)
+    {
         _agreementSpan = agreementSpan ?? DefaultAgreementSpan;
+        _holdOpeningWords = holdOpeningWords;
+        _holdNewestWord = holdNewestWord;
+    }
 
     public IReadOnlyList<WordUnit> AgreedTail => _agreedTail;
 
@@ -79,6 +100,13 @@ public sealed class LivePreviewAgreementStabilizer
             return CombineAnchoredAndTail(_anchoredPrefix, fallbackTail);
         }
 
+        if (_holdOpeningWords && !_opened)
+        {
+            _opened = _anchoredPrefix.Length > 0 || heardAt >= OpeningHoldLimit ||
+                string.Equals(units[0].Key, _openingKey, StringComparison.Ordinal);
+            _openingKey = units[0].Key;
+        }
+
         var cut = ComputeCommittedCutIndex(_agreedTail, units, _previousHypothesis);
         var fresh = units.GetRange(cut, units.Count - cut);
 
@@ -88,7 +116,7 @@ public sealed class LivePreviewAgreementStabilizer
             _previousHypothesis.Count > 0 &&
             now - witnessed < _agreementSpan)
         {
-            return CombineAnchoredAndTail(_anchoredPrefix, JoinUnits(_agreedTail, fresh));
+            return Shown(fresh);
         }
 
         var agreed = 0;
@@ -107,9 +135,41 @@ public sealed class LivePreviewAgreementStabilizer
         _previousHypothesis = fresh.GetRange(agreed, fresh.Count - agreed);
         _previousHeardAt = heardAt;
 
-        var tailText = JoinUnits(_agreedTail, _previousHypothesis);
-        return CombineAnchoredAndTail(_anchoredPrefix, tailText);
+        return Shown(_previousHypothesis);
     }
+
+    // DISPLAY ONLY: what is locked, and what the next pass is compared with, never changes here.
+    private string Shown(List<WordUnit> unlocked)
+    {
+        if (_holdOpeningWords && !_opened)
+        {
+            _lastUnlocked = [.. unlocked];
+            return _anchoredPrefix;
+        }
+
+        var shown = new List<WordUnit>(unlocked);
+        var newest = shown.Count - 1;
+        if (_holdNewestWord && newest >= 0 &&
+            !(newest < _lastUnlocked.Count &&
+              string.Equals(_lastUnlocked[newest].Key, shown[newest].Key, StringComparison.Ordinal)))
+        {
+            shown.RemoveAt(newest);
+        }
+
+        _lastUnlocked = [.. unlocked];
+
+        // A FULL STOP ON A WORD STILL BEING SPOKEN comes and goes on each pass, so the open end of
+        // the text carries none until the word locks or more words follow it.
+        if (shown.Count > 0)
+        {
+            var last = shown[^1];
+            shown[^1] = last with { RawSegment = last.RawSegment.TrimEnd(SentenceEnds) };
+        }
+
+        return CombineAnchoredAndTail(_anchoredPrefix, JoinUnits(_agreedTail, shown));
+    }
+
+    private static readonly char[] SentenceEnds = ['.', '?', '!', '。', '？', '！'];
 
     internal static int ComputeCommittedCutIndex(
         IReadOnlyList<WordUnit> committed,
