@@ -118,7 +118,8 @@ internal sealed class OverlayWin32Host : IDisposable
     private void MakeTransparent(Window window, Microsoft.UI.Xaml.Controls.Panel surface)
     {
         window.SystemBackdrop = new TransparentOverlayBackdrop(() =>
-            surface.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PillBackdropFallbackBrush"]);
+            surface.Background =
+                ThemeResourceLookup.Resolve<Microsoft.UI.Xaml.Media.Brush>(surface, "PillBackdropFallbackBrush"));
 
         // A plain popup has no frame, so the client area is the window and Windows draws nothing around it.
         _ = SetWindowLongPtr(_windowHandle, GwlStyle, unchecked((nint)WsPopup));

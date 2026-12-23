@@ -2,6 +2,7 @@ using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
 
 namespace EnviousWispr.App.Overlay;
 
@@ -43,7 +44,7 @@ internal sealed class OverlayShadow
         ElementCompositionPreview.SetElementChildVisual(host, _sprite);
     }
 
-    public void Update(double width, double height, double cornerRadius)
+    public void Update(FrameworkElement scope, double width, double height, double cornerRadius)
     {
         var size = new Vector2((float)width, (float)height);
         var radius = (float)Math.Min(cornerRadius, Math.Min(width, height) / 2);
@@ -54,6 +55,7 @@ internal sealed class OverlayShadow
         _sprite.Size = size;
 
         // Theme-resolved on every layout: High Contrast declares it fully transparent.
-        _shadow.Color = (Windows.UI.Color)Application.Current.Resources["PillShadowColor"];
+        _shadow.Color = ThemeResourceLookup.Resolve<SolidColorBrush>(scope, "PillShadowBrush")?.Color
+            ?? default;
     }
 }

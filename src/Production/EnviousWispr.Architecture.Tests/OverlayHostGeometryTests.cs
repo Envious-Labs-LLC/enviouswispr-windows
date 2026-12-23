@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using EnviousWispr.Core.Presentation;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -14,6 +15,8 @@ public sealed class OverlayHostGeometryTests
     [Theory]
     [InlineData(600, 44)]
     [InlineData(322, 900)]
+    // The advisory at Windows' 200 percent text size: its text column plus a button twice as wide.
+    [InlineData(620, 140)]
     public void AnOversizePillGrowsTheWindowRatherThanBeingCut(int width, int height)
     {
         var (hostWidth, hostHeight) = OverlayHostGeometry.HostSize(width, height);
@@ -54,6 +57,30 @@ public sealed class OverlayHostGeometryTests
         Assert.Equal(new OverlayRect(180, 588, 380, 632), bottom);
     }
 
+    [Fact]
+    public void HighContrastGivesThePillAnOpaqueFillAndNoShadow()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var tokens = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "Theme", "PillTokens.xaml"));
+        var highContrast = tokens.Descendants().Single(
+            element => (string?)element.Attribute(x + "Key") == "HighContrast");
+        string Colour(string key) => (string)highContrast.Elements()
+            .Single(element => (string?)element.Attribute(x + "Key") == key)
+            .Attribute("Color")!;
+
+        Assert.Equal("#00000000", Colour("PillShadowBrush"));
+        foreach (var fill in new[]
+                 {
+                     "PillCapsuleSurfaceBrush", "PillCardSurfaceBrush", "PillWellSurfaceBrush",
+                     "PillEscapeSurfaceBrush", "PillLearnedSurfaceBrush", "PillBackdropFallbackBrush",
+                 })
+        {
+            // A system colour is opaque; a literal one could carry transparency.
+            Assert.Equal("{ThemeResource SystemColorWindowColor}", Colour(fill));
+        }
+    }
+
     [Theory]
     [InlineData(PillActionKind.OpenMicrophoneSettings, "\uF781")]
     [InlineData(PillActionKind.OpenMicrophonePrivacySettings, "\uF781")]
@@ -64,5 +91,20 @@ public sealed class OverlayHostGeometryTests
         var status = DictationStatus.Advisory("Something needs attention", new PillAction("Open settings", action));
 
         Assert.Equal(glyph, OverlayPillCatalog.ResolvePresentation(status).IconGlyph);
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var current = new DirectoryInfo(AppContext.BaseDirectory);
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "EnviousWispr.Windows.slnx")))
+            {
+                return current.FullName;
+            }
+            current = current.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate repository root containing EnviousWispr.Windows.slnx.");
     }
 }

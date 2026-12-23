@@ -28,6 +28,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private const double ClassicLipsSize = 27;
     private const double HoldLipsSize = 24;
     private const double FrameBorderThickness = 1;
+    private const double SingleLineTextHeight = 26;
 
     /// <summary>Processing's border, inset, wheel and gap: 14 + 24 + 10 before the label, 14 after it, plus 2 for the frame border.</summary>
     private const double ProcessingChromeWidth = 14 + 24 + 10 + 14 + FrameBorderThickness * 2;
@@ -36,6 +37,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private const int StandardNoticeMaxWidth = 320;
     private const int LanguageChipMaxWidth = 340;
     private const int AdvisoryNoticeMaxWidth = 360;
+    private const int BalancedTextMinWidth = 140;
     private const int RichErrorCardWidth = 400;
     private const int FloatingCardWidth = 320;
 
@@ -1175,6 +1177,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         StateTitle.InvalidateMeasure();
         StateTitle.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
+        if (state is DictationOverlayState.Advisory or DictationOverlayState.Warning)
+        {
+            BalanceTitle(maxTextWidth);
+        }
+
         StateSubtitle.InvalidateMeasure();
         if (hasSubtitle)
         {
@@ -1199,7 +1206,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
 
         var textH = StateTitle.DesiredSize.Height + (hasSubtitle ? StateSubtitle.DesiredSize.Height + 2 : 0);
-        var isMultiLine = textH > 26;
+        var isMultiLine = textH > SingleLineTextHeight;
         var verticalPad = isEscapeRecovery ? 6 : (isRichError || hasSubtitle || isMultiLine ? 12 : 9);
 
         ContentPanel.Margin = new Thickness(
@@ -1229,6 +1236,28 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         {
             EscapeCountdownRail.Width = TrackWidthForLogicalWidth(width);
         }
+    }
+
+    // A title that wraps is narrowed until any narrower would add a line. Expects it measured at
+    // maxWidth, and leaves it measured at the chosen width.
+    private void BalanceTitle(double maxWidth)
+    {
+        var fullHeight = StateTitle.DesiredSize.Height;
+        if (fullHeight <= SingleLineTextHeight)
+        {
+            return;
+        }
+
+        double Wrap(int width)
+        {
+            StateTitle.MaxWidth = width;
+            StateTitle.InvalidateMeasure();
+            StateTitle.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+            return StateTitle.DesiredSize.Height;
+        }
+
+        Wrap(OverlayTextBalance.NarrowestWidth(
+            BalancedTextMinWidth, (int)maxWidth, width => Wrap(width) <= fullHeight));
     }
 
     private LearnedCorrectionPillView RenderLearnedPill(LearnedCorrectionPillModel model, bool announceNow)
@@ -1378,7 +1407,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         PillHost.VerticalAlignment = _position == OverlayPillPosition.Bottom
             ? VerticalAlignment.Bottom
             : VerticalAlignment.Top;
-        _shadow.Update(width, height, cornerRadius);
+        _shadow.Update(ShadowHost, width, height, cornerRadius);
     }
 
     private static double TrackWidthForLogicalWidth(int logicalWidth) =>
