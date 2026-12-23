@@ -2,6 +2,7 @@ using EnviousWispr.App.Composition;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
