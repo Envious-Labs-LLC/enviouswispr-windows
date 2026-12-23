@@ -250,6 +250,8 @@ public sealed class PasteRefusalRetryTests
             keys.Chord,
             cancellationToken,
             settleDelay: TimeSpan.Zero,
+            // A second writer, as production has: a refused paste rewrites the words with it for a manual Ctrl+V.
+            writeFallbackText: static text => SetClipboardTextOrThrow(text),
             readDesktop: readDesktop ?? (static () => PasteDesktopKind.Other),
             retryWait: wait ?? (static _ => { }));
 
