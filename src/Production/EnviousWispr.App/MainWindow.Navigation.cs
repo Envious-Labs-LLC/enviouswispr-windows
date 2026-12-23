@@ -327,6 +327,10 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>Whether the page's root is its own scroller, which carries the bottom gap inside its content.</summary>
+    private static bool ScrollsItself(string resolvedTag) => PageKeyForTag(resolvedTag) is
+        Pages.WindowPageKey.Settings or Pages.WindowPageKey.Meetings or Pages.WindowPageKey.MeetingDetail or Pages.WindowPageKey.WhatsNew;
+
     private void ShowPage(string tag) => ShowPage(tag, null);
 
     private void ShowPage(string tag, string? tabKey)
@@ -339,13 +343,13 @@ public sealed partial class MainWindow
         var isHistoryPage = resolvedTag == "history";
         MainContentGrid.Padding = isHistoryPage
             ? new Thickness(0)
-            : new Thickness(28, 18, 28, 32);
+            : new Thickness(28, 18, 28, ScrollsItself(resolvedTag) ? 0 : 32);
         OperationInfoBar.Margin = isHistoryPage
             ? new Thickness(16, 12, 16, 8)
             : new Thickness(0, 0, 0, 12);
         DeletionLeftoverInfoBar.Margin = isHistoryPage
             ? new Thickness(16, 8, 16, 12)
-            : new Thickness(0, 12, 0, 0);
+            : new Thickness(0, 12, 0, ScrollsItself(resolvedTag) ? 16 : 0);
 
         var pageKey = PageKeyForTag(resolvedTag);
         _pageRegistry.ActivateContentPage(pageKey);

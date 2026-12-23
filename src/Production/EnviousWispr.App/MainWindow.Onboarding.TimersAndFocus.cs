@@ -153,6 +153,16 @@ public sealed partial class MainWindow
 
         var compact = OnboardingView.ActualHeight > 0 &&
             OnboardingView.ActualHeight < LayoutDouble("BrandOnboardingCompactHeightThreshold");
+        if (step is not (OnboardingStep.Closing or OnboardingStep.Done))
+        {
+            // A short window has no room for the logo above a step; the step's own content matters more.
+            OnboardingRainbowLipsContainer.Visibility =
+                compact && step != OnboardingStep.Welcome ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        OnboardingContent.Padding = (Thickness)Application.Current.Resources[
+            compact ? "BrandOnboardingCompactContentPadding" : "BrandOnboardingContentPadding"];
+
         var size = compact
             ? LayoutDouble("BrandOnboardingLipsCompactSize")
             : step == OnboardingStep.Welcome

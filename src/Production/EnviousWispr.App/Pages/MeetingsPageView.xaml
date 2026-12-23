@@ -6,7 +6,7 @@
     <ScrollViewer x:Name="MeetingsPage" x:FieldModifier="internal" AutomationProperties.Name="EnviousMeet page" HorizontalScrollMode="Disabled" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,16,0" Spacing="{StaticResource BrandSpacingL}">
+            <StackPanel Margin="{StaticResource BrandScrollPageContentMargin}" Spacing="{StaticResource BrandSpacingL}">
                 <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                         <Border Width="34" Height="34" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center">

@@ -9,7 +9,7 @@
     <ScrollViewer x:Name="WhatsNewPage" x:FieldModifier="internal" AutomationProperties.Name="What’s New page" HorizontalScrollMode="Disabled" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,16,0" Spacing="{StaticResource BrandSpacingL}">
+            <StackPanel Margin="{StaticResource BrandScrollPageContentMargin}" Spacing="{StaticResource BrandSpacingL}">
                 <StackPanel Spacing="{StaticResource BrandSpacingXs}" Margin="0,0,0,8">
                     <TextBlock Style="{StaticResource BrandPageTitleStyle}" Text="What’s New" />
                     <TextBlock Style="{StaticResource BrandBodyStyle}" Text="The latest improvements and 2026 desktop capabilities in EnviousWispr for Windows 11." TextWrapping="Wrap" />
