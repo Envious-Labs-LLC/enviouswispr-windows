@@ -618,8 +618,7 @@ internal static partial class WindowsClipboardPaste
             ourSequence,
             preflight,
             readDesktop ?? ReadInputDesktopKind,
-            // A cancel ends the wait at once; the wait pumps on this STA thread, as PumpingWait does.
-            retryWait ?? (delay => cancellationToken.WaitHandle.WaitOne(delay)),
+            retryWait ?? (delay => WaitUnlessCancelled(delay, cancellationToken)),
             cancellationToken);
 
         if (!sent)
@@ -635,7 +634,8 @@ internal static partial class WindowsClipboardPaste
                         ClipboardFallback: false,
                         ClipboardRestored: false,
                         TextDeliveryRefusalReason.InputBlocked,
-                        PasteKeys: pasteKeys),
+                        PasteKeys: pasteKeys,
+                        PasteStopped: true),
                     Snapshot: null,
                     OwnedSequence: null,
                     fallbackText);
@@ -710,6 +710,11 @@ internal static partial class WindowsClipboardPaste
             OwnedSequence: null,
             fallbackText);
     }
+
+    /// <summary>Waits before another try, ending at once on a cancel (a quit, an interruption); true when cancelled.</summary>
+    /// <remarks>An STA thread's managed wait pumps, as <see cref="PumpingWait"/> does.</remarks>
+    internal static bool WaitUnlessCancelled(TimeSpan delay, CancellationToken cancellationToken) =>
+        cancellationToken.WaitHandle.WaitOne(delay);
 
     /// <summary>The waits before each further try of a paste whose key-down put in nothing.</summary>
     /// <remarks>Half a second in all: the person is waiting for a paste that has already failed (#499).</remarks>

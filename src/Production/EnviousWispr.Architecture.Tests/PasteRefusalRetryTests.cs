@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Windows.Forms;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Input;
 using static EnviousWispr.Services.Input.WindowsClipboardPaste;
@@ -160,6 +162,7 @@ public sealed class PasteRefusalRetryTests
         Assert.False(result.ClipboardFallback);
         Assert.Equal(TextDeliveryRoute.None, result.Route);
         Assert.Equal(TextDeliveryRefusalReason.InputBlocked, result.RefusalReason);
+        Assert.True(result.PasteStopped);
         Assert.Equal(1, keys.Downs);
         Assert.Equal("their newer copy", OnSta(Clipboard.GetText));
     }
@@ -183,6 +186,36 @@ public sealed class PasteRefusalRetryTests
         Assert.True(result.ClipboardFallback);
         Assert.Equal(TextDeliveryRefusalReason.InputBlocked, result.RefusalReason);
         Assert.Equal(1, keys.Downs);
+    }
+
+    [Fact]
+    public void OnlyAStoppedPasteHasItsOwnLineAndOtherBlockedPastesKeepTheirs()
+    {
+        var blocked = new DeliveryResult(
+            DictationSessionId.Create(),
+            Delivered: false,
+            ClipboardFallback: false,
+            RefusalReason: TextDeliveryRefusalReason.InputBlocked);
+
+        Assert.Equal(
+            DictationStatus.Warning("Paste stopped. Text is held safely in memory"),
+            DeliveryStatusReport.For(blocked with { PasteStopped = true }));
+        Assert.Equal(DictationStatus.Error("Text delivery stopped safely"), DeliveryStatusReport.For(blocked));
+        Assert.Equal(
+            DictationStatus.Warning("Copied. Press Ctrl+V"),
+            DeliveryStatusReport.For(blocked with { ClipboardFallback = true }));
+    }
+
+    [Fact]
+    public async Task AQuitOrInterruptionEndsAWaitAtOnce()
+    {
+        using var cancel = new CancellationTokenSource();
+        var waiting = RunOnStaForTestingAsync(() => WaitUnlessCancelled(TimeSpan.FromMinutes(10), cancel.Token));
+
+        cancel.Cancel();
+
+        // True means the cancel ended it; a wait that ran its course answers false.
+        Assert.True(await waiting.WaitAsync(TimeSpan.FromSeconds(30)));
     }
 
     [Fact]
