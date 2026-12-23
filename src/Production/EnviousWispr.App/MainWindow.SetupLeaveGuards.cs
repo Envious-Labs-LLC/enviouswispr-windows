@@ -611,22 +611,12 @@ public sealed partial class MainWindow
         // Every page's host stays visible and only its content collapses, so search the whole content area.
         // A caller that already put focus on a control of the new page, or a dialog that is open, keeps it.
         MainContentGrid.UpdateLayout();
-        if (IsInside(focused, MainContentGrid) ||
+        if ((focused is not null && IsInside(focused, MainContentGrid)) ||
             VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is ContentDialog))
         {
             return;
         }
 
         (FocusManager.FindFirstFocusableElement(MainContentGrid) as Control)?.Focus(FocusState.Programmatic);
-    }
-
-    private static bool IsInside(DependencyObject? element, DependencyObject ancestor)
-    {
-        while (element is not null && !ReferenceEquals(element, ancestor))
-        {
-            element = VisualTreeHelper.GetParent(element);
-        }
-
-        return element is not null;
     }
 }
