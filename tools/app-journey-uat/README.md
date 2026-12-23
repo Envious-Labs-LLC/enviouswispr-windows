@@ -92,6 +92,9 @@ picks another installed model (for example `...\models\eg-1`). `--eg1-model <fil
 through an override, which skips the search a user's launch runs, so it proves nothing about startup or model
 selection.
 
+`--first-take` dictates as soon as the hotkey is ready instead of waiting for the polish engine.
+`--theme light|dark` sets the profile's theme, for pictures; it applies with `--eg1-store`.
+
 The same exact installed journey can prove safe cloud composition without using a real credential or making a
 billable request. OpenAI, Anthropic, and Gemini modes always use the harness's unique isolated Credential Manager
 suffix, require `PolishStarted` followed by provider-tagged `PolishDegraded/PolishCredentialMissing`, reject a

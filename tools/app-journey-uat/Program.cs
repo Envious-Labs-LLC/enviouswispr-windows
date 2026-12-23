@@ -161,6 +161,10 @@ var egOneModelFile = ArgumentValue(args, "--eg1-model");
 // A MODEL AS DELIVERY INSTALLS IT, rather than a file handed to the app through an override. `--eg1-model`
 // sets ENVIOUSWISPR_EG1_MODEL_PATH, which skips the whole search a user's launch runs.
 var egOneStore = ArgumentValue(args, "--eg1-store");
+// THE TAKE A PERSON MAKES THE MOMENT THE KEY WORKS: no wait for the polish engine first, so the result's
+// polish time holds whatever that take had to wait for.
+var firstTake = args.Any(argument => string.Equals(argument, "--first-take", StringComparison.OrdinalIgnoreCase));
+var theme = ArgumentValue(args, "--theme");
 var ollamaEndpoint = ArgumentValue(args, "--ollama-endpoint") ?? "http://localhost:11434";
 var ollamaModel = ArgumentValue(args, "--ollama-model");
 var escapeRecovery = args.Any(argument => string.Equals(
@@ -706,6 +710,9 @@ if (egOneStore is not null)
                     Provider = PolishProvider.EgOne,
                     EgOneModelId = egOneModelId,
                 },
+                Theme = theme is null
+                    ? journeyDefaults.Preferences.Theme
+                    : Enum.Parse<AppTheme>(theme, ignoreCase: true),
             },
         });
 }
@@ -974,7 +981,7 @@ try
             $"expected {expectedWorkerCount}.");
     }
 
-    if (IsLocalPolishProvider(polishProvider))
+    if (IsLocalPolishProvider(polishProvider) && !firstTake)
     {
         var polishReady = WaitForPolishRuntimeReady(
             diagnosticPath,
@@ -4493,12 +4500,12 @@ static void RequireKnownArguments(string[] arguments)
         "--live-microphone", "--manual-microphone", "--english-parakeet", "--live-preview",
         "--head-start", "--escape-recovery", "--synthesized-acoustic", "--synthetic-hotkey",
         "--quick-tap", "--virtual-cable", "--language-change", "--onboarding-practice", "--quick-add",
-        "--packaged", "--clean-user",
+        "--packaged", "--clean-user", "--first-take",
     ];
     string[] valuedFlags =
     [
         "--acoustic-gain", "--app-executable", "--deterministic-profile", "--eg1-model", "--eg1-server", "--eg1-store",
-        "--escape-action", "--failure", "--ollama-endpoint", "--ollama-model", "--polish", "--target-mode",
+        "--escape-action", "--failure", "--ollama-endpoint", "--ollama-model", "--polish", "--target-mode", "--theme",
     ];
     for (var index = 0; index < arguments.Length; index++)
     {
