@@ -50,6 +50,7 @@ public sealed partial class MainWindow
         var wasOnboardingVisible = OnboardingView?.Visibility == Visibility.Visible;
         BringToFront();
         ShowOnboarding(show: false);
+        _switchFromSidebar = false;
 
         var (resolvedTag, resolvedTab) = ResolvePageAndTab(tag);
         var targetTab = tabKey ?? resolvedTab;
@@ -143,6 +144,7 @@ public sealed partial class MainWindow
         _pendingTabKey = null;
 
         var targetRoute = SettingsRoute.Normalize(tag, tabKey);
+        _switchFromSidebar = true;
         if (TryBeginGuardedLeave(targetRoute, revertSidebarSelection: true))
         {
             return;
