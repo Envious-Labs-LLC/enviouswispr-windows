@@ -654,51 +654,6 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>
-    /// The short settle a Windows 11 page makes when it arrives, instead of a hard cut.
-    /// </summary>
-    /// <remarks>
-    /// Windows 11 apps MOVE. A page that simply appears is one of the loudest not-native signals
-    /// after a missing backdrop, and every page here was a Visibility flip.
-    ///
-    /// Hand-rolled rather than EntranceThemeTransition, and the reason is not preference: a theme
-    /// transition fires when an element is ADDED to the tree, and these pages are always in the
-    /// tree and only change Visibility, so the sanctioned transition would attach cleanly and never
-    /// play. That is the "ships and does nothing" shape, so it is written down here rather than
-    /// discovered by measuring an unchanged screen.
-    ///
-    /// Honours the system's animation setting. A user who has turned animations off has said so
-    /// once, for every app, and Fluent motion is not exempt from that.
-    /// </remarks>
-    private void PlayPageEntrance(UIElement page)
-    {
-        if (!_animationsEnabled)
-        {
-            page.Opacity = 1;
-            return;
-        }
-
-        var offset = new TranslateTransform { Y = PageEntranceOffsetPixels };
-        page.RenderTransform = offset;
-        page.Opacity = 0;
-
-        var duration = new Duration(TimeSpan.FromMilliseconds(PageEntranceMilliseconds));
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-
-        var fade = new DoubleAnimation { To = 1, Duration = duration };
-        Storyboard.SetTarget(fade, page);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-
-        var settle = new DoubleAnimation { To = 0, Duration = duration, EasingFunction = easing };
-        Storyboard.SetTarget(settle, offset);
-        Storyboard.SetTargetProperty(settle, "Y");
-
-        var storyboard = new Storyboard();
-        storyboard.Children.Add(fade);
-        storyboard.Children.Add(settle);
-        storyboard.Begin();
-    }
-
     private const uint SunlitWmSysColorChange = 0x0015;
     private const uint SunlitWmSettingChange = 0x001A;
     private const uint SunlitWmNcDestroy = 0x0082;

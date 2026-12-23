@@ -237,7 +237,7 @@ public sealed class SetupLeaveGuardTests
         var shell = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Shell.cs"));
         var leaveGuards = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.SetupLeaveGuards.cs"));
 
-        Assert.Contains("if (_isHandlingGuardedNavigation ||", mainWindow, StringComparison.Ordinal);
+        Assert.Contains("if (_isHandlingGuardedNavigation)", mainWindow, StringComparison.Ordinal);
         Assert.Contains("TryBeginGuardedLeave(targetRoute, revertSidebarSelection: true)", mainWindow, StringComparison.Ordinal);
         Assert.Contains("TryBeginGuardedLeave(targetRoute, revertSidebarSelection: false)", mainWindow, StringComparison.Ordinal);
         Assert.Contains("NavigateToDictationTab(tag);", mainWindow, StringComparison.Ordinal);

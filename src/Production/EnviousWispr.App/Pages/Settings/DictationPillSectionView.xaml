@@ -69,7 +69,7 @@
                                     </Border.Background>
                                 </Border>
                                 <StackPanel Margin="14,0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingM}">
-                                    <Image Width="31" Height="24" AutomationProperties.AccessibilityView="Raw" Source="Assets/Brand/EnviousWisprMark.svg" VerticalAlignment="Center" />
+                                    <Image Width="31" Height="24" AutomationProperties.AccessibilityView="Raw" Source="/Assets/Brand/EnviousWisprMark.svg" VerticalAlignment="Center" />
                                     <TextBlock Foreground="{ThemeResource PillTimerBrush}" FontFamily="Consolas" Style="{StaticResource BrandRowLabelStyle}" Text="0:12" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Grid>

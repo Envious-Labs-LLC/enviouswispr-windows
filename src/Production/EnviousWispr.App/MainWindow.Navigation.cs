@@ -116,7 +116,16 @@ public sealed partial class MainWindow
         NavigationView sender,
         NavigationViewSelectionChangedEventArgs args)
     {
-        if (_isHandlingGuardedNavigation || (args.SelectedItem is null && args.SelectedItemContainer is null))
+        // The icons are painted from code, so every change of selection repaints them before any return: a click,
+        // one the app makes itself (the leave prompt, links, settings search) and a cleared one (What's New).
+        if (args.SelectedItem is null && args.SelectedItemContainer is null)
+        {
+            UpdateSidebarNavigationVisuals();
+            return;
+        }
+
+        UpdateSidebarNavigationVisuals();
+        if (_isHandlingGuardedNavigation)
         {
             return;
         }
@@ -140,7 +149,6 @@ public sealed partial class MainWindow
         }
 
         NavigateCommittedRoute(targetRoute);
-        UpdateSidebarNavigationVisuals();
     }
 
     /// <summary>What this build's release notes are called, for the unread mark.</summary>
@@ -340,7 +348,7 @@ public sealed partial class MainWindow
             : new Thickness(0, 12, 0, 0);
 
         var pageKey = PageKeyForTag(resolvedTag);
-        var activePage = _pageRegistry.ActivateContentPage(pageKey);
+        _pageRegistry.ActivateContentPage(pageKey);
 
         if (pageKey == Pages.WindowPageKey.History)
         {
@@ -386,11 +394,6 @@ public sealed partial class MainWindow
         }
 
         UpdateTranscribeFileJourneyScreenVisibility();
-
-        if (activePage is not null)
-        {
-            PlayPageEntrance(activePage);
-        }
 
         UpdateOllamaLivePollTimer();
         UpdateEgOneMemoryTimer(tickImmediately: resolvedTag == "settings-ai-polish");
