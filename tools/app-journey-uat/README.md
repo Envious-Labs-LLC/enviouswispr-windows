@@ -86,10 +86,11 @@ loopback daemon and installed local chat model; the harness never installs or pu
 kept separate from Live Preview, live-microphone, Escape Recovery, and fault-injection modes so one result has
 one unambiguous resource and fallback contract.
 
-`--eg1-model` hands the app the file through an override, so it does not prove that the app finds a model that
-delivery installed. `--eg1-store <model folder>` (for example `...\models\eg-1-mini`) copies that folder into the
-isolated profile, selects it in the profile's settings, and sets no override. Use it for any change to startup or
-model selection. It replaces `--eg1-model`.
+By default `--polish eg-1` uses the delivered model: it copies the installed `eg-1-mini` store folder into the
+isolated profile, selects it there, and sets no override; the real folder is only read. `--eg1-store <model folder>`
+picks another installed model (for example `...\models\eg-1`). `--eg1-model <file.gguf>` hands the app a file
+through an override, which skips the search a user's launch runs, so it proves nothing about startup or model
+selection.
 
 The same exact installed journey can prove safe cloud composition without using a real credential or making a
 billable request. OpenAI, Anthropic, and Gemini modes always use the harness's unique isolated Credential Manager

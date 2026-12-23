@@ -368,6 +368,15 @@ if (polishProvider == PolishProvider.EgOne)
             expectedFileName: "llama-server.exe");
     }
 
+    // THE DELIVERED MODEL UNLESS SOMEBODY ASKS OTHERWISE: an override skips the search every user's launch
+    // runs, which is how a launch that never found its model passed this journey. Read, never written.
+    if (egOneStore is null && egOneModelFile is null && !packaged)
+    {
+        egOneStore = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Envious Labs", "EnviousWispr", "models", "eg-1-mini");
+    }
+
     if (egOneStore is null)
     {
         RequireAbsoluteFileArgument(
