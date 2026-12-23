@@ -272,7 +272,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Switches between the focused solo setup window geometry (580x780 DIP, 480 DIP minimum)
+    /// Switches between the focused solo setup window geometry (580x900 DIP, 480 DIP minimum)
     /// and the full two-pane shell geometry, clamped strictly to 94% of the active WorkArea and centered.
     /// </summary>
     private void ApplyOnboardingWindowGeometry(bool onboarding)

@@ -21,7 +21,7 @@
                     <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" HorizontalAlignment="Right" />
                 </Grid>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
-                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
                         <!-- Recording Mode Row: Push to Talk | Toggle segmented pill picker -->
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
@@ -161,7 +161,7 @@
                 </Border>
                 <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="SHORTCUTS" Margin="0,4,0,0" />
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
-                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
                         <!-- Add selected word to Dictionary -->
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
