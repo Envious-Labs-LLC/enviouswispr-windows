@@ -135,6 +135,18 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
         }
     }
 
+    /// <summary>Records a pass that outlives the caller's cancel, and observes a failure nobody awaits.</summary>
+    private Task<Transcript> LeftRunning(Task<Transcript> pass)
+    {
+        _inFlight = pass;
+        _ = pass.ContinueWith(
+            static finished => _ = finished.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return pass;
+    }
+
     /// <summary>Lets go of the resource only when no worker of this engine is alive to be on it.</summary>
     private async Task ReleaseResourceIfWorkerGoneAsync()
     {
@@ -174,16 +186,10 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
                 snapshot.Channels);
             // A KEY RELEASE DOES NOT WAIT FOR A PASS (#497). A worker that stays warm is left to finish:
             // the caller's cancel ends the wait at once and never reaches the request.
-            var pass = _keepWarmBetweenTakes
-                ? _engine.TranscribeAsync(audio, CancellationToken.None)
-                : _engine.TranscribeAsync(audio, cancellationToken);
-            _inFlight = pass;
-            _ = pass.ContinueWith(
-                static finished => _ = finished.Exception,
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-            var transcript = await pass.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var transcript = _keepWarmBetweenTakes
+                ? await LeftRunning(_engine.TranscribeAsync(audio, CancellationToken.None))
+                    .WaitAsync(cancellationToken).ConfigureAwait(false)
+                : await _engine.TranscribeAsync(audio, cancellationToken).ConfigureAwait(false);
             return new LivePreviewUpdate(
                 snapshot.SessionId.Value,
                 sequence,

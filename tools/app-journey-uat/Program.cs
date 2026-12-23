@@ -1979,7 +1979,7 @@ static object ReadReleaseTiming(string phaseDirectory, string diagnosticPath)
         releasedMidPass,
         finalTranscriptionMilliseconds = Between("finalWholeAudioDispatched", "finalWholeAudioReturned"),
         passMilliseconds,
-        updateGapMilliseconds = updates.Zip(updates.Skip(1), (a, b) => (long)(b - a).TotalMilliseconds).ToArray(),
+        passGapMilliseconds = updates.Zip(updates.Skip(1), (a, b) => (long)(b - a).TotalMilliseconds).ToArray(),
     };
 }
 

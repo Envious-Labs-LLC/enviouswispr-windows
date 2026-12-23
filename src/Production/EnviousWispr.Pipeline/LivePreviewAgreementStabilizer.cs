@@ -163,6 +163,13 @@ public sealed class LivePreviewAgreementStabilizer
             }
         }
 
+        // AN EXACT LOCKED ENDING AT THE HEAD OF THE DECODE OUTRANKS A PARTIAL RUN: a phrase the speaker
+        // says twice also matches further back, and cutting there would drop the newest words.
+        if (SuffixOverlap(committed, hypothesis, MinimumSharedRun) is { } ending)
+        {
+            return ending;
+        }
+
         // A SLID WINDOW WHOSE LOCKED ENDING WAS REWORDED has no exact ending to overlap, so the whole
         // hypothesis read as new and the locked words were said twice (#497). The longest shared run
         // near the end of the locked words says where the new decode has got to.
@@ -172,8 +179,13 @@ public sealed class LivePreviewAgreementStabilizer
         }
 
         // When a sliding window trimmed off older committed words, look for suffix-of-committed == prefix-of-hypothesis.
+        return SuffixOverlap(committed, hypothesis, 1) ?? exact;
+    }
+
+    private static int? SuffixOverlap(IReadOnlyList<WordUnit> committed, IReadOnlyList<WordUnit> hypothesis, int shortest)
+    {
         var maxOverlap = Math.Min(committed.Count, hypothesis.Count);
-        for (var overlap = maxOverlap; overlap >= 1; overlap--)
+        for (var overlap = maxOverlap; overlap >= shortest; overlap--)
         {
             var start = committed.Count - overlap;
             var aligned = true;
@@ -192,7 +204,7 @@ public sealed class LivePreviewAgreementStabilizer
             }
         }
 
-        return exact;
+        return null;
     }
 
     private const int MinimumSharedRun = 3;
