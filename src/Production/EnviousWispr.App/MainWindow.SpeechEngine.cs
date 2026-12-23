@@ -483,8 +483,8 @@ public sealed partial class MainWindow
         LivePreviewErrorBadge.Visibility = presentation.StatusTone == LivePreviewStatusTone.Error ? Visibility.Visible : Visibility.Collapsed;
         LivePreviewOffBadge.Visibility = presentation.StatusTone == LivePreviewStatusTone.Off ? Visibility.Visible : Visibility.Collapsed;
 
-        var accentBrush = Application.Current.Resources["BrandAccentBrush"] as Brush;
-        var dividerBrush = Application.Current.Resources["BrandDividerBrush"] as Brush;
+        var accentBrush = ResolveWindowThemeBrush("BrandAccentBrush");
+        var dividerBrush = ResolveWindowThemeBrush("BrandDividerBrush");
         if (LivePreviewParakeetCardContainer is not null)
         {
             LivePreviewParakeetCardContainer.BorderBrush = presentation.ParakeetCard.IsSelected ? accentBrush : dividerBrush;
@@ -592,10 +592,7 @@ public sealed partial class MainWindow
         if (ActiveLivePreviewEngineStatusText is not null)
         {
             ActiveLivePreviewEngineStatusText.Text = statusText;
-            if (Application.Current.Resources[statusTextBrushKey] is Brush brush)
-            {
-                ActiveLivePreviewEngineStatusText.Foreground = brush;
-            }
+            ActiveLivePreviewEngineStatusText.Foreground = ResolveWindowThemeBrush(statusTextBrushKey);
         }
 
         UpdateActiveLivePreviewEngineSummaryCardVisual();
@@ -1026,7 +1023,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void ApplySpeechEngineCardPresentation(
+    private void ApplySpeechEngineCardPresentation(
         SpeechEngineCardPresentation card,
         Border? container,
         TextBlock? sizeText,
@@ -1038,8 +1035,8 @@ public sealed partial class MainWindow
     {
         if (container is not null)
         {
-            var accentBrush = Application.Current.Resources["BrandAccentBrush"] as Brush;
-            var dividerBrush = Application.Current.Resources["BrandDividerBrush"] as Brush;
+            var accentBrush = ResolveWindowThemeBrush("BrandAccentBrush");
+            var dividerBrush = ResolveWindowThemeBrush("BrandDividerBrush");
             container.BorderBrush = card.IsSelected ? accentBrush : dividerBrush;
             container.BorderThickness = new Thickness(card.IsSelected ? 2 : 1);
         }

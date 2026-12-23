@@ -116,6 +116,10 @@ public sealed partial class MainWindow
         NavigationView sender,
         NavigationViewSelectionChangedEventArgs args)
     {
+        // Before any early return: the icons are painted from code, and a selection the app makes itself (the leave
+        // prompt, links, settings search) must repaint them as a click does.
+        UpdateSidebarNavigationVisuals();
+
         if (_isHandlingGuardedNavigation || (args.SelectedItem is null && args.SelectedItemContainer is null))
         {
             return;
@@ -140,7 +144,6 @@ public sealed partial class MainWindow
         }
 
         NavigateCommittedRoute(targetRoute);
-        UpdateSidebarNavigationVisuals();
     }
 
     /// <summary>What this build's release notes are called, for the unread mark.</summary>
