@@ -338,7 +338,8 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var pagesCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Pages.cs"));
         Assert.Contains("BrandAccentBrush", pagesCode, StringComparison.Ordinal);
         Assert.Contains("BrandAccentLightBrush", pagesCode, StringComparison.Ordinal);
-        Assert.Contains("TranscribeFileDashedBorder.ClearValue", pagesCode, StringComparison.Ordinal);
+        // The idle state repaints the outline itself: clearing would drop the XAML value too (#508).
+        Assert.Contains("TranscribeFileDashedBorder.Stroke = ResolveWindowThemeBrush(\"BrandControlBorderBrush\")", pagesCode, StringComparison.Ordinal);
     }
 
     [Fact]

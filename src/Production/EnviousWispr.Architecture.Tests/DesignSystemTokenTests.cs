@@ -3675,21 +3675,34 @@ public sealed partial class DesignSystemTokenTests
     }
 
     [Fact]
-    public void OnboardingCodeBehindUsesWindowThemeBrushLookupInsteadOfApplicationCurrentResources()
+    public void CodeNeverReadsABrushStraightFromTheApplicationResources()
     {
-        var repositoryRoot = FindRepositoryRoot();
-        var appDir = Path.Combine(repositoryRoot, "src", "Production", "EnviousWispr.App");
-        var onboardingFiles = Directory.EnumerateFiles(appDir, "MainWindow.Onboarding*.cs")
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.Equal(4, onboardingFiles.Length);
+        // Application.Current.Resources answers in the WINDOWS theme, so an app set to light on a dark Windows drew
+        // dark colours (#508). Brushes come from ResolveWindowThemeBrush or ThemeResourceLookup. Only the types below,
+        // which carry their theme lookups with them, may be read directly; a key held in a variable changes nothing.
+        var appDir = Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App");
+        var separator = Path.DirectorySeparatorChar;
+        var themeSafeRead = new Regex(
+            @"\(\s*(Style|DataTemplate|Thickness|double)\s*\)\s*Application\.Current\.Resources\[[^\]]*\]"
+            + @"|Application\.Current\.Resources\[[^\]]*\]\s*(as|is)\s+Style\b"
+            + @"|Application\.Current\.Resources\.TryGetValue\([^)]*\)\s*\?\s*value\s+as\s+Style\b");
+        // The one fallback behind the themed lookup, for a key that has no themed value.
+        const string resolverFallback = "?? (Brush)Application.Current.Resources[key];";
 
         var violations = new List<string>();
-        foreach (var file in onboardingFiles)
+        foreach (var file in Directory.EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories))
         {
-            var text = File.ReadAllText(file);
-            if (text.Contains("Application.Current.Resources[", StringComparison.Ordinal))
+            if (file.Contains($"{separator}obj{separator}", StringComparison.Ordinal)
+                || file.Contains($"{separator}bin{separator}", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var code = string.Join(
+                '\n',
+                File.ReadAllLines(file).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+            code = themeSafeRead.Replace(code, string.Empty).Replace(resolverFallback, string.Empty, StringComparison.Ordinal);
+            if (code.Contains("Current.Resources", StringComparison.Ordinal))
             {
                 violations.Add(Path.GetFileName(file));
             }
@@ -3697,9 +3710,22 @@ public sealed partial class DesignSystemTokenTests
 
         Assert.True(
             violations.Count == 0,
-            "Onboarding code-behind must resolve theme brushes through ResolveWindowThemeBrush / ThemeResourceLookup "
-                + "instead of Application.Current.Resources[...] (which leaks Dark brushes in Light theme): "
+            "Read brushes through ResolveWindowThemeBrush or ThemeResourceLookup, not Application.Current.Resources: "
                 + string.Join(", ", violations));
+    }
+
+    [Fact]
+    public void TheThemedLookupAsksTheElementsThemeBeforeTheWindowsTheme()
+    {
+        // The case no picture here covers, a dark app on a light Windows: the element's own theme has to decide, and
+        // the Windows theme is only the answer for an element with no theme of its own. The lookup is WinUI code this
+        // project cannot call, so the order is read from its source.
+        var lookup = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "Theme", "ThemeResourceLookup.cs"));
+
+        Assert.Matches(
+            @"return actualTheme switch\s*\{\s*ElementTheme\.Dark => ""Dark"",\s*ElementTheme\.Light => ""Light"",\s*_ => appTheme switch",
+            lookup);
     }
 
     [Fact]

@@ -128,7 +128,6 @@ public sealed partial class MainWindow
         var rowLabelStyle = (Style)Application.Current.Resources["BrandRowLabelStyle"];
         var helperStyle = (Style)Application.Current.Resources["BrandHelperStyle"];
         var successChipStyle = (Style)Application.Current.Resources["BrandSuccessChipStyle"];
-        var successBrush = (Brush)Application.Current.Resources["BrandSuccessBrush"];
         var waveInactiveStyle = (Style)Application.Current.Resources["BrandChimeWaveInactiveStyle"];
         var selectButtonStyle = (Style)Application.Current.Resources["BrandChimeSelectButtonStyle"];
         var quietButtonStyle = (Style)Application.Current.Resources["BrandQuietButtonStyle"];
@@ -211,7 +210,6 @@ public sealed partial class MainWindow
                 {
                     Glyph = "\uE73E",
                     FontSize = 12,
-                    Foreground = successBrush,
                 },
             };
 
@@ -396,6 +394,10 @@ public sealed partial class MainWindow
             if (_chimeBadges.TryGetValue(pairing, out var badge))
             {
                 badge.Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed;
+                if (badge.Child is FontIcon mark)
+                {
+                    mark.Foreground = ResolveWindowThemeBrush("BrandSuccessBrush");
+                }
             }
 
             if (_chimeWaveformBars.TryGetValue(pairing, out var bars))

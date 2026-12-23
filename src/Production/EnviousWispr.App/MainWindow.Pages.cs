@@ -213,6 +213,9 @@ public sealed partial class MainWindow
         UpdateEgOneCards();
         RefreshLivePreviewSectionPresentation();
         UpdateOverlayPositionSegmentButtons();
+        SetTranscribeFileStep(_transcribeFileStep.Step, _transcribeFileStep.IsDone);
+        UpdateTranscribeDropZoneVisualState();
+        PaintTranscribeFilePrivacyBanner();
     }
 
     private static WindowPageKey PageKeyForTag(string resolvedTag) => resolvedTag switch
@@ -398,21 +401,24 @@ public sealed partial class MainWindow
         }
     }
 
+    private (int Step, bool IsDone) _transcribeFileStep = (FileTranscriptionStepState.ChooseFileStep, false);
+
     private void SetTranscribeFileStep(int step, bool isDone = false)
     {
+        _transcribeFileStep = (step, isDone);
         if (TranscribeStep1Badge is null)
         {
             return;
         }
 
-        var accentSolidBrush = (Brush)Application.Current.Resources["BrandAccentSolidBrush"];
-        var accentBrush = (Brush)Application.Current.Resources["BrandAccentBrush"];
-        var onAccentBrush = (Brush)Application.Current.Resources["BrandOnAccentBrush"];
-        var dividerBrush = (Brush)Application.Current.Resources["BrandDividerBrush"];
-        var tertiaryBrush = (Brush)Application.Current.Resources["BrandTextTertiaryBrush"];
-        var successBrush = (Brush)Application.Current.Resources["BrandSuccessBrush"];
-        var secondaryBrush = (Brush)Application.Current.Resources["BrandTextSecondaryBrush"];
-        var transparentBrush = (Brush)Application.Current.Resources["BrandHitTestBrush"];
+        var accentSolidBrush = ResolveWindowThemeBrush("BrandAccentSolidBrush");
+        var accentBrush = ResolveWindowThemeBrush("BrandAccentBrush");
+        var onAccentBrush = ResolveWindowThemeBrush("BrandOnAccentBrush");
+        var dividerBrush = ResolveWindowThemeBrush("BrandDividerBrush");
+        var tertiaryBrush = ResolveWindowThemeBrush("BrandTextTertiaryBrush");
+        var successBrush = ResolveWindowThemeBrush("BrandSuccessBrush");
+        var secondaryBrush = ResolveWindowThemeBrush("BrandTextSecondaryBrush");
+        var transparentBrush = ResolveWindowThemeBrush("BrandHitTestBrush");
         var textFont = new FontFamily("Segoe UI Variable Text, Segoe UI");
         var symbolFont = new FontFamily("Segoe Fluent Icons");
 
@@ -489,15 +495,16 @@ public sealed partial class MainWindow
             && _transcribeFileRun is null;
         if (highlighted)
         {
-            TranscribeFileDashedBorder.Stroke = (Brush)Application.Current.Resources["BrandAccentBrush"];
+            TranscribeFileDashedBorder.Stroke = ResolveWindowThemeBrush("BrandAccentBrush");
             TranscribeFileDashedBorder.StrokeThickness = 2.0;
-            TranscribeFileDropZone.Background = (Brush)Application.Current.Resources["BrandAccentLightBrush"];
+            TranscribeFileDropZone.Background = ResolveWindowThemeBrush("BrandAccentLightBrush");
         }
         else
         {
-            TranscribeFileDashedBorder.ClearValue(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty);
+            // Set, not cleared: the markup's colours are this element's own values, so clearing them left no outline.
+            TranscribeFileDashedBorder.Stroke = ResolveWindowThemeBrush("BrandControlBorderBrush");
             TranscribeFileDashedBorder.StrokeThickness = 1.5;
-            TranscribeFileDropZone.ClearValue(Panel.BackgroundProperty);
+            TranscribeFileDropZone.Background = ResolveWindowThemeBrush("BrandPageBgBrush");
         }
     }
 
