@@ -87,5 +87,18 @@ public sealed class LivePreviewAgreementSpanTests
         Assert.EndsWith("please call me back tomorrow about the quote", shown);
     }
 
+    [Fact]
+    public void ATwoWordExactEndingOutranksAnEarlierPartialMatch()
+    {
+        var stabilizer = new LivePreviewAgreementStabilizer();
+        const string first = "good evening everyone please call me back please call";
+        stabilizer.Stabilize(first, heardAt: At(1_000));
+        stabilizer.Stabilize(first, heardAt: At(4_000));
+
+        var shown = stabilizer.Stabilize("please call me back about the quote", heardAt: At(4_500));
+
+        Assert.Equal(first + " me back about the quote", shown);
+    }
+
     private static TimeSpan At(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
 }
