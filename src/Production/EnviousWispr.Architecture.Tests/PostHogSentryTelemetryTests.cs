@@ -377,7 +377,7 @@ public sealed class PostHogSentryTelemetryTests
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
             var handler = new RecordingHttpMessageHandler();
-            var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, isPackagedMsix: false, appVersion: "0.19.0");
+            var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, installOrigin: InstallOrigin.Development, appVersion: "0.19.0");
             await using var client = new PostHogTelemetryClient(
                 apiKey: "phc_test_key_for_windows_unit_test",
                 host: new Uri("https://us.i.posthog.com"),
@@ -553,7 +553,7 @@ public sealed class PostHogSentryTelemetryTests
         var handler = new RecordingHttpMessageHandler();
         var identity = WindowsObservabilityIdentity.CreateDefault(
             ReleaseIdentity.Stable,
-            isPackagedMsix: string.Equals(environment, "production", StringComparison.Ordinal),
+            installOrigin: string.Equals(environment, "production", StringComparison.Ordinal) ? InstallOrigin.MicrosoftStore : InstallOrigin.Development,
             appVersion: "0.19.0",
             environment: environment);
 
@@ -588,7 +588,7 @@ public sealed class PostHogSentryTelemetryTests
     {
         Assert.True(SentryDsnDescriptor.TryParse("https://publickey123@o99.ingest.sentry.io/456789", out var dsn));
         var handler = new RecordingHttpMessageHandler();
-        var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, isPackagedMsix: true, appVersion: "0.19.0");
+        var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, installOrigin: InstallOrigin.MicrosoftStore, appVersion: "0.19.0");
 
         using var sentry = new SentryCrashClient(
             dsn: dsn,
@@ -613,7 +613,7 @@ public sealed class PostHogSentryTelemetryTests
             Assert.True(SentryDsnDescriptor.TryParse("https://publickey123@o99.ingest.sentry.io/456789", out var dsn));
             var postHogHandler = new RecordingHttpMessageHandler();
             var sentryHandler = new RecordingHttpMessageHandler();
-            var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, isPackagedMsix: true, appVersion: "0.19.0");
+            var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, installOrigin: InstallOrigin.MicrosoftStore, appVersion: "0.19.0");
 
             var postHog = new PostHogTelemetryClient(
                 apiKey: "phc_test_key_for_windows_unit_test",

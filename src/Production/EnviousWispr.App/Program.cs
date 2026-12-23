@@ -1,6 +1,10 @@
 using EnviousWispr.Core.History;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+#if ENVIOUSWISPR_UNPACKAGED
+using EnviousWispr.Services.Distribution;
+using Velopack;
+#endif
 
 namespace EnviousWispr.App;
 
@@ -11,6 +15,16 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+#if ENVIOUSWISPR_UNPACKAGED
+        // FIRST, BEFORE ANYTHING ELSE. The installer starts the app with its own arguments while it installs
+        // or removes it, and Velopack answers and exits here; a normal launch falls straight through.
+        VelopackApp.Build()
+            .SetArgs(args)
+            .SetAutoApplyOnStartup(false)
+            .OnBeforeUninstallFastCallback(_ => RemoveSignInStartup())
+            .Run();
+#endif
+
         var initialMediaPath = MediaFileHandoffPolicy.ExtractLaunchTarget(args);
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(unused =>
@@ -22,4 +36,11 @@ public static class Program
             _application = new App(initialMediaPath);
         });
     }
+
+#if ENVIOUSWISPR_UNPACKAGED
+    /// <summary>Turns off "start when I sign in" on uninstall, so Windows is not left starting a missing app.</summary>
+    /// <remarks>Only this copy's own entry is removed, and the person's data is never touched.</remarks>
+    private static void RemoveSignInStartup() =>
+        _ = new WindowsStartupRegistration().SetEnabledAsync(enabled: false).GetAwaiter().GetResult();
+#endif
 }

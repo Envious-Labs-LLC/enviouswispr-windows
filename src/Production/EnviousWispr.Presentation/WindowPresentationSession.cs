@@ -13,14 +13,14 @@ namespace EnviousWispr.Presentation;
 /// <param name="SettingsLoadStatus">How the settings were read at launch: loaded, created, migrated, recovered.</param>
 /// <param name="TelemetryAvailable">Whether this build can share anonymous telemetry at all.</param>
 /// <param name="ReleaseIdentity">The product name and channel this build carries.</param>
-/// <param name="StoreInstalled">Whether this copy was installed from the Microsoft Store, and so can check it for updates.</param>
-/// <param name="InstalledVersion">The installed package's version, or null for a copy without package identity.</param>
+/// <param name="InstallOrigin">Where this copy came from: the Microsoft Store, our installer, or a development build.</param>
+/// <param name="InstalledVersion">The installed version, or null for a development build.</param>
 /// <param name="DataDirectory">The folder that holds the settings file and every other private store; exports refuse to write into it.</param>
 public sealed record WindowLaunch(
     SettingsLoadStatus SettingsLoadStatus,
     bool TelemetryAvailable,
     ReleaseIdentity ReleaseIdentity,
-    bool StoreInstalled,
+    InstallOrigin InstallOrigin,
     string? InstalledVersion,
     string DataDirectory,
     bool LaunchedCrashReports = true);

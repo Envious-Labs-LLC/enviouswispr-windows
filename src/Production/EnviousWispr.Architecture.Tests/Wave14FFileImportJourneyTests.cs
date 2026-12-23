@@ -263,7 +263,7 @@ public sealed class Wave14FFileImportJourneyTests
             Assert.True(SentryDsnDescriptor.TryParse("https://publickey123@o99.ingest.sentry.io/456789", out var dsn));
             var postHogHandler = new RecordingHttpMessageHandler();
             var sentryHandler = new RecordingHttpMessageHandler();
-            var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, isPackagedMsix: true, appVersion: "0.20.0");
+            var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, installOrigin: InstallOrigin.MicrosoftStore, appVersion: "0.20.0");
 
             var postHog = new PostHogTelemetryClient(
                 apiKey: "phc_test_key_for_windows_unit_test",

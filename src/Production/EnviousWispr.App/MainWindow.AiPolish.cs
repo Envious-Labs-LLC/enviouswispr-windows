@@ -1307,7 +1307,7 @@ public sealed partial class MainWindow
             var serverExecutable = EgOneRuntimeLocator.ResolveServerExecutable(
                 AppContext.BaseDirectory,
                 _dataDirectory,
-                _storeInstalled,
+                _installOrigin.IsReleased(),
                 Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_SERVER_EXE"));
             var serverExists = File.Exists(serverExecutable);
 

@@ -28,37 +28,39 @@
                                     <Button x:Name="ApplyUpdateButton" x:FieldModifier="internal" AutomationProperties.HelpText="Asks the Microsoft Store to install the update. EnviousWispr closes when the install finishes." Click="ApplyUpdateButton_Click" Content="Install update" IsEnabled="False" Style="{StaticResource BrandQuietButtonStyle}" />
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Updates come from the Microsoft Store. EnviousWispr installs one only when you are not dictating." TextWrapping="Wrap" />
+                            <TextBlock x:Name="UpdateSourceText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Updates come from the Microsoft Store. EnviousWispr installs one only when you are not dictating." TextWrapping="Wrap" />
                             <TextBlock x:Name="BuildInfoText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72C;" />
-                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="InstallUpdatesAutomaticallyToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Install updates automatically" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Install updates automatically" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="When on, EnviousWispr checks for Microsoft Store updates and installs them quietly while dictation, file transcription, and meetings are idle." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Automatically checks and installs Store updates while idle." TextWrapping="Wrap" />
-                            </StackPanel>
-                            <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind InstallUpdatesAutomaticallyToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="InstallUpdatesAutomaticallyToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Automatically checks and installs Microsoft Store updates when idle." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                        </Grid>
-                        <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE895;" />
-                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="ShowTrayUpdateAlertToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Show update badge in system tray" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Show update badge in system tray" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Shows an update badge on the tray icon and menu while a Microsoft Store update is ready. When off, the tray icon stays plain and you can still install updates from the tray menu or Settings." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Highlights the system tray icon when an update is waiting." TextWrapping="Wrap" />
-                            </StackPanel>
-                            <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ShowTrayUpdateAlertToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ShowTrayUpdateAlertToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Shows an update badge on the system tray icon when an update is available." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                        </Grid>
+                        <StackPanel x:Name="StoreUpdateOptions" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                            <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72C;" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="InstallUpdatesAutomaticallyToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Install updates automatically" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Install updates automatically" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="When on, EnviousWispr checks for Microsoft Store updates and installs them quietly while dictation, file transcription, and meetings are idle." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Automatically checks and installs Store updates while idle." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind InstallUpdatesAutomaticallyToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="InstallUpdatesAutomaticallyToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Automatically checks and installs Microsoft Store updates when idle." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                            <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE895;" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="ShowTrayUpdateAlertToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Show update badge in system tray" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Show update badge in system tray" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Shows an update badge on the tray icon and menu while a Microsoft Store update is ready. When off, the tray icon stays plain and you can still install updates from the tray menu or Settings." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Highlights the system tray icon when an update is waiting." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ShowTrayUpdateAlertToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ShowTrayUpdateAlertToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Shows an update badge on the system tray icon when an update is available." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                            </Grid>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

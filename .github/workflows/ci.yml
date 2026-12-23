@@ -58,7 +58,7 @@ jobs:
           }
           else {
             $docsOnlyPattern = '^(docs/.*\.md|notes/.*|\.github/pull_request_template\.md|(README|PRIVACY|SECURITY|SUPPORT)\.md)$'
-            $storePattern = '(?i)(^|/)(Package\.appxmanifest|app\.manifest|NuGet\.Config|packages\.lock\.json|global\.json)$|\.(csproj|props|targets)$|^scripts/(package-store|generate-third-party-notices)\.ps1$|^THIRD-PARTY-NOTICES\.md$|^\.github/workflows/ci\.yml$|^src/Production/EnviousWispr\.App/Assets/'
+            $storePattern = '(?i)(^|/)(Package\.appxmanifest|app\.manifest|NuGet\.Config|packages\.lock\.json|global\.json)$|\.(csproj|props|targets)$|^scripts/(package-store|package-direct|packaging-common|generate-third-party-notices)\.ps1$|^\.config/dotnet-tools\.json$|^THIRD-PARTY-NOTICES\.md$|^\.github/workflows/ci\.yml$|^src/Production/EnviousWispr\.App/Assets/'
             $legacyPattern = '(?i)^src/EnviousWispr(\.Smoke|\.Tests)?/|^(src/)?(Directory\.[^/]*\.(props|targets)|NuGet\.Config|global\.json|\.editorconfig)$|^scripts/validate\.ps1$'
             $manifestPattern = '^models/manifests/|^tools/model-manifest/'
 
@@ -116,11 +116,11 @@ jobs:
           & powershell @argsList
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # Run the self-contained Store MSIX publish and payload check when packaging, manifest,
-      # dependency, or CI inputs change. Hosted runners do not carry gitignored local llama.cpp
-      # binaries, so stage a minimal runtime fixture to exercise AddLlamaRuntimeToStorePackage
-      # and the full emitting MSIX verification path.
-      - name: Build and check the Store package
+      # Build and check both release packages (the Store MSIX and the direct-download installer) when
+      # packaging, manifest, dependency, or CI inputs change. Hosted runners do not carry gitignored
+      # local llama.cpp binaries, so stage a minimal runtime fixture to exercise
+      # AddLlamaRuntimeToReleasePayload and each script's full verification path.
+      - name: Build and check the Store package and the direct installer
         if: steps.changes.outputs.needs_build == 'true' && steps.changes.outputs.needs_store_package == 'true'
         shell: powershell
         run: |
@@ -136,4 +136,6 @@ jobs:
             Set-Content -LiteralPath (Join-Path $fixtureDir $licenseFile) -Encoding UTF8 -Value 'CI fixture notice'
           }
           powershell -ExecutionPolicy Bypass -File scripts/package-store.ps1 -LlamaRuntimeDirectory $fixtureDir -OutputDirectory "$env:RUNNER_TEMP\store-package"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version 0.0.1-ci.1 -LlamaRuntimeDirectory $fixtureDir -OutputDirectory "$env:RUNNER_TEMP\direct-package"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

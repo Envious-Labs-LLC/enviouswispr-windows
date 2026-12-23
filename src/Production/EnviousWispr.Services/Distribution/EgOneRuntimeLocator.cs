@@ -8,7 +8,8 @@ namespace EnviousWispr.Services.Distribution;
 /// <remarks>
 /// STORE POLICY 10.2.2 GOVERNS DYNAMIC CODE. A packaged Store install carries <c>runtime\llama-server.exe</c>
 /// inside its signed package directory and must never execute an unverified binary from the writable
-/// <c>%LocalAppData%</c> data folder or an environment variable override. Only an unpackaged development build
+/// <c>%LocalAppData%</c> data folder or an environment variable override. The direct-download installer carries
+/// the same bundled server and follows the same rule. Only an unpackaged development build
 /// accepts <c>ENVIOUSWISPR_EG1_SERVER_EXE</c> or falls back to the founder-provisioned
 /// <c>runtime\llama.cpp\llama-server.exe</c> under the data directory.
 /// </remarks>
@@ -19,7 +20,7 @@ public static partial class EgOneRuntimeLocator
     public static string ResolveServerExecutable(
         string baseDirectory,
         string dataDirectory,
-        bool isStoreInstalled,
+        bool isReleasedCopy,
         string? environmentOverride = null,
         Func<string, bool>? fileExists = null)
     {
@@ -27,7 +28,7 @@ public static partial class EgOneRuntimeLocator
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
 
         var bundledServer = Path.Combine(baseDirectory, "runtime", "llama-server.exe");
-        if (isStoreInstalled)
+        if (isReleasedCopy)
         {
             return bundledServer;
         }

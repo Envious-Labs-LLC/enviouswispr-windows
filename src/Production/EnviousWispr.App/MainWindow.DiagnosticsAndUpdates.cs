@@ -88,9 +88,6 @@ public sealed partial class MainWindow
         SetStartupRegistration(startup);
     }
 
-    private const string NotFromStoreSentence =
-        "This copy of EnviousWispr was not installed from the Microsoft Store, so it cannot check for updates.";
-
     public void SetUpdateCheckInProgress()
     {
         _updateCheckInProgress = true;
@@ -158,7 +155,7 @@ public sealed partial class MainWindow
                     ShowMessage("Update deferred", busyMessage, InfoBarSeverity.Informational);
                 }
             }
-            else if (UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(effectiveResult.Status, _storeInstalled) is { } notice)
+            else if (UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(effectiveResult.Status, IsStoreCopy) is { } notice)
             {
                 ShowMessage(notice.Title, notice.Message, notice.IsWarning ? InfoBarSeverity.Warning : InfoBarSeverity.Informational);
             }
@@ -172,12 +169,12 @@ public sealed partial class MainWindow
 
         // WINDOWS IS ABOUT TO CLOSE THE APP ONCE THE STORE IS INSTALLING, so nothing is offered after it.
         var installing = effectiveResult.Status == UpdateOperationStatus.Installing;
-        CheckForUpdatesButton.IsEnabled = _storeInstalled && !installing;
-        ApplyUpdateButton.IsEnabled = _storeInstalled && _updateOffered && !installing;
+        CheckForUpdatesButton.IsEnabled = _installOrigin.IsReleased() && !installing;
+        ApplyUpdateButton.IsEnabled = IsStoreCopy && _updateOffered && !installing;
         SetLiveText(
             UpdateStatusText,
             effectiveResult.Status == UpdateOperationStatus.NotPackaged
-                ? NotFromStoreSentence
+                ? UpdateSourcePresentation.InstalledSentence(_installOrigin, _installedVersionDisplay)
                 : UpdateUrgencyPolicy.BuildSettingsUpdateStatusText(effectiveResult, CurrentVersionForUpdatePolicy(), ReadUatBehindOverride()));
     }
 
@@ -631,8 +628,16 @@ public sealed partial class MainWindow
             result.Succeeded ? InfoBarSeverity.Success : InfoBarSeverity.Error);
     }
 
-    internal void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e) =>
+    internal void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_installOrigin == InstallOrigin.DirectDownload)
+        {
+            OpenReleasesPage();
+            return;
+        }
+
         UpdateCheckRequested?.Invoke();
+    }
 
     internal void ApplyUpdateButton_Click(object sender, RoutedEventArgs e) =>
         UpdateApplyRequested?.Invoke();

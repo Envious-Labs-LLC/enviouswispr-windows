@@ -400,7 +400,7 @@ public partial class App
             var serverExecutable = EgOneRuntimeLocator.ResolveServerExecutable(
                 AppContext.BaseDirectory,
                 _dataDirectory,
-                _updateService.IsStoreInstalled,
+                _installOrigin.IsReleased(),
                 Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_SERVER_EXE"));
             return File.Exists(serverExecutable);
         }

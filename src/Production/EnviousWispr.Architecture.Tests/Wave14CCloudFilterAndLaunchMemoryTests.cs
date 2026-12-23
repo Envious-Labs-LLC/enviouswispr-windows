@@ -148,7 +148,7 @@ public sealed class Wave14CCloudFilterAndLaunchMemoryTests
         ulong physicalMemoryBytes,
         int expectedSystemMemoryGb)
     {
-        var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, isPackagedMsix: true, appVersion: "0.19.0");
+        var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, installOrigin: InstallOrigin.MicrosoftStore, appVersion: "0.19.0");
         var hardware = CreateHardwareSnapshot(physicalMemoryBytes);
 
         var properties = WindowsObservabilityService.BuildAppLaunchedProperties(
@@ -175,7 +175,7 @@ public sealed class Wave14CCloudFilterAndLaunchMemoryTests
     [InlineData(ulong.MaxValue)]
     public void AppLaunchedPropertiesOmitSystemMemoryGbForZeroInvalidOrMissingHardware(ulong physicalMemoryBytes)
     {
-        var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, isPackagedMsix: true, appVersion: "0.19.0");
+        var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, installOrigin: InstallOrigin.MicrosoftStore, appVersion: "0.19.0");
 
         var zeroOrInvalidProps = WindowsObservabilityService.BuildAppLaunchedProperties(
             identity,
@@ -203,7 +203,7 @@ public sealed class Wave14CCloudFilterAndLaunchMemoryTests
             Assert.True(SentryDsnDescriptor.TryParse("https://publickey123@o99.ingest.sentry.io/456789", out var dsn));
             var postHogHandler = new RecordingPostHogHandler();
             var sentryHandler = new RecordingPostHogHandler();
-            var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, isPackagedMsix: true, appVersion: "0.19.0");
+            var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, installOrigin: InstallOrigin.MicrosoftStore, appVersion: "0.19.0");
 
             var postHog = new PostHogTelemetryClient(
                 apiKey: "phc_test_key_for_windows_unit_test",

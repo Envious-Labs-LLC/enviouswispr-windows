@@ -46,6 +46,7 @@ public partial class App : Application, IAsyncDisposable
     private HardwareSnapshot? _lastHardwareSnapshot;
     private readonly ReleaseIdentity _releaseIdentity;
     private readonly StoreUpdateService _updateService;
+    private readonly InstallOrigin _installOrigin;
     private readonly JsonDiagnosticExportService _diagnosticExportService;
     private readonly JsonSettingsStore _settingsStore;
     private readonly JsonPortableProfileService _profileService = new();
@@ -241,6 +242,9 @@ public partial class App : Application, IAsyncDisposable
         // Store needs it as the owner of its install prompt.
         _updateService = new StoreUpdateService(
             () => _window is { } window ? WinRT.Interop.WindowNative.GetWindowHandle(window) : 0);
+        _installOrigin = InstallOrigins.Resolve(
+            _updateService.IsStoreInstalled,
+            ReadBuildMetadata(InstallOrigins.MetadataKey));
 
         UnhandledException += (_, eventArgs) =>
         {
@@ -297,7 +301,7 @@ public partial class App : Application, IAsyncDisposable
         var appVersion = CurrentAppVersion();
         var observabilityIdentity = WindowsObservabilityIdentity.CreateDefault(
             _releaseIdentity,
-            isPackagedMsix: _updateService.IsStoreInstalled,
+            installOrigin: _installOrigin,
             appVersion: appVersion);
         _observabilityService = WindowsObservabilityService.CreateFromEnvironment(
             _dataDirectory,
@@ -445,8 +449,8 @@ public partial class App : Application, IAsyncDisposable
                 loadResult.Status,
                 _logger.TelemetryAvailable || (_observabilityService?.PostHog.IsConfigured ?? false),
                 _releaseIdentity,
-                _updateService.IsStoreInstalled,
-                _updateService.InstalledVersion,
+                _installOrigin,
+                InstalledVersion(),
                 _dataDirectory,
                 observability.SendCrashReports),
             mishearingAdvisor);
@@ -1040,16 +1044,15 @@ public partial class App : Application, IAsyncDisposable
 
     private static AppFailureCategory FailureFor(AppError? error) => AppFailureCategories.For(error);
 
+    private static string? ReadBuildMetadata(string key) =>
+        Assembly.GetExecutingAssembly()
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .SingleOrDefault(attribute => string.Equals(attribute.Key, key, StringComparison.Ordinal))
+            ?.Value;
+
     private static ReleaseIdentity ResolveReleaseIdentity()
     {
-        var configured = Assembly.GetExecutingAssembly()
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .SingleOrDefault(attribute => string.Equals(
-                attribute.Key,
-                "EnviousWisprReleaseChannel",
-                StringComparison.Ordinal))
-            ?.Value;
-        if (!ReleaseIdentity.TryParse(configured, out var identity))
+        if (!ReleaseIdentity.TryParse(ReadBuildMetadata("EnviousWisprReleaseChannel"), out var identity))
         {
             throw new InvalidOperationException("The embedded release channel is invalid.");
         }

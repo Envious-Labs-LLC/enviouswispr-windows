@@ -62,8 +62,10 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private readonly bool _launchedCrashReports;
 
-    // Whether this copy came from the Microsoft Store; an unpackaged copy has nothing to check.
-    private readonly bool _storeInstalled;
+    // Where this copy came from. Only a Store copy checks the Store; a direct download opens the releases page.
+    private readonly InstallOrigin _installOrigin;
+
+    private bool IsStoreCopy => _installOrigin == InstallOrigin.MicrosoftStore;
 
     private readonly DictationOverlayWindow _overlayWindow;
 
@@ -94,7 +96,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _launchedCrashReports = launch.LaunchedCrashReports;
         var settingsLoadStatus = launch.SettingsLoadStatus;
         var releaseIdentity = launch.ReleaseIdentity;
-        _storeInstalled = launch.StoreInstalled;
+        _installOrigin = launch.InstallOrigin;
         var installedVersion = launch.InstalledVersion;
         _dataDirectory = launch.DataDirectory;
 

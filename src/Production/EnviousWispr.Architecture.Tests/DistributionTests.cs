@@ -1,5 +1,7 @@
 using System.Xml.Linq;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.Presentation;
+using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Distribution;
 using Windows.ApplicationModel;
 using Windows.Services.Store;
@@ -347,7 +349,7 @@ public sealed class DistributionTests
         var packagedResolved = EgOneRuntimeLocator.ResolveServerExecutable(
             baseDir,
             dataDir,
-            isStoreInstalled: true,
+            isReleasedCopy: true,
             environmentOverride: uatOverride,
             fileExists: path => path == provisioned);
         Assert.Equal(bundled, packagedResolved);
@@ -358,7 +360,7 @@ public sealed class DistributionTests
         var unpackagedProvisionedFirst = EgOneRuntimeLocator.ResolveServerExecutable(
             baseDir,
             dataDir,
-            isStoreInstalled: false,
+            isReleasedCopy: false,
             environmentOverride: null,
             fileExists: _ => true);
         Assert.Equal(provisioned, unpackagedProvisionedFirst);
@@ -366,7 +368,7 @@ public sealed class DistributionTests
         var unpackagedBundledFallback = EgOneRuntimeLocator.ResolveServerExecutable(
             baseDir,
             dataDir,
-            isStoreInstalled: false,
+            isReleasedCopy: false,
             environmentOverride: null,
             fileExists: _ => false);
         Assert.Equal(bundled, unpackagedBundledFallback);
@@ -375,10 +377,67 @@ public sealed class DistributionTests
         var overridden = EgOneRuntimeLocator.ResolveServerExecutable(
             baseDir,
             dataDir,
-            isStoreInstalled: false,
+            isReleasedCopy: false,
             environmentOverride: uatOverride,
             fileExists: _ => true);
         Assert.Equal(uatOverride, overridden);
+    }
+
+    [Theory]
+    [InlineData(true, null, InstallOrigin.MicrosoftStore)]
+    [InlineData(true, "direct", InstallOrigin.MicrosoftStore)]
+    [InlineData(false, "direct", InstallOrigin.DirectDownload)]
+    [InlineData(false, "Direct", InstallOrigin.Development)]
+    [InlineData(false, "", InstallOrigin.Development)]
+    [InlineData(false, null, InstallOrigin.Development)]
+    public void InstallOriginComesFromPackageIdentityFirstAndThenTheBuild(
+        bool hasPackageIdentity,
+        string? embeddedOrigin,
+        InstallOrigin expected)
+    {
+        var origin = InstallOrigins.Resolve(hasPackageIdentity, embeddedOrigin);
+
+        Assert.Equal(expected, origin);
+        Assert.Equal(expected != InstallOrigin.Development, origin.IsReleased());
+    }
+
+    [Theory]
+    [InlineData("0.19.1-beta.1+3e71e5e6a0b1", "0.19.1-beta.1")]
+    [InlineData(" 0.19.1 ", "0.19.1")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void DisplayVersionKeepsThePrereleaseAndDropsTheSourceRevision(string? informationalVersion, string? expected) =>
+        Assert.Equal(expected, InstallOrigins.DisplayVersion(informationalVersion));
+
+    [Theory]
+    [InlineData(InstallOrigin.MicrosoftStore, "msix", "production")]
+    [InlineData(InstallOrigin.DirectDownload, "direct", "production")]
+    [InlineData(InstallOrigin.Development, "unpackaged", "development")]
+    public void DiagnosticsNameTheInstallOriginAndCountEveryReleasedCopyAsProduction(
+        InstallOrigin origin,
+        string packaging,
+        string environment)
+    {
+        var identity = WindowsObservabilityIdentity.CreateDefault(ReleaseIdentity.Stable, installOrigin: origin, appVersion: "0.19.1");
+
+        Assert.Equal(packaging, identity.Packaging);
+        Assert.Equal(environment, identity.Environment);
+    }
+
+    [Fact]
+    public void ADirectDownloadIsNeverToldThatTheMicrosoftStoreUpdatesIt()
+    {
+        var direct = UpdateSourcePresentation.InstalledSentence(InstallOrigin.DirectDownload, "0.19.1-beta.1");
+
+        Assert.Contains("0.19.1-beta.1", direct, StringComparison.Ordinal);
+        Assert.DoesNotContain("Store", direct, StringComparison.Ordinal);
+        Assert.DoesNotContain("Store", UpdateSourcePresentation.UpdateSourceText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Store", UpdateSourcePresentation.CheckButtonHelpText, StringComparison.Ordinal);
+        Assert.Equal(Uri.UriSchemeHttps, new Uri(UpdateSourcePresentation.ReleasesPageUrl).Scheme);
+        Assert.Contains(
+            "Microsoft Store",
+            UpdateSourcePresentation.InstalledSentence(InstallOrigin.MicrosoftStore, "0.19.1.0"),
+            StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()
