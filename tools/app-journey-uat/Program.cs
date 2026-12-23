@@ -1917,7 +1917,7 @@ static IEnumerable<string> ReadSharedLines(string path)
 
 static object ReadReleaseTiming(string phaseDirectory, string diagnosticPath)
 {
-    var phases = new List<(string Phase, long Timestamp, long Frequency)>();
+    var phases = new List<(string Phase, long Timestamp, long Frequency, string? Request)>();
     if (Directory.Exists(phaseDirectory))
     {
         foreach (var file in Directory.EnumerateFiles(phaseDirectory, "*.jsonl"))
@@ -1929,7 +1929,8 @@ static object ReadReleaseTiming(string phaseDirectory, string diagnosticPath)
                 phases.Add((
                     root.GetProperty("phase").GetString() ?? string.Empty,
                     root.GetProperty("timestamp").GetInt64(),
-                    root.GetProperty("frequency").GetInt64()));
+                    root.GetProperty("frequency").GetInt64(),
+                    root.TryGetProperty("requestId", out var request) ? request.GetString() : null));
             }
         }
     }
@@ -1942,6 +1943,18 @@ static object ReadReleaseTiming(string phaseDirectory, string diagnosticPath)
             ? null
             : Math.Round((end.Timestamp - start.Timestamp) * 1000d / start.Frequency, 1);
     }
+
+    // A RELEASE LANDED MID-PASS when a request issued before it had no answer yet. Read from the request's
+    // own interval: a build that stops waiting for a pass records no cancellation to look for.
+    var release = phases.FirstOrDefault(value => value.Phase == "ordinaryReleaseEntered");
+    var releasedMidPass = release.Frequency != 0 && phases.Any(issued =>
+        issued.Phase == "parentRequestIssued" &&
+        issued.Request is not null &&
+        issued.Timestamp < release.Timestamp &&
+        !phases.Any(done =>
+            done.Request == issued.Request &&
+            done.Phase is "responseConsumed" or "responseFailureConsumed" &&
+            done.Timestamp <= release.Timestamp));
 
     var updates = new List<DateTimeOffset>();
     var passMilliseconds = new List<long>();
@@ -1963,7 +1976,7 @@ static object ReadReleaseTiming(string phaseDirectory, string diagnosticPath)
     {
         releaseToDeliveredMilliseconds = Between("ordinaryReleaseEntered", "deliveryReturned"),
         releaseToBackgroundStoppedMilliseconds = Between("ordinaryReleaseEntered", "backgroundCleanupCompleted"),
-        passCancelledAtRelease = phases.Any(value => value.Phase == "callerCancellationObserved"),
+        releasedMidPass,
         passMilliseconds,
         updateGapMilliseconds = updates.Zip(updates.Skip(1), (a, b) => (long)(b - a).TotalMilliseconds).ToArray(),
     };
