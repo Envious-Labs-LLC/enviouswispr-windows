@@ -44,21 +44,22 @@ public sealed class PolishStartTests
     public async Task AModelInstalledAfterTheFirstLookupIsFoundByTheNextOne()
     {
         var installed = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var guessed = installed + ".guess";
         var lookups = 0;
         var resolution = new ModelFileResolution(
             _ =>
             {
                 lookups++;
-                return Task.FromResult(installed);
+                return Task.FromResult(File.Exists(installed) ? installed : guessed);
             },
             CancellationToken.None);
         try
         {
-            Assert.Equal(installed, await resolution.GetAsync(CancellationToken.None));
+            Assert.Equal(guessed, await resolution.GetAsync(CancellationToken.None));
             Assert.Null(await resolution.PeekAsync(CancellationToken.None));
 
             await File.WriteAllTextAsync(installed, "model");
-            await resolution.GetAsync(CancellationToken.None);
+            Assert.Equal(installed, await resolution.GetAsync(CancellationToken.None));
             await resolution.GetAsync(CancellationToken.None);
 
             Assert.Equal(2, lookups);

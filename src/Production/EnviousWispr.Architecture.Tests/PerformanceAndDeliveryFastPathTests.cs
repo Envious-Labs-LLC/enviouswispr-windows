@@ -264,7 +264,7 @@ public sealed class PerformanceAndDeliveryFastPathTests
         Assert.True(configureHotkeysPos > adoptRecoveryPos, "Hotkeys/runtime must register AFTER AdoptStartupRecovery settles recovery state.");
         Assert.True(orphanAwaitPos > configureHotkeysPos && productDataAwaitPos > configureHotkeysPos && transcriptionAwaitPos > configureHotkeysPos,
             "Hotkeys/runtime must register BEFORE awaiting orphan holds, product data, or ASR warmup.");
-        Assert.Contains("StartPolishWarmup()", startupText, StringComparison.Ordinal);
+        Assert.Contains("RequestPolishWarmup()", startupText, StringComparison.Ordinal);
         Assert.Contains("var transcriptionTask = ConfigureTranscriptionAsync", startupText, StringComparison.Ordinal);
 
         Assert.Contains("Task.WhenAll(", appTranscriptionCs, StringComparison.Ordinal);
