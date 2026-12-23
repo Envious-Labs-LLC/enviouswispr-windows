@@ -338,6 +338,6 @@ public sealed partial class MainWindow
         await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
     }
 
-    private static void DeletionLeftoverInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) =>
-        sender.Visibility = Visibility.Collapsed;
+    private void DeletionLeftoverInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) =>
+        DeletionLeftoverInfoBar.Visibility = Visibility.Collapsed;
 }
