@@ -592,7 +592,7 @@ public sealed partial class MainWindow
         if (fromSidebar)
         {
             // Sending a sidebar choice into the page would stop the arrow keys moving through pages.
-            if (focused is null or SidebarResizeHandle)
+            if (focused is null || ReferenceEquals(focused, SidebarResizeHandle))
             {
                 (ProductNavigation.SelectedItem as Control)?.Focus(FocusState.Programmatic);
             }
@@ -601,7 +601,7 @@ public sealed partial class MainWindow
         }
 
         // A settings search lands on the exact setting itself; leave it there.
-        if (FindVisibleContentRowPage() is not { } page || (searching && focused is not (null or SidebarResizeHandle)))
+        if (FindVisibleContentRowPage() is not { } page || (searching && focused is not null && !ReferenceEquals(focused, SidebarResizeHandle)))
         {
             return;
         }
