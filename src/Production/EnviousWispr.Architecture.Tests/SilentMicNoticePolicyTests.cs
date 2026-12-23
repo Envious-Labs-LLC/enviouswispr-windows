@@ -547,7 +547,7 @@ public sealed class SilentMicNoticePolicyTests
             trace.Add("RetireWarmCapture");
             return Task.CompletedTask;
         }
-        public void RecordDictationCompleted(long waitMilliseconds) { }
+        public void RecordDictationCompleted(long waitMilliseconds, DictationTakeOutcome? accepted) { }
         public void RecordDeterministicProcessingStarted() { }
         public void EmitStageReceipts(IReadOnlyList<DeterministicStageReceipt> receipts, bool emojiRestorationOnly) { }
         public Task SaveRecoveryTextAsync(ProcessedText output, CancellationToken cancellationToken) => Task.CompletedTask;

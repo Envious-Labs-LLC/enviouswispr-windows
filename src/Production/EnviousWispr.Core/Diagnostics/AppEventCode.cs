@@ -462,4 +462,10 @@ public enum AppEventCode
 
     /// <summary>In-session ASR salvage exhausted active recovery and fallback engines; recovery state remained safe.</summary>
     AsrSalvageFailed,
+
+    /// <summary>How one take ended: its outcome, and the reason code when something went wrong (#498). Local only.</summary>
+    DictationEnded,
+
+    /// <summary>How long a release was waited on when the take did not end in a paste or a copy. Local only.</summary>
+    DictationFinalizationWait,
 }

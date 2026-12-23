@@ -138,7 +138,7 @@ public sealed class PushToTalkSessionControllerTests
         var started = await controller.PressAsync();
         var released = await controller.ReleaseAsync();
         var delivering = await controller.BeginDeliveryAsync(started.Session!.Id);
-        var completed = await controller.CompleteAsync(started.Session.Id);
+        var completed = await controller.CompleteAsync(started.Session.Id, DictationTakeOutcome.Pasted);
 
         Assert.Equal(SessionTransitionKind.FinalizeReady, released.Kind);
         Assert.Equal(AppErrorCode.AudioDeviceLost, released.Error?.Code);
@@ -171,7 +171,7 @@ public sealed class PushToTalkSessionControllerTests
 
         await controller.PressAsync();
         var released = await controller.ReleaseAsync();
-        var stale = await controller.CompleteAsync(DictationSessionId.Create());
+        var stale = await controller.CompleteAsync(DictationSessionId.Create(), DictationTakeOutcome.Pasted);
 
         Assert.Equal(SessionTransitionKind.Failed, released.Kind);
         Assert.Equal(DictationSessionState.Failed, released.Session?.State);

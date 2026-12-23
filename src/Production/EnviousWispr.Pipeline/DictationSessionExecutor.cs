@@ -335,6 +335,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         _retainedKind = kind;
         var alreadyRetained = HasRetainedCleanup;
         Volatile.Write(ref _retainedCleanup, true);
+        _controller.ReportStuck(failure.Code);
         if (!alreadyRetained)
         {
             _effects.ShowCleanupPending();
@@ -1092,7 +1093,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     PushToTalkSignal.Cancelled when recoverCancelledRecording =>
                         await _controller.ReleaseAsync(releaseContext: null, allowShortHold: true, releaseToken).ConfigureAwait(false),
                     PushToTalkSignal.Cancelled => await _controller.CancelAsync(none).ConfigureAwait(false),
-                    PushToTalkSignal.Discarded => await _controller.CancelAsync(none).ConfigureAwait(false),
+                    PushToTalkSignal.Discarded => await _controller.DiscardAsync(none).ConfigureAwait(false),
                     _ => throw new InvalidOperationException("Unsupported push-to-talk signal."),
                 };
 
@@ -1454,7 +1455,8 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     polishIntent,
                     translationTarget,
                     takeFence,
-                    processing.Token)
+                    processing.Token,
+                    escapeRecoveryRequested: recoveryOnly || _finalization.IsPromotedToEscapeRecovery)
                 .ConfigureAwait(false);
         }
         finally

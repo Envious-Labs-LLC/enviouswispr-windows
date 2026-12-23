@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Sessions;
 
 namespace EnviousWispr.Core.Diagnostics;
 
@@ -21,4 +22,5 @@ public sealed record AppLogEntry(
     DiagnosticRecognitionLanguage? RecognitionLanguage = null,
     DiagnosticSnippetImport? SnippetImport = null,
     DiagnosticWordImport? WordImport = null,
-    CaseRepairDecision? CaseRepairDecision = null);
+    CaseRepairDecision? CaseRepairDecision = null,
+    DictationTakeOutcome? TakeOutcome = null);

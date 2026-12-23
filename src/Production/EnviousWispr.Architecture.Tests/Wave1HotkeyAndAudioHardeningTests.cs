@@ -478,7 +478,7 @@ public sealed class Wave1HotkeyAndAudioHardeningTests
         Assert.Equal(SessionTransitionKind.FinalizeReady, toggleOverride.Kind);
         Assert.Equal(1, capture.StopCount);
 
-        await controller.CompleteAsync(toggleOverride.Session!.Id);
+        await controller.CompleteAsync(toggleOverride.Session!.Id, DictationTakeOutcome.Pasted);
         await controller.ResetAsync();
 
         await controller.PressAsync();
