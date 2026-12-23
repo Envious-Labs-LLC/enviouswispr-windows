@@ -16,6 +16,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
     private readonly bool _keepWarmBetweenTakes;
     private IWorkerTranscriptionRuntime _engine;
     private IAsyncDisposable? _resourceLease;
+    private Task? _inFlight;
     private bool _startSucceeded;
     private bool _retired;
     private bool _disposed;
@@ -158,11 +159,31 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
 
         try
         {
-            var transcript = await _engine.TranscribeAsync(new CapturedAudio(
+            // One pass at a time: a pass the last recording walked away from finishes first.
+            if (_inFlight is { IsCompleted: false } abandoned)
+            {
+                await abandoned.WaitAsync(cancellationToken)
+                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var audio = new CapturedAudio(
                 snapshot.SessionId,
                 snapshot.Samples,
                 snapshot.SampleRate,
-                snapshot.Channels), cancellationToken).ConfigureAwait(false);
+                snapshot.Channels);
+            // A KEY RELEASE DOES NOT WAIT FOR A PASS (#497). A worker that stays warm is left to finish:
+            // the caller's cancel ends the wait at once and never reaches the request.
+            var pass = _keepWarmBetweenTakes
+                ? _engine.TranscribeAsync(audio, CancellationToken.None)
+                : _engine.TranscribeAsync(audio, cancellationToken);
+            _inFlight = pass;
+            _ = pass.ContinueWith(
+                static finished => _ = finished.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            var transcript = await pass.WaitAsync(cancellationToken).ConfigureAwait(false);
             return new LivePreviewUpdate(
                 snapshot.SessionId.Value,
                 sequence,
@@ -249,6 +270,12 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
 
         try
         {
+            // A pass left running would make the stop below wait for it; shutdown does not.
+            if (_inFlight is { IsCompleted: false })
+            {
+                await _engine.AbortAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+
             // STOPPED BEFORE DISPOSED, so the disposal has a word on whether the worker went; the
             // lease is let go of only on that word.
             var stopped = await _engine.StopAsync().ConfigureAwait(false);
@@ -327,6 +354,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
                 MaximumWorkerRestarts = 0,
                 AllowFullPrecisionFallback = false,
                 ResourceAdmission = null,
+                AllowThreadSpinning = false,
             };
         }
 
