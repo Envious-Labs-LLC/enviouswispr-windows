@@ -116,11 +116,16 @@ public sealed partial class MainWindow
         NavigationView sender,
         NavigationViewSelectionChangedEventArgs args)
     {
-        // Before any early return: the icons are painted from code, and a selection the app makes itself (the leave
-        // prompt, links, settings search) must repaint them as a click does.
-        UpdateSidebarNavigationVisuals();
+        // The icons are painted from code, so every change of selection repaints them before any return: a click,
+        // one the app makes itself (the leave prompt, links, settings search) and a cleared one (What's New).
+        if (args.SelectedItem is null && args.SelectedItemContainer is null)
+        {
+            UpdateSidebarNavigationVisuals();
+            return;
+        }
 
-        if (_isHandlingGuardedNavigation || (args.SelectedItem is null && args.SelectedItemContainer is null))
+        UpdateSidebarNavigationVisuals();
+        if (_isHandlingGuardedNavigation)
         {
             return;
         }
