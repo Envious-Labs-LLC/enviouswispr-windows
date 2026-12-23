@@ -471,7 +471,8 @@ public sealed class LivePreviewController : IAsyncDisposable
                 // A FLOOR, NOT AN ADDITION. A pass slower than the interval waits nothing and the next
                 // one starts immediately; a fast one still cannot flood the screen. The engine is a
                 // limb and must not spend the machine the final transcript is waiting on.
-                await Task.Delay(LivePreviewCadence.DelayAfter(passCost), _clock, cancellationToken)
+                var onProcessor = engine is IRuntimeResourceScoped { ResourceKind: RuntimeResourceKind.Cpu };
+                await Task.Delay(LivePreviewCadence.DelayAfter(passCost, onProcessor), _clock, cancellationToken)
                     .ConfigureAwait(false);
             }
         }

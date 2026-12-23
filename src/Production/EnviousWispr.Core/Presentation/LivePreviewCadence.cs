@@ -10,6 +10,10 @@ namespace EnviousWispr.Core.Presentation;
 /// THE PERIOD RUNS FROM PASS START TO PASS START, so it is the larger of the gap and the pass's cost,
 /// never their sum. A pass as slow as half the ceiling or slower paces exactly as it did before.
 ///
+/// A SLOW PASS ON THE PROCESSOR RESTS THE FULL CEILING, as every pass did before. A key release leaves
+/// the pass in flight to finish, beside a final transcript on the same processor, so the longer a pass
+/// runs the rarer it must be: a slow one that paces faster made long and Whisper takes paste later.
+///
 /// RESTING RATHER THAN RUNNING BACK TO BACK, because a pass is not free: preview is display-only,
 /// never changes the final transcript, and must not spend the machine the final transcript is
 /// waiting on.
@@ -28,8 +32,13 @@ public static class LivePreviewCadence
     /// Whisper on a processor, and a negative span handed to `Task.Delay` would throw inside the
     /// loop, turning a slow engine into a preview that stops entirely.
     /// </remarks>
-    public static TimeSpan DelayAfter(TimeSpan passCost)
+    public static TimeSpan DelayAfter(TimeSpan passCost, bool onProcessor = false)
     {
+        if (onProcessor && passCost * 3 >= Ceiling)
+        {
+            return Ceiling;
+        }
+
         if (passCost >= Ceiling)
         {
             return TimeSpan.Zero;

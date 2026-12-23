@@ -7,6 +7,16 @@ public sealed class LivePreviewCadenceTests
 {
     /// <summary>The gap follows the pass: a rest as long as the pass, between the floor and the ceiling.</summary>
     [Theory]
+    [InlineData(150, 350)]
+    [InlineData(800, 800)]
+    [InlineData(900, 2_500)]
+    [InlineData(3_000, 2_500)]
+    public void ASlowPassOnTheProcessorKeepsTheOldRest(int passMilliseconds, int delayMilliseconds) =>
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(delayMilliseconds),
+            LivePreviewCadence.DelayAfter(TimeSpan.FromMilliseconds(passMilliseconds), onProcessor: true));
+
+    [Theory]
     [InlineData(0, 500)]
     [InlineData(100, 400)]
     [InlineData(250, 250)]
