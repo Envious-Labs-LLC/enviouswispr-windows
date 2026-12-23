@@ -391,6 +391,7 @@ public sealed partial class MainWindow
         view.MeetingsPanelPermissions.Visibility = normalized == "permissions" ? Visibility.Visible : Visibility.Collapsed;
 
         ApplyResponsiveTabStripLayout(view.MeetingsTabStrip);
+        RefreshRecordingNotice();
         if (normalized == "permissions")
         {
             RefreshMeetingsPermissionsUi();

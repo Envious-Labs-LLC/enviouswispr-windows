@@ -222,7 +222,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition x:Name="MeetingNoticeBannerColumn" Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
                     <InfoBar x:Name="MeetingNoticeBanner" Margin="0,0,16,0" Severity="Warning" IsOpen="False" IsClosable="False">
                         <InfoBar.ActionButton>
-                            <Button Content="Open EnviousMeet" Click="MeetingNoticeBannerButton_Click" />
+                            <Button x:Name="MeetingNoticeBannerButton" Content="Open EnviousMeet" Click="MeetingNoticeBannerButton_Click" />
                         </InfoBar.ActionButton>
                     </InfoBar>
                     </Grid>

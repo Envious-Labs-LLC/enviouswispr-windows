@@ -25,13 +25,13 @@ public sealed partial class MainWindow
         RefreshRecordingNotice();
     }
 
-    /// <summary>Whether the page showing is EnviousMeet, the one with the box "below" the banner.</summary>
-    private bool _noticeBoxIsOnPage;
+    /// <summary>Whether the page showing is EnviousMeet, whose General tab holds the box "below" the banner.</summary>
+    private bool _onMeetingsPage;
 
     /// <summary>Gives the banner the same left and right edges as the page under it, and words that fit that page.</summary>
     private void AlignRecordingNoticeBanner(bool isHistoryPage, bool isMeetingsPage)
     {
-        _noticeBoxIsOnPage = isMeetingsPage;
+        _onMeetingsPage = isMeetingsPage;
         RefreshRecordingNotice();
         // History is centred between two 24px margins; every other page starts at the left and keeps 16px clear.
         MeetingNoticeBannerFrame.Margin = isHistoryPage ? new Thickness(0, 12, 0, 0) : new Thickness(28, 12, 28, 0);
@@ -61,9 +61,12 @@ public sealed partial class MainWindow
         var prefs = snapshot.Preferences;
         _offerStartFromRecordingNotice &= !snapshot.IsRecording;
         _refusedStartBody = prefs.RecordingNoticeAccepted ? null : _refusedStartBody;
+        // With the box on screen there is nowhere to send anybody, so the button goes.
+        var boxIsOnScreen = _onMeetingsPage && _meetingsPageView?.MeetingsPanelGeneral.Visibility == Visibility.Visible;
+        MeetingNoticeBannerButton.Visibility = boxIsOnScreen ? Visibility.Collapsed : Visibility.Visible;
         MeetingNoticeBanner.Title = _refusedStartBody is null ? MeetingRecordingNotice.BannerTitle : MeetingRecordingNotice.RefusedTitle;
         MeetingNoticeBanner.Message = _refusedStartBody is null ? MeetingRecordingNotice.BannerBody
-            : _noticeBoxIsOnPage ? _refusedStartBody
+            : boxIsOnScreen ? _refusedStartBody
             : MeetingRecordingNotice.AutoStartBody;
         var show = _refusedStartBody is not null || MeetingRecordingNotice.NeedsAttention(prefs);
         // A closed bar still takes its margin, so the whole row goes with it.
