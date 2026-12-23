@@ -24,6 +24,17 @@ public sealed partial class MainWindow
         section.StoreUpdateOptions.Visibility = Visibility.Collapsed;
     }
 
+    internal void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_installOrigin == InstallOrigin.DirectDownload)
+        {
+            OpenReleasesPage();
+            return;
+        }
+
+        UpdateCheckRequested?.Invoke();
+    }
+
     private async void OpenReleasesPage()
     {
         var opened = false;

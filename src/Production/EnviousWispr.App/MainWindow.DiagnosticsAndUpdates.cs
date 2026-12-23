@@ -629,17 +629,6 @@ public sealed partial class MainWindow
             result.Succeeded ? InfoBarSeverity.Success : InfoBarSeverity.Error);
     }
 
-    internal void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_installOrigin == InstallOrigin.DirectDownload)
-        {
-            OpenReleasesPage();
-            return;
-        }
-
-        UpdateCheckRequested?.Invoke();
-    }
-
     internal void ApplyUpdateButton_Click(object sender, RoutedEventArgs e) =>
         UpdateApplyRequested?.Invoke();
 
