@@ -301,7 +301,7 @@ public partial class App
         var warmup = _polishProvider switch
         {
             EgOnePolishProvider egOne => WarmPolishRuntimeAsync(egOne, next.Token),
-            OllamaPolishProvider ollama => ProbeOllamaRuntimeAsync(ollama, next.Token),
+            OllamaPolishProvider ollama => RunOllamaWarmupAsync(ollama, next.Token),
             _ => Task.FromResult(true),
         };
         _polishWarmup = warmup;
@@ -784,13 +784,13 @@ public partial class App
     private void NotifyWindowEgOneActivityChanged() =>
         PostToLiveWindow(window => window.NotifyEgOneActivityChanged());
 
-    private async Task<bool> ProbeOllamaRuntimeAsync(
+    private async Task<bool> RunOllamaWarmupAsync(
         OllamaPolishProvider provider,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await ProbeAndWarmOllamaAsync(provider, cancellationToken).ConfigureAwait(false);
+            return await ProbeOllamaRuntimeAsync(provider, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -798,7 +798,7 @@ public partial class App
         }
     }
 
-    private async Task<bool> ProbeAndWarmOllamaAsync(
+    private async Task<bool> ProbeOllamaRuntimeAsync(
         OllamaPolishProvider provider,
         CancellationToken cancellationToken)
     {
