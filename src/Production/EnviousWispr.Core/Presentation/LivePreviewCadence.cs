@@ -25,7 +25,7 @@ public static class LivePreviewCadence
     public static readonly TimeSpan Floor = TimeSpan.FromMilliseconds(500);
 
     /// <summary>The floor for Whisper on a graphics card, which rewrites its newest words on most passes.</summary>
-    public static readonly TimeSpan CalmFloor = TimeSpan.FromMilliseconds(750);
+    public static readonly TimeSpan CalmFloor = TimeSpan.FromMilliseconds(850);
 
     /// <summary>The longest period the pacing asks for; a pass slower than this is followed at once.</summary>
     public static readonly TimeSpan Ceiling = TimeSpan.FromMilliseconds(2_500);

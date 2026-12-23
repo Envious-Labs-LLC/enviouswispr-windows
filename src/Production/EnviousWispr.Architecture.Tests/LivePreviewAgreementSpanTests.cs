@@ -145,5 +145,26 @@ public sealed class LivePreviewAgreementSpanTests
         Assert.Equal("set up a joint", stabilizer.Stabilize("set up a joint", heardAt: At(2_500)));
     }
 
+    [Fact]
+    public void AWordOnScreenStaysWhenTheWordsBeforeItLock()
+    {
+        var stabilizer = new LivePreviewAgreementStabilizer(holdNewestWord: true);
+        stabilizer.Stabilize("a b", heardAt: At(1_000));
+        stabilizer.Stabilize("a b c", heardAt: At(1_750));
+
+        Assert.Equal("a b c", stabilizer.Stabilize("a b c", heardAt: At(2_500)));
+        Assert.Equal("a b c", stabilizer.Stabilize("a b c", heardAt: At(4_000)));
+    }
+
+    [Fact]
+    public void AGuessAfterALongSilenceIsStillHeld()
+    {
+        var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: true);
+        stabilizer.Stabilize(string.Empty, heardAt: At(2_000));
+        stabilizer.Stabilize(string.Empty, heardAt: At(4_000));
+
+        Assert.Equal(string.Empty, stabilizer.Stabilize("Okay", heardAt: At(4_500)));
+    }
+
     private static TimeSpan At(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
 }

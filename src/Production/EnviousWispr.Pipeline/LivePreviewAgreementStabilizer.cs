@@ -39,13 +39,15 @@ public sealed class LivePreviewAgreementStabilizer
     /// </remarks>
     public static readonly TimeSpan DefaultAgreementSpan = TimeSpan.FromMilliseconds(2_400);
 
-    /// <summary>After this much recording the first words show whether or not two passes agree.</summary>
+    /// <summary>After this much recording since the last wordless pass, the first words show whether or
+    /// not two passes agree.</summary>
     /// <remarks>A slow engine's second pass is seconds away, and nothing on screen reads as broken.</remarks>
     public static readonly TimeSpan OpeningHoldLimit = TimeSpan.FromSeconds(3);
 
     private readonly bool _holdOpeningWords;
     private readonly bool _holdNewestWord;
     private bool _opened;
+    private TimeSpan _silentUntil;
     private string? _openingKey;
     private List<WordUnit> _lastUnlocked = [];
 
@@ -87,6 +89,7 @@ public sealed class LivePreviewAgreementStabilizer
             _agreedTail.Clear();
             _previousHypothesis.Clear();
             _previousHeardAt = null;
+            _lastUnlocked = [];
         }
         else if (!string.IsNullOrWhiteSpace(committedPrefix) && string.IsNullOrEmpty(_anchoredPrefix))
         {
@@ -96,13 +99,14 @@ public sealed class LivePreviewAgreementStabilizer
         var units = TokenizeUnits(rawTrailingHypothesis);
         if (units.Count == 0)
         {
+            _silentUntil = heardAt ?? _silentUntil;
             var fallbackTail = JoinUnits(_agreedTail);
             return CombineAnchoredAndTail(_anchoredPrefix, fallbackTail);
         }
 
         if (_holdOpeningWords && !_opened)
         {
-            _opened = _anchoredPrefix.Length > 0 || heardAt >= OpeningHoldLimit ||
+            _opened = _anchoredPrefix.Length > 0 || heardAt - _silentUntil >= OpeningHoldLimit ||
                 string.Equals(units[0].Key, _openingKey, StringComparison.Ordinal);
             _openingKey = units[0].Key;
         }
@@ -134,6 +138,9 @@ public sealed class LivePreviewAgreementStabilizer
 
         _previousHypothesis = fresh.GetRange(agreed, fresh.Count - agreed);
         _previousHeardAt = heardAt;
+
+        // The newest-word check compares by position, so the words that just locked leave that list too.
+        _lastUnlocked.RemoveRange(0, Math.Min(agreed, _lastUnlocked.Count));
 
         return Shown(_previousHypothesis);
     }
