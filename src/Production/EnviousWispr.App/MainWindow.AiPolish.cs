@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
@@ -1307,7 +1308,7 @@ public sealed partial class MainWindow
             var serverExecutable = EgOneRuntimeLocator.ResolveServerExecutable(
                 AppContext.BaseDirectory,
                 _dataDirectory,
-                _storeInstalled,
+                _installOrigin.IsReleased(),
                 Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_SERVER_EXE"));
             var serverExists = File.Exists(serverExecutable);
 

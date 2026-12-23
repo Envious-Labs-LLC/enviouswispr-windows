@@ -25,8 +25,8 @@ or its draft pull requests is approved for public distribution.
   opt-in and sends text only to the provider selected by the user; audio never leaves the PC.
 - Onboarding, overlay, tray, settings, history, dictionary, snippets, import/export, updates, diagnostics,
   accessibility, and localization foundations.
-- Ships through the Microsoft Store, which signs the package and delivers updates; the app asks the Store
-  to install one only while dictation is idle.
+- Two install routes: the Microsoft Store, which signs the package and delivers updates that the app installs
+  only while dictation is idle, and a direct-download installer.
 
 ## Current measured evidence
 
@@ -83,9 +83,10 @@ models/                    local model packs, ignored by Git
 
 ## Release status
 
-The Microsoft Store is the only distribution channel: Microsoft signs the MSIX package and delivers updates,
-and no direct download is offered. Draft release gates exist, but public release still requires Store
-certification, clean-machine install/update/uninstall, representative laptop and target-app evidence,
+EnviousWispr is not publicly released yet. Two routes are planned: the Microsoft Store, where Microsoft signs
+the MSIX package and delivers updates, and a direct download signed by Envious Labs LLC. The direct installer
+exists today only as an unsigned test build that does not update itself. Public release still requires Store
+certification or an Envious Labs signature, clean-machine install/update/uninstall, representative laptop and target-app evidence,
 reviewed model/CUDA licenses, security and privacy review, private-beta daily use, and Saurabh's explicit
 approval for the exact release candidate. Pull requests are never merged automatically.
 

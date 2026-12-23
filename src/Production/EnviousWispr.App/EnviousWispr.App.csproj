@@ -20,10 +20,9 @@
   </PropertyGroup>
 
   <!--
-    PACKAGING IS OPT-IN, so one property is the whole difference between the build that ships and the
-    build every gate already runs. `validate.ps1` and CI build this project UNPACKAGED today, and step E
-    of #42 is what finally retires that path; until then a switch that changed the default would break
-    the gate that proves the change. `scripts/package-store.ps1` sets EnviousWisprPackaged=true.
+    STORE PACKAGING IS OPT-IN, so one property is the whole difference between the two ways this app
+    ships. Unpackaged is the default: `validate.ps1`, CI, and the direct-download installer
+    (`scripts/package-direct.ps1`) all use it. `scripts/package-store.ps1` sets EnviousWisprPackaged=true.
   -->
   <PropertyGroup Condition="'$(EnviousWisprPackaged)' == 'true'">
     <WindowsPackageType>MSIX</WindowsPackageType>
@@ -50,11 +49,13 @@
   <PropertyGroup Condition="'$(EnviousWisprPackaged)' != 'true'">
     <WindowsPackageType>None</WindowsPackageType>
     <EnableMsixTooling>false</EnableMsixTooling>
+    <DefineConstants>$(DefineConstants);ENVIOUSWISPR_UNPACKAGED</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
     <AssemblyMetadata Include="EnviousWisprReleaseChannel" Value="$(EnviousWisprReleaseChannel)" />
+    <AssemblyMetadata Include="EnviousWisprInstallOrigin" Value="$(EnviousWisprInstallOrigin)" Condition="'$(EnviousWisprInstallOrigin)' != ''" />
     <AssemblyMetadata Include="EnviousWisprPostHogApiKey" Value="$(EnviousWisprPostHogApiKey)" Condition="'$(EnviousWisprPostHogApiKey)' != ''" />
     <AssemblyMetadata Include="EnviousWisprPostHogHost" Value="$(EnviousWisprPostHogHost)" Condition="'$(EnviousWisprPostHogHost)' != ''" />
     <AssemblyMetadata Include="EnviousWisprSentryDsn" Value="$(EnviousWisprSentryDsn)" Condition="'$(EnviousWisprSentryDsn)' != ''" />
@@ -85,6 +86,11 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2526" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.4.0" />
+  </ItemGroup>
+
+  <!-- THE STORE PACKAGE CARRIES NO UPDATER OF ITS OWN; only the direct-download installer needs Velopack. -->
+  <ItemGroup Condition="'$(EnviousWisprPackaged)' != 'true'">
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>
@@ -138,21 +144,22 @@
   <!--
     STORE POLICY 10.2.2 GOVERNS DYNAMIC CODE: the packaged app runs llama-server.exe from its own
     package directory (runtime\llama-server.exe), never from the writable data directory. When
-    EnviousWisprLlamaRuntimeDir is supplied by scripts/package-store.ps1, the minimal llama-server
-    runtime set is added to the publish item list before MSIX payload collection. Ref #42.
+    EnviousWisprLlamaRuntimeDir is supplied by a packaging script, the minimal llama-server runtime
+    set is added to the publish item list before the payload is collected. The direct-download
+    installer carries the same files for the same reason. Ref #42.
   -->
-  <Target Name="AddLlamaRuntimeToStorePackage" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(EnviousWisprPackaged)' == 'true' And '$(EnviousWisprLlamaRuntimeDir)' != ''">
+  <Target Name="AddLlamaRuntimeToReleasePayload" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(EnviousWisprLlamaRuntimeDir)' != ''">
     <ItemGroup>
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama-server.exe" />
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama-server-impl.dll" />
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama-common.dll" />
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama.dll" />
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\mtmd.dll" Condition="Exists('$(EnviousWisprLlamaRuntimeDir)\mtmd.dll')" />
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\ggml*.dll" />
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\libomp*.dll" />
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\LICENSE-llama.cpp" />
-      <_StoreLlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\LICENSE-LLVM-OpenMP" />
-      <ResolvedFileToPublish Include="@(_StoreLlamaRuntimeFile)" RelativePath="runtime\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama-server.exe" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama-server-impl.dll" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama-common.dll" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama.dll" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\mtmd.dll" Condition="Exists('$(EnviousWisprLlamaRuntimeDir)\mtmd.dll')" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\ggml*.dll" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\libomp*.dll" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\LICENSE-llama.cpp" />
+      <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\LICENSE-LLVM-OpenMP" />
+      <ResolvedFileToPublish Include="@(_LlamaRuntimeFile)" RelativePath="runtime\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
     <Error Condition="!Exists('$(EnviousWisprLlamaRuntimeDir)\llama-server.exe')" Text="The llama.cpp runtime directory '$(EnviousWisprLlamaRuntimeDir)' does not contain llama-server.exe." />
     <Error Condition="!Exists('$(EnviousWisprLlamaRuntimeDir)\LICENSE-llama.cpp')" Text="The llama.cpp runtime directory '$(EnviousWisprLlamaRuntimeDir)' does not contain LICENSE-llama.cpp." />

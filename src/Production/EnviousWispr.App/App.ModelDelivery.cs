@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
@@ -400,7 +401,7 @@ public partial class App
             var serverExecutable = EgOneRuntimeLocator.ResolveServerExecutable(
                 AppContext.BaseDirectory,
                 _dataDirectory,
-                _updateService.IsStoreInstalled,
+                _installOrigin.IsReleased(),
                 Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_SERVER_EXE"));
             return File.Exists(serverExecutable);
         }

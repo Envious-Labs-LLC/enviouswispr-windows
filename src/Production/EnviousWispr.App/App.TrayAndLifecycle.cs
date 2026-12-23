@@ -613,8 +613,14 @@ public partial class App
         }
     }
 
+    /// <summary>The version a released copy shows, or null for a development build.</summary>
+    private string? InstalledVersion() => _installOrigin == InstallOrigin.DirectDownload
+        ? InstallOrigins.DisplayVersion(Assembly.GetExecutingAssembly()
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion)
+        : _updateService.InstalledVersion;
+
     private string CurrentAppVersion() =>
-        _updateService.InstalledVersion
+        InstalledVersion()
         ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
         ?? "0.19.0";
 

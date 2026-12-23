@@ -123,7 +123,7 @@ public static class WhatsNewPresentation
                     "learning-blocked-idle-updates",
                     "\uE736",
                     "Blocked words, look-alike learning, and idle Store auto-updates",
-                    "Review blocked words, learn look-alike spellings from your edits, and let Microsoft Store updates install quietly while you are idle."),
+                    "Review blocked words, learn look-alike spellings from your edits, and, in the Microsoft Store version, let updates install quietly while you are idle."),
             ]),
     ];
 

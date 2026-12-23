@@ -1,7 +1,8 @@
 # Public-release admission
 
-Public distribution is a founder-approved decision about one immutable Microsoft Store package candidate,
-not a property of a branch, passing compile, or unsigned test build. The operator begins with the
+Public distribution is a founder-approved decision about one immutable release candidate, either a Microsoft
+Store package or a signed direct-download installer, not a property of a branch, passing compile, or unsigned
+test build. For the Store route the operator begins with the
 Phase 22 Microsoft Store private-audience and flight admission criteria and then verifies every Phase 23
 evidence class below.
 
@@ -14,7 +15,7 @@ evidence class below.
 | Accessibility | Keyboard, screen reader, contrast, DPI, multi-monitor, locale, RTL, and IME evidence | Partial matrix only |
 | Compatibility | Written Windows/hardware/audio/display/security/target-app requirements from real machines | Single desktop cell only |
 | Performance | Latency, memory, battery, power, and thermal budgets on target laptops | Desktop baseline only |
-| Distribution | Store-signed MSIX, self-contained publish validation, clean user install, WACK certification pass, Store-mediated idle update apply, unvirtualized user data preservation across updates/uninstall, and higher-version roll-forward | Unsigned UAT only |
+| Distribution | Either the signed direct-download checklist below, or a Store-signed MSIX, self-contained publish validation, clean user install, WACK certification pass, Store-mediated idle update apply, unvirtualized user data preservation across updates/uninstall, and higher-version roll-forward | Unsigned UAT only |
 | Operations | Partner Center package flighting, rollback ownership via higher-version release, privacy-safe diagnostics, incident response, and retained last-known-good package | Contracts present; production operation open |
 | Approval | Saurabh approves the exact version, channel, hashes, evidence record, and public exposure | Not granted |
 
@@ -53,6 +54,27 @@ carries the assigned Partner Center identity (rejecting placeholder identities),
 rejects bundled CUDA/cuDNN libraries (delivered separately on demand via `models/manifests/cuda-runtime.json`), and
 ensures both the extracted `EnviousWispr.RuntimeWorker.exe` and `runtime\llama-server.exe` launch from the extracted
 MSIX payload.
+
+Build the direct-download installer:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\package-direct.ps1 -Version 0.19.1-beta.1
+```
+
+The script publishes the same self-contained app with its own .NET, Windows App SDK, and `runtime\llama-server.exe`,
+checks that both helper programs start, and wraps the result in one per-user `Setup.exe` with Velopack. Setup
+downloads the Microsoft Visual C++ runtime from Microsoft when the PC does not have it.
+
+## Direct-download release acceptance checklist
+
+The installer is unsigned today, so it is for named testers only and is never published. Before a public
+download, the candidate must satisfy every item:
+
+1. **Signature:** `Setup.exe` and every program file EnviousWispr builds carry a valid, timestamped Envious Labs LLC signature.
+2. **Licenses:** `validate-artifact-license-inventory.ps1 -RequireApproved` passes, as it must for a Store upload.
+3. **Clean-User End-to-End Acceptance:** The Store checklist's clean-PC item below, on a PC without the Visual C++ runtime.
+4. **Updates:** Installing a newer version over an older one keeps settings, history, and models. In-app updates verify the Envious Labs signature before anything is installed, and never run during a dictation, file transcription, or meeting.
+5. **Uninstall:** Windows Settings removes the app, its shortcut, and its sign-in startup entry, and leaves the person's data in place.
 
 ## Microsoft Store release acceptance checklist
 

@@ -451,6 +451,7 @@ public sealed partial class MainWindow
 
     private void ReplayUpdateSnapshot()
     {
+        ShowDirectDownloadUpdateSource();
         if (_updateInstallInProgress) SetUpdateInstallInProgress();
         else if (_updateCheckInProgress) SetUpdateCheckInProgress();
         else if (_latestUpdateResult is { } updateResult) SetUpdateStatus(updateResult);
@@ -458,9 +459,9 @@ public sealed partial class MainWindow
         {
             if (UpdateStatusText is not null)
             {
-                SetLiveText(UpdateStatusText, _storeInstalled ? $"Version {_installedVersionDisplay} is installed from the Microsoft Store." : NotFromStoreSentence);
+                SetLiveText(UpdateStatusText, UpdateSourcePresentation.InstalledSentence(_installOrigin, _installedVersionDisplay));
             }
-            if (CheckForUpdatesButton is not null) CheckForUpdatesButton.IsEnabled = _storeInstalled;
+            if (CheckForUpdatesButton is not null) CheckForUpdatesButton.IsEnabled = IsStoreCopy;
         }
     }
 

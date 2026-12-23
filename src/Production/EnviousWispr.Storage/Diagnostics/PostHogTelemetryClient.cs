@@ -36,7 +36,7 @@ public sealed record WindowsObservabilityIdentity(
 
     public static WindowsObservabilityIdentity CreateDefault(
         ReleaseIdentity? releaseIdentity = null,
-        bool isPackagedMsix = false,
+        InstallOrigin installOrigin = InstallOrigin.Development,
         string? appVersion = null,
         string? environment = null,
         Guid? processLaunchId = null,
@@ -49,10 +49,15 @@ public sealed record WindowsObservabilityIdentity(
         var osVersionObj = System.Environment.OSVersion.Version;
         var osVersion = osVersionObj.ToString();
         var osBuild = osVersionObj.Build.ToString(CultureInfo.InvariantCulture);
-        var packaging = isPackagedMsix ? "msix" : "unpackaged";
+        var packaging = installOrigin switch
+        {
+            InstallOrigin.MicrosoftStore => "msix",
+            InstallOrigin.DirectDownload => "direct",
+            _ => "unpackaged",
+        };
         var resolvedEnvironment = !string.IsNullOrWhiteSpace(environment)
             ? environment.Trim()
-            : (isPackagedMsix && channel.Channel == EnviousWispr.Core.Distribution.ReleaseChannel.Stable
+            : (installOrigin.IsReleased() && channel.Channel == EnviousWispr.Core.Distribution.ReleaseChannel.Stable
                 ? "production"
                 : "development");
 

@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
@@ -482,7 +483,7 @@ public partial class App
         var serverExecutable = EgOneRuntimeLocator.ResolveServerExecutable(
             AppContext.BaseDirectory,
             _dataDirectory,
-            _updateService.IsStoreInstalled,
+            _installOrigin.IsReleased(),
             Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_SERVER_EXE"));
 
         var modelId = ConfiguredEgOneModelId(preferences);
