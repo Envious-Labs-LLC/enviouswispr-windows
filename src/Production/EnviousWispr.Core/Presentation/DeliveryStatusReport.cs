@@ -23,7 +23,7 @@ namespace EnviousWispr.Core.Presentation;
 public static class DeliveryStatusReport
 {
     /// <summary>Turns a delivery into the sentence shown on the status line, and the pill when one is due.</summary>
-    public static DictationStatus For(DeliveryResult result) => result switch
+    public static DictationStatus For(DeliveryResult result, bool polishFailed = false) => result switch
     {
         // A CLIPBOARD THAT COULD NOT BE GIVEN BACK IS SAID FIRST (#242): the paste borrowed it, the restore
         // failed, and it may now hold these words instead of what the person had copied. Every other arm
@@ -32,6 +32,10 @@ public static class DeliveryStatusReport
             DictationStatus.Warning("Pasted, but your clipboard could not be restored"),
         { ClipboardUncertain: true } =>
             DictationStatus.Warning("Clipboard unavailable and could not be restored. Text is held safely in memory"),
+        // THE MAC'S LINE, FOUNDER-LOCKED THERE (`DictationNarrator`, `.polishFailed`). Only where the words
+        // went into the app: a copy-only ending has its own sentence, which is the one the person must act on.
+        { Delivered: true, Route: not TextDeliveryRoute.ClipboardOnly } when polishFailed =>
+            DictationStatus.Warning("Pasted without AI polish."),
         { Delivered: true, Route: TextDeliveryRoute.UiAutomationValue } =>
             DictationStatus.Quiet("Inserted safely in the app you started in"),
 

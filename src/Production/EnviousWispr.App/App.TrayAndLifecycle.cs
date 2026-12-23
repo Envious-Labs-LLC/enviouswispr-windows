@@ -1180,6 +1180,11 @@ public partial class App
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
             new LifetimeStep("polish warm-up", async () =>
             {
+                if (_polishWarmupRequest is { IsPending: true })
+                {
+                    _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.PolishRuntimeSkipped));
+                }
+
                 if (_polishWarmup is { } warmup)
                 {
                     _polishWarmup = null;

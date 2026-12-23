@@ -646,7 +646,6 @@ public partial class App
     private bool IsExpectedEgOneConfigured(string modelId) =>
         _polishProvider is EgOnePolishProvider egOne &&
         string.Equals(egOne.ModelId, modelId, StringComparison.Ordinal) &&
-        !string.IsNullOrWhiteSpace(_configuredEgOneModelPath) &&
         _settings.Preferences.Polish.Provider == PolishProvider.EgOne &&
         string.Equals(ConfiguredEgOneModelId(_settings.Preferences.Polish), modelId, StringComparison.Ordinal);
 

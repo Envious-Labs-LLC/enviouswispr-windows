@@ -598,6 +598,7 @@ public partial class App
 
     private void OnDictationEnded()
     {
+        _polishWarmupRequest?.OnIdle();
         TrySchedulePendingModelRefresh();
         TryStartSilentParakeetUpgrade();
     }
@@ -920,10 +921,10 @@ public partial class App
                 return;
             }
 
-            await ConfigurePolishAsync(_settings.Preferences.Polish).ConfigureAwait(true);
+            ConfigurePolish(_settings.Preferences.Polish);
             _window?.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
             _window?.SetOllamaPolishNotice(_localPolishNotice);
-            StartPolishWarmup();
+            RequestPolishWarmup();
         }
         finally
         {

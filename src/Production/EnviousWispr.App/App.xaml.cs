@@ -572,7 +572,7 @@ public partial class App : Application, IAsyncDisposable
         window.SetOllamaPolishNotice(_localPolishNotice);
         window.SetSessionStatus(DictationStatus.Quiet("Preparing local transcription..."));
 
-        StartPolishWarmup();
+        RequestPolishWarmup();
         StartMeetingStartupInitialization();
         StartCloudKeyLaunchCheck(settings);
         StartSetupRulesRefresh();

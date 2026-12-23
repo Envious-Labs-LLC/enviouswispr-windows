@@ -70,6 +70,9 @@ public enum AppErrorCode
     PolishChatGptPlanUseDisabled,
     PolishChatGptPlanSessionExpired,
     PolishChatGptPlanAuthDenied,
+    PolishServerMissing,
+    PolishServerNotReady,
+    PolishServerExited,
 }
 
 public enum AppErrorStage

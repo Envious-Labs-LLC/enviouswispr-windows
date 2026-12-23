@@ -40,7 +40,8 @@ public sealed record FinalizationReport(
     FinalizedTranscript? Finalized = null,
     DeliveryResult? Delivery = null,
     AppError? TranscriptionError = null,
-    long TranscriptionMilliseconds = 0);
+    long TranscriptionMilliseconds = 0,
+    string? PolishProviderId = null);
 
 /// <summary>
 /// The shell's half of a finalisation: what is rendered, what is logged, and the one operation that
@@ -96,6 +97,9 @@ public interface ISessionFinalizationEffects
 
     /// <summary>The delivered outcome on screen, with the language offer that may follow it.</summary>
     void ReportDelivery(DeliveryResult delivery, string? language);
+
+    /// <summary>A delivery whose text a local polish engine was asked for and did not produce.</summary>
+    void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language) => ReportDelivery(delivery, language);
 
     /// <summary>Notifies the Self-Learning Dictionary watcher when dictated text was pasted into a target.</summary>
     void NotifyPasteCompleted(PasteCompletedEvent paste)
@@ -613,7 +617,15 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     }
 
                     await CompleteAndResetAsync(sessionId).ConfigureAwait(false);
-                    _effects.ReportDelivery(result, language);
+                    if (LocalPolishFailed(finalized.Polish, options.Polish?.Provider.ProviderId))
+                    {
+                        _effects.ReportDeliveryWithoutPolish(result, language);
+                    }
+                    else
+                    {
+                        _effects.ReportDelivery(result, language);
+                    }
+
                     if (result.Delivered &&
                         result.Route is TextDeliveryRoute.ClipboardPaste or TextDeliveryRoute.UiAutomationValue &&
                         result.ArrivalStatus != PasteArrivalStatus.Unreadable &&
@@ -698,7 +710,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                 recoveryOnly ? FinalizationOutcome.EscapeRecovery : FinalizationOutcome.Held,
                 transcript,
                 finalized,
-                TranscriptionMilliseconds: timer.ElapsedMilliseconds);
+                TranscriptionMilliseconds: timer.ElapsedMilliseconds,
+                PolishProviderId: options.Polish?.Provider.ProviderId);
             _effects.ShowHeldStatus(report);
             return report;
         }
@@ -756,6 +769,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _effects.RecordDictationCompleted(waitTimer.ElapsedMilliseconds);
         }
     }
+
+    /// <summary>A local engine was asked to polish this take and could not; a skipped or disabled polish is not one.</summary>
+    internal static bool LocalPolishFailed(PolishResult? polish, string? providerId) =>
+        providerId is "eg-one" or "ollama" &&
+        polish is { Status: PolishAttemptStatus.Unavailable or PolishAttemptStatus.TimedOut or PolishAttemptStatus.Failed };
 
     private async Task CompleteAndResetAsync(DictationSessionId sessionId)
     {
