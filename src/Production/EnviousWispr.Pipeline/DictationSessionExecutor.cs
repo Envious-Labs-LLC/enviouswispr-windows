@@ -850,9 +850,16 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
     {
         _activeTakePolishIntent = DictationPolishIntent.Configured;
         _activeTakeTranslationTarget = null;
+        // Quitting cancels the processing and lands here looking like a timeout. Nothing the log says
+        // about this take may call it one.
+        var quitting = _persistence.IsExitPreservationActive && failure.Code == AppErrorCode.SessionTimedOut;
+        if (quitting)
+        {
+            failure = new AppError(AppErrorCode.Cancelled, AppErrorStage.Session, CanRetry: true);
+        }
+
         if (_controller.CurrentSession is not null)
         {
-            // Quitting cancels the processing and lands here looking like a timeout; the take's line says which.
             if (_persistence.IsExitPreservationActive)
             {
                 _controller.ReportInterrupted();
@@ -864,7 +871,10 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
 
         _effects.RecordSessionRecovered(failure);
         _persistence.ShowPendingRecovery();
-        _effects.ShowSessionRecovered(kind);
+        if (!quitting)
+        {
+            _effects.ShowSessionRecovered(kind);
+        }
     }
 
     /// <summary>

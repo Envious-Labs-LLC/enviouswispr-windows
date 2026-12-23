@@ -189,6 +189,7 @@ public sealed class TakeOutcomeTests
 
         var line = Assert.Single(Endings(world));
         Assert.Equal(DictationTakeOutcome.Interrupted, line.TakeOutcome);
+        Assert.DoesNotContain(world.Log.Entries, entry => entry.ErrorCode == AppErrorCode.SessionTimedOut);
     }
 
     [Fact]
