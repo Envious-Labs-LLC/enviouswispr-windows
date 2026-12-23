@@ -308,7 +308,7 @@ public sealed class LivePreviewController : IAsyncDisposable
             var onProcessor = engine is IRuntimeResourceScoped { ResourceKind: RuntimeResourceKind.Cpu };
             var calm = !onProcessor && engine.EngineId.Contains("whisper", StringComparison.OrdinalIgnoreCase);
             TimeSpan? floor = calm ? LivePreviewCadence.CalmFloor : null;
-            var stabilizer = new LivePreviewAgreementStabilizer(_holdOpeningWords, holdNewestWord: calm);
+            var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: _holdOpeningWords, holdNewestWord: calm);
             var listening = _clock.GetTimestamp();
             string? lastPublishedText = null;
             while (true)
