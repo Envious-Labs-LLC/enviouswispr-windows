@@ -103,6 +103,9 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
 
     public bool? UsesAccelerator => (_runtime as EgOneServerManager)?.IsUsingAccelerator;
 
+    /// <summary>A polish or health check found no server to send to, and why. May be raised on any thread.</summary>
+    public event Action<EgOneStartFailure>? StartFailed;
+
     public static TimeSpan? ResolveKeepAwakeInterval(int? sleepIdleSeconds)
     {
         if (sleepIdleSeconds is not > 0)
@@ -154,6 +157,11 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
             var endpoint = await _runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
             if (endpoint is null)
             {
+                if (_runtime.LastStartFailure is var failure and not EgOneStartFailure.None)
+                {
+                    StartFailed?.Invoke(failure);
+                }
+
                 return Fallback(
                     input,
                     PolishAttemptStatus.Unavailable,
@@ -423,6 +431,19 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
     public async Task<EgOneHealthResult> ProbeHealthAsync(
         CancellationToken cancellationToken = default)
     {
+        // THE SERVER FIRST, THEN THE CLOCK: a model that took long to load is not a slow polish.
+        // A failed start is answered here, so one check never spends two of the server's attempts.
+        var startup = Stopwatch.StartNew();
+        if (await _runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false) is null)
+        {
+            if (_runtime.LastStartFailure is var failure and not EgOneStartFailure.None)
+            {
+                StartFailed?.Invoke(failure);
+            }
+
+            return new EgOneHealthResult(EgOneHealth.Red, "start_failed", startup.ElapsedMilliseconds);
+        }
+
         var sessionId = DictationSessionId.Create();
         const string probe = "so um move the meeting to thursday no wait friday";
         var result = await TryPolishAsync(

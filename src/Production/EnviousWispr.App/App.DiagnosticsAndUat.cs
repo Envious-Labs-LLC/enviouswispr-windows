@@ -1,3 +1,4 @@
+using EnviousWispr.App.Composition;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
@@ -186,7 +187,7 @@ public partial class App
             "warning" =>
                 DictationStatus.Warning("Protected field: copied only. Paste manually if intended"),
             "advisory" => DictationStatus.Advisory(
-                "Ollama is offline. Cleaned text will still be preserved", OpenPolish),
+                "Ollama is offline. Cleaned text will still be preserved", StatusActions.OpenPolish),
             "suggestion" => DictationStatus.Suggestion(
                 "Detected Spanish. Lock it?",
                 new PillAction("Lock", PillActionKind.LockDetectedLanguage, "Lock Spanish for dictation")),

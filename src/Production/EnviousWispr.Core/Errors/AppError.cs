@@ -73,6 +73,9 @@ public enum AppErrorCode
 
     /// <summary>Windows reported the microphone muted for a take that captured only silence.</summary>
     AudioDeviceMuted,
+    PolishServerMissing,
+    PolishServerNotReady,
+    PolishServerExited,
 }
 
 public enum AppErrorStage

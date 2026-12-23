@@ -20,9 +20,20 @@ public sealed record EgOneServerOptions(
     int? Threads = null,
     bool AllowCpuFallback = false,
     int? BatchThreads = null,
-    int? SleepIdleSeconds = null)
+    int? SleepIdleSeconds = null,
+    Func<CancellationToken, Task<string>>? ResolveModelFile = null)
 {
     public TimeSpan EffectiveStartupTimeout => StartupTimeout ?? TimeSpan.FromSeconds(60);
+}
+
+/// <summary>Why the last server start gave no endpoint.</summary>
+public enum EgOneStartFailure
+{
+    None,
+    ServerMissing,
+    ModelMissing,
+    NotReady,
+    Exited,
 }
 
 public sealed record EgOneEndpoint(int Port, string AuthToken, int ContextTokens)
@@ -54,6 +65,8 @@ internal interface IEgOneRuntime : IAsyncDisposable
 
     void TerminateImmediately();
 
+    EgOneStartFailure LastStartFailure => EgOneStartFailure.None;
+
     void BeginModelRequest() { }
 
     void EndModelRequest() { }
@@ -72,6 +85,8 @@ public sealed class EgOneServerManager : IEgOneRuntime
     private bool _hasReachedReady;
     private bool _restartUsed;
     private int _failedStarts;
+    private int _terminations;
+    private volatile EgOneStartFailure _lastStartFailure;
     private volatile bool _isStarting;
     private volatile bool _disposed;
     private int _preWakeInFlight;
@@ -112,6 +127,8 @@ public sealed class EgOneServerManager : IEgOneRuntime
     public event EventHandler? ServerActivityChanged;
 
     public bool IsUsingAccelerator => _isUsingAccelerator;
+
+    public EgOneStartFailure LastStartFailure => _lastStartFailure;
 
     public int? SleepIdleSeconds => _options.SleepIdleSeconds is > 0 ? _options.SleepIdleSeconds : null;
 
@@ -164,6 +181,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
             {
                 if (_restartUsed)
                 {
+                    _lastStartFailure = EgOneStartFailure.Exited;
                     return null;
                 }
 
@@ -172,7 +190,10 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
             await StopOwnedProcessAsync().ConfigureAwait(false);
             var endpoint = await StartCoreAsync(cancellationToken).ConfigureAwait(false);
-            if (endpoint is null)
+            // ONLY A SERVER THAT WAS STARTED AND FAILED COUNTS. A file that is not there yet costs
+            // nothing to check again, and counting it would leave polish off after the model arrived.
+            if (endpoint is null &&
+                _lastStartFailure is EgOneStartFailure.NotReady or EgOneStartFailure.Exited)
             {
                 _failedStarts++;
             }
@@ -304,8 +325,11 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
     private async Task<EgOneEndpoint?> StartCoreAsync(CancellationToken cancellationToken)
     {
-        if (!File.Exists(_options.ServerExecutable) || !File.Exists(_options.ModelFile))
+        var terminations = Volatile.Read(ref _terminations);
+        _lastStartFailure = EgOneStartFailure.None;
+        if (!File.Exists(_options.ServerExecutable))
         {
+            _lastStartFailure = EgOneStartFailure.ServerMissing;
             return null;
         }
 
@@ -313,12 +337,40 @@ public sealed class EgOneServerManager : IEgOneRuntime
         NotifyServerActivityChanged();
         try
         {
-            var initialOptions = _options with { StartupTimeout = ResolveInitialAttemptTimeout(_options) };
-            var endpoint = await StartWithOptionsAsync(initialOptions, cancellationToken).ConfigureAwait(false);
-            if (ShouldRetryOnCpuFallback(_options, endpoint, cancellationToken.IsCancellationRequested))
+            var options = _options;
+            if (options.ResolveModelFile is { } resolve)
             {
-                var cpuOptions = _options with { GpuLayers = 0, AllowCpuFallback = false };
-                endpoint = await StartWithOptionsAsync(cpuOptions, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    options = options with { ModelFile = await resolve(cancellationToken).ConfigureAwait(false) };
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    _lastStartFailure = EgOneStartFailure.ModelMissing;
+                    return null;
+                }
+            }
+
+            if (!File.Exists(options.ModelFile))
+            {
+                _lastStartFailure = EgOneStartFailure.ModelMissing;
+                return null;
+            }
+
+            // TERMINATED WHILE THE MODEL WAS BEING LOOKED UP: there was no process to kill then, so
+            // none may be started now.
+            if (_disposed || terminations != Volatile.Read(ref _terminations))
+            {
+                return null;
+            }
+
+            var initialOptions = options with { StartupTimeout = ResolveInitialAttemptTimeout(options) };
+            var endpoint = await StartWithOptionsAsync(initialOptions, terminations, cancellationToken).ConfigureAwait(false);
+            if (terminations == Volatile.Read(ref _terminations) &&
+                ShouldRetryOnCpuFallback(options, endpoint, cancellationToken.IsCancellationRequested))
+            {
+                var cpuOptions = options with { GpuLayers = 0, AllowCpuFallback = false };
+                endpoint = await StartWithOptionsAsync(cpuOptions, terminations, cancellationToken).ConfigureAwait(false);
             }
 
             return endpoint;
@@ -356,6 +408,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
     private async Task<EgOneEndpoint?> StartWithOptionsAsync(
         EgOneServerOptions attemptOptions,
+        int terminations,
         CancellationToken cancellationToken)
     {
         var port = FindFreePort();
@@ -395,6 +448,12 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
             _process = process;
             _processJob = processJob;
+            if (terminations != Volatile.Read(ref _terminations))
+            {
+                await StopOwnedProcessAsync().ConfigureAwait(false);
+                return null;
+            }
+
             var endpoint = new EgOneEndpoint(port, authToken, attemptOptions.ContextTokens);
             var ready = await AwaitReadyAsync(
                 endpoint,
@@ -402,6 +461,9 @@ public sealed class EgOneServerManager : IEgOneRuntime
                 cancellationToken).ConfigureAwait(false);
             if (!ready)
             {
+                _lastStartFailure = terminations != Volatile.Read(ref _terminations)
+                    ? EgOneStartFailure.None
+                    : _process is { HasExited: false } ? EgOneStartFailure.NotReady : EgOneStartFailure.Exited;
                 await StopOwnedProcessAsync().ConfigureAwait(false);
                 return null;
             }
@@ -419,6 +481,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
         catch (Exception exception) when (
             exception is Win32Exception or IOException or InvalidOperationException)
         {
+            _lastStartFailure = EgOneStartFailure.Exited;
             await StopOwnedProcessAsync().ConfigureAwait(false);
             return null;
         }
@@ -600,6 +663,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
     public void TerminateImmediately()
     {
+        Interlocked.Increment(ref _terminations);
         _endpoint = null;
         _isStarting = false;
         _assumeProcessAliveForTesting = false;

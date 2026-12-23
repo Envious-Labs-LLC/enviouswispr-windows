@@ -1,6 +1,8 @@
+using EnviousWispr.App.Composition;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
@@ -33,7 +35,6 @@ public partial class App
     private int _repolishInFlight;
     private TaskCompletionSource? _repolishDrained;
     private Task? _polishWarmup;
-    private string? _configuredEgOneModelPath;
     private PolishModelSource? _polishModelSource;
     private bool _polishSetupCardShownThisLaunch;
     private bool _remoteDesktopDiscoveryShownThisLaunch;
@@ -229,7 +230,43 @@ public partial class App
         }
     }
 
-    private void StartPolishWarmup()
+    private PolishWarmup? _polishWarmupRequest;
+    private bool _polishStartNoticeShown;
+    private ModelFileResolution? _egOneModelResolution;
+
+    private PolishWarmup PolishWarmupRequest => _polishWarmupRequest ??= new(
+        () => IsPolishWarmupBlocked,
+        StartPolishWarmup,
+        () =>
+        {
+            if (_polishProvider is EgOnePolishProvider or OllamaPolishProvider)
+            {
+                _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.PolishRuntimeDeferred));
+            }
+        });
+
+    // A meeting's final transcription must not find the engine's resource taken by a warm-up.
+    private bool IsPolishWarmupBlocked =>
+        Leaving || IsSpeechEngineBusy || _meetingCoordinator?.HasPendingWork == true;
+
+    /// <summary>Asks for the polish engine to be warmed, now or as soon as the app is idle.</summary>
+    private void RequestPolishWarmup() => PolishWarmupRequest.Request();
+
+    private void OnPolishStartFailed(EgOneStartFailure failure) =>
+        _logger.Write(new AppLogEntry(
+            DateTimeOffset.UtcNow,
+            AppEventCode.PolishRuntimeDegraded,
+            AppFailureCategory.LocalPolish,
+            Provider: DiagnosticProviderIds.FromProviderId("eg-one"),
+            ErrorCode: failure switch
+            {
+                EgOneStartFailure.ServerMissing => AppErrorCode.PolishServerMissing,
+                EgOneStartFailure.ModelMissing => AppErrorCode.PolishModelUnavailable,
+                EgOneStartFailure.NotReady => AppErrorCode.PolishServerNotReady,
+                _ => AppErrorCode.PolishServerExited,
+            }));
+
+    private Task<bool> StartPolishWarmup()
     {
         CancellationTokenSource? previous;
         CancellationTokenSource? next = null;
@@ -259,17 +296,17 @@ public partial class App
 
         if (next is null)
         {
-            return;
+            return Task.FromResult(true);
         }
 
-        if (_polishProvider is EgOnePolishProvider polishProvider)
+        var warmup = _polishProvider switch
         {
-            _polishWarmup = WarmPolishRuntimeAsync(polishProvider, next.Token);
-        }
-        else if (_polishProvider is OllamaPolishProvider ollamaProvider)
-        {
-            _polishWarmup = ProbeOllamaRuntimeAsync(ollamaProvider, next.Token);
-        }
+            EgOnePolishProvider egOne => WarmPolishRuntimeAsync(egOne, next.Token),
+            OllamaPolishProvider ollama => RunOllamaWarmupAsync(ollama, next.Token),
+            _ => Task.FromResult(true),
+        };
+        _polishWarmup = warmup;
+        return warmup;
     }
 
     private async Task<string> ResolveEgOneConfiguredModelFileAsync(
@@ -283,9 +320,8 @@ public partial class App
         }
 
         var normalizedId = EnginePolishPresentation.NormalizeEgOneModelId(modelId);
-        var active = await Task.Run(
-            () => OfflineModelStore.OpenActiveOfflineAsync(normalizedId, cancellationToken),
-            cancellationToken).ConfigureAwait(true);
+        var active = await OfflineModelStore.OpenActiveOfflineAsync(normalizedId, cancellationToken)
+            .ConfigureAwait(false);
         if (active.Succeeded &&
             EgOneRuntimeLocator.TryResolveInstalledGgufInDirectory(active.Installed?.DirectoryPath, normalizedId) is { } storeFile)
         {
@@ -311,8 +347,23 @@ public partial class App
             cancellationToken).ConfigureAwait(true);
         if (Leaving ||
             !active.Succeeded ||
-            EgOneRuntimeLocator.TryResolveInstalledGgufInDirectory(active.Installed?.DirectoryPath, modelId) is not { } storeFile ||
-            string.Equals(storeFile, _configuredEgOneModelPath, StringComparison.OrdinalIgnoreCase))
+            EgOneRuntimeLocator.TryResolveInstalledGgufInDirectory(active.Installed?.DirectoryPath, modelId) is not { } storeFile)
+        {
+            return;
+        }
+
+        // A server already given this file, or waiting on a lookup that finds it, needs no rebuild; one
+        // that has asked for nothing yet will find it when it starts.
+        var inUse = _egOneModelResolution is { } resolution
+            ? await resolution.PeekAsync(cancellationToken).ConfigureAwait(true)
+            : null;
+        if (Leaving || inUse is null || string.Equals(storeFile, inUse, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // A meeting may be using this server. The next refresh picks the file up.
+        if (_meetingCoordinator?.HasPendingWork == true)
         {
             return;
         }
@@ -340,12 +391,12 @@ public partial class App
             await _engineReconfiguration.WaitAsync(cancellationToken).ConfigureAwait(true);
             try
             {
-                if (Leaving || IsSpeechEngineBusy)
-                {
-                    return;
-                }
-
-                if (string.Equals(storeFile, _configuredEgOneModelPath, StringComparison.OrdinalIgnoreCase))
+                // Holding the session, so no take is running: only closing, or a choice changed during the
+                // lookup above, can make this rebuild wrong.
+                var current = _settings.Preferences.Polish;
+                if (Leaving ||
+                    EffectivePolishProvider(current) != PolishProvider.EgOne ||
+                    !string.Equals(ConfiguredEgOneModelId(current), modelId, StringComparison.Ordinal))
                 {
                     return;
                 }
@@ -356,9 +407,9 @@ public partial class App
                     return;
                 }
 
-                await ConfigurePolishAsync(preferences, modelFileOverride: storeFile, cancellationToken).ConfigureAwait(true);
+                ConfigurePolish(_settings.Preferences.Polish);
                 RefreshRecordTranslateEligibility();
-                StartPolishWarmup();
+                RequestPolishWarmup();
             }
             finally
             {
@@ -375,26 +426,6 @@ public partial class App
         return EnginePolishPresentation.NormalizeEgOneModelId(requested);
     }
 
-    private void ConfigurePolish(PolishPreferences preferences) =>
-        ApplyPolishConfiguration(preferences, resolvedEgOneModelFile: null);
-
-    private async Task ConfigurePolishAsync(
-        PolishPreferences preferences,
-        string? modelFileOverride = null,
-        CancellationToken cancellationToken = default)
-    {
-        string? resolvedEgOneFile = modelFileOverride;
-        if (resolvedEgOneFile is null && EffectivePolishProvider(preferences) == PolishProvider.EgOne)
-        {
-            resolvedEgOneFile = await ResolveEgOneConfiguredModelFileAsync(
-                ConfiguredEgOneModelId(preferences),
-                Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_MODEL_PATH"),
-                cancellationToken).ConfigureAwait(true);
-        }
-
-        ApplyPolishConfiguration(preferences, resolvedEgOneFile);
-    }
-
     private static PolishProvider EffectivePolishProvider(PolishPreferences preferences)
     {
         var provider = preferences.Provider;
@@ -408,14 +439,14 @@ public partial class App
         return provider;
     }
 
-    private void ApplyPolishConfiguration(PolishPreferences preferences, string? resolvedEgOneModelFile)
+    private void ConfigurePolish(PolishPreferences preferences)
     {
         _cloudPolishConsent = null;
         _localPolishNotice = null;
         _ollamaActiveModel = null;
         _polishUsesLocalRuntime = false;
         _polishResource = RuntimeResourceKind.Cpu;
-        _configuredEgOneModelPath = null;
+        _egOneModelResolution = null;
 
         var provider = EffectivePolishProvider(preferences);
 
@@ -488,10 +519,15 @@ public partial class App
 
         var modelId = ConfiguredEgOneModelId(preferences);
         var contextTokens = EgOneModelCatalog.DefaultContextTokens(modelId);
-        var modelFile = resolvedEgOneModelFile ?? EgOneRuntimeLocator.ResolveModelFile(
-            _dataDirectory,
-            modelId,
-            Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_MODEL_PATH"));
+        var modelOverride = Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_MODEL_PATH");
+        var modelFile = EgOneRuntimeLocator.ResolveModelFile(_dataDirectory, modelId, modelOverride);
+
+        // THE INSTALLED MODEL IS FOUND WHEN THE SERVER STARTS, not guessed here: a delivered model lives
+        // in the store's versions folder, and finding it verifies the file, which startup does not wait for.
+        var resolution = new ModelFileResolution(
+            token => ResolveEgOneConfiguredModelFileAsync(modelId, modelOverride, token),
+            _polishLifetime.Token);
+        _egOneModelResolution = resolution;
 
         int? gpuLayers = null;
         var allowCpuFallback = false;
@@ -548,7 +584,6 @@ public partial class App
             sleepIdleSeconds = parsedSleepSeconds > 0 ? parsedSleepSeconds : null;
         }
 
-        _configuredEgOneModelPath = modelFile;
         var egOneProvider = new EgOnePolishProvider(new EgOnePolishOptions(
             new EgOneServerOptions(
                 serverExecutable,
@@ -558,8 +593,10 @@ public partial class App
                 Threads: threads,
                 AllowCpuFallback: allowCpuFallback,
                 BatchThreads: batchThreads,
-                SleepIdleSeconds: sleepIdleSeconds),
+                SleepIdleSeconds: sleepIdleSeconds,
+                ResolveModelFile: resolution.GetAsync),
             modelId));
+        egOneProvider.StartFailed += OnPolishStartFailed;
         egOneProvider.ServerActivityChanged += OnEgOneServerActivityChanged;
         _polishProvider = egOneProvider;
         _polishUsesLocalRuntime = true;
@@ -748,7 +785,21 @@ public partial class App
     private void NotifyWindowEgOneActivityChanged() =>
         PostToLiveWindow(window => window.NotifyEgOneActivityChanged());
 
-    private async Task ProbeOllamaRuntimeAsync(
+    private async Task<bool> RunOllamaWarmupAsync(
+        OllamaPolishProvider provider,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ProbeOllamaRuntimeAsync(provider, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task<bool> ProbeOllamaRuntimeAsync(
         OllamaPolishProvider provider,
         CancellationToken cancellationToken)
     {
@@ -789,66 +840,72 @@ public partial class App
                 window.SetSessionStatus(OllamaHealthStatus(health.Health));
             }
         });
-        if (health.Health == OllamaHealth.Ready &&
-            !Leaving &&
-            !IsSpeechEngineBusy &&
-            _cloudPolishConsent is null)
+        if (health.Health != OllamaHealth.Ready || _cloudPolishConsent is not null)
         {
-            CancellationTokenSource? linked = null;
-            RuntimeResourceAcquireResult acquired;
-            try
+            return true;
+        }
+
+        if (IsPolishWarmupBlocked)
+        {
+            return false;
+        }
+
+        CancellationTokenSource? linked = null;
+        RuntimeResourceAcquireResult acquired;
+        try
+        {
+            linked = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                _resourceArbiter.CurrentBackgroundToken);
+            acquired = await _resourceArbiter.AcquireAsync(
+                RuntimeResourceKind.Cpu,
+                RuntimeWorkloadKind.LocalPolishBackground,
+                TimeSpan.Zero,
+                linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            linked?.Dispose();
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            linked?.Dispose();
+            return false;
+        }
+
+        using (linked)
+        {
+            if (!acquired.Succeeded || acquired.Lease is null)
             {
-                linked = CancellationTokenSource.CreateLinkedTokenSource(
-                    cancellationToken,
-                    _resourceArbiter.CurrentBackgroundToken);
-                acquired = await _resourceArbiter.AcquireAsync(
-                    RuntimeResourceKind.Cpu,
-                    RuntimeWorkloadKind.LocalPolishBackground,
-                    TimeSpan.Zero,
-                    linked.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                linked?.Dispose();
-                return;
-            }
-            catch (ObjectDisposedException)
-            {
-                linked?.Dispose();
-                return;
+                return false;
             }
 
-            using (linked)
+            await using (acquired.Lease.ConfigureAwait(false))
             {
-                if (acquired.Succeeded && acquired.Lease is not null)
+                if (IsPolishWarmupBlocked)
                 {
-                    await using (acquired.Lease.ConfigureAwait(false))
-                    {
-                        if (!Leaving && !IsSpeechEngineBusy)
-                        {
-                            try
-                            {
-                                _ = await provider.WarmUpAsync(linked.Token).ConfigureAwait(false);
-                            }
-                            catch (OperationCanceledException) when (linked.IsCancellationRequested)
-                            {
-                            }
-                        }
-                    }
+                    return false;
+                }
+
+                try
+                {
+                    // A take interrupts this by returning an outcome, not by throwing.
+                    return await provider.WarmUpAsync(linked.Token).ConfigureAwait(false) !=
+                        OllamaWarmupOutcome.Cancelled;
+                }
+                catch (OperationCanceledException) when (linked.IsCancellationRequested)
+                {
+                    return false;
                 }
             }
         }
     }
 
-    private async Task WarmPolishRuntimeAsync(
+    private async Task<bool> WarmPolishRuntimeAsync(
         EgOnePolishProvider provider,
         CancellationToken cancellationToken)
     {
-        if (Leaving || IsSpeechEngineBusy)
-        {
-            return;
-        }
-
         CancellationTokenSource? linked = null;
         RuntimeResourceAcquireResult acquired;
         try
@@ -865,26 +922,26 @@ public partial class App
         catch (OperationCanceledException)
         {
             linked?.Dispose();
-            return;
+            return false;
         }
         catch (ObjectDisposedException)
         {
             linked?.Dispose();
-            return;
+            return false;
         }
 
         using (linked)
         {
             if (!acquired.Succeeded || acquired.Lease is null)
             {
-                return;
+                return false;
             }
 
             await using (acquired.Lease.ConfigureAwait(false))
             {
-                if (Leaving || IsSpeechEngineBusy)
+                if (IsPolishWarmupBlocked)
                 {
-                    return;
+                    return false;
                 }
 
                 _logger.Write(new AppLogEntry(
@@ -900,7 +957,7 @@ public partial class App
                 }
                 catch (OperationCanceledException) when (linked.IsCancellationRequested)
                 {
-                    return;
+                    return false;
                 }
                 finally
                 {
@@ -918,6 +975,16 @@ public partial class App
                         : AppFailureCategory.LocalPolish,
                     timer.ElapsedMilliseconds,
                     DiagnosticProviderIds.FromProviderId(provider.ProviderId)));
+
+                // Said once a run, by the warm-up only: a take that fails says so on its own pill.
+                if (health is { Health: EgOneHealth.Red, Reason: "start_failed" } && !_polishStartNoticeShown)
+                {
+                    _polishStartNoticeShown = true;
+                    PostToLiveWindow(window => window.SetSessionStatus(
+                        DictationStatus.Advisory("Local AI polish could not start", StatusActions.OpenPolish)));
+                }
+
+                return true;
             }
         }
     }
@@ -1037,29 +1104,21 @@ public partial class App
             ? (usesAccelerator ? RuntimeResourceKind.Accelerator : RuntimeResourceKind.Cpu)
             : _polishResource;
 
-    /// <summary>The button an advisory about the cleanup provider carries.</summary>
-    /// <remarks>
-    /// ONE INSTANCE RATHER THAN ONE PER ROW. Four sentences send the user to the same page, and
-    /// four copies of the same two words is how one of them ends up saying something else.
-    /// </remarks>
-    private static readonly PillAction OpenPolish =
-        new("Open settings", PillActionKind.OpenPolishSettings, "Open AI polish settings");
-
     private static DictationStatus OllamaHealthStatus(OllamaHealth health) => health switch
     {
         // EVERY UNHEALTHY OLLAMA ROW IS A SETUP PROBLEM THE USER CAN FIX, so it is an advisory
         // rather than an error or, as it was, nothing at all. A user whose polish provider is
         // switched off currently gets a silently plainer result and no pill saying why.
         OllamaHealth.EndpointInvalid =>
-            DictationStatus.Advisory("Ollama endpoint must point to this PC", OpenPolish),
+            DictationStatus.Advisory("Ollama endpoint must point to this PC", StatusActions.OpenPolish),
         OllamaHealth.ServerUnavailable =>
             DictationStatus.Advisory(
-                "Ollama is offline. Cleaned text will still be preserved", OpenPolish),
+                "Ollama is offline. Cleaned text will still be preserved", StatusActions.OpenPolish),
         OllamaHealth.ServerUnhealthy =>
-            DictationStatus.Advisory("Ollama did not return a usable health response", OpenPolish),
+            DictationStatus.Advisory("Ollama did not return a usable health response", StatusActions.OpenPolish),
         OllamaHealth.NoLocalModels =>
             DictationStatus.Advisory(
-                "Ollama is running, but no local model is installed", OpenPolish),
+                "Ollama is running, but no local model is installed", StatusActions.OpenPolish),
         _ => DictationStatus.Quiet("Ollama is ready"),
     };
 }

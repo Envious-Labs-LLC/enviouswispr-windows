@@ -468,4 +468,10 @@ public enum AppEventCode
 
     /// <summary>How long a release was waited on when the take did not end in a paste or a copy. Local only.</summary>
     DictationFinalizationWait,
+
+    /// <summary>A polish warm-up was asked for while the app was busy and will run when it is idle.</summary>
+    PolishRuntimeDeferred,
+
+    /// <summary>The app closed before a deferred polish warm-up could run.</summary>
+    PolishRuntimeSkipped,
 }
