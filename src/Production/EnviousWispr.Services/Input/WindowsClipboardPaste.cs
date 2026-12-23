@@ -613,7 +613,7 @@ internal static partial class WindowsClipboardPaste
                 fallbackText);
         }
 
-        var (sent, pasteKeys, boardLost) = SendWithRetry(
+        var (sent, pasteKeys) = SendWithRetry(
             sendPaste,
             ourSequence,
             preflight,
@@ -623,11 +623,10 @@ internal static partial class WindowsClipboardPaste
 
         if (!sent)
         {
-            // THE CLIPBOARD BECAME SOMEBODY ELSE'S DURING A RETRY WAIT (#499): what is there is their newer copy, so
-            // nothing is written or restored over it, and no clipboard fallback is claimed. Recovery keeps the words.
-            if (boardLost)
-            {
-                return new DeferredPasteDispatch(
+            // THE CLIPBOARD BECAME SOMEBODY ELSE'S (#499): what is there is their newer copy, so nothing is written or
+            // restored over it, and no clipboard fallback is claimed. Recovery keeps the words.
+            DeferredPasteDispatch Stopped() =>
+                new(
                     new TextCommitResult(
                         TextDeliveryRoute.None,
                         Delivered: false,
@@ -639,6 +638,10 @@ internal static partial class WindowsClipboardPaste
                     Snapshot: null,
                     OwnedSequence: null,
                     fallbackText);
+
+            if (GetClipboardSequenceNumber() != ourSequence)
+            {
+                return Stopped();
             }
 
             if (writeFallbackText != writeText)
@@ -659,6 +662,12 @@ internal static partial class WindowsClipboardPaste
                         Snapshot: null,
                         OwnedSequence: null,
                         fallbackText);
+                }
+
+                // The rewrite gave way to a copy made while it waited for the clipboard.
+                if (!unmarkedFallback.Written && GetClipboardSequenceNumber() != ourSequence)
+                {
+                    return Stopped();
                 }
             }
 
@@ -731,7 +740,7 @@ internal static partial class WindowsClipboardPaste
     /// zero is tried again. Before each try the take is not cancelled, the clipboard is still our write, and the
     /// preflight passes; a preflight that throws is a no. Any doubt ends the tries.
     /// </remarks>
-    private static (bool Sent, PasteKeyDiagnostic? Keys, bool BoardLost) SendWithRetry(
+    private static (bool Sent, PasteKeyDiagnostic? Keys) SendWithRetry(
         Func<PasteKeySend> sendPaste,
         uint? ourSequence,
         Func<TextDeliveryRefusalReason> preflight,
@@ -742,13 +751,12 @@ internal static partial class WindowsClipboardPaste
         var send = sendPaste();
         if (send.Sent)
         {
-            return (true, null, false);
+            return (true, null);
         }
 
         var first = Describe(send);
         var last = first;
         var tries = 1;
-        var boardLost = false;
         foreach (var delay in PasteRetryDelays)
         {
             if (send.Failure != PasteSendFailure.KeyDownNothingSent || cancellationToken.IsCancellationRequested)
@@ -757,25 +765,15 @@ internal static partial class WindowsClipboardPaste
             }
 
             wait(delay);
-            if (GetClipboardSequenceNumber() != ourSequence)
-            {
-                boardLost = true;
-                break;
-            }
-
-            if (cancellationToken.IsCancellationRequested || !StillPasteable())
+            if (cancellationToken.IsCancellationRequested ||
+                GetClipboardSequenceNumber() != ourSequence ||
+                !StillPasteable())
             {
                 break;
             }
 
             // Asked again after the preflight, which reads the target and takes time of its own.
-            if (GetClipboardSequenceNumber() != ourSequence)
-            {
-                boardLost = true;
-                break;
-            }
-
-            if (cancellationToken.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested || GetClipboardSequenceNumber() != ourSequence)
             {
                 break;
             }
@@ -784,13 +782,13 @@ internal static partial class WindowsClipboardPaste
             tries++;
             if (send.Sent)
             {
-                return (true, first with { Tries = tries }, false);
+                return (true, first with { Tries = tries });
             }
 
             last = Describe(send);
         }
 
-        return (false, last with { Tries = tries }, boardLost);
+        return (false, last with { Tries = tries });
 
         PasteKeyDiagnostic Describe(PasteKeySend failed) =>
             new(failed.Failure!.Value, failed.Inserted, failed.Win32Error, readDesktop(), Tries: 1);

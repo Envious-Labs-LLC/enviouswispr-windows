@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Forms;
 using EnviousWispr.Core.Diagnostics;
@@ -167,6 +168,27 @@ public sealed class PasteRefusalRetryTests
         Assert.Equal("their newer copy", OnSta(Clipboard.GetText));
     }
 
+    [ClipboardFact]
+    public async Task ACopyThatBeatsTheFallbackRewriteIsNeverReportedAsTheWords()
+    {
+        using var clipboard = SavedClipboard.Capture();
+        var keys = new Keyboard(down: _ => new KeyEvents(false, 1, AccessDenied));
+
+        // Another thread copies while the rewrite waits for the clipboard, and the rewrite gives up as the real one does.
+        var result = await Paste(keys, writeFallback: _ =>
+        {
+            var other = new Thread(() => Clipboard.SetText("their newer copy"));
+            other.SetApartmentState(ApartmentState.STA);
+            other.Start();
+            other.Join();
+            throw new ExternalException("the clipboard is held");
+        });
+
+        Assert.False(result.ClipboardFallback);
+        Assert.True(result.PasteStopped);
+        Assert.Equal("their newer copy", OnSta(Clipboard.GetText));
+    }
+
     [ClipboardTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -240,6 +262,7 @@ public sealed class PasteRefusalRetryTests
         Func<TextDeliveryRefusalReason>? preflight = null,
         Func<PasteDesktopKind>? readDesktop = null,
         Action<TimeSpan>? wait = null,
+        Action<string>? writeFallback = null,
         CancellationToken cancellationToken = default) =>
         PasteAsync(
             "kept words",
@@ -251,7 +274,7 @@ public sealed class PasteRefusalRetryTests
             cancellationToken,
             settleDelay: TimeSpan.Zero,
             // A second writer, as production has: a refused paste rewrites the words with it for a manual Ctrl+V.
-            writeFallbackText: static text => SetClipboardTextOrThrow(text),
+            writeFallbackText: writeFallback ?? (static text => SetClipboardTextOrThrow(text)),
             readDesktop: readDesktop ?? (static () => PasteDesktopKind.Other),
             retryWait: wait ?? (static _ => { }));
 
