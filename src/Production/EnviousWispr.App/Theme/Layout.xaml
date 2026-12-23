@@ -7,6 +7,7 @@
     <x:Double x:Key="BrandContentCardMinimumWidth">480</x:Double>
     <CornerRadius x:Key="BrandSectionRadius">14</CornerRadius>
     <CornerRadius x:Key="BrandButtonRadius">8</CornerRadius>
+    <CornerRadius x:Key="BrandCheckBoxRadius">4</CornerRadius>
     <CornerRadius x:Key="BrandSegmentRadius">7</CornerRadius>
     <!-- Pills and tags: a radius larger than any pill is tall, so the ends are always round. -->
     <CornerRadius x:Key="BrandPillRadius">100</CornerRadius>

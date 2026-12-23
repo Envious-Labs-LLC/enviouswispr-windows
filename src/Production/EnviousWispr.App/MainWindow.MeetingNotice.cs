@@ -13,13 +13,35 @@ public sealed partial class MainWindow
     /// <summary>Whether the notice card offers "Record a meeting", because a start by hand led here.</summary>
     private bool _offerStartFromRecordingNotice;
 
+    /// <summary>What the banner says about a start that was just refused, until the box is ticked.</summary>
+    private string? _refusedStartBody;
+
+    /// <summary>A refused start takes over the one banner, so the window never stacks two about the notice.</summary>
+    internal void ShowRecordingNoticeRefusal(string body)
+    {
+        _refusedStartBody = body;
+        // Reopened so a screen reader announces the refusal even when the standing banner was already up.
+        MeetingNoticeBanner.IsOpen = false;
+        RefreshRecordingNotice();
+    }
+
+    /// <summary>Gives the banner the same left and right edges as the page under it.</summary>
+    private void AlignRecordingNoticeBanner(bool isHistoryPage)
+    {
+        // History is centred between two 24px margins; every other page starts at the left and keeps 16px clear.
+        MeetingNoticeBannerFrame.Margin = isHistoryPage ? new Thickness(0, 12, 0, 0) : new Thickness(28, 12, 28, 0);
+        var pageWidth = (double)Application.Current.Resources["BrandFluentPageMaxWidth"];
+        MeetingNoticeBannerColumn.MaxWidth = isHistoryPage ? double.PositiveInfinity : pageWidth;
+        MeetingNoticeBanner.MaxWidth = isHistoryPage ? pageWidth : double.PositiveInfinity;
+        MeetingNoticeBanner.Margin = isHistoryPage ? new Thickness(24, 0, 24, 0) : new Thickness(0, 0, 16, 0);
+    }
+
     /// <summary>A start by hand was refused: open the notice and offer the start beside it.</summary>
     internal void ShowRecordingNoticeForHandStart()
     {
         _offerStartFromRecordingNotice = true;
         OpenPage("meetings", "general");
-        RefreshRecordingNotice();
-        ShowMessage(MeetingRecordingNotice.RefusedTitle, MeetingRecordingNotice.HandStartBody, InfoBarSeverity.Warning);
+        ShowRecordingNoticeRefusal(MeetingRecordingNotice.HandStartBody);
     }
 
     /// <summary>The window-wide banner and the card on EnviousMeet General.</summary>
@@ -33,7 +55,10 @@ public sealed partial class MainWindow
         var snapshot = _meetingHost.GetRuntimeSnapshot();
         var prefs = snapshot.Preferences;
         _offerStartFromRecordingNotice &= !snapshot.IsRecording;
-        MeetingNoticeBanner.IsOpen = MeetingRecordingNotice.NeedsAttention(prefs);
+        _refusedStartBody = prefs.RecordingNoticeAccepted ? null : _refusedStartBody;
+        MeetingNoticeBanner.Title = _refusedStartBody is null ? MeetingRecordingNotice.BannerTitle : MeetingRecordingNotice.RefusedTitle;
+        MeetingNoticeBanner.Message = _refusedStartBody ?? MeetingRecordingNotice.BannerBody;
+        MeetingNoticeBanner.IsOpen = _refusedStartBody is not null || MeetingRecordingNotice.NeedsAttention(prefs);
         if (_meetingsPageView is not { } view)
         {
             return;
@@ -68,12 +93,6 @@ public sealed partial class MainWindow
             // The box has unticked itself; say why.
             ShowSettingsRefusal(SettingsSaveRefusal.StorageUnavailable);
             return;
-        }
-
-        // The refusal that sent the person here has been answered.
-        if (OperationInfoBar.Title == MeetingRecordingNotice.RefusedTitle)
-        {
-            OperationInfoBar.IsOpen = false;
         }
 
         if (_offerStartFromRecordingNotice)

@@ -474,10 +474,8 @@ public partial class App
                 else if (isAutoStart)
                 {
                     // Nobody clicked, so no window is pulled over the call.
-                    NotifyMeetingActionNotice(
-                        MeetingRecordingNotice.RefusedTitle,
-                        MeetingRecordingNotice.AutoStartBody,
-                        isError: false);
+                    ShowTrayWarning(MeetingRecordingNotice.RefusedTitle, MeetingRecordingNotice.AutoStartBody);
+                    PostToLiveWindow(window => window.ShowRecordingNoticeRefusal(MeetingRecordingNotice.AutoStartBody));
                 }
                 else
                 {

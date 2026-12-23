@@ -8,6 +8,11 @@ namespace EnviousWispr.Core.Meetings;
 /// <remarks>The three paragraphs and the checkbox label live in the page markup, word for word from macOS.</remarks>
 public static class MeetingRecordingNotice
 {
+    /// <summary>The standing window banner, while call detection is on and the box is not ticked.</summary>
+    public const string BannerTitle = "Read the recording notice before your next call";
+
+    public const string BannerBody = "Call detection is on, but nothing records until you tick the box on EnviousMeet.";
+
     public const string RefusedTitle = "Read the recording notice first";
 
     /// <summary>Shown beside the box, when a start by hand brought the person to it.</summary>

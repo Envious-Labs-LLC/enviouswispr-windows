@@ -203,6 +203,12 @@ public partial class App
             return;
         }
 
+        ShowTrayWarning(title, message);
+        PostToLiveWindow(window => window.SetReliabilityNotice(title, message, isError));
+    }
+
+    private void ShowTrayWarning(string title, string message)
+    {
         try
         {
             _trayIcon?.ShowWarningNotice(title, message);
@@ -210,8 +216,6 @@ public partial class App
         catch (ObjectDisposedException)
         {
         }
-
-        PostToLiveWindow(window => window.SetReliabilityNotice(title, message, isError));
     }
 
     private void OnAppMeetingStateChanged()

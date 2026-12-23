@@ -218,11 +218,14 @@
                 <Grid x:Name="ProductNavigationContentHost">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <!-- Stays until the recording notice is ticked, when call detection is on. -->
-                    <InfoBar x:Name="MeetingNoticeBanner" Margin="28,12,28,0" Severity="Warning" IsOpen="False" IsClosable="False" Title="Read the recording notice before your next call" Message="Call detection is on, but nothing records until you tick the box on EnviousMeet.">
+                    <Grid x:Name="MeetingNoticeBannerFrame" Margin="28,12,28,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition x:Name="MeetingNoticeBannerColumn" Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
+                    <InfoBar x:Name="MeetingNoticeBanner" Margin="0,0,16,0" Severity="Warning" IsOpen="False" IsClosable="False">
                         <InfoBar.ActionButton>
                             <Button Content="Open EnviousMeet" Click="MeetingNoticeBannerButton_Click" />
                         </InfoBar.ActionButton>
                     </InfoBar>
+                    </Grid>
                     <Grid x:Name="MainContentGrid" Grid.Row="1" Padding="28,18,28,32">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <InfoBar Grid.Row="0" x:Name="OperationInfoBar" Margin="0,0,0,12" IsOpen="False" IsClosable="True" VerticalAlignment="Top" />
@@ -690,7 +693,7 @@
                         </Border>
                     </Canvas>
 
-                    <InfoBar Grid.Row="2" x:Name="DeletionLeftoverInfoBar" Margin="0,12,0,0" IsOpen="False" IsClosable="True" Severity="Warning" VerticalAlignment="Bottom" />
+                    <InfoBar Grid.Row="2" x:Name="DeletionLeftoverInfoBar" Margin="0,12,0,0" IsOpen="False" Visibility="Collapsed" Closed="DeletionLeftoverInfoBar_Closed" IsClosable="True" Severity="Warning" VerticalAlignment="Bottom" />
                 </Grid>
                 </Grid>
             </NavigationView>
