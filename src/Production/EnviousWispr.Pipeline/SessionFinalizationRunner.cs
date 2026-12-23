@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Sessions;
 using System.Diagnostics;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;

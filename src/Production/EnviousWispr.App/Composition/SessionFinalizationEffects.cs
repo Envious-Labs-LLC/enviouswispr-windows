@@ -4,6 +4,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.App.Composition;

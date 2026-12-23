@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Sessions;
 namespace EnviousWispr.Core.Diagnostics;
 
 /// <summary>One line of the local debug log.</summary>

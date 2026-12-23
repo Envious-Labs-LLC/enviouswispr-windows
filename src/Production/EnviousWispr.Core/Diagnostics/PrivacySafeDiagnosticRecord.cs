@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Diagnostics;

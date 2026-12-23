@@ -2,6 +2,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Services.Diagnostics;
