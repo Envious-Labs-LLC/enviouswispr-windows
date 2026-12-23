@@ -4,6 +4,7 @@ using EnviousWispr.ASR;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.ModelDelivery;
@@ -157,6 +158,9 @@ var polishProvider = polishArgument?.ToLowerInvariant() switch
 };
 var egOneServerExecutable = ArgumentValue(args, "--eg1-server");
 var egOneModelFile = ArgumentValue(args, "--eg1-model");
+// A MODEL AS DELIVERY INSTALLS IT, rather than a file handed to the app through an override. `--eg1-model`
+// sets ENVIOUSWISPR_EG1_MODEL_PATH, which skips the whole search a user's launch runs.
+var egOneStore = ArgumentValue(args, "--eg1-store");
 var ollamaEndpoint = ArgumentValue(args, "--ollama-endpoint") ?? "http://localhost:11434";
 var ollamaModel = ArgumentValue(args, "--ollama-model");
 var escapeRecovery = args.Any(argument => string.Equals(
@@ -364,14 +368,24 @@ if (polishProvider == PolishProvider.EgOne)
             expectedFileName: "llama-server.exe");
     }
 
-    RequireAbsoluteFileArgument(
-        egOneModelFile,
-        "--eg1-model must identify an existing fully qualified GGUF model.",
-        expectedExtension: ".gguf");
+    if (egOneStore is null)
+    {
+        RequireAbsoluteFileArgument(
+            egOneModelFile,
+            "--eg1-model must identify an existing fully qualified GGUF model.",
+            expectedExtension: ".gguf");
+    }
+    else if (egOneModelFile is not null || packaged || !Path.IsPathFullyQualified(egOneStore) ||
+             !File.Exists(Path.Combine(egOneStore, "active.json")) ||
+             !EgOneModelCatalog.IsKnown(Path.GetFileName(Path.TrimEndingDirectorySeparator(egOneStore))))
+    {
+        throw new JourneyExpectationException(
+            "--eg1-store must be a fully qualified installed EG-1 model folder, without --eg1-model or --packaged.");
+    }
 }
-else if (egOneServerExecutable is not null || egOneModelFile is not null)
+else if (egOneServerExecutable is not null || egOneModelFile is not null || egOneStore is not null)
 {
-    throw new JourneyExpectationException("--eg1-server and --eg1-model require --polish eg-1.");
+    throw new JourneyExpectationException("--eg1-server, --eg1-model and --eg1-store require --polish eg-1.");
 }
 if (polishProvider == PolishProvider.Ollama)
 {
@@ -661,6 +675,32 @@ else if (liveMicrophone || syntheticHotkey)
         .SaveAsync(journeyDefaults);
 }
 
+if (egOneStore is not null)
+{
+    var egOneModelId = Path.GetFileName(Path.TrimEndingDirectorySeparator(egOneStore));
+    var installedModel = Path.Combine(profileDirectory, "models", egOneModelId);
+    foreach (var file in Directory.EnumerateFiles(egOneStore, "*", SearchOption.AllDirectories))
+    {
+        var copy = Path.Combine(installedModel, Path.GetRelativePath(egOneStore, file));
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        File.Copy(file, copy);
+    }
+
+    await CreateProfileSettingsStore(profileDirectory)
+        .SaveAsync(journeyDefaults with
+        {
+            HasCompletedOnboarding = true,
+            Preferences = journeyDefaults.Preferences with
+            {
+                Polish = journeyDefaults.Preferences.Polish with
+                {
+                    Provider = PolishProvider.EgOne,
+                    EgOneModelId = egOneModelId,
+                },
+            },
+        });
+}
+
 var diagnosticPath = Path.Combine(profileDirectory, "diagnostics", "app.jsonl");
 var targetResultPath = Path.Combine(uatDirectory, "target-result.json");
 var readyEventName = $@"Local\EnviousLabs.EnviousWispr.PerformanceUat.{runId}.ready";
@@ -793,7 +833,14 @@ try
             appStart.Environment["ENVIOUSWISPR_EG1_SERVER_EXE"] = egOneServerExecutable!;
         }
 
-        appStart.Environment["ENVIOUSWISPR_EG1_MODEL_PATH"] = egOneModelFile!;
+        if (egOneStore is null)
+        {
+            appStart.Environment["ENVIOUSWISPR_EG1_MODEL_PATH"] = egOneModelFile!;
+        }
+        else
+        {
+            appStart.Environment.Remove("ENVIOUSWISPR_EG1_MODEL_PATH");
+        }
         appStart.Environment.Remove("ENVIOUSWISPR_EG1_GPU_LAYERS");
     }
     else if (polishProvider == PolishProvider.Ollama)
@@ -4441,7 +4488,7 @@ static void RequireKnownArguments(string[] arguments)
     ];
     string[] valuedFlags =
     [
-        "--acoustic-gain", "--app-executable", "--deterministic-profile", "--eg1-model", "--eg1-server",
+        "--acoustic-gain", "--app-executable", "--deterministic-profile", "--eg1-model", "--eg1-server", "--eg1-store",
         "--escape-action", "--failure", "--ollama-endpoint", "--ollama-model", "--polish", "--target-mode",
     ];
     for (var index = 0; index < arguments.Length; index++)
