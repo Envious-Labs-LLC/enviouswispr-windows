@@ -592,6 +592,8 @@ var journeyDefaults = AppSettings.Default with
     Preferences = AppSettings.Default.Preferences with
     {
         Dictation = AppSettings.Default.Preferences.Dictation with { PushToTalkGesture = "F8" },
+        // A TEST TAKE MAKES NO SOUND: the machine's speaker is in somebody's room.
+        PlayRecordingSounds = false,
     },
 };
 if (quickAdd)
@@ -680,10 +682,10 @@ else if (audioRoute is not null)
     await CreateProfileSettingsStore(profileDirectory)
         .SaveAsync(journeyDefaults with { PreferredMicrophoneId = audioRoute.CaptureId });
 }
-else if (liveMicrophone || syntheticHotkey)
+else if (!packaged)
 {
-    // A JOURNEY THAT PRESSES THE KEY ALWAYS HAS A PROFILE: without one the app would start on the product default and
-    // the harness would press a key nobody bound. Otherwise the default profile, as the silent journey above keeps.
+    // EVERY JOURNEY HAS A PROFILE: without one the app starts on the product default, which plays recording sounds,
+    // and a journey that presses the key would press one nobody bound.
     await CreateProfileSettingsStore(profileDirectory)
         .SaveAsync(journeyDefaults);
 }
