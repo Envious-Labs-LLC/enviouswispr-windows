@@ -81,6 +81,33 @@ public sealed class OverlayHostGeometryTests
         }
     }
 
+    // Windows puts no blur behind the pill, so any transparency lets the text underneath read through.
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void TheSurfacesThatSitOverOtherTextAreFullySolid(string theme)
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var tokens = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "Theme", "PillTokens.xaml"));
+        var dictionary = tokens.Descendants().Single(element => (string?)element.Attribute(x + "Key") == theme);
+        XElement Token(string key) =>
+            dictionary.Elements().Single(element => (string?)element.Attribute(x + "Key") == key);
+
+        foreach (var surface in new[] { "PillCapsuleSurface", "PillWellSurface", "PillLearnedSurface" })
+        {
+            Assert.StartsWith("#FF", Token(surface + "Color").Value);
+            Assert.StartsWith("#FF", (string)Token(surface + "Brush").Attribute("Color")!);
+        }
+
+        // The preview's fade starts solid and ends clear; the clear end is what lets the words show.
+        var stops = Token("PillWellFadeBrush").Elements()
+            .Select(stop => (string)stop.Attribute("Color")!)
+            .ToArray();
+        Assert.StartsWith("#FF", stops[0]);
+        Assert.StartsWith("#00", stops[^1]);
+    }
+
     [Theory]
     [InlineData(PillActionKind.OpenMicrophoneSettings, "\uF781")]
     [InlineData(PillActionKind.OpenMicrophonePrivacySettings, "\uF781")]
