@@ -853,7 +853,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         if (_controller.CurrentSession is not null)
         {
             // Quitting cancels the processing and lands here looking like a timeout; the take's line says which.
-            if (Volatile.Read(ref _closed) && _persistence.IsExitPreservationActive)
+            if (_persistence.IsExitPreservationActive)
             {
                 _controller.ReportInterrupted();
             }

@@ -673,6 +673,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                         { ClipboardFallback: true } => DictationTakeOutcome.ClipboardOnly,
                         { Delivered: true, Route: TextDeliveryRoute.ClipboardOnly } => DictationTakeOutcome.ClipboardOnly,
                         { Delivered: true } => DictationTakeOutcome.Pasted,
+                        // A delivery the quit cut short is not a delivery that refused the words.
+                        { RefusalReason: TextDeliveryRefusalReason.Cancelled or TextDeliveryRefusalReason.DeliveryDisposed }
+                            when _persistence.IsExitPreservationActive => DictationTakeOutcome.Interrupted,
                         _ => DictationTakeOutcome.NotDelivered,
                     };
                     accepted = outcome is DictationTakeOutcome.Pasted or DictationTakeOutcome.ClipboardOnly ? outcome : null;

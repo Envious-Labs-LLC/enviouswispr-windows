@@ -183,6 +183,7 @@ public sealed class TakeOutcomeTests
         // What the shell does when its quit grace runs out.
         world.Persistence.SetExitPreservationMode(true);
         world.Coordinator.CloseForExitPreservation();
+        world.Coordinator.Close();
         world.Coordinator.CancelProcessing();
         await release.WaitAsync(Patience);
 
