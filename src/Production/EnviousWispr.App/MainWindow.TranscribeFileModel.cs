@@ -49,7 +49,7 @@ public sealed partial class MainWindow
         }
 
         var model = CurrentFileSpeechModel();
-        var accept = model.Rows.FirstOrDefault(row => row.IsSelected) ?? model.Rows.FirstOrDefault();
+        var accept = model.Rows.FirstOrDefault(row => row.IsSelected) ?? (model.Rows.Count > 0 ? model.Rows[0] : null);
         if (accept is null)
         {
             return;
