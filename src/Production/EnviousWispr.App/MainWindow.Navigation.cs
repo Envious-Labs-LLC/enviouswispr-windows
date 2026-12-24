@@ -359,6 +359,11 @@ public sealed partial class MainWindow
 
         AlignRecordingNoticeBanner(isHistoryPage, resolvedTag == "meetings");
 
+        if (resolvedTag != "settings-transcribe-file")
+        {
+            _fileSpeechModel = null;
+        }
+
         var pageKey = PageKeyForTag(resolvedTag);
         _pageRegistry.ActivateContentPage(pageKey);
 

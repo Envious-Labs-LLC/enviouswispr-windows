@@ -102,6 +102,19 @@
                         <Button x:Name="TranscribeFileCancelButton" x:FieldModifier="internal" Click="TranscribeFileCancelButton_Click" Content="Stop" Style="{StaticResource BrandQuietButtonStyle}" HorizontalAlignment="Center" Visibility="Collapsed" Margin="0,6,0,0" />
                     </StackPanel>
                 </Grid>
+                <Border x:Name="TranscribeFileModelCard" x:FieldModifier="internal" Visibility="Collapsed" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="14,10">
+                    <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <TextBlock x:Name="TranscribeFileModelLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Speech model for this file" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TranscribeFileModelDetailText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" x:Name="TranscribeFileModelChangeButton" x:FieldModifier="internal" Click="TranscribeFileModelChangeButton_Click" Content="Change" AutomationProperties.Name="Change the speech model for this file" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
                 <Border x:Name="TranscribeFilePolishCard" x:FieldModifier="internal" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="14,10">
                     <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-6,-4" Padding="6,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                         <Grid.ColumnDefinitions>

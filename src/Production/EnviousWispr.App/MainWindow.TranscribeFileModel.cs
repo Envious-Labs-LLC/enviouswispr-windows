@@ -1,0 +1,138 @@
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+
+namespace EnviousWispr.App;
+
+/// <summary>Which speech model the next file uses, on the Transcribe a File page. Ref: #522.</summary>
+/// <remarks>
+/// THE CHOICE IS FOR ONE FILE AND IS WRITTEN NOWHERE. It is dropped when the run ends and when the person leaves the
+/// page, and it never touches the dictation setting.
+/// </remarks>
+public sealed partial class MainWindow
+{
+    private FinalAsrEngine? _fileSpeechModel;
+    private bool _isChoosingFileSpeechModel;
+
+    private FileSpeechModelPresentation CurrentFileSpeechModel() =>
+        FileSpeechModelPresentation.Build(
+            _speechModelStates.Where(pair => pair.Value.IsInstalled).Select(pair => pair.Key),
+            SelectedFinalEngine(),
+            _fileSpeechModel,
+            _settings?.Preferences.Dictation.WhisperLanguage);
+
+    private void UpdateTranscribeFileModelCard()
+    {
+        if (TranscribeFileModelCard is null || TranscribeFileModelDetailText is null)
+        {
+            return;
+        }
+
+        var model = CurrentFileSpeechModel();
+        _fileSpeechModel = model.Chosen;
+        TranscribeFileModelCard.Visibility = model.IsOffered && _transcribeFileRun is null
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (TranscribeFileModelDetailText.Text != model.CardDetail)
+        {
+            TranscribeFileModelDetailText.Text = model.CardDetail;
+        }
+    }
+
+    internal async void TranscribeFileModelChangeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isChoosingFileSpeechModel || _transcribeFileRun is not null || WindowRoot.XamlRoot is not { } root)
+        {
+            return;
+        }
+
+        var model = CurrentFileSpeechModel();
+        var accept = model.Rows.FirstOrDefault(row => row.IsSelected) ?? model.Rows.FirstOrDefault();
+        if (accept is null)
+        {
+            return;
+        }
+
+        var picked = accept.Engine;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            RequestedTheme = WindowRoot.ActualTheme,
+            Title = FileSpeechModelPresentation.CardTitle,
+            PrimaryButtonText = FileSpeechModelPresentation.ConfirmText(accept.Name),
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(new TextBlock { Text = model.ChooserLead, TextWrapping = TextWrapping.Wrap });
+        foreach (var row in model.Rows)
+        {
+            var choice = FileSpeechModelChoiceRow(row);
+            choice.Checked += (_, _) =>
+            {
+                picked = row.Engine;
+                dialog.PrimaryButtonText = FileSpeechModelPresentation.ConfirmText(row.Name);
+            };
+            content.Children.Add(choice);
+        }
+
+        content.Children.Add(new TextBlock
+        {
+            Text = FileSpeechModelPresentation.ChooserFootnote,
+            Style = (Style)Application.Current.Resources["BrandHelperStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+        dialog.Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+        _isChoosingFileSpeechModel = true;
+        try
+        {
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                _fileSpeechModel = picked;
+                UpdateTranscribeFileModelCard();
+            }
+        }
+        finally
+        {
+            _isChoosingFileSpeechModel = false;
+        }
+    }
+
+    private static RadioButton FileSpeechModelChoiceRow(FileSpeechModelRow row)
+    {
+        var words = new StackPanel();
+        words.Children.Add(new TextBlock
+        {
+            Text = row.Name,
+            Style = (Style)Application.Current.Resources["BrandRowTitleStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+        words.Children.Add(new TextBlock
+        {
+            Text = row.Note is { } note ? $"{row.Tagline}. {note}" : row.Tagline,
+            Style = (Style)Application.Current.Resources["BrandHelperStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var line = new Grid { ColumnSpacing = 12 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.Children.Add(new FontIcon { Glyph = row.IconGlyph, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(words, 1);
+        line.Children.Add(words);
+
+        var choice = new RadioButton
+        {
+            GroupName = "FileSpeechModel",
+            Content = line,
+            IsChecked = row.IsSelected,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationProperties.SetName(choice, row.Note is { } said ? $"{row.Name}, {row.Tagline}, {said}" : $"{row.Name}, {row.Tagline}");
+        return choice;
+    }
+}

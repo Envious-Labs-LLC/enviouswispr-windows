@@ -56,5 +56,7 @@ public sealed partial class TranscribeFileSectionView : UserControl
 
     private void TranscribeFileSaveButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileSaveButton_Click(sender, e);
 
+    private void TranscribeFileModelChangeButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileModelChangeButton_Click(sender, e);
+
     private void TranscribeFileStartButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileStartButton_Click(sender, e);
 }

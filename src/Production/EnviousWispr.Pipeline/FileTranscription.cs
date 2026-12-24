@@ -3,6 +3,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline;
@@ -88,6 +89,7 @@ public static class FileTranscriptionStepState
 }
 
 /// <param name="Refusal">For <see cref="FileTranscriptionOutcome.Refused"/>: why the session could not be had.</param>
+/// <param name="UnloadableModel">A model chosen for this run that could not be loaded, so nothing was transcribed.</param>
 public sealed record FileTranscriptionResult(
     FileTranscriptionOutcome Outcome,
     string Text,
@@ -106,7 +108,8 @@ public sealed record FileTranscriptionResult(
     string? PolishFallbackReason = null,
     string? PolishProviderId = null,
     string? PolishModelId = null,
-    bool PolishUsedCloud = false);
+    bool PolishUsedCloud = false,
+    FinalAsrEngine? UnloadableModel = null);
 
 /// <summary>Everything a job touches, handed in so a test drives it without an engine or a file.</summary>
 /// <param name="Transcribe">One piece through the final engine.</param>
