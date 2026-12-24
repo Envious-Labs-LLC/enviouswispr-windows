@@ -65,6 +65,7 @@ public sealed partial class MainWindow
         _isContentDialogOpen = true;
         try
         {
+            BrandDialog.Apply(dialog, WindowRoot.ActualTheme);
             return await dialog.ShowAsync().AsTask().ConfigureAwait(true);
         }
         catch (COMException)
@@ -90,6 +91,7 @@ public sealed partial class MainWindow
             Title = title,
             Content = body,
             PrimaryButtonText = confirmLabel,
+            PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
             CloseButtonText = "Keep them",
             DefaultButton = ContentDialogButton.Close,
         };

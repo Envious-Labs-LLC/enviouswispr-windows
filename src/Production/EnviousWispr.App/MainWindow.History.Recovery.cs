@@ -392,6 +392,7 @@ public sealed partial class MainWindow
             Title = "Delete the recovered dictation?",
             Content = "This permanently removes the encrypted recovery copy from this PC. It does not change history or clipboard contents.",
             PrimaryButtonText = "Delete recovery copy",
+            PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };

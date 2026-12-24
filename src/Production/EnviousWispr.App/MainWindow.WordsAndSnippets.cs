@@ -1,3 +1,4 @@
+using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -507,13 +508,6 @@ public sealed partial class MainWindow
             polishSuggestionStatus,
             errorText);
 
-        var scroll = new ScrollViewer
-        {
-            Content = body,
-            MaxHeight = 520,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
-
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot ?? Content.XamlRoot,
@@ -523,8 +517,9 @@ public sealed partial class MainWindow
             SecondaryButtonText = existing is null ? string.Empty : "Delete",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
-            Content = scroll,
+            Content = body,
         };
+        BrandDialog.UseFullWidth(dialog);
 
         var isSaving = false;
         dialog.PrimaryButtonClick += async (_, args) =>
@@ -813,10 +808,8 @@ public sealed partial class MainWindow
         var dialogBody = new StackPanel
         {
             Spacing = (double)Application.Current.Resources["BrandSpacingM"],
-            MinWidth = 440,
             Children =
             {
-                dialogHeader,
                 triggerBox,
                 liveSayPreviewCard,
                 bodyBox,
@@ -830,17 +823,16 @@ public sealed partial class MainWindow
         {
             XamlRoot = WindowRoot.XamlRoot ?? Content.XamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
-            Background = ResolveWindowThemeBrush("BrandCardBgBrush"),
-            BorderBrush = ResolveWindowThemeBrush("BrandDividerBrush"),
+            Title = dialogHeader,
             PrimaryButtonText = isNew ? "Add snippet" : "Save",
-            PrimaryButtonStyle = (Style)Application.Current.Resources["BrandPrimaryButtonStyle"],
             SecondaryButtonText = isNew ? string.Empty : "Delete snippet",
-            SecondaryButtonStyle = isNew ? null : (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
             CloseButtonText = "Cancel",
-            CloseButtonStyle = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             DefaultButton = ContentDialogButton.Primary,
             Content = dialogBody,
         };
+        // The title is a drawn header, so the dialog is named in words for a screen reader.
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dialog, isNew ? "New snippet" : "Edit snippet");
+        BrandDialog.UseFullWidth(dialog);
 
         var isSaving = false;
         dialog.PrimaryButtonClick += async (_, args) =>

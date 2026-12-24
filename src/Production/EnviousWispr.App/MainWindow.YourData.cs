@@ -1,3 +1,4 @@
+using EnviousWispr.App.Controls;
 using System.Globalization;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
@@ -334,6 +335,8 @@ public sealed partial class MainWindow
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };
+        // A licence is a long document, not a short question.
+        BrandDialog.UseFullWidth(dialog);
 
         await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
     }
