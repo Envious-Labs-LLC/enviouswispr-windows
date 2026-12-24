@@ -164,7 +164,7 @@ try {
     $lines.Add('## Native libraries built outside NuGet')
     $lines.Add('')
     $lines.Add('The Cohere speech engine uses transcribe.cpp by handy-computer, built from the fork')
-    $lines.Add('saurabhav88/transcribe.cpp, which adds a guard against repeated phrases and progress reports. The build is')
+    $lines.Add('saurabhav88/transcribe.cpp, which adds a guard against repeated phrases. The build is')
     $lines.Add('pinned in `scripts/transcribe-runtime.json` and shipped under `runtimes/transcribe`. The license texts,')
     $lines.Add('the Unicode copyright and permission notice included, ship beside it in `runtimes/transcribe/licenses`.')
     $lines.Add('')
