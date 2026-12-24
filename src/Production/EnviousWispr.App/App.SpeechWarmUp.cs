@@ -277,12 +277,16 @@ public partial class App
 
         // The model may already be taking dictation on the processor; only then is it ready meanwhile.
         var alreadyServing = _transcriptionEngine is not null && _configuredTranscription?.Engine == engine;
-        SetStartupTranscriptionStatus(
-            (alreadyServing
-                ? DictationStatus.EngineReady("Dictation is ready. Checking if your graphics card is faster")
-                    with { DwellSeconds = 4.0 }
-                : DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up"))
-                .AboutTheTranscriptionEngine());
+        if (alreadyServing)
+        {
+            SetStartupTranscriptionStatus(DictationStatus.ReadyWhileCheckingGraphics().AboutTheTranscriptionEngine());
+        }
+        else
+        {
+            SetStartupTranscriptionStatus(
+                DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
+                    .AboutTheTranscriptionEngine());
+        }
         var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
         var whisper = engine == FinalAsrEngine.Whisper;
         var processorThreads = whisper
