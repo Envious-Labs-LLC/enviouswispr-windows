@@ -45,6 +45,8 @@ $requiredIds = @(
     'whisper-preview-model',
     'eg1-model',
     'llama-server-windows',
+    'transcribe-cpp-windows',
+    'cohere-transcribe-models',
     'nvidia-cuda-runtime',
     'nvidia-cudnn-runtime',
     'minds14-public-uat-fixtures',
@@ -67,6 +69,12 @@ $expectedEvidence = @{
     'llama-server-windows' = @(
         'MIT',
         'https://github.com/ggml-org/llama.cpp/blob/master/LICENSE')
+    'transcribe-cpp-windows' = @(
+        'MIT',
+        'https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/LICENSE')
+    'cohere-transcribe-models' = @(
+        'Apache-2.0',
+        'https://www.apache.org/licenses/LICENSE-2.0')
     'nvidia-cuda-runtime' = @(
         'LicenseRef-NVIDIA-CUDA-EULA',
         'https://docs.nvidia.com/cuda/eula/')

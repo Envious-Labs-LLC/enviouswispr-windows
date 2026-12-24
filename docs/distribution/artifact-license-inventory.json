@@ -73,6 +73,36 @@
       "openRequirements": []
     },
     {
+      "id": "transcribe-cpp-windows",
+      "artifactClass": "native-runtime",
+      "plannedPayload": "transcribe.cpp 0.6.0 Windows x64 library (Vulkan and CPU backends) with ggml, used only for the Cohere speech models",
+      "upstreamIdentity": "handy-computer/transcribe.cpp",
+      "observedLicense": "MIT",
+      "sourceUrl": "https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/LICENSE",
+      "sourceRevision": "v0.6.0 release asset transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz, 18044508 bytes, SHA-256 d30604227513b5b6545544940806379b5d4e2349efd47265d4db6611cdab453f (pinned in scripts/transcribe-runtime.json)",
+      "shipDisposition": "pending-review",
+      "approvedBy": null,
+      "approvedAt": null,
+      "openRequirements": [
+        "Founder approval of the pinned build and its notices (transcribe.cpp, ggml, miniz, Silero VAD, Unicode data) before a Store upload."
+      ]
+    },
+    {
+      "id": "cohere-transcribe-models",
+      "artifactClass": "model",
+      "plannedPayload": "Cohere Transcribe 2.0 and 2.0 nano GGUF files, downloaded on request and not part of the package",
+      "upstreamIdentity": "Cohere Transcribe 2.0, converted to GGUF by handy-computer",
+      "observedLicense": "Apache-2.0",
+      "sourceUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "sourceRevision": "handy-computer/cohere-transcribe-2.0-gguf c5ee570b152bafdede71a08da15a10526d889209 and cohere-transcribe-2.0-nano-gguf e964315c3683c5c767418452ccce0819f455ac11 (pinned by size and SHA-256 in models/manifests/cohere-transcribe-*.json)",
+      "shipDisposition": "pending-review",
+      "approvedBy": null,
+      "approvedAt": null,
+      "openRequirements": [
+        "Founder approval of the two model downloads and their attribution before a Store upload."
+      ]
+    },
+    {
       "id": "nvidia-cuda-runtime",
       "artifactClass": "native-runtime",
       "plannedPayload": "Separately delivered on-demand CUDA 13 runtime subset, not in the Store package: cublas64_13.dll, cublasLt64_13.dll, cudart64_13.dll and cufft64_12.dll in the cuda-runtime delivery manifest (models/manifests/cuda-runtime.json), downloaded only on an NVIDIA PC whose speech engine would use the card",

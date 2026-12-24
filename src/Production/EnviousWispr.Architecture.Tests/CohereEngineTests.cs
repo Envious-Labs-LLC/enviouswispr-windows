@@ -38,6 +38,15 @@ public sealed class CohereEngineTests : IDisposable
         Assert.Empty(CohereTranscriptionEngine.PrepareSamples([], modelId));
     }
 
+    [Theory]
+    [InlineData(1, 144)]
+    [InlineData(5, 208)]
+    [InlineData(30, 608)]
+    public void TheOutputCapFollowsTheTakeLength(int seconds, int tokens)
+    {
+        Assert.Equal(tokens, TranscribeSession.OutputCap(seconds * 16_000));
+    }
+
     [Fact]
     public void OnlySmallLosesTheExactZerosAtTheEnds()
     {

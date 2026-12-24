@@ -180,6 +180,7 @@ if ($ForStoreUpload) {
 $dotnet10 = Resolve-DotNet10
 $msstoreCliVersion = Resolve-MsStoreCliVersion -Required:$ForStoreUpload
 $resolvedLlamaDirectory = Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
+$resolvedTranscribeDirectory = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
 
 $scratchRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) "EnviousWisprStore-$([Guid]::NewGuid().ToString('N'))"))
 $publishDirectory = Join-Path $scratchRoot 'publish'
@@ -217,6 +218,7 @@ try {
         '-p:EnviousWisprPackaged=true',
         "-p:AppxPackageDir=$packageDirectory",
         "-p:EnviousWisprLlamaRuntimeDir=$resolvedLlamaDirectory",
+        "-p:EnviousWisprTranscribeRuntimeDir=$resolvedTranscribeDirectory",
         '-o', $publishDirectory
     )
 
@@ -268,7 +270,10 @@ try {
         'runtime/ggml-base.dll',
         'runtime/libomp.dll',
         'runtime/LICENSE-llama.cpp',
-        'runtime/LICENSE-LLVM-OpenMP'
+        'runtime/LICENSE-LLVM-OpenMP',
+        'runtimes/transcribe/transcribe.dll',
+        'runtimes/transcribe/ggml-vulkan.dll',
+        'runtimes/transcribe/licenses/LICENSE'
     )
     $casingResources = Join-Path $repoRoot 'src\Production\EnviousWispr.PostProcessing\Resources\Casing'
     foreach ($dictionary in Get-ChildItem -LiteralPath $casingResources -Filter '*.dic.br' -File) {

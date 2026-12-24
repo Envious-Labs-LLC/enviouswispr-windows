@@ -4,8 +4,9 @@ using System.Runtime.InteropServices;
 namespace EnviousWispr.ASR;
 
 /// <summary>
-/// The part of transcribe.h this app calls, for transcribe.cpp 0.6.0 and our fork of it
-/// (tag ew-5414-v0.6.0.1), which adds Cohere's repeat guard and progress. Ref: #519.
+/// The part of transcribe.h this app calls, for transcribe.cpp 0.6.0. The maker's build is what
+/// ships today; our fork of it (tag ew-5414-v0.6.0.1) adds Cohere's repeat guard and progress, so
+/// its extra function is looked up before it is called and its extra status may never arrive. Ref: #519.
 /// </summary>
 /// <remarks>
 /// There is no .NET binding upstream. The library is checked at load: its version, and the size of

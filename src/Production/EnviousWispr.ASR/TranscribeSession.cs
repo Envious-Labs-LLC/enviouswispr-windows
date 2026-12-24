@@ -37,18 +37,25 @@ public sealed class TranscribeLibraryException : Exception
     }
 }
 
-/// <summary>One model and one session of the native library.</summary>
+/// <summary>One loaded model of the native library, with one session for each decode.</summary>
 internal sealed class TranscribeSession : ITranscribeSession
 {
+    // A model that loops writes until its cap, so the cap follows the take's length. 16 tokens a
+    // second is above fast speech in every supported language; the library lowers a larger value
+    // to the model's own maximum, and applies it to each piece of a long take.
+    private const int CapFloor = 128;
+    private const int CapTokensPerSecond = 16;
+
     private readonly TranscribeNative.AbortCallback _abort;
     private readonly TranscribeNative.ProgressCallback _progress;
+    private readonly int _threads;
     private nint _model;
-    private nint _session;
     private volatile bool _abortRequested;
     private Action<double>? _onProgress;
 
-    private TranscribeSession()
+    private TranscribeSession(int threads)
     {
+        _threads = threads;
         _abort = _ => _abortRequested;
         _progress = (done, total, _) =>
         {
@@ -62,7 +69,7 @@ internal sealed class TranscribeSession : ITranscribeSession
     public static ITranscribeSession Open(CohereEngineOptions options)
     {
         TranscribeNative.Initialize(options.LibraryDirectory);
-        var session = new TranscribeSession();
+        var session = new TranscribeSession(options.ThreadCount);
         try
         {
             TranscribeNative.ModelLoadParamsInit(out var load);
@@ -76,16 +83,9 @@ internal sealed class TranscribeSession : ITranscribeSession
             }
 
             options.OnInitStage?.Invoke("WeightsMapped");
-            TranscribeNative.SessionParamsInit(out var parameters);
-            parameters.Threads = options.ThreadCount;
-            status = TranscribeNative.SessionInit(session._model, in parameters, out session._session);
-            if (status != TranscribeStatus.Ok)
-            {
-                throw new TranscribeLibraryException($"transcribe_session_init status {status}");
-            }
 
-            TranscribeNative.SetAbortCallback(session._session, session._abort, nint.Zero);
-            TranscribeNative.TrySetCohereProgress(session._session, session._progress);
+            // A session the library refuses fails the load here, not the first take.
+            TranscribeNative.SessionFree(session.NewSession(CapFloor));
             return session;
         }
         catch
@@ -95,24 +95,44 @@ internal sealed class TranscribeSession : ITranscribeSession
         }
     }
 
+    internal static int OutputCap(int sampleCount) =>
+        CapFloor + (int)Math.Ceiling(sampleCount * (double)CapTokensPerSecond / CohereTranscriptionEngine.RequiredSampleRate);
+
+    private nint NewSession(int outputCap)
+    {
+        TranscribeNative.SessionParamsInit(out var parameters);
+        parameters.Threads = _threads;
+        parameters.ContextLength = outputCap;
+        var status = TranscribeNative.SessionInit(_model, in parameters, out var session);
+        if (status != TranscribeStatus.Ok)
+        {
+            throw new TranscribeLibraryException($"transcribe_session_init status {status}");
+        }
+
+        TranscribeNative.SetAbortCallback(session, _abort, nint.Zero);
+        TranscribeNative.TrySetCohereProgress(session, _progress);
+        return session;
+    }
+
     public TranscribeRun Run(
         float[] samples,
         string? language,
         Action<double>? onProgress,
         CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_session == nint.Zero, this);
+        ObjectDisposedException.ThrowIf(_model == nint.Zero, this);
         _abortRequested = false;
         _onProgress = onProgress;
+        var session = NewSession(OutputCap(samples.Length));
         var code = language is null ? nint.Zero : Marshal.StringToCoTaskMemUTF8(language);
         try
         {
             using var registration = cancellationToken.Register(() => _abortRequested = true);
             TranscribeNative.RunParamsInit(out var parameters);
             parameters.Language = code;
-            var status = TranscribeNative.Run(_session, samples, samples.Length, in parameters);
+            var status = TranscribeNative.Run(session, samples, samples.Length, in parameters);
             var text = status is TranscribeStatus.Ok or TranscribeStatus.OutputTruncated or TranscribeStatus.OutputRepetition
-                ? Marshal.PtrToStringUTF8(TranscribeNative.FullText(_session)) ?? string.Empty
+                ? Marshal.PtrToStringUTF8(TranscribeNative.FullText(session)) ?? string.Empty
                 : string.Empty;
             return new TranscribeRun(status, text);
         }
@@ -120,17 +140,12 @@ internal sealed class TranscribeSession : ITranscribeSession
         {
             _onProgress = null;
             Marshal.FreeCoTaskMem(code);
+            TranscribeNative.SessionFree(session);
         }
     }
 
     public void Dispose()
     {
-        if (_session != nint.Zero)
-        {
-            TranscribeNative.SessionFree(_session);
-            _session = nint.Zero;
-        }
-
         if (_model != nint.Zero)
         {
             TranscribeNative.ModelFree(_model);
