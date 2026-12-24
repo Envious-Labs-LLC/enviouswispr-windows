@@ -84,7 +84,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Ellipse x:Name="OnboardingDownloadPillDot" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource BrandStatusDotSize}" Height="{StaticResource BrandStatusDotSize}" Fill="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
-                        <TextBlock x:Name="OnboardingDownloadPillText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Models" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock x:Name="OnboardingDownloadPillText" TextWrapping="NoWrap" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Models" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </Grid>
                 </Button>
             </Grid>

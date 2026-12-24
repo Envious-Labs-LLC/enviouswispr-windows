@@ -22,7 +22,10 @@ public sealed class SplitEndsGrid : Grid
             var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
             first.Measure(unbounded);
             second.Measure(unbounded);
-            var split = first.DesiredSize.Width + ColumnSpacing + second.DesiredSize.Width > availableSize.Width;
+            // A collapsed group takes no room and needs no gap, so one group alone never splits.
+            var split = first.Visibility == Visibility.Visible
+                && second.Visibility == Visibility.Visible
+                && first.DesiredSize.Width + ColumnSpacing + second.DesiredSize.Width > availableSize.Width;
             if (split != _split)
             {
                 Arrange(first, second, split);
