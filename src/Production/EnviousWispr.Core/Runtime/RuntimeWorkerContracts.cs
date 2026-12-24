@@ -135,4 +135,5 @@ public sealed record RuntimeWorkerTranscript(
     string? DetectedLanguage = null,
     string? RecognitionLanguage = null,
     double? DetectedLanguageConfidence = null,
-    double? DetectedLanguageMargin = null);
+    double? DetectedLanguageMargin = null,
+    bool CutShort = false);

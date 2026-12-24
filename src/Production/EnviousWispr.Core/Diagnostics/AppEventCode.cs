@@ -474,4 +474,7 @@ public enum AppEventCode
 
     /// <summary>The app closed before a deferred polish warm-up could run.</summary>
     PolishRuntimeSkipped,
+
+    /// <summary>A speech model stopped early (a stuck repeat or a full output) and what it had was delivered. Local only.</summary>
+    TranscriptionCutShort,
 }

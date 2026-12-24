@@ -552,6 +552,12 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             throw Failure(AppErrorCode.TranscriptionFailed);
         }
 
+        if (transcript.CutShort)
+        {
+            // Counted, never shown: the text is delivered as it is, and nothing about it is recorded.
+            _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.TranscriptionCutShort));
+        }
+
         return new Transcript(
             audio.SessionId,
             transcript.Text,
@@ -562,7 +568,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             transcript.DetectedLanguage,
             transcript.RecognitionLanguage,
             transcript.DetectedLanguageConfidence,
-            transcript.DetectedLanguageMargin);
+            transcript.DetectedLanguageMargin,
+            transcript.CutShort);
     }
 
     /// <summary>What each take is told: the live language preference, or the load-time fallback.</summary>
