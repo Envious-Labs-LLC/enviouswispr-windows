@@ -10,10 +10,15 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class HistoryRetranscriptionTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("ew-rerun-").FullName;
+    private readonly List<IDisposable> _stores = [];
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        foreach (var store in _stores)
+        {
+            store.Dispose();
+        }
+
         Directory.Delete(_folder, recursive: true);
     }
 
@@ -183,9 +188,14 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         Assert.Null(HistoryRetranscriptionPresentation.EngineOf("file-transcription"));
     }
 
-    private IHistoryStore Store(bool sqlite) => sqlite
-        ? new SqliteHistoryStore(Path.Combine(_folder, "history.db"))
-        : new JsonHistoryStore(Path.Combine(_folder, "history.json"));
+    private IHistoryStore Store(bool sqlite)
+    {
+        IHistoryStore store = sqlite
+            ? new SqliteHistoryStore(Path.Combine(_folder, "history.db"))
+            : new JsonHistoryStore(Path.Combine(_folder, "history.json"));
+        _stores.Add((IDisposable)store);
+        return store;
+    }
 
     private static HistoryRetranscriptionService Service(IHistoryStore store) => new(store, timings: null, audio: null);
 
