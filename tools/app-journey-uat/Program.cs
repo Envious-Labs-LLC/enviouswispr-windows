@@ -460,7 +460,22 @@ var targetExecutable = Path.Combine(
     "Release",
     "net10.0-windows10.0.26100.0",
     "EnviousWispr.Delivery.Target.Uat.exe");
-var finalEngine = englishParakeet ? FinalAsrEngine.Parakeet : FinalAsrEngine.Whisper;
+// --cohere large|small --cohere-model <folder> runs the English journey on a Cohere model instead.
+var cohereSize = ArgumentValue(args, "--cohere")?.ToLowerInvariant();
+FinalAsrEngine? cohere = cohereSize switch
+{
+    null => null,
+    "large" => FinalAsrEngine.CohereLarge,
+    "small" => FinalAsrEngine.CohereSmall,
+    _ => throw new JourneyExpectationException("--cohere takes large or small."),
+};
+var cohereModelDirectory = ArgumentValue(args, "--cohere-model");
+if (cohere is not null && (!englishParakeet || cleanUser || cohereModelDirectory is null))
+{
+    throw new JourneyExpectationException("--cohere needs --english-parakeet, --cohere-model, and no --clean-user.");
+}
+
+var finalEngine = cohere ?? (englishParakeet ? FinalAsrEngine.Parakeet : FinalAsrEngine.Whisper);
 var engineName = finalEngine.ToString();
 var language = englishParakeet ? "en" : "fr";
 var expectedSubstring = synthesizedAcoustic || manualMicrophone
@@ -494,10 +509,12 @@ var unvirtualizedProductRoot = Path.Combine(
     "Envious Labs",
     "EnviousWispr");
 var modelRootDirectory = cleanUser ? unvirtualizedProductRoot : repositoryRoot;
-var modelDirectory = Path.Combine(
-    modelRootDirectory,
-    "models",
-    englishParakeet ? ParakeetTranscriptionEngine.ModelId : WhisperTranscriptionEngine.ModelId);
+var modelDirectory = cohere is not null
+    ? Path.GetFullPath(cohereModelDirectory!)
+    : Path.Combine(
+        modelRootDirectory,
+        "models",
+        englishParakeet ? ParakeetTranscriptionEngine.ModelId : WhisperTranscriptionEngine.ModelId);
 var previewModelDirectory = Path.Combine(
     modelRootDirectory,
     "models",
@@ -520,7 +537,7 @@ var appVersion = FileVersionInfo.GetVersionInfo(appExecutable).ProductVersion ??
 var appSha256 = Sha256Hex(appExecutable);
 if (!cleanUser)
 {
-    if (englishParakeet && !new LocalParakeetModelProbe().Probe(modelDirectory).Int8Complete)
+    if (englishParakeet && cohere is null && !new LocalParakeetModelProbe().Probe(modelDirectory).Int8Complete)
     {
         throw new JourneyExpectationException(
             "The gitignored Parakeet quantized model is required for English journey UAT.");
@@ -1436,7 +1453,13 @@ try
         : modelDirectory;
     string provider;
     string modelPack;
-    if (englishParakeet)
+    if (cohere is not null)
+    {
+        // The app's own record says which side the graphics check chose; this is what the PC offers.
+        provider = CohereRuntimeSelector.Select(hardware).Provider.ToString();
+        modelPack = cohereSize!;
+    }
+    else if (englishParakeet)
     {
         var selection = ParakeetRuntimeSelector.Select(
             hardware,
