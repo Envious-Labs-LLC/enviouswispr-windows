@@ -312,6 +312,7 @@ public sealed partial class MainWindow
     // DictationMicrophoneSectionView
     private global::Microsoft.UI.Xaml.Controls.Border MicrophoneSection => _settingsPageView?.MicrophoneSectionView?.MicrophoneSection;
     private global::Microsoft.UI.Xaml.Controls.ComboBox MicrophoneComboBox => _settingsPageView?.MicrophoneSectionView?.MicrophoneComboBox;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock MicrophonePassedOverText => _settingsPageView?.MicrophoneSectionView?.MicrophonePassedOverText;
     private global::Microsoft.UI.Xaml.Controls.StackPanel MicrophoneInputChannelRow => _settingsPageView?.MicrophoneSectionView?.MicrophoneInputChannelRow;
     private global::Microsoft.UI.Xaml.Controls.TextBlock MicrophoneInputChannelCountText => _settingsPageView?.MicrophoneSectionView?.MicrophoneInputChannelCountText;
     private global::Microsoft.UI.Xaml.Controls.Border MicrophoneInputChannelSegmentedFrame => _settingsPageView?.MicrophoneSectionView?.MicrophoneInputChannelSegmentedFrame;

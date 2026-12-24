@@ -23,6 +23,7 @@ public partial class App
     private MeetingExportService? _meetingExportService;
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
+    private static readonly TimeSpan MeetingDeviceListLimit = TimeSpan.FromSeconds(1);
 
     private void InitializeMeetingsInfrastructure()
     {
@@ -37,9 +38,11 @@ public partial class App
             _resourceArbiter,
             () => _transcriptionEngine,
             () => _settings.Preferences.Dictation.FinalEngine,
-            () => string.IsNullOrWhiteSpace(_settings.PreferredMicrophoneId)
-                ? null
-                : new AudioDeviceId(_settings.PreferredMicrophoneId),
+            cancellationToken => InputDeviceResolver.ResolveDeviceToOpenAsync(
+                _presentation is { Closing: false } presentation ? presentation.DeviceCatalog() : null,
+                _settings.PreferredMicrophoneId,
+                MeetingDeviceListLimit,
+                cancellationToken),
             () => _settings.UserData.EffectiveCustomWords(),
             MeetingWaveMixer.ReadMono16KhzWav,
             IsDictationActive: () =>

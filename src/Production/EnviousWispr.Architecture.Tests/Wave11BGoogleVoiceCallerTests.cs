@@ -340,7 +340,7 @@ public sealed class Wave11BGoogleVoiceCallerTests
                 arbiter,
                 () => new FakeMeetingTranscriptionEngine(),
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(null),
                 () => [],
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => false,
