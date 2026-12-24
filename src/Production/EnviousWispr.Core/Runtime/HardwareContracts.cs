@@ -107,6 +107,9 @@ public enum RuntimeProviderKind
     Cpu,
     Cuda,
     DirectMl,
+
+    /// <summary>A graphics card of any make, through Vulkan. Only the Cohere engines use it (#519).</summary>
+    Vulkan,
 }
 
 public enum ParakeetModelPack
@@ -141,6 +144,20 @@ public static class ParakeetModelIds
 {
     public const string Final = "parakeet-ultra";
     public const string LegacyV3 = "parakeet-tdt-0.6b-v3";
+}
+
+public static class CohereModelIds
+{
+    public const string Large = "cohere-transcribe-large";
+    public const string Small = "cohere-transcribe-small";
+
+    /// <summary>The one model file in that size's folder, as its download manifest names it.</summary>
+    public static string FileName(string modelId) => modelId switch
+    {
+        Large => "cohere-transcribe-2.0-Q4_K_M.gguf",
+        Small => "cohere-transcribe-2.0-nano-Q5_K_M.gguf",
+        _ => throw new ArgumentOutOfRangeException(nameof(modelId)),
+    };
 }
 
 public static class WhisperModelIds

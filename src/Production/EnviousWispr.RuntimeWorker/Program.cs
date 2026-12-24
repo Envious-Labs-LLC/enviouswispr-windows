@@ -231,6 +231,12 @@ static TranscriptionEngineCreation? CreateTranscriptionEngine(
     }
 
     var engineText = ReadStringArgument(arguments, "--asr-engine") ?? "parakeet";
+    // Read as text until the two sizes are stored choices; no screen or setting reaches this yet (#519).
+    if (CohereWorkerEngine.ModelIdFor(engineText) is { } cohereModelId)
+    {
+        return CreateCohereEngine(arguments, modelDirectory, cohereModelId, onStage);
+    }
+
     var providerText = ReadStringArgument(arguments, "--asr-provider") ?? "cpu";
     var modelPackText = ReadStringArgument(arguments, "--asr-model-pack") ?? "quantized";
     if (!FinalAsrEngineChoices.TryParse(engineText, out var engineKind) ||
@@ -371,6 +377,44 @@ static TranscriptionEngineCreation CreateWhisperEngine(
         creation.Engine,
         creation.UsedFallback,
         creation.DegradedError);
+}
+
+static TranscriptionEngineCreation CreateCohereEngine(
+    string[] arguments,
+    string modelDirectory,
+    string modelId,
+    Action<string>? onStage)
+{
+    if (!Enum.TryParse<RuntimeProviderKind>(
+            ReadStringArgument(arguments, "--asr-provider") ?? "cpu",
+            ignoreCase: true,
+            out var provider))
+    {
+        throw new TranscriptionEngineException(new AppError(
+            AppErrorCode.RuntimeProviderUnavailable,
+            AppErrorStage.FinalAsr,
+            CanRetry: true));
+    }
+
+    var primary = CohereWorkerEngine.Options(
+        modelDirectory,
+        modelId,
+        provider,
+        ReadIntegerArgument(arguments, "--asr-intra-op-threads", defaultValue: 1),
+        ReadStringArgument(arguments, "--asr-transcribe-library-directory"),
+        onStage);
+    var fallback = provider == RuntimeProviderKind.Cpu
+        ? null
+        : primary with
+        {
+            Provider = RuntimeProviderKind.Cpu,
+            ThreadCount = ReadIntegerArgument(
+                arguments,
+                "--asr-cpu-fallback-threads",
+                defaultValue: Math.Clamp(Environment.ProcessorCount / 4, 2, 8)),
+        };
+    var creation = new CohereEngineFactory().Create(primary, fallback);
+    return new TranscriptionEngineCreation(creation.Engine, creation.UsedFallback, creation.DegradedError);
 }
 
 static TranscriptionEngineCreation OnTheProcessor(ITranscriptionEngine engine) => new(
