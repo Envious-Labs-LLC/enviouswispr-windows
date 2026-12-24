@@ -39,9 +39,9 @@ public sealed class CohereEngineTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, 144)]
-    [InlineData(5, 208)]
-    [InlineData(30, 608)]
+    [InlineData(1, 152)]
+    [InlineData(5, 248)]
+    [InlineData(30, 848)]
     public void TheOutputCapFollowsTheTakeLength(int seconds, int tokens)
     {
         Assert.Equal(tokens, TranscribeSession.OutputCap(seconds * 16_000));
@@ -158,6 +158,35 @@ public sealed class CohereEngineTests : IDisposable
     private CohereEngineOptions Options(RuntimeProviderKind provider) =>
         new(_model, CohereModelIds.Small, provider, ThreadCount: 4, LibraryDirectory: "unused");
 
+    [Fact]
+    public async Task ClosingDuringATakeStopsItAndFreesOnlyAfterItReturns()
+    {
+        using var entered = new ManualResetEventSlim();
+        var session = new FakeSession(new TranscribeRun(TranscribeStatus.Aborted, string.Empty));
+        var engine = new CohereTranscriptionEngine(
+            new CohereEngineOptions(_model, CohereModelIds.Large, RuntimeProviderKind.Cpu, 1, "unused"),
+            _ => session);
+        Task? closing = null;
+        var closedDuringTake = true;
+        session.OnRun = stop =>
+        {
+            entered.Set();
+            stop.WaitHandle.WaitOne();
+
+            // An engine that waits for its take can never finish closing here.
+            closedDuringTake = closing!.Wait(TimeSpan.FromMilliseconds(200), CancellationToken.None) || session.Freed;
+        };
+
+        var take = engine.TranscribeAsync(Audio(new float[16_000]));
+        entered.Wait();
+        closing = Task.Run(engine.Dispose);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => take);
+        await closing;
+        Assert.False(closedDuringTake);
+        Assert.True(session.Freed);
+    }
+
     private CohereTranscriptionEngine Engine(TranscribeRun run, out FakeSession session)
     {
         var fake = new FakeSession(run);
@@ -175,14 +204,17 @@ public sealed class CohereEngineTests : IDisposable
     {
         public int Runs { get; private set; }
 
+        public bool Freed { get; private set; }
+
+        public Action<CancellationToken>? OnRun { get; set; }
+
         public TranscribeRun Run(float[] samples, string? language, Action<double>? onProgress, CancellationToken cancellationToken)
         {
             Runs++;
+            OnRun?.Invoke(cancellationToken);
             return run;
         }
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() => Freed = true;
     }
 }

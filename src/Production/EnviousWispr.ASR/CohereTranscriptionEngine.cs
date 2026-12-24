@@ -19,8 +19,10 @@ public sealed class CohereTranscriptionEngine : IProgressReportingTranscriptionE
 
     private readonly ITranscribeSession _session;
     private readonly string _modelId;
+    // Never disposed: a caller still waiting on it must wake and learn the engine is gone.
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private bool _disposed;
+    private readonly CancellationTokenSource _closing = new();
+    private volatile bool _disposed;
 
     public CohereTranscriptionEngine(CohereEngineOptions options)
         : this(options, TranscribeSession.Open)
@@ -103,12 +105,13 @@ public sealed class CohereTranscriptionEngine : IProgressReportingTranscriptionE
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
             var run = await Task.Run(
                     () => _session.Run(
                         samples,
                         hint,
                         onProgress is null ? null : fraction => onProgress("DecodeProgress", fraction),
-                        cancellationToken),
+                        stop.Token),
                     CancellationToken.None)
                 .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
@@ -168,6 +171,7 @@ public sealed class CohereTranscriptionEngine : IProgressReportingTranscriptionE
         new AppError(code, AppErrorStage.FinalAsr, CanRetry: true),
         innerException);
 
+    /// <summary>Stops a running decode and waits for it to return before the model is freed.</summary>
     public void Dispose()
     {
         if (_disposed)
@@ -176,8 +180,18 @@ public sealed class CohereTranscriptionEngine : IProgressReportingTranscriptionE
         }
 
         _disposed = true;
-        _session.Dispose();
-        _gate.Dispose();
+        _closing.Cancel();
+        _gate.Wait();
+        try
+        {
+            _session.Dispose();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        _closing.Dispose();
         GC.SuppressFinalize(this);
     }
 }

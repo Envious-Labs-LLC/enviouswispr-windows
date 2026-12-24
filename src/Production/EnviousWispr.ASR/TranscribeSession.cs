@@ -40,11 +40,11 @@ public sealed class TranscribeLibraryException : Exception
 /// <summary>One loaded model of the native library, with one session for each decode.</summary>
 internal sealed class TranscribeSession : ITranscribeSession
 {
-    // A model that loops writes until its cap, so the cap follows the take's length. 16 tokens a
-    // second is above fast speech in every supported language; the library lowers a larger value
-    // to the model's own maximum, and applies it to each piece of a long take.
+    // A model that loops writes until its cap, so the cap follows the take's length. A cap that is
+    // too low cuts words a person said, so it errs high; the library lowers a larger value to the
+    // model's own maximum, and applies it to each piece of a long take.
     private const int CapFloor = 128;
-    private const int CapTokensPerSecond = 16;
+    private const int CapTokensPerSecond = 24;
 
     private readonly TranscribeNative.AbortCallback _abort;
     private readonly TranscribeNative.ProgressCallback _progress;
