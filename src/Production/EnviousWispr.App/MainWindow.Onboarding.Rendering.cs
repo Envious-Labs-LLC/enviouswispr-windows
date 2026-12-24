@@ -290,7 +290,7 @@ public sealed partial class MainWindow
 
         var rec = _onboardingRecommendation ?? ComputeOnboardingRecommendation(code);
         _onboardingRecommendation = rec;
-        var badgeEngine = isAuto ? FinalAsrEngine.Parakeet : rec.Speech.PrimaryEngine;
+        var badgeEngine = rec.Speech.PrimaryEngine;
         var parakeetRecommended = badgeEngine == FinalAsrEngine.Parakeet;
         OnboardingLanguageEngineBadgeText.Text = badgeEngine switch
         {

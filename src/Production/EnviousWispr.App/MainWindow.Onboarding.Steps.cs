@@ -563,11 +563,11 @@ public sealed partial class MainWindow
 
     private async Task AdvanceFromPolishChoiceAsync()
     {
+        var egOneTarget = _onboarding.RequiresLocalEgOne
+            ? EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)
+            : null;
         if (ProbeOnboardingModelsInstalled is { } probeModels)
         {
-            var egOneTarget = _onboarding.RequiresLocalEgOne
-                ? EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)
-                : null;
             _ = await probeModels(_onboarding.Choices.SpeechEngine, egOneTarget).ConfigureAwait(true);
         }
 
@@ -588,7 +588,7 @@ public sealed partial class MainWindow
         {
             // A download left running for another choice would switch to its own model when it lands.
             if (_onboardingDownloadSnapshot?.IsRunning == true &&
-                _activeRequestedDownloadPair?.SpeechModelId != _onboarding.Choices.SpeechModelId)
+                _activeRequestedDownloadPair != (_onboarding.Choices.SpeechModelId, egOneTarget))
             {
                 CancelOnboardingDualDownload();
             }

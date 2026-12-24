@@ -408,7 +408,7 @@
                                         <TextBlock x:Name="OnboardingParakeetCompareStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="25 European languages" TextWrapping="Wrap" />
                                     </Border>
                                     <TextBlock x:Name="OnboardingParakeetCompareSizeText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Download: 638 MB" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="OnboardingParakeetCompareSpeedText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="Fast on CPU and GPU for everyday dictation." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="OnboardingParakeetCompareSpeedText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="Fast on your processor for everyday dictation." TextWrapping="Wrap" />
                                     <TextBlock x:Name="OnboardingParakeetCompareDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Fast local transcription on this PC." TextWrapping="Wrap" />
                                 </StackPanel>
                             </RadioButton>
