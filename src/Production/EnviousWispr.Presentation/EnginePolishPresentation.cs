@@ -213,7 +213,7 @@ public static class EnginePolishPresentation
             IconGlyph: "\uE774",
             ShowWhisperLanguage: true,
             IsRecommended: false),
-        _ => new EngineSummaryPresentation(
+        FinalAsrEngine.Parakeet => new EngineSummaryPresentation(
             Name: "Parakeet",
             BadgeText: "Recommended",
             Description: "Fast local speech recognition for 25 languages (638 MB) that runs smoothly on most PCs.",
@@ -236,7 +236,7 @@ public static class EnginePolishPresentation
         var isRecommended = engine == recommended;
         var badgeText = isRecommended
             ? (string.IsNullOrWhiteSpace(recommendedBadgeText) ? "Recommended" : recommendedBadgeText.Trim())
-            : (engine == FinalAsrEngine.Whisper ? "99+ languages" : "25 languages");
+            : LanguagesLabel(engine);
         return baseSummary with
         {
             BadgeText = badgeText,
@@ -247,7 +247,13 @@ public static class EnginePolishPresentation
     public static string DefaultBundleSizeLabel(FinalAsrEngine engine) => engine switch
     {
         FinalAsrEngine.Whisper => WhisperBundleSizeLabel,
-        _ => ParakeetBundleSizeLabel,
+        FinalAsrEngine.Parakeet => ParakeetBundleSizeLabel,
+    };
+
+    private static string LanguagesLabel(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Whisper => "99+ languages",
+        FinalAsrEngine.Parakeet => "25 languages",
     };
 
     public static SpeechEngineCardPresentation DescribeEngineCard(
@@ -276,7 +282,11 @@ public static class EnginePolishPresentation
         var bundleSize = string.IsNullOrWhiteSpace(state.BundleSizeText)
             ? DefaultBundleSizeLabel(engine)
             : state.BundleSizeText;
-        var isWhisper = engine == FinalAsrEngine.Whisper;
+        var (tagline, hardwareNote) = engine switch
+        {
+            FinalAsrEngine.Whisper => ("Broad multilingual", "Best with NVIDIA GPU"),
+            FinalAsrEngine.Parakeet => ("Fast local accuracy", "Runs fast on CPU"),
+        };
         var isDownloading = state.DeliveryStage == SpeechModelDelivery.Downloading;
         var isActivating = state.DeliveryStage == SpeechModelDelivery.Activating;
         var showDownload = !state.IsInstalled &&
@@ -305,11 +315,11 @@ public static class EnginePolishPresentation
             Engine: engine,
             Name: summary.Name,
             BadgeText: summary.BadgeText,
-            Tagline: isWhisper ? "Broad multilingual" : "Fast local accuracy",
-            ModelName: isWhisper ? WhisperModelIds.Final : ParakeetModelIds.Final,
-            LanguagesText: isWhisper ? "99+ languages" : "25 languages",
+            Tagline: tagline,
+            ModelName: SpeechModels.For(engine).ModelId,
+            LanguagesText: LanguagesLabel(engine),
             BundleSizeText: bundleSize,
-            HardwareNote: isWhisper ? "Best with NVIDIA GPU" : "Runs fast on CPU",
+            HardwareNote: hardwareNote,
             Description: summary.Description,
             IsSelected: engine == selectedEngine,
             IsInstalled: state.IsInstalled,
@@ -346,15 +356,21 @@ public static class EnginePolishPresentation
         bool livePreviewUsesParakeet,
         bool isSelectedFinalEngine = true)
     {
-        if (engine == FinalAsrEngine.Whisper)
+        return engine switch
         {
-            return new SpeechEngineRemovalConfirmation(
+            FinalAsrEngine.Whisper => new SpeechEngineRemovalConfirmation(
                 Title: "Remove Whisper model?",
                 Message: "Whisper is currently selected for dictation. Removing it pauses final Whisper transcription until you download it again or switch to Parakeet.",
                 ConfirmButtonText: "Remove model",
-                CancelButtonText: "Keep model");
-        }
+                CancelButtonText: "Keep model"),
+            FinalAsrEngine.Parakeet => DescribeParakeetRemovalDialog(livePreviewUsesParakeet, isSelectedFinalEngine),
+        };
+    }
 
+    private static SpeechEngineRemovalConfirmation DescribeParakeetRemovalDialog(
+        bool livePreviewUsesParakeet,
+        bool isSelectedFinalEngine)
+    {
         if (!isSelectedFinalEngine)
         {
             return new SpeechEngineRemovalConfirmation(

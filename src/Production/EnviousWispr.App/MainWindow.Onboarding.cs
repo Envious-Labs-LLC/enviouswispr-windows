@@ -662,9 +662,7 @@ public sealed partial class MainWindow
 
     private void SyncLiveInventoryToOnboarding()
     {
-        var speechState = _onboarding.Choices.SpeechEngine == FinalAsrEngine.Whisper
-            ? _whisperModelState
-            : _parakeetModelState;
+        var speechState = ModelStateFor(_onboarding.Choices.SpeechEngine);
 
         if (speechState.IsInstalled)
         {

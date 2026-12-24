@@ -47,12 +47,14 @@ public static class GraphicsRuntimeOffer
             IsOnnxRuntimeCudaDependencySetAvailable = true,
             IsWhisperCudaDependencySetAvailable = true,
         };
-        return engine == FinalAsrEngine.Whisper
-            ? whisperModels is not null &&
+        return engine switch
+        {
+            FinalAsrEngine.Whisper => whisperModels is not null &&
                 WhisperRuntimeSelector.Select(withRuntime, whisperModels).Provider == RuntimeProviderKind.Cuda &&
-                WhisperRuntimeSelector.Select(hardware, whisperModels).Provider != RuntimeProviderKind.Cuda
-            : parakeetModels is not null &&
+                WhisperRuntimeSelector.Select(hardware, whisperModels).Provider != RuntimeProviderKind.Cuda,
+            FinalAsrEngine.Parakeet => parakeetModels is not null &&
                 ParakeetRuntimeSelector.Select(withRuntime, parakeetModels).Provider == RuntimeProviderKind.Cuda &&
-                ParakeetRuntimeSelector.Select(hardware, parakeetModels).Provider != RuntimeProviderKind.Cuda;
+                ParakeetRuntimeSelector.Select(hardware, parakeetModels).Provider != RuntimeProviderKind.Cuda,
+        };
     }
 }

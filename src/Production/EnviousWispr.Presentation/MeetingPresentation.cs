@@ -275,7 +275,11 @@ public static class MeetingTranscriptEngineOptions
     }
 
     public static bool IsEngineInstalled(FinalAsrEngine engine, bool isParakeetInstalled, bool isWhisperInstalled) =>
-        engine == FinalAsrEngine.Whisper ? isWhisperInstalled : isParakeetInstalled;
+        engine switch
+        {
+            FinalAsrEngine.Whisper => isWhisperInstalled,
+            FinalAsrEngine.Parakeet => isParakeetInstalled,
+        };
 
     public static IReadOnlyList<MeetingTranscriptEngineChoiceItem> BuildEngineOptions(
         FinalAsrEngine dictationEngine,

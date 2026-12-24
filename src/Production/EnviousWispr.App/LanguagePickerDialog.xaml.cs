@@ -55,9 +55,11 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         AllLanguagesListView.LayoutUpdated += AllLanguagesListView_LayoutUpdated;
         Closed += LanguagePickerDialog_Closed;
 
-        ScopeText.Text = engine == FinalAsrEngine.Parakeet
-            ? "Parakeet supports 25 European languages with script pinning, or use Automatic detection."
-            : "Whisper supports 99+ languages, or use Automatic detection.";
+        ScopeText.Text = engine switch
+        {
+            FinalAsrEngine.Parakeet => "Parakeet supports 25 European languages with script pinning, or use Automatic detection.",
+            FinalAsrEngine.Whisper => "Whisper supports 99+ languages, or use Automatic detection.",
+        };
         AutomaticCheckIcon.Visibility = _isAutomaticSelected ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetItemStatus(
             AutomaticOptionButton,
@@ -338,9 +340,11 @@ public sealed partial class LanguagePickerDialog : ContentDialog
 
         CatalogHeaderText.Text = isSearching
             ? "MATCHING LANGUAGES"
-            : _engine == FinalAsrEngine.Parakeet
-                ? "EUROPEAN LANGUAGES (25)"
-                : "ALL LANGUAGES";
+            : _engine switch
+            {
+                FinalAsrEngine.Parakeet => "EUROPEAN LANGUAGES (25)",
+                FinalAsrEngine.Whisper => "ALL LANGUAGES",
+            };
 
         AllLanguagesListView.ItemsSource = matches;
         if (matches.Length == 0)

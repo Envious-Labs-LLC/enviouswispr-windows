@@ -6,5 +6,9 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- A switch over an enum with one arm per member stays free of a catch-all, so CS8509 (a member
+         with no arm) stops the build. CS8524 is the same complaint about unnamed numeric values, which
+         the settings validator already rejects. Ref: #519. -->
+    <NoWarn>$(NoWarn);CS8524</NoWarn>
   </PropertyGroup>
 </Project>

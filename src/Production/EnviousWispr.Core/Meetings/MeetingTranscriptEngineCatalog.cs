@@ -19,10 +19,7 @@ public static class MeetingTranscriptEngineCatalog
 
     /// <summary>All local final speech engines shipped by EnviousWispr, in display order.</summary>
     public static IReadOnlyList<FinalAsrEngine> AllEngines { get; } =
-    [
-        FinalAsrEngine.Parakeet,
-        FinalAsrEngine.Whisper,
-    ];
+        SpeechModels.All.Select(model => model.Engine).ToArray();
 
     /// <summary>Parses a persisted preference ID, runtime worker ID, or core model ID into a <see cref="FinalAsrEngine"/>.</summary>
     public static bool TryParseEngine(string? value, out FinalAsrEngine engine)
@@ -125,10 +122,7 @@ public static class MeetingTranscriptEngineCatalog
     }
 
     /// <summary>Returns the human-readable engine name for UI metadata, never returning raw internal model IDs when known.</summary>
-    public static string DisplayNameForEngine(FinalAsrEngine engine) =>
-        engine == FinalAsrEngine.Whisper
-            ? TranscriptionEngineNames.Whisper
-            : TranscriptionEngineNames.Parakeet;
+    public static string DisplayNameForEngine(FinalAsrEngine engine) => SpeechModels.For(engine).Name;
 
     /// <summary>Returns a user-facing fallback explanation when the configured/requested engine could not be used.</summary>
     public static string BuildUnavailableFallbackNote(

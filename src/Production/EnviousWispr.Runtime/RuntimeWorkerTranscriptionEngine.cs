@@ -91,9 +91,12 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     {
         ArgumentNullException.ThrowIfNull(options);
         Validate(options);
-        EngineId = options.Engine == FinalAsrEngine.Whisper
-            ? $"{WhisperModelIds.For(options.WhisperPack)}:{options.Provider.ToString().ToLowerInvariant()}:isolated"
-            : $"{ParakeetModelIds.Final}:{options.Provider.ToString().ToLowerInvariant()}:isolated";
+        var workerModelId = options.Engine switch
+        {
+            FinalAsrEngine.Whisper => WhisperModelIds.For(options.WhisperPack),
+            FinalAsrEngine.Parakeet => ParakeetModelIds.Final,
+        };
+        EngineId = $"{workerModelId}:{options.Provider.ToString().ToLowerInvariant()}:isolated";
         _engine = options.Engine;
         _provider = options.Provider;
         _startupTimeout = options.StartupTimeout ?? TimeSpan.FromSeconds(30);
@@ -270,10 +273,14 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             return explicitTimeout;
         }
 
-        var isCpuWhisper = engine == FinalAsrEngine.Whisper && provider == RuntimeProviderKind.Cpu;
+        var secondsPerAudioSecond = engine switch
+        {
+            FinalAsrEngine.Whisper => provider == RuntimeProviderKind.Cpu ? 4.0 : 1.5,
+            FinalAsrEngine.Parakeet => 1.5,
+        };
         var chunkSeconds = Math.Max(0.0, audioDuration.TotalSeconds);
         var scaledSeconds = Math.Clamp(
-            60.0 + (chunkSeconds * (isCpuWhisper ? 4.0 : 1.5)),
+            60.0 + (chunkSeconds * secondsPerAudioSecond),
             120.0,
             420.0);
         return TimeSpan.FromSeconds(scaledSeconds);

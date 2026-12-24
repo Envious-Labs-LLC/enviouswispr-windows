@@ -394,7 +394,7 @@ public sealed class SettingsPresenter : IDisposable
         }
 
         var dictation = new DictationPreferences(
-            (FinalAsrEngine)Math.Clamp(Chosen(input.FinalEngineIndex), 0, 1),
+            SpeechModels.All[Math.Clamp(Chosen(input.FinalEngineIndex), 0, SpeechModels.All.Count - 1)].Engine,
             recording.Gesture!.Value.ToString(),
             input.WordCorrection,
             input.FillerRemoval,

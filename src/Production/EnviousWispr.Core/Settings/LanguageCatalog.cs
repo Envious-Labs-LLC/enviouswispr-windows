@@ -152,7 +152,6 @@ public static class LanguageCatalog
         {
             FinalAsrEngine.Whisper => IsCanonicalStoredCode(normalized),
             FinalAsrEngine.Parakeet => ParakeetSupportedCodes.Contains(normalized),
-            _ => false,
         };
     }
 
@@ -211,10 +210,11 @@ public static class LanguageCatalog
     public static string EnglishNameFor(string? code) =>
         TryGetEntry(code, out var entry) ? entry.EnglishName : AutomaticTitle;
 
-    public static IReadOnlyList<LanguageEntry> EntriesForEngine(FinalAsrEngine engine) =>
-        engine == FinalAsrEngine.Parakeet
-            ? PickerEntries.Where(entry => ParakeetSupportedCodes.Contains(entry.LockCode)).ToArray()
-            : PickerEntries;
+    public static IReadOnlyList<LanguageEntry> EntriesForEngine(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Parakeet => PickerEntries.Where(entry => ParakeetSupportedCodes.Contains(entry.LockCode)).ToArray(),
+        FinalAsrEngine.Whisper => PickerEntries,
+    };
 
     public static IReadOnlyList<LanguageEntry> FilterEntries(FinalAsrEngine engine, string? query)
     {

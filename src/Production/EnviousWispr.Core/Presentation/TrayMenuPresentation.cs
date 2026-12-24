@@ -53,11 +53,7 @@ public static class TrayMenuFormatting
     /// <summary>Formats the disabled top status line (e.g. <c>Parakeet · AI Polish Off</c> or <c>Parakeet · EG-1</c>).</summary>
     public static string FormatStatusHeader(FinalAsrEngine engine, PolishProvider polish)
     {
-        var engineLabel = engine switch
-        {
-            FinalAsrEngine.Whisper => "Whisper",
-            _ => "Parakeet",
-        };
+        var engineLabel = SpeechModels.For(engine).Name;
 
         var polishLabel = polish switch
         {

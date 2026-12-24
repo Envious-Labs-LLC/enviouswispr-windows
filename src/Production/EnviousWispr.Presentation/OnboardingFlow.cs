@@ -554,9 +554,7 @@ public sealed class OnboardingFlow
 
     public void SelectSpeech(FinalAsrEngine engine, string? modelId = null)
     {
-        var normalizedModel = engine == FinalAsrEngine.Whisper
-            ? WhisperModelIds.Final
-            : ParakeetModelIds.Final;
+        var normalizedModel = SpeechModels.For(engine).ModelId;
         if (!string.IsNullOrWhiteSpace(modelId))
         {
             normalizedModel = modelId.Trim();
