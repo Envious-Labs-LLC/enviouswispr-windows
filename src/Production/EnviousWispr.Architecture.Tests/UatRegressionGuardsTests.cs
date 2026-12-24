@@ -171,6 +171,8 @@ public sealed class UatRegressionGuardsTests
         var chromeCode = File.ReadAllText(Path.Combine(appDir, "MainWindow.ChromeAndFeedback.cs"));
         Assert.Contains("catch (COMException)", chromeCode, StringComparison.Ordinal);
         Assert.Contains("_isContentDialogOpen", chromeCode, StringComparison.Ordinal);
+        // The same one method dresses them, so no dialog can miss the brand look (#505).
+        Assert.Contains("BrandDialog.Apply(dialog", chromeCode, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using EnviousWispr.App.Controls;
 using System.Runtime.InteropServices;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Polish;
@@ -667,15 +668,10 @@ public sealed partial class MainWindow
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
         };
-        var rowsScroll = new ScrollViewer
+        var rows = new StackPanel
         {
-            MaxHeight = 280,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new StackPanel
-            {
-                Spacing = spacingS,
-                Children = { emptyText, rowsHost },
-            },
+            Spacing = spacingS,
+            Children = { emptyText, rowsHost },
         };
 
         var statusNoteText = new TextBlock
@@ -759,6 +755,8 @@ public sealed partial class MainWindow
                     : "fix";
                 undoText.Text = $"Unblocked {displayText}.";
                 undoBanner.Visibility = Visibility.Visible;
+                // The list scrolls with the whole dialog, so a row far down would leave Undo above the view.
+                undoBanner.StartBringIntoView();
             }
             else
             {
@@ -914,7 +912,6 @@ public sealed partial class MainWindow
         var dialogContent = new StackPanel
         {
             Spacing = spacingM,
-            MinWidth = 440,
             Children =
             {
                 new TextBlock
@@ -925,7 +922,7 @@ public sealed partial class MainWindow
                 },
                 searchBox,
                 undoBanner,
-                rowsScroll,
+                rows,
                 confirmForgetBanner,
                 footerGrid,
             },
@@ -940,6 +937,7 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Close,
             Content = dialogContent,
         };
+        BrandDialog.UseFullWidth(dialog);
 
         await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
     }

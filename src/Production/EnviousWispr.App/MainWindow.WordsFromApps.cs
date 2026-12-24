@@ -190,7 +190,7 @@ public sealed partial class MainWindow
                 list.Children.Add(Text($"and {additions.Count - ReviewPreviewLimit} more", "BrandHelperStyle"));
             }
 
-            content.Children.Add(new ScrollViewer { MaxHeight = 320, Content = list });
+            content.Children.Add(list);
         }
 
         var dialog = new ContentDialog

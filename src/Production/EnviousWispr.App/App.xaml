@@ -13,6 +13,7 @@
                 <ResourceDictionary Source="Theme/Layout.xaml" />
                 <ResourceDictionary Source="Theme/Controls.xaml" />
                 <ResourceDictionary Source="Theme/ControlBrushes.xaml" />
+                <ResourceDictionary Source="Theme/Dialogs.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
