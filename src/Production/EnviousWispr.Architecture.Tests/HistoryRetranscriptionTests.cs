@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
@@ -175,6 +176,28 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         Assert.Equal(HistoryRetranscriptionStatus.SourceUnreadable, result.Status);
         Assert.Equal(0, runs);
         Assert.Null(HistoryRetranscriptionService.SourceFor(entry, audio: null));
+    }
+
+    [Fact]
+    public async Task AFileThatIsNotAudioIsSaidWithItsOwnReasonAndTheEntryStays()
+    {
+        var store = Store(sqlite: false);
+        var entry = await Added(store, FileEntry());
+
+        var result = await Service(store).RunAsync(
+            entry.Id,
+            FinalAsrEngine.Whisper,
+            (_, _, _) => Task.FromResult(new FileTranscriptionResult(
+                FileTranscriptionOutcome.Failed,
+                string.Empty,
+                Pieces: 0,
+                TimeSpan.Zero,
+                FailureCategory: AppFailureCategory.InvalidData)),
+            CancellationToken.None);
+
+        Assert.Equal(HistoryRetranscriptionStatus.SourceUnreadable, result.Status);
+        Assert.Equal(AppFailureCategory.InvalidData, result.FailureCategory);
+        Assert.Equal(entry, await store.GetAsync(entry.Id));
     }
 
     [Fact]

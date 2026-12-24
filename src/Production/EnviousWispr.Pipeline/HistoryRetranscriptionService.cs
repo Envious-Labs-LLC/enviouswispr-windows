@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 
@@ -35,7 +37,9 @@ public sealed record HistoryRetranscriptionResult(
     HistoryRetranscriptionStatus Status,
     HistoryRetranscriptionUndo? Undo = null,
     bool PolishFellBack = false,
-    SessionHoldAttempt? Refusal = null);
+    SessionHoldAttempt? Refusal = null,
+    AppFailureCategory FailureCategory = AppFailureCategory.None,
+    AppErrorCode? ErrorCode = null);
 
 /// <summary>
 /// Transcribes one History entry again with another model and replaces its text, or leaves it exactly as it was.
@@ -94,7 +98,7 @@ public sealed class HistoryRetranscriptionService(
 
         if (SourceFor(before, audio) is not { } path || !CanOpen(path))
         {
-            return new(HistoryRetranscriptionStatus.SourceUnreadable);
+            return new(HistoryRetranscriptionStatus.SourceUnreadable, FailureCategory: AppFailureCategory.StorageUnavailable);
         }
 
         // A saved recording may otherwise be pruned by a newer take while it is being read.
@@ -113,12 +117,20 @@ public sealed class HistoryRetranscriptionService(
 
         if (result.UnloadableModel is not null)
         {
-            return new(HistoryRetranscriptionStatus.UnloadableModel);
+            return new(
+                HistoryRetranscriptionStatus.UnloadableModel,
+                FailureCategory: result.LogCategory,
+                ErrorCode: result.Error?.Code);
         }
 
         if (result.Outcome != FileTranscriptionOutcome.Completed || string.IsNullOrWhiteSpace(result.Text))
         {
-            return new(HistoryRetranscriptionStatus.Failed);
+            // The file run opens its source first, so a source that is not audio is known by its reason.
+            var unreadable = result.FailureCategory is AppFailureCategory.InvalidData or AppFailureCategory.StorageUnavailable;
+            return new(
+                unreadable ? HistoryRetranscriptionStatus.SourceUnreadable : HistoryRetranscriptionStatus.Failed,
+                FailureCategory: result.Outcome == FileTranscriptionOutcome.Failed ? result.LogCategory : AppFailureCategory.None,
+                ErrorCode: result.Error?.Code);
         }
 
         var after = before with

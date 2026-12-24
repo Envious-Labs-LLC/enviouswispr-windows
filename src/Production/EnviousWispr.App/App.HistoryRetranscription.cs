@@ -52,7 +52,6 @@ public partial class App
                         model,
                         polishConsent,
                         new Progress<FileTranscriptionProgress>(),
-                        timer,
                         token,
                         language),
                     run.Token).ConfigureAwait(false);
@@ -64,7 +63,9 @@ public partial class App
                         HistoryRetranscriptionStatus.Stopped => AppEventCode.FileTranscriptionCancelled,
                         _ => AppEventCode.FileTranscriptionFailed,
                     },
-                    ElapsedMilliseconds: timer.ElapsedMilliseconds));
+                    result.FailureCategory,
+                    timer.ElapsedMilliseconds,
+                    ErrorCode: result.ErrorCode));
                 return result;
             }
             finally
