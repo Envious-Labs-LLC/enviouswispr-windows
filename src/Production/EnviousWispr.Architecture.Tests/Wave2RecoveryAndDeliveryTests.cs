@@ -976,6 +976,19 @@ public sealed class Wave2RecoveryAndDeliveryTests
     }
 
     [Fact]
+    public async Task ArrivalWatchGivesTheMarginToAWindowThatStalledAfterTheRead()
+    {
+        // Answers, then misses the one ask that follows an unreadable read, then answers again.
+        var asks = 0;
+        var stalled = await WatchAsync(
+            _ => PasteArrivalStatus.Unreadable,
+            _ => ++asks == 2 ? TargetWindowReply.Silent : TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.Unreadable, stalled.Status);
+        Assert.True(stalled.WasSilent);
+        Assert.True(stalled.Elapsed >= WindowsTextTargetAdapter.ArrivalRecoveryMargin);
+    }
+
+    [Fact]
     public async Task ArrivalWatchWaitsOutAReadThatNeverAnswers()
     {
         var stuck = new TaskCompletionSource<PasteArrivalStatus>();

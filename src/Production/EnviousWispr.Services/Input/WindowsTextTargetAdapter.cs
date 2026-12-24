@@ -498,9 +498,22 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var sawNotThere = false;
         var sawCannotTell = false;
 
+        // Every ask records a silence, whichever step asked: the next answer then gets the margin.
+        TargetWindowReply Ask()
+        {
+            var answer = askWindow();
+            if (answer == TargetWindowReply.Silent)
+            {
+                silent = true;
+                wasSilent = true;
+            }
+
+            return answer;
+        }
+
         while (true)
         {
-            var reply = askWindow();
+            var reply = Ask();
             if (reply == TargetWindowReply.Gone)
             {
                 return (PasteArrivalStatus.Unreadable, wasSilent);
@@ -508,8 +521,6 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
             if (reply == TargetWindowReply.Silent)
             {
-                silent = true;
-                wasSilent = true;
                 if (sinceDispatch() >= ArrivalSilentLimit)
                 {
                     return (PasteArrivalStatus.TargetNotResponding, true);
@@ -546,7 +557,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
                     sawNotThere |= read == PasteArrivalStatus.NotObserved;
                     sawCannotTell |= read == PasteArrivalStatus.Unreadable;
-                    if (!sawNotThere && askWindow() == TargetWindowReply.Answers)
+                    if (!sawNotThere && Ask() == TargetWindowReply.Answers)
                     {
                         return (PasteArrivalStatus.Unreadable, wasSilent);
                     }
@@ -555,7 +566,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
             if (sinceDispatch() >= deadline)
             {
-                var last = askWindow();
+                var last = Ask();
                 if (last == TargetWindowReply.Silent)
                 {
                     continue;
