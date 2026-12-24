@@ -303,12 +303,12 @@ public static class EnginePolishPresentation
     {
         (FinalAsrEngine.Whisper, true) => "0.2 s",
         (FinalAsrEngine.Whisper, false) => "12 s",
-        (FinalAsrEngine.Parakeet, true) => "MEASURE",
-        (FinalAsrEngine.Parakeet, false) => "MEASURE",
-        (FinalAsrEngine.CohereLarge, true) => "MEASURE",
-        (FinalAsrEngine.CohereLarge, false) => "MEASURE",
-        (FinalAsrEngine.CohereSmall, true) => "MEASURE",
-        (FinalAsrEngine.CohereSmall, false) => "MEASURE",
+        // Parakeet stays on the processor, whatever the card.
+        (FinalAsrEngine.Parakeet, _) => "3.5 s",
+        (FinalAsrEngine.CohereLarge, true) => "0.2 s",
+        (FinalAsrEngine.CohereLarge, false) => "1.9 s",
+        (FinalAsrEngine.CohereSmall, true) => "0.1 s",
+        (FinalAsrEngine.CohereSmall, false) => "0.7 s",
     };
 
     public static string SpeechModelFootnote(long installedBytes)

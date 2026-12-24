@@ -178,7 +178,7 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
         AssertTopHit("clean up with ai polish", "Clean up with AI Polish", "settings-transcribe-file", null, "TranscribeFileCleanWithPolishToggle");
         AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "TranscribeFileResultViewControls");
-        AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", "models", "MeetingTranscriptEngineComboBox");
+        AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", "models", "MeetingTranscriptEngineChangeButton");
         AssertTopHit("meeting transcript language", "Meeting transcript language", "meetings", "models", "MeetingTranscriptLanguageComboBox");
         AssertTopHit("pause duration", "Seconds of silence before stopping", "settings-dictation", "engine", "AutoStopSecondsBox");
         AssertTopHit("ollama endpoint", "Ollama endpoint", "settings-ai-polish", null, "OllamaEndpointTextBoxRow");
@@ -312,8 +312,8 @@ public sealed class Wave8BSettingsSearchTests
 
         var meetingLang = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "meetings.transcript-language");
         Assert.Null(meetingLang.ResolveRevealHint("MeetingTranscriptLanguageComboBox", landedOnTarget: true));
-        Assert.Equal("MeetingTranscriptEngineComboBox", meetingLang.FallbackElementName);
-        Assert.Null(meetingLang.ResolveRevealHint("MeetingTranscriptEngineComboBox", landedOnTarget: false));
+        Assert.Equal("MeetingTranscriptEngineChangeButton", meetingLang.FallbackElementName);
+        Assert.Null(meetingLang.ResolveRevealHint("MeetingTranscriptEngineChangeButton", landedOnTarget: false));
 
         var polishModel = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "ai-polish.model");
         Assert.Null(polishModel.ResolveRevealHint("PolishModelPickerRow", landedOnTarget: true));

@@ -100,8 +100,8 @@ public sealed partial class MeetingsPageView : UserControl
         Host.RefreshMeetingSummaryCardFromControls();
     }
 
-    private void MeetingTranscriptEngineComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        Host.MeetingTranscriptEngineComboBox_SelectionChanged(sender, e);
+    private void MeetingTranscriptEngineChangeButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingTranscriptEngineChangeButton_Click(sender, e);
 
     private void MeetingTranscriptLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         Host.MeetingTranscriptLanguageComboBox_SelectionChanged(sender, e);

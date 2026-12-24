@@ -1025,7 +1025,8 @@ public sealed partial class MainWindow
             engineOverride ?? SelectedFinalEngine(),
             _selectedWhisperLanguage,
             SelectedEnglishSpelling(),
-            _settings?.RecentLanguages)
+            _settings?.RecentLanguages,
+            engineOverride is null ? engine => ModelStateFor(engine).IsInstalled : null)
         {
             XamlRoot = xamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
@@ -1034,7 +1035,21 @@ public sealed partial class MainWindow
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) is not null &&
             !string.IsNullOrWhiteSpace(dialog.SelectedPickerCode))
         {
+            if (dialog.UseModel is { } model)
+            {
+                SpeechModelChosen(model);
+                if (_lastActiveEngine != model)
+                {
+                    return;
+                }
+            }
+
             await ApplyPickedLanguageAsync(dialog.SelectedPickerCode).ConfigureAwait(true);
+        }
+    
+        if (dialog.SeeModels)
+        {
+            SetEngineChooserOpen(true);
         }
     }
 

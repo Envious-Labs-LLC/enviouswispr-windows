@@ -42,11 +42,7 @@ public sealed partial class MainWindow
         try
         {
             _meetingTranscriptEngineChoices = engineOptions;
-            view.MeetingTranscriptEngineComboBox.ItemsSource = engineOptions.Select(item => item.Label).ToArray();
-            view.MeetingTranscriptEngineComboBox.SelectedIndex = MeetingTranscriptEngineOptions.IndexForEngineSelection(
-                engineOptions,
-                prefs.TranscriptEngineId);
-            view.MeetingTranscriptEngineComboBox.IsEnabled = !isLockedMidMeeting;
+            RenderMeetingTranscriptEngineChoices(view, engineOptions, prefs.TranscriptEngineId, isLockedMidMeeting);
             view.MeetingTranscriptEngineHelperText.Text = MeetingTranscriptEngineOptions.FormatEngineHelperText(
                 prefs,
                 snapshot.DictationEngine,
@@ -226,22 +222,61 @@ public sealed partial class MainWindow
         }
     }
 
-    internal async void MeetingTranscriptEngineComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void RenderMeetingTranscriptEngineChoices(
+        Pages.MeetingsPageView view,
+        IReadOnlyList<MeetingTranscriptEngineChoiceItem> options,
+        string? configuredEngineId,
+        bool isLocked)
     {
-        if (_isUpdatingMeetingControls || _meetingHost is null || _meetingsPageView is null)
+        var chosen = MeetingTranscriptEngineOptions.IndexForEngineSelection(options, configuredEngineId);
+        view.MeetingTranscriptEngineValueText.Text = options[chosen].Label;
+        view.MeetingTranscriptEngineChangeButton.IsEnabled = !isLocked;
+        if (isLocked)
+        {
+            view.MeetingTranscriptEngineChoicePanel.Visibility = Visibility.Collapsed;
+        }
+
+        view.MeetingTranscriptEngineChoicePanel.Children.Clear();
+        for (var index = 0; index < options.Count; index++)
+        {
+            var choice = new RadioButton
+            {
+                Content = options[index].Label,
+                GroupName = "MeetingTranscriptionEngine",
+                IsChecked = index == chosen,
+                Tag = index,
+            };
+            choice.Checked += MeetingTranscriptEngineChoice_Checked;
+            view.MeetingTranscriptEngineChoicePanel.Children.Add(choice);
+        }
+    }
+
+    internal void MeetingTranscriptEngineChangeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_meetingsPageView?.MeetingTranscriptEngineChoicePanel is { } panel)
+        {
+            panel.Visibility = panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
+    private async void MeetingTranscriptEngineChoice_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingMeetingControls ||
+            _meetingHost is null ||
+            sender is not RadioButton { Tag: int index } ||
+            index >= _meetingTranscriptEngineChoices.Count)
         {
             return;
         }
 
-        var selectedIndex = _meetingsPageView.MeetingTranscriptEngineComboBox.SelectedIndex;
-        if (selectedIndex < 0 || selectedIndex >= _meetingTranscriptEngineChoices.Count)
+        var selectedEngineId = _meetingTranscriptEngineChoices[index].EngineId;
+        var current = _meetingHost.GetRuntimeSnapshot().Preferences;
+        if (MeetingTranscriptEngineOptions.IndexForEngineSelection(_meetingTranscriptEngineChoices, current.TranscriptEngineId) == index)
         {
             return;
         }
 
-        var selectedEngineId = _meetingTranscriptEngineChoices[selectedIndex].EngineId;
-        var currentLanguageCode = _meetingHost.GetRuntimeSnapshot().Preferences.TranscriptLanguageCode;
-        await ApplyTranscriptEngineSelectionAsync(selectedEngineId, currentLanguageCode).ConfigureAwait(true);
+        await ApplyTranscriptEngineSelectionAsync(selectedEngineId, current.TranscriptLanguageCode).ConfigureAwait(true);
     }
 
     internal async void MeetingTranscriptLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
