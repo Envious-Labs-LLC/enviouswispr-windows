@@ -84,6 +84,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     private CancellationTokenSource? _preloadCancellation;
     private Task _preload = Task.CompletedTask;
     private long _lastUsedUtcTicks;
+    private long _takesStarted;
     private int _activeTranscriptions;
     private bool _disposed;
 
@@ -194,7 +195,12 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     public async Task<RuntimeWorkerResult> StartAsync(CancellationToken cancellationToken = default)
     {
         TouchLastUsed();
-        return await _supervisor.StartAsync(_startupTimeout, cancellationToken).ConfigureAwait(false);
+        var started = await _supervisor.StartAsync(_startupTimeout, cancellationToken).ConfigureAwait(false);
+
+        // A card with a processor engine behind it: the processor takes over a card that will not start.
+        return !started.Succeeded && await TakeOverCardAsync(cancellationToken).ConfigureAwait(false) is not null
+            ? new RuntimeWorkerResult(true, RuntimeWorkerState.Ready)
+            : started;
     }
 
     public async Task<RuntimeWorkerResult> StopAsync(CancellationToken cancellationToken = default)
@@ -409,12 +415,48 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     public Task<Transcript> TranscribeAsync(
         CapturedAudio audio,
         CancellationToken cancellationToken = default) =>
-        TranscribeCoreAsync(audio, acquireForegroundResources: true, allowInternalRestart: true, cancellationToken);
+        TranscribeOrTakeOverAsync(audio, acquireForegroundResources: true, cancellationToken);
 
     public Task<Transcript> TranscribePreAdmittedBackgroundAsync(
         CapturedAudio audio,
         CancellationToken cancellationToken = default) =>
-        TranscribeCoreAsync(audio, acquireForegroundResources: false, allowInternalRestart: true, cancellationToken);
+        TranscribeOrTakeOverAsync(audio, acquireForegroundResources: false, cancellationToken);
+
+    /// <summary>A take on a Vulkan card that fails is made again on the processor, where one is attached.</summary>
+    private async Task<Transcript> TranscribeOrTakeOverAsync(
+        CapturedAudio audio,
+        bool acquireForegroundResources,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _takesStarted);
+        if (CardAlreadyTakenOver)
+        {
+            return await TakeOverTakeAsync(
+                audio,
+                TranscriptionFallbackReason.PrimaryWorkerRestartFailed,
+                acquireForegroundResources,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            // No quiet second worker on a card: its failure has to be seen, so the processor takes over.
+            return await TranscribeCoreAsync(audio, acquireForegroundResources, allowInternalRestart: !CanTakeOverCard, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (
+            _provider == RuntimeProviderKind.Vulkan && CanFallback(exception, cancellationToken))
+        {
+            return await TakeOverTakeAsync(
+                audio,
+                TranscriptionFallbackReason.PrimaryWorkerRestartFailed,
+                acquireForegroundResources,
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>How many takes this engine has been asked for, so a timing run can tell one ran beside it.</summary>
+    public long TakesStarted => Interlocked.Read(ref _takesStarted);
 
     private async Task<Transcript> TranscribeCoreAsync(
         CapturedAudio audio,

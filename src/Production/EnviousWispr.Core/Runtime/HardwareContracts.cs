@@ -66,6 +66,12 @@ public sealed record HardwareSnapshot(
     public bool HasActiveAdapter(GraphicsVendor vendor) =>
         GraphicsAdapters.Any(adapter => adapter.IsActive && adapter.Vendor == vendor);
 
+    /// <summary>A card worth trying through Vulkan. Whether it can is what the check on this PC finds out.</summary>
+    public bool HasVulkanCandidate =>
+        HasActiveAdapter(GraphicsVendor.Nvidia) ||
+        HasActiveAdapter(GraphicsVendor.Amd) ||
+        HasActiveAdapter(GraphicsVendor.Intel);
+
     public bool HasDirectMlCandidate(GraphicsVendor vendor) =>
         IsDirectMlRuntimeAvailable &&
         GraphicsAdapters.Any(adapter =>
@@ -108,7 +114,10 @@ public enum RuntimeProviderKind
     Cuda,
     DirectMl,
 
-    /// <summary>A graphics card of any make, through Vulkan. Only the Cohere engines use it (#519).</summary>
+    /// <summary>
+    /// A graphics card of any make, through Vulkan. Cohere (#519) and Whisper (#521) use it, and only
+    /// once the card has been checked on this PC.
+    /// </summary>
     Vulkan,
 }
 
@@ -197,6 +206,8 @@ public enum WhisperRuntimeSelectionReason
 {
     NvidiaCudaWithFullPrecisionModel,
     NvidiaCudaWithQuantizedModel,
+    VulkanWithFullPrecisionModel,
+    VulkanWithQuantizedModel,
     TunedCpuWithQuantizedModel,
     TunedCpuWithFullPrecisionModel,
     ManualProviderAccepted,

@@ -264,7 +264,8 @@ static TranscriptionEngineCreation? CreateTranscriptionEngine(
     // (UsedFallback with RuntimeProviderUnavailable), rather than start a card engine that cannot load.
     // No folder at all leaves the search as it was, and a card engine then finds its files beside the
     // executable or not at all, as before.
-    var cardUnreachable = provider != RuntimeProviderKind.Cpu &&
+    // Vulkan needs no folder of its own: the graphics driver supplies its loader.
+    var cardUnreachable = provider is not (RuntimeProviderKind.Cpu or RuntimeProviderKind.Vulkan) &&
         search is NativeRuntimeSearchPathOutcome.DirectoryMissing or NativeRuntimeSearchPathOutcome.Refused;
     if (engineKind == FinalAsrEngine.Whisper)
     {
@@ -351,7 +352,9 @@ static TranscriptionEngineCreation CreateWhisperEngine(
         language,
         OnInitStage: onStage);
     WhisperEngineOptions? fallback = null;
-    if (provider != RuntimeProviderKind.Cpu)
+    // NONE FOR VULKAN: Whisper.net keeps the first native library a process loads, so this process cannot
+    // go back to the processor's. The app's own processor worker takes over instead. Ref: #521.
+    if (provider == RuntimeProviderKind.Cuda)
     {
         var quantizedPath = Path.Combine(modelDirectory, WhisperModelFileNames.Quantized);
         var fallbackPack = File.Exists(quantizedPath)

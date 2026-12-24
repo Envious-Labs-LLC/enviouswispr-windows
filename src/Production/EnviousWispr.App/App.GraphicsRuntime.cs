@@ -111,8 +111,11 @@ public partial class App
 
         _window?.SetGraphicsRuntimeDelivery(
             new(
-                $"Whisper is running on the processor. Download graphics support (about {Gigabytes(totalBytes)} GB) " +
-                "to use your NVIDIA graphics card, verified file by file.",
+                _transcriptionEngine?.Provider == RuntimeProviderKind.Vulkan
+                    ? "Whisper already runs on your graphics card. NVIDIA's own files " +
+                        $"(about {Gigabytes(totalBytes)} GB, verified file by file) make it a little faster."
+                    : $"Whisper is running on the processor. Download graphics support (about {Gigabytes(totalBytes)} GB) " +
+                        "to use your NVIDIA graphics card, verified file by file.",
                 CanDownload: true),
             cudaRuntimeInstalled: false);
     }
@@ -314,7 +317,7 @@ public partial class App
         }
 
         _window?.SetGraphicsRuntimeDelivery(new(
-            "Download verified. Dictation moves to your graphics card as soon as nothing is being dictated."));
+            "Download verified. Dictation starts using NVIDIA's files as soon as nothing is being dictated."));
         await SwitchTranscriptionToGraphicsRuntimeAsync().ConfigureAwait(true);
     }
 
@@ -424,9 +427,9 @@ public partial class App
     private static string GraphicsRuntimeFailureSentence(ModelDeliveryResult result) => result.Failure switch
     {
         ModelDeliveryFailure.NetworkUnavailable =>
-            "Could not reach the download server. Dictation keeps running on the processor; try again and the download resumes where it stopped.",
+            "Could not reach the download server. Dictation keeps working; try again and the download resumes where it stopped.",
         ModelDeliveryFailure.SourceRejected =>
-            "The download server refused the request. Dictation keeps running on the processor; try again later.",
+            "The download server refused the request. Dictation keeps working; try again later.",
         ModelDeliveryFailure.InsufficientDisk =>
             $"Not enough free disk space for graphics support: about {Megabytes(result.RequiredBytes)} MB needed, {Megabytes(result.AvailableBytes)} MB free.",
         ModelDeliveryFailure.IntegrityMismatch =>
@@ -436,7 +439,7 @@ public partial class App
         ModelDeliveryFailure.AppVersionTooOld =>
             "Graphics support needs a newer EnviousWispr. Check for updates first.",
         ModelDeliveryFailure.Cancelled =>
-            "Download cancelled. Dictation keeps running on the processor; the download resumes from where it stopped when you try again.",
+            "Download cancelled. Dictation keeps working; the download resumes from where it stopped when you try again.",
         _ => "This build's graphics support manifest is not valid. Reinstall EnviousWispr.",
     };
 }

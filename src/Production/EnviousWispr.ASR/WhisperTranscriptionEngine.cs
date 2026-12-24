@@ -6,6 +6,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Runtime;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
+using Whisper.net.Logger;
 
 namespace EnviousWispr.ASR;
 
@@ -28,6 +29,10 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
     // A take that names no language runs in the language this engine was built with.
     private readonly string _initialLanguage;
     private Action<string, double?>? _activeProgressCallback;
+
+    // Set for a Vulkan engine only.
+    private readonly VulkanBackendProof? _cardProof;
+    private readonly IDisposable? _cardLog;
     private bool _disposed;
 
     public WhisperTranscriptionEngine(WhisperEngineOptions options)
@@ -43,15 +48,26 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         {
             options.OnInitStage?.Invoke("ModelInitStarted");
             RuntimeOptions.LoadedLibrary = null;
-            RuntimeOptions.RuntimeLibraryOrder = options.Provider == RuntimeProviderKind.Cuda
-                ? [RuntimeLibrary.Cuda]
-                : [RuntimeLibrary.Cpu];
+            RuntimeOptions.RuntimeLibraryOrder = options.Provider switch
+            {
+                RuntimeProviderKind.Cuda => [RuntimeLibrary.Cuda],
+                RuntimeProviderKind.Vulkan => [RuntimeLibrary.Vulkan],
+                _ => [RuntimeLibrary.Cpu],
+            };
+            // LISTENING BEFORE THE MODEL LOADS: the proof that the card ran is in what whisper.cpp logs.
+            if (options.Provider == RuntimeProviderKind.Vulkan)
+            {
+                _cardProof = new VulkanBackendProof();
+                _cardLog = LogProvider.AddLogger((_, message) => _cardProof.Observe(message));
+            }
             factory = WhisperFactory.FromPath(
                 Path.GetFullPath(options.ModelPath),
                 new WhisperFactoryOptions
                 {
-                    UseGpu = options.Provider == RuntimeProviderKind.Cuda,
-                    UseFlashAttention = options.UseFlashAttention,
+                    UseGpu = options.Provider != RuntimeProviderKind.Cpu,
+                    // Off on Vulkan: flash attention is behind reported device-lost crashes on some cards
+                    // (whisper.cpp #3537).
+                    UseFlashAttention = options.UseFlashAttention && options.Provider != RuntimeProviderKind.Vulkan,
                     GpuDevice = options.CudaDeviceId,
                 });
             options.OnInitStage?.Invoke("WeightsMapped");
@@ -64,6 +80,7 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         catch (Exception exception) when (IsRuntimeFailure(exception))
         {
             factory?.Dispose();
+            _cardLog?.Dispose();
             throw Failure(
                 options.Provider == RuntimeProviderKind.Cpu
                     ? AppErrorCode.TranscriptionFailed
@@ -135,6 +152,7 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             _activeProgressCallback = onProgress;
+            _cardProof?.BeginTake();
 
             // THE LANGUAGE IS CHECKED ONCE, THEN THE TAKE IS DECODED IN IT (#521). Each check is a full
             // encoder run, about 5 seconds on a processor. Left on automatic, whisper.cpp checks the
@@ -177,6 +195,13 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
             }
 
             processorPhase.Returned();
+
+            // whisper.cpp carries on with the processor when the card does not start, and says so only in
+            // its log. Words made that way are not a card's words: fail, and let a processor worker take over.
+            if (_cardProof is { Ran: false })
+            {
+                throw Failure(AppErrorCode.RuntimeProviderUnavailable);
+            }
 
             // A silent take still has to be decoded in some language; it is not one the app heard.
             var heard = check.Language is not null && !AudioQuietCut.IsBelowVoicedFloor(audio.Samples.Span)
@@ -416,7 +441,8 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         ArgumentException.ThrowIfNullOrWhiteSpace(options.ModelPath);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ThreadCount, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(options.CudaDeviceId);
-        if (options.Provider is not (RuntimeProviderKind.Cpu or RuntimeProviderKind.Cuda))
+        if (options.Provider is not
+            (RuntimeProviderKind.Cpu or RuntimeProviderKind.Cuda or RuntimeProviderKind.Vulkan))
         {
             throw Failure(AppErrorCode.RuntimeProviderIncompatible);
         }
@@ -452,6 +478,7 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         }
 
         _factory.Dispose();
+        _cardLog?.Dispose();
         _transcriptionGate.Dispose();
         GC.SuppressFinalize(this);
     }
@@ -470,6 +497,7 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         }
 
         _factory.Dispose();
+        _cardLog?.Dispose();
         _transcriptionGate.Dispose();
         GC.SuppressFinalize(this);
     }
