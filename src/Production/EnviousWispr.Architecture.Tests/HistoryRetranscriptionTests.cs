@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -89,7 +90,7 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         var timings = new TranscriptTimingStore(Path.Combine(_folder, "timings"));
         var timing = TranscriptTimingSidecarBuilder.BuildFromTokenTimings(
             "old words unpolished",
-            [new TranscriptTokenTiming("old", 0, 100), new TranscriptTokenTiming(" words", 100, 200), new TranscriptTokenTiming(" unpolished", 200, 300)]);
+            [Token("old", 0), Token(" words", 100), Token(" unpolished", 200)]);
         Assert.NotNull(timing);
         await timings.SaveAsync(entry.Id, timing);
         var service = new HistoryRetranscriptionService(store, timings, audio: null);
@@ -242,6 +243,9 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         Assert.True((await store.AddAsync(entry, retentionDays: 30, DateTimeOffset.UtcNow)).Succeeded);
         return (await store.GetAsync(entry.Id))!;
     }
+
+    private static TranscriptTokenTiming Token(string text, int startMs) =>
+        new(text, TimeSpan.FromMilliseconds(startMs), TimeSpan.FromMilliseconds(startMs + 100));
 
     private static FileTranscriptionResult Completed(string text) =>
         new(FileTranscriptionOutcome.Completed, text, Pieces: 1, TimeSpan.FromSeconds(1), EngineId: "whisper-large-v3-turbo:cpu");
