@@ -173,7 +173,7 @@ public sealed class CohereEngineTests : IDisposable
         {
             entered.Set();
             stopAsked = stop.WaitHandle.WaitOne(limit);
-            finish.Wait(limit);
+            finish.Wait(limit, CancellationToken.None);
         };
 
         // Exact silence never reaches the model, so the take carries a sound.
