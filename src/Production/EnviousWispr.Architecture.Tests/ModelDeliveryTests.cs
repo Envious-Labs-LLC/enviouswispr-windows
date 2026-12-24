@@ -534,7 +534,7 @@ public sealed class ModelDeliveryTests
 
         Assert.True((await installed.InstallAgainAsync()).Succeeded);
         Assert.True(File.Exists(installed.Marker));
-        Assert.True((await installed.Store.OpenActiveOfflineAsync("speech")).Succeeded);
+        Assert.Equal(ModelDeliveryFailure.None, (await installed.Store.OpenActiveOfflineAsync("speech")).Failure);
     }
 
     private sealed class CheckedModel : IDisposable
@@ -543,6 +543,9 @@ public sealed class ModelDeliveryTests
         private readonly ModelFixture _fixture = new();
         private readonly RoutingHandler _handler = new(_ => Ok(Bytes));
         private string _root = string.Empty;
+
+        // Signed once: a second signature would be a second manifest, so another directory.
+        private byte[] _envelope = [];
 
         public ModelStore Store { get; private set; } = null!;
 
@@ -558,6 +561,7 @@ public sealed class ModelDeliveryTests
             var model = new CheckedModel();
             model._root = model._fixture.CreateStoreDirectory();
             model.Store = model._fixture.Store(model._root, model._handler);
+            model._envelope = model._fixture.Envelope("speech", "1.0.0", Bytes);
             var result = await model.InstallAgainAsync();
             Assert.True(result.Succeeded);
             model.Directory = result.Installed!.DirectoryPath;
@@ -566,7 +570,7 @@ public sealed class ModelDeliveryTests
         }
 
         public Task<ModelDeliveryResult> InstallAgainAsync() =>
-            Store.InstallAsync(_fixture.Envelope("speech", "1.0.0", Bytes));
+            Store.InstallAsync(_envelope);
 
         public async Task CorruptKeepingItsStampAsync()
         {

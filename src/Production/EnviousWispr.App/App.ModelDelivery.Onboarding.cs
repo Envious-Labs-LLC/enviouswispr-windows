@@ -697,6 +697,85 @@ public partial class App
         return true;
     }
 
+    private async Task PresentMissingModelsAsync()
+    {
+        _missingModelIds = await MissingModelIdsAsync(_settings.Preferences).ConfigureAwait(true);
+        if (_missingModelIds.Count == 0)
+        {
+            _window?.SetModelDelivery(new(
+                "The speech model this build pins is installed and verified.",
+                Stage: SpeechModelDelivery.Installed));
+        }
+        else
+        {
+            var installable = _missingModelIds.Where(id => BundledModelManifests.TryRead(id) is not null).ToArray();
+            if (installable.Length == 0)
+            {
+                _window?.SetModelDelivery(new(
+                    "This build cannot download the model it needs. Reinstall EnviousWispr.",
+                    Stage: SpeechModelDelivery.CannotDownload));
+            }
+            else
+            {
+                var totalBytes = installable.Sum(id =>
+                    BundledModelManifests.Load(id, new ModelManifestVerifier(new Dictionary<string, string>()))
+                        .Manifest?.Payload.Files.Sum(file => file.SizeBytes) ?? 0);
+                _window?.SetModelDelivery(new(
+                    $"{SentenceStart(DescribeModels(installable))} {(installable.Length == 1 ? "is" : "are")} not installed on this PC. About {Megabytes(totalBytes)} MB to download, verified file by file.",
+                    CanDownload: true,
+                    Stage: SpeechModelDelivery.Missing));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hashes a model in full after it failed to load, in the background, and shows it as not
+    /// installed when its files are damaged (#530).
+    /// </summary>
+    /// <remarks>
+    /// NOTHING WAITS FOR THIS. The fallback has already had its turn and a dictation in progress keeps
+    /// its words; the store hashes a folder once until one of its files changes.
+    /// </remarks>
+    private void RecheckModelAfterLoadFailure(string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || Leaving)
+        {
+            return;
+        }
+
+        var store = OfflineModelStore;
+        _ = RecheckAsync();
+
+        async Task RecheckAsync()
+        {
+            try
+            {
+                if (!await Task.Run(() => store.RecheckAsync(directory)).ConfigureAwait(true) || Leaving)
+                {
+                    return;
+                }
+
+                await RefreshLivePreviewModelInventoryAsync().ConfigureAwait(true);
+                await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
+                await RefreshEgOneInventoryAsync().ConfigureAwait(true);
+                _cudaRuntimeDirectory = await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(true);
+                PresentGraphicsRuntime();
+                await PresentMissingModelsAsync().ConfigureAwait(true);
+            }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+            {
+                _logger.Write(new AppLogEntry(
+                    DateTimeOffset.UtcNow,
+                    AppEventCode.UnhandledFailure,
+                    AppFailureCategory.Unknown));
+            }
+        }
+    }
+
+    /// <summary>The same, asked from whichever thread met the failure.</summary>
+    private void QueueModelRecheck(string? directory) =>
+        _window?.DispatcherQueue.TryEnqueue(() => RecheckModelAfterLoadFailure(directory));
+
     private static string DescribeModels(IReadOnlyList<string> modelIds)
     {
         var names = modelIds.Select(ModelDisplayName).ToArray();
