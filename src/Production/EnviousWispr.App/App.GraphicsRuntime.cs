@@ -261,6 +261,8 @@ public partial class App
         if (!Leaving)
         {
             PresentGraphicsRuntime();
+            // The chooser's wait times depend on where each model runs.
+            await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
         }
     }
 
@@ -348,6 +350,8 @@ public partial class App
                 if (!Leaving)
                 {
                     PresentGraphicsRuntime();
+                    // The chooser's wait times depend on where each model runs.
+                    await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
                 }
 
                 return;

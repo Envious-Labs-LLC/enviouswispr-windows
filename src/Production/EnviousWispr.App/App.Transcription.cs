@@ -27,6 +27,7 @@ public partial class App
     private RuntimeWorkerTranscriptionOptions? _livePreviewOptions;
     // Replaced, never changed in place, so a reader on another thread sees one whole set.
     private volatile HashSet<FinalAsrEngine> _installedFinalEngines = new HashSet<FinalAsrEngine>();
+    private readonly Lock _installedFinalEnginesGate = new();
     /// <summary>Why <see cref="_previewEngine"/> could not be built, or null when it was.</summary>
     /// <remarks>
     /// HELD RATHER THAN LOGGED WHERE IT IS DISCOVERED. Configuration runs on every launch,
@@ -72,6 +73,11 @@ public partial class App
             }
         }
     }
+
+    private static DictationStatus StandInStatus(FinalAsrEngine chosen, FinalAsrEngine running) =>
+        DictationStatus.Advisory(
+            $"{SpeechModels.For(chosen).Name} is not downloaded, so {SpeechModels.For(running).Name} is taking dictation",
+            StatusActions.OpenTranscription);
 
     private bool HasActiveOrStartingDictation() =>
         _sessionCoordinator?.IsStartingOrRecording == true ||
@@ -178,6 +184,32 @@ public partial class App
         RecordInstalled(FinalAsrEngine.CohereSmall, cohereSmallDirectory is not null);
         _meetingUiHost?.NotifyStateChanged();
         _cudaRuntimeDirectory = cudaDirectoryTask.Result;
+        // A model picked and never downloaded (cancelled, no network, app closed) must not leave
+        // dictation off: another one runs, and the choice stays so the chooser still offers it.
+        FinalAsrEngine? missingChoice = null;
+        if (modelDirectory is null &&
+            _settings.HasCompletedOnboarding &&
+            string.IsNullOrWhiteSpace(environmentEngine) &&
+            _removedSpeechChoice != engine)
+        {
+            var installed = new Dictionary<FinalAsrEngine, string?>
+            {
+                [FinalAsrEngine.Parakeet] = parakeetPreviewDirectory,
+                [FinalAsrEngine.Whisper] = whisperFinalDirectory,
+                [FinalAsrEngine.CohereLarge] = cohereLargeDirectory,
+                [FinalAsrEngine.CohereSmall] = cohereSmallDirectory,
+            };
+            if (StartupSpeechModel.Choose(
+                    engine,
+                    candidate => installed[candidate] is not null,
+                    candidate => LanguageCatalog.IsSupported(candidate, whisperLanguage)) is { } standIn)
+            {
+                missingChoice = engine;
+                engine = standIn;
+                modelDirectory = installed[standIn];
+            }
+        }
+
         if (modelDirectory is null)
         {
             RecordAppLaunchedOnce(hardware: null, hasParakeet: hasParakeet, hasWhisper: hasWhisper);
@@ -322,7 +354,9 @@ public partial class App
             // the run was never going to be on a card, there is no consequence to report and the
             // quiet line stands.
             SetStartupTranscriptionStatus(
-                (degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart
+                (missingChoice is { } unavailable
+                    ? StandInStatus(unavailable, engine)
+                    : degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart
                     ? DictationStatus.Advisory(
                         "Your graphics card did not start, so dictation is slower", StatusActions.OpenTranscription)
                     : DictationStatus.Quiet("Local transcription ready on the processor"))
@@ -353,9 +387,11 @@ public partial class App
 
         ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
         SetStartupTranscriptionStatus(
-            (announceReadiness && !Leaving
-                ? DictationStatus.EngineReady()
-                : DictationStatus.Quiet("Local transcription ready"))
+            (missingChoice is { } absent
+                ? StandInStatus(absent, engine)
+                : announceReadiness && !Leaving
+                    ? DictationStatus.EngineReady()
+                    : DictationStatus.Quiet("Local transcription ready"))
             .AboutTheTranscriptionEngine());
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
         SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
@@ -644,9 +680,13 @@ public partial class App
 
     private void RecordInstalled(FinalAsrEngine engine, bool installed)
     {
-        var next = new HashSet<FinalAsrEngine>(_installedFinalEngines);
-        _ = installed ? next.Add(engine) : next.Remove(engine);
-        _installedFinalEngines = next;
+        // Meetings and the window both report, so the copy and the swap are one step.
+        lock (_installedFinalEnginesGate)
+        {
+            var next = new HashSet<FinalAsrEngine>(_installedFinalEngines);
+            _ = installed ? next.Add(engine) : next.Remove(engine);
+            _installedFinalEngines = next;
+        }
     }
 
     /// <summary>A worker that cannot be started has its model hashed in full (#530).</summary>

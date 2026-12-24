@@ -1,3 +1,4 @@
+using System.Globalization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -21,7 +22,8 @@ public sealed record SpeechEngineModelState(
     SpeechModelDelivery DeliveryStage = SpeechModelDelivery.Unknown,
     double? DownloadPercent = null,
     string? StatusDetail = null,
-    string? BundleSizeText = null)
+    string? BundleSizeText = null,
+    bool RunsOnGraphics = false)
 {
     public static SpeechEngineModelState Unknown(string bundleSizeText) => new(
         IsInstalled: false,
@@ -192,7 +194,7 @@ public static class EnginePolishPresentation
     public const string ParakeetBundleSizeLabel = "638 MB";
     public const string WhisperBundleSizeLabel = "548 MB";
     public const string CohereLargeBundleSizeLabel = "1.4 GB";
-    public const string CohereSmallBundleSizeLabel = "386 MB";
+    public const string CohereSmallBundleSizeLabel = "368 MB";
     public const string RemovalBlockedBusyNotice =
         "Finish the current dictation or file transcription before removing a speech model.";
     public const string SpeechDownloadBlockedBusyNotice =
@@ -226,14 +228,14 @@ public static class EnginePolishPresentation
             Name: "Cohere Large",
             BadgeText: "14 languages",
             Description: "Very accurate local speech recognition for 14 languages (1.4 GB).",
-            IconGlyph: "\uE8D2",
+            IconGlyph: "\uF272",
             ShowWhisperLanguage: true,
             IsRecommended: false),
         FinalAsrEngine.CohereSmall => new EngineSummaryPresentation(
             Name: "Cohere Small",
             BadgeText: "14 languages",
-            Description: "Small local speech recognition for 14 languages (386 MB) that is quick even without a graphics card.",
-            IconGlyph: "\uE8D2",
+            Description: "Small local speech recognition for 14 languages (368 MB) that is quick even without a graphics card.",
+            IconGlyph: "\uEC0A",
             ShowWhisperLanguage: true,
             IsRecommended: false),
     };
@@ -275,6 +277,50 @@ public static class EnginePolishPresentation
         FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "14 languages",
     };
 
+    /// <summary>The two words the chooser says about a model, and how many languages it knows.</summary>
+    public static (string Tagline, string Languages) DescribeModelChoice(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Parakeet => ("Good all-rounder", "25"),
+        FinalAsrEngine.CohereLarge => ("Most accurate", "14"),
+        FinalAsrEngine.CohereSmall => ("Smallest", "14"),
+        FinalAsrEngine.Whisper => ("Most languages", "99+"),
+    };
+
+    /// <summary>The size shown beside each model, as bytes, for the space the installed ones take.</summary>
+    public static long ModelBytes(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Parakeet => 638L * 1024 * 1024,
+        FinalAsrEngine.Whisper => 548L * 1024 * 1024,
+        FinalAsrEngine.CohereLarge => 1_434L * 1024 * 1024,
+        FinalAsrEngine.CohereSmall => 368L * 1024 * 1024,
+    };
+
+    /// <summary>
+    /// Seconds from the end of 30 seconds of speech to the words, measured in this app's own speech
+    /// process on a fast desktop PC: on its NVIDIA card, or on its processor.
+    /// </summary>
+    public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics) => (engine, onGraphics) switch
+    {
+        (FinalAsrEngine.Whisper, true) => "0.2 s",
+        (FinalAsrEngine.Whisper, false) => "12 s",
+        // Parakeet stays on the processor, whatever the card.
+        (FinalAsrEngine.Parakeet, _) => "3.5 s",
+        (FinalAsrEngine.CohereLarge, true) => "0.2 s",
+        (FinalAsrEngine.CohereLarge, false) => "1.9 s",
+        (FinalAsrEngine.CohereSmall, true) => "0.1 s",
+        (FinalAsrEngine.CohereSmall, false) => "0.7 s",
+    };
+
+    public static string SpeechModelFootnote(long installedBytes)
+    {
+        const string wait = "Wait time: after 30 seconds of speech on a fast desktop PC. Yours may take longer.";
+        return installedBytes <= 0
+            ? wait
+            : string.Create(
+                CultureInfo.CurrentCulture,
+                $"{wait} {installedBytes / (1024d * 1024 * 1024):0.0} GB used on this PC.");
+    }
+
     public static SpeechEngineCardPresentation DescribeEngineCard(
         FinalAsrEngine engine,
         FinalAsrEngine selectedEngine,
@@ -301,13 +347,15 @@ public static class EnginePolishPresentation
         var bundleSize = string.IsNullOrWhiteSpace(state.BundleSizeText)
             ? DefaultBundleSizeLabel(engine)
             : state.BundleSizeText;
-        var (tagline, hardwareNote) = engine switch
+        var hardwareNote = engine switch
         {
-            FinalAsrEngine.Whisper => ("Broad multilingual", "Best with NVIDIA GPU"),
-            FinalAsrEngine.Parakeet => ("Fast local accuracy", "Runs fast on CPU"),
-            FinalAsrEngine.CohereLarge => ("Highest accuracy", "Uses your graphics card"),
-            FinalAsrEngine.CohereSmall => ("Small and quick", "Runs fast on CPU"),
+            FinalAsrEngine.Whisper => "Best with NVIDIA GPU",
+            FinalAsrEngine.Parakeet => "Runs fast on CPU",
+            FinalAsrEngine.CohereLarge => "Uses your graphics card",
+            FinalAsrEngine.CohereSmall => "Runs fast on CPU",
         };
+        // The row's words and its spoken name come from one place.
+        var tagline = DescribeModelChoice(engine).Tagline;
         var isDownloading = state.DeliveryStage == SpeechModelDelivery.Downloading;
         var isActivating = state.DeliveryStage == SpeechModelDelivery.Activating;
         var showDownload = !state.IsInstalled &&
@@ -388,6 +436,17 @@ public static class EnginePolishPresentation
             FinalAsrEngine.CohereLarge => DescribeCohereRemovalDialog(SpeechModels.CohereLarge.Name),
             FinalAsrEngine.CohereSmall => DescribeCohereRemovalDialog(SpeechModels.CohereSmall.Name),
         };
+    }
+
+    /// <summary>For a model taking dictation although another one is chosen.</summary>
+    public static SpeechEngineRemovalConfirmation DescribeRunningModelRemovalDialog(FinalAsrEngine engine)
+    {
+        var name = SpeechModels.For(engine).Name;
+        return new(
+            Title: $"Remove {name} model?",
+            Message: $"{name} is taking dictation right now. After you remove it, EnviousWispr uses another model on this PC if there is one.",
+            ConfirmButtonText: "Remove model",
+            CancelButtonText: "Keep model");
     }
 
     private static SpeechEngineRemovalConfirmation DescribeCohereRemovalDialog(string name) => new(

@@ -1,3 +1,4 @@
+using EnviousWispr.App.Pages.Settings;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Presentation;
@@ -614,77 +615,67 @@ public sealed partial class MainWindow
         }
     }
 
-    // Neither card checked means the saved model has no card here: keep it, never replace it.
-    private FinalAsrEngine SelectedFinalEngine() =>
-        WhisperEngineCard?.IsChecked == true
-            ? FinalAsrEngine.Whisper
-            : ParakeetEngineCard?.IsChecked == true
-                ? FinalAsrEngine.Parakeet
-                : _settings?.Preferences.Dictation.FinalEngine ?? _lastActiveEngine ?? FinalAsrEngine.Parakeet;
-
-    private void SetSelectedFinalEngineCards(FinalAsrEngine selectedEngine)
+    private SpeechModelRowView[] SpeechModelRows()
     {
-        if (ParakeetEngineCard is not null)
-        {
-            ParakeetEngineCard.IsChecked = selectedEngine == FinalAsrEngine.Parakeet;
-        }
-
-        if (WhisperEngineCard is not null)
-        {
-            WhisperEngineCard.IsChecked = selectedEngine == FinalAsrEngine.Whisper;
-        }
-
-        RenderSpeechEngineCards();
+        var view = _settingsPageView?.EngineSectionView;
+        return view is null
+            ? []
+            : [view.ParakeetModelRow, view.CohereLargeModelRow, view.CohereSmallModelRow, view.WhisperModelRow];
     }
 
-    private FinalAsrEngine ResolveEngineFromCard(object sender) =>
-        sender is RadioButton radio && ReferenceEquals(radio, WhisperEngineCard)
-            ? FinalAsrEngine.Whisper
-            : ReferenceEquals(sender, ParakeetEngineCard)
-                ? FinalAsrEngine.Parakeet
-                : SelectedFinalEngine();
+    // No row checked means the page is not built yet: keep the saved model, never replace it.
+    private FinalAsrEngine SelectedFinalEngine() =>
+        SpeechModelRows().FirstOrDefault(row => row.IsChosen)?.Engine
+            ?? _settings?.Preferences.Dictation.FinalEngine ?? _lastActiveEngine ?? FinalAsrEngine.Parakeet;
 
     private void ApplySelectedEngineCard(FinalAsrEngine selectedEngine)
     {
         _lastActiveEngine = selectedEngine;
-        SetSelectedFinalEngineCards(selectedEngine);
+        RenderSpeechEngineCards(selectedEngine);
         UpdateActiveEngineDisplay(selectedEngine);
         UpdateHistoryStatusCards();
         ShowSpeechEngineNotice(string.Empty);
         _ = TriggerAutoSaveAsync();
     }
 
-    internal void EngineCardChecked(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// A model already on this PC is used from the next recording. One that is not starts its download,
+    /// and the model that is running keeps taking dictation until the new one is ready.
+    /// </summary>
+    internal void SpeechModelChosen(FinalAsrEngine engine)
     {
-        if (_isApplyingSettings || _settings is null)
+        if (_renderingSpeechModels || _isApplyingSettings || _settings is null || _lastActiveEngine == engine)
         {
             return;
         }
 
-        var selectedEngine = ResolveEngineFromCard(sender);
-        if (_lastActiveEngine == selectedEngine)
+        var state = ModelStateFor(engine);
+        var previous = _lastActiveEngine ?? _settings.Preferences.Dictation.FinalEngine;
+        var notice = state.IsInstalled
+            ? null
+            : state.DeliveryStage == SpeechModelDelivery.CannotDownload
+                ? "This build cannot download this speech model. Reinstall EnviousWispr."
+                : _activeSpeechDownloadEngine is { } busy && busy != engine
+                    ? "Finish or cancel the current download first."
+                    : null;
+        if (notice is not null)
         {
-            RenderSpeechEngineCards();
+            RenderSpeechEngineCards(previous);
+            ShowSpeechEngineNotice(notice);
             return;
         }
 
-        ApplySelectedEngineCard(selectedEngine);
+        ApplySelectedEngineCard(engine);
+        if (!state.IsInstalled && state.CanDownload && _activeSpeechDownloadEngine != engine)
+        {
+            SpeechEngineDownloadRequested?.Invoke(engine);
+        }
     }
 
-    internal void EngineCardClicked(object sender, RoutedEventArgs e)
+    internal void SpeechModelDownload(FinalAsrEngine engine)
     {
-        if (_isApplyingSettings || _settings is null)
-        {
-            return;
-        }
-
-        var selectedEngine = ResolveEngineFromCard(sender);
-        if (_lastActiveEngine == selectedEngine)
-        {
-            return;
-        }
-
-        ApplySelectedEngineCard(selectedEngine);
+        ShowSpeechEngineNotice(string.Empty);
+        SpeechEngineDownloadRequested?.Invoke(engine);
     }
 
     internal void ChangeEngineButton_Click(object sender, RoutedEventArgs e) =>
@@ -736,73 +727,6 @@ public sealed partial class MainWindow
             ChangeEngineButton,
             _activeEngineCardPointerOver);
 
-    internal void ParakeetEngineCardContainer_Tapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (IsTapFromNestedActionButton(e.OriginalSource) || _settings is null)
-        {
-            return;
-        }
-
-        if (ParakeetEngineCard is not null && ParakeetEngineCard.IsChecked != true)
-        {
-            ParakeetEngineCard.IsChecked = true;
-        }
-    }
-
-    internal void WhisperEngineCardContainer_Tapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (IsTapFromNestedActionButton(e.OriginalSource) || _settings is null)
-        {
-            return;
-        }
-
-        if (WhisperEngineCard is not null && WhisperEngineCard.IsChecked != true)
-        {
-            WhisperEngineCard.IsChecked = true;
-        }
-    }
-
-    internal void EngineCardsGrid_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (EngineCardsGrid is null || ParakeetEngineCardContainer is null || WhisperEngineCardContainer is null ||
-            ParakeetCardColumn is null || WhisperCardColumn is null)
-        {
-            return;
-        }
-
-        var stacked = e.NewSize.Width < 540;
-        if (stacked)
-        {
-            WhisperCardColumn.Width = new GridLength(0);
-            Grid.SetRow(WhisperEngineCardContainer, 1);
-            Grid.SetColumn(WhisperEngineCardContainer, 0);
-        }
-        else
-        {
-            WhisperCardColumn.Width = new GridLength(1, GridUnitType.Star);
-            Grid.SetRow(WhisperEngineCardContainer, 0);
-            Grid.SetColumn(WhisperEngineCardContainer, 1);
-        }
-    }
-
-    internal void ParakeetDownloadButton_Click(object sender, RoutedEventArgs e)
-    {
-        ShowSpeechEngineNotice(string.Empty);
-        SpeechEngineDownloadRequested?.Invoke(FinalAsrEngine.Parakeet);
-    }
-
-    internal void WhisperDownloadButton_Click(object sender, RoutedEventArgs e)
-    {
-        ShowSpeechEngineNotice(string.Empty);
-        SpeechEngineDownloadRequested?.Invoke(FinalAsrEngine.Whisper);
-    }
-
-    internal async void ParakeetRemoveButton_Click(object sender, RoutedEventArgs e) =>
-        await HandleSpeechEngineRemoveClickAsync(FinalAsrEngine.Parakeet).ConfigureAwait(true);
-
-    internal async void WhisperRemoveButton_Click(object sender, RoutedEventArgs e) =>
-        await HandleSpeechEngineRemoveClickAsync(FinalAsrEngine.Whisper).ConfigureAwait(true);
-
     private async Task HandleSpeechEngineRemoveClickAsync(FinalAsrEngine engine)
     {
         if (_session.Closing)
@@ -823,10 +747,13 @@ public sealed partial class MainWindow
             (!_livePreviewWhisperInstalled || _settings.Preferences.LivePreviewEngine == LivePreviewEngineChoice.Parakeet);
         // THE RULE LIVES IN EnginePolishPresentation beside the dialog text it describes, so the
         // question and the words can never drift apart. The window still reads the settings.
+        var isRunningStandIn = !isSelectedFinalEngine &&
+            _latestEngineReadiness == SpeechEngineReadiness.Ready &&
+            _latestEngineReadinessEngine == engine;
         var requiresConfirm = EnginePolishPresentation.RequiresRemovalConfirmation(
             engine,
             livePreviewUsesParakeet,
-            isSelectedFinalEngine);
+            isSelectedFinalEngine || isRunningStandIn);
         if (requiresConfirm)
         {
             if (Content?.XamlRoot is not { } xamlRoot)
@@ -834,10 +761,12 @@ public sealed partial class MainWindow
                 return;
             }
 
-            var confirmation = EnginePolishPresentation.DescribeActiveEngineRemovalDialog(
-                engine,
-                livePreviewUsesParakeet,
-                isSelectedFinalEngine);
+            var confirmation = isRunningStandIn
+                ? EnginePolishPresentation.DescribeRunningModelRemovalDialog(engine)
+                : EnginePolishPresentation.DescribeActiveEngineRemovalDialog(
+                    engine,
+                    livePreviewUsesParakeet,
+                    isSelectedFinalEngine);
             var dialog = new ContentDialog
             {
                 XamlRoot = xamlRoot,
@@ -921,68 +850,77 @@ public sealed partial class MainWindow
             : Visibility.Visible;
     }
 
-    private void RenderSpeechEngineCards()
+    private bool _renderingSpeechModels;
+
+    private void RenderSpeechEngineCards(FinalAsrEngine? selected = null)
     {
-        var selectedEngine = SelectedFinalEngine();
-        var recommendation = WindowsSetupRecommender.Recommend(BuildSetupHardwareSnapshot());
-        var recommendedEngine = recommendation.Speech.PrimaryEngine;
-        var recommendedBadge = recommendation.Speech.PrimaryLabel;
-        var parakeetOtherInFlight = _activeSpeechDownloadEngine is not null && _activeSpeechDownloadEngine != FinalAsrEngine.Parakeet;
-        var whisperOtherInFlight = _activeSpeechDownloadEngine is not null && _activeSpeechDownloadEngine != FinalAsrEngine.Whisper;
-        var parakeetCard = EnginePolishPresentation.DescribeEngineCard(
-            FinalAsrEngine.Parakeet,
-            selectedEngine,
-            ModelStateFor(FinalAsrEngine.Parakeet),
-            parakeetOtherInFlight,
-            recommendedEngine,
-            recommendedBadge);
-        var whisperCard = EnginePolishPresentation.DescribeEngineCard(
-            FinalAsrEngine.Whisper,
-            selectedEngine,
-            ModelStateFor(FinalAsrEngine.Whisper),
-            whisperOtherInFlight,
-            recommendedEngine,
-            recommendedBadge);
-
-        if (ParakeetCardStatusText is not null)
+        var selectedEngine = selected ?? SelectedFinalEngine();
+        var installedBytes = 0L;
+        _renderingSpeechModels = true;
+        try
         {
-            SetLiveText(ParakeetCardStatusText, parakeetCard.StatusText);
+            foreach (var row in SpeechModelRows())
+            {
+                var state = ModelStateFor(row.Engine);
+                var card = EnginePolishPresentation.DescribeEngineCard(
+                    row.Engine,
+                    selectedEngine,
+                    state,
+                    _activeSpeechDownloadEngine is not null && _activeSpeechDownloadEngine != row.Engine);
+                row.Show(
+                    card,
+                    EnginePolishPresentation.WaitTimeText(row.Engine, state.RunsOnGraphics),
+                    ResolveWindowThemeBrush("BrandAccentLightBrush"),
+                    ResolveWindowThemeBrush("BrandAccentBrush"),
+                    ResolveWindowThemeBrush("BrandDividerBrush"));
+                if (state.IsInstalled)
+                {
+                    installedBytes += EnginePolishPresentation.ModelBytes(row.Engine);
+                }
+            }
+        }
+        finally
+        {
+            _renderingSpeechModels = false;
         }
 
-        if (WhisperCardStatusText is not null)
+        if (SpeechModelFootnoteText is not null)
         {
-            SetLiveText(WhisperCardStatusText, whisperCard.StatusText);
+            SpeechModelFootnoteText.Text = EnginePolishPresentation.SpeechModelFootnote(installedBytes);
         }
 
-        ApplySpeechEngineChipBadge(
-            ParakeetEngineBadge,
-            ParakeetEngineBadgeText,
-            parakeetCard.BadgeText,
-            parakeetCard.IsRecommended);
-        ApplySpeechEngineChipBadge(
-            WhisperEngineBadge,
-            WhisperEngineBadgeText,
-            whisperCard.BadgeText,
-            whisperCard.IsRecommended);
+        RenderRemoveSpeechModelMenu();
+    }
 
-        ApplySpeechEngineCardPresentation(
-            parakeetCard,
-            ParakeetEngineCardContainer,
-            ParakeetCardSizeText,
-            ParakeetCardDetailText,
-            ParakeetCardProgress,
-            ParakeetDownloadButton,
-            ParakeetCancelButton,
-            ParakeetRemoveButton);
-        ApplySpeechEngineCardPresentation(
-            whisperCard,
-            WhisperEngineCardContainer,
-            WhisperCardSizeText,
-            WhisperCardDetailText,
-            WhisperCardProgress,
-            WhisperDownloadButton,
-            WhisperCancelButton,
-            WhisperRemoveButton);
+    private void RenderRemoveSpeechModelMenu()
+    {
+        if (RemoveSpeechModelButton is null || RemoveSpeechModelFlyout is null)
+        {
+            return;
+        }
+
+        RemoveSpeechModelFlyout.Items.Clear();
+        foreach (var model in SpeechModels.All)
+        {
+            var state = ModelStateFor(model.Engine);
+            if (!state.IsInstalled || !state.CanRemove)
+            {
+                continue;
+            }
+
+            var item = new MenuFlyoutItem
+            {
+                Text = $"Remove {model.Name}",
+                IsEnabled = _activeSpeechDownloadEngine is null,
+            };
+            var engine = model.Engine;
+            item.Click += async (_, _) => await HandleSpeechEngineRemoveClickAsync(engine).ConfigureAwait(true);
+            RemoveSpeechModelFlyout.Items.Add(item);
+        }
+
+        RemoveSpeechModelButton.Visibility = RemoveSpeechModelFlyout.Items.Count > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private static void ApplySpeechEngineChipBadge(
@@ -1008,62 +946,6 @@ public sealed partial class MainWindow
             {
                 badgeText.Style = textStyle;
             }
-        }
-    }
-
-    private void ApplySpeechEngineCardPresentation(
-        SpeechEngineCardPresentation card,
-        Border? container,
-        TextBlock? sizeText,
-        TextBlock? detailText,
-        ProgressBar? progressBar,
-        Button? downloadButton,
-        Button? cancelButton,
-        Button? removeButton)
-    {
-        if (container is not null)
-        {
-            var accentBrush = ResolveWindowThemeBrush("BrandAccentBrush");
-            var dividerBrush = ResolveWindowThemeBrush("BrandDividerBrush");
-            container.BorderBrush = card.IsSelected ? accentBrush : dividerBrush;
-            container.BorderThickness = new Thickness(card.IsSelected ? 2 : 1);
-        }
-
-        if (sizeText is not null)
-        {
-            sizeText.Text = card.BundleSizeText;
-        }
-
-        if (detailText is not null)
-        {
-            detailText.Text = card.StatusDetail ?? string.Empty;
-            detailText.Visibility = string.IsNullOrWhiteSpace(card.StatusDetail)
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-        }
-
-        if (progressBar is not null)
-        {
-            progressBar.Visibility = card.ShowProgress ? Visibility.Visible : Visibility.Collapsed;
-            progressBar.Value = card.DownloadPercent;
-        }
-
-        if (downloadButton is not null)
-        {
-            downloadButton.Content = card.DownloadButtonText;
-            downloadButton.IsEnabled = card.DownloadButtonEnabled;
-            downloadButton.Visibility = card.ShowDownloadButton ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        if (cancelButton is not null)
-        {
-            cancelButton.Visibility = card.ShowCancelButton ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        if (removeButton is not null)
-        {
-            removeButton.IsEnabled = card.RemoveButtonEnabled;
-            removeButton.Visibility = card.ShowRemoveButton ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
@@ -1117,7 +999,7 @@ public sealed partial class MainWindow
                 : Visibility.Collapsed;
         }
 
-        RefreshLanguageControls(engine);
+        RefreshLanguageControls();
         UpdateSpeechEngineOptionsCardVisibility();
         UpdateActiveEngineSummaryCardVisual();
     }
@@ -1133,7 +1015,7 @@ public sealed partial class MainWindow
         await OpenLanguagePickerAsync().ConfigureAwait(true);
 
     internal async void PickParakeetLanguageButton_Click(object sender, RoutedEventArgs e) =>
-        await OpenLanguagePickerAsync(FinalAsrEngine.Parakeet).ConfigureAwait(true);
+        await OpenLanguagePickerAsync(LanguageEngine()).ConfigureAwait(true);
 
     internal async void ResetLanguageToAutoButton_Click(object sender, RoutedEventArgs e) =>
         await ApplyPickedLanguageAsync(LanguageCatalog.AutomaticCode).ConfigureAwait(true);
@@ -1146,10 +1028,11 @@ public sealed partial class MainWindow
         }
 
         var dialog = new LanguagePickerDialog(
-            engineOverride ?? SelectedFinalEngine(),
+            engineOverride ?? LanguageEngine(),
             _selectedWhisperLanguage,
             SelectedEnglishSpelling(),
-            _settings?.RecentLanguages)
+            _settings?.RecentLanguages,
+            engineOverride is null ? engine => ModelStateFor(engine).IsInstalled : null)
         {
             XamlRoot = xamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
@@ -1158,7 +1041,21 @@ public sealed partial class MainWindow
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) is not null &&
             !string.IsNullOrWhiteSpace(dialog.SelectedPickerCode))
         {
+            if (dialog.UseModel is { } model)
+            {
+                SpeechModelChosen(model);
+                if (_lastActiveEngine != model)
+                {
+                    return;
+                }
+            }
+
             await ApplyPickedLanguageAsync(dialog.SelectedPickerCode).ConfigureAwait(true);
+        }
+
+        if (dialog.SeeModels)
+        {
+            SetEngineChooserOpen(true);
         }
     }
 
@@ -1191,9 +1088,21 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>The model the language has to suit: the chosen one, or the one standing in for it.</summary>
+    private FinalAsrEngine LanguageEngine()
+    {
+        var chosen = SelectedFinalEngine();
+        return _latestEngineReadiness == SpeechEngineReadiness.Ready &&
+            _latestEngineReadinessEngine is { } running &&
+            running != chosen &&
+            !ModelStateFor(chosen).IsInstalled
+                ? running
+                : chosen;
+    }
+
     private void RefreshLanguageControls(FinalAsrEngine? engineOverride = null)
     {
-        var engine = engineOverride ?? SelectedFinalEngine();
+        var engine = engineOverride ?? LanguageEngine();
         var spelling = SelectedEnglishSpelling();
         var displayName = LanguageCatalog.DisplayNameFor(_selectedWhisperLanguage, spelling);
 
@@ -1212,16 +1121,17 @@ public sealed partial class MainWindow
             };
         }
 
-        var unsupportedOnParakeet = engine == FinalAsrEngine.Parakeet &&
-            !LanguageCatalog.IsSupported(FinalAsrEngine.Parakeet, _selectedWhisperLanguage);
+        var unsupported = !LanguageCatalog.IsSupported(engine, _selectedWhisperLanguage);
         if (ParakeetLanguageUnsupportedCard is not null && ParakeetLanguageUnsupportedText is not null)
         {
-            if (unsupportedOnParakeet)
+            if (unsupported)
             {
                 ParakeetLanguageUnsupportedCard.Visibility = Visibility.Visible;
                 SetLiveText(
                     ParakeetLanguageUnsupportedText,
-                    $"{displayName} is saved for Whisper. Parakeet supports 25 European languages, so it is detecting automatically right now.");
+                    engine == FinalAsrEngine.Parakeet && SelectedFinalEngine() == engine
+                        ? $"{displayName} is saved for Whisper. Parakeet supports 25 European languages, so it is detecting automatically right now."
+                        : $"{displayName} is saved, but {SpeechModels.For(engine).Name} does not support it, so the language is not locked right now.");
             }
             else
             {

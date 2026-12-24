@@ -8,7 +8,7 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class Wave14BSettingsCapsAndNamesTests
 {
     private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static readonly string[] ExpectedLanguageDialogEyebrows = ["RECENT", "ALL LANGUAGES"];
+    private static readonly string[] ExpectedLanguageDialogEyebrows = ["RECENT", "ALL LANGUAGES", "NEEDS ANOTHER MODEL"];
 
     [Fact]
     public void DictionaryLanguageDialogAndSectionEyebrowsEnforceUppercaseAcrossPages()

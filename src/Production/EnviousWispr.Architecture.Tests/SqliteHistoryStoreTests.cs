@@ -84,7 +84,7 @@ public sealed class SqliteHistoryStoreTests
                 "Quarterly board slides summary",
                 "whisper-small:transcribe",
                 wasPolished: false,
-                wasDelivered: true);
+                wasDelivered: true) with { SourceFilePath = @"C:\clips\slides.wav" };
 
             Assert.True((await store.AddAsync(unicode, 30, Now)).Succeeded);
             Assert.True((await store.AddAsync(fileEntry, 30, Now)).Succeeded);

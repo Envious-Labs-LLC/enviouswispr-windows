@@ -608,7 +608,7 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
             .Attributes(XamlNamespace + "Name")
             .Select(a => a.Value)
             .ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("MeetingTranscriptEngineComboBox", meetingsNames);
+        Assert.Contains("MeetingTranscriptEngineChangeButton", meetingsNames);
         Assert.Contains("MeetingTranscriptEngineHelperText", meetingsNames);
         Assert.Contains("MeetingTranscriptLanguageRow", meetingsNames);
         Assert.Contains("MeetingTranscriptLanguageComboBox", meetingsNames);

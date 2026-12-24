@@ -67,6 +67,8 @@
          first text line instead of centring it against the whole row. -->
     <x:Double x:Key="BrandRowIconColumnWidth">28</x:Double>
     <Thickness x:Key="BrandRowIconInset">0,2,0,0</Thickness>
+    <!-- Controls under a row start where its text does: the icon column plus the row's column gap. -->
+    <Thickness x:Key="BrandRowTextIndent">40,0,0,0</Thickness>
     <!-- Navigation density, matched to the macOS sidebar rather than to WinUI's touch-first
          default. The Mac ships the same fourteen destinations in the same five groups at about a
          36pt row pitch. Both platforms scroll this list - the Mac sidebar is a ScrollView too -

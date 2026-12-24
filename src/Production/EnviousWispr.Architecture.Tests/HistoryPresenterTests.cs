@@ -298,7 +298,7 @@ public sealed class HistoryPresenterTests
     public void TheFilterSeparatesDictationFromTranscribedFiles()
     {
         var dictation = new DictationHistoryEntry(Guid.NewGuid(), Now, "Dictated notes", "whisper", WasPolished: false, WasDelivered: true);
-        var file = new DictationHistoryEntry(Guid.NewGuid(), Now, "Meeting audio file", "file-transcription", WasPolished: true, WasDelivered: true);
+        var file = new DictationHistoryEntry(Guid.NewGuid(), Now, "Meeting audio file", "file-transcription", WasPolished: true, WasDelivered: true, SourceFilePath: @"C:\clips\meeting.wav");
         var entries = new[] { dictation, file };
 
         Assert.Equal(2, HistoryPresenter.Filter(entries, string.Empty, HistoryKindFilter.All).Count);

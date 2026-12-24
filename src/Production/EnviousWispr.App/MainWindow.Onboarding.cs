@@ -235,6 +235,7 @@ public sealed partial class MainWindow
             _latestEngineReadinessEngine = knownEngine;
         }
 
+        RefreshLanguageControls();
         SyncLiveInventoryToOnboarding();
         if (_onboarding.Step == OnboardingStep.GettingReady &&
             _onboardingUatPinnedStep != OnboardingStep.GettingReady &&

@@ -145,7 +145,7 @@
             </Border>
         </StackPanel>
 
-        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+        <StackPanel x:Name="CatalogSection" Spacing="{StaticResource BrandSpacingXs}">
             <TextBlock
                 x:Name="CatalogHeaderText"
                 Style="{StaticResource BrandSubsectionEyebrowStyle}"
@@ -181,6 +181,15 @@
                         Visibility="Collapsed" />
                 </Grid>
             </Border>
+        </StackPanel>
+
+        <StackPanel
+            x:Name="NeedsModelPanel"
+            Spacing="{StaticResource BrandSpacingXs}"
+            Visibility="Collapsed">
+            <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="NEEDS ANOTHER MODEL" />
+            <TextBlock x:Name="NeedsModelText" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+            <Button x:Name="NeedsModelButton" Style="{StaticResource BrandQuietButtonStyle}" Click="NeedsModelButton_Click" />
         </StackPanel>
     </StackPanel>
 </ContentDialog>

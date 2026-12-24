@@ -282,7 +282,8 @@ public partial class App
         var states = new Dictionary<FinalAsrEngine, SpeechEngineModelState>();
         foreach (var model in SpeechModels.All)
         {
-            states[model.Engine] = await ProbeSpeechEngineModelAsync(model.Engine).ConfigureAwait(true);
+            states[model.Engine] = (await ProbeSpeechEngineModelAsync(model.Engine).ConfigureAwait(true))
+                with { RunsOnGraphics = RunsOnGraphicsHere(model.Engine) };
         }
 
         FinalAsrEngine? activeDownloadEngine = _modelDownload is not null

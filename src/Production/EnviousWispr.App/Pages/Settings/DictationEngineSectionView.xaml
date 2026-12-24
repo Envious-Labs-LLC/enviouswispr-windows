@@ -5,7 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
-    xmlns:controls="using:EnviousWispr.App.Controls">
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:pages="using:EnviousWispr.App.Pages.Settings">
     <StackPanel Spacing="{StaticResource BrandSpacingL}">
 <Border x:Name="TranscriptionEngineSection" x:FieldModifier="internal" Tag="settings-transcription" Style="{StaticResource BrandSettingsSectionStyle}">
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -45,127 +46,34 @@
             </controls:SettingRow>
         </Border>
         <StackPanel x:Name="EngineChooserPanel" x:FieldModifier="internal" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingS}">
-            <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Final transcription engine" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Final transcription engine" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Chooses the local speech-to-text model on this PC that turns each finished recording into delivered text." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
-            <Grid x:Name="EngineCardsGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" RowSpacing="{StaticResource BrandSpacingM}" SizeChanged="EngineCardsGrid_SizeChanged">
+            <StackPanel>
+                <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Choose a model" />
+                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="All models run on your PC. Cohere supports 14 languages. Others may be transcribed incorrectly." TextWrapping="Wrap" />
+            </StackPanel>
+            <Grid x:Name="SpeechModelColumnHeader" ColumnSpacing="{StaticResource BrandSpacingS}" Padding="13,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="ParakeetCardColumn" x:FieldModifier="internal" Width="*" />
-                    <ColumnDefinition x:Name="WhisperCardColumn" x:FieldModifier="internal" Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="64" />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Border x:Name="ParakeetEngineCardContainer" x:FieldModifier="internal" Grid.Row="0" Grid.Column="0" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandAccentBrush}" BorderThickness="2" Padding="16,14" VerticalAlignment="Stretch" Tapped="ParakeetEngineCardContainer_Tapped">
-                    <Grid RowSpacing="{StaticResource BrandSpacingS}" VerticalAlignment="Stretch">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" ColumnSpacing="{StaticResource BrandSpacingS}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <RadioButton x:Name="ParakeetEngineCard" x:FieldModifier="internal" Grid.Column="0" GroupName="FinalTranscriptionEngine" Checked="EngineCardChecked" Click="EngineCardClicked" Content="Parakeet" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource BrandTextPrimaryBrush}" Padding="4,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Parakeet speech engine" AutomationProperties.HelpText="Fast local speech recognition for 25 languages, 638 MB." />
-                            <Border x:Name="ParakeetEngineBadge" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandAccentChipStyle}" Padding="8,2">
-                                <TextBlock x:Name="ParakeetEngineBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" />
-                            </Border>
-                        </Grid>
-                        <StackPanel Grid.Row="1" Spacing="{StaticResource BrandSpacingS}">
-                            <TextBlock x:Name="ParakeetCardTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Fast local accuracy" TextWrapping="Wrap" />
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}" RowSpacing="{StaticResource BrandSpacingXs}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Model" />
-                                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="Parakeet TDT v3" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Languages" />
-                                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="25 languages" />
-                                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Download size" />
-                                <TextBlock x:Name="ParakeetCardSizeText" x:FieldModifier="internal" Grid.Row="2" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="638 MB" />
-                                <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Hardware" />
-                                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="Runs fast on CPU" TextWrapping="Wrap" />
-                            </Grid>
-                        </StackPanel>
-                        <StackPanel Grid.Row="2" Spacing="{StaticResource BrandSpacingS}">
-                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                            <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                                <TextBlock x:Name="ParakeetCardStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowLabelStyle}" Text="Checking..." TextWrapping="Wrap" />
-                                <TextBlock x:Name="ParakeetCardDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Checking installed files..." TextWrapping="Wrap" />
-                            </StackPanel>
-                            <ProgressBar x:Name="ParakeetCardProgress" x:FieldModifier="internal" AutomationProperties.Name="Parakeet speech model download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
-                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                <Button x:Name="ParakeetDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download Parakeet speech model" Click="ParakeetDownloadButton_Click" Content="Download (638 MB)" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
-                                <Button x:Name="ParakeetCancelButton" x:FieldModifier="internal" AutomationProperties.Name="Cancel Parakeet download" Click="CancelModelDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
-                                <Button x:Name="ParakeetRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove Parakeet speech model" Click="ParakeetRemoveButton_Click" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <Border x:Name="WhisperEngineCardContainer" x:FieldModifier="internal" Grid.Row="0" Grid.Column="1" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="16,14" VerticalAlignment="Stretch" Tapped="WhisperEngineCardContainer_Tapped">
-                    <Grid RowSpacing="{StaticResource BrandSpacingS}" VerticalAlignment="Stretch">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" ColumnSpacing="{StaticResource BrandSpacingS}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <RadioButton x:Name="WhisperEngineCard" x:FieldModifier="internal" Grid.Column="0" GroupName="FinalTranscriptionEngine" Checked="EngineCardChecked" Click="EngineCardClicked" Content="Whisper" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource BrandTextPrimaryBrush}" Padding="4,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Whisper speech engine" AutomationProperties.HelpText="Multilingual speech recognition for 99+ languages, 548 MB." />
-                            <Border x:Name="WhisperEngineBadge" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandAccentChipStyle}" Padding="8,2">
-                                <TextBlock x:Name="WhisperEngineBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="99+ languages" />
-                            </Border>
-                        </Grid>
-                        <StackPanel Grid.Row="1" Spacing="{StaticResource BrandSpacingS}">
-                            <TextBlock x:Name="WhisperCardTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Broad multilingual" TextWrapping="Wrap" />
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}" RowSpacing="{StaticResource BrandSpacingXs}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Model" />
-                                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="Whisper Large Turbo" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Languages" />
-                                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="99+ languages" />
-                                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Download size" />
-                                <TextBlock x:Name="WhisperCardSizeText" x:FieldModifier="internal" Grid.Row="2" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="548 MB" />
-                                <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Hardware" />
-                                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="Best with NVIDIA GPU" TextWrapping="Wrap" />
-                            </Grid>
-                        </StackPanel>
-                        <StackPanel Grid.Row="2" Spacing="{StaticResource BrandSpacingS}">
-                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                            <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                                <TextBlock x:Name="WhisperCardStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowLabelStyle}" Text="Checking..." TextWrapping="Wrap" />
-                                <TextBlock x:Name="WhisperCardDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Checking installed files..." TextWrapping="Wrap" />
-                            </StackPanel>
-                            <ProgressBar x:Name="WhisperCardProgress" x:FieldModifier="internal" AutomationProperties.Name="Whisper speech model download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
-                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                <Button x:Name="WhisperDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download Whisper speech model" Click="WhisperDownloadButton_Click" Content="Download (548 MB)" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
-                                <Button x:Name="WhisperCancelButton" x:FieldModifier="internal" AutomationProperties.Name="Cancel Whisper download" Click="CancelModelDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
-                                <Button x:Name="WhisperRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove Whisper speech model" Click="WhisperRemoveButton_Click" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Model" />
+                <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Wait time" />
+                <TextBlock Grid.Column="2" Style="{StaticResource BrandHelperStyle}" Text="Languages" />
+                <TextBlock Grid.Column="3" Style="{StaticResource BrandHelperStyle}" Text="Size" />
             </Grid>
+            <pages:SpeechModelRowView x:Name="ParakeetModelRow" x:FieldModifier="internal" />
+            <pages:SpeechModelRowView x:Name="CohereLargeModelRow" x:FieldModifier="internal" />
+            <pages:SpeechModelRowView x:Name="CohereSmallModelRow" x:FieldModifier="internal" />
+            <pages:SpeechModelRowView x:Name="WhisperModelRow" x:FieldModifier="internal" />
+            <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingM}" VerticalSpacing="{StaticResource BrandSpacingXs}">
+                <TextBlock x:Name="SpeechModelFootnoteText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button x:Name="RemoveSpeechModelButton" x:FieldModifier="internal" Content="Remove a model" Style="{StaticResource BrandQuietButtonStyle}">
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="RemoveSpeechModelFlyout" x:FieldModifier="internal" />
+                    </Button.Flyout>
+                </Button>
+            </controls:WrapPanel>
         </StackPanel>
         <Border x:Name="SpeechEngineNoticeBanner" x:FieldModifier="internal" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="14,10" Visibility="Collapsed">
             <TextBlock x:Name="SpeechEngineNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
@@ -212,7 +120,7 @@
                 <StackPanel x:Name="WhisperLanguageRow" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Visible">
                     <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="WhisperLanguageLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Spoken language" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Spoken language" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Choose Automatic detection, or lock dictation to one specific language (99+ languages with Whisper, or 25 European languages with Parakeet)." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><Button x:Name="WhisperLanguageButton" x:FieldModifier="internal" x:Uid="WhisperLanguageButton" Style="{ThemeResource DefaultButtonStyle}" Background="{ThemeResource BrandCardBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" CornerRadius="{ThemeResource BrandSectionRadius}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="WhisperLanguageButton" AutomationProperties.Name="Spoken language" AutomationProperties.HelpText="Choose Automatic detection, or pick one of 99+ languages with Whisper or 25 European languages with Parakeet." Click="WhisperLanguageButton_Click"><Grid ColumnSpacing="{StaticResource BrandSpacingS}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="WhisperLanguageValueText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" VerticalAlignment="Center" Text="Automatic detection" TextTrimming="CharacterEllipsis" /><FontIcon Grid.Column="1" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE70D;" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" /></Grid></Button></StackPanel></Grid>
                     <TextBlock x:Name="WhisperLanguageHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Choose Automatic detection, or pick one of 99+ languages with Whisper or 25 European languages with Parakeet." TextWrapping="Wrap" />
-                    <Border x:Name="ParakeetLanguageUnsupportedCard" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" CornerRadius="{StaticResource BrandSectionRadius}" Padding="{StaticResource BrandOnboardingCardPadding}" Visibility="Collapsed"><StackPanel Spacing="{StaticResource BrandSpacingS}"><TextBlock x:Name="ParakeetLanguageUnsupportedText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" /><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}"><Button x:Name="PickParakeetLanguageButton" x:FieldModifier="internal" Style="{StaticResource BrandQuietButtonStyle}" Content="Choose Parakeet language" Click="PickParakeetLanguageButton_Click" /><Button x:Name="ResetLanguageToAutoButton" x:FieldModifier="internal" Content="Use Automatic detection" Click="ResetLanguageToAutoButton_Click" /></StackPanel></StackPanel></Border>
+                    <Border x:Name="ParakeetLanguageUnsupportedCard" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" CornerRadius="{StaticResource BrandSectionRadius}" Padding="{StaticResource BrandOnboardingCardPadding}" Visibility="Collapsed"><StackPanel Spacing="{StaticResource BrandSpacingS}"><TextBlock x:Name="ParakeetLanguageUnsupportedText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" /><StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}"><Button x:Name="PickParakeetLanguageButton" x:FieldModifier="internal" Style="{StaticResource BrandQuietButtonStyle}" Content="Choose supported language" Click="PickParakeetLanguageButton_Click" /><Button x:Name="ResetLanguageToAutoButton" x:FieldModifier="internal" Content="Use Automatic detection" Click="ResetLanguageToAutoButton_Click" /></StackPanel></StackPanel></Border>
                 </StackPanel>
                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                 <!-- Stop recording on silence -->
