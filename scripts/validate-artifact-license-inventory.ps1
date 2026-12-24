@@ -71,7 +71,7 @@ $expectedEvidence = @{
         'https://github.com/ggml-org/llama.cpp/blob/master/LICENSE')
     'transcribe-cpp-windows' = @(
         'MIT',
-        'https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/LICENSE')
+        'https://github.com/saurabhav88/transcribe.cpp/blob/ew-544-win-v0.6.0.1/LICENSE')
     'cohere-transcribe-models' = @(
         'Apache-2.0',
         'https://www.apache.org/licenses/LICENSE-2.0')

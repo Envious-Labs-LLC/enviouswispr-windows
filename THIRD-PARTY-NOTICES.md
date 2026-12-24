@@ -57,7 +57,8 @@ shipped artifact has a reviewed license record. Source evidence and open decisio
 
 ## Native libraries built outside NuGet
 
-The Cohere speech engine uses the transcribe.cpp build published by handy-computer/transcribe.cpp,
+The Cohere speech engine uses transcribe.cpp by handy-computer, built from the fork
+saurabhav88/transcribe.cpp, which adds a guard against repeated phrases. The build is
 pinned in `scripts/transcribe-runtime.json` and shipped under `runtimes/transcribe`. The license texts,
 the Unicode copyright and permission notice included, ship beside it in `runtimes/transcribe/licenses`.
 
@@ -65,6 +66,7 @@ the Unicode copyright and permission notice included, ship beside it in `runtime
 | --- | --- |
 | transcribe.cpp | MIT, Copyright (c) 2026 The transcribe.cpp authors |
 | ggml (inside transcribe.cpp) | MIT |
+| Unicode helpers ported from llama.cpp (inside transcribe.cpp) | MIT |
 | miniz (inside transcribe.cpp) | MIT |
 | Silero VAD (inside transcribe.cpp) | MIT |
 | Unicode data tables (inside transcribe.cpp) | Unicode License v3 |
