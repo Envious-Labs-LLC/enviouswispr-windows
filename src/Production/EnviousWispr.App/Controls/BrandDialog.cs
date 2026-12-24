@@ -14,13 +14,13 @@ internal static class BrandDialog
 
     public static void Apply(ContentDialog dialog, ElementTheme theme)
     {
-        dialog.Style = Resource<Style>("BrandContentDialogStyle");
+        dialog.Style = (Style)Application.Current.Resources["BrandContentDialogStyle"];
         dialog.RequestedTheme = theme;
 
         // A sentence or two reads better narrow. Anything built from controls gets the full width.
         if (!dialog.Resources.ContainsKey(MaxWidthKey))
         {
-            dialog.Resources[MaxWidthKey] = Resource<double>(dialog.Content is string or TextBlock ? "BrandDialogCompactWidth" : "BrandDialogWidth");
+            dialog.Resources[MaxWidthKey] = (double)Application.Current.Resources[dialog.Content is string or TextBlock ? "BrandDialogCompactWidth" : "BrandDialogWidth"];
         }
 
         dialog.Opened -= KeepScrollBarShowing;
@@ -30,11 +30,9 @@ internal static class BrandDialog
     /// <summary>Holds a dialog at the full width whatever it contains: the word and snippet editors match.</summary>
     public static void UseFullWidth(ContentDialog dialog)
     {
-        dialog.Resources[MinWidthKey] = Resource<double>("BrandDialogWidth");
-        dialog.Resources[MaxWidthKey] = Resource<double>("BrandDialogWidth");
+        dialog.Resources[MinWidthKey] = (double)Application.Current.Resources["BrandDialogWidth"];
+        dialog.Resources[MaxWidthKey] = (double)Application.Current.Resources["BrandDialogWidth"];
     }
-
-    private static T Resource<T>(string key) => (T)Application.Current.Resources[key];
 
     // WinUI hides a scroll bar until the pointer moves over it, so nothing says there is more below. The dialog's own
     // bar is held visible; it still only exists while there is something to scroll to.

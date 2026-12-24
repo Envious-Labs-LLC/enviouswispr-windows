@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using EnviousWispr.App.Controls;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
