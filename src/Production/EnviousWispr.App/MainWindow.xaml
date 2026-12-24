@@ -573,7 +573,7 @@
 
                                                                 <!-- Transcribe again: the running line with Stop, then what happened with Undo -->
                                                                 <StackPanel Visibility="{Binding RerunVisibility}" Spacing="{StaticResource BrandSpacingXs}">
-                                                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding RerunText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding RerunText}" TextWrapping="Wrap" />
                                                                     <Button Content="{Binding RerunActionText}" Visibility="{Binding RerunActionVisibility}" Click="CardRerunActionButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" HorizontalAlignment="Left" />
                                                                 </StackPanel>
 

@@ -5,6 +5,7 @@ using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Words = EnviousWispr.Presentation.HistoryRetranscriptionPresentation;
 
 namespace EnviousWispr.App;
@@ -128,6 +129,7 @@ public sealed partial class MainWindow
         tick.Interval = TimeSpan.FromSeconds(1);
         tick.Tick += (_, _) => ShowRunning();
         ShowRunning();
+        AnnounceRerunLine(entry.Id);
         tick.Start();
 
         HistoryRetranscriptionResult result;
@@ -176,6 +178,7 @@ public sealed partial class MainWindow
                 _ => Words.FailedText,
             },
             _rerunUndos.ContainsKey(entry.Id) ? Words.UndoText : null);
+        AnnounceRerunLine(entry.Id);
         await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
     }
 
@@ -214,6 +217,7 @@ public sealed partial class MainWindow
                 _ => Words.UndoFailedText,
             },
             action: null);
+        AnnounceRerunLine(card.Id);
         await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
     }
 
@@ -224,6 +228,26 @@ public sealed partial class MainWindow
         {
             card.SetRerunLine(text, action);
         }
+    }
+
+    /// <summary>
+    /// The line sits in a card template and counts seconds, so it is not a live region: it is said once when a run
+    /// starts and once when it ends.
+    /// </summary>
+    private void AnnounceRerunLine(Guid entryId)
+    {
+        if (!_rerunLines.TryGetValue(entryId, out var line) || !IsOnAVisiblePage(HistoryList))
+        {
+            return;
+        }
+
+        var peer = FrameworkElementAutomationPeer.FromElement(HistoryList)
+            ?? FrameworkElementAutomationPeer.CreatePeerForElement(HistoryList);
+        peer?.RaiseNotificationEvent(
+            AutomationNotificationKind.Other,
+            AutomationNotificationProcessing.CurrentThenMostRecent,
+            line.Text,
+            "EnviousWisprHistoryRetranscription");
     }
 
     /// <summary>Leaving History ends the offers to Undo; a run still going keeps its line and its Stop.</summary>
