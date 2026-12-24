@@ -2,7 +2,7 @@ using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
-using EnviousWispr.Storage.History;
+using EnviousWispr.Services.History;
 
 namespace EnviousWispr.Architecture.Tests;
 
