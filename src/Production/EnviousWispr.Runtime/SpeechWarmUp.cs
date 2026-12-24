@@ -72,15 +72,17 @@ public sealed record SpeechWarmUpVerdict(RuntimeProviderKind Provider, GraphicsC
 public static class SpeechWarmUp
 {
     /// <summary>
-    /// Checks the graphics card on known speech. A card that passes is then raced against the processor
-    /// and the faster is used; one that does not is left alone.
+    /// Checks the graphics card on known speech. A card quicker than <paramref name="quickEnough"/> is
+    /// used; a slower one that still passes is raced against the processor; one that fails is left alone.
     /// </summary>
     /// <remarks>
-    /// Timing both is what makes a PC whose only graphics is built into the processor choose rightly,
-    /// without having to tell the two kinds of card apart. Each engine is disposed before the next starts.
+    /// Racing the slow ones is what makes a PC whose only graphics is built into the processor choose
+    /// rightly, without having to tell the two kinds of card apart. Each engine is disposed before the
+    /// next starts.
     /// </remarks>
     public static async Task<SpeechWarmUpVerdict> RunAsync(
         KnownSpeech speech,
+        TimeSpan quickEnough,
         TimeSpan cardLimit,
         Func<ITranscriptionEngine> createOnGraphics,
         Func<ITranscriptionEngine> createOnProcessor,
@@ -105,6 +107,11 @@ public static class SpeechWarmUp
         if (result != GraphicsCheckResult.Passed)
         {
             return new SpeechWarmUpVerdict(RuntimeProviderKind.Cpu, result);
+        }
+
+        if (cardTime < quickEnough)
+        {
+            return new SpeechWarmUpVerdict(RuntimeProviderKind.Vulkan, result);
         }
 
         var processorTime = await TimeAsync(createOnProcessor(), speech.Audio, cancellationToken).ConfigureAwait(false);

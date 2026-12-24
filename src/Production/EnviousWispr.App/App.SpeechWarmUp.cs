@@ -16,7 +16,10 @@ namespace EnviousWispr.App;
 /// </summary>
 public partial class App
 {
-    // What a slow PC's processor takes on the check's clip: a card slower than this is not worth using.
+    // On the check's 11 second clip: a card this quick is used without asking the processor, and one
+    // slower than the limit is not used at all. In between, the two are timed against each other.
+    private static readonly TimeSpan CohereCardQuickEnough = TimeSpan.FromSeconds(1);
+
     private static readonly TimeSpan CohereCardLimit = TimeSpan.FromSeconds(4);
 
     private SpeechWarmUpLedger? _speechWarmUpLedger;
@@ -183,6 +186,7 @@ public partial class App
 
         var verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
             speech,
+            CohereCardQuickEnough,
             limit,
             () => Create(RuntimeProviderKind.Vulkan),
             () => Create(RuntimeProviderKind.Cpu),

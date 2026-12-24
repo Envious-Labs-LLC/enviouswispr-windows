@@ -174,6 +174,11 @@ try {
     $lines.Add('| Silero VAD (inside transcribe.cpp) | MIT |')
     $lines.Add('| Unicode data tables (inside transcribe.cpp) | Unicode License v3 |')
     $lines.Add('| Cohere Transcribe 2 model weights (downloaded separately) | Apache-2.0 |')
+    $lines.Add('')
+    $lines.Add('## Recorded audio')
+    $lines.Add('')
+    $lines.Add('The app carries 11 seconds of John F. Kennedy''s inaugural address (20 January 1961) to check that a')
+    $lines.Add('graphics card hears it correctly. It is a work of the United States government, in the public domain.')
     # Keep generated Markdown stable across Windows and Linux validation hosts.
     $content = ($lines -join "`n") + "`n"
 

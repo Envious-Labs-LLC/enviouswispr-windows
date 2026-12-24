@@ -12,6 +12,8 @@ public sealed class GraphicsSpeechCheckTests
 
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(2);
 
+    private static readonly TimeSpan QuickEnough = TimeSpan.FromMilliseconds(150);
+
     [Fact]
     public void TheShippedClipIsElevenSecondsOfSpeech() =>
         Assert.Equal(11 * 16_000, Speech.Audio.Samples.Length);
@@ -64,6 +66,7 @@ public sealed class GraphicsSpeechCheckTests
 
         var verdict = await SpeechWarmUp.RunAsync(
             Speech,
+            QuickEnough,
             Limit,
             () => new Engine(Speech.Words, crashes: true),
             () =>
@@ -75,6 +78,29 @@ public sealed class GraphicsSpeechCheckTests
 
         Assert.Equal(new SpeechWarmUpVerdict(RuntimeProviderKind.Cpu, GraphicsCheckResult.Failed), verdict);
         Assert.False(processorStarted);
+    }
+
+    [Theory]
+    [InlineData(0, RuntimeProviderKind.Vulkan, false)]
+    [InlineData(300, RuntimeProviderKind.Cpu, true)]
+    public async Task OnlyASlowCardIsRacedAgainstTheProcessor(int cardDelay, RuntimeProviderKind used, bool raced)
+    {
+        var processorStarted = false;
+
+        var verdict = await SpeechWarmUp.RunAsync(
+            Speech,
+            QuickEnough,
+            Limit,
+            () => new Engine(Speech.Words, secondRunDelay: TimeSpan.FromMilliseconds(cardDelay)),
+            () =>
+            {
+                processorStarted = true;
+                return new Engine(Speech.Words);
+            },
+            CancellationToken.None);
+
+        Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed), verdict);
+        Assert.Equal(raced, processorStarted);
     }
 
     [Fact]
