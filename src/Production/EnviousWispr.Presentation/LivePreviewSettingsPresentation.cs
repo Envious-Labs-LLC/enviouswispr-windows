@@ -82,7 +82,7 @@ public static class LivePreviewSettingsPresentation
     public const string PreviewEngineHelpCopy =
         "Choose which local engine drives on-screen preview words while you speak. Picking Whisper starts downloading its 190 MB model if needed.";
     public const string WhisperCardDescription =
-        "Covers 99 languages with automatic language detection. Needs one optional 190 MB download; best with an NVIDIA graphics card (slower on processor-only PCs).";
+        "Covers 99 languages with automatic language detection. Needs one optional 190 MB download; best with a graphics card (slower on processor-only PCs).";
 
     public const string PrivacyReassuranceCopy =
         "Live Preview is display-only, stays on this PC, is discarded when the recording ends, and never changes a character of what gets pasted.";

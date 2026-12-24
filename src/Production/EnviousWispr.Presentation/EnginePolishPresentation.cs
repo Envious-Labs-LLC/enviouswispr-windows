@@ -214,7 +214,7 @@ public static class EnginePolishPresentation
         FinalAsrEngine.Whisper => new EngineSummaryPresentation(
             Name: "Whisper",
             BadgeText: "99+ languages",
-            Description: "Multilingual speech recognition for 99+ languages (548 MB). Best with an NVIDIA graphics card; slower on processor-only PCs.",
+            Description: "Multilingual speech recognition for 99+ languages (548 MB). Best with a graphics card; slower on processor-only PCs.",
             IconGlyph: "\uE774",
             ShowWhisperLanguage: true,
             IsRecommended: false),
