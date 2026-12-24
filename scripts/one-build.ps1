@@ -248,6 +248,8 @@ $log = Join-Path $env:TEMP 'one-build.log'
 # reads the build reads bin\x64\Release, so a green build mirrors a stale binary.
 $process = Start-Process $Dotnet -ArgumentList $dotnetArguments `
     -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+# READ THE HANDLE WHILE THE PROCESS LIVES. Without it ExitCode comes back empty.
+if ($process) { $null = $process.Handle }
 if ($process -and -not $process.HasExited) {
     try { [EcoQoSManager]::OptOutProcess($process.Handle, $true) | Out-Null } catch { }
 }
@@ -262,7 +264,8 @@ if ($buildErrors) {
     $buildErrors | ForEach-Object { "   $_" }
     exit 1
 }
-if ((Get-Content $log -ErrorAction SilentlyContinue | Select-String 'Build succeeded' | Measure-Object).Count -lt 1) {
+# THE EXIT CODE, NOT A LINE OF TEXT: publish never prints "Build succeeded".
+if ($null -eq $process -or $process.ExitCode -ne 0) {
     'STOPPING - the build did not report success, so there is nothing trustworthy to mirror.'
     exit 1
 }
