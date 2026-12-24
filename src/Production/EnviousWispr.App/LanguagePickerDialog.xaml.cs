@@ -105,7 +105,7 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         var second = onPc is not null
             ? $"{onPc.Name} does, and it is on this PC."
             : $"{string.Join(", ", knowing.Select(model => model.Name))} {(knowing.Length == 1 ? "does" : "do")}.";
-        NeedsModelText.Text = $"{entry.DisplayName} needs another model. {inUse} does not know {entry.DisplayName}. {second}";
+        NeedsModelText.Text = $"{inUse} does not know {entry.DisplayName}. {second}";
         NeedsModelButton.Content = onPc is null ? "See models" : $"Use {onPc.Name}";
     }
 

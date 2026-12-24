@@ -375,7 +375,7 @@
                                 </StackPanel>
                             </controls:SettingRow>
 
-                            <StackPanel x:Name="MeetingTranscriptEngineChoicePanel" x:FieldModifier="internal" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingXs}" />
+                            <StackPanel x:Name="MeetingTranscriptEngineChoicePanel" x:FieldModifier="internal" Margin="{StaticResource BrandRowTextIndent}" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingXs}" />
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 

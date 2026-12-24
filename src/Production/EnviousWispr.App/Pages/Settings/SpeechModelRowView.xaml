@@ -30,7 +30,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
+                <StackPanel VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                     <TextBlock x:Name="StatusText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                     <ProgressBar x:Name="Progress" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentBrush}" Maximum="100" />
                 </StackPanel>
