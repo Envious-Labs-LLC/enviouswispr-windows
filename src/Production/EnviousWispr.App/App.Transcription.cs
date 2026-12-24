@@ -74,6 +74,11 @@ public partial class App
         }
     }
 
+    private static DictationStatus StandInStatus(FinalAsrEngine chosen, FinalAsrEngine running) =>
+        DictationStatus.Advisory(
+            $"{SpeechModels.For(chosen).Name} is not downloaded, so {SpeechModels.For(running).Name} is taking dictation",
+            StatusActions.OpenTranscription);
+
     private bool HasActiveOrStartingDictation() =>
         _sessionCoordinator?.IsStartingOrRecording == true ||
         _sessionController?.CurrentSession is not null;
@@ -179,6 +184,32 @@ public partial class App
         RecordInstalled(FinalAsrEngine.CohereSmall, cohereSmallDirectory is not null);
         _meetingUiHost?.NotifyStateChanged();
         _cudaRuntimeDirectory = cudaDirectoryTask.Result;
+        // A model picked and never downloaded (cancelled, no network, app closed) must not leave
+        // dictation off: another one runs, and the choice stays so the chooser still offers it.
+        FinalAsrEngine? missingChoice = null;
+        if (modelDirectory is null &&
+            _settings.HasCompletedOnboarding &&
+            string.IsNullOrWhiteSpace(environmentEngine) &&
+            _removedSpeechChoice != engine)
+        {
+            var installed = new Dictionary<FinalAsrEngine, string?>
+            {
+                [FinalAsrEngine.Parakeet] = parakeetPreviewDirectory,
+                [FinalAsrEngine.Whisper] = whisperFinalDirectory,
+                [FinalAsrEngine.CohereLarge] = cohereLargeDirectory,
+                [FinalAsrEngine.CohereSmall] = cohereSmallDirectory,
+            };
+            if (StartupSpeechModel.Choose(
+                    engine,
+                    candidate => installed[candidate] is not null,
+                    candidate => LanguageCatalog.IsSupported(candidate, whisperLanguage)) is { } standIn)
+            {
+                missingChoice = engine;
+                engine = standIn;
+                modelDirectory = installed[standIn];
+            }
+        }
+
         if (modelDirectory is null)
         {
             RecordAppLaunchedOnce(hardware: null, hasParakeet: hasParakeet, hasWhisper: hasWhisper);
@@ -316,7 +347,9 @@ public partial class App
             // the run was never going to be on a card, there is no consequence to report and the
             // quiet line stands.
             SetStartupTranscriptionStatus(
-                (degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart
+                (missingChoice is { } unavailable
+                    ? StandInStatus(unavailable, engine)
+                    : degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart
                     ? DictationStatus.Advisory(
                         "Your graphics card did not start, so dictation is slower", StatusActions.OpenTranscription)
                     : DictationStatus.Quiet("Local transcription ready on the processor"))
@@ -346,9 +379,11 @@ public partial class App
 
         ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
         SetStartupTranscriptionStatus(
-            (announceReadiness && !Leaving
-                ? DictationStatus.EngineReady()
-                : DictationStatus.Quiet("Local transcription ready"))
+            (missingChoice is { } absent
+                ? StandInStatus(absent, engine)
+                : announceReadiness && !Leaving
+                    ? DictationStatus.EngineReady()
+                    : DictationStatus.Quiet("Local transcription ready"))
             .AboutTheTranscriptionEngine());
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
         SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");

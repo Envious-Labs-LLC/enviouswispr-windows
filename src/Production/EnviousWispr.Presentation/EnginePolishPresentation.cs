@@ -438,6 +438,17 @@ public static class EnginePolishPresentation
         };
     }
 
+    /// <summary>For a model taking dictation although another one is chosen.</summary>
+    public static SpeechEngineRemovalConfirmation DescribeRunningModelRemovalDialog(FinalAsrEngine engine)
+    {
+        var name = SpeechModels.For(engine).Name;
+        return new(
+            Title: $"Remove {name} model?",
+            Message: $"{name} is taking dictation right now. After you remove it, EnviousWispr uses another model on this PC if there is one.",
+            ConfirmButtonText: "Remove model",
+            CancelButtonText: "Keep model");
+    }
+
     private static SpeechEngineRemovalConfirmation DescribeCohereRemovalDialog(string name) => new(
         Title: $"Remove {name} model?",
         Message: $"{name} is currently selected for dictation. Removing it pauses dictation until you download it again or switch to another speech model.",

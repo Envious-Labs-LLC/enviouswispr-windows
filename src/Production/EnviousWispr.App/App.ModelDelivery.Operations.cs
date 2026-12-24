@@ -476,6 +476,11 @@ public partial class App
 
         var modelId = SpeechEngineModelId(engine);
         _speechEngineDeliveries.Remove(modelId);
+        // Removing the chosen model pauses dictation, as the confirmation says; no other stands in.
+        if (engine == _settings.Preferences.Dictation.FinalEngine)
+        {
+            _removedSpeechChoice = engine;
+        }
 
         using (hold)
         {

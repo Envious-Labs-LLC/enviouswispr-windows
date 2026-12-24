@@ -97,6 +97,8 @@ public partial class App
         return $"{CurrentAppVersion()}|{string.Join(',', drivers)}";
     }
 
+    private FinalAsrEngine? _removedSpeechChoice;
+
     private bool NeedsWarmUp(FinalAsrEngine engine, HardwareSnapshot? hardware)
     {
         if (!IsCohereEngine(engine) ||

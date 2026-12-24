@@ -747,10 +747,13 @@ public sealed partial class MainWindow
             (!_livePreviewWhisperInstalled || _settings.Preferences.LivePreviewEngine == LivePreviewEngineChoice.Parakeet);
         // THE RULE LIVES IN EnginePolishPresentation beside the dialog text it describes, so the
         // question and the words can never drift apart. The window still reads the settings.
+        var isRunningStandIn = !isSelectedFinalEngine &&
+            _latestEngineReadiness == SpeechEngineReadiness.Ready &&
+            _latestEngineReadinessEngine == engine;
         var requiresConfirm = EnginePolishPresentation.RequiresRemovalConfirmation(
             engine,
             livePreviewUsesParakeet,
-            isSelectedFinalEngine);
+            isSelectedFinalEngine || isRunningStandIn);
         if (requiresConfirm)
         {
             if (Content?.XamlRoot is not { } xamlRoot)
@@ -758,10 +761,12 @@ public sealed partial class MainWindow
                 return;
             }
 
-            var confirmation = EnginePolishPresentation.DescribeActiveEngineRemovalDialog(
-                engine,
-                livePreviewUsesParakeet,
-                isSelectedFinalEngine);
+            var confirmation = isRunningStandIn
+                ? EnginePolishPresentation.DescribeRunningModelRemovalDialog(engine)
+                : EnginePolishPresentation.DescribeActiveEngineRemovalDialog(
+                    engine,
+                    livePreviewUsesParakeet,
+                    isSelectedFinalEngine);
             var dialog = new ContentDialog
             {
                 XamlRoot = xamlRoot,
@@ -1010,7 +1015,7 @@ public sealed partial class MainWindow
         await OpenLanguagePickerAsync().ConfigureAwait(true);
 
     internal async void PickParakeetLanguageButton_Click(object sender, RoutedEventArgs e) =>
-        await OpenLanguagePickerAsync(FinalAsrEngine.Parakeet).ConfigureAwait(true);
+        await OpenLanguagePickerAsync().ConfigureAwait(true);
 
     internal async void ResetLanguageToAutoButton_Click(object sender, RoutedEventArgs e) =>
         await ApplyPickedLanguageAsync(LanguageCatalog.AutomaticCode).ConfigureAwait(true);
@@ -1047,7 +1052,7 @@ public sealed partial class MainWindow
 
             await ApplyPickedLanguageAsync(dialog.SelectedPickerCode).ConfigureAwait(true);
         }
-    
+
         if (dialog.SeeModels)
         {
             SetEngineChooserOpen(true);
@@ -1104,16 +1109,17 @@ public sealed partial class MainWindow
             };
         }
 
-        var unsupportedOnParakeet = engine == FinalAsrEngine.Parakeet &&
-            !LanguageCatalog.IsSupported(FinalAsrEngine.Parakeet, _selectedWhisperLanguage);
+        var unsupported = !LanguageCatalog.IsSupported(engine, _selectedWhisperLanguage);
         if (ParakeetLanguageUnsupportedCard is not null && ParakeetLanguageUnsupportedText is not null)
         {
-            if (unsupportedOnParakeet)
+            if (unsupported)
             {
                 ParakeetLanguageUnsupportedCard.Visibility = Visibility.Visible;
                 SetLiveText(
                     ParakeetLanguageUnsupportedText,
-                    $"{displayName} is saved for Whisper. Parakeet supports 25 European languages, so it is detecting automatically right now.");
+                    engine == FinalAsrEngine.Parakeet
+                        ? $"{displayName} is saved for Whisper. Parakeet supports 25 European languages, so it is detecting automatically right now."
+                        : $"{displayName} is saved, but {SpeechModels.For(engine).Name} does not support it, so the language is not locked right now.");
             }
             else
             {
