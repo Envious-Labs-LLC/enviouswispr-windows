@@ -241,7 +241,7 @@ public sealed partial class MainWindow
 
     internal void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (sender is Grid stripGrid && Math.Abs(e.NewSize.Width - e.PreviousSize.Width) >= 1.0)
+        if (sender is Grid stripGrid && e.NewSize.Width != e.PreviousSize.Width)
         {
             ApplyResponsiveTabStripLayout(stripGrid, e.NewSize.Width);
         }

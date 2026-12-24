@@ -348,6 +348,13 @@ public sealed partial class MainWindow : Window, IDisposable
         AppWindow sender,
         AppWindowChangedEventArgs args)
     {
+        // The floor is in this display's pixels and capped by its work area, so it is worked out again when the
+        // window moves. Setup keeps its own.
+        if (!_isOnboardingWindowGeometryActive && (args.DidPositionChange || args.DidPresenterChange))
+        {
+            ConfigureMinimumWindowWidth();
+        }
+
         if (args.DidVisibilityChange || args.DidPresenterChange)
         {
             if (args.DidVisibilityChange && !sender.IsVisible)
