@@ -247,7 +247,7 @@ public sealed class ModelStore
             var candidates = VersionDirectories(modelId, version);
             foreach (var candidate in candidates.OrderByDescending(path => path, StringComparer.Ordinal))
             {
-                var installed = await VerifyInstalledDirectoryAsync(candidate, cancellationToken, hashEveryFile: true)
+                var installed = await VerifyInstalledDirectoryAsync(candidate, hashEveryFile: true, cancellationToken)
                     .ConfigureAwait(false);
                 if (installed is not null)
                 {
@@ -325,7 +325,7 @@ public sealed class ModelStore
                 return false;
             }
 
-            var sound = await VerifyInstalledDirectoryAsync(fullPath, cancellationToken, hashEveryFile: true)
+            var sound = await VerifyInstalledDirectoryAsync(fullPath, hashEveryFile: true, cancellationToken)
                 .ConfigureAwait(false) is not null;
             Rechecked[fullPath] = state;
             return !sound;
@@ -364,7 +364,7 @@ public sealed class ModelStore
             }
 
             var directory = FinalDirectory(pointer.ModelId, pointer.Version, pointer.ManifestDigest);
-            var installed = await VerifyInstalledDirectoryAsync(directory, cancellationToken, hashEveryFile)
+            var installed = await VerifyInstalledDirectoryAsync(directory, hashEveryFile, cancellationToken)
                 .ConfigureAwait(false);
             return installed is null ||
                 !string.Equals(installed.ManifestDigest, pointer.ManifestDigest, StringComparison.Ordinal)
@@ -438,8 +438,8 @@ public sealed class ModelStore
                     {
                         var candidate = await VerifyInstalledDirectoryAsync(
                             digestDirectory,
-                            cancellationToken,
-                            hashEveryFile: false).ConfigureAwait(false);
+                            hashEveryFile: false,
+                            cancellationToken).ConfigureAwait(false);
                         if (candidate is not null)
                         {
                             installed.Add(candidate);
@@ -634,7 +634,7 @@ public sealed class ModelStore
             manifest.ManifestDigest);
         if (Directory.Exists(finalDirectory))
         {
-            var existing = await VerifyInstalledDirectoryAsync(finalDirectory, cancellationToken, hashEveryFile: true)
+            var existing = await VerifyInstalledDirectoryAsync(finalDirectory, hashEveryFile: true, cancellationToken)
                 .ConfigureAwait(false);
             if (existing is not null)
             {
@@ -760,8 +760,8 @@ public sealed class ModelStore
 
     private async Task<InstalledModelVersion?> VerifyInstalledDirectoryAsync(
         string directory,
-        CancellationToken cancellationToken,
-        bool hashEveryFile)
+        bool hashEveryFile,
+        CancellationToken cancellationToken)
     {
         var manifestPath = Path.Combine(directory, ManifestFileName);
         if (!File.Exists(manifestPath))
