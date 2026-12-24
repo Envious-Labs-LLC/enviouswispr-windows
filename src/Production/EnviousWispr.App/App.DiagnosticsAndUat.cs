@@ -400,7 +400,7 @@ public partial class App
         {
             if (_textTargetAdapter is { } adapter)
             {
-                await adapter.DrainPendingCleanupAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                await adapter.DrainPendingCleanupAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(false);
             }
 
             await _sessionPersistence.DrainPendingHistoryAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);

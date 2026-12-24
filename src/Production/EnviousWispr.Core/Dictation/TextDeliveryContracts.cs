@@ -41,6 +41,9 @@ public enum PasteArrivalStatus
     NotObserved,
     Unreadable,
     BudgetExhausted,
+
+    /// <summary>The target window did not answer, so it has not handled the paste yet.</summary>
+    TargetNotResponding,
 }
 
 public enum TextDeliveryRefusalReason

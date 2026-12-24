@@ -14,14 +14,16 @@ namespace EnviousWispr.Services.Input;
 public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 {
     private static readonly TimeSpan TargetActivationTimeout = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan ArrivalObservationTimeout = TimeSpan.FromMilliseconds(250);
-    private const int ArrivalPollIntervalMs = 35;
+    private static readonly TimeSpan ArrivalPollInterval = TimeSpan.FromMilliseconds(35);
+    private static readonly TimeSpan ArrivalSilentPoll = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan ArrivalFastPollWindow = TimeSpan.FromMilliseconds(600);
     private readonly SemaphoreSlim _automationGate = new(1, 1);
     private readonly PasteRevealPatience _revealPatience = new();
     private readonly IAppLogger? _logger;
     private readonly Action? _notifyRetainedPaste;
     private readonly ClipboardBoardOwnership _boardOwnership;
     private readonly ClipboardCleanupTracker _cleanupTracker;
+    private readonly TimeProvider _clock;
     private int _arrivalProbeInFlight;
 
     public WindowsTextTargetAdapter()
@@ -38,7 +40,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         _logger = logger;
         _notifyRetainedPaste = notifyRetainedPaste;
         _boardOwnership = boardOwnership ?? ClipboardBoardOwnership.Shared;
-        _cleanupTracker = new ClipboardCleanupTracker(_boardOwnership, clock ?? TimeProvider.System);
+        _clock = clock ?? TimeProvider.System;
+        _cleanupTracker = new ClipboardCleanupTracker(_boardOwnership, _clock);
     }
 
     public bool HasPendingCleanup => _cleanupTracker.HasPendingCleanup;
@@ -326,6 +329,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             PasteArrivalStatus.Confirmed => (AppEventCode?)AppEventCode.TextDeliveryArrivalConfirmed,
             PasteArrivalStatus.NotObserved => AppEventCode.TextDeliveryArrivalNotObserved,
             PasteArrivalStatus.Unreadable => AppEventCode.TextDeliveryArrivalUnreadable,
+            PasteArrivalStatus.BudgetExhausted => AppEventCode.TextDeliveryArrivalTimedOut,
+            PasteArrivalStatus.TargetNotResponding => AppEventCode.TextDeliveryTargetNotResponding,
             _ => null,
         };
         if (arrivalEvent is { } arrivalCode)
@@ -335,6 +340,12 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 arrivalCode,
                 AppFailureCategory.None,
                 outcome.ArrivalElapsedMilliseconds));
+        }
+
+        // No notice: the Ctrl+V is still waiting in that program, and pasting again would give the words twice.
+        if (outcome.ArrivalStatus == PasteArrivalStatus.TargetNotResponding && outcome.RetainedOnClipboard)
+        {
+            return;
         }
 
         if (outcome.RetainedOnClipboard)
@@ -377,73 +388,211 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var contextWindow = Math.Max(request.Options.ContextWindowCharacters, request.Text.Text.Length + 64);
         var previousLeft = request.ExpectedContext?.HasTextContext == true ? request.ExpectedContext.Left : null;
         var previousValue = request.ExpectedContext?.BaselineValue;
-        var deadline = Environment.TickCount64 + (long)ArrivalObservationTimeout.TotalMilliseconds;
-        var attempt = 0;
+
+        // VS Code is read as "can't tell" rather than "not there". This follows the Mac, whose check
+        // of VS Code answered wrongly; it has not been measured on Windows (#520).
+        var cannotSayNotThere = IsVsCode(ResolveProcessName(request.Target));
+        Func<TimeSpan> sinceDispatch = dispatchedWatch is { } watch
+            ? () => watch.Elapsed
+            : StartElapsed(_clock);
+        var firstRead = true;
+        var confirmedOnFirstRead = false;
+
+        var (status, targetWasSilent) = await WatchArrivalAsync(
+            () =>
+            {
+                if (Interlocked.CompareExchange(ref _arrivalProbeInFlight, 1, 0) != 0)
+                {
+                    return null;
+                }
+
+                var first = firstRead;
+                firstRead = false;
+                return Task.Run(() =>
+                {
+                    try
+                    {
+                        var read = ObserveArrivalOnce(request, contextWindow, previousLeft, previousValue);
+                        confirmedOnFirstRead |= first && read == PasteArrivalStatus.Confirmed;
+                        return cannotSayNotThere && read == PasteArrivalStatus.NotObserved
+                            ? PasteArrivalStatus.Unreadable
+                            : read;
+                    }
+                    catch (Exception exception) when (IsExpectedAutomationFailure(exception))
+                    {
+                        return PasteArrivalStatus.Unreadable;
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _arrivalProbeInFlight, 0);
+                    }
+                }, CancellationToken.None);
+            },
+            () => WindowsTargetWindowNative.AskWindow(request.Target),
+            sinceDispatch,
+            _clock,
+            cancellationToken).ConfigureAwait(false);
+
+        var elapsedMs = (int)Math.Min(int.MaxValue, sinceDispatch().TotalMilliseconds);
+
+        // A program that froze says nothing about how fast it usually shows a paste.
+        if (status == PasteArrivalStatus.Confirmed && !targetWasSilent)
+        {
+            // First-check confirmation landed inside the already-waited settle delay: report 0 ms
+            // so fast confirmations never multiply the prior wait upward into the 1.2 s ceiling.
+            var revealSampleMs = confirmedOnFirstRead ? 0 : elapsedMs;
+            _ = _revealPatience.RecordSighting(dispatchToken, revealSampleMs, settleFloor);
+        }
+
+        return (status, elapsedMs);
+    }
+
+    /// <summary>How long one read of the field is waited on before the window is asked again.</summary>
+    private static readonly TimeSpan ArrivalReadPatience = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>How long after the paste a field that says "not there" keeps being read.</summary>
+    internal static readonly TimeSpan ArrivalNotThereLimit = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long after the paste a window that does not answer keeps being asked.</summary>
+    internal static readonly TimeSpan ArrivalSilentLimit = TimeSpan.FromSeconds(5);
+
+    /// <summary>The wait after a silent window answers again. An answer is a sent message, which Windows serves before the queued Ctrl+V.</summary>
+    internal static readonly TimeSpan ArrivalRecoveryMargin = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>How long a window that answered again has to show the words.</summary>
+    private static readonly TimeSpan ArrivalRecoveryLook = TimeSpan.FromMilliseconds(500);
+
+    private static Func<TimeSpan> StartElapsed(TimeProvider clock)
+    {
+        var started = clock.GetTimestamp();
+        return () => clock.GetElapsedTime(started);
+    }
+
+    private static bool IsVsCode(string? processName) =>
+        Path.GetFileNameWithoutExtension(processName?.Trim()) is { } name &&
+        (name.Equals("code", StringComparison.OrdinalIgnoreCase) ||
+         name.Equals("code - insiders", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Watches for the pasted words and says when the old clipboard may come back. One rule (#520):
+    /// never while the paste may still be on its way.
+    /// </summary>
+    /// <param name="startRead">Starts one read of the field; null while an earlier read is still stuck.</param>
+    /// <remarks>
+    /// "There" ends at once. "Not there" is read again until <see cref="ArrivalNotThereLimit"/>. "Can't tell"
+    /// ends at once while the window answers. A window that does not answer has not handled the Ctrl+V yet,
+    /// so it is asked until <see cref="ArrivalSilentLimit"/> and the words are then kept. A closed window
+    /// ends the watch, and the old clipboard comes back.
+    /// </remarks>
+    internal static async Task<(PasteArrivalStatus Status, bool TargetWasSilent)> WatchArrivalAsync(
+        Func<Task<PasteArrivalStatus>?> startRead,
+        Func<TargetWindowReply> askWindow,
+        Func<TimeSpan> sinceDispatch,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        var deadline = Later(ArrivalNotThereLimit, sinceDispatch() + ArrivalReadPatience);
+        Task<PasteArrivalStatus>? pending = null;
+        var silent = false;
+        var wasSilent = false;
+        var sawNotThere = false;
+        var sawCannotTell = false;
+
+        // Every ask records a silence, whichever step asked: the next answer then gets the margin.
+        TargetWindowReply Ask()
+        {
+            var answer = askWindow();
+            if (answer == TargetWindowReply.Silent)
+            {
+                silent = true;
+                wasSilent = true;
+            }
+
+            return answer;
+        }
 
         while (true)
         {
-            var remainingMs = (int)Math.Max(0, deadline - Environment.TickCount64);
-            if (remainingMs == 0 && attempt > 0)
+            var reply = Ask();
+            if (reply == TargetWindowReply.Gone)
             {
-                var timeoutElapsed = dispatchedWatch is { } tw ? (int)Math.Min(int.MaxValue, tw.ElapsedMilliseconds) : 0;
-                return (PasteArrivalStatus.BudgetExhausted, timeoutElapsed);
+                return (PasteArrivalStatus.Unreadable, wasSilent);
             }
 
-            if (Interlocked.CompareExchange(ref _arrivalProbeInFlight, 1, 0) != 0)
+            if (reply == TargetWindowReply.Silent)
             {
-                var busyElapsed = dispatchedWatch is { } bw ? (int)Math.Min(int.MaxValue, bw.ElapsedMilliseconds) : 0;
-                return (PasteArrivalStatus.BudgetExhausted, busyElapsed);
+                if (sinceDispatch() >= ArrivalSilentLimit)
+                {
+                    return (PasteArrivalStatus.TargetNotResponding, true);
+                }
+
+                await Task.Delay(ArrivalSilentPoll, clock, cancellationToken).ConfigureAwait(false);
+                continue;
             }
 
-            PasteArrivalStatus status;
-            var probeTask = Task.Run(() =>
+            if (silent)
             {
-                try
-                {
-                    return ObserveArrivalOnce(request, contextWindow, previousLeft, previousValue);
-                }
-                catch (Exception exception) when (IsExpectedAutomationFailure(exception))
-                {
-                    return PasteArrivalStatus.Unreadable;
-                }
-                finally
-                {
-                    Interlocked.Exchange(ref _arrivalProbeInFlight, 0);
-                }
-            }, CancellationToken.None);
+                silent = false;
+                await Task.Delay(ArrivalRecoveryMargin, clock, cancellationToken).ConfigureAwait(false);
+                deadline = Earlier(
+                    Later(deadline, sinceDispatch() + ArrivalRecoveryLook),
+                    ArrivalSilentLimit + ArrivalRecoveryLook);
+                continue;
+            }
 
-            var waitMs = Math.Max(1, remainingMs);
-            var finished = await Task.WhenAny(
-                probeTask,
-                Task.Delay(waitMs, cancellationToken)).ConfigureAwait(false);
-            if (!ReferenceEquals(finished, probeTask))
+            pending ??= startRead();
+            if (pending is not null)
             {
+                await Task.WhenAny(pending, Task.Delay(ArrivalReadPatience, clock, cancellationToken))
+                    .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                var expiredElapsed = dispatchedWatch is { } ew ? (int)Math.Min(int.MaxValue, ew.ElapsedMilliseconds) : 0;
-                return (PasteArrivalStatus.BudgetExhausted, expiredElapsed);
+                if (pending.IsCompleted)
+                {
+                    var read = await pending.ConfigureAwait(false);
+                    pending = null;
+                    if (read == PasteArrivalStatus.Confirmed)
+                    {
+                        return (read, wasSilent);
+                    }
+
+                    sawNotThere |= read == PasteArrivalStatus.NotObserved;
+                    sawCannotTell |= read == PasteArrivalStatus.Unreadable;
+                    if (!sawNotThere && Ask() == TargetWindowReply.Answers)
+                    {
+                        return (PasteArrivalStatus.Unreadable, wasSilent);
+                    }
+                }
             }
 
-            status = await probeTask.ConfigureAwait(false);
-            var sinceDispatchMs = dispatchedWatch is { } sw ? (int)Math.Min(int.MaxValue, sw.ElapsedMilliseconds) : 0;
-
-            if (status == PasteArrivalStatus.Confirmed)
+            if (sinceDispatch() >= deadline)
             {
-                // First-check confirmation landed inside the already-waited settle delay: report 0 ms
-                // so fast confirmations never multiply the prior wait upward into the 1.2 s ceiling.
-                var revealSampleMs = attempt == 0 ? 0 : sinceDispatchMs;
-                _ = _revealPatience.RecordSighting(dispatchToken, revealSampleMs, settleFloor);
-                return (PasteArrivalStatus.Confirmed, sinceDispatchMs);
+                // A silence recorded just before the deadline still gets its wait and its margin.
+                if (silent)
+                {
+                    continue;
+                }
+
+                var last = Ask();
+                if (last == TargetWindowReply.Silent)
+                {
+                    continue;
+                }
+
+                var verdict = last == TargetWindowReply.Gone ? PasteArrivalStatus.Unreadable
+                    : sawNotThere ? PasteArrivalStatus.NotObserved
+                    : sawCannotTell ? PasteArrivalStatus.Unreadable
+                    : PasteArrivalStatus.BudgetExhausted;
+                return (verdict, wasSilent);
             }
 
-            if (status != PasteArrivalStatus.NotObserved || Environment.TickCount64 >= deadline)
-            {
-                return (status, sinceDispatchMs);
-            }
-
-            attempt++;
-            await Task.Delay(ArrivalPollIntervalMs, cancellationToken).ConfigureAwait(false);
+            var poll = sinceDispatch() < ArrivalFastPollWindow ? ArrivalPollInterval : ArrivalSilentPoll;
+            await Task.Delay(poll, clock, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private static TimeSpan Later(TimeSpan first, TimeSpan second) => first > second ? first : second;
+
+    private static TimeSpan Earlier(TimeSpan first, TimeSpan second) => first < second ? first : second;
 
     private sealed record ObservedArrivalText(
         uint FocusProcessId,
