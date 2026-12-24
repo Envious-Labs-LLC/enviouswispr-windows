@@ -353,7 +353,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Button ChangeEngineButton => _settingsPageView?.EngineSectionView?.ChangeEngineButton;
     private global::Microsoft.UI.Xaml.Controls.StackPanel EngineChooserPanel => _settingsPageView?.EngineSectionView?.EngineChooserPanel;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SpeechModelFootnoteText => _settingsPageView?.EngineSectionView?.SpeechModelFootnoteText;
-    private global::Microsoft.UI.Xaml.Controls.HyperlinkButton RemoveSpeechModelButton => _settingsPageView?.EngineSectionView?.RemoveSpeechModelButton;
+    private global::Microsoft.UI.Xaml.Controls.Button RemoveSpeechModelButton => _settingsPageView?.EngineSectionView?.RemoveSpeechModelButton;
     private global::Microsoft.UI.Xaml.Controls.MenuFlyout RemoveSpeechModelFlyout => _settingsPageView?.EngineSectionView?.RemoveSpeechModelFlyout;
     private global::Microsoft.UI.Xaml.Controls.Border SpeechEngineNoticeBanner => _settingsPageView?.EngineSectionView?.SpeechEngineNoticeBanner;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SpeechEngineNoticeText => _settingsPageView?.EngineSectionView?.SpeechEngineNoticeText;

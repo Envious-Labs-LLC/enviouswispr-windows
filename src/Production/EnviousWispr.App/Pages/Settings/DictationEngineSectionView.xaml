@@ -68,11 +68,11 @@
             <pages:SpeechModelRowView x:Name="WhisperModelRow" x:FieldModifier="internal" />
             <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingM}" VerticalSpacing="{StaticResource BrandSpacingXs}">
                 <TextBlock x:Name="SpeechModelFootnoteText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                <HyperlinkButton x:Name="RemoveSpeechModelButton" x:FieldModifier="internal" Content="Remove a model" Style="{StaticResource BrandHyperlinkButtonStyle}">
-                    <HyperlinkButton.Flyout>
+                <Button x:Name="RemoveSpeechModelButton" x:FieldModifier="internal" Content="Remove a model" Style="{StaticResource BrandQuietButtonStyle}">
+                    <Button.Flyout>
                         <MenuFlyout x:Name="RemoveSpeechModelFlyout" x:FieldModifier="internal" />
-                    </HyperlinkButton.Flyout>
-                </HyperlinkButton>
+                    </Button.Flyout>
+                </Button>
             </controls:WrapPanel>
         </StackPanel>
         <Border x:Name="SpeechEngineNoticeBanner" x:FieldModifier="internal" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="14,10" Visibility="Collapsed">
