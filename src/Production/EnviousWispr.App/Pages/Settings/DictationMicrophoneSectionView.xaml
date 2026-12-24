@@ -145,7 +145,9 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE702;" />
-                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                    <!-- Left, so the lines are laid out at the width they were measured at: stretched, the title is measured
+                     on two lines, drawn on one, and leaves an empty line under it at the smallest window. -->
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Using a Bluetooth microphone?" TextWrapping="Wrap" />
                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Cold-start tips and preferred mic order." TextWrapping="Wrap" />
                     </StackPanel>
