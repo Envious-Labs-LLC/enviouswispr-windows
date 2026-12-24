@@ -791,8 +791,8 @@ public sealed partial class MainWindow
         }
 
         var note = InputDeviceResolver.FormatPassedOverNote(_activeMicrophones, _settings.PreferredMicrophoneId);
-        MicrophonePassedOverText.Text = note ?? string.Empty;
-        MicrophonePassedOverText.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        SetLiveText(MicrophonePassedOverText, note ?? string.Empty);
+        SetLiveVisibility(MicrophonePassedOverText, note is null ? Visibility.Collapsed : Visibility.Visible);
     }
 
     private void ApplyMicrophoneReadiness(MicrophoneReadiness readiness, MicrophoneConsent consent)
