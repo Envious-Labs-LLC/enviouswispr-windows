@@ -4,6 +4,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Runtime;
 using Microsoft.Win32;
 
