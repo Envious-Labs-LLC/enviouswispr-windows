@@ -351,8 +351,8 @@
 
             <StaticResource x:Key="BrandAccentColor" ResourceKey="SystemAccentColor" />
             <SolidColorBrush x:Key="BrandAccentBrush" Color="{ThemeResource SystemAccentColor}" />
-            <StaticResource x:Key="BrandAccentSolidColor" ResourceKey="SystemAccentColor" />
-            <SolidColorBrush x:Key="BrandAccentSolidBrush" Color="{ThemeResource SystemAccentColor}" />
+            <StaticResource x:Key="BrandAccentSolidColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="BrandAccentSolidBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="BrandOnAccentColor" ResourceKey="SystemColorHighlightTextColor" />
             <SolidColorBrush x:Key="BrandOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <Color x:Key="BrandAccentLightColor">Transparent</Color>

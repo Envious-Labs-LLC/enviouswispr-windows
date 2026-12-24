@@ -849,6 +849,7 @@ public sealed partial class MainWindow
                     TextWrapping = TextWrapping.Wrap,
                 },
                 PrimaryButtonText = confirmation.ConfirmButtonText,
+                PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
                 CloseButtonText = confirmation.CancelButtonText,
                 DefaultButton = ContentDialogButton.Close,
             };

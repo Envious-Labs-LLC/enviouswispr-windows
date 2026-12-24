@@ -242,6 +242,27 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         }
     }
 
+    [Fact]
+    public void EnterInTheLanguageSearchNeverClosesThePickerWithNothingChosen()
+    {
+        var root = FindRepositoryRoot();
+        var picker = LoadAppXaml(root, "LanguagePickerDialog.xaml");
+
+        // With a default button, Enter on an unfinished search presses it: Cancel, and the picker is gone.
+        Assert.Equal("None", (string?)picker.Root!.Attribute("DefaultButton"));
+    }
+
+    [Fact]
+    public void ADialogWithOnlyTextToReadCanBeScrolledFromTheKeyboard()
+    {
+        var root = FindRepositoryRoot();
+        var code = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Controls", "BrandDialog.cs"));
+
+        // The template leaves the scroller out of the Tab order; it joins only when nothing inside can take focus.
+        Assert.Contains("var reachable = more && scroller.Content is DependencyObject content && !HasTabStop(content);", code, StringComparison.Ordinal);
+        Assert.Contains("scroller.IsTabStop = reachable;", code, StringComparison.Ordinal);
+    }
+
     private static XDocument LoadAppXaml(string root, params string[] parts)
     {
         var fullParts = new string[parts.Length + 4];

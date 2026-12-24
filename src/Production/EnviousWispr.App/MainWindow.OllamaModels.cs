@@ -349,7 +349,7 @@ public sealed partial class MainWindow
                 break;
             case OllamaRowAction.Remove when models.CheckRemove(row.Id) == OllamaCheck.Confirm:
                 var (title, message, proceed) = OllamaModelsPresenter.RemoveQuestion(row.Id);
-                if (!await ConfirmOllamaAsync(title, message, proceed).ConfigureAwait(true))
+                if (!await ConfirmOllamaAsync(title, message, proceed, removes: true).ConfigureAwait(true))
                 {
                     return;
                 }
@@ -455,7 +455,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task<bool> ConfirmOllamaAsync(string title, string message, string proceed)
+    private async Task<bool> ConfirmOllamaAsync(string title, string message, string proceed, bool removes = false)
     {
         var dialog = new ContentDialog
         {
@@ -466,6 +466,11 @@ public sealed partial class MainWindow
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
+        if (removes)
+        {
+            dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"];
+        }
+
         return await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary;
     }
 

@@ -239,7 +239,7 @@ internal static class SpokenPunctuationConfigureDialog
             SyncUi();
         };
 
-        var rootPanel = new StackPanel { Spacing = 14, MinWidth = 460 };
+        var rootPanel = new StackPanel { Spacing = 14 };
         var subtitle = new TextBlock
         {
             Text = SpokenPunctuationEditorPresentation.DialogSubtitle,
@@ -266,11 +266,7 @@ internal static class SpokenPunctuationConfigureDialog
         {
             XamlRoot = xamlRoot,
             Title = SpokenPunctuationEditorPresentation.DialogTitle,
-            Content = new ScrollViewer
-            {
-                Content = rootPanel,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            },
+            Content = rootPanel,
             CloseButtonText = SpokenPunctuationEditorPresentation.DoneLabel,
             DefaultButton = ContentDialogButton.Close,
         };

@@ -1,3 +1,4 @@
+using EnviousWispr.App.Controls;
 using System.Globalization;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
@@ -316,24 +317,17 @@ public sealed partial class MainWindow
             IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.Wrap,
         };
-        var scrollViewer = new ScrollViewer
-        {
-            Content = textBlock,
-            MaxHeight = 460,
-            Padding = new Thickness(0, 4, 12, 4),
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
-
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
             RequestedTheme = (Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default,
             Title = doc.Title,
-            Content = scrollViewer,
+            Content = textBlock,
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };
+        // A licence is a long document, not a short question.
+        BrandDialog.UseDocumentWidth(dialog);
 
         await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
     }

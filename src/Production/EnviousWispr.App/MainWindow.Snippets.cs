@@ -649,7 +649,7 @@ public sealed partial class MainWindow
                 rows.Count(row => row.Status == SnippetImportRowStatus.Existing),
                 rows.Count(row => row.Status == SnippetImportRowStatus.DuplicateInBatch)),
             "BrandBodyStyle"));
-        content.Children.Add(new ScrollViewer { MaxHeight = 320, Content = list });
+        content.Children.Add(list);
         dialog.Content = content;
         UpdateConfirm();
 

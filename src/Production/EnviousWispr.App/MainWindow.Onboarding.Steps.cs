@@ -516,6 +516,7 @@ public sealed partial class MainWindow
                 Title = $"Remove the stored {PolishProviderCopy.DisplayName(provider)} key?",
                 Content = "This deletes the EnviousWispr credential from Windows Credential Manager. You can add one again anytime.",
                 PrimaryButtonText = "Remove key",
+                PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close,
             };
