@@ -242,9 +242,14 @@ public sealed class ModelProvisioningTests
                     // THE MIRROR HOLDS THE PARTS AND NEVER THE WHOLE, so the whole-file sources must
                     // not name it: a mirror URL that cannot resolve is a guaranteed 404 on every
                     // fallback, and the edge caches that 404 for the rule's full TTL.
-                    Assert.DoesNotContain(file.Sources, source => source.Host == "models.enviouslabs.co");
-                    Assert.All(file.Parts!, part => Assert.Equal("models.enviouslabs.co", part.Sources[0].Host));
-                    Assert.True(file.Parts!.All(part => part.SizeBytes <= 256L * 1024 * 1024), $"{modelId}/{file.RelativePath} has a part over 256 MiB");
+                    // Cohere's parts are the ones the Mac already publishes, on its model host and
+                    // cut at about 268 MiB; nothing new is uploaded for Windows (#519).
+                    var isCohere = modelId is CohereModelIds.Large or CohereModelIds.Small;
+                    var mirror = isCohere ? "models.enviouswispr.com" : "models.enviouslabs.co";
+                    var partCeiling = (isCohere ? 270L : 256L) * 1024 * 1024;
+                    Assert.DoesNotContain(file.Sources, source => source.Host == mirror);
+                    Assert.All(file.Parts!, part => Assert.Equal(mirror, part.Sources[0].Host));
+                    Assert.True(file.Parts!.All(part => part.SizeBytes <= partCeiling), $"{modelId}/{file.RelativePath} has a part over the ceiling");
                 }
                 else
                 {

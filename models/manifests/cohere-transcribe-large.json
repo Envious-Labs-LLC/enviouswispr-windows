@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "modelId": "cohere-transcribe-large",
+  "version": "1.0.0",
+  "minimumAppVersion": "0.19.0",
+  "license": {
+    "name": "Apache-2.0",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "notice": "Cohere Transcribe 2.0 weights by Cohere, converted to GGUF by handy-computer (Hugging Face handy-computer/cohere-transcribe-2.0-gguf @ c5ee570b152bafdede71a08da15a10526d889209). Apache License 2.0."
+  },
+  "files": [
+    {
+      "relativePath": "cohere-transcribe-2.0-Q4_K_M.gguf",
+      "sizeBytes": 1404711296,
+      "sha256": "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890",
+      "sources": [
+        "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf"
+      ],
+      "parts": [
+        {
+          "sizeBytes": 280942260,
+          "sha256": "7b622bd88555d59cf77bc604a0039eae3906ba30daca178122a0d8adce0f2adc",
+          "sources": [
+            "https://models.enviouswispr.com/cohere/handy-computer/cohere-transcribe-2.0-gguf/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf.part1"
+          ]
+        },
+        {
+          "sizeBytes": 280942260,
+          "sha256": "e585261927514975142a0fb95ce53dc587197ccaa9b665cd45d97c0c5d00fa7a",
+          "sources": [
+            "https://models.enviouswispr.com/cohere/handy-computer/cohere-transcribe-2.0-gguf/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf.part2"
+          ]
+        },
+        {
+          "sizeBytes": 280942260,
+          "sha256": "4b5c162179d28f434643784b063ed8587795fed95da4be606e596e06c367bff7",
+          "sources": [
+            "https://models.enviouswispr.com/cohere/handy-computer/cohere-transcribe-2.0-gguf/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf.part3"
+          ]
+        },
+        {
+          "sizeBytes": 280942260,
+          "sha256": "c8e040b80e8aaa6a11ab6c9b8ff29f8b932cb1f1abd34ee535ebad75a2527ae7",
+          "sources": [
+            "https://models.enviouswispr.com/cohere/handy-computer/cohere-transcribe-2.0-gguf/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf.part4"
+          ]
+        },
+        {
+          "sizeBytes": 280942256,
+          "sha256": "9b9c3cbaeec981f9919fa9af8df43105f04cab6ea8e3153f555d7b7bcb182660",
+          "sources": [
+            "https://models.enviouswispr.com/cohere/handy-computer/cohere-transcribe-2.0-gguf/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf.part5"
+          ]
+        }
+      ]
+    }
+  ],
+  "manifestDigest": "ba1bcee366866f51b5fdebdea399ef3fafa2ef4cd51532ea980de29c06d3a0ef"
+}

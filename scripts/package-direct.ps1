@@ -37,6 +37,7 @@ $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 
 $dotnet10 = Resolve-DotNet10
 $resolvedLlamaDirectory = Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
+$resolvedTranscribeDirectory = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
 $scratchRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) "EnviousWisprDirect-$([Guid]::NewGuid().ToString('N'))"))
 $publishDirectory = Join-Path $scratchRoot 'publish'
 $packageDirectory = Join-Path $scratchRoot 'package'
@@ -53,6 +54,7 @@ try {
         "-p:Version=$Version" `
         '-p:EnviousWisprInstallOrigin=direct' `
         "-p:EnviousWisprLlamaRuntimeDir=$resolvedLlamaDirectory" `
+        "-p:EnviousWisprTranscribeRuntimeDir=$resolvedTranscribeDirectory" `
         -o $publishDirectory
     if ($LASTEXITCODE -ne 0) {
         throw 'Self-contained publish failed.'
@@ -78,7 +80,11 @@ try {
         'runtime\llama.dll',
         'runtime\ggml.dll',
         'runtime\LICENSE-llama.cpp',
-        'runtime\LICENSE-LLVM-OpenMP'
+        'runtime\LICENSE-LLVM-OpenMP',
+        'runtimes\transcribe\transcribe.dll',
+        'runtimes\transcribe\ggml-vulkan.dll',
+        'runtimes\transcribe\licenses\LICENSE',
+        'runtimes\transcribe\licenses\unicode\LICENSE'
     )
     $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $publishDirectory $_) -PathType Leaf) })
     if ($missing.Count -gt 0) {

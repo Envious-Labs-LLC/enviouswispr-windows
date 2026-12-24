@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "modelId": "cohere-transcribe-small",
+  "version": "1.0.0",
+  "minimumAppVersion": "0.19.0",
+  "license": {
+    "name": "Apache-2.0",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "notice": "Cohere Transcribe 2.0 nano weights by Cohere, converted to GGUF by handy-computer (Hugging Face handy-computer/cohere-transcribe-2.0-nano-gguf @ e964315c3683c5c767418452ccce0819f455ac11). Apache License 2.0."
+  },
+  "files": [
+    {
+      "relativePath": "cohere-transcribe-2.0-nano-Q5_K_M.gguf",
+      "sizeBytes": 385788960,
+      "sha256": "b4777c482d026ef4f9b9df26692e41abf0a214cf4324ebbee86756e97c16286f",
+      "sources": [
+        "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q5_K_M.gguf"
+      ],
+      "parts": [
+        {
+          "sizeBytes": 192894480,
+          "sha256": "0d2c5fbdc54fa676d694264461d4a53b9c26bf2d75dc52fdf8f9e5059587f4af",
+          "sources": [
+            "https://models.enviouswispr.com/cohere/handy-computer/cohere-transcribe-2.0-nano-gguf/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q5_K_M.gguf.part1"
+          ]
+        },
+        {
+          "sizeBytes": 192894480,
+          "sha256": "9453e235edc6c4d7a701a1c6de9fe365e3a2fdb689b717599e7740e822124d13",
+          "sources": [
+            "https://models.enviouswispr.com/cohere/handy-computer/cohere-transcribe-2.0-nano-gguf/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q5_K_M.gguf.part2"
+          ]
+        }
+      ]
+    }
+  ],
+  "manifestDigest": "2f7be519ce8036d14133f8618961540264003356230584c152e07882670a91cd"
+}

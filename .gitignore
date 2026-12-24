@@ -68,6 +68,8 @@ spikes/s1/audio/*.flac
 *.tar.gz
 # Local llama.cpp toolchain (prebuilt, ~61 MB — not repo content)
 tools/llama.cpp/
+# The pinned transcribe.cpp build, fetched by scripts/fetch-transcribe-runtime.ps1
+tools/transcribe.cpp/
 
 # Only code is public. Agent instructions, working notes, internal plans and runbooks, and anything
 # holding dictated content live beside the checkout and are never committed.

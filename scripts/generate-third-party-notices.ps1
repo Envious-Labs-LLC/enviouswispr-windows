@@ -159,6 +159,21 @@ try {
     $lines.Add('artifact. A public release remains blocked until every')
     $lines.Add('shipped artifact has a reviewed license record. Source evidence and open decisions are tracked in')
     $lines.Add('`docs/distribution/artifact-license-inventory.md`.')
+    $lines.Add('')
+    $lines.Add('## Native libraries built outside NuGet')
+    $lines.Add('')
+    $lines.Add('The Cohere speech engine uses the transcribe.cpp build published by handy-computer/transcribe.cpp,')
+    $lines.Add('pinned in `scripts/transcribe-runtime.json` and shipped under `runtimes/transcribe`. The license texts,')
+    $lines.Add('the Unicode copyright and permission notice included, ship beside it in `runtimes/transcribe/licenses`.')
+    $lines.Add('')
+    $lines.Add('| Component | License |')
+    $lines.Add('| --- | --- |')
+    $lines.Add('| transcribe.cpp | MIT, Copyright (c) 2026 The transcribe.cpp authors |')
+    $lines.Add('| ggml (inside transcribe.cpp) | MIT |')
+    $lines.Add('| miniz (inside transcribe.cpp) | MIT |')
+    $lines.Add('| Silero VAD (inside transcribe.cpp) | MIT |')
+    $lines.Add('| Unicode data tables (inside transcribe.cpp) | Unicode License v3 |')
+    $lines.Add('| Cohere Transcribe 2 model weights (downloaded separately) | Apache-2.0 |')
     # Keep generated Markdown stable across Windows and Linux validation hosts.
     $content = ($lines -join "`n") + "`n"
 
