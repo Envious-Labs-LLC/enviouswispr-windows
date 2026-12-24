@@ -586,6 +586,13 @@ public sealed partial class MainWindow
         }
         else if (ApplyOnboardingEnginesChoice is { } applyEngines)
         {
+            // A download left running for another choice would switch to its own model when it lands.
+            if (_onboardingDownloadSnapshot?.IsRunning == true &&
+                _activeRequestedDownloadPair?.SpeechModelId != _onboarding.Choices.SpeechModelId)
+            {
+                CancelOnboardingDualDownload();
+            }
+
             await applyEngines(
                 _onboarding.Choices.SpeechEngine,
                 _onboarding.Choices.PolishChoice,

@@ -426,7 +426,7 @@
                                     </Border>
                                     <TextBlock x:Name="OnboardingCohereLargeCompareSizeText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Download: 1.4 GB" TextWrapping="Wrap" />
                                     <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Very accurate dictation in 14 languages." TextWrapping="Wrap" />
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Uses your graphics card when it has one." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Can use a compatible graphics card. Also runs on your processor." TextWrapping="Wrap" />
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton x:Name="OnboardingCohereSmallCompareCard" x:FieldModifier="internal" Grid.Row="1" Grid.Column="0" Tag="CohereSmall" GroupName="OnboardingSpeechCompare" Checked="OnboardingSpeechCompareCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" AutomationProperties.Name="Cohere Small speech model">

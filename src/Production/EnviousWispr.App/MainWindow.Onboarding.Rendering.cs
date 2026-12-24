@@ -766,15 +766,22 @@ public sealed partial class MainWindow
         var speechReady = _onboarding.IsSpeechReady;
         var speechStage = _onboardingDownloadSnapshot?.Speech.Stage;
         var speechPercent = _onboardingDownloadSnapshot?.Speech.Percent ?? 0;
+        // On the PC and not starting is a failure too: with no download running, nothing else would say so.
+        var couldNotStart = !speechReady &&
+            _onboarding.Model == SpeechModelDelivery.Installed &&
+            _onboarding.Engine == SpeechEngineReadiness.Unavailable;
+        var speechFailed = couldNotStart || speechStage == OnboardingDownloadStage.Failed;
         ApplyGateRowStyle(
             OnboardingGateSpeechBadge,
             OnboardingGateSpeechBadgeText,
-            speechReady ? "Ready" : speechStage == OnboardingDownloadStage.Failed ? "Failed" : "Setting up",
-            speechReady ? "BrandSuccessChipStyle" : speechStage == OnboardingDownloadStage.Failed ? "BrandErrorChipStyle" : "BrandAccentChipStyle",
-            speechReady ? "BrandSuccessChipTextStyle" : speechStage == OnboardingDownloadStage.Failed ? "BrandErrorChipTextStyle" : "BrandAccentChipTextStyle");
+            speechReady ? "Ready" : speechFailed ? "Failed" : "Setting up",
+            speechReady ? "BrandSuccessChipStyle" : speechFailed ? "BrandErrorChipStyle" : "BrandAccentChipStyle",
+            speechReady ? "BrandSuccessChipTextStyle" : speechFailed ? "BrandErrorChipTextStyle" : "BrandAccentChipTextStyle");
         OnboardingGateSpeechDetailText.Text = speechReady
             ? $"{SpeechModels.For(_onboarding.Choices.SpeechEngine).Name} is ready for dictation."
-            : (_onboardingDownloadSnapshot?.Speech.StatusDetail ?? "Preparing speech model...");
+            : couldNotStart
+                ? "The speech model is downloaded but could not start."
+                : (_onboardingDownloadSnapshot?.Speech.StatusDetail ?? "Preparing speech model...");
         OnboardingGateSpeechProgress.Visibility = !speechReady && speechStage == OnboardingDownloadStage.Downloading
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -827,7 +834,8 @@ public sealed partial class MainWindow
         }
 
         OnboardingGateRetryButton.Visibility = decision == OnboardingGateDecision.PolishFailedContinueWithout ||
-            _onboarding.Model is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled
+            _onboarding.Model is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled ||
+            couldNotStart
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         OnboardingGateSkipPolishButton.Visibility = !showSlowCard &&
