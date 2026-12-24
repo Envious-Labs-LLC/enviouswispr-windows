@@ -61,7 +61,10 @@ public sealed class WasapiDeviceCatalogTests
     [InlineData(null, null, null, null, null, AudioDeviceTransport.Unknown)]
     [InlineData(4, null, null, null, "Generic Audio Device", AudioDeviceTransport.Unknown)]
     // What the hardware says wins over the name. Ref: #501.
-    [InlineData(4, "USB", "Focusrite USB Audio", "Loopback", "Loopback (Focusrite USB Audio)", AudioDeviceTransport.Usb)]
+    [InlineData(4, "USB", "Studio Interface", "Loopback", "Loopback (Studio Interface)", AudioDeviceTransport.Usb)]
+    [InlineData(4, "USB", "Focusrite USB Audio", "Loopback", "Loopback (Focusrite USB Audio)", AudioDeviceTransport.Virtual)]
+    [InlineData(4, "USB", "Focusrite USB Audio", "Loopback 1+2", "Loopback 1+2 (Focusrite USB Audio)", AudioDeviceTransport.Virtual)]
+    [InlineData(4, "USB", "Focusrite USB Audio", "Analogue 1 + 2", "Analogue 1 + 2 (Focusrite USB Audio)", AudioDeviceTransport.Usb)]
     [InlineData(5, "USB", "Virtual 7.1 Headset", "Headset Microphone", "Headset Microphone (Virtual 7.1)", AudioDeviceTransport.Usb)]
     [InlineData(5, "BTHHFENUM", "Loopback Buds", "Hands-Free", "Headset (Loopback Buds)", AudioDeviceTransport.Bluetooth)]
     [InlineData(4, "SW", "Studio Audio", "Microphone", "Microphone (Studio Audio)", AudioDeviceTransport.Virtual)]

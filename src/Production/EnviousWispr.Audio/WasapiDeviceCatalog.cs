@@ -176,8 +176,8 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
     /// WHAT THE HARDWARE SAYS WINS OVER THE NAME. A skipped default is a microphone taken away from
     /// somebody, so a device on a real bus is never virtual because of a word in its name (a USB
     /// interface's "Loopback" input is a real input). The name is read only when the connection cannot
-    /// be. The exception is a sound card's copy of the speakers, which is on a real bus and records no
-    /// voice. Ref: #501.
+    /// be. The exception is a sound card's copy of the speakers (Stereo Mix, What U Hear, a Focusrite
+    /// interface's Loopback), which is on a real bus and records no voice. Ref: #501.
     /// </remarks>
     public static AudioDeviceTransport ClassifyTransport(
         int? formFactor,
@@ -198,6 +198,7 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
         var normalizedEnumerator = enumeratorName?.Trim().ToUpperInvariant() ?? string.Empty;
 
         if (IsSpeakerCopy(formFactor, normalizedEnumerator, jackSubType, combined) ||
+            IsFocusriteLoopback(interfaceFriendlyName, deviceDescription) ||
             normalizedEnumerator is "ROOT" or "SW" ||
             (!IsHardwareEnumerator(normalizedEnumerator) && ContainsVirtualAdapterMarker(combined)))
         {
@@ -399,6 +400,13 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
         text.Contains("mixage stéréo", StringComparison.OrdinalIgnoreCase) ||
         text.Contains("mezcla estéreo", StringComparison.OrdinalIgnoreCase) ||
         text.Contains("what u hear", StringComparison.OrdinalIgnoreCase);
+
+    // Focusrite's playback loopback is listed as a recording device of the USB interface itself.
+    private static bool IsFocusriteLoopback(string? interfaceFriendlyName, string? deviceDescription) =>
+        interfaceFriendlyName?.Contains("Focusrite", StringComparison.OrdinalIgnoreCase) == true &&
+        deviceDescription?.Trim() is { } description &&
+        (description.Equals("Loopback", StringComparison.OrdinalIgnoreCase) ||
+            description.StartsWith("Loopback ", StringComparison.OrdinalIgnoreCase));
 
     private static bool ContainsVirtualAdapterMarker(string text)
     {
