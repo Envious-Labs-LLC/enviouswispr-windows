@@ -23,7 +23,9 @@ public sealed class SpeechEngineParityTests
     {
         var values = Enum.GetValues<FinalAsrEngine>();
 
-        Assert.Equal([FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper], values);
+        Assert.Equal(
+            [FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper, FinalAsrEngine.CohereLarge, FinalAsrEngine.CohereSmall],
+            values);
         Assert.Equal(FinalAsrEngine.Parakeet, DictationPreferences.Default.FinalEngine);
     }
 

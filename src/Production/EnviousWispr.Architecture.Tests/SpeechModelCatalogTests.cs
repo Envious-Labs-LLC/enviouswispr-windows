@@ -10,7 +10,7 @@ public sealed class SpeechModelCatalogTests
     public void TheListHasOneEntryPerEngineInScreenOrder()
     {
         Assert.Equal(
-            [FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper],
+            [FinalAsrEngine.Parakeet, FinalAsrEngine.CohereLarge, FinalAsrEngine.CohereSmall, FinalAsrEngine.Whisper],
             SpeechModels.All.Select(model => model.Engine));
         Assert.Equal(Enum.GetValues<FinalAsrEngine>().Length, SpeechModels.All.Count);
     }

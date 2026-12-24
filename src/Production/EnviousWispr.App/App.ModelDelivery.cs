@@ -127,9 +127,6 @@ public partial class App
             directory => ModelIsComplete(modelId, directory));
     }
 
-    private static bool IsCohereModel(string modelId) =>
-        modelId is CohereModelIds.Large or CohereModelIds.Small;
-
     private static string? DevelopmentModelDirectory(string modelId)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -139,25 +136,6 @@ public partial class App
         }
 
         return directory is null ? null : Path.Combine(directory.FullName, "models", modelId);
-    }
-
-    private static bool ModelIsComplete(string modelId, string directory)
-    {
-        if (string.Equals(modelId, ParakeetTranscriptionEngine.ModelId, StringComparison.Ordinal) ||
-            string.Equals(modelId, ParakeetModelIds.LegacyV3, StringComparison.Ordinal))
-        {
-            return ParakeetModelLocator.IsModelComplete(directory);
-        }
-
-        if (IsCohereModel(modelId))
-        {
-            return File.Exists(Path.Combine(directory, CohereModelIds.FileName(modelId)));
-        }
-
-        var whisper = new LocalWhisperModelProbe().Probe(directory);
-        return string.Equals(modelId, WhisperTranscriptionEngine.PreviewModelId, StringComparison.Ordinal)
-            ? whisper.PreviewSmallComplete
-            : whisper.QuantizedComplete || whisper.FullPrecisionComplete;
     }
 
     /// <summary>Which model pack ID the chosen Live Preview engine requires (#127).</summary>

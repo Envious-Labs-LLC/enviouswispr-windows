@@ -133,8 +133,8 @@ public sealed partial class DesignSystemTokenTests
         Assert.DoesNotContain("Text=\"Automatic\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Content=\"Automatic\"", xaml, StringComparison.Ordinal);
 
-        // Only actual engines (Parakeet and Whisper) remain in FinalAsrEngine; legacy "Automatic" maps to Parakeet.
-        Assert.Equal(2, Enum.GetValues<FinalAsrEngine>().Length);
+        // Only actual engines remain in FinalAsrEngine; legacy "Automatic" maps to Parakeet.
+        Assert.Equal(SpeechModels.All.Count, Enum.GetValues<FinalAsrEngine>().Length);
     }
 
     /// <summary>
