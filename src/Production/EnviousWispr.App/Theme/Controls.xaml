@@ -71,7 +71,7 @@
         <Setter Property="Background" Value="{ThemeResource BrandAccentBrush}" />
     </Style>
     <Style x:Key="BrandMemoryWarningFillStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource BrandWarningBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandGraphicWarningBrush}" />
     </Style>
     <Style x:Key="BrandPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
         <Setter Property="Background" Value="{ThemeResource BrandAccentSolidBrush}" />
@@ -1477,13 +1477,11 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="RootGrid.Background" Value="{ThemeResource BrandAccentBrush}" />
                                         <Setter Target="HoverWash.Opacity" Value="0.16" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="RootGrid.Background" Value="{ThemeResource BrandAccentBrush}" />
                                         <Setter Target="RootGrid.Opacity" Value="0.82" />
                                     </VisualState.Setters>
                                 </VisualState>

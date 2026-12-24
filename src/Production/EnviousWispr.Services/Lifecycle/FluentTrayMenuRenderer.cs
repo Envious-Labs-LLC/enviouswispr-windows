@@ -31,7 +31,7 @@ internal sealed record TrayMenuColors(
         Separator: Color.FromArgb(0x35, 0x30, 0x42),        // BrandDivider Dark over BrandCardBg
         TextPrimary: Color.FromArgb(0xEC, 0xE9, 0xF4),      // BrandTextPrimary Dark
         TextSecondary: Color.FromArgb(0xAA, 0xA2, 0xBF),    // BrandTextSecondary Dark
-        TextDisabled: Color.FromArgb(0x7A, 0x72, 0x90));    // BrandTextTertiary Dark
+        TextDisabled: Color.FromArgb(0x92, 0x8C, 0xA4));    // BrandTextTertiary Dark
 
     public static TrayMenuColors Light { get; } = new(
         TrayMenuThemeMode.Light,
@@ -42,7 +42,7 @@ internal sealed record TrayMenuColors(
         Separator: Color.FromArgb(0xEE, 0xE6, 0xFC),        // BrandDivider Light over BrandPageBg
         TextPrimary: Color.FromArgb(0x0F, 0x0A, 0x1A),      // BrandTextPrimary Light
         TextSecondary: Color.FromArgb(0x4A, 0x3D, 0x60),    // BrandTextSecondary Light
-        TextDisabled: Color.FromArgb(0x6B, 0x5E, 0x86));    // BrandTextTertiary Light
+        TextDisabled: Color.FromArgb(0x60, 0x54, 0x79));    // BrandTextTertiary Light
 
     public static TrayMenuColors For(TrayMenuThemeMode mode) => mode switch
     {

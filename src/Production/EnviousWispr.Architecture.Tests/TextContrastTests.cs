@@ -89,6 +89,119 @@ public sealed partial class TextContrastTests
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
+    /// <summary>Accent, quiet and status text: the colours that carry links, hints and verdicts (#510).</summary>
+    private static readonly string[] AccentAndStatusColors =
+    [
+        "BrandAccentColor",
+        "BrandTextTertiaryColor",
+        "BrandSuccessColor",
+        "BrandWarningColor",
+        "BrandErrorColor",
+    ];
+
+    /// <summary>Translucent washes that notices, chips, selections and hovers lay over a solid ground.</summary>
+    private static readonly string[] SoftWashColors =
+    [
+        "BrandAccentLightColor",
+        "BrandSuccessSoftColor",
+        "BrandWarningSoftColor",
+        "BrandErrorSoftColor",
+    ];
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void AccentAndStatusColoursAreLegibleOnEveryGroundAndWash(string theme)
+    {
+        var colors = ReadTheme(theme);
+
+        var solid = SurfaceColors
+            .Concat(["BrandWindowBgColor", "BrandInputBgColor"])
+            .Select(name => (Name: name, Hex: colors[name]))
+            .ToList();
+        if (theme == "Light")
+        {
+            solid.AddRange(ReadSunlitGrounds());
+        }
+
+        var grounds = new List<(string Name, string Hex, bool IsSoftWash)>(
+            solid.Select(ground => (ground.Name, ground.Hex, false)));
+        foreach (var under in new[] { "BrandCardBgColor", "BrandPageBgColor", "BrandSidebarBgColor" })
+        {
+            grounds.AddRange(SoftWashColors.Select(
+                wash => ($"{wash} over {under}", Composite(colors[wash], colors[under]), true)));
+            grounds.Add(($"BrandRowHoverColor over {under}", Composite(colors["BrandRowHoverColor"], colors[under]), false));
+        }
+
+        var failures = new List<string>();
+        foreach (var text in AccentAndStatusColors)
+        {
+            foreach (var ground in grounds)
+            {
+                // Quiet text is not painted on a soft wash, and in Dark it would not clear the floor there.
+                if (theme == "Dark" && ground.IsSoftWash && text == "BrandTextTertiaryColor")
+                {
+                    continue;
+                }
+
+                var ratio = Contrast(colors[text], ground.Hex);
+                if (ratio < NormalTextFloor)
+                {
+                    failures.Add(
+                        $"{theme}: {text} {colors[text]} on {ground.Name} {ground.Hex} is "
+                            + $"{ratio.ToString("0.00", CultureInfo.InvariantCulture)}:1.");
+                }
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    /// <summary>The Sunlit backdrop's gradient stops, and each glow at its strongest over each of them.</summary>
+    private static List<(string Name, string Hex)> ReadSunlitGrounds()
+    {
+        var markup = ReadThemeMarkup("Light");
+
+        string[] Stops(string key)
+        {
+            var start = markup.IndexOf($"x:Key=\"{key}\"", StringComparison.Ordinal);
+            Assert.True(start >= 0, $"No {key} brush.");
+            var end = markup.IndexOf("GradientBrush>", start, StringComparison.Ordinal);
+            var stops = StopColor().Matches(markup[start..end]).Select(match => match.Groups[1].Value).ToArray();
+            Assert.NotEmpty(stops);
+            return stops;
+        }
+
+        var bases = Stops("BrandSunlitPageBaseBrush");
+        var grounds = bases.Concat(Stops("BrandSunlitQuietSurfaceBrush"))
+            .Select(hex => (Name: "Sunlit stop", Hex: hex))
+            .ToList();
+        foreach (var glow in new[] { "BrandSunlitSunriseGlowBrush", "BrandSunlitShadeGlowBrush" })
+        {
+            var peak = Stops(glow)[0];
+            grounds.AddRange(bases.Select(under => ($"{glow} over {under}", Composite(peak, under))));
+        }
+
+        return grounds;
+    }
+
+    /// <summary>A #AARRGGBB colour laid over an opaque one.</summary>
+    private static string Composite(string argb, string under)
+    {
+        Assert.True(argb.Length == 9, $"{argb} is not a translucent colour.");
+        var alpha = Convert.ToInt32(argb.Substring(1, 2), 16) / 255.0;
+        var result = "#";
+        for (var channel = 0; channel < 3; channel++)
+        {
+            var top = Convert.ToInt32(argb.Substring(3 + (channel * 2), 2), 16);
+            var bottom = Convert.ToInt32(under.Substring(1 + (channel * 2), 2), 16);
+            result += ((int)Math.Round((top * alpha) + (bottom * (1 - alpha))))
+                .ToString("X2", CultureInfo.InvariantCulture);
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// The edge of a control the user is meant to click into can be seen.
     /// </summary>
@@ -270,7 +383,7 @@ public sealed partial class TextContrastTests
         return match.Success ? match.Groups[1].Value : null;
     }
 
-    private static Dictionary<string, string> ReadTheme(string theme)
+    private static string ReadThemeMarkup(string theme)
     {
         var markup = File.ReadAllText(Path.Combine(
             FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "Theme", "DesignTokens.xaml"));
@@ -287,8 +400,14 @@ public sealed partial class TextContrastTests
             .DefaultIfEmpty(markup.Length)
             .Min();
 
+        return markup[start..next];
+    }
+
+    private static Dictionary<string, string> ReadTheme(string theme)
+    {
+        var markup = ReadThemeMarkup(theme);
         var colors = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (Match match in ColorEntry().Matches(markup[start..next]))
+        foreach (Match match in ColorEntry().Matches(markup))
         {
             colors[match.Groups[1].Value] = match.Groups[2].Value;
         }
@@ -344,4 +463,7 @@ public sealed partial class TextContrastTests
 
     [GeneratedRegex(@"<Color x:Key=""(\w+)"">(#[0-9A-Fa-f]{6,8})</Color>")]
     private static partial Regex ColorEntry();
+
+    [GeneratedRegex(@"Color=""(#[0-9A-Fa-f]{6,8})""")]
+    private static partial Regex StopColor();
 }

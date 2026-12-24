@@ -21,11 +21,11 @@
             <SolidColorBrush x:Key="BrandTextBodyBrush" Color="#332D47" />
             <Color x:Key="BrandTextSecondaryColor">#4A3D60</Color>
             <SolidColorBrush x:Key="BrandTextSecondaryBrush" Color="#4A3D60" />
-            <Color x:Key="BrandTextTertiaryColor">#6B5E86</Color>
-            <SolidColorBrush x:Key="BrandTextTertiaryBrush" Color="#6B5E86" />
+            <Color x:Key="BrandTextTertiaryColor">#605479</Color>
+            <SolidColorBrush x:Key="BrandTextTertiaryBrush" Color="#605479" />
 
-            <Color x:Key="BrandAccentColor">#7C3AED</Color>
-            <SolidColorBrush x:Key="BrandAccentBrush" Color="#7C3AED" />
+            <Color x:Key="BrandAccentColor">#6C22EB</Color>
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#6C22EB" />
             <Color x:Key="BrandAccentSolidColor">#7C3AED</Color>
             <SolidColorBrush x:Key="BrandAccentSolidBrush" Color="#7C3AED" />
             <Color x:Key="BrandOnAccentColor">#FFFFFF</Color>
@@ -33,18 +33,23 @@
             <Color x:Key="BrandAccentLightColor">#177C3AED</Color>
             <SolidColorBrush x:Key="BrandAccentLightBrush" Color="#177C3AED" />
 
-            <Color x:Key="BrandSuccessColor">#00A366</Color>
-            <SolidColorBrush x:Key="BrandSuccessBrush" Color="#00A366" />
-            <Color x:Key="BrandWarningColor">#CC7000</Color>
-            <SolidColorBrush x:Key="BrandWarningBrush" Color="#CC7000" />
+            <Color x:Key="BrandSuccessColor">#006841</Color>
+            <SolidColorBrush x:Key="BrandSuccessBrush" Color="#006841" />
+            <Color x:Key="BrandWarningColor">#884B00</Color>
+            <SolidColorBrush x:Key="BrandWarningBrush" Color="#884B00" />
             <Color x:Key="BrandWarningSoftColor">#1ACC7000</Color>
             <Color x:Key="BrandSuccessSoftColor">#1A00A366</Color>
             <SolidColorBrush x:Key="BrandSuccessSoftBrush" Color="#1A00A366" />
             <Color x:Key="BrandErrorSoftColor">#1AC0392B</Color>
             <SolidColorBrush x:Key="BrandErrorSoftBrush" Color="#1AC0392B" />
             <SolidColorBrush x:Key="BrandWarningSoftBrush" Color="#1ACC7000" />
-            <Color x:Key="BrandErrorColor">#C0392B</Color>
-            <SolidColorBrush x:Key="BrandErrorBrush" Color="#C0392B" />
+            <Color x:Key="BrandErrorColor">#A43125</Color>
+            <SolidColorBrush x:Key="BrandErrorBrush" Color="#A43125" />
+            <!-- Bars, dots and icon discs, never text: they keep the lighter value the text colour had (macOS stGraphic*). -->
+            <Color x:Key="BrandGraphicQuietColor">#6B5E86</Color>
+            <SolidColorBrush x:Key="BrandGraphicQuietBrush" Color="#6B5E86" />
+            <Color x:Key="BrandGraphicWarningColor">#CC7000</Color>
+            <SolidColorBrush x:Key="BrandGraphicWarningBrush" Color="#CC7000" />
             <Color x:Key="BrandToggleOnColor">#00A366</Color>
             <SolidColorBrush x:Key="BrandToggleOnBrush" Color="#00A366" />
             <Color x:Key="BrandToggleOffColor">#9B8EB8</Color>
@@ -191,20 +196,10 @@
             <SolidColorBrush x:Key="BrandTextBodyBrush" Color="#D5D1E2" />
             <Color x:Key="BrandTextSecondaryColor">#AAA2BF</Color>
             <SolidColorBrush x:Key="BrandTextSecondaryBrush" Color="#AAA2BF" />
-            <!--
-                RAISED FROM #7A7290, WHICH FAILED WCAG AA IN THIS THEME. It measured 3.70:1 on the
-                card and 4.16:1 on the page, against the 4.5:1 normal-size text requires, and it is
-                the colour every helper line in the window is painted in - the sentences that explain
-                what a control does, including the onboarding copy.
-                #9289AD measures 5.11:1 and 5.74:1. Still far dimmer than Windows' own dark secondary
-                text at roughly 9.7:1, which is the intent; it just clears the floor now.
-                NOBODY SAW THIS. Twenty screens were inspected by eye and the text read as fine every
-                time, because eyes adapt to a palette and the person looking at it longest adapts
-                hardest. It is not visible as a defect, only as a number - which is why the number is
-                now asserted in the suite rather than left to a reader.
-            -->
-            <Color x:Key="BrandTextTertiaryColor">#9289AD</Color>
-            <SolidColorBrush x:Key="BrandTextTertiaryBrush" Color="#9289AD" />
+            <!-- The macOS value (#4804 there). TextContrastTests owns the arithmetic; quiet text is never painted on a
+                 soft wash in this theme, where it would fall under 4.5:1. -->
+            <Color x:Key="BrandTextTertiaryColor">#928CA4</Color>
+            <SolidColorBrush x:Key="BrandTextTertiaryBrush" Color="#928CA4" />
 
             <Color x:Key="BrandAccentColor">#A78BFA</Color>
             <SolidColorBrush x:Key="BrandAccentBrush" Color="#A78BFA" />
@@ -227,6 +222,11 @@
             <SolidColorBrush x:Key="BrandWarningSoftBrush" Color="#24E6B766" />
             <Color x:Key="BrandErrorColor">#EF7C89</Color>
             <SolidColorBrush x:Key="BrandErrorBrush" Color="#EF7C89" />
+            <!-- Bars, dots and icon discs, never text: they keep the lighter value the text colour had (macOS stGraphic*). -->
+            <Color x:Key="BrandGraphicQuietColor">#9289AD</Color>
+            <SolidColorBrush x:Key="BrandGraphicQuietBrush" Color="#9289AD" />
+            <Color x:Key="BrandGraphicWarningColor">#E6B766</Color>
+            <SolidColorBrush x:Key="BrandGraphicWarningBrush" Color="#E6B766" />
             <Color x:Key="BrandToggleOnColor">#5CC99A</Color>
             <SolidColorBrush x:Key="BrandToggleOnBrush" Color="#5CC99A" />
             <Color x:Key="BrandToggleOffColor">#4A4360</Color>
@@ -370,6 +370,11 @@
             <SolidColorBrush x:Key="BrandErrorSoftBrush" Color="Transparent" />
             <StaticResource x:Key="BrandErrorColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="BrandErrorBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <!-- Bars, dots and icon discs, never text: they keep the lighter value the text colour had (macOS stGraphic*). -->
+            <StaticResource x:Key="BrandGraphicQuietColor" ResourceKey="SystemColorGrayTextColor" />
+            <SolidColorBrush x:Key="BrandGraphicQuietBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <StaticResource x:Key="BrandGraphicWarningColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="BrandGraphicWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="BrandToggleOnColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="BrandToggleOnBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="BrandToggleOffColor" ResourceKey="SystemColorGrayTextColor" />

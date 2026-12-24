@@ -120,7 +120,7 @@
         <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="{ThemeResource BrandSuccessSoftColor}" />
         <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="{ThemeResource BrandAccentLightColor}" />
         <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="{ThemeResource BrandErrorColor}" />
-        <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{ThemeResource BrandWarningColor}" />
+        <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{ThemeResource BrandGraphicWarningColor}" />
         <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="{ThemeResource BrandSuccessColor}" />
         <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="{ThemeResource BrandAccentSolidColor}" />
         <SolidColorBrush x:Key="InfoBarTitleForeground" Color="{ThemeResource BrandTextPrimaryColor}" />
@@ -254,7 +254,7 @@
         <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="{ThemeResource BrandSuccessSoftColor}" />
         <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="{ThemeResource BrandAccentLightColor}" />
         <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="{ThemeResource BrandErrorColor}" />
-        <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{ThemeResource BrandWarningColor}" />
+        <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{ThemeResource BrandGraphicWarningColor}" />
         <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="{ThemeResource BrandSuccessColor}" />
         <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="{ThemeResource BrandAccentSolidColor}" />
         <SolidColorBrush x:Key="InfoBarTitleForeground" Color="{ThemeResource BrandTextPrimaryColor}" />
@@ -378,7 +378,7 @@
         <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="{ThemeResource BrandSuccessSoftColor}" />
         <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="{ThemeResource BrandAccentLightColor}" />
         <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="{ThemeResource BrandErrorColor}" />
-        <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{ThemeResource BrandWarningColor}" />
+        <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{ThemeResource BrandGraphicWarningColor}" />
         <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="{ThemeResource BrandSuccessColor}" />
         <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="{ThemeResource BrandAccentSolidColor}" />
         <SolidColorBrush x:Key="InfoBarTitleForeground" Color="{ThemeResource BrandTextPrimaryColor}" />
