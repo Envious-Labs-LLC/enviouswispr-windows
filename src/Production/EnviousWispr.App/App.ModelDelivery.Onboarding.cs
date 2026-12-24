@@ -717,6 +717,8 @@ public partial class App
     {
         ParakeetTranscriptionEngine.ModelId => "the Parakeet speech model",
         WhisperTranscriptionEngine.ModelId => "the Whisper speech model",
+        CohereModelIds.Large => "the Cohere Large speech model",
+        CohereModelIds.Small => "the Cohere Small speech model",
         WhisperTranscriptionEngine.PreviewModelId => "the Live Preview model",
         EgOneModelCatalog.FullId or EgOneModelCatalog.MiniId or EgOneModelCatalog.MicroId =>
             CloudModelDisplayNames.Format(modelId, PolishProvider.EgOne),

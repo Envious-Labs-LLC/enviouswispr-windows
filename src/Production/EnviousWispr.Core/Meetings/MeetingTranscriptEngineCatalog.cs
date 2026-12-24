@@ -121,6 +121,23 @@ public static class MeetingTranscriptEngineCatalog
             ? parsed
             : dictationEngine;
 
+    /// <summary>
+    /// The engines a finished meeting tries, in order, when the one it wanted cannot start: the
+    /// dictation engine first, and for a Cohere model then the other size, Whisper and Parakeet.
+    /// </summary>
+    public static IReadOnlyList<FinalAsrEngine> FallbackEngines(FinalAsrEngine target, FinalAsrEngine dictationEngine)
+    {
+        FinalAsrEngine[] forTarget = target switch
+        {
+            FinalAsrEngine.CohereLarge =>
+                [dictationEngine, FinalAsrEngine.CohereSmall, FinalAsrEngine.Whisper, FinalAsrEngine.Parakeet],
+            FinalAsrEngine.CohereSmall =>
+                [dictationEngine, FinalAsrEngine.CohereLarge, FinalAsrEngine.Whisper, FinalAsrEngine.Parakeet],
+            FinalAsrEngine.Parakeet or FinalAsrEngine.Whisper => [dictationEngine],
+        };
+        return forTarget.Where(engine => engine != target).Distinct().ToArray();
+    }
+
     /// <summary>Resolves the effective meeting transcription language code ("auto" or canonical ISO code).</summary>
     public static string ResolveRequestedLanguageCode(string? configuredLanguageCode, string? dictationLanguageCode)
     {

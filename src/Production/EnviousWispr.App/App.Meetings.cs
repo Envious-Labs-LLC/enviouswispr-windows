@@ -548,11 +548,11 @@ public partial class App
                 EffectiveLanguageCode: sharedRecognitionLanguage);
         }
 
-        if (targetEngine != dictationEngine)
+        foreach (var fallbackEngine in MeetingTranscriptEngineCatalog.FallbackEngines(targetEngine, dictationEngine))
         {
-            var fallbackRecognitionLanguage = LanguageCatalog.EffectiveRecognitionCode(dictationEngine, dictationLanguage);
+            var fallbackRecognitionLanguage = LanguageCatalog.EffectiveRecognitionCode(fallbackEngine, dictationLanguage);
             var fallbackDedicated = await TryCreateDedicatedMeetingEngineAsync(
-                dictationEngine,
+                fallbackEngine,
                 fallbackRecognitionLanguage,
                 cancellationToken).ConfigureAwait(false);
             if (fallbackDedicated.Succeeded && fallbackDedicated.Engine is not null)
@@ -560,11 +560,11 @@ public partial class App
                 return new MeetingEnginePassResolution(
                     Succeeded: true,
                     Engine: fallbackDedicated.Engine,
-                    EffectiveEngine: dictationEngine,
+                    EffectiveEngine: fallbackEngine,
                     EffectiveEngineId: fallbackDedicated.Engine.EngineId,
                     RequestedEngineId: record.RequestedEngineId,
                     FallbackNote: fallbackNote ?? MeetingTranscriptEngineCatalog.BuildUnavailableFallbackNote(
-                        dictationEngine,
+                        fallbackEngine,
                         targetEngine,
                         dedicated.ModelMissing),
                     DisposeEngineAfterPass: true,
