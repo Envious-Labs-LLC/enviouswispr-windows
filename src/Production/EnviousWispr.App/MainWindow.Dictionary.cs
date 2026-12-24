@@ -755,6 +755,8 @@ public sealed partial class MainWindow
                     : "fix";
                 undoText.Text = $"Unblocked {displayText}.";
                 undoBanner.Visibility = Visibility.Visible;
+                // The list scrolls with the whole dialog, so a row far down would leave Undo above the view.
+                undoBanner.StartBringIntoView();
             }
             else
             {

@@ -5,6 +5,19 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <!-- The outline on the button Enter presses, when that button is Cancel or Done. -->
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="BrandDialogDefaultOutlineBrush" Color="{ThemeResource BrandAccentColor}" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="BrandDialogDefaultOutlineBrush" Color="{ThemeResource BrandAccentColor}" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="BrandDialogDefaultOutlineBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
     <!-- A drop-down in a dialog is outlined like the text fields beside it. -->
     <Style x:Key="BrandDialogComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
         <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
@@ -164,7 +177,7 @@
                                 <VisualState x:Name="SecondaryAsDefaultButton" />
                                 <VisualState x:Name="CloseAsDefaultButton">
                                     <VisualState.Setters>
-                                        <Setter Target="CloseButton.BorderBrush" Value="{ThemeResource BrandAccentBrush}" />
+                                        <Setter Target="CloseButton.BorderBrush" Value="{ThemeResource BrandDialogDefaultOutlineBrush}" />
                                         <Setter Target="CloseButton.BorderThickness" Value="2" />
                                     </VisualState.Setters>
                                 </VisualState>
