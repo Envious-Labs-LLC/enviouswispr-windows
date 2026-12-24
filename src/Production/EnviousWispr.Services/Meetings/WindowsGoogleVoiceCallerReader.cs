@@ -74,6 +74,7 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
     private readonly Func<CancellationToken, Task<GoogleVoiceCallerReading>>? _probeOverride;
     private readonly TimeSpan _internalBudget;
     private readonly TimeSpan _externalTimeout;
+    private readonly TimeProvider _timeProvider;
     private int _readInFlight;
     private int _skippedDictationTicks;
 
@@ -85,8 +86,10 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
     internal WindowsGoogleVoiceCallerReader(
         Func<CancellationToken, Task<GoogleVoiceCallerReading>>? probeOverride,
         TimeSpan? internalBudget = null,
-        TimeSpan? externalTimeout = null)
+        TimeSpan? externalTimeout = null,
+        TimeProvider? timeProvider = null)
     {
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _probeOverride = probeOverride;
         _internalBudget = ClampBudget(internalBudget ?? DefaultInternalBudget, DefaultInternalBudget);
         _externalTimeout = ClampBudget(externalTimeout ?? DefaultExternalTimeout, DefaultExternalTimeout);
@@ -95,6 +98,9 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
     public int SkippedDictationTicks => Volatile.Read(ref _skippedDictationTicks);
 
     public TimeSpan ExternalTimeout => _externalTimeout;
+
+    /// <summary>What both deadlines are measured on: the system clock, except where a test drives it.</summary>
+    internal TimeProvider Clock => _timeProvider;
 
     public async Task<GoogleVoiceCallerReading> ReadActiveCallerAsync(
         bool isDictationActive,
@@ -266,8 +272,8 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
         Func<CancellationToken, Task<GoogleVoiceCallerReading>> probeOverride,
         CancellationToken cancellationToken)
     {
-        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budgetCts.CancelAfter(_internalBudget);
+        using var budgetDeadline = new CancellationTokenSource(_internalBudget, _timeProvider);
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budgetDeadline.Token);
         var budgetToken = budgetCts.Token;
 
         var innerTask = Task.Run(async () =>
@@ -293,7 +299,7 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
 
         try
         {
-            return await innerTask.WaitAsync(_externalTimeout, cancellationToken).ConfigureAwait(false);
+            return await innerTask.WaitAsync(_externalTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -312,8 +318,8 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
     private async Task<GoogleVoiceCallerReading> RunBoundedLiveStaProbeAsync(CancellationToken cancellationToken)
     {
         var tcs = new TaskCompletionSource<GoogleVoiceCallerReading>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budgetCts.CancelAfter(_internalBudget);
+        using var budgetDeadline = new CancellationTokenSource(_internalBudget, _timeProvider);
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budgetDeadline.Token);
         var budgetToken = budgetCts.Token;
 
         var thread = new Thread(() =>
@@ -357,7 +363,7 @@ public sealed class WindowsGoogleVoiceCallerReader : IGoogleVoiceCallerReader
 
         try
         {
-            return await tcs.Task.WaitAsync(_externalTimeout, cancellationToken).ConfigureAwait(false);
+            return await tcs.Task.WaitAsync(_externalTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
