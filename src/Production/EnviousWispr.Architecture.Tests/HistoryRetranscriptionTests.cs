@@ -1,6 +1,7 @@
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
@@ -39,7 +40,7 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         Assert.Equal(HistoryRetranscriptionStatus.Replaced, result.Status);
         var after = await store.GetAsync(before.Id);
         Assert.Equal("new words", after!.Text);
-        Assert.Equal("whisper-large-v3-turbo:cpu", after.EngineId);
+        Assert.Equal(WhisperModelIds.Final + ":cpu", after.EngineId);
         Assert.False(after.WasPolished);
         Assert.Null(after.PolishProviderId);
         Assert.Equal(before.CreatedAt, after.CreatedAt);
@@ -227,7 +228,7 @@ public sealed class HistoryRetranscriptionTests : IDisposable
     public void TheMenuListsInstalledModelsAndMarksTheOneThatMadeTheText()
     {
         var rows = HistoryRetranscriptionPresentation.Rows(
-            [FinalAsrEngine.Whisper, FinalAsrEngine.Parakeet], "parakeet-ultra:cpu:isolated");
+            [FinalAsrEngine.Whisper, FinalAsrEngine.Parakeet], ParakeetModelIds.Final + ":cpu:isolated");
 
         Assert.Equal(["Parakeet (current)", SpeechModels.Whisper.Name], rows.Select(row => row.Label));
         Assert.Equal(FinalAsrEngine.CohereSmall, HistoryRetranscriptionPresentation.EngineOf("cohere-transcribe-small:cuda"));
@@ -252,7 +253,7 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         return DictationHistoryEntry.Create(
             DateTimeOffset.UtcNow,
             "old words",
-            "parakeet-ultra:cpu",
+            ParakeetModelIds.Final + ":cpu",
             wasPolished: true,
             wasDelivered: true,
             originalText: "old words unpolished",
@@ -271,5 +272,5 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         new(text, TimeSpan.FromMilliseconds(startMs), TimeSpan.FromMilliseconds(startMs + 100));
 
     private static FileTranscriptionResult Completed(string text) =>
-        new(FileTranscriptionOutcome.Completed, text, Pieces: 1, TimeSpan.FromSeconds(1), EngineId: "whisper-large-v3-turbo:cpu");
+        new(FileTranscriptionOutcome.Completed, text, Pieces: 1, TimeSpan.FromSeconds(1), EngineId: WhisperModelIds.Final + ":cpu");
 }
