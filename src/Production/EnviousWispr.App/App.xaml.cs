@@ -465,7 +465,8 @@ public partial class App : Application, IAsyncDisposable
         ReportDataDeletionLeftover(_window);
         _window.AppWindow.Closing += OnAppWindowClosing;
         _window.Closed += OnWindowClosed;
-        _window.Activate();
+        _window.ActivateWhenDrawn(
+            () => _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.WindowShown)));
         if (Interlocked.Exchange(ref _activationPending, 0) == 1)
         {
             ShowMainWindow(openSettings: false);
