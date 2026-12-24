@@ -105,8 +105,7 @@ public sealed partial class MainWindow
                 detectedLanguage,
                 _settings.Preferences.Dictation.WhisperLanguage,
                 _settings.Preferences.Dictation.FinalEngine,
-                delivered.DetectedLanguageConfidence,
-                delivered.DetectedLanguageMargin)
+                delivered.DetectedLanguageConfidence)
             : null;
         if (offer is null)
         {

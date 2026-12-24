@@ -38,8 +38,7 @@ public sealed record Transcript(
     AppError? DegradedError = null,
     string? DetectedLanguage = null,
     string? RecognitionLanguage = null,
-    double? DetectedLanguageConfidence = null,
-    double? DetectedLanguageMargin = null);
+    double? DetectedLanguageConfidence = null);
 
 public sealed record ProcessedText(DictationSessionId SessionId, string Text);
 

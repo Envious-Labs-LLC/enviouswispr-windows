@@ -556,8 +556,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             transcript.DegradedError,
             transcript.DetectedLanguage,
             transcript.RecognitionLanguage,
-            transcript.DetectedLanguageConfidence,
-            transcript.DetectedLanguageMargin);
+            transcript.DetectedLanguageConfidence);
     }
 
     /// <summary>What each take is told: the live language preference, or the load-time fallback.</summary>
