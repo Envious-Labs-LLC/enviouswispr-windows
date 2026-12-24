@@ -149,28 +149,39 @@ public sealed partial class MainWindow
         return true;
     }
 
+    /// <summary>In a small window the run's status line and Stop start below the edge.</summary>
+    private void BringTranscribeFileStopIntoView()
+    {
+        TranscribeFileCancelButton.UpdateLayout();
+        TranscribeFileCancelButton.StartBringIntoView();
+    }
+
     private static RadioButton FileSpeechModelChoiceRow(FileSpeechModelRow row)
     {
-        var words = new StackPanel();
-        words.Children.Add(new TextBlock
+        // Two rows, so the icon shares the name's line and the radio button's.
+        var line = new Grid { ColumnSpacing = 12 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        line.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var name = new TextBlock
         {
             Text = row.Name,
             Style = (Style)Application.Current.Resources["BrandRowTitleStyle"],
             TextWrapping = TextWrapping.Wrap,
-        });
-        words.Children.Add(new TextBlock
+        };
+        var about = new TextBlock
         {
             Text = row.Note is { } note ? $"{row.Tagline}. {note}" : row.Tagline,
             Style = (Style)Application.Current.Resources["BrandHelperStyle"],
             TextWrapping = TextWrapping.Wrap,
-        });
-
-        var line = new Grid { ColumnSpacing = 12 };
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        };
+        Grid.SetColumn(name, 1);
+        Grid.SetColumn(about, 1);
+        Grid.SetRow(about, 1);
         line.Children.Add(new FontIcon { Glyph = row.IconGlyph, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
-        Grid.SetColumn(words, 1);
-        line.Children.Add(words);
+        line.Children.Add(name);
+        line.Children.Add(about);
 
         var choice = new RadioButton
         {

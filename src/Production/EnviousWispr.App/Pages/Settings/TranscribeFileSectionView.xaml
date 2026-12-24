@@ -92,10 +92,11 @@
                             </Border>
                             <TextBlock x:Name="TranscribeFileStagedNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" />
                             <TextBlock Text="Ready to transcribe. Choose whether to clean up with AI Polish below, then start when ready." Style="{StaticResource BrandHelperStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Center" Margin="0,6,0,0">
+                            <!-- Side by side when there is room; in a small window Start is on top and neither is cut off. -->
+                            <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}" CentersLines="True" HorizontalAlignment="Center" Margin="0,6,0,0">
                                 <Button x:Name="TranscribeFileStartButton" x:FieldModifier="internal" Click="TranscribeFileStartButton_Click" Content="Start transcription" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="20,8,20,8" />
                                 <Button x:Name="TranscribeFileClearStagedButton" x:FieldModifier="internal" Click="TranscribeFileClearStagedButton_Click" Content="Choose another file" Style="{StaticResource BrandQuietButtonStyle}" />
-                            </StackPanel>
+                            </controls:WrapPanel>
                         </StackPanel>
                         <ProgressBar x:Name="TranscribeFileProgress" x:FieldModifier="internal" Maximum="1" Visibility="Collapsed" Width="280" Margin="0,10,0,0" HorizontalAlignment="Center" />
                         <TextBlock x:Name="TranscribeFileStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" HorizontalAlignment="Center" Visibility="Collapsed" />

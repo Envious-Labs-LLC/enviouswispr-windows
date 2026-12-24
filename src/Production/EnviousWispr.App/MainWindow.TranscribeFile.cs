@@ -318,6 +318,7 @@ public sealed partial class MainWindow
         _transcribeFileWorkingText = $"Working on {Path.GetFileName(filePath)}...";
         _transcribeFileLoadingModel = false;
         ShowTranscribeFileStatus(_transcribeFileWorkingText);
+        BringTranscribeFileStopIntoView();
         var polishConsent = BuildCurrentFilePolishConsent();
         var model = CurrentFileSpeechModel().Chosen;
         var followsDictation = FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(
