@@ -441,6 +441,7 @@ public sealed partial class MainWindow
         }
         if (_latestMicrophoneReadiness is { } readiness) ApplyMicrophoneReadinessToControls(readiness, _latestMicrophoneConsent);
         RefreshMicrophoneInputChannelUi();
+        RefreshMicrophonePassedOverNote();
     }
 
     private void ReplayStartupRegistrationSnapshot()
@@ -1040,6 +1041,8 @@ public sealed partial class MainWindow
             _settings.Preferences.PillDesignWithoutWords,
             _settings.Preferences.PillDesignWithWords);
         SettingsChanged?.Invoke(_settings);
+        // A changed microphone pick does not re-read the device list, so the line is redrawn here.
+        RefreshMicrophonePassedOverNote();
         SyncAppliedWhisperLanguageStatus(
             _settings.Preferences.Dictation.WhisperLanguage,
             _settings.Preferences.Dictation.EnglishSpelling);
@@ -1106,6 +1109,7 @@ public sealed partial class MainWindow
     public void SyncExternalSettingsUpdate()
     {
         _settings = _session.Settings.Current;
+        RefreshMicrophonePassedOverNote();
         ApplyUserDataRefresh(UserDataRefreshScope.Dictionary | UserDataRefreshScope.VocabularyPacks);
         RefreshLearnMemoryUi();
     }

@@ -60,6 +60,19 @@ public sealed class WasapiDeviceCatalogTests
     [InlineData(4, null, "BlackHole 2ch", "BlackHole 2ch", "BlackHole 2ch", AudioDeviceTransport.Virtual)]
     [InlineData(null, null, null, null, null, AudioDeviceTransport.Unknown)]
     [InlineData(4, null, null, null, "Generic Audio Device", AudioDeviceTransport.Unknown)]
+    // What the hardware says wins over the name. Ref: #501.
+    [InlineData(4, "USB", "Studio Interface", "Loopback", "Loopback (Studio Interface)", AudioDeviceTransport.Usb)]
+    [InlineData(4, "USB", "Focusrite USB Audio", "Loopback", "Loopback (Focusrite USB Audio)", AudioDeviceTransport.Virtual)]
+    [InlineData(4, "USB", "Focusrite USB Audio", "Loopback 1+2", "Loopback 1+2 (Focusrite USB Audio)", AudioDeviceTransport.Virtual)]
+    [InlineData(4, "USB", "Focusrite USB Audio", "Analogue 1 + 2", "Analogue 1 + 2 (Focusrite USB Audio)", AudioDeviceTransport.Usb)]
+    [InlineData(5, "USB", "Virtual 7.1 Headset", "Headset Microphone", "Headset Microphone (Virtual 7.1)", AudioDeviceTransport.Usb)]
+    [InlineData(5, "BTHHFENUM", "Loopback Buds", "Hands-Free", "Headset (Loopback Buds)", AudioDeviceTransport.Bluetooth)]
+    [InlineData(4, "SW", "Studio Audio", "Microphone", "Microphone (Studio Audio)", AudioDeviceTransport.Virtual)]
+    [InlineData(4, "ROOT", "Studio Audio", "Microphone", "Microphone (Studio Audio)", AudioDeviceTransport.Virtual)]
+    [InlineData(4, "SWD", "Studio Audio", "Loopback", "Loopback (Studio Audio)", AudioDeviceTransport.Virtual)]
+    [InlineData(4, "SWD", "Studio Audio", "Microphone", "Studio Audio Input", AudioDeviceTransport.Unknown)]
+    [InlineData(10, "USB", "Sound Blaster G8", "What U Hear", "What U Hear (Sound Blaster G8)", AudioDeviceTransport.Virtual)]
+    [InlineData(10, "HDAUDIO", "Realtek Audio", "Mixage stéréo", "Mixage stéréo (Realtek(R) Audio)", AudioDeviceTransport.Virtual)]
     public void ClassifyTransportDetectsHardwareBusesAndVirtualLoopbackAdapters(
         int? formFactor,
         string? enumeratorName,
@@ -74,6 +87,30 @@ public sealed class WasapiDeviceCatalogTests
             interfaceFriendlyName,
             deviceDescription,
             friendlyName);
+
+        Assert.Equal(expected, actual);
+    }
+
+    // Recorded from the Realtek and VB-Audio endpoints on the Windows test machine, 2026-12-23.
+    [Theory]
+    [InlineData(10, "HDAUDIO", "Mix", "{DFF21FE1-F70F-11D0-B917-00A0C9223196}", AudioDeviceTransport.Virtual)]
+    [InlineData(4, "HDAUDIO", "Jack Mic", "{DFF21BE1-F70F-11D0-B917-00A0C9223196}", AudioDeviceTransport.BuiltIn)]
+    [InlineData(10, "USB", "Mix", "{DFF21FE1-F70F-11D0-B917-00A0C9223196}", AudioDeviceTransport.Usb)]
+    [InlineData(2, "ROOT", "CABLE Output", "{DFF21FE3-F70F-11D0-B917-00A0C9223196}", AudioDeviceTransport.Virtual)]
+    public void ClassifyTransportReadsTheSoundCardsOwnDescriptionOfAnInput(
+        int formFactor,
+        string enumeratorName,
+        string deviceDescription,
+        string jackSubType,
+        AudioDeviceTransport expected)
+    {
+        var actual = WasapiDeviceCatalog.ClassifyTransport(
+            formFactor,
+            enumeratorName,
+            "Realtek(R) Audio",
+            deviceDescription,
+            $"{deviceDescription} (Realtek(R) Audio)",
+            jackSubType: jackSubType);
 
         Assert.Equal(expected, actual);
     }

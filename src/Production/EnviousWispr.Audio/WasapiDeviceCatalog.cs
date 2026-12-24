@@ -25,6 +25,13 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
     private const int FormFactorUnknownDigitalPassthrough = 7;
     private const int FormFactorSpdif = 8;
     private const int FormFactorDigitalAudioDisplay = 9;
+    private const int FormFactorUnknown = 10;
+
+    private static readonly PropertyKey EndpointJackSubType =
+        new(new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), 8);
+
+    // KSNODETYPE_ANALOG_CONNECTOR from ksmedia.h.
+    private const string AnalogConnectorJackSubType = "{DFF21FE1-F70F-11D0-B917-00A0C9223196}";
 
     private readonly MMDeviceEnumerator _enumerator;
     private readonly MMDeviceNotificationClient _notifications;
@@ -165,13 +172,21 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
     /// Classifies an audio capture endpoint's transport from CoreAudio properties and driver hints.
     /// Falls back safely to <see cref="AudioDeviceTransport.Unknown"/> when metadata is missing.
     /// </summary>
+    /// <remarks>
+    /// WHAT THE HARDWARE SAYS WINS OVER THE NAME. A skipped default is a microphone taken away from
+    /// somebody, so a device on a real bus is never virtual because of a word in its name (a USB
+    /// interface's "Loopback" input is a real input). The name is read only when the connection cannot
+    /// be. The exception is a sound card's copy of the speakers (Stereo Mix, What U Hear, a Focusrite
+    /// interface's Loopback), which is on a real bus and records no voice. Ref: #501.
+    /// </remarks>
     public static AudioDeviceTransport ClassifyTransport(
         int? formFactor,
         string? enumeratorName,
         string? interfaceFriendlyName,
         string? deviceDescription,
         string? friendlyName,
-        string? iconPath = null)
+        string? iconPath = null,
+        string? jackSubType = null)
     {
         var combined = string.Join(
             " ",
@@ -182,8 +197,10 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
 
         var normalizedEnumerator = enumeratorName?.Trim().ToUpperInvariant() ?? string.Empty;
 
-        if (ContainsVirtualAdapterMarker(combined) ||
-            string.Equals(normalizedEnumerator, "ROOT", StringComparison.Ordinal))
+        if (IsSpeakerCopy(formFactor, normalizedEnumerator, jackSubType, combined) ||
+            IsFocusriteLoopback(interfaceFriendlyName, deviceDescription) ||
+            normalizedEnumerator is "ROOT" or "SW" ||
+            (!IsHardwareEnumerator(normalizedEnumerator) && ContainsVirtualAdapterMarker(combined)))
         {
             return AudioDeviceTransport.Virtual;
         }
@@ -250,6 +267,7 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
         var interfaceFriendlyName = TryGetPropertyString(store, PropertyKeys.PKEY_DeviceInterface_FriendlyName);
         var deviceDescription = TryGetPropertyString(store, PropertyKeys.PKEY_Device_DeviceDesc);
         var friendlyName = TryReadString(() => device.FriendlyName);
+        var jackSubType = TryGetPropertyString(store, EndpointJackSubType);
         var iconPath = TryReadString(() => device.IconPath);
 
         if (string.IsNullOrWhiteSpace(interfaceFriendlyName))
@@ -263,7 +281,8 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
             interfaceFriendlyName,
             deviceDescription,
             friendlyName,
-            iconPath);
+            iconPath,
+            jackSubType);
     }
 
     /// <summary>Returns true when the resolved active or default capture endpoint is classified as Bluetooth.</summary>
@@ -356,6 +375,39 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
         }
     }
 
+    private static bool IsHardwareEnumerator(string enumerator) =>
+        enumerator.StartsWith("USB", StringComparison.Ordinal) ||
+        enumerator.StartsWith("BTH", StringComparison.Ordinal) ||
+        enumerator.Contains("BLUETOOTH", StringComparison.Ordinal) ||
+        enumerator.StartsWith("HDAUDIO", StringComparison.Ordinal) ||
+        enumerator.StartsWith("INTELAUDIO", StringComparison.Ordinal) ||
+        enumerator is "ACPI" or "SOUNDWIRE" or "QCOM" or "PCI" or "1394";
+
+    /// <summary>
+    /// True for the inputs that record what the speakers play ("Stereo Mix" and its kin).
+    /// </summary>
+    /// <remarks>
+    /// The names are translated by Windows' language, so the sound card's own description is read too:
+    /// a Realtek "Stereo Mix" says it is an analog connector of no known shape, while a real input on the
+    /// same bus says microphone, headset or line.
+    /// </remarks>
+    private static bool IsSpeakerCopy(int? formFactor, string enumerator, string? jackSubType, string text) =>
+        (formFactor == FormFactorUnknown &&
+            enumerator.StartsWith("HDAUDIO", StringComparison.Ordinal) &&
+            string.Equals(jackSubType, AnalogConnectorJackSubType, StringComparison.OrdinalIgnoreCase)) ||
+        text.Contains("stereo mix", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("stereomix", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("mixage stéréo", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("mezcla estéreo", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("what u hear", StringComparison.OrdinalIgnoreCase);
+
+    // Focusrite's playback loopback is listed as a recording device of the USB interface itself.
+    private static bool IsFocusriteLoopback(string? interfaceFriendlyName, string? deviceDescription) =>
+        interfaceFriendlyName?.Contains("Focusrite", StringComparison.OrdinalIgnoreCase) == true &&
+        deviceDescription?.Trim() is { } description &&
+        (description.Equals("Loopback", StringComparison.OrdinalIgnoreCase) ||
+            description.StartsWith("Loopback ", StringComparison.OrdinalIgnoreCase));
+
     private static bool ContainsVirtualAdapterMarker(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -374,8 +426,6 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
             text.Contains("wavelink", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("steelseries sonar", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("sonar microphone", StringComparison.OrdinalIgnoreCase) ||
-            text.Contains("stereo mix", StringComparison.OrdinalIgnoreCase) ||
-            text.Contains("what u hear", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("blackhole", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("soundflower", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("virtual", StringComparison.OrdinalIgnoreCase) ||

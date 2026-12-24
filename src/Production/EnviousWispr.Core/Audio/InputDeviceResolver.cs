@@ -97,6 +97,66 @@ public static class InputDeviceResolver
             FallbackFromPinned: hasPreferred);
     }
 
+    /// <summary>
+    /// Which device to hand a recorder for this resolution. Null means "follow the Windows default",
+    /// which keeps Windows moving the stream when the default changes.
+    /// </summary>
+    public static AudioDeviceId? DeviceToOpen(InputDeviceResolution resolution)
+    {
+        ArgumentNullException.ThrowIfNull(resolution);
+
+        return resolution.SelectedDevice is { IsDefault: true } &&
+            resolution.Source != InputDeviceResolutionSource.Pinned
+                ? null
+                : resolution.SelectedDeviceId;
+    }
+
+    /// <summary>
+    /// Reads the device list and resolves what a long recording should open. If the list cannot be read
+    /// within <paramref name="limit"/>, the saved pick (or the Windows default) is used, so a stuck audio
+    /// driver never holds a recording back.
+    /// </summary>
+    public static async Task<AudioDeviceId?> ResolveDeviceToOpenAsync(
+        IAudioDeviceCatalog? catalog,
+        string? preferredDeviceId,
+        TimeSpan limit,
+        CancellationToken cancellationToken = default)
+    {
+        var saved = string.IsNullOrWhiteSpace(preferredDeviceId)
+            ? (AudioDeviceId?)null
+            : new AudioDeviceId(preferredDeviceId);
+        if (catalog is null)
+        {
+            return saved;
+        }
+
+        try
+        {
+            // ON ANOTHER THREAD, so a driver that blocks before returning a task is under the limit too.
+            var devices = await Task.Run(() => catalog.GetCaptureDevicesAsync(cancellationToken), cancellationToken)
+                .WaitAsync(limit, cancellationToken)
+                .ConfigureAwait(false);
+            return DeviceToOpen(Resolve(devices, preferredDeviceId));
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return saved;
+        }
+    }
+
+    /// <summary>
+    /// The Microphone page's line for a Windows default that was passed over, or null when there is nothing
+    /// to explain: the default is in use, the person picked a device, or there is no other microphone.
+    /// </summary>
+    public static string? FormatPassedOverNote(IReadOnlyList<AudioDeviceInfo> devices, string? preferredDeviceId)
+    {
+        var resolution = Resolve(devices, preferredDeviceId);
+        return resolution is { SelectedDevice: { } used, BypassedDefaultDevice: { } passedOver }
+            ? $"Using {used.DisplayName}. Your Windows default, {passedOver.DisplayName}, is not a physical " +
+                "microphone and may be silent. To use it anyway, choose it above."
+            : null;
+    }
+
     public static int GetTransportPriorityRank(AudioDeviceTransport transport) =>
         transport switch
         {

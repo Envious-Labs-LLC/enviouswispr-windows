@@ -750,6 +750,7 @@ public sealed partial class MainWindow
                     effectiveResolution.SelectedDevice?.DisplayName),
                 consent);
             RefreshMicrophoneInputChannelUi();
+            RefreshMicrophonePassedOverNote();
         }
         catch
         {
@@ -777,7 +778,21 @@ public sealed partial class MainWindow
                     enumerationFailed: true),
                 consent);
             RefreshMicrophoneInputChannelUi();
+            RefreshMicrophonePassedOverNote();
         }
+    }
+
+    /// <summary>Says which microphone is in use when the Windows default was passed over (#501).</summary>
+    private void RefreshMicrophonePassedOverNote()
+    {
+        if (MicrophonePassedOverText is null)
+        {
+            return;
+        }
+
+        var note = InputDeviceResolver.FormatPassedOverNote(_activeMicrophones, _settings.PreferredMicrophoneId);
+        SetLiveText(MicrophonePassedOverText, note ?? string.Empty);
+        SetLiveVisibility(MicrophonePassedOverText, note is null ? Visibility.Collapsed : Visibility.Visible);
     }
 
     private void ApplyMicrophoneReadiness(MicrophoneReadiness readiness, MicrophoneConsent consent)

@@ -122,6 +122,88 @@ public sealed class InputDeviceResolverTests
         Assert.Equal(InputDeviceResolutionSource.VirtualFallback, withoutDefault.Source);
     }
 
+    private static readonly AudioDeviceInfo VirtualDefaultInput = new(
+        new AudioDeviceId("cable"), "CABLE Output", IsDefault: true, IsActive: true, AudioDeviceTransport.Virtual);
+
+    private static readonly AudioDeviceInfo PhysicalInput = new(
+        new AudioDeviceId("usb"), "Yeti Nano", IsDefault: false, IsActive: true, AudioDeviceTransport.Usb);
+
+    [Theory]
+    [InlineData(null, "usb")] // Auto passes over the virtual default for the real microphone.
+    [InlineData("", "usb")]
+    [InlineData("cable", "cable")] // Picked by hand, always honoured.
+    [InlineData("usb", "usb")]
+    [InlineData("unplugged", "usb")]
+    public async Task ResolveDeviceToOpenHandsTheRecorderTheDeviceItShouldUse(string? preferred, string expected)
+    {
+        using var catalog = new FixedCatalog(Task.FromResult<IReadOnlyList<AudioDeviceInfo>>([VirtualDefaultInput, PhysicalInput]));
+
+        var device = await InputDeviceResolver.ResolveDeviceToOpenAsync(catalog, preferred, Timeout.InfiniteTimeSpan);
+
+        Assert.Equal(new AudioDeviceId(expected), device);
+    }
+
+    [Fact]
+    public async Task ResolveDeviceToOpenLeavesAKeptWindowsDefaultToWindows()
+    {
+        using var virtualOnly = new FixedCatalog(Task.FromResult<IReadOnlyList<AudioDeviceInfo>>([VirtualDefaultInput]));
+        using var realDefault = new FixedCatalog(Task.FromResult<IReadOnlyList<AudioDeviceInfo>>(
+            [PhysicalInput with { IsDefault = true }]));
+
+        Assert.Null(await InputDeviceResolver.ResolveDeviceToOpenAsync(virtualOnly, null, Timeout.InfiniteTimeSpan));
+        Assert.Null(await InputDeviceResolver.ResolveDeviceToOpenAsync(realDefault, null, Timeout.InfiniteTimeSpan));
+    }
+
+    [Fact]
+    public async Task ResolveDeviceToOpenKeepsTheSavedPickWhenTheDeviceListDoesNotArrive()
+    {
+        // Never completes: the only way out is the limit.
+        using var stuck = new FixedCatalog(new TaskCompletionSource<IReadOnlyList<AudioDeviceInfo>>().Task);
+        using var broken = new FixedCatalog(
+            Task.FromException<IReadOnlyList<AudioDeviceInfo>>(new InvalidOperationException("driver")));
+        var limit = TimeSpan.FromMilliseconds(20);
+
+        Assert.Null(await InputDeviceResolver.ResolveDeviceToOpenAsync(stuck, null, limit));
+        Assert.Equal(new AudioDeviceId("usb"), await InputDeviceResolver.ResolveDeviceToOpenAsync(stuck, "usb", limit));
+        Assert.Equal(new AudioDeviceId("usb"), await InputDeviceResolver.ResolveDeviceToOpenAsync(broken, "usb", limit));
+        Assert.Null(await InputDeviceResolver.ResolveDeviceToOpenAsync(null, null, limit));
+    }
+
+    [Fact]
+    public void TheNoteExplainsOnlyADefaultThatWasPassedOver()
+    {
+        var cable = new AudioDeviceInfo(
+            new AudioDeviceId("v"), "CABLE Output", IsDefault: true, IsActive: true, AudioDeviceTransport.Virtual);
+        var usb = new AudioDeviceInfo(
+            new AudioDeviceId("usb"), "Logitech BRIO", IsDefault: false, IsActive: true, AudioDeviceTransport.Usb);
+        const string expected = "Using Logitech BRIO. Your Windows default, CABLE Output, is not a physical " +
+            "microphone and may be silent. To use it anyway, choose it above.";
+
+        Assert.Equal(expected, InputDeviceResolver.FormatPassedOverNote([cable, usb], null));
+        Assert.Equal(expected, InputDeviceResolver.FormatPassedOverNote([cable, usb], "unplugged"));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([cable, usb], "v"));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([cable, usb], "usb"));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([cable], null));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([usb with { IsDefault = true }], null));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([], null));
+    }
+
+    private sealed class FixedCatalog(Task<IReadOnlyList<AudioDeviceInfo>> devices) : IAudioDeviceCatalog
+    {
+        public event EventHandler<AudioDeviceChange>? DevicesChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public Task<IReadOnlyList<AudioDeviceInfo>> GetCaptureDevicesAsync(CancellationToken cancellationToken = default) =>
+            devices;
+
+        public void Dispose()
+        {
+        }
+    }
+
     [Fact]
     public void FormattingHelpersProduceExpectedAutoAndTransportLabels()
     {
