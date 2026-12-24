@@ -287,7 +287,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void ConfigureMinimumWindowWidth()
     {
-        var contentCardMinimumWidth = (double)Application.Current.Resources["BrandContentCardMinimumWidth"];
         var frameInset = ((Thickness)Application.Current.Resources["BrandWindowFrameInset"]).Left;
 
         // Microsoft.UI.Xaml.Window.MinWidth does not exist in the Windows App SDK this project
@@ -303,7 +302,7 @@ public sealed partial class MainWindow : Window, IDisposable
             // case this floor exists to prevent.
             var width = (int)Math.Ceiling(
                 (ProductNavigation.OpenPaneLength
-                 + contentCardMinimumWidth
+                 + (double)Application.Current.Resources["BrandContentCardMinimumWidth"]
                  + (WindowFrameHorizontalInsetCount * frameInset))
                 * DisplayScale());
 
