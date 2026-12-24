@@ -307,7 +307,11 @@ public sealed partial class MainWindow
         if (!isAuto && rec.Speech.PrimaryEngine != FinalAsrEngine.Parakeet && !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason))
         {
             OnboardingLanguageAdviceCard.Visibility = Visibility.Visible;
-            OnboardingLanguageAdviceText.Text = $"{rec.Speech.ParakeetUnavailableReason}. EnviousWispr will recommend {SpeechModels.For(rec.Speech.PrimaryEngine).Name} on the next step.";
+            // "Doesn't support Japanese" has no subject on this screen; "Parakeet is less accurate for Greek" has one.
+            var reason = rec.Speech.IsParakeetAvailable
+                ? rec.Speech.ParakeetUnavailableReason
+                : $"{SpeechModels.Parakeet.Name} {char.ToLowerInvariant(rec.Speech.ParakeetUnavailableReason[0])}{rec.Speech.ParakeetUnavailableReason[1..]}";
+            OnboardingLanguageAdviceText.Text = $"{reason}. EnviousWispr will recommend {SpeechModels.For(rec.Speech.PrimaryEngine).Name} on the next step.";
         }
         else
         {

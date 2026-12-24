@@ -831,16 +831,19 @@
                                     <ProgressBar x:Name="OnboardingGateSpeechProgress" x:FieldModifier="internal" Maximum="100" Minimum="0" Visibility="Collapsed" />
                                 </StackPanel>
                                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                                <StackPanel x:Name="OnboardingGatePolishRow" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}">
-                                    <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Style="{StaticResource BrandRowLabelStyle}" Text="AI polish" />
-                                        <Border x:Name="OnboardingGatePolishBadge" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandNeutralChipStyle}"><TextBlock x:Name="OnboardingGatePolishBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Checking" /></Border>
-                                    </Grid>
-                                    <TextBlock x:Name="OnboardingGatePolishDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Preparing local polish..." TextWrapping="Wrap" />
-                                    <ProgressBar x:Name="OnboardingGatePolishProgress" x:FieldModifier="internal" Maximum="100" Minimum="0" Visibility="Collapsed" />
+                                <!-- The row and the line under it go together, or two lines meet when there is no polish. -->
+                                <StackPanel x:Name="OnboardingGatePolishRow" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
+                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                        <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Style="{StaticResource BrandRowLabelStyle}" Text="AI polish" />
+                                            <Border x:Name="OnboardingGatePolishBadge" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandNeutralChipStyle}"><TextBlock x:Name="OnboardingGatePolishBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Checking" /></Border>
+                                        </Grid>
+                                        <TextBlock x:Name="OnboardingGatePolishDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Preparing local polish..." TextWrapping="Wrap" />
+                                        <ProgressBar x:Name="OnboardingGatePolishProgress" x:FieldModifier="internal" Maximum="100" Minimum="0" Visibility="Collapsed" />
+                                    </StackPanel>
+                                    <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                                 </StackPanel>
-                                <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                                 <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                     <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
