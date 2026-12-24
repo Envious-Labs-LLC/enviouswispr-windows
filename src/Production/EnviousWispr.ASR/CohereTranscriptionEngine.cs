@@ -23,6 +23,7 @@ public sealed class CohereTranscriptionEngine : IProgressReportingTranscriptionE
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private volatile bool _disposed;
+    private int _closeStarted;
 
     public CohereTranscriptionEngine(CohereEngineOptions options)
         : this(options, TranscribeSession.Open)
@@ -174,7 +175,7 @@ public sealed class CohereTranscriptionEngine : IProgressReportingTranscriptionE
     /// <summary>Stops a running decode and waits for it to return before the model is freed.</summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _closeStarted, 1) != 0)
         {
             return;
         }

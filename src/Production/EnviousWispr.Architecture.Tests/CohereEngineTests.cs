@@ -161,29 +161,34 @@ public sealed class CohereEngineTests : IDisposable
     [Fact]
     public async Task ClosingDuringATakeStopsItAndFreesOnlyAfterItReturns()
     {
+        var limit = TimeSpan.FromSeconds(10);
         using var entered = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
         var session = new FakeSession(new TranscribeRun(TranscribeStatus.Aborted, string.Empty));
         var engine = new CohereTranscriptionEngine(
             new CohereEngineOptions(_model, CohereModelIds.Large, RuntimeProviderKind.Cpu, 1, "unused"),
             _ => session);
-        Task? closing = null;
-        var closedDuringTake = true;
+        var stopAsked = false;
         session.OnRun = stop =>
         {
             entered.Set();
-            stop.WaitHandle.WaitOne();
-
-            // An engine that waits for its take can never finish closing here.
-            closedDuringTake = closing!.Wait(TimeSpan.FromMilliseconds(200), CancellationToken.None) || session.Freed;
+            stopAsked = stop.WaitHandle.WaitOne(limit);
+            finish.Wait(limit);
         };
 
-        var take = engine.TranscribeAsync(Audio(new float[16_000]));
-        entered.Wait();
-        closing = Task.Run(engine.Dispose);
+        // Exact silence never reaches the model, so the take carries a sound.
+        var take = engine.TranscribeAsync(Audio(Enumerable.Repeat(0.1f, 16_000).ToArray()));
+        Assert.True(entered.Wait(limit));
+        var closing = Task.Run(engine.Dispose);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => take);
-        await closing;
-        Assert.False(closedDuringTake);
+        // The take is still inside the library: the model must still be there.
+        Assert.NotSame(closing, await Task.WhenAny(closing, Task.Delay(TimeSpan.FromMilliseconds(200))));
+        Assert.False(session.Freed);
+        finish.Set();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => take.WaitAsync(limit));
+        await closing.WaitAsync(limit);
+        Assert.True(stopAsked);
         Assert.True(session.Freed);
     }
 
