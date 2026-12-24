@@ -115,9 +115,7 @@ public partial class App
             return resolution.DirectoryPath;
         }
 
-        var active = IsCohereModel(modelId)
-            ? await OfflineModelStore.OpenActiveBySizeAsync(modelId).ConfigureAwait(true)
-            : await OfflineModelStore.OpenActiveOfflineAsync(modelId).ConfigureAwait(true);
+        var active = await OfflineModelStore.OpenActiveOfflineAsync(modelId).ConfigureAwait(true);
         var development = DevelopmentModelDirectory(modelId);
         return InstalledModelLocator.Resolve(
             Environment.GetEnvironmentVariable(environmentVariable),
@@ -228,9 +226,7 @@ public partial class App
             var directory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(true);
             installed = directory is not null && ModelIsComplete(modelId, directory);
             var storeInstalled = installed &&
-                (IsCohereModel(modelId)
-                    ? await OfflineModelStore.ListInstalledBySizeAsync(modelId).ConfigureAwait(true)
-                    : await OfflineModelStore.ListInstalledAsync(modelId).ConfigureAwait(true)).Count > 0;
+                (await OfflineModelStore.ListInstalledAsync(modelId).ConfigureAwait(true)).Count > 0;
             var legacyRoot = Path.Combine(ModelStoreRoot, modelId);
             canRemove = storeInstalled || (installed && Directory.Exists(legacyRoot));
         }
@@ -545,33 +541,7 @@ public partial class App
             {
                 return false;
             }
-            _missingModelIds = await MissingModelIdsAsync(_settings.Preferences).ConfigureAwait(true);
-            if (_missingModelIds.Count == 0)
-            {
-                _window?.SetModelDelivery(new(
-                    "The speech model this build pins is installed and verified.",
-                    Stage: SpeechModelDelivery.Installed));
-            }
-            else
-            {
-                var installable = _missingModelIds.Where(id => BundledModelManifests.TryRead(id) is not null).ToArray();
-                if (installable.Length == 0)
-                {
-                    _window?.SetModelDelivery(new(
-                        "This build cannot download the model it needs. Reinstall EnviousWispr.",
-                        Stage: SpeechModelDelivery.CannotDownload));
-                }
-                else
-                {
-                    var totalBytes = installable.Sum(id =>
-                        BundledModelManifests.Load(id, new ModelManifestVerifier(new Dictionary<string, string>()))
-                            .Manifest?.Payload.Files.Sum(file => file.SizeBytes) ?? 0);
-                    _window?.SetModelDelivery(new(
-                        $"{SentenceStart(DescribeModels(installable))} {(installable.Length == 1 ? "is" : "are")} not installed on this PC. About {Megabytes(totalBytes)} MB to download, verified file by file.",
-                        CanDownload: true,
-                        Stage: SpeechModelDelivery.Missing));
-                }
-            }
+            await PresentMissingModelsAsync().ConfigureAwait(true);
         }
         while (!Leaving &&
                !IsSpeechEngineBusy &&

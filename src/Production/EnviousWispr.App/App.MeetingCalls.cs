@@ -133,9 +133,14 @@ public partial class App
     private RuntimeWorkerLivePreviewEngine? CreateMeetingLiveWordsEngine()
     {
         var options = _livePreviewOptions;
-        return options is null
-            ? null
-            : new RuntimeWorkerLivePreviewEngine(options, _resourceArbiter);
+        if (options is null)
+        {
+            return null;
+        }
+
+        var engine = new RuntimeWorkerLivePreviewEngine(options, _resourceArbiter);
+        engine.WorkerStartFailed += () => QueueModelRecheck(options.ModelDirectory);
+        return engine;
     }
 
     private void OnMeetingLiveSamples(MeetingTrackKind track, ReadOnlyMemory<float> samples, long elapsedMs)
