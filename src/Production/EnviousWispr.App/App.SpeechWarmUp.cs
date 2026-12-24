@@ -65,14 +65,20 @@ public partial class App
     private RuntimeProviderKind CheckedCardProvider(FinalAsrEngine engine) =>
         WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
 
-    /// <summary>
-    /// A card that had passed did not start, or failed a take: the processor from here, and the engines
-    /// are swapped when nothing is being dictated. No error reaches the person.
-    /// </summary>
-    private void ReportCardFailure(FinalAsrEngine engine)
+    /// <summary>A card that had passed let this PC down: the processor from here. No error reaches the person.</summary>
+    private void RecordCardFailure(FinalAsrEngine engine)
     {
         WarmUpLedger.RecordCardFailure(WarmUpKey(engine), WarmUpStamp());
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.GraphicsCheckFailed));
+    }
+
+    /// <summary>
+    /// A take failed on the card, so the engines are also swapped when nothing is being dictated. A card
+    /// that will not start needs no swap: the processor engine is started in its place there and then.
+    /// </summary>
+    private void ReportCardFailure(FinalAsrEngine engine)
+    {
+        RecordCardFailure(engine);
         _transcriptionReconfigurePending = true;
         PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
     }
@@ -269,8 +275,13 @@ public partial class App
             return false;
         }
 
+        // The model may already be taking dictation on the processor; only then is it ready meanwhile.
+        var alreadyServing = _transcriptionEngine is not null && _configuredTranscription?.Engine == engine;
         SetStartupTranscriptionStatus(
-            DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
+            (alreadyServing
+                ? DictationStatus.EngineReady("Dictation is ready. Checking if your graphics card is faster")
+                    with { DwellSeconds = 4.0 }
+                : DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up"))
                 .AboutTheTranscriptionEngine());
         var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
         var whisper = engine == FinalAsrEngine.Whisper;
@@ -305,7 +316,6 @@ public partial class App
         }
 
         var key = WarmUpKey(engine);
-        WarmUpLedger.Begin(key, stamp);
         SpeechWarmUpVerdict verdict;
         try
         {
@@ -314,24 +324,47 @@ public partial class App
                 await WaitUntilNothingIsBeingTranscribedAsync(cancellationToken).ConfigureAwait(true);
                 var serving = _transcriptionEngine;
                 var takes = serving?.TakesStarted ?? 0;
-                verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
-                    speech,
-                    whisper ? WhisperCardQuickEnough : CohereCardQuickEnough,
-                    limit,
-                    () => Create(RuntimeProviderKind.Vulkan),
-                    () => Create(RuntimeProviderKind.Cpu),
-                    cancellationToken,
-                    whisper ? WhisperCardShareOfProcessorTime : 1.0), cancellationToken).ConfigureAwait(true);
+
+                // A DICTATION STOPS THE CHECK, so the check never slows the words a person is waiting for,
+                // and a run that shared the PC says nothing. It starts again from the top once nothing is
+                // being dictated, and counts as neither unfinished nor failed. Ref: #521.
+                using var check = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                using var over = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                WarmUpLedger.Begin(key, stamp);
+                var dictated = CancelWhenADictationStartsAsync(serving, takes, check, over.Token);
+                SpeechWarmUpVerdict? finished = null;
+                try
+                {
+                    finished = await Task.Run(() => SpeechWarmUp.RunAsync(
+                        speech,
+                        whisper ? WhisperCardQuickEnough : CohereCardQuickEnough,
+                        limit,
+                        () => Create(RuntimeProviderKind.Vulkan),
+                        () => Create(RuntimeProviderKind.Cpu),
+                        check.Token,
+                        whisper ? WhisperCardShareOfProcessorTime : 1.0), check.Token).ConfigureAwait(true);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                }
+                finally
+                {
+                    await over.CancelAsync().ConfigureAwait(true);
+                }
+
+                var interrupted = await dictated.ConfigureAwait(true);
                 cancellationToken.ThrowIfCancellationRequested();
 
-                // A DICTATION BESIDE THE TIMING SLOWS WHAT IT RAN BESIDE, so that run says nothing and is
-                // made again. A card that was quick anyway needs no second run. Ref: #521.
-                var quickPass = verdict is
+                // A card that was quick anyway needs no second run.
+                var quickPass = finished is
                     { Card: GraphicsCheckResult.Passed, Raced: false, Provider: RuntimeProviderKind.Vulkan };
-                if (quickPass || (serving?.TakesStarted ?? 0) == takes && !HasActiveOrStartingDictation())
+                if (finished is not null && (quickPass || !interrupted))
                 {
+                    verdict = finished;
                     break;
                 }
+
+                WarmUpLedger.Abandon();
             }
         }
         catch
@@ -339,6 +372,7 @@ public partial class App
             WarmUpLedger.Abandon();
             throw;
         }
+
         if (verdict.Card != GraphicsCheckResult.Passed)
         {
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, verdict.Card switch
@@ -351,6 +385,36 @@ public partial class App
 
         WarmUpLedger.Record(key, stamp, verdict.Provider);
         return true;
+    }
+
+    /// <summary>Cancels a check when a dictation or a file take starts beside it. True when one did.</summary>
+    private async Task<bool> CancelWhenADictationStartsAsync(
+        RuntimeWorkerTranscriptionEngine? serving,
+        long takes,
+        CancellationTokenSource check,
+        CancellationToken over)
+    {
+        bool Started() => HasActiveOrStartingDictation() || (serving?.TakesStarted ?? 0) != takes;
+
+        while (!over.IsCancellationRequested)
+        {
+            if (Started())
+            {
+                await check.CancelAsync().ConfigureAwait(true);
+                return true;
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200), over).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+
+        return Started();
     }
 
     private async Task WaitUntilNothingIsBeingTranscribedAsync(CancellationToken cancellationToken)

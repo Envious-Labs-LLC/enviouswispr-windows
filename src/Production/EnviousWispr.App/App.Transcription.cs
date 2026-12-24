@@ -308,7 +308,7 @@ public partial class App
             var checkedCardFailed = _transcriptionEngine.Provider == RuntimeProviderKind.Vulkan;
             if (checkedCardFailed)
             {
-                ReportCardFailure(engine);
+                RecordCardFailure(engine);
             }
 
             // Rechecked after the processor has had its turn, so the hash never delays the fallback.

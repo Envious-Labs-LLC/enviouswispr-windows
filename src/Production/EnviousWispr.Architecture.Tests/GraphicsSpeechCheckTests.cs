@@ -191,8 +191,40 @@ public sealed class GraphicsSpeechCheckTests
             second.Record("model", "app|driver", RuntimeProviderKind.Vulkan);
             Assert.Equal(RuntimeProviderKind.Vulkan, second.ProviderFor("model", "app|driver"));
 
-            second.RecordCardFailure("model", "app|driver");
+            // A check that passed is not repeated at the next start.
+            var third = new SpeechWarmUpLedger(path);
+            Assert.Equal(RuntimeProviderKind.Vulkan, third.ProviderFor("model", "app|driver"));
 
+            third.RecordCardFailure("model", "app|driver");
+
+            Assert.Equal(RuntimeProviderKind.Cpu, new SpeechWarmUpLedger(path).ProviderFor("model", "app|driver"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ACheckGivenUpLeavesWhatWasThereBefore()
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-graphics-check").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "speech-warmup.json");
+            var first = new SpeechWarmUpLedger(path);
+            first.Record("model", "app|driver", RuntimeProviderKind.Vulkan);
+            first.RecordCardFailure("model", "app|driver");
+
+            var second = new SpeechWarmUpLedger(path);
+            second.Begin("model", "app|driver");
+            second.Abandon();
+
+            // Still to be checked again, still one failure behind it, and not counted as unfinished.
+            var third = new SpeechWarmUpLedger(path);
+            Assert.False(third.TakeUnfinished("model", "app|driver"));
+            Assert.Null(third.ProviderFor("model", "app|driver"));
+            third.RecordCardFailure("model", "app|driver");
             Assert.Equal(RuntimeProviderKind.Cpu, new SpeechWarmUpLedger(path).ProviderFor("model", "app|driver"));
         }
         finally

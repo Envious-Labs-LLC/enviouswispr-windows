@@ -10,7 +10,8 @@ public sealed record SpeechWarmUpEntry(
     string Stamp,
     RuntimeProviderKind Provider,
     bool Unfinished = false,
-    int Failures = 0);
+    int Failures = 0,
+    bool CheckAgain = false);
 
 /// <summary>
 /// Which speech models have been warmed up since the app and the graphics drivers last changed.
@@ -41,6 +42,9 @@ public sealed class SpeechWarmUpLedger(string path)
     // The checks this run has under way, which are not yet failures.
     private readonly HashSet<string> _underWay = new(StringComparer.Ordinal);
 
+    // What each check under way replaced, put back if the check is given up.
+    private readonly Dictionary<string, SpeechWarmUpEntry?> _before = new(StringComparer.Ordinal);
+
     public RuntimeProviderKind? ProviderFor(string modelId, string stamp)
     {
         lock (_gate)
@@ -56,11 +60,8 @@ public sealed class SpeechWarmUpLedger(string path)
                 return RuntimeProviderKind.Cpu;
             }
 
-            // Failed once in an earlier run: not known again until this run has checked it.
-            return entry is { Failures: > 0, Provider: not RuntimeProviderKind.Cpu } &&
-                !_recordedThisRun.ContainsKey(modelId)
-                ? null
-                : entry.Provider;
+            // Failed once in an earlier run: not known again until a check has ended.
+            return entry.CheckAgain ? null : entry.Provider;
         }
     }
 
@@ -70,12 +71,14 @@ public sealed class SpeechWarmUpLedger(string path)
         lock (_gate)
         {
             _underWay.Add(modelId);
-            var failures = Entry(modelId, stamp)?.Failures ?? 0;
+            var before = Entry(modelId, stamp);
+            _before[modelId] = before;
+            var failures = before?.Failures ?? 0;
             Write(modelId, new SpeechWarmUpEntry(stamp, RuntimeProviderKind.Cpu, Unfinished: true, failures));
         }
     }
 
-    /// <summary>A check given up on purpose, such as by closing the app: the next start tries again.</summary>
+    /// <summary>A check given up on purpose, by closing the app or by dictating: it is as if it never began.</summary>
     public void Abandon()
     {
         lock (_gate)
@@ -83,7 +86,7 @@ public sealed class SpeechWarmUpLedger(string path)
             foreach (var modelId in _underWay.ToArray())
             {
                 _underWay.Remove(modelId);
-                Write(modelId, null);
+                Write(modelId, _before.GetValueOrDefault(modelId));
             }
         }
     }
@@ -134,6 +137,7 @@ public sealed class SpeechWarmUpLedger(string path)
             {
                 Failures = failures,
                 Provider = failures > 1 ? RuntimeProviderKind.Cpu : entry.Provider,
+                CheckAgain = failures == 1,
             });
         }
     }
