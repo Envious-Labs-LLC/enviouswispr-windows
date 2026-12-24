@@ -442,6 +442,7 @@ public partial class App
                 Stage: SpeechModelDelivery.Activating));
         }
 
+        await WarmUpSpeechModelIfNeededAsync(_settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true);
         var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
             ?? new SessionHoldAttempt(NoScope.Instance);
         if (attempt.Hold is not { } hold)
@@ -459,7 +460,10 @@ public partial class App
         using (hold)
         {
             _speechEngineDeliveries.Remove(modelId);
-            await ReconfigureTranscriptionAsync().ConfigureAwait(true);
+            if (!await KeepsRunningSpeechModelAsync(_settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true))
+            {
+                await ReconfigureTranscriptionAsync().ConfigureAwait(true);
+            }
         }
 
         if (Leaving)

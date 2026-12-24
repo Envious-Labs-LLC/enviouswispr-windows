@@ -34,7 +34,7 @@ public partial class App
         engine is FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall;
 
     /// <summary>The app version and every graphics driver version: a change in either makes a model cold again.</summary>
-    private static string WarmUpStamp()
+    private string WarmUpStamp()
     {
         var drivers = new SortedSet<string>(StringComparer.Ordinal);
         try
@@ -159,7 +159,7 @@ public partial class App
         using var reader = new DataReader(stream.GetInputStreamAt(0));
         await reader.LoadAsync((uint)bytes.Length);
         reader.ReadBytes(bytes);
-        return new CapturedAudio(Guid.NewGuid(), ReadMonoPcm16At16Khz(bytes), SampleRate: 16_000, Channels: 1);
+        return new CapturedAudio(DictationSessionId.Create(), ReadMonoPcm16At16Khz(bytes), SampleRate: 16_000, Channels: 1);
     }
 
     /// <summary>The samples of a 16-bit PCM wave file, first channel only, at 16 kHz by nearest sample.</summary>
