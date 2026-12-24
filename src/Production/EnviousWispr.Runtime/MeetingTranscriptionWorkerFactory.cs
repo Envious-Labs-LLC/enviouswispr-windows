@@ -1,6 +1,7 @@
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Services.Runtime;
@@ -26,7 +27,8 @@ public sealed record MeetingDedicatedWorkerSpec(
     ISystemResourceProbe ResourceProbe,
     Func<bool> IsSessionActive,
     IAppLogger Logger,
-    Action? OnCardFailed = null);
+    Action? OnCardFailed = null,
+    Action<AppError?>? StartFailed = null);
 
 /// <summary>Starts and leak-safely cleans up dedicated meeting transcription workers with GPU-to-CPU fallback.</summary>
 public static class MeetingTranscriptionWorkerFactory
@@ -50,7 +52,7 @@ public static class MeetingTranscriptionWorkerFactory
             spec.CudaRuntimeDirectory,
             normalizedLanguage,
             currentLanguage);
-        var primary = await TryStartCandidateAsync(primaryOptions, cancellationToken).ConfigureAwait(false);
+        var primary = await TryStartCandidateAsync(primaryOptions, spec.StartFailed, cancellationToken).ConfigureAwait(false);
         var onCard = spec.PrimaryProvider == RuntimeProviderKind.Vulkan;
         if (primary is null && onCard)
         {
@@ -86,14 +88,14 @@ public static class MeetingTranscriptionWorkerFactory
                 spec.OnCardFailed?.Invoke();
                 return new RuntimeWorkerTranscriptionEngine(cpuOptions);
             })
-            : await TryStartCandidateAsync(cpuOptions, cancellationToken).ConfigureAwait(false);
+            : await TryStartCandidateAsync(cpuOptions, spec.StartFailed, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Starts a candidate worker inside a try/finally guard so cancellation or throws never leak the child process.</summary>
     internal static async Task<RuntimeWorkerTranscriptionEngine?> TryStartCandidateForTestAsync(
         RuntimeWorkerTranscriptionOptions options,
         CancellationToken cancellationToken) =>
-        await TryStartCandidateAsync(options, cancellationToken).ConfigureAwait(false);
+        await TryStartCandidateAsync(options, startFailed: null, cancellationToken).ConfigureAwait(false);
 
     private static RuntimeWorkerTranscriptionOptions CreateOptions(
         MeetingDedicatedWorkerSpec spec,
@@ -126,6 +128,7 @@ public static class MeetingTranscriptionWorkerFactory
 
     private static async Task<RuntimeWorkerTranscriptionEngine?> TryStartCandidateAsync(
         RuntimeWorkerTranscriptionOptions options,
+        Action<AppError?>? startFailed,
         CancellationToken cancellationToken)
     {
         var candidate = new RuntimeWorkerTranscriptionEngine(options);
@@ -139,6 +142,7 @@ public static class MeetingTranscriptionWorkerFactory
                 return candidate;
             }
 
+            startFailed?.Invoke(started.Error);
             return null;
         }
         finally

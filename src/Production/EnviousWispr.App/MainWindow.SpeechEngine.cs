@@ -811,6 +811,7 @@ public sealed partial class MainWindow
         _activeSpeechDownloadEngine = downloadingEngine;
         RenderSpeechEngineCards();
         UpdateActiveEngineDisplay();
+        UpdateTranscribeFileModelCard();
         SyncLiveInventoryToOnboarding();
     }
 
@@ -832,6 +833,7 @@ public sealed partial class MainWindow
             : null;
         RenderSpeechEngineCards();
         UpdateActiveEngineDisplay();
+        UpdateTranscribeFileModelCard();
         SyncLiveInventoryToOnboarding();
     }
 

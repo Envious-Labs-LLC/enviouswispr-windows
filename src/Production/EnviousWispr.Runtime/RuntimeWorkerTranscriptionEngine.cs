@@ -88,6 +88,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     private int _activeTranscriptions;
     private bool _disposed;
 
+    /// <summary>The model this engine was started with.</summary>
+    public FinalAsrEngine Engine => _engine;
+
     public RuntimeWorkerTranscriptionEngine(RuntimeWorkerTranscriptionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
