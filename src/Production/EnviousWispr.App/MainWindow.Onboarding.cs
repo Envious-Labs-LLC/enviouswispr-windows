@@ -236,6 +236,7 @@ public sealed partial class MainWindow
         }
 
         RefreshLanguageControls();
+        UpdateTranscribeFileModelCard();
         SyncLiveInventoryToOnboarding();
         if (_onboarding.Step == OnboardingStep.GettingReady &&
             _onboardingUatPinnedStep != OnboardingStep.GettingReady &&

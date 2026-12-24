@@ -739,7 +739,9 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
         var appDiagnosticsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.DiagnosticsAndUat.cs"));
         Assert.Contains("ENVIOUSWISPR_UAT_FILE_POLISH_MOCK", appDiagnosticsCs, StringComparison.Ordinal);
 
-        var appTranscriptionCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
+        // The file page's run is App.Transcription.cs; the job it shares with every file run is App.FileRun.cs.
+        var appTranscriptionCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.Transcription.cs")) +
+            File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.FileRun.cs"));
         Assert.Contains("FileTranscriptionPolishPostProcessor", appTranscriptionCs, StringComparison.Ordinal);
         Assert.Contains("polishConsent", appTranscriptionCs, StringComparison.Ordinal);
         Assert.Contains("IsConsentAuthorizedForSetup", appTranscriptionCs, StringComparison.Ordinal);

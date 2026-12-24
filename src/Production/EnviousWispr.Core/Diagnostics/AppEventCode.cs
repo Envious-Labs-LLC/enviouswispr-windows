@@ -332,6 +332,9 @@ public enum AppEventCode
     /// <summary>A file was not started: a dictation or an update had the session.</summary>
     FileTranscriptionRefused,
 
+    /// <summary>The second speech engine a file run started did not close cleanly. The run's words were kept.</summary>
+    FileSpeechEngineCloseFailed,
+
     // OLLAMA MODELS (#213): what happened to a download or a removal - never which model, never where.
 
     /// <summary>A model download began.</summary>
