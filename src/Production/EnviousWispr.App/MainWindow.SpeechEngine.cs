@@ -999,7 +999,7 @@ public sealed partial class MainWindow
                 : Visibility.Collapsed;
         }
 
-        RefreshLanguageControls(engine);
+        RefreshLanguageControls();
         UpdateSpeechEngineOptionsCardVisibility();
         UpdateActiveEngineSummaryCardVisual();
     }
@@ -1015,7 +1015,7 @@ public sealed partial class MainWindow
         await OpenLanguagePickerAsync().ConfigureAwait(true);
 
     internal async void PickParakeetLanguageButton_Click(object sender, RoutedEventArgs e) =>
-        await OpenLanguagePickerAsync().ConfigureAwait(true);
+        await OpenLanguagePickerAsync(LanguageEngine()).ConfigureAwait(true);
 
     internal async void ResetLanguageToAutoButton_Click(object sender, RoutedEventArgs e) =>
         await ApplyPickedLanguageAsync(LanguageCatalog.AutomaticCode).ConfigureAwait(true);
@@ -1088,9 +1088,21 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>The model the language has to suit: the chosen one, or the one standing in for it.</summary>
+    private FinalAsrEngine LanguageEngine()
+    {
+        var chosen = SelectedFinalEngine();
+        return _latestEngineReadiness == SpeechEngineReadiness.Ready &&
+            _latestEngineReadinessEngine is { } running &&
+            running != chosen &&
+            !ModelStateFor(chosen).IsInstalled
+                ? running
+                : chosen;
+    }
+
     private void RefreshLanguageControls(FinalAsrEngine? engineOverride = null)
     {
-        var engine = engineOverride ?? SelectedFinalEngine();
+        var engine = engineOverride ?? LanguageEngine();
         var spelling = SelectedEnglishSpelling();
         var displayName = LanguageCatalog.DisplayNameFor(_selectedWhisperLanguage, spelling);
 

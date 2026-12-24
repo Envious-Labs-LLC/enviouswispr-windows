@@ -49,7 +49,7 @@ public sealed class HistoryDiaryPresentationTests
         var yesterdayFile = Entry(
             now.AddDays(-1).AddHours(-1),
             "Uploaded audio transcript",
-            engineId: "transcribe_file");
+            engineId: "transcribe_file") with { SourceFilePath = @"C:\clips\upload.wav" };
         var weekAgo = Entry(
             now.AddDays(-6),
             "Quarterly planning",
