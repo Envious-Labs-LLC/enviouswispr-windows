@@ -604,7 +604,7 @@
                                                                                             <FontIcon Glyph="&#xE945;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
-                                                                                    <MenuFlyoutSubItem Text="Transcribe again with" Tag="{Binding}" Visibility="Collapsed">
+                                                                                    <MenuFlyoutSubItem Text="Transcribe again with" Visibility="Collapsed">
                                                                                         <MenuFlyoutSubItem.Icon>
                                                                                             <FontIcon Glyph="&#xE72C;" />
                                                                                         </MenuFlyoutSubItem.Icon>

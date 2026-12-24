@@ -28,8 +28,10 @@ public sealed partial class MainWindow
     /// <summary>Offered only when the entry's recording or file can still be read and a model is installed.</summary>
     internal void CardActionsFlyout_Opening(object sender, object e)
     {
-        if (sender is not MenuFlyout flyout ||
-            flyout.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault() is not { Tag: HistoryItemViewModel card } menu)
+        // The card comes from the button: an item's own {Binding} is not filled in yet when the menu first opens.
+        if (sender is not MenuFlyout { Target: { } button } flyout ||
+            ResolveCardDataContext(button) is not { } card ||
+            flyout.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault() is not { } menu)
         {
             return;
         }
