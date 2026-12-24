@@ -21,14 +21,15 @@ public sealed class SpeechWarmUpLedger(string path)
 {
     private readonly Lock _gate = new();
 
+    // Kept beside the file so a disk that refuses the write does not warm up again and again.
+    private readonly Dictionary<string, SpeechWarmUpEntry> _recordedThisRun = new(StringComparer.Ordinal);
+
     public RuntimeProviderKind? ProviderFor(string modelId, string stamp)
     {
         lock (_gate)
         {
-            return Read().TryGetValue(modelId, out var entry) &&
-                string.Equals(entry.Stamp, stamp, StringComparison.Ordinal)
-                    ? entry.Provider
-                    : null;
+            var entry = _recordedThisRun.GetValueOrDefault(modelId) ?? Read().GetValueOrDefault(modelId);
+            return string.Equals(entry?.Stamp, stamp, StringComparison.Ordinal) ? entry?.Provider : null;
         }
     }
 
@@ -37,7 +38,7 @@ public sealed class SpeechWarmUpLedger(string path)
         lock (_gate)
         {
             var entries = Read();
-            entries[modelId] = new SpeechWarmUpEntry(stamp, provider);
+            entries[modelId] = _recordedThisRun[modelId] = new SpeechWarmUpEntry(stamp, provider);
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -105,10 +106,15 @@ public static class SpeechWarmUp
     {
         try
         {
-            _ = await engine.TranscribeAsync(clip, cancellationToken).ConfigureAwait(false);
+            var first = await engine.TranscribeAsync(clip, cancellationToken).ConfigureAwait(false);
+            if (first.UsedFallback)
+            {
+                return null;
+            }
+
             var watch = Stopwatch.StartNew();
-            _ = await engine.TranscribeAsync(clip, cancellationToken).ConfigureAwait(false);
-            return watch.Elapsed;
+            var timed = await engine.TranscribeAsync(clip, cancellationToken).ConfigureAwait(false);
+            return timed.UsedFallback ? null : watch.Elapsed;
         }
         catch (TranscriptionEngineException)
         {

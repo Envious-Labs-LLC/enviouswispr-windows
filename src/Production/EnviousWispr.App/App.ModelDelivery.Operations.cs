@@ -130,13 +130,7 @@ public partial class App
         }
 
         _window?.SetModelDelivery(new("Download verified. Starting local transcription…", Stage: SpeechModelDelivery.Activating));
-        await TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);
-        if (Leaving)
-        {
-            return;
-        }
-
-        PresentGraphicsRuntime();
+        _transcriptionReconfigurePending = true;
         await PresentModelDeliveryAsync().ConfigureAwait(true);
     }
 
@@ -442,36 +436,14 @@ public partial class App
                 Stage: SpeechModelDelivery.Activating));
         }
 
-        await WarmUpSpeechModelIfNeededAsync(_settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true);
-        var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
-            ?? new SessionHoldAttempt(NoScope.Instance);
-        if (attempt.Hold is not { } hold)
+        // The same road as a settings change: it warms up first, and keeps the running model if the
+        // one downloaded is not the one wanted and that one is still missing.
+        _speechEngineDeliveries.Remove(modelId);
+        if (engine == RequestedFinalEngine() || _configuredTranscription is null)
         {
-            if (attempt.Refusal != SessionHoldRefusal.Closed)
-            {
-                _transcriptionReconfigurePending = true;
-                _speechEngineDeliveries.Remove(modelId);
-                await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
-            }
-
-            return;
+            _transcriptionReconfigurePending = true;
         }
 
-        using (hold)
-        {
-            _speechEngineDeliveries.Remove(modelId);
-            if (!await KeepsRunningSpeechModelAsync(_settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true))
-            {
-                await ReconfigureTranscriptionAsync().ConfigureAwait(true);
-            }
-        }
-
-        if (Leaving)
-        {
-            return;
-        }
-
-        PresentGraphicsRuntime();
         await PresentModelDeliveryAsync().ConfigureAwait(true);
     }
 
@@ -508,6 +480,7 @@ public partial class App
         using (hold)
         {
             ModelPackageRemovalOutcome removalOutcome;
+            var keepFinal = false;
             await _engineReconfiguration.WaitAsync().ConfigureAwait(true);
             try
             {
@@ -516,11 +489,27 @@ public partial class App
                     return;
                 }
 
+                keepFinal = _transcriptionEngine is not null &&
+                    _configuredTranscription is { Engine: var running } &&
+                    running != engine;
                 removalOutcome = await ModelPackageCleaner.RemoveAsync(
                     OfflineModelStore,
                     modelId,
                     Path.Combine(ModelStoreRoot, modelId),
-                    TeardownTranscriptionAsync).ConfigureAwait(true);
+                    async () =>
+                    {
+                        if (!keepFinal)
+                        {
+                            await TeardownTranscriptionAsync().ConfigureAwait(true);
+                        }
+                        else if (_livePreviewOptions?.Engine == engine && _previewEngine is { } preview)
+                        {
+                            _previewEngine = null;
+                            _livePreviewOptions = null;
+                            _livePreviewReconfigurePending = true;
+                            await preview.DisposeAsync().ConfigureAwait(true);
+                        }
+                    }).ConfigureAwait(true);
                 if (!Leaving && engine == FinalAsrEngine.Parakeet)
                 {
                     var legacyOutcome = await ParakeetModelLocator.RemoveLegacyV3FromStoreOrDataAsync(
@@ -550,7 +539,10 @@ public partial class App
                 return;
             }
 
-            await ReconfigureTranscriptionAsync().ConfigureAwait(true);
+            if (!keepFinal)
+            {
+                await ReconfigureTranscriptionAsync().ConfigureAwait(true);
+            }
         }
 
         if (Leaving)
@@ -877,14 +869,8 @@ public partial class App
                 return;
             }
 
-            if (_configuredTranscription is not null)
-            {
-                await ReconfigureTranscriptionAsync().ConfigureAwait(true);
-                if (Leaving)
-                {
-                    return;
-                }
-            }
+            // Only the preview lost its files: rebuild the preview alone.
+            _livePreviewReconfigurePending = _configuredTranscription is not null;
         }
 
         await PresentModelDeliveryAsync().ConfigureAwait(true);

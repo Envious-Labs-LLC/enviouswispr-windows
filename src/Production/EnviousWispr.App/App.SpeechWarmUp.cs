@@ -26,6 +26,7 @@ public partial class App
     // A warm-up that failed is not tried again this run; the ordinary start has its own fallback.
     private readonly HashSet<FinalAsrEngine> _warmUpFailed = [];
     private SpeechWarmUpLedger? _speechWarmUpLedger;
+    private readonly SemaphoreSlim _speechWarmUpGate = new(1, 1);
 
     private SpeechWarmUpLedger WarmUpLedger =>
         _speechWarmUpLedger ??= new SpeechWarmUpLedger(Path.Combine(_dataDirectory, "speech-warmup.json"));
@@ -85,6 +86,37 @@ public partial class App
     /// A model picked before it is on this PC changes nothing until its download ends: the one that is
     /// running keeps taking dictation.
     /// </summary>
+    /// <summary>
+    /// What has to happen before the engines are swapped, outside the session hold. True when the
+    /// caller should look again: the swap was not wanted, warming up took time, or the choice moved.
+    /// </summary>
+    private async Task<bool> PrepareSpeechSwapAsync()
+    {
+        var wanted = RequestedFinalEngine();
+        var keepRunning = await KeepsRunningSpeechModelAsync(wanted).ConfigureAwait(true);
+        if (Leaving || wanted != RequestedFinalEngine())
+        {
+            return true;
+        }
+
+        if (keepRunning)
+        {
+            _transcriptionReconfigurePending = false;
+            _pendingSpeechReconfigureCompletion?.TrySetResult();
+            return true;
+        }
+
+        return await WarmUpSpeechModelIfNeededAsync(wanted).ConfigureAwait(true) ||
+            Leaving ||
+            wanted != RequestedFinalEngine();
+    }
+
+    /// <summary>The model a start would use: the saved one, unless the environment names another.</summary>
+    private FinalAsrEngine RequestedFinalEngine() =>
+        FinalAsrEngineChoices.TryParse(Environment.GetEnvironmentVariable("ENVIOUSWISPR_ASR_ENGINE"), out var engine)
+            ? engine
+            : _settings.Preferences.Dictation.FinalEngine;
+
     private async Task<bool> KeepsRunningSpeechModelAsync(FinalAsrEngine wanted) =>
         _transcriptionEngine is not null &&
         _configuredTranscription is { Engine: var running } &&
@@ -93,6 +125,27 @@ public partial class App
 
     /// <summary>Warms the model up when it needs it. True when it did the work, so the caller looks again.</summary>
     private async Task<bool> WarmUpSpeechModelIfNeededAsync(FinalAsrEngine engine)
+    {
+        var token = _startupCancellation.Token;
+        try
+        {
+            await _speechWarmUpGate.WaitAsync(token).ConfigureAwait(true);
+            try
+            {
+                return !Leaving && await WarmUpSpeechModelAsync(engine, token).ConfigureAwait(true);
+            }
+            finally
+            {
+                _speechWarmUpGate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task<bool> WarmUpSpeechModelAsync(FinalAsrEngine engine, CancellationToken cancellationToken)
     {
         if (!NeedsWarmUp(engine, _lastHardwareSnapshot))
         {
@@ -121,23 +174,25 @@ public partial class App
             Engine: engine,
             Logger: _logger));
         RuntimeProviderKind? fastest = null;
+        var stamp = WarmUpStamp();
         try
         {
-            var clip = await CreateWarmUpClipAsync().ConfigureAwait(true);
+            var clip = await CreateWarmUpClipAsync(cancellationToken).ConfigureAwait(true);
             fastest = await Task.Run(() => SpeechWarmUp.RunAsync(
                 clip,
                 () => Create(RuntimeProviderKind.Vulkan),
                 () => Create(RuntimeProviderKind.Cpu),
-                CancellationToken.None)).ConfigureAwait(true);
+                cancellationToken), cancellationToken).ConfigureAwait(true);
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
+        catch (Exception exception) when (exception is not (OutOfMemoryException or OperationCanceledException))
         {
             // Speech synthesis missing, or the worker would not run: the model still starts the ordinary way.
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (fastest is { } provider)
         {
-            WarmUpLedger.Record(SpeechModels.For(engine).ModelId, WarmUpStamp(), provider);
+            WarmUpLedger.Record(SpeechModels.For(engine).ModelId, stamp, provider);
         }
         else
         {
@@ -151,13 +206,13 @@ public partial class App
     /// A few seconds of speech made by Windows itself. It has to be speech: silence never reaches the
     /// part of the model that is slow the first time.
     /// </summary>
-    private static async Task<CapturedAudio> CreateWarmUpClipAsync()
+    private static async Task<CapturedAudio> CreateWarmUpClipAsync(CancellationToken cancellationToken)
     {
         using var synthesizer = new SpeechSynthesizer();
-        using var stream = await synthesizer.SynthesizeTextToStreamAsync(WarmUpSentence);
+        using var stream = await synthesizer.SynthesizeTextToStreamAsync(WarmUpSentence).AsTask(cancellationToken);
         var bytes = new byte[checked((int)stream.Size)];
         using var reader = new DataReader(stream.GetInputStreamAt(0));
-        await reader.LoadAsync((uint)bytes.Length);
+        await reader.LoadAsync((uint)bytes.Length).AsTask(cancellationToken);
         reader.ReadBytes(bytes);
         return new CapturedAudio(DictationSessionId.Create(), ReadMonoPcm16At16Khz(bytes), SampleRate: 16_000, Channels: 1);
     }

@@ -27,6 +27,9 @@ public static class SpeechModels
 
     public static IReadOnlyList<SpeechModel> All { get; } = [Parakeet, CohereLarge, CohereSmall, Whisper];
 
+    /// <summary>Where the model sits in <see cref="All"/>, which is what a settings save carries.</summary>
+    public static int PositionOf(FinalAsrEngine engine) => All.TakeWhile(model => model.Engine != engine).Count();
+
     public static SpeechModel For(FinalAsrEngine engine) => engine switch
     {
         FinalAsrEngine.Parakeet => Parakeet,

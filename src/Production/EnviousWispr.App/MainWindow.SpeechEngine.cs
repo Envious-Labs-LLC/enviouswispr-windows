@@ -615,19 +615,13 @@ public sealed partial class MainWindow
         }
     }
 
-    private int SelectedFinalEngineRawIndex() =>
-        ParakeetEngineCard?.IsChecked == true
-            ? 0
-            : WhisperEngineCard?.IsChecked == true
-                ? 1
-                : -1;
-
+    // Neither card checked means the saved model has no card here: keep it, never replace it.
     private FinalAsrEngine SelectedFinalEngine() =>
-        WhisperEngineCard is null
-            ? (_settings?.Preferences.Dictation.FinalEngine ?? _lastActiveEngine ?? FinalAsrEngine.Parakeet)
-            : WhisperEngineCard.IsChecked == true
-                ? FinalAsrEngine.Whisper
-                : FinalAsrEngine.Parakeet;
+        WhisperEngineCard?.IsChecked == true
+            ? FinalAsrEngine.Whisper
+            : ParakeetEngineCard?.IsChecked == true
+                ? FinalAsrEngine.Parakeet
+                : _settings?.Preferences.Dictation.FinalEngine ?? _lastActiveEngine ?? FinalAsrEngine.Parakeet;
 
     private void SetSelectedFinalEngineCards(FinalAsrEngine selectedEngine)
     {
