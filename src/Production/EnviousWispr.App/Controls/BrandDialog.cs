@@ -60,6 +60,16 @@ internal static class BrandDialog
                 bar.Visibility = visibility;
             }
 
+            // Text with nothing to Tab to (a licence, a long message) could only be scrolled by mouse, so the
+            // scroller itself takes focus then. Dialogs with controls keep the Tab order they had.
+            var reachable = more && scroller.Content is DependencyObject content && !HasTabStop(content);
+            if (scroller.IsTabStop != reachable)
+            {
+                scroller.IsTabStop = reachable;
+                scroller.UseSystemFocusVisuals = reachable;
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(scroller, reachable ? dialog.Title as string ?? string.Empty : string.Empty);
+            }
+
             if (!more)
             {
                 return;
@@ -95,6 +105,24 @@ internal static class BrandDialog
         bar.Scroll += OnDrag;
         dialog.Closed += OnClosed;
         Follow();
+    }
+
+    private static bool HasTabStop(DependencyObject root)
+    {
+        if (root is Control { IsTabStop: true, IsEnabled: true, Visibility: Visibility.Visible })
+        {
+            return true;
+        }
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            if (HasTabStop(VisualTreeHelper.GetChild(root, i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static T? Find<T>(DependencyObject root, string name)
