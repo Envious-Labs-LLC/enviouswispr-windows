@@ -182,7 +182,7 @@ public sealed class CohereEngineTests : IDisposable
         var closing = Task.Run(engine.Dispose);
 
         // The take is still inside the library: the model must still be there.
-        Assert.NotSame(closing, await Task.WhenAny(closing, Task.Delay(TimeSpan.FromMilliseconds(200))));
+        await Assert.ThrowsAsync<TimeoutException>(() => closing.WaitAsync(TimeSpan.FromMilliseconds(200)));
         Assert.False(session.Freed);
         finish.Set();
 
