@@ -304,10 +304,10 @@ public sealed partial class MainWindow
         OnboardingLanguageEngineDot.Fill = ResolveWindowThemeBrush(
             parakeetRecommended ? "BrandAccentBrush" : "BrandTextSecondaryBrush");
 
-        if (!isAuto && rec.Speech.PrimaryEngine == FinalAsrEngine.Whisper && !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason))
+        if (!isAuto && rec.Speech.PrimaryEngine != FinalAsrEngine.Parakeet && !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason))
         {
             OnboardingLanguageAdviceCard.Visibility = Visibility.Visible;
-            OnboardingLanguageAdviceText.Text = $"{rec.Speech.ParakeetUnavailableReason}. EnviousWispr will recommend Whisper on the next step.";
+            OnboardingLanguageAdviceText.Text = $"{rec.Speech.ParakeetUnavailableReason}. EnviousWispr will recommend {SpeechModels.For(rec.Speech.PrimaryEngine).Name} on the next step.";
         }
         else
         {
@@ -330,6 +330,20 @@ public sealed partial class MainWindow
         RefreshOnboardingLanguageList();
     }
 
+    private static string OnboardingLanguageModels(string code) => string.Join(
+        " \u00B7 ",
+        new[] { SpeechModels.Parakeet, SpeechModels.CohereLarge, SpeechModels.Whisper }
+            .Where(model => LanguageCatalog.IsSupported(model.Engine, code))
+            .Select(model => model.Engine == FinalAsrEngine.CohereLarge ? "Cohere" : model.Name));
+
+    // The macOS app's words for the size it suggests; any other pick keeps the model's own description.
+    private static string CohereSetupPitch(FinalAsrEngine engine, WindowsSetupRecommendation rec) =>
+        engine == rec.Speech.PrimaryEngine && rec.EffectiveLanguageEntry is { } language
+            ? engine == FinalAsrEngine.CohereLarge
+                ? $"The most accurate way to dictate in {language.EnglishName}."
+                : $"Small and quick, in {language.EnglishName} and 13 more languages."
+            : EnginePolishPresentation.DescribeEngine(engine).Description;
+
     private void RefreshOnboardingLanguageList()
     {
         EnsureOnboardingChromeBuilt();
@@ -351,9 +365,7 @@ public sealed partial class MainWindow
                     entry.Code,
                     entry.DisplayName,
                     entry.PickerSubtitle,
-                    LanguageCatalog.IsSupported(FinalAsrEngine.Parakeet, entry.Code)
-                        ? "Parakeet \u00B7 Whisper"
-                        : "Whisper"))
+                    OnboardingLanguageModels(entry.Code)))
                 .ToArray();
 
         for (var i = 0; i < filtered.Length; i++)
@@ -394,7 +406,7 @@ public sealed partial class MainWindow
                 "Runs on your PC",
                 "Private local transcription in 14 languages.",
                 $"Meet {SpeechModels.For(selectedEngine).Name}",
-                EnginePolishPresentation.DescribeEngine(selectedEngine).Description),
+                CohereSetupPitch(selectedEngine, rec)),
         };
 
         OnboardingSpeechHeroTimeText.Text = heroTime;

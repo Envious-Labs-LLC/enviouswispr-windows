@@ -85,6 +85,59 @@ public static class WindowsSetupRecommender
             "el",
         });
 
+    /// <summary>
+    /// Languages Setup suggests Cohere for: the ones the macOS rules pick it for, each checked on Windows
+    /// to be at least as accurate as Whisper (#519, 2026-12-24).
+    /// </summary>
+    public static IReadOnlySet<string> CohereSetupLanguages { get; } = new ReadOnlySet<string>(
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ar", "el", "ja", "ko", "vi", "zh",
+        });
+
+    /// <summary>
+    /// What first-run Setup suggests. Settings keeps <see cref="Recommend"/>, so someone who has
+    /// finished Setup sees no change.
+    /// </summary>
+    public static WindowsSetupRecommendation RecommendForSetup(
+        SetupHardwareSnapshot snapshot,
+        WindowsSetupRules? rules = null)
+    {
+        var recommendation = Recommend(snapshot, rules);
+        if (recommendation.EffectiveLanguageEntry is not { } language ||
+            !CohereSetupLanguages.Contains(language.LockCode))
+        {
+            return recommendation;
+        }
+
+        // Large as on macOS, for 16 GB and a graphics card of its own. A card we cannot tell gets Small.
+        // Windows reports a little under the installed memory, so the figure is rounded first.
+        var large = snapshot.GpuKind is GpuAccelerationKind.NvidiaCuda or GpuAccelerationKind.DiscreteVulkan &&
+            Math.Round(snapshot.TotalRamGb) >= CohereLargeMinimumRamGb;
+        var model = large ? SpeechModels.CohereLarge : SpeechModels.CohereSmall;
+        var sizeBytes = (large ? 1_434L : 368L) * 1024 * 1024;
+        return recommendation with
+        {
+            Speech = recommendation.Speech with
+            {
+                RuleId = large ? "speech-cohere-large" : "speech-cohere-small",
+                PrimaryModelId = model.ModelId,
+                PrimaryEngine = model.Engine,
+                PrimaryDisplayName = model.Name,
+                PrimaryLabel = $"Recommended for {language.EnglishName}",
+                PrimarySizeLabel = large ? "1.4 GB" : "368 MB",
+                PrimarySizeBytes = sizeBytes,
+                ParakeetUnavailableReason = ParakeetAdviceExclusions.Contains(language.LockCode)
+                    ? $"Parakeet is less accurate for {language.EnglishName}"
+                    : recommendation.Speech.ParakeetUnavailableReason,
+                HeroTimeText = EstimateSpeechHeroTime(model.Engine, snapshot),
+                HardwareBadgeText = DescribeSpeechHardwareBadge(model.Engine, snapshot),
+            },
+        };
+    }
+
+    private const double CohereLargeMinimumRamGb = 16d;
+
     public static WindowsSetupRecommendation Recommend(
         SetupHardwareSnapshot snapshot,
         WindowsSetupRules? rules = null)
