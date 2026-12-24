@@ -83,7 +83,8 @@ try {
         'runtime\LICENSE-LLVM-OpenMP',
         'runtimes\transcribe\transcribe.dll',
         'runtimes\transcribe\ggml-vulkan.dll',
-        'runtimes\transcribe\licenses\LICENSE'
+        'runtimes\transcribe\licenses\LICENSE',
+        'runtimes\transcribe\licenses\unicode\LICENSE'
     )
     $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $publishDirectory $_) -PathType Leaf) })
     if ($missing.Count -gt 0) {

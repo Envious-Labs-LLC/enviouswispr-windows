@@ -26,6 +26,8 @@ internal static class TranscribeNative
 
     private static readonly object Gate = new();
     private static nint _library;
+    private static nint _resolving;
+    private static bool _resolverSet;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct ModelLoadParams
@@ -94,10 +96,18 @@ internal static class TranscribeNative
                 path,
                 Assembly.GetExecutingAssembly(),
                 DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.System32);
-            NativeLibrary.SetDllImportResolver(
-                Assembly.GetExecutingAssembly(),
-                (name, _, _) => name == Library ? library : nint.Zero);
 
+            // The resolver can be set only once in a process, and a refused library must leave a
+            // second attempt (the processor behind the card) failing the same readable way.
+            if (!_resolverSet)
+            {
+                NativeLibrary.SetDllImportResolver(
+                    Assembly.GetExecutingAssembly(),
+                    (name, _, _) => name == Library ? _resolving : nint.Zero);
+                _resolverSet = true;
+            }
+
+            _resolving = library;
             var version = Marshal.PtrToStringUTF8(Version());
             if (version != ExpectedVersion)
             {

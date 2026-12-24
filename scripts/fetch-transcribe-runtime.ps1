@@ -64,6 +64,11 @@ if ($LASTEXITCODE -ne 0) {
 Move-Item -LiteralPath (Join-Path $unpack $pin.rootFolder) -Destination $runtime
 Remove-Item -LiteralPath $unpack -Recurse -Force
 
+# The library embeds Unicode data tables, and the archive carries no notice for them.
+$unicodeFolder = Join-Path $runtime 'licenses\unicode'
+New-Item -ItemType Directory -Force -Path $unicodeFolder | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'transcribe-runtime-unicode-license.txt') -Destination (Join-Path $unicodeFolder 'LICENSE')
+
 foreach ($required in @('transcribe.dll', 'ggml.dll', 'ggml-vulkan.dll', 'licenses\LICENSE')) {
     if (-not (Test-Path -LiteralPath (Join-Path $runtime $required) -PathType Leaf)) {
         throw "The transcribe.cpp archive does not contain $required."

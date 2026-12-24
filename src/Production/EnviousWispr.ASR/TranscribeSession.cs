@@ -130,6 +130,9 @@ internal sealed class TranscribeSession : ITranscribeSession
             using var registration = cancellationToken.Register(() => _abortRequested = true);
             TranscribeNative.RunParamsInit(out var parameters);
             parameters.Language = code;
+
+            // Only the text is read; the library's default also aligns a time to every word.
+            parameters.Timestamps = 0;
             var status = TranscribeNative.Run(session, samples, samples.Length, in parameters);
             var text = status is TranscribeStatus.Ok or TranscribeStatus.OutputTruncated or TranscribeStatus.OutputRepetition
                 ? Marshal.PtrToStringUTF8(TranscribeNative.FullText(session)) ?? string.Empty
