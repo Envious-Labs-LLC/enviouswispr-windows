@@ -259,10 +259,10 @@
                                     <controls:ChoiceRow Spacing="{StaticResource BrandSpacingXs}">
                                         <Button x:Name="CallDetectionOffButton" x:FieldModifier="internal" Click="CallDetectionOffButton_Click" Content="Off" AutomationProperties.Name="Call detection off. Manual recording only." Style="{StaticResource BrandSegmentedButtonStyle}" />
                                         <Button x:Name="CallDetectionAskButton" x:FieldModifier="internal" Click="CallDetectionAskButton_Click" AutomationProperties.Name="Ask before recording when a call uses your microphone." Style="{StaticResource BrandSegmentedButtonStyle}">
-                                            <TextBlock Text="Ask before recording" TextAlignment="Center" TextWrapping="Wrap" />
+                                            <TextBlock Text="Ask before recording" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.AccessibilityView="Raw" />
                                         </Button>
                                         <Button x:Name="CallDetectionAutoStartButton" x:FieldModifier="internal" Click="CallDetectionAutoStartButton_Click" AutomationProperties.Name="Start recording automatically when a call uses your microphone." Style="{StaticResource BrandSegmentedButtonStyle}">
-                                            <TextBlock Text="Start automatically" TextAlignment="Center" TextWrapping="Wrap" />
+                                            <TextBlock Text="Start automatically" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.AccessibilityView="Raw" />
                                         </Button>
                                     </controls:ChoiceRow>
                                 </StackPanel>

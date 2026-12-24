@@ -10,6 +10,7 @@ namespace EnviousWispr.App.Controls;
 /// </summary>
 public sealed class ChoiceRow : Panel
 {
+    private UIElement[] _shown = [];
     private double[] _widths = [];
 
     public double Spacing { get; set; }
@@ -17,13 +18,15 @@ public sealed class ChoiceRow : Panel
     protected override Size MeasureOverride(Size availableSize)
     {
         var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
-        foreach (var child in Children)
+        // A collapsed button takes neither room nor a gap, as in a StackPanel.
+        _shown = [.. Children.Where(child => child.Visibility == Visibility.Visible)];
+        foreach (var child in _shown)
         {
             child.Measure(unbounded);
         }
 
-        _widths = [.. Children.Select(child => child.DesiredSize.Width)];
-        var gaps = Spacing * Math.Max(0, Children.Count - 1);
+        _widths = [.. _shown.Select(child => child.DesiredSize.Width)];
+        var gaps = Spacing * Math.Max(0, _shown.Length - 1);
         if (_widths.Sum() + gaps > availableSize.Width)
         {
             // Narrow buttons keep their width; what is left is shared equally among the wider ones.
@@ -44,20 +47,20 @@ public sealed class ChoiceRow : Panel
             for (var i = 0; i < _widths.Length; i++)
             {
                 _widths[i] = Math.Min(_widths[i], share);
-                Children[i].Measure(new Size(_widths[i], double.PositiveInfinity));
+                _shown[i].Measure(new Size(_widths[i], double.PositiveInfinity));
             }
         }
 
-        var height = Children.Count == 0 ? 0 : Children.Max(child => child.DesiredSize.Height);
+        var height = _shown.Length == 0 ? 0 : _shown.Max(child => child.DesiredSize.Height);
         return new Size(_widths.Sum() + gaps, height);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         var x = 0.0;
-        for (var i = 0; i < Children.Count; i++)
+        for (var i = 0; i < _shown.Length; i++)
         {
-            Children[i].Arrange(new Rect(x, 0, _widths[i], finalSize.Height));
+            _shown[i].Arrange(new Rect(x, 0, _widths[i], finalSize.Height));
             x += _widths[i] + Spacing;
         }
 
