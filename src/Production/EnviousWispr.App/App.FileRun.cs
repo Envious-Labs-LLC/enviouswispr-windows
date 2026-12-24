@@ -1,3 +1,5 @@
+using EnviousWispr.ASR;
+using EnviousWispr.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
@@ -5,6 +7,7 @@ using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.PostProcessing.Learning;
 using EnviousWispr.Presentation;
 
 namespace EnviousWispr.App;

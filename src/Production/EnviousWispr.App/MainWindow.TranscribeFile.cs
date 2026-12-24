@@ -186,24 +186,6 @@ public sealed partial class MainWindow
         await PickAndStartFileTranscriptionAsync().ConfigureAwait(true);
     }
 
-    internal void TranscribeFileDropZone_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        _transcribeFileDropZoneHovering = true;
-        UpdateTranscribeDropZoneVisualState();
-    }
-
-    internal void TranscribeFileDropZone_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        _transcribeFileDropZoneHovering = false;
-        UpdateTranscribeDropZoneVisualState();
-    }
-
-    internal void TranscribeFileDropZone_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
-    {
-        _transcribeFileDropZoneHovering = false;
-        UpdateTranscribeDropZoneVisualState();
-    }
-
     private async Task PickAndStartFileTranscriptionAsync()
     {
         if (AbortIfTranscribeFileBusy())
