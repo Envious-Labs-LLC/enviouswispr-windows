@@ -1028,7 +1028,7 @@ try
     {
         throw new JourneyExpectationException(
             $"The production journey started {ownedWorkerIds.Length} owned final-ASR workers; " +
-            $"expected {expectedWorkerCount}.");
+            $"expected {expectedWorkerCount}; events={string.Join(',', ReadDiagnosticEvents(diagnosticPath))}.");
     }
 
     if (IsLocalPolishProvider(polishProvider) && !firstTake)
