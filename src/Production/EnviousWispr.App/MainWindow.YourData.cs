@@ -313,7 +313,7 @@ public sealed partial class MainWindow
         {
             Text = doc.BodyText,
             FontFamily = new FontFamily("Cascadia Mono, Consolas, Courier New"),
-            FontSize = 13,
+            FontSize = 14,
             IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.Wrap,
         };
