@@ -17,7 +17,7 @@ public sealed class GraphicsCardTakeOverTests
         var processor = new Processor();
         await using var card = CardEngine().WithCpuFallbackFactory(() => processor);
         var audio = new CapturedAudio(
-            DictationSessionId.New(), new float[16000], 16000, 1, AudioCaptureOutcome.Completed);
+            DictationSessionId.Create(), new float[16000], 16000, 1, AudioCaptureOutcome.Completed);
 
         var transcript = background
             ? await card.TranscribePreAdmittedBackgroundAsync(audio)
