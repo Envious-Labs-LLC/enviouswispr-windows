@@ -997,17 +997,29 @@ try
             $"appExited={app.HasExited}, exitCode={(app.HasExited ? app.ExitCode : null)}, " +
             $"events={startupEvents}).");
     }
-    if (cohere is not null)
+    if (finalEngine != FinalAsrEngine.Parakeet)
     {
         // A fresh profile checks the graphics card and then moves the model to it, which refuses a
-        // press for a second. Wait for the record, then for the move.
+        // press for a second. Wait for the record, for the check to end, then for the move. A PC that
+        // checks nothing writes no record.
         var record = Path.Combine(profileDirectory, "speech-warmup.json");
         for (var waited = 0; waited < 150 && !File.Exists(record); waited++)
         {
             Thread.Sleep(100);
         }
 
-        Thread.Sleep(TimeSpan.FromSeconds(6));
+        if (File.Exists(record))
+        {
+            for (var waited = 0;
+                waited < 900 && File.ReadAllText(record).Contains("\"Unfinished\":true", StringComparison.OrdinalIgnoreCase);
+                waited++)
+            {
+                Thread.Sleep(100);
+            }
+
+            Thread.Sleep(TimeSpan.FromSeconds(6));
+            Console.Error.WriteLine($"speech-warmup: {File.ReadAllText(record)}");
+        }
     }
 
     ownedWorkerIds = ChildProcessIds(app.Id, "EnviousWispr.RuntimeWorker").ToArray();
