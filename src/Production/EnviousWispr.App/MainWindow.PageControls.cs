@@ -75,6 +75,16 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingParakeetCompareStatusBadgeText => _onboardingPageView?.OnboardingParakeetCompareStatusBadgeText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingParakeetCompareSizeText => _onboardingPageView?.OnboardingParakeetCompareSizeText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingParakeetCompareDetailText => _onboardingPageView?.OnboardingParakeetCompareDetailText;
+    private global::Microsoft.UI.Xaml.Controls.RadioButton OnboardingCohereLargeCompareCard => _onboardingPageView?.OnboardingCohereLargeCompareCard;
+    private global::Microsoft.UI.Xaml.Controls.Border OnboardingCohereLargeCompareRecommendedBadge => _onboardingPageView?.OnboardingCohereLargeCompareRecommendedBadge;
+    private global::Microsoft.UI.Xaml.Controls.Border OnboardingCohereLargeCompareStatusBadge => _onboardingPageView?.OnboardingCohereLargeCompareStatusBadge;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingCohereLargeCompareStatusBadgeText => _onboardingPageView?.OnboardingCohereLargeCompareStatusBadgeText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingCohereLargeCompareSizeText => _onboardingPageView?.OnboardingCohereLargeCompareSizeText;
+    private global::Microsoft.UI.Xaml.Controls.RadioButton OnboardingCohereSmallCompareCard => _onboardingPageView?.OnboardingCohereSmallCompareCard;
+    private global::Microsoft.UI.Xaml.Controls.Border OnboardingCohereSmallCompareRecommendedBadge => _onboardingPageView?.OnboardingCohereSmallCompareRecommendedBadge;
+    private global::Microsoft.UI.Xaml.Controls.Border OnboardingCohereSmallCompareStatusBadge => _onboardingPageView?.OnboardingCohereSmallCompareStatusBadge;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingCohereSmallCompareStatusBadgeText => _onboardingPageView?.OnboardingCohereSmallCompareStatusBadgeText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingCohereSmallCompareSizeText => _onboardingPageView?.OnboardingCohereSmallCompareSizeText;
     private global::Microsoft.UI.Xaml.Controls.RadioButton OnboardingWhisperCompareCard => _onboardingPageView?.OnboardingWhisperCompareCard;
     private global::Microsoft.UI.Xaml.Controls.Border OnboardingWhisperCompareRecommendedBadge => _onboardingPageView?.OnboardingWhisperCompareRecommendedBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingWhisperCompareTimeText => _onboardingPageView?.OnboardingWhisperCompareTimeText;

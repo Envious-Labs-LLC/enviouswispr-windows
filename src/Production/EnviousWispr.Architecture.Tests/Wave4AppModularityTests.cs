@@ -10,6 +10,7 @@ public sealed class Wave4AppModularityTests
     [
         "MainWindow.Onboarding.cs",
         "MainWindow.Onboarding.Rendering.cs",
+        "MainWindow.Onboarding.SpeechCompare.cs",
         "MainWindow.Onboarding.Steps.cs",
         "MainWindow.Onboarding.TimersAndFocus.cs",
     ];
@@ -56,6 +57,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.Navigation.cs",
         "MainWindow.OllamaModels.cs",
         "MainWindow.Onboarding.Rendering.cs",
+        "MainWindow.Onboarding.SpeechCompare.cs",
         "MainWindow.Onboarding.Steps.cs",
         "MainWindow.Onboarding.TimersAndFocus.cs",
         "MainWindow.Onboarding.cs",

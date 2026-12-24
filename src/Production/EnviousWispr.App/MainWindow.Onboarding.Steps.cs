@@ -89,9 +89,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var engine = string.Equals(tag, "Whisper", StringComparison.Ordinal)
-            ? FinalAsrEngine.Whisper
-            : FinalAsrEngine.Parakeet;
+        var engine = Enum.Parse<FinalAsrEngine>(tag);
         var modelId = SpeechModels.For(engine).ModelId;
         _onboarding.SelectSpeech(engine, modelId);
         _onboardingLipsTracker.ObserveSpeechSelected(_onboarding.Choices.SpeechEngine, _onboarding.Choices.SpeechModelId);
@@ -138,8 +136,10 @@ public sealed partial class MainWindow
         {
             OnboardingLanguageChipsGrid.ColumnSpacing = spacing;
             OnboardingLanguageChipsGrid.RowSpacing = 0;
-            OnboardingLanguageChipsCol0.Width = new GridLength(2, GridUnitType.Star);
-            OnboardingLanguageChipsCol1.Width = new GridLength(3, GridUnitType.Star);
+            // Sized to their words and centred as a pair: fixed shares cut off the longer model names.
+            OnboardingLanguageChipsGrid.HorizontalAlignment = HorizontalAlignment.Center;
+            OnboardingLanguageChipsCol0.Width = GridLength.Auto;
+            OnboardingLanguageChipsCol1.Width = GridLength.Auto;
             OnboardingLanguageEngineBadge.HorizontalAlignment = HorizontalAlignment.Right;
             OnboardingSuggestedLanguageButton.HorizontalAlignment = HorizontalAlignment.Left;
             Grid.SetRow(OnboardingSuggestedLanguageButton, 0);
@@ -147,13 +147,29 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void OnboardingSpeechCompareGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ApplyResponsiveTwoColumnGrid(
-            OnboardingSpeechCompareGrid,
-            e.NewSize.Width,
-            420,
-            OnboardingSpeechCompareCol1,
-            OnboardingWhisperCompareCard);
+    internal void OnboardingSpeechCompareGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (OnboardingSpeechCompareGrid is null || OnboardingSpeechCompareCol1 is null)
+        {
+            return;
+        }
+
+        var stack = e.NewSize.Width > 0 && e.NewSize.Width < 420;
+        OnboardingSpeechCompareCol1.Width = stack ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        FrameworkElement[] cards =
+        [
+            OnboardingParakeetCompareCard,
+            OnboardingCohereLargeCompareCard,
+            OnboardingCohereSmallCompareCard,
+            OnboardingWhisperCompareCard,
+        ];
+        var columns = stack ? 1 : 2;
+        for (var index = 0; index < cards.Length; index++)
+        {
+            Grid.SetRow(cards[index], index / columns);
+            Grid.SetColumn(cards[index], index % columns);
+        }
+    }
 
     internal void OnboardingPolishPickGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ApplyResponsiveTwoColumnGrid(
@@ -549,11 +565,11 @@ public sealed partial class MainWindow
 
     private async Task AdvanceFromPolishChoiceAsync()
     {
+        var egOneTarget = _onboarding.RequiresLocalEgOne
+            ? EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)
+            : null;
         if (ProbeOnboardingModelsInstalled is { } probeModels)
         {
-            var egOneTarget = _onboarding.RequiresLocalEgOne
-                ? EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)
-                : null;
             _ = await probeModels(_onboarding.Choices.SpeechEngine, egOneTarget).ConfigureAwait(true);
         }
 
@@ -572,6 +588,13 @@ public sealed partial class MainWindow
         }
         else if (ApplyOnboardingEnginesChoice is { } applyEngines)
         {
+            // A download left running for another choice would switch to its own model when it lands.
+            if (_onboardingDownloadSnapshot?.IsRunning == true &&
+                _activeRequestedDownloadPair != (_onboarding.Choices.SpeechModelId, egOneTarget))
+            {
+                CancelOnboardingDualDownload();
+            }
+
             await applyEngines(
                 _onboarding.Choices.SpeechEngine,
                 _onboarding.Choices.PolishChoice,

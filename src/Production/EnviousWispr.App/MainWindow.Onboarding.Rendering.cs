@@ -203,7 +203,7 @@ public sealed partial class MainWindow
                 "Tuned to your language and PC hardware, running privately offline."),
             OnboardingStep.SpeechCompare => (
                 "Compare speech models",
-                "Both models run privately on your PC with zero audio leaving this device."),
+                "Every model runs privately on your PC with zero audio leaving this device."),
             OnboardingStep.PolishIntro => (
                 "Cleaner writing that still sounds like you",
                 "Optional AI polish strips filler words, fixes grammar, and formats cleanly."),
@@ -290,7 +290,7 @@ public sealed partial class MainWindow
 
         var rec = _onboardingRecommendation ?? ComputeOnboardingRecommendation(code);
         _onboardingRecommendation = rec;
-        var badgeEngine = isAuto ? FinalAsrEngine.Parakeet : rec.Speech.PrimaryEngine;
+        var badgeEngine = rec.Speech.PrimaryEngine;
         var parakeetRecommended = badgeEngine == FinalAsrEngine.Parakeet;
         OnboardingLanguageEngineBadgeText.Text = badgeEngine switch
         {
@@ -304,10 +304,14 @@ public sealed partial class MainWindow
         OnboardingLanguageEngineDot.Fill = ResolveWindowThemeBrush(
             parakeetRecommended ? "BrandAccentBrush" : "BrandTextSecondaryBrush");
 
-        if (!isAuto && rec.Speech.PrimaryEngine == FinalAsrEngine.Whisper && !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason))
+        if (!isAuto && rec.Speech.PrimaryEngine != FinalAsrEngine.Parakeet && !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason))
         {
             OnboardingLanguageAdviceCard.Visibility = Visibility.Visible;
-            OnboardingLanguageAdviceText.Text = $"{rec.Speech.ParakeetUnavailableReason}. EnviousWispr will recommend Whisper on the next step.";
+            // "Doesn't support Japanese" has no subject on this screen; "Parakeet is less accurate for Greek" has one.
+            var reason = rec.Speech.IsParakeetAvailable
+                ? rec.Speech.ParakeetUnavailableReason
+                : $"{SpeechModels.Parakeet.Name} {char.ToLowerInvariant(rec.Speech.ParakeetUnavailableReason[0])}{rec.Speech.ParakeetUnavailableReason[1..]}";
+            OnboardingLanguageAdviceText.Text = $"{reason}. EnviousWispr will recommend {SpeechModels.For(rec.Speech.PrimaryEngine).Name} on the next step.";
         }
         else
         {
@@ -330,6 +334,20 @@ public sealed partial class MainWindow
         RefreshOnboardingLanguageList();
     }
 
+    private static string OnboardingLanguageModels(string code) => string.Join(
+        " \u00B7 ",
+        new[] { SpeechModels.Parakeet, SpeechModels.CohereLarge, SpeechModels.Whisper }
+            .Where(model => LanguageCatalog.IsSupported(model.Engine, code))
+            .Select(model => model.Engine == FinalAsrEngine.CohereLarge ? "Cohere" : model.Name));
+
+    // The macOS app's words for the size it suggests; any other pick keeps the model's own description.
+    private static string CohereSetupPitch(FinalAsrEngine engine, WindowsSetupRecommendation rec) =>
+        engine == rec.Speech.PrimaryEngine && rec.EffectiveLanguageEntry is { } language
+            ? engine == FinalAsrEngine.CohereLarge
+                ? $"The most accurate way to dictate in {language.EnglishName}."
+                : $"Small and quick, in {language.EnglishName} and 13 more languages."
+            : EnginePolishPresentation.DescribeEngine(engine).Description;
+
     private void RefreshOnboardingLanguageList()
     {
         EnsureOnboardingChromeBuilt();
@@ -351,9 +369,7 @@ public sealed partial class MainWindow
                     entry.Code,
                     entry.DisplayName,
                     entry.PickerSubtitle,
-                    LanguageCatalog.IsSupported(FinalAsrEngine.Parakeet, entry.Code)
-                        ? "Parakeet \u00B7 Whisper"
-                        : "Whisper"))
+                    OnboardingLanguageModels(entry.Code)))
                 .ToArray();
 
         for (var i = 0; i < filtered.Length; i++)
@@ -388,13 +404,13 @@ public sealed partial class MainWindow
                 rec.Speech.ParakeetHardwareBadgeText,
                 rec.Speech.ParakeetSpeedNote,
                 "Meet Parakeet",
-                "Ultra-fast local speech recognition tuned for 25 European languages."),
+                "Fast local speech recognition tuned for 25 European languages."),
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => (
-                EnginePolishPresentation.DescribeEngine(selectedEngine).BadgeText,
+                WindowsSetupRecommender.EstimateSpeechHeroTime(selectedEngine, BuildSetupHardwareSnapshot()),
                 "Runs on your PC",
                 "Private local transcription in 14 languages.",
                 $"Meet {SpeechModels.For(selectedEngine).Name}",
-                EnginePolishPresentation.DescribeEngine(selectedEngine).Description),
+                CohereSetupPitch(selectedEngine, rec)),
         };
 
         OnboardingSpeechHeroTimeText.Text = heroTime;
@@ -416,73 +432,6 @@ public sealed partial class MainWindow
         OnboardingSpeechPickLanguageNoteText.Text = rec.EffectiveLanguageEntry is { } entry
             ? $"Tailored for {entry.DisplayName}."
             : "Automatic language detection.";
-    }
-
-    private void DrawOnboardingSpeechCompare()
-    {
-        var rec = _onboardingRecommendation ?? ComputeOnboardingRecommendation(_onboarding.Choices.LanguageCode);
-        _onboardingRecommendation = rec;
-        var selectedEngine = _onboarding.Choices.SpeechEngine;
-        var parakeetAllowed = rec.Speech.IsParakeetAvailable;
-
-        _onboardingIsUpdatingCards = true;
-        try
-        {
-            OnboardingParakeetCompareCard.IsEnabled = parakeetAllowed;
-            OnboardingWhisperCompareCard.IsEnabled = true;
-            OnboardingParakeetCompareCard.IsChecked = selectedEngine == FinalAsrEngine.Parakeet && parakeetAllowed;
-            OnboardingWhisperCompareCard.IsChecked = selectedEngine == FinalAsrEngine.Whisper || !parakeetAllowed;
-        }
-        finally
-        {
-            _onboardingIsUpdatingCards = false;
-        }
-
-        OnboardingParakeetCompareRecommendedBadge.Visibility = rec.Speech.PrimaryEngine == FinalAsrEngine.Parakeet
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        OnboardingWhisperCompareRecommendedBadge.Visibility = rec.Speech.PrimaryEngine == FinalAsrEngine.Whisper
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-
-        OnboardingParakeetCompareTimeText.Text = rec.Speech.ParakeetHeroTimeText;
-        OnboardingWhisperCompareTimeText.Text = rec.Speech.WhisperHeroTimeText;
-
-        var hasParakeetAdvisory = !parakeetAllowed || !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason);
-        var parakeetStatusText = hasParakeetAdvisory
-            ? (rec.Speech.ParakeetUnavailableReason ?? $"Doesn't support {rec.EffectiveLanguageEntry?.DisplayName ?? "this language"}")
-            : ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled
-                ? "Installed \u00B7 25 languages"
-                : "25 European languages";
-        OnboardingParakeetCompareStatusBadgeText.Text = parakeetStatusText;
-        ApplyOnboardingStyle(
-            OnboardingParakeetCompareStatusBadge,
-            hasParakeetAdvisory ? "BrandWarningChipStyle" : ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
-        ApplyOnboardingStyle(
-            OnboardingParakeetCompareStatusBadgeText,
-            hasParakeetAdvisory ? "BrandWarningChipTextStyle" : ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
-
-        var parakeetSize = FormatSpeechBundleSize(FinalAsrEngine.Parakeet, ModelStateFor(FinalAsrEngine.Parakeet).BundleSizeText);
-        OnboardingParakeetCompareSizeText.Text = ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled
-            ? "Ready on this PC"
-            : $"Download: {parakeetSize}";
-        OnboardingParakeetCompareDetailText.Text = rec.Speech.ParakeetSpeedNote;
-
-        OnboardingWhisperCompareStatusBadgeText.Text = ModelStateFor(FinalAsrEngine.Whisper).IsInstalled
-            ? "Installed \u00B7 99+ languages"
-            : "99+ languages";
-        ApplyOnboardingStyle(
-            OnboardingWhisperCompareStatusBadge,
-            ModelStateFor(FinalAsrEngine.Whisper).IsInstalled ? "BrandSuccessChipStyle" : "BrandAccentChipStyle");
-        ApplyOnboardingStyle(
-            OnboardingWhisperCompareStatusBadgeText,
-            ModelStateFor(FinalAsrEngine.Whisper).IsInstalled ? "BrandSuccessChipTextStyle" : "BrandAccentChipTextStyle");
-
-        var whisperSize = FormatSpeechBundleSize(FinalAsrEngine.Whisper, ModelStateFor(FinalAsrEngine.Whisper).BundleSizeText);
-        OnboardingWhisperCompareSizeText.Text = ModelStateFor(FinalAsrEngine.Whisper).IsInstalled
-            ? "Ready on this PC"
-            : $"Download: {whisperSize}";
-        OnboardingWhisperCompareDetailText.Text = rec.Speech.WhisperSpeedNote;
     }
 
     private void DrawOnboardingPolishIntro()
@@ -833,15 +782,22 @@ public sealed partial class MainWindow
         var speechReady = _onboarding.IsSpeechReady;
         var speechStage = _onboardingDownloadSnapshot?.Speech.Stage;
         var speechPercent = _onboardingDownloadSnapshot?.Speech.Percent ?? 0;
+        // On the PC and not starting is a failure too: with no download running, nothing else would say so.
+        var couldNotStart = !speechReady &&
+            _onboarding.Model == SpeechModelDelivery.Installed &&
+            _onboarding.Engine == SpeechEngineReadiness.Unavailable;
+        var speechFailed = couldNotStart || speechStage == OnboardingDownloadStage.Failed;
         ApplyGateRowStyle(
             OnboardingGateSpeechBadge,
             OnboardingGateSpeechBadgeText,
-            speechReady ? "Ready" : speechStage == OnboardingDownloadStage.Failed ? "Failed" : "Setting up",
-            speechReady ? "BrandSuccessChipStyle" : speechStage == OnboardingDownloadStage.Failed ? "BrandErrorChipStyle" : "BrandAccentChipStyle",
-            speechReady ? "BrandSuccessChipTextStyle" : speechStage == OnboardingDownloadStage.Failed ? "BrandErrorChipTextStyle" : "BrandAccentChipTextStyle");
+            speechReady ? "Ready" : speechFailed ? "Failed" : "Setting up",
+            speechReady ? "BrandSuccessChipStyle" : speechFailed ? "BrandErrorChipStyle" : "BrandAccentChipStyle",
+            speechReady ? "BrandSuccessChipTextStyle" : speechFailed ? "BrandErrorChipTextStyle" : "BrandAccentChipTextStyle");
         OnboardingGateSpeechDetailText.Text = speechReady
-            ? $"{_onboarding.Choices.SpeechEngine} is ready for dictation."
-            : (_onboardingDownloadSnapshot?.Speech.StatusDetail ?? "Preparing speech model...");
+            ? $"{SpeechModels.For(_onboarding.Choices.SpeechEngine).Name} is ready for dictation."
+            : couldNotStart
+                ? "The speech model is downloaded but could not start."
+                : (_onboardingDownloadSnapshot?.Speech.StatusDetail ?? "Preparing speech model...");
         OnboardingGateSpeechProgress.Visibility = !speechReady && speechStage == OnboardingDownloadStage.Downloading
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -894,7 +850,8 @@ public sealed partial class MainWindow
         }
 
         OnboardingGateRetryButton.Visibility = decision == OnboardingGateDecision.PolishFailedContinueWithout ||
-            _onboarding.Model is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled
+            _onboarding.Model is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled ||
+            couldNotStart
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         OnboardingGateSkipPolishButton.Visibility = !showSlowCard &&

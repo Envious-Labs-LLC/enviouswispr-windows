@@ -647,9 +647,7 @@ public sealed partial class MainWindow
                     entry.Code,
                     entry.DisplayName,
                     entry.PickerSubtitle,
-                    LanguageCatalog.IsSupported(FinalAsrEngine.Parakeet, entry.Code)
-                        ? "Parakeet \u00B7 Whisper"
-                        : "Whisper"))
+                    OnboardingLanguageModels(entry.Code)))
                 .ToArray();
         }
     }
@@ -660,7 +658,7 @@ public sealed partial class MainWindow
             : 0d;
 
     private WindowsSetupRecommendation ComputeOnboardingRecommendation(string? selectedLanguageCode) =>
-        WindowsSetupRecommender.Recommend(BuildSetupHardwareSnapshot(selectedLanguageCode));
+        WindowsSetupRecommender.RecommendForSetup(BuildSetupHardwareSnapshot(selectedLanguageCode));
 
     private void SyncLiveInventoryToOnboarding()
     {

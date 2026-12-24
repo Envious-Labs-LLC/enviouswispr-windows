@@ -85,6 +85,59 @@ public static class WindowsSetupRecommender
             "el",
         });
 
+    /// <summary>
+    /// Languages Setup suggests Cohere for: the ones the macOS rules pick it for, each checked on Windows
+    /// to be at least as accurate as Whisper (#519, 2026-12-24).
+    /// </summary>
+    public static IReadOnlySet<string> CohereSetupLanguages { get; } = new ReadOnlySet<string>(
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ar", "el", "ja", "ko", "vi", "zh",
+        });
+
+    /// <summary>
+    /// What first-run Setup suggests. Settings keeps <see cref="Recommend"/>, so someone who has
+    /// finished Setup sees no change.
+    /// </summary>
+    public static WindowsSetupRecommendation RecommendForSetup(
+        SetupHardwareSnapshot snapshot,
+        WindowsSetupRules? rules = null)
+    {
+        var recommendation = Recommend(snapshot, rules);
+        if (recommendation.EffectiveLanguageEntry is not { } language ||
+            !CohereSetupLanguages.Contains(language.LockCode))
+        {
+            return recommendation;
+        }
+
+        // Large as on macOS, for 16 GB and a graphics card of its own. A card we cannot tell gets Small.
+        // Windows reports a little under the installed memory, so the figure is rounded first.
+        var large = snapshot.GpuKind is GpuAccelerationKind.NvidiaCuda or GpuAccelerationKind.DiscreteVulkan &&
+            Math.Round(snapshot.TotalRamGb) >= CohereLargeMinimumRamGb;
+        var model = large ? SpeechModels.CohereLarge : SpeechModels.CohereSmall;
+        var sizeBytes = (large ? 1_434L : 368L) * 1024 * 1024;
+        return recommendation with
+        {
+            Speech = recommendation.Speech with
+            {
+                RuleId = large ? "speech-cohere-large" : "speech-cohere-small",
+                PrimaryModelId = model.ModelId,
+                PrimaryEngine = model.Engine,
+                PrimaryDisplayName = model.Name,
+                PrimaryLabel = $"Recommended for {language.EnglishName}",
+                PrimarySizeLabel = large ? "1.4 GB" : "368 MB",
+                PrimarySizeBytes = sizeBytes,
+                ParakeetUnavailableReason = ParakeetAdviceExclusions.Contains(language.LockCode)
+                    ? $"Parakeet is less accurate for {language.EnglishName}"
+                    : recommendation.Speech.ParakeetUnavailableReason,
+                HeroTimeText = EstimateSpeechHeroTime(model.Engine, snapshot),
+                HardwareBadgeText = DescribeSpeechHardwareBadge(model.Engine, snapshot),
+            },
+        };
+    }
+
+    private const double CohereLargeMinimumRamGb = 16d;
+
     public static WindowsSetupRecommendation Recommend(
         SetupHardwareSnapshot snapshot,
         WindowsSetupRules? rules = null)
@@ -123,9 +176,9 @@ public static class WindowsSetupRecommender
         return engine switch
         {
             FinalAsrEngine.Whisper => usesNvidiaCuda ? "GPU fast" : "99+ langs",
-            FinalAsrEngine.Parakeet => usesNvidiaCuda ? "Fastest" : "Fast local",
+            FinalAsrEngine.Parakeet => "Fast local",
             FinalAsrEngine.CohereLarge => "Most accurate",
-            FinalAsrEngine.CohereSmall => "Smallest",
+            FinalAsrEngine.CohereSmall => "Fast local",
         };
     }
 
@@ -133,10 +186,15 @@ public static class WindowsSetupRecommender
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var usesNvidiaCuda = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda && snapshot.CudaRuntimeInstalled;
-        var cudaBadge = usesNvidiaCuda ? "Runs on your NVIDIA GPU" : "Runs locally on your CPU";
         return engine switch
         {
-            FinalAsrEngine.Parakeet or FinalAsrEngine.Whisper => cudaBadge,
+            // The Parakeet that Setup installs runs on the processor, whatever the card.
+            FinalAsrEngine.Parakeet => "Runs locally on your CPU",
+
+            // Whisper also uses any maker's card once the card passes its check (#521).
+            FinalAsrEngine.Whisper => usesNvidiaCuda ? "Runs on your NVIDIA GPU"
+                : snapshot.GpuKind == GpuAccelerationKind.None ? "Runs locally on your CPU"
+                : "Runs on your PC",
 
             // Cohere uses any maker's card without the NVIDIA pack, so CUDA says nothing about it.
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Runs on your PC",
@@ -183,11 +241,14 @@ public static class WindowsSetupRecommender
             ? "Fast local transcription across 25 European languages on this PC."
             : "Fast local transcription on your CPU across 25 European languages.";
 
-        var whisperSpeedNote = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda
-            ? snapshot.CudaRuntimeInstalled
-                ? "Accelerated on your NVIDIA GPU via CUDA for fast local transcription."
-                : "Accelerated on your NVIDIA GPU when CUDA is installed (runs locally on CPU otherwise)."
-            : "Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU.";
+        var whisperSpeedNote = snapshot.GpuKind switch
+        {
+            GpuAccelerationKind.NvidiaCuda when snapshot.CudaRuntimeInstalled =>
+                "Accelerated on your NVIDIA GPU via CUDA for fast local transcription.",
+            GpuAccelerationKind.None =>
+                "Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU.",
+            _ => "Can use your graphics card after a quick check. Runs on your processor until then.",
+        };
 
         var parakeetHeroTime = EstimateSpeechHeroTime(FinalAsrEngine.Parakeet, snapshot);
         var whisperHeroTime = EstimateSpeechHeroTime(FinalAsrEngine.Whisper, snapshot);
