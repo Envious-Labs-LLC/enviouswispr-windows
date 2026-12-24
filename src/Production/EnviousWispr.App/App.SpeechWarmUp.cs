@@ -118,10 +118,28 @@ public partial class App
             return true;
         }
 
-        return await WarmUpSpeechModelIfNeededAsync(wanted).ConfigureAwait(true) ||
-            Leaving ||
-            wanted != RequestedFinalEngine();
+        if (await WarmUpSpeechModelIfNeededAsync(wanted).ConfigureAwait(true))
+        {
+            // Nothing to move: a card that was rejected leaves the model where it already runs, and a
+            // swap would only refuse dictation while it lasted.
+            if (!Leaving && wanted == RequestedFinalEngine() && RunsWhereItBelongs(wanted))
+            {
+                _transcriptionReconfigurePending = false;
+                SetStartupTranscriptionStatus(DictationStatus.EngineReady().AboutTheTranscriptionEngine());
+                _pendingSpeechReconfigureCompletion?.TrySetResult();
+            }
+
+            return true;
+        }
+
+        return Leaving || wanted != RequestedFinalEngine();
     }
+
+    private bool RunsWhereItBelongs(FinalAsrEngine wanted) =>
+        _configuredTranscription?.Engine == wanted &&
+        _transcriptionEngine is { } running &&
+        _lastHardwareSnapshot is { } hardware &&
+        running.Provider == CohereProvider(wanted, CohereRuntimeSelector.Select(hardware));
 
     /// <summary>The model a start would use: the saved one, unless the environment names another.</summary>
     private FinalAsrEngine RequestedFinalEngine() =>

@@ -997,6 +997,18 @@ try
             $"appExited={app.HasExited}, exitCode={(app.HasExited ? app.ExitCode : null)}, " +
             $"events={startupEvents}).");
     }
+    if (cohere is not null)
+    {
+        // A fresh profile checks the graphics card and then moves the model to it, which refuses a
+        // press for a second. Wait for the record, then for the move.
+        var record = Path.Combine(profileDirectory, "speech-warmup.json");
+        for (var waited = 0; waited < 150 && !File.Exists(record); waited++)
+        {
+            Thread.Sleep(100);
+        }
+
+        Thread.Sleep(TimeSpan.FromSeconds(6));
+    }
 
     ownedWorkerIds = ChildProcessIds(app.Id, "EnviousWispr.RuntimeWorker").ToArray();
     var expectedWorkerCount = failureMode == JourneyFailureMode.WorkerStartup ? 0 : 1;
