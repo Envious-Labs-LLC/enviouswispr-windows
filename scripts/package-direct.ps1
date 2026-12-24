@@ -92,6 +92,7 @@ try {
     }
 
     Assert-NoBundledCuda -Paths @(Get-ChildItem -LiteralPath $publishDirectory -Recurse -File | ForEach-Object { $_.Name })
+    Assert-WhisperNatives -Paths @(Get-ChildItem -LiteralPath $publishDirectory -Recurse -File | ForEach-Object { $_.FullName.Substring($publishDirectory.Length + 1) })
 
     # Both helper programs must start from the payload alone. The worker answers 2 when it is given no work.
     $previousPreference = $ErrorActionPreference
