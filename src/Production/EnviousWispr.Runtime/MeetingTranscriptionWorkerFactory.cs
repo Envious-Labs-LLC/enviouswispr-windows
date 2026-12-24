@@ -27,6 +27,7 @@ public sealed record MeetingDedicatedWorkerSpec(
     ISystemResourceProbe ResourceProbe,
     Func<bool> IsSessionActive,
     IAppLogger Logger,
+    Action? OnCardFailed = null,
     Action<AppError?>? StartFailed = null);
 
 /// <summary>Starts and leak-safely cleans up dedicated meeting transcription workers with GPU-to-CPU fallback.</summary>
@@ -52,7 +53,13 @@ public static class MeetingTranscriptionWorkerFactory
             normalizedLanguage,
             currentLanguage);
         var primary = await TryStartCandidateAsync(primaryOptions, spec.StartFailed, cancellationToken).ConfigureAwait(false);
-        if (primary is not null)
+        var onCard = spec.PrimaryProvider == RuntimeProviderKind.Vulkan;
+        if (primary is null && onCard)
+        {
+            spec.OnCardFailed?.Invoke();
+        }
+
+        if (primary is not null && !(onCard && spec.HasCpuFallback))
         {
             return primary;
         }
@@ -73,7 +80,15 @@ public static class MeetingTranscriptionWorkerFactory
             cudaRuntimeDirectory: null,
             normalizedLanguage,
             currentLanguage);
-        return await TryStartCandidateAsync(cpuOptions, spec.StartFailed, cancellationToken).ConfigureAwait(false);
+
+        // A meeting outlives a card that stops part way through it. Ref: #521.
+        return primary is not null
+            ? primary.WithCpuFallbackFactory(() =>
+            {
+                spec.OnCardFailed?.Invoke();
+                return new RuntimeWorkerTranscriptionEngine(cpuOptions);
+            })
+            : await TryStartCandidateAsync(cpuOptions, spec.StartFailed, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Starts a candidate worker inside a try/finally guard so cancellation or throws never leak the child process.</summary>

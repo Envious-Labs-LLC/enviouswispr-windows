@@ -1,6 +1,7 @@
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.ModelDelivery;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -11,7 +12,7 @@ using Microsoft.Win32;
 namespace EnviousWispr.App;
 
 /// <summary>
-/// Getting a Cohere model ready before a person dictates with it. It runs outside the session hold, so
+/// Getting a Cohere or Whisper model ready on a graphics card before a person dictates with it. It runs outside the session hold, so
 /// whatever is serving dictation keeps serving: the previous model on a switch, or the same model on
 /// the processor after an app or graphics driver update. Ref: #519.
 /// </summary>
@@ -23,6 +24,18 @@ public partial class App
 
     private static readonly TimeSpan CohereCardLimit = TimeSpan.FromSeconds(4);
 
+    // Whisper takes about 11 seconds for the same clip on a fast processor, so a modest card is a large
+    // win: it is used under 1.5 seconds, and otherwise when it takes under 80% of the processor's time,
+    // up to 20 seconds. Ref: #521.
+    private static readonly TimeSpan WhisperCardQuickEnough = TimeSpan.FromSeconds(1.5);
+
+    private static readonly TimeSpan WhisperCardLimit = TimeSpan.FromSeconds(20);
+
+    private const double WhisperCardShareOfProcessorTime = 0.8;
+
+    // Which Whisper model file is on this PC: an answer for one file says nothing about another.
+    private WhisperModelPack _whisperPackOnDisk = WhisperModelPack.Quantized;
+
     private SpeechWarmUpLedger? _speechWarmUpLedger;
     private readonly SemaphoreSlim _speechWarmUpGate = new(1, 1);
 
@@ -31,6 +44,44 @@ public partial class App
 
     private static bool IsCohereEngine(FinalAsrEngine engine) =>
         engine is FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall;
+
+    /// <summary>Whether this PC would try the model on a graphics card through Vulkan, after a check.</summary>
+    private static bool WantsVulkan(FinalAsrEngine engine, HardwareSnapshot hardware) => engine switch
+    {
+        FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+            CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan,
+        FinalAsrEngine.Whisper => WhisperRuntimeSelector.Select(
+            hardware,
+            new WhisperModelInventory(QuantizedComplete: true, FullPrecisionComplete: true))
+            .Provider == RuntimeProviderKind.Vulkan,
+        FinalAsrEngine.Parakeet => false,
+    };
+
+    private string WarmUpKey(FinalAsrEngine engine) => engine == FinalAsrEngine.Whisper
+        ? $"{SpeechModels.For(engine).ModelId}:{_whisperPackOnDisk}"
+        : SpeechModels.For(engine).ModelId;
+
+    /// <summary>Vulkan once this PC's check chose it, the processor until then and after a failure.</summary>
+    private RuntimeProviderKind CheckedCardProvider(FinalAsrEngine engine) =>
+        WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
+
+    /// <summary>A card that had passed let this PC down: the processor from here. No error reaches the person.</summary>
+    private void RecordCardFailure(FinalAsrEngine engine)
+    {
+        WarmUpLedger.RecordCardFailure(WarmUpKey(engine), WarmUpStamp());
+        _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.GraphicsCheckFailed));
+    }
+
+    /// <summary>
+    /// A take failed on the card, so the engines are also swapped when nothing is being dictated. A card
+    /// that will not start needs no swap: the processor engine is started in its place there and then.
+    /// </summary>
+    private void ReportCardFailure(FinalAsrEngine engine)
+    {
+        RecordCardFailure(engine);
+        _transcriptionReconfigurePending = true;
+        PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
+    }
 
     /// <summary>The same inventory meetings offer to transcribe with, so a removed model leaves both.</summary>
     private void PublishInstalledEngines(Dictionary<FinalAsrEngine, SpeechEngineModelState> states)
@@ -60,10 +111,12 @@ public partial class App
         {
             FinalAsrEngine.Parakeet => cuda && hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
                 hardware.HasActiveAdapter(GraphicsVendor.Nvidia),
-            FinalAsrEngine.Whisper => cuda && hardware.IsWhisperCudaDependencySetAvailable,
+            FinalAsrEngine.Whisper => (cuda && hardware.IsWhisperCudaDependencySetAvailable) ||
+                (WantsVulkan(engine, hardware) &&
+                    WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu),
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
-                CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan &&
-                WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) != RuntimeProviderKind.Cpu,
+                WantsVulkan(engine, hardware) &&
+                WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu,
         };
     }
 
@@ -101,14 +154,12 @@ public partial class App
 
     private bool NeedsWarmUp(FinalAsrEngine engine, HardwareSnapshot? hardware)
     {
-        if (!IsCohereEngine(engine) ||
-            hardware is null ||
-            CohereRuntimeSelector.Select(hardware).Provider != RuntimeProviderKind.Vulkan)
+        if (hardware is null || !WantsVulkan(engine, hardware))
         {
             return false;
         }
 
-        var modelId = SpeechModels.For(engine).ModelId;
+        var modelId = WarmUpKey(engine);
         var stamp = WarmUpStamp();
         if (WarmUpLedger.TakeUnfinished(modelId, stamp))
         {
@@ -126,7 +177,7 @@ public partial class App
             return selection.Provider;
         }
 
-        return WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
+        return CheckedCardProvider(engine);
     }
 
     /// <summary>
@@ -149,7 +200,8 @@ public partial class App
             return true;
         }
 
-        if (await WarmUpSpeechModelIfNeededAsync(wanted).ConfigureAwait(true))
+        var check = await CheckGraphicsIfDueAsync(wanted).ConfigureAwait(true);
+        if (check == GraphicsCheckRun.Ran)
         {
             // Nothing to move: a card that was rejected leaves the model where it already runs, and a
             // swap would only refuse dictation while it lasted.
@@ -163,6 +215,17 @@ public partial class App
             return true;
         }
 
+        // NEVER WAITED FOR HERE. This runs inside the one delivery task, and while that is open Download,
+        // Remove and Retry do nothing. A choice not yet serving goes on to the swap and starts on the
+        // processor; the check comes later. Ref: #521.
+        if (check is GraphicsCheckRun.NotFree or GraphicsCheckRun.GivenUp &&
+            !Leaving && wanted == RequestedFinalEngine() && RunsWhereItBelongs(wanted))
+        {
+            _transcriptionReconfigurePending = false;
+            _pendingSpeechReconfigureCompletion?.TrySetResult();
+            return true;
+        }
+
         return Leaving || wanted != RequestedFinalEngine();
     }
 
@@ -170,7 +233,7 @@ public partial class App
         _configuredTranscription?.Engine == wanted &&
         _transcriptionEngine is { } running &&
         _lastHardwareSnapshot is { } hardware &&
-        running.Provider == CohereProvider(wanted, CohereRuntimeSelector.Select(hardware));
+        running.Provider == (WantsVulkan(wanted, hardware) ? CheckedCardProvider(wanted) : RuntimeProviderKind.Cpu);
 
     /// <summary>The model a start would use: the saved one, unless the environment names another.</summary>
     private FinalAsrEngine RequestedFinalEngine() =>
@@ -188,16 +251,96 @@ public partial class App
         running != wanted &&
         await ResolveModelDirectoryAsync(SpeechModels.For(wanted).ModelId).ConfigureAwait(true) is null;
 
-    /// <summary>Warms the model up when it needs it. True when it did the work, so the caller looks again.</summary>
-    private async Task<bool> WarmUpSpeechModelIfNeededAsync(FinalAsrEngine engine)
+    private enum GraphicsCheckRun
     {
+        NotDue,
+        Ran,
+        NotFree,
+        GivenUp,
+    }
+
+    /// <summary>Set only while a check is running, so a click can stop it.</summary>
+    private CancellationTokenSource? _graphicsCheckStop;
+
+    private bool _graphicsCheckAsked;
+
+    /// <summary>What a check must not run beside: a dictation, a file, or a meeting being transcribed.</summary>
+    private bool IsSpeechWanted =>
+        HasActiveOrStartingDictation() || IsSpeechEngineBusy || _meetingCoordinator?.HasPendingWork == true;
+
+    /// <summary>Stops a check for something the person asked for. True when one was running.</summary>
+    private bool TryStopGraphicsCheck()
+    {
+        if (_graphicsCheckStop is not { IsCancellationRequested: false } running)
+        {
+            return false;
+        }
+
+        running.Cancel();
+        return true;
+    }
+
+    /// <summary>
+    /// Asks for the check again once speech is free. One waiter at a time, outside the delivery task, and
+    /// it ends when the app closes.
+    /// </summary>
+    private async void AskForGraphicsCheckWhenFree(bool afterInterruption)
+    {
+        if (_graphicsCheckAsked || Leaving)
+        {
+            return;
+        }
+
+        _graphicsCheckAsked = true;
+        try
+        {
+            var token = _startupCancellation.Token;
+            await WaitForTheSpeechEngineToBeFreeAsync(afterInterruption, token).ConfigureAwait(true);
+            while (_modelDelivery is { IsCompleted: false })
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(true);
+            }
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        {
+            return;
+        }
+        finally
+        {
+            _graphicsCheckAsked = false;
+        }
+
+        // A swap for a check that is no longer due would load the serving model again for nothing: the
+        // choice may have moved, or another delivery may have checked the card meanwhile.
+        if (Leaving || !NeedsWarmUp(RequestedFinalEngine(), _lastHardwareSnapshot))
+        {
+            return;
+        }
+
+        _transcriptionReconfigurePending = true;
+        TrySchedulePendingModelRefresh();
+    }
+
+    /// <summary>
+    /// Checks the card when the model needs it and speech is free. Anything else that happens is asked
+    /// for again later; it counts as neither unfinished nor failed.
+    /// </summary>
+    private async Task<GraphicsCheckRun> CheckGraphicsIfDueAsync(FinalAsrEngine engine)
+    {
+        if (_startupCancellation.IsCancellationRequested)
+        {
+            return GraphicsCheckRun.NotDue;
+        }
+
         var token = _startupCancellation.Token;
         try
         {
             await _speechWarmUpGate.WaitAsync(token).ConfigureAwait(true);
             try
             {
-                return !Leaving && await WarmUpSpeechModelAsync(engine, token).ConfigureAwait(true);
+                return Leaving
+                    ? GraphicsCheckRun.NotDue
+                    : await CheckGraphicsAsync(engine, token).ConfigureAwait(true);
             }
             finally
             {
@@ -206,41 +349,44 @@ public partial class App
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            return false;
+            return GraphicsCheckRun.NotDue;
         }
     }
 
-    private async Task<bool> WarmUpSpeechModelAsync(FinalAsrEngine engine, CancellationToken cancellationToken)
+    private async Task<GraphicsCheckRun> CheckGraphicsAsync(FinalAsrEngine engine, CancellationToken cancellationToken)
     {
         if (!NeedsWarmUp(engine, _lastHardwareSnapshot))
         {
-            return false;
+            return GraphicsCheckRun.NotDue;
         }
 
-        var hardware = _lastHardwareSnapshot!;
         var modelDirectory = await ResolveModelDirectoryAsync(SpeechModels.For(engine).ModelId).ConfigureAwait(true);
         if (modelDirectory is null)
         {
-            return false;
+            return GraphicsCheckRun.NotDue;
         }
 
-        SetStartupTranscriptionStatus(
-            DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
-                .AboutTheTranscriptionEngine());
+        var hardware = _lastHardwareSnapshot!;
         var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
-        var selection = CohereRuntimeSelector.Select(hardware);
+        var whisper = engine == FinalAsrEngine.Whisper;
+        var processorThreads = whisper
+            ? WhisperRuntimeSelector.Select(
+                hardware, new LocalWhisperModelProbe().Probe(modelDirectory), RuntimeProviderPreference.Cpu).ThreadCount
+            : CohereRuntimeSelector.Select(hardware).ProcessorFallbackThreads;
+        var cardThreads = whisper ? processorThreads : CohereRuntimeSelector.Select(hardware).ThreadCount;
         RuntimeWorkerTranscriptionEngine Create(RuntimeProviderKind provider) => new(new RuntimeWorkerTranscriptionOptions(
             workerExecutable,
             modelDirectory,
             provider,
             ParakeetModelPack.Quantized,
-            provider == RuntimeProviderKind.Cpu ? selection.ProcessorFallbackThreads : selection.ThreadCount,
-            CpuFallbackThreads: selection.ProcessorFallbackThreads,
+            provider == RuntimeProviderKind.Cpu ? processorThreads : cardThreads,
+            CpuFallbackThreads: processorThreads,
             Engine: engine,
+            WhisperPack: _whisperPackOnDisk,
             Logger: _logger));
         var stamp = WarmUpStamp();
         var speech = KnownSpeech.Load();
-        var limit = CohereCardLimit;
+        var limit = whisper ? WhisperCardLimit : CohereCardLimit;
 
         // Tests of the two answers a real card here cannot be made to give.
         switch (Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_GRAPHICS_CHECK"))
@@ -253,24 +399,61 @@ public partial class App
                 break;
         }
 
-        WarmUpLedger.Begin(SpeechModels.For(engine).ModelId, stamp);
-        SpeechWarmUpVerdict verdict;
+        var key = WarmUpKey(engine);
+        var serving = _transcriptionEngine;
+        var takes = serving?.TakesStarted ?? 0;
+        var alreadyServing = serving is not null && _configuredTranscription?.Engine == engine;
+        var began = false;
+        bool Wanted() =>
+            IsSpeechWanted || (serving?.TakesStarted ?? 0) != takes || engine != RequestedFinalEngine() ||
+            _livePreviewReconfigurePending || _polishReconfigurePending;
+        Task<SpeechWarmUpVerdict> Run(CancellationToken check)
+        {
+            began = true;
+            ShowGraphicsCheckStatus(engine, alreadyServing);
+            WarmUpLedger.Begin(key, stamp);
+            return Task.Run(
+                () => SpeechWarmUp.RunAsync(
+                    speech,
+                    whisper ? WhisperCardQuickEnough : CohereCardQuickEnough,
+                    limit,
+                    () => Create(RuntimeProviderKind.Vulkan),
+                    () => Create(RuntimeProviderKind.Cpu),
+                    check,
+                    whisper ? WhisperCardShareOfProcessorTime : 1.0),
+                check);
+        }
+
+        SpeechWarmUpVerdict? verdict;
+        using var stop = new CancellationTokenSource();
+        _graphicsCheckStop = stop;
         try
         {
-            verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
-                speech,
-                CohereCardQuickEnough,
-                limit,
-                () => Create(RuntimeProviderKind.Vulkan),
-                () => Create(RuntimeProviderKind.Cpu),
-                cancellationToken), cancellationToken).ConfigureAwait(true);
-            cancellationToken.ThrowIfCancellationRequested();
+            verdict = await SpeechWarmUp.RunWhileFreeAsync(Run, Wanted, stop, cancellationToken).ConfigureAwait(true);
         }
         catch
         {
             WarmUpLedger.Abandon();
             throw;
         }
+        finally
+        {
+            _graphicsCheckStop = null;
+        }
+
+        if (verdict is null)
+        {
+            WarmUpLedger.Abandon();
+            if (began && alreadyServing)
+            {
+                SetStartupTranscriptionStatus(
+                    DictationStatus.Quiet("Local transcription ready").AboutTheTranscriptionEngine());
+            }
+
+            AskForGraphicsCheckWhenFree(afterInterruption: true);
+            return began ? GraphicsCheckRun.GivenUp : GraphicsCheckRun.NotFree;
+        }
+
         if (verdict.Card != GraphicsCheckResult.Passed)
         {
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, verdict.Card switch
@@ -281,7 +464,47 @@ public partial class App
             }));
         }
 
-        WarmUpLedger.Record(SpeechModels.For(engine).ModelId, stamp, verdict.Provider);
-        return true;
+        WarmUpLedger.Record(key, stamp, verdict.Provider);
+        return GraphicsCheckRun.Ran;
+    }
+
+    // The model may already be taking dictation on the processor; only then is it ready meanwhile.
+    private void ShowGraphicsCheckStatus(FinalAsrEngine engine, bool alreadyServing)
+    {
+        if (alreadyServing)
+        {
+            SetStartupTranscriptionStatus(DictationStatus.ReadyWhileCheckingGraphics().AboutTheTranscriptionEngine());
+        }
+        else
+        {
+            SetStartupTranscriptionStatus(
+                DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
+                    .AboutTheTranscriptionEngine());
+        }
+    }
+
+    /// <summary>
+    /// Waits until nothing wants the speech engine. After a check was stopped it also waits for ten
+    /// seconds without a take, so the gaps between the pieces of a file do not start it again each time.
+    /// </summary>
+    private async Task WaitForTheSpeechEngineToBeFreeAsync(bool afterInterruption, CancellationToken cancellationToken)
+    {
+        var takes = _transcriptionEngine?.TakesStarted ?? 0;
+        var quiet = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            var now = _transcriptionEngine?.TakesStarted ?? 0;
+            if (IsSpeechWanted || now != takes)
+            {
+                takes = now;
+                quiet.Restart();
+            }
+            else if (!afterInterruption || quiet.Elapsed >= TimeSpan.FromSeconds(10))
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(true);
+        }
     }
 }

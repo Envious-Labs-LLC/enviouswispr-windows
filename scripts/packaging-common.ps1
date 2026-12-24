@@ -72,3 +72,29 @@ function Assert-NoBundledCuda {
         throw "A release package must not bundle NVIDIA CUDA/cuDNN redistributables ($($bundled -join ', ')); they ship via the on-demand cuda-runtime manifest."
     }
 }
+
+# WHISPER'S NATIVE FILES: the processor, CUDA and Vulkan builds for Windows x64, and nothing for another
+# system or chip. A rule in the build leaves the others out; this fails the package if it stops matching,
+# or takes one we need. Ref #521.
+function Assert-WhisperNatives {
+    param(
+        [string[]]$Paths
+    )
+
+    $relative = @($Paths | ForEach-Object { $_ -replace '\\', '/' })
+    $required = @(
+        'runtimes/win-x64/whisper.dll',
+        'runtimes/cuda/win-x64/whisper.dll',
+        'runtimes/vulkan/win-x64/whisper.dll',
+        'runtimes/vulkan/win-x64/ggml-vulkan-whisper.dll'
+    )
+    $missing = @($required | Where-Object { $relative -notcontains $_ })
+    if ($missing.Count -gt 0) {
+        throw "The package is missing Whisper native files: $($missing -join ', ')"
+    }
+
+    $foreign = @($relative | Where-Object { $_ -match '^runtimes/([a-z]+/)?(linux|osx|macos|win-arm|win-x86)' })
+    if ($foreign.Count -gt 0) {
+        throw "The package carries native files an x64 Windows PC cannot load: $($foreign -join ', ')"
+    }
+}
