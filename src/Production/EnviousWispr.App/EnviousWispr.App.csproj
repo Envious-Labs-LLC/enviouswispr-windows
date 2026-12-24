@@ -149,17 +149,6 @@
     set is added to the publish item list before the payload is collected. The direct-download
     installer carries the same files for the same reason. Ref #42.
   -->
-  <!--
-    The Whisper packages copy their natives for every Windows architecture whatever is being published.
-    An x64 app cannot load the others, so they are left out of what people download. Ref #521.
-  -->
-  <Target Name="DropForeignNativesFromReleasePayload" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
-    <ItemGroup>
-      <_ForeignNative Include="@(ResolvedFileToPublish)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '^runtimes[\\/]([a-z]+[\\/])?win-(arm64|x86)[\\/]'))" />
-      <ResolvedFileToPublish Remove="@(_ForeignNative)" />
-    </ItemGroup>
-  </Target>
-
   <Target Name="AddLlamaRuntimeToReleasePayload" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(EnviousWisprLlamaRuntimeDir)' != ''">
     <ItemGroup>
       <_LlamaRuntimeFile Include="$(EnviousWisprLlamaRuntimeDir)\llama-server.exe" />
@@ -207,4 +196,5 @@
     <Copy SourceFiles="@(UnpackagedWinUiXbf)" DestinationFiles="@(UnpackagedWinUiXbf->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(UnpackagedWinUiPri)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
+  <Import Project="..\DropForeignWhisperNatives.targets" />
 </Project>
