@@ -220,13 +220,24 @@ if (-not $NoFetch) { git fetch --quiet 2>&1 | Out-Null }
 $head = git rev-parse --short HEAD
 $dirty = (git status --porcelain | Measure-Object).Count
 
+# The Cohere models' library, the same pinned build a package takes, beside the speech worker. A build
+# with no network still builds; only the Cohere models cannot start in it.
+$buildArguments = @(
+    'build', 'src\Production\EnviousWispr.App\EnviousWispr.App.csproj',
+    '-c', 'Release', '-p:Platform=x64', '--nologo', '-v', 'minimal')
+try {
+    $transcribeRuntime = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
+    $buildArguments += "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime"
+}
+catch {
+    Write-Warning "The Cohere models' library is missing from this build: $($_.Exception.Message)"
+}
+
 '--- building the app (Release x64) ---'
 $log = Join-Path $env:TEMP 'one-build.log'
 # -p:Platform=x64 IS LOAD-BEARING. Without it the output lands in bin\Release while everything that
 # reads the build reads bin\x64\Release, so a green build mirrors a stale binary.
-$process = Start-Process $Dotnet -ArgumentList @(
-    'build', 'src\Production\EnviousWispr.App\EnviousWispr.App.csproj',
-    '-c', 'Release', '-p:Platform=x64', '--nologo', '-v', 'minimal') `
+$process = Start-Process $Dotnet -ArgumentList $buildArguments `
     -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 if ($process -and -not $process.HasExited) {
     try { [EcoQoSManager]::OptOutProcess($process.Handle, $true) | Out-Null } catch { }
