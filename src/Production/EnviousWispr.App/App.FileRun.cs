@@ -19,13 +19,28 @@ public partial class App
     /// The engine for one file run. Dictation's engine is borrowed for its own model; any other model starts in a
     /// temporary engine whose language is fixed at launch. Ref: #522.
     /// </summary>
-    private Task<FileRunEngine?> AcquireFileRunEngineAsync(FinalAsrEngine? model, CancellationToken cancellationToken) =>
+    /// <param name="notLoaded">Told why a second engine could not be started.</param>
+    private Task<FileRunEngine?> AcquireFileRunEngineAsync(
+        FinalAsrEngine? model,
+        Action<AppErrorCode> notLoaded,
+        CancellationToken cancellationToken) =>
         FileRunEngine.AcquireAsync(
             model,
             _transcriptionEngine?.Engine,
             () => _transcriptionEngine,
-            async (engine, token) => (await TryCreateDedicatedMeetingEngineAsync(engine, CurrentWhisperLanguage(), token)
-                .ConfigureAwait(false)).Engine,
+            async (engine, token) =>
+            {
+                var created = await TryCreateDedicatedMeetingEngineAsync(engine, CurrentWhisperLanguage(), token)
+                    .ConfigureAwait(false);
+                if (created.Engine is null)
+                {
+                    notLoaded(created.ModelMissing
+                        ? AppErrorCode.ModelPackUnavailable
+                        : created.StartError?.Code ?? AppErrorCode.RuntimeWorkerFailed);
+                }
+
+                return created.Engine;
+            },
             cancellationToken,
             exception => _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
@@ -82,7 +97,9 @@ public partial class App
                     progress.Report(new FileTranscriptionProgress(0, TimeSpan.Zero, source.Duration, LoadingModel: model));
                 }
 
-                await using var engine = await AcquireFileRunEngineAsync(model, run).ConfigureAwait(false);
+                var whyNotLoaded = AppErrorCode.RuntimeProviderUnavailable;
+                await using var engine = await AcquireFileRunEngineAsync(model, code => whyNotLoaded = code, run)
+                    .ConfigureAwait(false);
                 if (engine is null)
                 {
                     return model is null
@@ -92,7 +109,7 @@ public partial class App
                             UnloadableModel = model,
                             FailureCategory = AppFailureCategory.RuntimeWorker,
                             Error = new AppError(
-                                AppErrorCode.RuntimeProviderUnavailable,
+                                whyNotLoaded,
                                 AppErrorStage.FinalAsr,
                                 CanRetry: true),
                         };

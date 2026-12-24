@@ -135,19 +135,15 @@ public sealed class FileSpeechModelTests
     [Fact]
     public void TheModelStandingInIsTheOneNamedAndSelected()
     {
-        var running = FileSpeechModelPresentation.RunningModel(
-            FinalAsrEngine.CohereSmall, setIsInstalled: false, FinalAsrEngine.Parakeet);
+        var running = FileSpeechModelPresentation.RunningModel(FinalAsrEngine.CohereSmall, FinalAsrEngine.Parakeet);
         var page = FileSpeechModelPresentation.Build(
             [FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper], running, null, LanguageCatalog.AutomaticCode);
 
         Assert.Equal("Same as dictation: Parakeet", page.CardDetail);
         Assert.Equal(FinalAsrEngine.Parakeet, Assert.Single(page.Rows, row => row.IsSelected).Engine);
         Assert.Equal(
-            FinalAsrEngine.Whisper,
-            FileSpeechModelPresentation.RunningModel(FinalAsrEngine.Whisper, setIsInstalled: true, FinalAsrEngine.Parakeet));
-        Assert.Equal(
             FinalAsrEngine.CohereSmall,
-            FileSpeechModelPresentation.RunningModel(FinalAsrEngine.CohereSmall, setIsInstalled: false, ready: null));
+            FileSpeechModelPresentation.RunningModel(FinalAsrEngine.CohereSmall, ready: null));
     }
 
     private static FileSpeechModelPresentation Build(

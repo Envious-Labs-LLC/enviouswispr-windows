@@ -24,7 +24,9 @@ public sealed partial class MainWindow
         FileSpeechModelPresentation.Build(
             _speechModelStates.Where(pair => pair.Value.IsInstalled).Select(pair => pair.Key),
             // The one that will really run: another model can be standing in for the one dictation is set to.
-            LanguageEngine(),
+            FileSpeechModelPresentation.RunningModel(
+                SelectedFinalEngine(),
+                _latestEngineReadiness == SpeechEngineReadiness.Ready ? _latestEngineReadinessEngine : null),
             _fileSpeechModel,
             _settings?.Preferences.Dictation.WhisperLanguage);
 

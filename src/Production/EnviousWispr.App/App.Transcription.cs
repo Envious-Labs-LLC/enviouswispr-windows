@@ -696,7 +696,8 @@ public partial class App
     internal sealed record MeetingDedicatedEngineCreationResult(
         bool Succeeded,
         RuntimeWorkerTranscriptionEngine? Engine,
-        bool ModelMissing);
+        bool ModelMissing,
+        AppError? StartError = null);
 
     internal async Task<MeetingDedicatedEngineCreationResult> TryCreateDedicatedMeetingEngineAsync(
         FinalAsrEngine engine,
@@ -821,8 +822,10 @@ public partial class App
             return new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false);
         }
 
+        // Kept for the caller's log: the worker says why it could not start.
+        AppError? startError = null;
         var started = await MeetingTranscriptionWorkerFactory
-            .TryStartDedicatedAsync(spec, cancellationToken)
+            .TryStartDedicatedAsync(spec with { StartFailed = error => startError = error }, cancellationToken)
             .ConfigureAwait(false);
         if (started is null)
         {
@@ -835,7 +838,7 @@ public partial class App
 
         return started is not null
             ? new MeetingDedicatedEngineCreationResult(true, started, ModelMissing: false)
-            : new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false);
+            : new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false, startError);
     }
 
     /// <summary>Transcribes a chosen audio file for the Transcribe a File page. Ref: #211, macOS #2648.</summary>

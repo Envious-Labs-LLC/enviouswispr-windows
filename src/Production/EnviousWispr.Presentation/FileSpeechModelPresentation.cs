@@ -27,11 +27,10 @@ public sealed record FileSpeechModelPresentation(
     public static string LoadingText(FinalAsrEngine engine) => $"Loading {SpeechModels.For(engine).Name}...";
 
     /// <summary>
-    /// The model dictation is really running: the one it is set to, or the one standing in while that one is not on
-    /// this PC.
+    /// The model a file runs on when nothing else is picked: the one dictation reports ready, which is another one
+    /// while the set model is missing or still warming up; otherwise the set one.
     /// </summary>
-    public static FinalAsrEngine RunningModel(FinalAsrEngine set, bool setIsInstalled, FinalAsrEngine? ready) =>
-        ready is { } running && !setIsInstalled ? running : set;
+    public static FinalAsrEngine RunningModel(FinalAsrEngine set, FinalAsrEngine? ready) => ready ?? set;
 
     public static string ConfirmText(string modelName) => $"Use {modelName}";
 
