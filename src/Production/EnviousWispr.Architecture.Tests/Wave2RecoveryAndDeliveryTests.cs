@@ -989,6 +989,37 @@ public sealed class Wave2RecoveryAndDeliveryTests
     }
 
     [Fact]
+    public async Task ArrivalWatchGivesTheMarginToAStallJustBeforeTheDeadline() =>
+        await Task.Run(async () =>
+        {
+            var clock = new ManualClock(new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero));
+            var started = clock.GetTimestamp();
+            var readAt = TimeSpan.Zero;
+            var asks = 0;
+            var watch = WindowsTextTargetAdapter.WatchArrivalAsync(
+                () =>
+                {
+                    // The read itself takes the watch past its two seconds.
+                    readAt = WindowsTextTargetAdapter.ArrivalNotThereLimit;
+                    return Task.FromResult(PasteArrivalStatus.Unreadable);
+                },
+                () => ++asks == 2 ? TargetWindowReply.Silent : TargetWindowReply.Answers,
+                () => readAt + clock.GetElapsedTime(started),
+                clock,
+                CancellationToken.None);
+            Assert.False(watch.IsCompleted);
+            for (var step = 0; step < 200 && !watch.IsCompleted; step++)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(10));
+            }
+
+            var (status, wasSilent) = await watch.WaitAsync(TestTimeout);
+            Assert.Equal(PasteArrivalStatus.Unreadable, status);
+            Assert.True(wasSilent);
+            Assert.True(clock.GetElapsedTime(started) >= WindowsTextTargetAdapter.ArrivalRecoveryMargin);
+        });
+
+    [Fact]
     public async Task ArrivalWatchWaitsOutAReadThatNeverAnswers()
     {
         var stuck = new TaskCompletionSource<PasteArrivalStatus>();

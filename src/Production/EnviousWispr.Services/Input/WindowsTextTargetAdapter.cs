@@ -566,6 +566,12 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
             if (sinceDispatch() >= deadline)
             {
+                // A silence recorded just before the deadline still gets its wait and its margin.
+                if (silent)
+                {
+                    continue;
+                }
+
                 var last = Ask();
                 if (last == TargetWindowReply.Silent)
                 {
