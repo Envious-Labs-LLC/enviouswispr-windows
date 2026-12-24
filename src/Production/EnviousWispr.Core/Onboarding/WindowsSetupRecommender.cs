@@ -186,10 +186,15 @@ public static class WindowsSetupRecommender
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var usesNvidiaCuda = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda && snapshot.CudaRuntimeInstalled;
-        var cudaBadge = usesNvidiaCuda ? "Runs on your NVIDIA GPU" : "Runs locally on your CPU";
         return engine switch
         {
-            FinalAsrEngine.Parakeet or FinalAsrEngine.Whisper => cudaBadge,
+            // The Parakeet that Setup installs runs on the processor, whatever the card.
+            FinalAsrEngine.Parakeet => "Runs locally on your CPU",
+
+            // Whisper also uses any maker's card once the card passes its check (#521).
+            FinalAsrEngine.Whisper => usesNvidiaCuda ? "Runs on your NVIDIA GPU"
+                : snapshot.GpuKind == GpuAccelerationKind.None ? "Runs locally on your CPU"
+                : "Runs on your PC",
 
             // Cohere uses any maker's card without the NVIDIA pack, so CUDA says nothing about it.
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Runs on your PC",
@@ -236,11 +241,14 @@ public static class WindowsSetupRecommender
             ? "Fast local transcription across 25 European languages on this PC."
             : "Fast local transcription on your CPU across 25 European languages.";
 
-        var whisperSpeedNote = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda
-            ? snapshot.CudaRuntimeInstalled
-                ? "Accelerated on your NVIDIA GPU via CUDA for fast local transcription."
-                : "Accelerated on your NVIDIA GPU when CUDA is installed (runs locally on CPU otherwise)."
-            : "Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU.";
+        var whisperSpeedNote = snapshot.GpuKind switch
+        {
+            GpuAccelerationKind.NvidiaCuda when snapshot.CudaRuntimeInstalled =>
+                "Accelerated on your NVIDIA GPU via CUDA for fast local transcription.",
+            GpuAccelerationKind.None =>
+                "Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU.",
+            _ => "Can use your graphics card after a quick check. Runs on your processor until then.",
+        };
 
         var parakeetHeroTime = EstimateSpeechHeroTime(FinalAsrEngine.Parakeet, snapshot);
         var whisperHeroTime = EstimateSpeechHeroTime(FinalAsrEngine.Whisper, snapshot);

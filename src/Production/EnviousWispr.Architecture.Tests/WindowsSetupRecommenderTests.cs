@@ -121,7 +121,7 @@ public sealed class WindowsSetupRecommenderTests
                 Assert.True(rec.Speech.IsParakeetAvailable);
                 Assert.Null(rec.Speech.ParakeetUnavailableReason);
                 Assert.Equal("Fast local", rec.Speech.HeroTimeText);
-                Assert.Equal("Runs on your NVIDIA GPU", rec.Speech.HardwareBadgeText);
+                Assert.Equal("Runs locally on your CPU", rec.Speech.HardwareBadgeText);
             }
             else
             {
@@ -186,14 +186,16 @@ public sealed class WindowsSetupRecommenderTests
         Assert.DoesNotContain("sec", noCudaParakeet.Speech.WhisperHeroTimeText, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Runs locally on your CPU", noCudaParakeet.Speech.HardwareBadgeText);
         Assert.Equal("Runs locally on your CPU", noCudaParakeet.Speech.ParakeetHardwareBadgeText);
-        Assert.Equal("Runs locally on your CPU", noCudaParakeet.Speech.WhisperHardwareBadgeText);
+        Assert.Equal("Runs on your PC", noCudaParakeet.Speech.WhisperHardwareBadgeText);
+        Assert.Contains("graphics card after a quick check", noCudaParakeet.Speech.WhisperSpeedNote, StringComparison.Ordinal);
 
         var withCudaParakeet = WindowsSetupRecommender.Recommend(nvidiaSnapshot with { SelectedLanguageCode = "en" });
         Assert.Equal("Fast local", withCudaParakeet.Speech.HeroTimeText);
         Assert.Equal("GPU fast", withCudaParakeet.Speech.WhisperHeroTimeText);
         Assert.DoesNotContain("sec", withCudaParakeet.Speech.ParakeetHeroTimeText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("sec", withCudaParakeet.Speech.WhisperHeroTimeText, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("Runs on your NVIDIA GPU", withCudaParakeet.Speech.HardwareBadgeText);
+        Assert.Equal("Runs locally on your CPU", withCudaParakeet.Speech.HardwareBadgeText);
+        Assert.Equal("Runs on your NVIDIA GPU", withCudaParakeet.Speech.WhisperHardwareBadgeText);
     }
 
     [Fact]
