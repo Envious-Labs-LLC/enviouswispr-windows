@@ -144,6 +144,19 @@ public static class InputDeviceResolver
         }
     }
 
+    /// <summary>
+    /// The Microphone page's line for a Windows default that was passed over, or null when there is nothing
+    /// to explain: the default is in use, the person picked a device, or there is no other microphone.
+    /// </summary>
+    public static string? FormatPassedOverNote(IReadOnlyList<AudioDeviceInfo> devices, string? preferredDeviceId)
+    {
+        var resolution = Resolve(devices, preferredDeviceId);
+        return resolution is { SelectedDevice: { } used, BypassedDefaultDevice: { } passedOver }
+            ? $"Using {used.DisplayName}. Your Windows default, {passedOver.DisplayName}, is not a physical " +
+                "microphone and may be silent. To use it anyway, choose it above."
+            : null;
+    }
+
     public static int GetTransportPriorityRank(AudioDeviceTransport transport) =>
         transport switch
         {

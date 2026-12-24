@@ -169,6 +169,25 @@ public sealed class InputDeviceResolverTests
         Assert.Null(await InputDeviceResolver.ResolveDeviceToOpenAsync(null, null, limit));
     }
 
+    [Fact]
+    public void TheNoteExplainsOnlyADefaultThatWasPassedOver()
+    {
+        var cable = new AudioDeviceInfo(
+            new AudioDeviceId("v"), "CABLE Output", IsDefault: true, IsActive: true, AudioDeviceTransport.Virtual);
+        var usb = new AudioDeviceInfo(
+            new AudioDeviceId("usb"), "Logitech BRIO", IsDefault: false, IsActive: true, AudioDeviceTransport.Usb);
+        const string expected = "Using Logitech BRIO. Your Windows default, CABLE Output, is not a physical " +
+            "microphone and may be silent. To use it anyway, choose it above.";
+
+        Assert.Equal(expected, InputDeviceResolver.FormatPassedOverNote([cable, usb], null));
+        Assert.Equal(expected, InputDeviceResolver.FormatPassedOverNote([cable, usb], "unplugged"));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([cable, usb], "v"));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([cable, usb], "usb"));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([cable], null));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([usb with { IsDefault = true }], null));
+        Assert.Null(InputDeviceResolver.FormatPassedOverNote([], null));
+    }
+
     private sealed class FixedCatalog(Task<IReadOnlyList<AudioDeviceInfo>> devices) : IAudioDeviceCatalog
     {
         public event EventHandler<AudioDeviceChange>? DevicesChanged
