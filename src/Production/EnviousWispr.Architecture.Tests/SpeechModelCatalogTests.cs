@@ -16,8 +16,8 @@ public sealed class SpeechModelCatalogTests
     }
 
     [Theory]
-    [InlineData(FinalAsrEngine.Parakeet, "Parakeet", "parakeet-ultra")]
-    [InlineData(FinalAsrEngine.Whisper, "Whisper", "whisper-large-v3-turbo")]
+    [InlineData(FinalAsrEngine.Parakeet, "Parakeet", ParakeetModelIds.Final)]
+    [InlineData(FinalAsrEngine.Whisper, "Whisper", WhisperModelIds.Final)]
     public void EachEngineHasItsNameAndModel(FinalAsrEngine engine, string name, string modelId)
     {
         var model = SpeechModels.For(engine);
