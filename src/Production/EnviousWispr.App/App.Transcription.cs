@@ -143,13 +143,11 @@ public partial class App
         // THE LANGUAGE TO LOAD WITH ONLY: every take reads it again (CurrentWhisperLanguage), #241.
         var whisperLanguage = CurrentWhisperLanguage();
 
-        var targetModelId = engine == FinalAsrEngine.Whisper
-            ? WhisperTranscriptionEngine.ModelId
-            : ParakeetTranscriptionEngine.ModelId;
+        var targetModelId = SpeechModels.For(engine).ModelId;
         var modelDirectoryTask = ResolveModelDirectoryAsync(targetModelId);
-        var parakeetDirectoryTask = engine == FinalAsrEngine.Whisper
-            ? ResolveModelDirectoryAsync(ParakeetTranscriptionEngine.ModelId)
-            : modelDirectoryTask;
+        var parakeetDirectoryTask = engine == FinalAsrEngine.Parakeet
+            ? modelDirectoryTask
+            : ResolveModelDirectoryAsync(ParakeetTranscriptionEngine.ModelId);
         var whisperDirectoryTask = engine == FinalAsrEngine.Whisper
             ? modelDirectoryTask
             : ResolveModelDirectoryAsync(WhisperTranscriptionEngine.ModelId);
@@ -207,17 +205,22 @@ public partial class App
         // used FOR - which is why a machine transcribing on the processor beside an idle graphics
         // card had nothing anywhere saying whether the card was absent, refused, or chosen and
         // broken. Ref: #102.
-        _transcriptionEngine = engine == FinalAsrEngine.Whisper
-            ? CreateWhisperEngine(
-                workerExecutable, modelDirectory, hardware, whisperLanguage, out var selectionReason)
-            : CreateParakeetEngine(
-                workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason);
+        DiagnosticRuntimeSelectionReason selectionReason;
+        _transcriptionEngine = engine switch
+        {
+            FinalAsrEngine.Whisper => CreateWhisperEngine(
+                workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
+            FinalAsrEngine.Parakeet => CreateParakeetEngine(
+                workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
+        };
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
             AppEventCode.RuntimeSelectionObserved,
-            Engine: engine == FinalAsrEngine.Whisper
-                ? DiagnosticEngineChoice.Whisper
-                : DiagnosticEngineChoice.Parakeet,
+            Engine: engine switch
+            {
+                FinalAsrEngine.Whisper => DiagnosticEngineChoice.Whisper,
+                FinalAsrEngine.Parakeet => DiagnosticEngineChoice.Parakeet,
+            },
             HardwareClass: DiagnosticHardwareClassFor(hardware),
             RuntimeSelection: selectionReason));
         if (_transcriptionEngine is null)
@@ -245,7 +248,7 @@ public partial class App
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_OVERLAY_STATE"));
         if (announceReadiness && !Leaving)
         {
-            var engineName = engine == FinalAsrEngine.Whisper ? "Whisper" : "Parakeet";
+            var engineName = SpeechModels.For(engine).Name;
             SetStartupTranscriptionStatus(
                 DictationStatus.ColdStart("Getting dictation ready...", $"{engineName} is warming up")
                     .AboutTheTranscriptionEngine());
@@ -255,9 +258,11 @@ public partial class App
         if (!started.Succeeded)
         {
             await _transcriptionEngine.DisposeAsync().ConfigureAwait(true);
-            _transcriptionEngine = engine == FinalAsrEngine.Whisper
-                ? CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, whisperLanguage)
-                : CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, whisperLanguage);
+            _transcriptionEngine = engine switch
+            {
+                FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, whisperLanguage),
+                FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, whisperLanguage),
+            };
             started = _transcriptionEngine is null
                 ? new RuntimeWorkerResult(false, RuntimeWorkerState.Faulted)
                 : await _transcriptionEngine.StartAsync().ConfigureAwait(true);
@@ -319,9 +324,11 @@ public partial class App
 
         if (_transcriptionEngine.Provider != RuntimeProviderKind.Cpu)
         {
-            _transcriptionEngine.WithCpuFallbackFactory(() => engine == FinalAsrEngine.Whisper
-                ? CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto")
-                : CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"));
+            _transcriptionEngine.WithCpuFallbackFactory(() => engine switch
+            {
+                FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+            });
         }
 
         ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
@@ -566,18 +573,13 @@ public partial class App
         string languageCode,
         CancellationToken cancellationToken)
     {
-        var modelId = engine == FinalAsrEngine.Whisper
-            ? WhisperTranscriptionEngine.ModelId
-            : ParakeetTranscriptionEngine.ModelId;
+        var modelId = SpeechModels.For(engine).ModelId;
         var modelDirectory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(false);
-        if (engine == FinalAsrEngine.Whisper)
+        _ = engine switch
         {
-            _hasInstalledWhisperFinal = modelDirectory is not null;
-        }
-        else
-        {
-            _hasInstalledParakeetFinal = modelDirectory is not null;
-        }
+            FinalAsrEngine.Whisper => _hasInstalledWhisperFinal = modelDirectory is not null,
+            FinalAsrEngine.Parakeet => _hasInstalledParakeetFinal = modelDirectory is not null,
+        };
 
         if (modelDirectory is null)
         {
@@ -590,15 +592,20 @@ public partial class App
             .ConfigureAwait(false);
         var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
 
-        MeetingDedicatedWorkerSpec? spec = null;
-        if (engine == FinalAsrEngine.Whisper)
+        var spec = engine switch
+        {
+            FinalAsrEngine.Whisper => WhisperSpec(),
+            FinalAsrEngine.Parakeet => ParakeetSpec(),
+        };
+
+        MeetingDedicatedWorkerSpec? WhisperSpec()
         {
             var models = new LocalWhisperModelProbe().Probe(modelDirectory);
             var primary = WhisperRuntimeSelector.Select(hardware, models);
             var cpu = WhisperRuntimeSelector.Select(hardware, models, RuntimeProviderPreference.Cpu);
             if (primary.Succeeded && primary.Provider is not null && primary.ModelPack is not null)
             {
-                spec = new MeetingDedicatedWorkerSpec(
+                return new MeetingDedicatedWorkerSpec(
                     workerExecutable,
                     modelDirectory,
                     FinalAsrEngine.Whisper,
@@ -619,15 +626,18 @@ public partial class App
                     IsSessionActive: () => _sessionController?.CurrentSession is not null,
                     Logger: _logger);
             }
+
+            return null;
         }
-        else
+
+        MeetingDedicatedWorkerSpec? ParakeetSpec()
         {
             var models = new LocalParakeetModelProbe().Probe(modelDirectory);
             var primary = ParakeetRuntimeSelector.Select(hardware, models);
             var cpu = ParakeetRuntimeSelector.Select(hardware, models, RuntimeProviderPreference.Cpu);
             if (primary.Succeeded && primary.Provider is not null && primary.ModelPack is not null)
             {
-                spec = new MeetingDedicatedWorkerSpec(
+                return new MeetingDedicatedWorkerSpec(
                     workerExecutable,
                     modelDirectory,
                     FinalAsrEngine.Parakeet,
@@ -648,6 +658,8 @@ public partial class App
                     IsSessionActive: () => _sessionController?.CurrentSession is not null,
                     Logger: _logger);
             }
+
+            return null;
         }
 
         if (spec is null)

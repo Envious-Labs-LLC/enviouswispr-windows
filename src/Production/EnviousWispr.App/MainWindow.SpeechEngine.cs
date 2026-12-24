@@ -888,27 +888,26 @@ public sealed partial class MainWindow
         SyncLiveInventoryToOnboarding();
     }
 
+    private SpeechEngineModelState ModelStateFor(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Whisper => _whisperModelState,
+        FinalAsrEngine.Parakeet => _parakeetModelState,
+    };
+
     public void SetSpeechEngineDelivery(FinalAsrEngine engine, ModelDeliveryPresentation presentation)
     {
         ArgumentNullException.ThrowIfNull(presentation);
-        if (engine == FinalAsrEngine.Whisper)
+        var next = ModelStateFor(engine) with
         {
-            _whisperModelState = _whisperModelState with
-            {
-                DeliveryStage = presentation.Stage,
-                DownloadPercent = presentation.Percent,
-                StatusDetail = presentation.Text,
-            };
-        }
-        else
+            DeliveryStage = presentation.Stage,
+            DownloadPercent = presentation.Percent,
+            StatusDetail = presentation.Text,
+        };
+        _ = engine switch
         {
-            _parakeetModelState = _parakeetModelState with
-            {
-                DeliveryStage = presentation.Stage,
-                DownloadPercent = presentation.Percent,
-                StatusDetail = presentation.Text,
-            };
-        }
+            FinalAsrEngine.Whisper => _whisperModelState = next,
+            FinalAsrEngine.Parakeet => _parakeetModelState = next,
+        };
 
         _activeSpeechDownloadEngine = presentation.Stage == SpeechModelDelivery.Downloading
             ? engine
@@ -1111,7 +1110,7 @@ public sealed partial class MainWindow
 
         if (ActiveEngineStatusText is not null)
         {
-            var activeState = engine == FinalAsrEngine.Whisper ? _whisperModelState : _parakeetModelState;
+            var activeState = ModelStateFor(engine);
             var activeCard = EnginePolishPresentation.DescribeEngineCard(
                 engine,
                 engine,
@@ -1216,9 +1215,11 @@ public sealed partial class MainWindow
 
         if (WhisperLanguageHelperText is not null)
         {
-            WhisperLanguageHelperText.Text = engine == FinalAsrEngine.Parakeet
-                ? "Choose Automatic detection, or pick one of Parakeet's 25 European languages to guide script recognition."
-                : "Choose Automatic detection, or pick from 99+ languages to lock recognition to a single language.";
+            WhisperLanguageHelperText.Text = engine switch
+            {
+                FinalAsrEngine.Parakeet => "Choose Automatic detection, or pick one of Parakeet's 25 European languages to guide script recognition.",
+                FinalAsrEngine.Whisper => "Choose Automatic detection, or pick from 99+ languages to lock recognition to a single language.",
+            };
         }
 
         var unsupportedOnParakeet = engine == FinalAsrEngine.Parakeet &&

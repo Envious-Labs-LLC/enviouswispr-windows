@@ -74,11 +74,15 @@ public partial class App
             return;
         }
 
-        var whisperSelected = (_configuredTranscription?.Engine ?? _settings.Preferences.Dictation.FinalEngine) == FinalAsrEngine.Whisper;
+        var showsInstalledRow = (_configuredTranscription?.Engine ?? _settings.Preferences.Dictation.FinalEngine) switch
+        {
+            FinalAsrEngine.Whisper => true,
+            FinalAsrEngine.Parakeet => false,
+        };
         var localRuntimePresent = !_graphicsRuntimeInstalled && HasLocalCudaRuntime();
         if (_graphicsRuntimeInstalled || localRuntimePresent)
         {
-            if (!whisperSelected)
+            if (!showsInstalledRow)
             {
                 _window?.SetGraphicsRuntimeDelivery(null, cudaRuntimeInstalled: true);
                 return;
@@ -120,12 +124,16 @@ public partial class App
             return false;
         }
 
-        var whisper = configured.Engine == FinalAsrEngine.Whisper;
+        var (parakeetModels, whisperModels) = configured.Engine switch
+        {
+            FinalAsrEngine.Whisper => (null, new LocalWhisperModelProbe().Probe(configured.ModelDirectory)),
+            FinalAsrEngine.Parakeet => (new LocalParakeetModelProbe().Probe(configured.ModelDirectory), default(WhisperModelInventory)),
+        };
         return GraphicsRuntimeOffer.ShouldOffer(
             configured.Hardware,
             configured.Engine,
-            whisper ? null : new LocalParakeetModelProbe().Probe(configured.ModelDirectory),
-            whisper ? new LocalWhisperModelProbe().Probe(configured.ModelDirectory) : null,
+            parakeetModels,
+            whisperModels,
             _graphicsRuntimeInstalled);
     }
 

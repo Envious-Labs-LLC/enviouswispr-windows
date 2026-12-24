@@ -475,9 +475,7 @@ public sealed record WindowsSetupRules(
                 throw new InvalidOperationException($"Speech catalog entry '{modelId}' is invalid.");
             }
 
-            var expectedEngine = string.Equals(modelId, WhisperModelIds.Final, StringComparison.Ordinal)
-                ? FinalAsrEngine.Whisper
-                : FinalAsrEngine.Parakeet;
+            var expectedEngine = SpeechModels.All.Single(model => model.ModelId == modelId).Engine;
             if (entry.Engine != expectedEngine)
             {
                 throw new InvalidOperationException($"Speech catalog entry '{modelId}' has mismatched engine '{entry.Engine}'.");

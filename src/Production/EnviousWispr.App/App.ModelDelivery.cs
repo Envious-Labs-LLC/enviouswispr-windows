@@ -159,9 +159,7 @@ public partial class App
     {
         var wanted = new List<string>
         {
-            preferences.Dictation.FinalEngine == FinalAsrEngine.Whisper
-                ? WhisperTranscriptionEngine.ModelId
-                : ParakeetTranscriptionEngine.ModelId,
+            SpeechModels.For(preferences.Dictation.FinalEngine).ModelId,
         };
         if (preferences.LivePreviewEnabled &&
             preferences.LivePreviewEngine == LivePreviewEngineChoice.Parakeet)
@@ -205,10 +203,7 @@ public partial class App
         _window?.SetLivePreviewModelInventory(parakeetInstalled, whisperPreviewInstalled, canRemoveWhisper);
     }
 
-    private static string SpeechEngineModelId(FinalAsrEngine engine) =>
-        engine == FinalAsrEngine.Whisper
-            ? WhisperTranscriptionEngine.ModelId
-            : ParakeetTranscriptionEngine.ModelId;
+    private static string SpeechEngineModelId(FinalAsrEngine engine) => SpeechModels.For(engine).ModelId;
 
     private static string SpeechEngineBundleSizeText(FinalAsrEngine engine)
     {
@@ -301,12 +296,7 @@ public partial class App
         var parakeet = await ProbeSpeechEngineModelAsync(FinalAsrEngine.Parakeet).ConfigureAwait(true);
         var whisper = await ProbeSpeechEngineModelAsync(FinalAsrEngine.Whisper).ConfigureAwait(true);
         FinalAsrEngine? activeDownloadEngine = _modelDownload is not null
-            ? _activeDownloadModelId switch
-            {
-                ParakeetTranscriptionEngine.ModelId => FinalAsrEngine.Parakeet,
-                WhisperTranscriptionEngine.ModelId => FinalAsrEngine.Whisper,
-                _ => null,
-            }
+            ? SpeechModels.All.FirstOrDefault(model => model.ModelId == _activeDownloadModelId)?.Engine
             : null;
         _window?.SetSpeechEngineModels(parakeet, whisper, activeDownloadEngine);
     }

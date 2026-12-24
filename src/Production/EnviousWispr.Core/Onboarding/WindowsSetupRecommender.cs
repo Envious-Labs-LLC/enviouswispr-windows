@@ -123,7 +123,7 @@ public static class WindowsSetupRecommender
         return engine switch
         {
             FinalAsrEngine.Whisper => usesNvidiaCuda ? "GPU fast" : "99+ langs",
-            _ => usesNvidiaCuda ? "Fastest" : "Fast local",
+            FinalAsrEngine.Parakeet => usesNvidiaCuda ? "Fastest" : "Fast local",
         };
     }
 
@@ -187,10 +187,11 @@ public static class WindowsSetupRecommender
         var whisperHeroTime = EstimateSpeechHeroTime(FinalAsrEngine.Whisper, snapshot);
         var parakeetHardwareBadge = DescribeSpeechHardwareBadge(FinalAsrEngine.Parakeet, snapshot);
         var whisperHardwareBadge = DescribeSpeechHardwareBadge(FinalAsrEngine.Whisper, snapshot);
-        var primaryHeroTime = primaryCatalog.Engine == FinalAsrEngine.Whisper ? whisperHeroTime : parakeetHeroTime;
-        var primaryHardwareBadge = primaryCatalog.Engine == FinalAsrEngine.Whisper
-            ? whisperHardwareBadge
-            : parakeetHardwareBadge;
+        var (primaryHeroTime, primaryHardwareBadge) = primaryCatalog.Engine switch
+        {
+            FinalAsrEngine.Whisper => (whisperHeroTime, whisperHardwareBadge),
+            FinalAsrEngine.Parakeet => (parakeetHeroTime, parakeetHardwareBadge),
+        };
 
         return new SpeechRecommendation(
             RuleId: rule.Id,

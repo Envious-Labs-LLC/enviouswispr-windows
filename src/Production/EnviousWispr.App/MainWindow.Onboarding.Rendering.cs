@@ -290,10 +290,13 @@ public sealed partial class MainWindow
 
         var rec = _onboardingRecommendation ?? ComputeOnboardingRecommendation(code);
         _onboardingRecommendation = rec;
-        var parakeetRecommended = isAuto || rec.Speech.PrimaryEngine == FinalAsrEngine.Parakeet;
-        OnboardingLanguageEngineBadgeText.Text = parakeetRecommended
-            ? "Parakeet \u00B7 25 languages"
-            : "Whisper \u00B7 99+ languages";
+        var badgeEngine = isAuto ? FinalAsrEngine.Parakeet : rec.Speech.PrimaryEngine;
+        var parakeetRecommended = badgeEngine == FinalAsrEngine.Parakeet;
+        OnboardingLanguageEngineBadgeText.Text = badgeEngine switch
+        {
+            FinalAsrEngine.Parakeet => "Parakeet \u00B7 25 languages",
+            FinalAsrEngine.Whisper => "Whisper \u00B7 99+ languages",
+        };
         ApplyOnboardingStyle(OnboardingLanguageEngineBadge, parakeetRecommended ? "BrandAccentChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(OnboardingLanguageEngineBadgeText, parakeetRecommended ? "BrandAccentChipTextStyle" : "BrandNeutralChipTextStyle");
         OnboardingLanguageEngineDot.Fill = ResolveWindowThemeBrush(
@@ -368,22 +371,30 @@ public sealed partial class MainWindow
         var rec = _onboardingRecommendation ?? ComputeOnboardingRecommendation(_onboarding.Choices.LanguageCode);
         _onboardingRecommendation = rec;
         var selectedEngine = _onboarding.Choices.SpeechEngine;
-        var isWhisper = selectedEngine == FinalAsrEngine.Whisper;
-        var modelState = isWhisper ? _whisperModelState : _parakeetModelState;
+        var modelState = ModelStateFor(selectedEngine);
         var isInstalled = modelState.IsInstalled;
+        var (heroTime, hardwareBadge, speedNote, title, description) = selectedEngine switch
+        {
+            FinalAsrEngine.Whisper => (
+                rec.Speech.WhisperHeroTimeText,
+                rec.Speech.WhisperHardwareBadgeText,
+                rec.Speech.WhisperSpeedNote,
+                "Meet Whisper",
+                "Multilingual accuracy covering 99+ languages and mixed-script dictation."),
+            FinalAsrEngine.Parakeet => (
+                rec.Speech.ParakeetHeroTimeText,
+                rec.Speech.ParakeetHardwareBadgeText,
+                rec.Speech.ParakeetSpeedNote,
+                "Meet Parakeet",
+                "Ultra-fast local speech recognition tuned for 25 European languages."),
+        };
 
-        OnboardingSpeechHeroTimeText.Text = isWhisper
-            ? rec.Speech.WhisperHeroTimeText
-            : rec.Speech.ParakeetHeroTimeText;
+        OnboardingSpeechHeroTimeText.Text = heroTime;
         OnboardingSpeechHeroSubtext.Text = rec.Speech.HeroSubtext;
-        OnboardingSpeechHardwareBadgeText.Text = isWhisper
-            ? rec.Speech.WhisperHardwareBadgeText
-            : rec.Speech.ParakeetHardwareBadgeText;
+        OnboardingSpeechHardwareBadgeText.Text = hardwareBadge;
 
-        OnboardingSpeechPickTitle.Text = isWhisper ? "Meet Whisper" : "Meet Parakeet";
-        OnboardingSpeechPickDescription.Text = isWhisper
-            ? "Multilingual accuracy covering 99+ languages and mixed-script dictation."
-            : "Ultra-fast local speech recognition tuned for 25 European languages.";
+        OnboardingSpeechPickTitle.Text = title;
+        OnboardingSpeechPickDescription.Text = description;
 
         var sizeLabel = FormatSpeechBundleSize(selectedEngine, modelState.BundleSizeText);
         OnboardingSpeechInstallBadgeText.Text = isInstalled ? "Already installed" : $"{sizeLabel} download";
@@ -393,7 +404,7 @@ public sealed partial class MainWindow
         OnboardingSpeechPickSizeText.Text = isInstalled
             ? "Ready on this PC (0 MB extra needed)."
             : $"One-time download: {sizeLabel}.";
-        OnboardingSpeechPickSpeedText.Text = isWhisper ? rec.Speech.WhisperSpeedNote : rec.Speech.ParakeetSpeedNote;
+        OnboardingSpeechPickSpeedText.Text = speedNote;
         OnboardingSpeechPickLanguageNoteText.Text = rec.EffectiveLanguageEntry is { } entry
             ? $"Tailored for {entry.DisplayName}."
             : "Automatic language detection.";
@@ -656,9 +667,7 @@ public sealed partial class MainWindow
     private void DrawOnboardingDownloads()
     {
         var snapshot = _onboardingDownloadSnapshot;
-        var speechName = _onboarding.Choices.SpeechEngine == FinalAsrEngine.Whisper
-            ? "Whisper speech model"
-            : "Parakeet speech model";
+        var speechName = $"{SpeechModels.For(_onboarding.Choices.SpeechEngine).Name} speech model";
         OnboardingSpeechDownloadNameText.Text = speechName;
 
         var speechStage = snapshot?.Speech.Stage ?? (_onboarding.Model == SpeechModelDelivery.Installed
@@ -958,7 +967,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var speechName = _onboarding.Choices.SpeechEngine == FinalAsrEngine.Whisper ? "Whisper" : "Parakeet";
+        var speechName = SpeechModels.For(_onboarding.Choices.SpeechEngine).Name;
         var polishName = _onboarding.Choices.PolishChoice switch
         {
             OnboardingPolishChoiceKind.EgOne => EnginePolishPresentation.DescribeEgOneTier(
@@ -1013,7 +1022,7 @@ public sealed partial class MainWindow
     private static string FormatSpeechBundleSize(FinalAsrEngine engine, string? probedLabel)
     {
         var rules = WindowsSetupRules.Current;
-        var modelId = engine == FinalAsrEngine.Whisper ? WhisperModelIds.Final : ParakeetModelIds.Final;
+        var modelId = SpeechModels.For(engine).ModelId;
         var fallbackBytes = rules.SpeechCatalog.TryGetValue(modelId, out var entry) ? entry.SizeBytes : 0L;
         var fallbackLabel = entry?.SizeLabel ?? EnginePolishPresentation.DefaultBundleSizeLabel(engine);
         return WindowsSetupRules.FormatDownloadLabel(
