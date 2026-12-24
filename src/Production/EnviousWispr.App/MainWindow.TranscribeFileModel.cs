@@ -1,3 +1,4 @@
+using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -59,7 +60,6 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            RequestedTheme = WindowRoot.ActualTheme,
             Title = FileSpeechModelPresentation.CardTitle,
             PrimaryButtonText = FileSpeechModelPresentation.ConfirmText(accept.Name),
             CloseButtonText = "Cancel",
@@ -85,7 +85,8 @@ public sealed partial class MainWindow
             Style = (Style)Application.Current.Resources["BrandHelperStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
-        dialog.Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        dialog.Content = content;
+        BrandDialog.Apply(dialog, WindowRoot.ActualTheme);
 
         _fileSpeechModelDialog = dialog;
         try
