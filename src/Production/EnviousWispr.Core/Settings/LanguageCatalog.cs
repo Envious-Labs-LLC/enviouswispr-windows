@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using EnviousWispr.Core.Dictation;
 
+using EnviousWispr.Core.Runtime;
+
 namespace EnviousWispr.Core.Settings;
 
 /// <summary>A selectable dictation language in the picker and engine configuration.</summary>
@@ -152,6 +154,7 @@ public static class LanguageCatalog
         {
             FinalAsrEngine.Whisper => IsCanonicalStoredCode(normalized),
             FinalAsrEngine.Parakeet => ParakeetSupportedCodes.Contains(normalized),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => CohereLanguages.Codes.Contains(normalized),
         };
     }
 
@@ -214,6 +217,8 @@ public static class LanguageCatalog
     {
         FinalAsrEngine.Parakeet => PickerEntries.Where(entry => ParakeetSupportedCodes.Contains(entry.LockCode)).ToArray(),
         FinalAsrEngine.Whisper => PickerEntries,
+        FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+            PickerEntries.Where(entry => CohereLanguages.Codes.Contains(entry.LockCode)).ToArray(),
     };
 
     public static IReadOnlyList<LanguageEntry> FilterEntries(FinalAsrEngine engine, string? query)

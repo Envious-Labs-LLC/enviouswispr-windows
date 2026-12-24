@@ -5,6 +5,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Known speech a graphics card is checked on before it is trusted (#519). -->
+    <EmbeddedResource Include="GraphicsCheck\known-words.wav" LogicalName="EnviousWispr.Services.Runtime.GraphicsCheck.known-words.wav" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\EnviousWispr.Core\EnviousWispr.Core.csproj" />
   </ItemGroup>
 

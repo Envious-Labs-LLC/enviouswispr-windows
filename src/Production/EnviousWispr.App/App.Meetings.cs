@@ -487,7 +487,7 @@ public partial class App
                     effectiveLanguage);
                 targetEngine = sharedEngineType;
             }
-            else if (requestedEngine != FinalAsrEngine.Whisper && _hasInstalledWhisperFinal)
+            else if (requestedEngine != FinalAsrEngine.Whisper && _installedFinalEngines.Contains(FinalAsrEngine.Whisper))
             {
                 fallbackNote = MeetingTranscriptEngineCatalog.BuildUnsupportedLanguageFallbackNote(
                     FinalAsrEngine.Whisper,
@@ -551,11 +551,11 @@ public partial class App
                 EffectiveLanguageCode: sharedRecognitionLanguage);
         }
 
-        if (targetEngine != dictationEngine)
+        foreach (var fallbackEngine in MeetingTranscriptEngineCatalog.FallbackEngines(targetEngine, dictationEngine))
         {
-            var fallbackRecognitionLanguage = LanguageCatalog.EffectiveRecognitionCode(dictationEngine, dictationLanguage);
+            var fallbackRecognitionLanguage = LanguageCatalog.EffectiveRecognitionCode(fallbackEngine, dictationLanguage);
             var fallbackDedicated = await TryCreateDedicatedMeetingEngineAsync(
-                dictationEngine,
+                fallbackEngine,
                 fallbackRecognitionLanguage,
                 cancellationToken).ConfigureAwait(false);
             if (fallbackDedicated.Succeeded && fallbackDedicated.Engine is not null)
@@ -563,11 +563,11 @@ public partial class App
                 return new MeetingEnginePassResolution(
                     Succeeded: true,
                     Engine: fallbackDedicated.Engine,
-                    EffectiveEngine: dictationEngine,
+                    EffectiveEngine: fallbackEngine,
                     EffectiveEngineId: fallbackDedicated.Engine.EngineId,
                     RequestedEngineId: record.RequestedEngineId,
                     FallbackNote: fallbackNote ?? MeetingTranscriptEngineCatalog.BuildUnavailableFallbackNote(
-                        dictationEngine,
+                        fallbackEngine,
                         targetEngine,
                         dedicated.ModelMissing),
                     DisposeEngineAfterPass: true,
@@ -700,8 +700,7 @@ public partial class App
                 HasPendingTranscriptWork: coordinator?.HasPendingWork ?? false,
                 DictationEngine: _app._settings.Preferences.Dictation.FinalEngine,
                 DictationLanguageCode: _app.CurrentWhisperLanguage(),
-                IsParakeetInstalled: _app._hasInstalledParakeetFinal,
-                IsWhisperInstalled: _app._hasInstalledWhisperFinal);
+                InstalledEngines: _app._installedFinalEngines);
         }
 
         internal void NotifyStateChanged() => StateChanged?.Invoke();

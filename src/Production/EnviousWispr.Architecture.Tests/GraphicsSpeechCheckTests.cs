@@ -1,0 +1,157 @@
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Runtime;
+using EnviousWispr.Services.Runtime;
+using Xunit;
+
+namespace EnviousWispr.Architecture.Tests;
+
+public sealed class GraphicsSpeechCheckTests
+{
+    private static readonly KnownSpeech Speech = KnownSpeech.Load();
+
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(2);
+
+    private static readonly TimeSpan QuickEnough = TimeSpan.FromMilliseconds(150);
+
+    [Fact]
+    public void TheShippedClipIsElevenSecondsOfSpeech() =>
+        Assert.Equal(11 * 16_000, Speech.Audio.Samples.Length);
+
+    [Theory]
+    [InlineData("and so my fellow americans ask not what your country can do for you ask what you can do for your country", true)]
+    [InlineData("And so, my fellow American: ask not what your country can do for you; ask what you could do for your country!", true)]
+    [InlineData("And so my fellow Americans.", false)]
+    [InlineData("the the the the the the the the the the the the the the the the the the the the the the", false)]
+    [InlineData("", false)]
+    public void WordsAreComparedWithoutCapitalsOrPunctuation(string heard, bool same) =>
+        Assert.Equal(same, GraphicsSpeechCheck.SaysTheSame(heard, Speech.Words));
+
+    [Fact]
+    public async Task ACardThatHearsRightAndSoonPasses() =>
+        Assert.Equal(GraphicsCheckResult.Passed, await CheckAsync(new Engine(Speech.Words)));
+
+    [Fact]
+    public async Task WrongWordsFail() =>
+        Assert.Equal(GraphicsCheckResult.WrongWords, await CheckAsync(new Engine("something else entirely")));
+
+    [Fact]
+    public async Task ASlowSecondRunFails() =>
+        Assert.Equal(
+            GraphicsCheckResult.TooSlow,
+            await CheckAsync(new Engine(Speech.Words, secondRunDelay: TimeSpan.FromSeconds(30))));
+
+    [Fact]
+    public async Task AnEngineThatStopsFails() =>
+        Assert.Equal(GraphicsCheckResult.Failed, await CheckAsync(new Engine(Speech.Words, crashes: true)));
+
+    [Fact]
+    public async Task ACardThatQuietlyRanSomewhereElseFails() =>
+        Assert.Equal(GraphicsCheckResult.Failed, await CheckAsync(new Engine(Speech.Words, fellBack: true)));
+
+    [Fact]
+    public async Task ClosingTheAppIsNotAVerdict()
+    {
+        using var closing = new CancellationTokenSource();
+        await closing.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GraphicsSpeechCheck.RunAsync(
+            new Engine(Speech.Words), Speech, Limit, closing.Token));
+    }
+
+    [Fact]
+    public async Task ABadCardIsLeftForTheProcessorWithoutTimingIt()
+    {
+        var processorStarted = false;
+
+        var verdict = await SpeechWarmUp.RunAsync(
+            Speech,
+            QuickEnough,
+            Limit,
+            () => new Engine(Speech.Words, crashes: true),
+            () =>
+            {
+                processorStarted = true;
+                return new Engine(Speech.Words);
+            },
+            CancellationToken.None);
+
+        Assert.Equal(new SpeechWarmUpVerdict(RuntimeProviderKind.Cpu, GraphicsCheckResult.Failed), verdict);
+        Assert.False(processorStarted);
+    }
+
+    [Theory]
+    [InlineData(0, RuntimeProviderKind.Vulkan, false)]
+    [InlineData(300, RuntimeProviderKind.Cpu, true)]
+    public async Task OnlyASlowCardIsRacedAgainstTheProcessor(int cardDelay, RuntimeProviderKind used, bool raced)
+    {
+        var processorStarted = false;
+
+        var verdict = await SpeechWarmUp.RunAsync(
+            Speech,
+            QuickEnough,
+            Limit,
+            () => new Engine(Speech.Words, secondRunDelay: TimeSpan.FromMilliseconds(cardDelay)),
+            () =>
+            {
+                processorStarted = true;
+                return new Engine(Speech.Words);
+            },
+            CancellationToken.None);
+
+        Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed), verdict);
+        Assert.Equal(raced, processorStarted);
+    }
+
+    [Fact]
+    public void TheVerdictIsRememberedAfterARestartUntilSomethingChanges()
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-graphics-check").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "speech-warmup.json");
+            new SpeechWarmUpLedger(path).Record("model", "app|driver", RuntimeProviderKind.Cpu);
+
+            var restarted = new SpeechWarmUpLedger(path);
+
+            Assert.Equal(RuntimeProviderKind.Cpu, restarted.ProviderFor("model", "app|driver"));
+            Assert.Null(restarted.ProviderFor("model", "app|newer driver"));
+            Assert.Null(restarted.ProviderFor("another model", "app|driver"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static async Task<GraphicsCheckResult> CheckAsync(Engine engine) =>
+        (await GraphicsSpeechCheck.RunAsync(engine, Speech, Limit, CancellationToken.None)).Result;
+
+    private sealed class Engine(
+        string text,
+        TimeSpan secondRunDelay = default,
+        bool crashes = false,
+        bool fellBack = false) : ITranscriptionEngine
+    {
+        private int _runs;
+
+        public string EngineId => "fake";
+
+        public async Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (crashes)
+            {
+                throw new TranscriptionEngineException(new AppError(
+                    AppErrorCode.TranscriptionFailed, AppErrorStage.FinalAsr, CanRetry: true));
+            }
+
+            if (++_runs > 1)
+            {
+                await Task.Delay(secondRunDelay, cancellationToken);
+            }
+
+            return new Transcript(audio.SessionId, text, EngineId, [], UsedFallback: fellBack);
+        }
+    }
+}

@@ -316,8 +316,11 @@ try {
         Invoke-DotNet -Executable $dotnet8Exe -Arguments @("build", "src/EnviousWispr.Smoke/EnviousWispr.Smoke.csproj", "-c", $Configuration, "--nologo")
     }
 
+    # The Cohere models' library, the same pinned build a package takes, beside the speech worker.
+    $transcribeRuntime = & (Join-Path $PSScriptRoot "fetch-transcribe-runtime.ps1")
+
     Write-Host "Building production WinUI app and module graph ($Configuration, x64)..."
-    Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "src/Production/EnviousWispr.App/EnviousWispr.App.csproj", "-c", $Configuration, "--nologo", "-p:Platform=x64")
+    Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "src/Production/EnviousWispr.App/EnviousWispr.App.csproj", "-c", $Configuration, "--nologo", "-p:Platform=x64", "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime")
 
     Write-Host "Validating the WinUI-bundled runtime worker can launch..."
     $bundledWorker = Join-Path $repoRoot "src\Production\EnviousWispr.App\bin\x64\$Configuration\net10.0-windows10.0.26100.0\win-x64\EnviousWispr.RuntimeWorker.exe"

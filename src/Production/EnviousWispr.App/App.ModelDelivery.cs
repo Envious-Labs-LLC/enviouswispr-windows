@@ -115,7 +115,9 @@ public partial class App
             return resolution.DirectoryPath;
         }
 
-        var active = await OfflineModelStore.OpenActiveOfflineAsync(modelId).ConfigureAwait(true);
+        var active = IsCohereModel(modelId)
+            ? await OfflineModelStore.OpenActiveBySizeAsync(modelId).ConfigureAwait(true)
+            : await OfflineModelStore.OpenActiveOfflineAsync(modelId).ConfigureAwait(true);
         var development = DevelopmentModelDirectory(modelId);
         return InstalledModelLocator.Resolve(
             Environment.GetEnvironmentVariable(environmentVariable),
@@ -134,20 +136,6 @@ public partial class App
         }
 
         return directory is null ? null : Path.Combine(directory.FullName, "models", modelId);
-    }
-
-    private static bool ModelIsComplete(string modelId, string directory)
-    {
-        if (string.Equals(modelId, ParakeetTranscriptionEngine.ModelId, StringComparison.Ordinal) ||
-            string.Equals(modelId, ParakeetModelIds.LegacyV3, StringComparison.Ordinal))
-        {
-            return ParakeetModelLocator.IsModelComplete(directory);
-        }
-
-        var whisper = new LocalWhisperModelProbe().Probe(directory);
-        return string.Equals(modelId, WhisperTranscriptionEngine.PreviewModelId, StringComparison.Ordinal)
-            ? whisper.PreviewSmallComplete
-            : whisper.QuantizedComplete || whisper.FullPrecisionComplete;
     }
 
     /// <summary>Which model pack ID the chosen Live Preview engine requires (#127).</summary>
@@ -240,7 +228,9 @@ public partial class App
             var directory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(true);
             installed = directory is not null && ModelIsComplete(modelId, directory);
             var storeInstalled = installed &&
-                (await OfflineModelStore.ListInstalledAsync(modelId).ConfigureAwait(true)).Count > 0;
+                (IsCohereModel(modelId)
+                    ? await OfflineModelStore.ListInstalledBySizeAsync(modelId).ConfigureAwait(true)
+                    : await OfflineModelStore.ListInstalledAsync(modelId).ConfigureAwait(true)).Count > 0;
             var legacyRoot = Path.Combine(ModelStoreRoot, modelId);
             canRemove = storeInstalled || (installed && Directory.Exists(legacyRoot));
         }
@@ -293,12 +283,17 @@ public partial class App
 
     private async Task RefreshSpeechEngineInventoryAsync()
     {
-        var parakeet = await ProbeSpeechEngineModelAsync(FinalAsrEngine.Parakeet).ConfigureAwait(true);
-        var whisper = await ProbeSpeechEngineModelAsync(FinalAsrEngine.Whisper).ConfigureAwait(true);
+        var states = new Dictionary<FinalAsrEngine, SpeechEngineModelState>();
+        foreach (var model in SpeechModels.All)
+        {
+            states[model.Engine] = await ProbeSpeechEngineModelAsync(model.Engine).ConfigureAwait(true);
+        }
+
         FinalAsrEngine? activeDownloadEngine = _modelDownload is not null
             ? SpeechModels.All.FirstOrDefault(model => model.ModelId == _activeDownloadModelId)?.Engine
             : null;
-        _window?.SetSpeechEngineModels(parakeet, whisper, activeDownloadEngine);
+        _window?.SetSpeechEngineModels(states, activeDownloadEngine);
+        PublishInstalledEngines(states);
     }
 
     private static string? EgOneBundleSizeText(string modelId)
@@ -443,6 +438,11 @@ public partial class App
 
                 if (_transcriptionReconfigurePending)
                 {
+                    if (await PrepareSpeechSwapAsync().ConfigureAwait(true))
+                    {
+                        continue;
+                    }
+
                     var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
                         ?? new SessionHoldAttempt(NoScope.Instance);
                     if (attempt.Hold is not { } hold)

@@ -20,8 +20,7 @@ public sealed record MeetingRuntimeSnapshot(
     bool HasPendingTranscriptWork = false,
     FinalAsrEngine DictationEngine = FinalAsrEngine.Parakeet,
     string DictationLanguageCode = LanguageCatalog.AutomaticCode,
-    bool IsParakeetInstalled = false,
-    bool IsWhisperInstalled = false);
+    IReadOnlyCollection<FinalAsrEngine>? InstalledEngines = null);
 
 /// <summary>Headless bridge connecting MainWindow EnviousMeet views with App-owned coordinators and stores.</summary>
 public interface IMeetingUiHost

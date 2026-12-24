@@ -9,6 +9,8 @@ public enum FinalAsrEngine
 {
     Parakeet = 0,
     Whisper = 1,
+    CohereLarge = 2,
+    CohereSmall = 3,
 }
 
 /// <summary>Parses and serializes final ASR engine choices, normalizing legacy "Automatic" to Parakeet.</summary>
@@ -16,11 +18,15 @@ public static class FinalAsrEngineChoices
 {
     public const string ParakeetPersistedValue = "Parakeet";
     public const string WhisperPersistedValue = "Whisper";
+    public const string CohereLargePersistedValue = "CohereLarge";
+    public const string CohereSmallPersistedValue = "CohereSmall";
 
     public static string ToPersistedValue(FinalAsrEngine engine) => engine switch
     {
+        FinalAsrEngine.Parakeet => ParakeetPersistedValue,
         FinalAsrEngine.Whisper => WhisperPersistedValue,
-        _ => ParakeetPersistedValue,
+        FinalAsrEngine.CohereLarge => CohereLargePersistedValue,
+        FinalAsrEngine.CohereSmall => CohereSmallPersistedValue,
     };
 
     public static bool TryParse(string? value, out FinalAsrEngine engine)
@@ -39,6 +45,12 @@ public static class FinalAsrEngineChoices
                 return true;
             case "whisper":
                 engine = FinalAsrEngine.Whisper;
+                return true;
+            case "coherelarge":
+                engine = FinalAsrEngine.CohereLarge;
+                return true;
+            case "coheresmall":
+                engine = FinalAsrEngine.CohereSmall;
                 return true;
             default:
                 engine = default;
@@ -72,7 +84,8 @@ public sealed class FinalAsrEngineJsonConverter : JsonConverter<FinalAsrEngine>
             {
                 0 or 1 => FinalAsrEngine.Parakeet,
                 2 => FinalAsrEngine.Whisper,
-                _ => (FinalAsrEngine)number,
+                // Never a cast: a number nobody wrote must not become one of the newer models.
+                _ => throw new JsonException($"Invalid FinalAsrEngine value '{number}'."),
             };
         }
 

@@ -134,4 +134,5 @@ public sealed record RuntimeWorkerTranscript(
     AppError? DegradedError = null,
     string? DetectedLanguage = null,
     string? RecognitionLanguage = null,
-    double? DetectedLanguageConfidence = null);
+    double? DetectedLanguageConfidence = null,
+    bool CutShort = false);

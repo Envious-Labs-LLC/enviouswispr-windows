@@ -167,6 +167,14 @@
     <Error Condition="!Exists('$(EnviousWisprLlamaRuntimeDir)\LICENSE-LLVM-OpenMP')" Text="The llama.cpp runtime directory '$(EnviousWisprLlamaRuntimeDir)' does not contain LICENSE-LLVM-OpenMP." />
   </Target>
 
+  <!-- The same library beside the worker in a plain build, so a developer build can run Cohere. -->
+  <Target Name="CopyTranscribeRuntimeToBuildOutput" AfterTargets="Build" Condition="'$(EnviousWisprTranscribeRuntimeDir)' != ''">
+    <ItemGroup>
+      <_TranscribeBuildFile Include="$(EnviousWisprTranscribeRuntimeDir)\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_TranscribeBuildFile)" DestinationFiles="@(_TranscribeBuildFile->'$(OutDir)runtimes\transcribe\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
   <!--
     The transcribe.cpp library the Cohere models run on, with its ggml files and licences. A packaging
     script fetches the pinned build (scripts\fetch-transcribe-runtime.ps1) and names its folder; the worker

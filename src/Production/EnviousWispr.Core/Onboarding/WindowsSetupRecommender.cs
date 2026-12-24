@@ -124,17 +124,23 @@ public static class WindowsSetupRecommender
         {
             FinalAsrEngine.Whisper => usesNvidiaCuda ? "GPU fast" : "99+ langs",
             FinalAsrEngine.Parakeet => usesNvidiaCuda ? "Fastest" : "Fast local",
+            FinalAsrEngine.CohereLarge => "Most accurate",
+            FinalAsrEngine.CohereSmall => "Smallest",
         };
     }
 
     public static string DescribeSpeechHardwareBadge(FinalAsrEngine engine, SetupHardwareSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        _ = engine;
         var usesNvidiaCuda = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda && snapshot.CudaRuntimeInstalled;
-        return usesNvidiaCuda
-            ? "Runs on your NVIDIA GPU"
-            : "Runs locally on your CPU";
+        var cudaBadge = usesNvidiaCuda ? "Runs on your NVIDIA GPU" : "Runs locally on your CPU";
+        return engine switch
+        {
+            FinalAsrEngine.Parakeet or FinalAsrEngine.Whisper => cudaBadge,
+
+            // Cohere uses any maker's card without the NVIDIA pack, so CUDA says nothing about it.
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Runs on your PC",
+        };
     }
 
     private static LanguageEntry? ResolveSelectedEntry(string? rawCode)
@@ -191,6 +197,9 @@ public static class WindowsSetupRecommender
         {
             FinalAsrEngine.Whisper => (whisperHeroTime, whisperHardwareBadge),
             FinalAsrEngine.Parakeet => (parakeetHeroTime, parakeetHardwareBadge),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => (
+                EstimateSpeechHeroTime(primaryCatalog.Engine, snapshot),
+                DescribeSpeechHardwareBadge(primaryCatalog.Engine, snapshot)),
         };
 
         return new SpeechRecommendation(

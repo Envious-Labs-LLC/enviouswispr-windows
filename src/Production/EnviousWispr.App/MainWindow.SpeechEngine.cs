@@ -47,8 +47,10 @@ public sealed partial class MainWindow
     /// <summary>Returns whether dictation or file transcription currently holds the engine.</summary>
     public Func<bool>? IsSpeechEngineBusy { get; set; }
 
-    private SpeechEngineModelState _parakeetModelState = SpeechEngineModelState.Unknown(EnginePolishPresentation.ParakeetBundleSizeLabel);
-    private SpeechEngineModelState _whisperModelState = SpeechEngineModelState.Unknown(EnginePolishPresentation.WhisperBundleSizeLabel);
+    // One entry for every listed speech model, so a new model needs no new field.
+    private readonly Dictionary<FinalAsrEngine, SpeechEngineModelState> _speechModelStates = SpeechModels.All.ToDictionary(
+        model => model.Engine,
+        model => SpeechEngineModelState.Unknown(EnginePolishPresentation.DefaultBundleSizeLabel(model.Engine)));
     private FinalAsrEngine? _activeSpeechDownloadEngine;
     private bool _activeEngineCardPointerOver;
     private bool _activeLivePreviewCardPointerOver;
@@ -612,19 +614,13 @@ public sealed partial class MainWindow
         }
     }
 
-    private int SelectedFinalEngineRawIndex() =>
-        ParakeetEngineCard?.IsChecked == true
-            ? 0
-            : WhisperEngineCard?.IsChecked == true
-                ? 1
-                : -1;
-
+    // Neither card checked means the saved model has no card here: keep it, never replace it.
     private FinalAsrEngine SelectedFinalEngine() =>
-        WhisperEngineCard is null
-            ? (_settings?.Preferences.Dictation.FinalEngine ?? _lastActiveEngine ?? FinalAsrEngine.Parakeet)
-            : WhisperEngineCard.IsChecked == true
-                ? FinalAsrEngine.Whisper
-                : FinalAsrEngine.Parakeet;
+        WhisperEngineCard?.IsChecked == true
+            ? FinalAsrEngine.Whisper
+            : ParakeetEngineCard?.IsChecked == true
+                ? FinalAsrEngine.Parakeet
+                : _settings?.Preferences.Dictation.FinalEngine ?? _lastActiveEngine ?? FinalAsrEngine.Parakeet;
 
     private void SetSelectedFinalEngineCards(FinalAsrEngine selectedEngine)
     {
@@ -873,25 +869,22 @@ public sealed partial class MainWindow
     }
 
     public void SetSpeechEngineModels(
-        SpeechEngineModelState parakeet,
-        SpeechEngineModelState whisper,
+        IReadOnlyDictionary<FinalAsrEngine, SpeechEngineModelState> states,
         FinalAsrEngine? downloadingEngine)
     {
-        ArgumentNullException.ThrowIfNull(parakeet);
-        ArgumentNullException.ThrowIfNull(whisper);
-        _parakeetModelState = parakeet;
-        _whisperModelState = whisper;
+        ArgumentNullException.ThrowIfNull(states);
+        foreach (var (engine, state) in states)
+        {
+            _speechModelStates[engine] = state;
+        }
+
         _activeSpeechDownloadEngine = downloadingEngine;
         RenderSpeechEngineCards();
         UpdateActiveEngineDisplay();
         SyncLiveInventoryToOnboarding();
     }
 
-    private SpeechEngineModelState ModelStateFor(FinalAsrEngine engine) => engine switch
-    {
-        FinalAsrEngine.Whisper => _whisperModelState,
-        FinalAsrEngine.Parakeet => _parakeetModelState,
-    };
+    private SpeechEngineModelState ModelStateFor(FinalAsrEngine engine) => _speechModelStates[engine];
 
     public void SetSpeechEngineDelivery(FinalAsrEngine engine, ModelDeliveryPresentation presentation)
     {
@@ -902,11 +895,7 @@ public sealed partial class MainWindow
             DownloadPercent = presentation.Percent,
             StatusDetail = presentation.Text,
         };
-        _ = engine switch
-        {
-            FinalAsrEngine.Whisper => _whisperModelState = next,
-            FinalAsrEngine.Parakeet => _parakeetModelState = next,
-        };
+        _speechModelStates[engine] = next;
 
         _activeSpeechDownloadEngine = presentation.Stage == SpeechModelDelivery.Downloading
             ? engine
@@ -942,14 +931,14 @@ public sealed partial class MainWindow
         var parakeetCard = EnginePolishPresentation.DescribeEngineCard(
             FinalAsrEngine.Parakeet,
             selectedEngine,
-            _parakeetModelState,
+            ModelStateFor(FinalAsrEngine.Parakeet),
             parakeetOtherInFlight,
             recommendedEngine,
             recommendedBadge);
         var whisperCard = EnginePolishPresentation.DescribeEngineCard(
             FinalAsrEngine.Whisper,
             selectedEngine,
-            _whisperModelState,
+            ModelStateFor(FinalAsrEngine.Whisper),
             whisperOtherInFlight,
             recommendedEngine,
             recommendedBadge);
@@ -1218,6 +1207,7 @@ public sealed partial class MainWindow
             {
                 FinalAsrEngine.Parakeet => "Choose Automatic detection, or pick one of Parakeet's 25 European languages to guide script recognition.",
                 FinalAsrEngine.Whisper => "Choose Automatic detection, or pick from 99+ languages to lock recognition to a single language.",
+                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Choose Automatic detection, or pick one of Cohere's 14 languages.",
             };
         }
 

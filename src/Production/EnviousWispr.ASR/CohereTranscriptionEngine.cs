@@ -121,7 +121,13 @@ public sealed class CohereTranscriptionEngine : IProgressReportingTranscriptionE
                 // A stuck repeat and a full output both leave readable text: it is delivered as the
                 // result, without an alarm, as on macOS.
                 TranscribeStatus.Ok or TranscribeStatus.OutputTruncated or TranscribeStatus.OutputRepetition =>
-                    new Transcript(audio.SessionId, run.Text.Trim(), EngineId, [], RecognitionLanguage: hint),
+                    new Transcript(
+                        audio.SessionId,
+                        run.Text.Trim(),
+                        EngineId,
+                        [],
+                        RecognitionLanguage: hint,
+                        CutShort: run.Status != TranscribeStatus.Ok),
                 TranscribeStatus.Aborted => throw new OperationCanceledException(cancellationToken),
                 _ => throw Failure(
                     AppErrorCode.TranscriptionFailed,

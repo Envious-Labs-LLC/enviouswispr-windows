@@ -25,8 +25,8 @@ public partial class App
     private RuntimeWorkerTranscriptionEngine? _transcriptionEngine;
     private RuntimeWorkerLivePreviewEngine? _previewEngine;
     private RuntimeWorkerTranscriptionOptions? _livePreviewOptions;
-    private volatile bool _hasInstalledParakeetFinal;
-    private volatile bool _hasInstalledWhisperFinal;
+    // Replaced, never changed in place, so a reader on another thread sees one whole set.
+    private volatile HashSet<FinalAsrEngine> _installedFinalEngines = new HashSet<FinalAsrEngine>();
     /// <summary>Why <see cref="_previewEngine"/> could not be built, or null when it was.</summary>
     /// <remarks>
     /// HELD RATHER THAN LOGGED WHERE IT IS DISCOVERED. Configuration runs on every launch,
@@ -170,8 +170,12 @@ public partial class App
         var previewModelDirectory = previewDirectoryTask.Result;
         var hasParakeet = parakeetPreviewDirectory is not null;
         var hasWhisper = whisperFinalDirectory is not null || previewModelDirectory is not null;
-        _hasInstalledParakeetFinal = parakeetPreviewDirectory is not null;
-        _hasInstalledWhisperFinal = whisperFinalDirectory is not null;
+        RecordInstalled(FinalAsrEngine.Parakeet, parakeetPreviewDirectory is not null);
+        RecordInstalled(FinalAsrEngine.Whisper, whisperFinalDirectory is not null);
+        var cohereLargeDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Large).ConfigureAwait(true);
+        var cohereSmallDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Small).ConfigureAwait(true);
+        RecordInstalled(FinalAsrEngine.CohereLarge, cohereLargeDirectory is not null);
+        RecordInstalled(FinalAsrEngine.CohereSmall, cohereSmallDirectory is not null);
         _meetingUiHost?.NotifyStateChanged();
         _cudaRuntimeDirectory = cudaDirectoryTask.Result;
         if (modelDirectory is null)
@@ -212,6 +216,8 @@ public partial class App
                 workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
             FinalAsrEngine.Parakeet => CreateParakeetEngine(
                 workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => CreateCohereEngine(
+                engine, workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
         };
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
@@ -220,6 +226,8 @@ public partial class App
             {
                 FinalAsrEngine.Whisper => DiagnosticEngineChoice.Whisper,
                 FinalAsrEngine.Parakeet => DiagnosticEngineChoice.Parakeet,
+                FinalAsrEngine.CohereLarge => DiagnosticEngineChoice.CohereLarge,
+                FinalAsrEngine.CohereSmall => DiagnosticEngineChoice.CohereSmall,
             },
             HardwareClass: DiagnosticHardwareClassFor(hardware),
             RuntimeSelection: selectionReason));
@@ -262,6 +270,8 @@ public partial class App
             {
                 FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, whisperLanguage),
                 FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, whisperLanguage),
+                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                    CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, whisperLanguage),
             };
             started = _transcriptionEngine is null
                 ? new RuntimeWorkerResult(false, RuntimeWorkerState.Faulted)
@@ -328,6 +338,8 @@ public partial class App
             {
                 FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
                 FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                    CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
             });
         }
 
@@ -340,6 +352,13 @@ public partial class App
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
         SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
         _meetingUiHost?.NotifyStateChanged();
+
+        // Serving from the processor until the card is ready: warm up, then start again on the faster.
+        if (NeedsWarmUp(engine, hardware))
+        {
+            _transcriptionReconfigurePending = true;
+            PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
+        }
     }
 
     private void ConfigureLivePreview(
@@ -410,6 +429,56 @@ public partial class App
             sharesAcceleratorWithFinalAsr: sharesFinalAccelerator);
         _livePreviewOptions = options;
     }
+
+    private RuntimeWorkerTranscriptionEngine CreateCohereEngine(
+        FinalAsrEngine engine,
+        string workerExecutable,
+        string modelDirectory,
+        HardwareSnapshot hardware,
+        string language,
+        out DiagnosticRuntimeSelectionReason reason)
+    {
+        var selection = CohereRuntimeSelector.Select(hardware);
+        var provider = CohereProvider(engine, selection);
+        reason = provider == RuntimeProviderKind.Cpu
+            ? DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable
+            : DiagnosticRuntimeSelectionReason.GpuSelected;
+        return CohereWorker(engine, workerExecutable, modelDirectory, provider, selection, language);
+    }
+
+    private RuntimeWorkerTranscriptionEngine CreateCpuCohereEngine(
+        FinalAsrEngine engine,
+        string workerExecutable,
+        string modelDirectory,
+        HardwareSnapshot hardware,
+        string language)
+    {
+        var selection = CohereRuntimeSelector.Select(hardware);
+        return CohereWorker(engine, workerExecutable, modelDirectory, RuntimeProviderKind.Cpu, selection, language);
+    }
+
+    private RuntimeWorkerTranscriptionEngine CohereWorker(
+        FinalAsrEngine engine,
+        string workerExecutable,
+        string modelDirectory,
+        RuntimeProviderKind provider,
+        CohereRuntimeSelection selection,
+        string language) =>
+        new(new RuntimeWorkerTranscriptionOptions(
+            workerExecutable,
+            modelDirectory,
+            provider,
+            // Parakeet's two settings; a Cohere worker reads neither.
+            ParakeetModelPack.Quantized,
+            provider == RuntimeProviderKind.Cpu ? selection.ProcessorFallbackThreads : selection.ThreadCount,
+            CpuFallbackThreads: selection.ProcessorFallbackThreads,
+            Engine: engine,
+            Language: language,
+            CurrentLanguage: CurrentWhisperLanguage,
+            ResourceAdmission: _resourceArbiter,
+            ResourceProbe: _resourceProbe,
+            IsSessionActive: () => _sessionController?.CurrentSession is not null,
+            Logger: _logger));
 
     private RuntimeWorkerTranscriptionEngine? CreateParakeetEngine(
         string workerExecutable,
@@ -563,6 +632,13 @@ public partial class App
             Logger: _logger));
     }
 
+    private void RecordInstalled(FinalAsrEngine engine, bool installed)
+    {
+        var next = new HashSet<FinalAsrEngine>(_installedFinalEngines);
+        _ = installed ? next.Add(engine) : next.Remove(engine);
+        _installedFinalEngines = next;
+    }
+
     internal sealed record MeetingDedicatedEngineCreationResult(
         bool Succeeded,
         RuntimeWorkerTranscriptionEngine? Engine,
@@ -575,11 +651,7 @@ public partial class App
     {
         var modelId = SpeechModels.For(engine).ModelId;
         var modelDirectory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(false);
-        _ = engine switch
-        {
-            FinalAsrEngine.Whisper => _hasInstalledWhisperFinal = modelDirectory is not null,
-            FinalAsrEngine.Parakeet => _hasInstalledParakeetFinal = modelDirectory is not null,
-        };
+        RecordInstalled(engine, modelDirectory is not null);
 
         if (modelDirectory is null)
         {
@@ -596,7 +668,35 @@ public partial class App
         {
             FinalAsrEngine.Whisper => WhisperSpec(),
             FinalAsrEngine.Parakeet => ParakeetSpec(),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => CohereSpec(),
         };
+
+        MeetingDedicatedWorkerSpec? CohereSpec()
+        {
+            // The card's check holds for meetings too: a worker of their own runs where dictation would.
+            var selection = CohereRuntimeSelector.Select(hardware);
+            var provider = CohereProvider(engine, selection);
+            return new MeetingDedicatedWorkerSpec(
+                workerExecutable,
+                modelDirectory,
+                engine,
+                provider,
+                ParakeetModelPack.Quantized,
+                WhisperModelPack.Quantized,
+                provider == RuntimeProviderKind.Cpu ? selection.ProcessorFallbackThreads : selection.ThreadCount,
+                PrimaryInterOpThreads: 1,
+                HasCpuFallback: true,
+                CpuParakeetPack: ParakeetModelPack.Quantized,
+                CpuWhisperPack: WhisperModelPack.Quantized,
+                CpuIntraOpThreads: selection.ProcessorFallbackThreads,
+                CpuInterOpThreads: 1,
+                CudaRuntimeDirectory: null,
+                EffectiveLanguageCode: languageCode,
+                ResourceAdmission: _resourceArbiter,
+                ResourceProbe: _resourceProbe,
+                IsSessionActive: () => _sessionController?.CurrentSession is not null,
+                Logger: _logger);
+        }
 
         MeetingDedicatedWorkerSpec? WhisperSpec()
         {

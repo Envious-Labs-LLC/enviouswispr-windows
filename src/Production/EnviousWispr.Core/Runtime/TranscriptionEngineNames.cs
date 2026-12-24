@@ -22,6 +22,10 @@ public static class TranscriptionEngineNames
     /// <summary>The name the Transcription page's own choice card uses.</summary>
     public const string Whisper = "Whisper";
 
+    public const string CohereLarge = "Cohere Large";
+
+    public const string CohereSmall = "Cohere Small";
+
     /// <summary>
     /// The engine's product name, or the id itself when it names no engine we ship.
     /// </summary>
@@ -41,6 +45,16 @@ public static class TranscriptionEngineNames
             string.Equals(modelId, WhisperModelIds.Preview, StringComparison.OrdinalIgnoreCase))
         {
             return Whisper;
+        }
+
+        if (string.Equals(modelId, CohereModelIds.Large, StringComparison.OrdinalIgnoreCase))
+        {
+            return CohereLarge;
+        }
+
+        if (string.Equals(modelId, CohereModelIds.Small, StringComparison.OrdinalIgnoreCase))
+        {
+            return CohereSmall;
         }
 
         return engineId;

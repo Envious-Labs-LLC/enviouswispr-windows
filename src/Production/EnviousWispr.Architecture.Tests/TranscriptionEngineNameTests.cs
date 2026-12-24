@@ -133,8 +133,8 @@ public sealed partial class DesignSystemTokenTests
         Assert.DoesNotContain("Text=\"Automatic\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Content=\"Automatic\"", xaml, StringComparison.Ordinal);
 
-        // Only actual engines (Parakeet and Whisper) remain in FinalAsrEngine; legacy "Automatic" maps to Parakeet.
-        Assert.Equal(2, Enum.GetValues<FinalAsrEngine>().Length);
+        // Only actual engines remain in FinalAsrEngine; legacy "Automatic" maps to Parakeet.
+        Assert.Equal(SpeechModels.All.Count, Enum.GetValues<FinalAsrEngine>().Length);
     }
 
     /// <summary>
@@ -964,7 +964,7 @@ public sealed partial class DesignSystemTokenTests
         var tail = core.Body!.Statements.SkipWhile(statement => statement is not TryStatementSyntax).Skip(1).ToArray();
         var afterTry = string.Join("\n", tail.Select(statement => statement.ToString().Split('\n')[0].Trim()));
         Assert.Equal(
-            "if (Leaving)\n_window?.SetModelDelivery(new(\"Download verified. Starting local transcription…\", Stage: SpeechModelDelivery.Activating));\nawait TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);\nif (Leaving)\nPresentGraphicsRuntime();\nawait PresentModelDeliveryAsync().ConfigureAwait(true);",
+            "if (Leaving)\n_window?.SetModelDelivery(new(\"Download verified. Starting local transcription…\", Stage: SpeechModelDelivery.Activating));\n_transcriptionReconfigurePending = true;\nawait PresentModelDeliveryAsync().ConfigureAwait(true);",
             afterTry);
         var heldReconfigure = DeclarationTextOf(delivery, "TryReconfigureTranscriptionUnderHoldAsync");
         Assert.Contains("SessionHolder.SpeechEngineSwitch", heldReconfigure, StringComparison.Ordinal);

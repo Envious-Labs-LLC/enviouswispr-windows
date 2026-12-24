@@ -1,0 +1,242 @@
+using EnviousWispr.ASR;
+using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
+using EnviousWispr.Services.Runtime;
+using Microsoft.Win32;
+
+namespace EnviousWispr.App;
+
+/// <summary>
+/// Getting a Cohere model ready before a person dictates with it. It runs outside the session hold, so
+/// whatever is serving dictation keeps serving: the previous model on a switch, or the same model on
+/// the processor after an app or graphics driver update. Ref: #519.
+/// </summary>
+public partial class App
+{
+    // On the check's 11 second clip: a card this quick is used without asking the processor, and one
+    // slower than the limit is not used at all. In between, the two are timed against each other.
+    private static readonly TimeSpan CohereCardQuickEnough = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan CohereCardLimit = TimeSpan.FromSeconds(4);
+
+    private SpeechWarmUpLedger? _speechWarmUpLedger;
+    private readonly SemaphoreSlim _speechWarmUpGate = new(1, 1);
+
+    private SpeechWarmUpLedger WarmUpLedger =>
+        _speechWarmUpLedger ??= new SpeechWarmUpLedger(Path.Combine(_dataDirectory, "speech-warmup.json"));
+
+    private static bool IsCohereEngine(FinalAsrEngine engine) =>
+        engine is FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall;
+
+    /// <summary>The same inventory meetings offer to transcribe with, so a removed model leaves both.</summary>
+    private void PublishInstalledEngines(Dictionary<FinalAsrEngine, SpeechEngineModelState> states)
+    {
+        var before = _installedFinalEngines;
+        foreach (var (engine, state) in states)
+        {
+            RecordInstalled(engine, state.IsInstalled);
+        }
+
+        if (!before.SetEquals(_installedFinalEngines))
+        {
+            _meetingUiHost?.NotifyStateChanged();
+        }
+    }
+
+    /// <summary>The app version and every graphics driver version: a change in either makes a model cold again.</summary>
+    private string WarmUpStamp()
+    {
+        var drivers = new SortedSet<string>(StringComparer.Ordinal);
+        try
+        {
+            using var displays = Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+            foreach (var name in displays?.GetSubKeyNames() ?? [])
+            {
+                if (!name.All(char.IsAsciiDigit))
+                {
+                    continue;
+                }
+
+                using var adapter = displays!.OpenSubKey(name);
+                if (adapter?.GetValue("DriverVersion") is string version)
+                {
+                    drivers.Add(version);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            // Unreadable drivers leave the app version alone to say when to warm up again.
+        }
+
+        return $"{CurrentAppVersion()}|{string.Join(',', drivers)}";
+    }
+
+    private bool NeedsWarmUp(FinalAsrEngine engine, HardwareSnapshot? hardware) =>
+        IsCohereEngine(engine) &&
+        hardware is not null &&
+        CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan &&
+        WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) is null;
+
+    /// <summary>Where this PC runs a Cohere model: what the warm-up timed, or the processor until it has.</summary>
+    private RuntimeProviderKind CohereProvider(FinalAsrEngine engine, CohereRuntimeSelection selection)
+    {
+        if (selection.Provider == RuntimeProviderKind.Cpu)
+        {
+            return selection.Provider;
+        }
+
+        return WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
+    }
+
+    /// <summary>
+    /// A model picked before it is on this PC changes nothing until its download ends: the one that is
+    /// running keeps taking dictation.
+    /// </summary>
+    /// <summary>
+    /// What has to happen before the engines are swapped, outside the session hold. True when the
+    /// caller should look again: the swap was not wanted, warming up took time, or the choice moved.
+    /// </summary>
+    private async Task<bool> PrepareSpeechSwapAsync()
+    {
+        var wanted = RequestedFinalEngine();
+        var keepRunning = await KeepsRunningSpeechModelAsync(wanted).ConfigureAwait(true);
+        if (Leaving || wanted != RequestedFinalEngine())
+        {
+            return true;
+        }
+
+        if (keepRunning)
+        {
+            _transcriptionReconfigurePending = false;
+            _pendingSpeechReconfigureCompletion?.TrySetResult();
+            return true;
+        }
+
+        if (await WarmUpSpeechModelIfNeededAsync(wanted).ConfigureAwait(true))
+        {
+            // Nothing to move: a card that was rejected leaves the model where it already runs, and a
+            // swap would only refuse dictation while it lasted.
+            if (!Leaving && wanted == RequestedFinalEngine() && RunsWhereItBelongs(wanted))
+            {
+                _transcriptionReconfigurePending = false;
+                SetStartupTranscriptionStatus(DictationStatus.EngineReady().AboutTheTranscriptionEngine());
+                _pendingSpeechReconfigureCompletion?.TrySetResult();
+            }
+
+            return true;
+        }
+
+        return Leaving || wanted != RequestedFinalEngine();
+    }
+
+    private bool RunsWhereItBelongs(FinalAsrEngine wanted) =>
+        _configuredTranscription?.Engine == wanted &&
+        _transcriptionEngine is { } running &&
+        _lastHardwareSnapshot is { } hardware &&
+        running.Provider == CohereProvider(wanted, CohereRuntimeSelector.Select(hardware));
+
+    /// <summary>The model a start would use: the saved one, unless the environment names another.</summary>
+    private FinalAsrEngine RequestedFinalEngine() =>
+        FinalAsrEngineChoices.TryParse(Environment.GetEnvironmentVariable("ENVIOUSWISPR_ASR_ENGINE"), out var engine)
+            ? engine
+            : _settings.Preferences.Dictation.FinalEngine;
+
+    private async Task<bool> KeepsRunningSpeechModelAsync(FinalAsrEngine wanted) =>
+        _transcriptionEngine is not null &&
+        _configuredTranscription is { Engine: var running } &&
+        running != wanted &&
+        await ResolveModelDirectoryAsync(SpeechModels.For(wanted).ModelId).ConfigureAwait(true) is null;
+
+    /// <summary>Warms the model up when it needs it. True when it did the work, so the caller looks again.</summary>
+    private async Task<bool> WarmUpSpeechModelIfNeededAsync(FinalAsrEngine engine)
+    {
+        var token = _startupCancellation.Token;
+        try
+        {
+            await _speechWarmUpGate.WaitAsync(token).ConfigureAwait(true);
+            try
+            {
+                return !Leaving && await WarmUpSpeechModelAsync(engine, token).ConfigureAwait(true);
+            }
+            finally
+            {
+                _speechWarmUpGate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task<bool> WarmUpSpeechModelAsync(FinalAsrEngine engine, CancellationToken cancellationToken)
+    {
+        if (!NeedsWarmUp(engine, _lastHardwareSnapshot))
+        {
+            return false;
+        }
+
+        var hardware = _lastHardwareSnapshot!;
+        var modelDirectory = await ResolveModelDirectoryAsync(SpeechModels.For(engine).ModelId).ConfigureAwait(true);
+        if (modelDirectory is null)
+        {
+            return false;
+        }
+
+        SetStartupTranscriptionStatus(
+            DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
+                .AboutTheTranscriptionEngine());
+        var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+        var selection = CohereRuntimeSelector.Select(hardware);
+        RuntimeWorkerTranscriptionEngine Create(RuntimeProviderKind provider) => new(new RuntimeWorkerTranscriptionOptions(
+            workerExecutable,
+            modelDirectory,
+            provider,
+            ParakeetModelPack.Quantized,
+            provider == RuntimeProviderKind.Cpu ? selection.ProcessorFallbackThreads : selection.ThreadCount,
+            CpuFallbackThreads: selection.ProcessorFallbackThreads,
+            Engine: engine,
+            Logger: _logger));
+        var stamp = WarmUpStamp();
+        var speech = KnownSpeech.Load();
+        var limit = CohereCardLimit;
+
+        // Tests of the two answers a real card here cannot be made to give.
+        switch (Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_GRAPHICS_CHECK"))
+        {
+            case "wrong-words":
+                speech = speech with { Words = "these are not the words in the clip" };
+                break;
+            case "too-slow":
+                limit = TimeSpan.FromMilliseconds(1);
+                break;
+        }
+
+        var verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
+            speech,
+            CohereCardQuickEnough,
+            limit,
+            () => Create(RuntimeProviderKind.Vulkan),
+            () => Create(RuntimeProviderKind.Cpu),
+            cancellationToken), cancellationToken).ConfigureAwait(true);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (verdict.Card != GraphicsCheckResult.Passed)
+        {
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, verdict.Card switch
+            {
+                GraphicsCheckResult.WrongWords => AppEventCode.GraphicsCheckWrongWords,
+                GraphicsCheckResult.TooSlow => AppEventCode.GraphicsCheckTooSlow,
+                _ => AppEventCode.GraphicsCheckFailed,
+            }));
+        }
+
+        WarmUpLedger.Record(SpeechModels.For(engine).ModelId, stamp, verdict.Provider);
+        return true;
+    }
+}

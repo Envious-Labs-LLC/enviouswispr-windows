@@ -274,17 +274,9 @@ public static class MeetingTranscriptEngineOptions
         return MeetingTranscriptEngineCatalog.ResolveRequestedEngine(preferences.TranscriptEngineId, dictationEngine);
     }
 
-    public static bool IsEngineInstalled(FinalAsrEngine engine, bool isParakeetInstalled, bool isWhisperInstalled) =>
-        engine switch
-        {
-            FinalAsrEngine.Whisper => isWhisperInstalled,
-            FinalAsrEngine.Parakeet => isParakeetInstalled,
-        };
-
     public static IReadOnlyList<MeetingTranscriptEngineChoiceItem> BuildEngineOptions(
         FinalAsrEngine dictationEngine,
-        bool isParakeetInstalled,
-        bool isWhisperInstalled)
+        IReadOnlyCollection<FinalAsrEngine> installedEngines)
     {
         var items = new List<MeetingTranscriptEngineChoiceItem>(MeetingTranscriptEngineCatalog.AllEngines.Count + 1)
         {
@@ -292,13 +284,13 @@ public static class MeetingTranscriptEngineOptions
                 null,
                 "Match dictation engine",
                 dictationEngine,
-                IsEngineInstalled(dictationEngine, isParakeetInstalled, isWhisperInstalled),
+                installedEngines.Contains(dictationEngine),
                 MatchesDictation: true),
         };
 
         foreach (var engine in MeetingTranscriptEngineCatalog.AllEngines)
         {
-            var installed = IsEngineInstalled(engine, isParakeetInstalled, isWhisperInstalled);
+            var installed = installedEngines.Contains(engine);
             var displayName = MeetingTranscriptEngineCatalog.DisplayNameForEngine(engine);
             var label = installed ? displayName : $"{displayName} (Not installed)";
             items.Add(new MeetingTranscriptEngineChoiceItem(
@@ -337,8 +329,7 @@ public static class MeetingTranscriptEngineOptions
     public static string FormatEngineHelperText(
         MeetingPreferences preferences,
         FinalAsrEngine dictationEngine,
-        bool isParakeetInstalled,
-        bool isWhisperInstalled,
+        IReadOnlyCollection<FinalAsrEngine> installedEngines,
         bool isLockedMidMeeting)
     {
         ArgumentNullException.ThrowIfNull(preferences);
@@ -356,7 +347,7 @@ public static class MeetingTranscriptEngineOptions
 
         var requestedEngine = MeetingTranscriptEngineCatalog.ResolveRequestedEngine(normalizedId, dictationEngine);
         var requestedName = MeetingTranscriptEngineCatalog.DisplayNameForEngine(requestedEngine);
-        if (!IsEngineInstalled(requestedEngine, isParakeetInstalled, isWhisperInstalled))
+        if (!installedEngines.Contains(requestedEngine))
         {
             return requestedEngine != dictationEngine
                 ? $"{requestedName} is not installed on this PC yet. Meetings will use {dictationName} until downloaded."
@@ -434,8 +425,7 @@ public static class MeetingTranscriptEngineOptions
         MeetingRecord record,
         MeetingPreferences preferences,
         FinalAsrEngine dictationEngine,
-        bool isParakeetInstalled,
-        bool isWhisperInstalled)
+        IReadOnlyCollection<FinalAsrEngine> installedEngines)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(preferences);
@@ -461,7 +451,7 @@ public static class MeetingTranscriptEngineOptions
         var items = new List<MeetingTranscribeAgainChoiceItem>(ordered.Count);
         foreach (var engine in ordered)
         {
-            var installed = IsEngineInstalled(engine, isParakeetInstalled, isWhisperInstalled);
+            var installed = installedEngines.Contains(engine);
             var isCurrent = currentEngine == engine;
             var name = MeetingTranscriptEngineCatalog.DisplayNameForEngine(engine);
             var label = !installed

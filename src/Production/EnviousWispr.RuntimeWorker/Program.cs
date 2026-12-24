@@ -484,7 +484,8 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
                 degradedError,
                 transcript.DetectedLanguage,
                 transcript.RecognitionLanguage,
-                transcript.DetectedLanguageConfidence));
+                transcript.DetectedLanguageConfidence,
+                transcript.CutShort));
     }
     catch (TranscriptionEngineException exception)
     {

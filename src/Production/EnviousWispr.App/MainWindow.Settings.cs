@@ -41,14 +41,13 @@ public sealed partial class MainWindow
             ? EnginePolishPresentation.NormalizeEgOneModelId(_selectedEgOneModelId)
             : _selectedPolishModelId;
         var wordCorrectionEnabled = DictionaryEnabledToggle?.IsOn ?? dictation.WordCorrectionEnabled;
-        var hasFinalEngineCards = ParakeetEngineCard is not null || WhisperEngineCard is not null;
         var hasPillCards = CapsulePillButton is not null || LevelRailPillButton is not null || ReadingWellPillButton is not null;
         var hasLivePreviewEngineCards = LivePreviewParakeetEngineCard is not null || LivePreviewWhisperEngineCard is not null;
         var input = new GeneralSettingsInput(
             HotkeyTextBox?.Text ?? dictation.PushToTalkGesture,
             CancelHotkeyTextBox?.Text ?? dictation.CancelGesture,
             QuickAddHotkeyTextBox?.Text ?? dictation.QuickAddGesture,
-            hasFinalEngineCards ? SelectedFinalEngineRawIndex() : (int)dictation.FinalEngine,
+            SpeechModels.PositionOf(SelectedFinalEngine()),
             wordCorrectionEnabled,
             FillerRemovalToggle?.IsOn ?? dictation.FillerRemovalEnabled,
             EmojiFormatterToggle?.IsOn ?? dictation.EmojiFormatterEnabled,

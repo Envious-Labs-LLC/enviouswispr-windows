@@ -32,6 +32,8 @@ public enum DiagnosticEngineChoice
 {
     Parakeet,
     Whisper,
+    CohereLarge,
+    CohereSmall,
 }
 
 /// <summary>The language a take was recognised in, as the engine was told it: detection or one fixed language.</summary>

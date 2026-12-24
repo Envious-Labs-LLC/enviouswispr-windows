@@ -713,10 +713,34 @@ public partial class App
     private static string SentenceStart(string text) =>
         text.Length == 0 ? text : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
 
+    private static bool IsCohereModel(string modelId) =>
+        modelId is CohereModelIds.Large or CohereModelIds.Small;
+
+    private static bool ModelIsComplete(string modelId, string directory)
+    {
+        if (string.Equals(modelId, ParakeetTranscriptionEngine.ModelId, StringComparison.Ordinal) ||
+            string.Equals(modelId, ParakeetModelIds.LegacyV3, StringComparison.Ordinal))
+        {
+            return ParakeetModelLocator.IsModelComplete(directory);
+        }
+
+        if (IsCohereModel(modelId))
+        {
+            return File.Exists(Path.Combine(directory, CohereModelIds.FileName(modelId)));
+        }
+
+        var whisper = new LocalWhisperModelProbe().Probe(directory);
+        return string.Equals(modelId, WhisperTranscriptionEngine.PreviewModelId, StringComparison.Ordinal)
+            ? whisper.PreviewSmallComplete
+            : whisper.QuantizedComplete || whisper.FullPrecisionComplete;
+    }
+
     private static string ModelDisplayName(string modelId) => modelId switch
     {
         ParakeetTranscriptionEngine.ModelId => "the Parakeet speech model",
         WhisperTranscriptionEngine.ModelId => "the Whisper speech model",
+        CohereModelIds.Large => "the Cohere Large speech model",
+        CohereModelIds.Small => "the Cohere Small speech model",
         WhisperTranscriptionEngine.PreviewModelId => "the Live Preview model",
         EgOneModelCatalog.FullId or EgOneModelCatalog.MiniId or EgOneModelCatalog.MicroId =>
             CloudModelDisplayNames.Format(modelId, PolishProvider.EgOne),

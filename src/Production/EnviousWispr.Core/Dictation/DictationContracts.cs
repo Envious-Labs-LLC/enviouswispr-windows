@@ -28,6 +28,7 @@ public sealed record TranscriptTokenTiming(
     TimeSpan Start,
     TimeSpan End);
 
+/// <param name="CutShort">The engine stopped early (a stuck repeat or a full output) and the text is what it had.</param>
 /// <param name="RecognitionLanguage">The language the engine was told to recognise this take in: a Whisper code, "auto" for detection, or null for an engine that takes no language (Parakeet). Not what it heard: that is <paramref name="DetectedLanguage"/>.</param>
 public sealed record Transcript(
     DictationSessionId SessionId,
@@ -38,7 +39,8 @@ public sealed record Transcript(
     AppError? DegradedError = null,
     string? DetectedLanguage = null,
     string? RecognitionLanguage = null,
-    double? DetectedLanguageConfidence = null);
+    double? DetectedLanguageConfidence = null,
+    bool CutShort = false);
 
 public sealed record ProcessedText(DictationSessionId SessionId, string Text);
 

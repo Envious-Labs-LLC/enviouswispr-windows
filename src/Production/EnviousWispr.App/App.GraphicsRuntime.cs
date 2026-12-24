@@ -77,7 +77,7 @@ public partial class App
         var showsInstalledRow = (_configuredTranscription?.Engine ?? _settings.Preferences.Dictation.FinalEngine) switch
         {
             FinalAsrEngine.Whisper => true,
-            FinalAsrEngine.Parakeet => false,
+            FinalAsrEngine.Parakeet or FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => false,
         };
         var localRuntimePresent = !_graphicsRuntimeInstalled && HasLocalCudaRuntime();
         if (_graphicsRuntimeInstalled || localRuntimePresent)
@@ -128,6 +128,9 @@ public partial class App
         {
             FinalAsrEngine.Whisper => (null, new LocalWhisperModelProbe().Probe(configured.ModelDirectory)),
             FinalAsrEngine.Parakeet => (new LocalParakeetModelProbe().Probe(configured.ModelDirectory), default(WhisperModelInventory)),
+
+            // Cohere already uses any graphics card; the NVIDIA pack changes nothing for it.
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => (default(ParakeetModelInventory), default(WhisperModelInventory)),
         };
         return GraphicsRuntimeOffer.ShouldOffer(
             configured.Hardware,

@@ -243,6 +243,17 @@ if ($isMainDailyDriver) {
 } else {
     '--- building the app (Release x64) ---'
 }
+# The Cohere models' library, the same pinned build a package takes, beside the speech worker. A build
+# with no network still builds; only the Cohere models cannot start in it.
+try {
+    $transcribeRuntime = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
+    # Quoted: Start-Process joins these with spaces, and a folder name may hold one.
+    $dotnetArguments += "-p:EnviousWisprTranscribeRuntimeDir=`"$transcribeRuntime`""
+}
+catch {
+    Write-Warning "The Cohere models' library is missing from this build: $($_.Exception.Message)"
+}
+
 $log = Join-Path $env:TEMP 'one-build.log'
 # -p:Platform=x64 IS LOAD-BEARING. Without it the output lands in bin\Release while everything that
 # reads the build reads bin\x64\Release, so a green build mirrors a stale binary.

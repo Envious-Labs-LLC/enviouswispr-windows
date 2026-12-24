@@ -95,6 +95,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         {
             FinalAsrEngine.Whisper => WhisperModelIds.For(options.WhisperPack),
             FinalAsrEngine.Parakeet => ParakeetModelIds.Final,
+            FinalAsrEngine.CohereLarge => CohereModelIds.Large,
+            FinalAsrEngine.CohereSmall => CohereModelIds.Small,
         };
         EngineId = $"{workerModelId}:{options.Provider.ToString().ToLowerInvariant()}:isolated";
         _engine = options.Engine;
@@ -277,6 +279,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         {
             FinalAsrEngine.Whisper => provider == RuntimeProviderKind.Cpu ? 4.0 : 1.5,
             FinalAsrEngine.Parakeet => 1.5,
+
+            // Cohere runs well under the length of the audio on a processor too. Ref: #519.
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => 1.5,
         };
         var chunkSeconds = Math.Max(0.0, audioDuration.TotalSeconds);
         var scaledSeconds = Math.Clamp(
@@ -547,6 +552,12 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             throw Failure(AppErrorCode.TranscriptionFailed);
         }
 
+        if (transcript.CutShort)
+        {
+            // Counted, never shown: the text is delivered as it is, and nothing about it is recorded.
+            _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.TranscriptionCutShort));
+        }
+
         return new Transcript(
             audio.SessionId,
             transcript.Text,
@@ -556,7 +567,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             transcript.DegradedError,
             transcript.DetectedLanguage,
             transcript.RecognitionLanguage,
-            transcript.DetectedLanguageConfidence);
+            transcript.DetectedLanguageConfidence,
+            transcript.CutShort);
     }
 
     /// <summary>What each take is told: the live language preference, or the load-time fallback.</summary>

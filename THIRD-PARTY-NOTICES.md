@@ -68,3 +68,8 @@ the Unicode copyright and permission notice included, ship beside it in `runtime
 | Silero VAD (inside transcribe.cpp) | MIT |
 | Unicode data tables (inside transcribe.cpp) | Unicode License v3 |
 | Cohere Transcribe 2 model weights (downloaded separately) | Apache-2.0 |
+
+## Recorded audio
+
+The app carries 11 seconds of John F. Kennedy's inaugural address (20 January 1961) to check that a
+graphics card hears it correctly. It is a work of the United States government, in the public domain.
