@@ -317,7 +317,7 @@ public partial class App
         }
 
         _window?.SetGraphicsRuntimeDelivery(new(
-            "Download verified. Dictation moves to your graphics card as soon as nothing is being dictated."));
+            "Download verified. Dictation starts using NVIDIA's files as soon as nothing is being dictated."));
         await SwitchTranscriptionToGraphicsRuntimeAsync().ConfigureAwait(true);
     }
 

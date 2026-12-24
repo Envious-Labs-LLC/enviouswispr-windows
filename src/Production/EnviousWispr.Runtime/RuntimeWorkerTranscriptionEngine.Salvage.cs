@@ -44,6 +44,18 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
         }
     }
 
+    private bool CanTakeOverCard
+    {
+        get
+        {
+            lock (_fallbackLock)
+            {
+                return _provider == RuntimeProviderKind.Vulkan &&
+                    (_cpuFallbackFactory is not null || _fallbackEngine is not null);
+            }
+        }
+    }
+
     private async Task<ITranscriptionEngine?> TakeOverCardAsync(CancellationToken cancellationToken) =>
         _provider == RuntimeProviderKind.Vulkan
             ? await GetOrCreateFallbackEngineAsync(cancellationToken).ConfigureAwait(false)
@@ -81,6 +93,11 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
         CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref _takesStarted);
+        if (CardAlreadyTakenOver)
+        {
+            return TranscribeFallbackAsync(audio, TranscriptionFallbackReason.PrimaryWorkerRestartFailed, cancellationToken);
+        }
+
         return TranscribeCoreAsync(
             audio,
             acquireForegroundResources: true,
@@ -92,7 +109,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
     public Task<WorkerRecoveryResult> TryRecoverWorkerAsync(
         TimeSpan timeout,
         CancellationToken cancellationToken = default) =>
-        _supervisor.TryRecoverWorkerAsync(timeout, cancellationToken);
+        CanTakeOverCard
+            ? Task.FromResult(new WorkerRecoveryResult(WorkerRecoveryOutcome.NotSupported, CurrentWorkerGeneration))
+            : _supervisor.TryRecoverWorkerAsync(timeout, cancellationToken);
 
     /// <inheritdoc />
     public async Task AbortRecoveryAsync(CancellationToken cancellationToken = default)
@@ -162,10 +181,21 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
     }
 
     /// <inheritdoc />
-    public async Task<Transcript> TranscribeFallbackAsync(
+    public Task<Transcript> TranscribeFallbackAsync(
         CapturedAudio audio,
         TranscriptionFallbackReason reason,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        TakeOverTakeAsync(audio, reason, acquireForegroundResources: true, cancellationToken);
+
+    /// <summary>
+    /// The take on the processor. A meeting's background take stays one: asking for the foreground would
+    /// cancel the very meeting that is waiting for it.
+    /// </summary>
+    private async Task<Transcript> TakeOverTakeAsync(
+        CapturedAudio audio,
+        TranscriptionFallbackReason reason,
+        bool acquireForegroundResources,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audio);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -189,7 +219,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
 
         try
         {
-            var transcript = await engine.TranscribeAsync(audio, linked.Token).ConfigureAwait(false);
+            var transcript = !acquireForegroundResources && engine is IBackgroundTranscriptionEngine background
+                ? await background.TranscribePreAdmittedBackgroundAsync(audio, linked.Token).ConfigureAwait(false)
+                : await engine.TranscribeAsync(audio, linked.Token).ConfigureAwait(false);
             var degradedCode = reason == TranscriptionFallbackReason.PrimaryWorkerRestartFailed
                 ? AppErrorCode.RuntimeProviderUnavailable
                 : AppErrorCode.RuntimeWorkerFailed;

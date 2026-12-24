@@ -428,20 +428,27 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         Interlocked.Increment(ref _takesStarted);
         if (CardAlreadyTakenOver)
         {
-            return await TranscribeFallbackAsync(
-                audio, TranscriptionFallbackReason.PrimaryWorkerRestartFailed, cancellationToken).ConfigureAwait(false);
+            return await TakeOverTakeAsync(
+                audio,
+                TranscriptionFallbackReason.PrimaryWorkerRestartFailed,
+                acquireForegroundResources,
+                cancellationToken).ConfigureAwait(false);
         }
 
         try
         {
-            return await TranscribeCoreAsync(audio, acquireForegroundResources, allowInternalRestart: true, cancellationToken)
+            // No quiet second worker on a card: its failure has to be seen, so the processor takes over.
+            return await TranscribeCoreAsync(audio, acquireForegroundResources, allowInternalRestart: !CanTakeOverCard, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (
             _provider == RuntimeProviderKind.Vulkan && CanFallback(exception, cancellationToken))
         {
-            return await TranscribeFallbackAsync(
-                audio, TranscriptionFallbackReason.PrimaryWorkerRestartFailed, cancellationToken).ConfigureAwait(false);
+            return await TakeOverTakeAsync(
+                audio,
+                TranscriptionFallbackReason.PrimaryWorkerRestartFailed,
+                acquireForegroundResources,
+                cancellationToken).ConfigureAwait(false);
         }
     }
 

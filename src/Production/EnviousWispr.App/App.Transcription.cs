@@ -440,12 +440,12 @@ public partial class App
             new LocalParakeetModelProbe().Probe(parakeetModelDirectory).Int8Complete;
         var whisperPreviewComplete = modelDirectory is not null &&
             new LocalWhisperModelProbe().Probe(modelDirectory).PreviewSmallComplete;
-        // The preview follows the dictation engine's answer, and only when that engine is Whisper.
+        // The preview follows this PC's check of the installed Whisper model, whichever engine dictates.
         var provider = WhisperPreviewRuntime.Select(
             hardware,
             forceCpu,
-            vulkanAnswered: _configuredTranscription?.Engine == FinalAsrEngine.Whisper &&
-                _transcriptionEngine?.Provider == RuntimeProviderKind.Vulkan);
+            vulkanAnswered: WantsVulkan(FinalAsrEngine.Whisper, hardware) &&
+                CheckedCardProvider(FinalAsrEngine.Whisper) == RuntimeProviderKind.Vulkan);
         var plan = LivePreviewRuntimeResolver.Resolve(
             _settings.Preferences.LivePreviewEngine,
             workerExecutable,
