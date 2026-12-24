@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
@@ -258,12 +257,18 @@ public sealed class Wave11BGoogleVoiceCallerTests
         {
             Environment.SetEnvironmentVariable(WindowsGoogleVoiceCallerReader.UatEnvironmentVariable, null);
 
+            // The deadlines run on a clock that moves only when this test moves it, so a busy machine cannot
+            // time a read out; production measures them on the system clock.
+            Assert.Same(TimeProvider.System, new WindowsGoogleVoiceCallerReader().Clock);
+            var clock = new Deterministic.ManualClock();
+            var patience = TimeSpan.FromSeconds(10);
+
             var probeCalls = 0;
             var dictationReader = new WindowsGoogleVoiceCallerReader(_ =>
             {
                 Interlocked.Increment(ref probeCalls);
                 return Task.FromResult(GoogleVoiceCallerReading.Empty(GoogleVoiceCallerReadStatus.NoActiveCall));
-            });
+            }, timeProvider: clock);
 
             var skipped = await dictationReader.ReadActiveCallerAsync(isDictationActive: true);
             Assert.Equal(GoogleVoiceCallerReadStatus.SkippedDictation, skipped.Status);
@@ -277,43 +282,59 @@ public sealed class Wave11BGoogleVoiceCallerTests
             {
                 started.TrySetResult();
                 return await release.Task.ConfigureAwait(false);
-            });
+            }, timeProvider: clock);
 
             var firstRead = concurrentReader.ReadActiveCallerAsync(isDictationActive: false);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await started.Task.WaitAsync(patience);
 
-            var secondRead = await concurrentReader.ReadActiveCallerAsync(isDictationActive: false);
+            var secondRead = await concurrentReader.ReadActiveCallerAsync(isDictationActive: false).WaitAsync(patience);
             Assert.Equal(GoogleVoiceCallerReadStatus.SkippedInFlight, secondRead.Status);
 
             release.TrySetResult(new GoogleVoiceCallerReading(
                 GoogleVoiceCallerReadStatus.Ok,
                 [new MeetingCallParty("Alex Rivera", "+1 (555) 010-9988")]));
-            var firstResult = await firstRead.WaitAsync(TimeSpan.FromSeconds(2));
+            var firstResult = await firstRead.WaitAsync(patience);
             Assert.Equal(GoogleVoiceCallerReadStatus.Ok, firstResult.Status);
 
-            // 3. External timeout (<= 250ms) aborts slow UIA probes cleanly.
-            var slowRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            // 3. A slow probe is cut off at the internal budget, which it honors.
+            var slowStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var timeoutReader = new WindowsGoogleVoiceCallerReader(
                 async ct =>
                 {
-                    await slowRelease.Task.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+                    slowStarted.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct).ConfigureAwait(false);
                     return GoogleVoiceCallerReading.Empty(GoogleVoiceCallerReadStatus.NoActiveCall);
                 },
                 internalBudget: TimeSpan.FromMilliseconds(80),
-                externalTimeout: TimeSpan.FromMilliseconds(120));
+                externalTimeout: TimeSpan.FromMilliseconds(120),
+                timeProvider: clock);
 
             Assert.True(timeoutReader.ExternalTimeout <= TimeSpan.FromMilliseconds(250));
-            var sw = Stopwatch.StartNew();
-            var timedOut = await timeoutReader.ReadActiveCallerAsync(isDictationActive: false);
-            sw.Stop();
-            slowRelease.TrySetResult();
+            var slowRead = timeoutReader.ReadActiveCallerAsync(isDictationActive: false);
+            await slowStarted.Task.WaitAsync(patience);
+            clock.Advance(TimeSpan.FromMilliseconds(80));
+            Assert.Equal(GoogleVoiceCallerReadStatus.TimedOut, (await slowRead.WaitAsync(patience)).Status);
 
-            Assert.Equal(GoogleVoiceCallerReadStatus.TimedOut, timedOut.Status);
-            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Bounded read took {sw.ElapsedMilliseconds}ms");
+            // A probe that ignores the budget is abandoned at the external timeout, and not before it.
+            var stuckRelease = new TaskCompletionSource<GoogleVoiceCallerReading>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stuckReader = new WindowsGoogleVoiceCallerReader(
+                _ => stuckRelease.Task,
+                internalBudget: TimeSpan.FromMilliseconds(80),
+                externalTimeout: TimeSpan.FromMilliseconds(120),
+                timeProvider: clock);
+            var stuckRead = stuckReader.ReadActiveCallerAsync(isDictationActive: false);
+            clock.Advance(TimeSpan.FromMilliseconds(119));
+            Assert.Equal(TimeSpan.FromMilliseconds(1), clock.NextDue);
+            Assert.False(stuckRead.IsCompleted);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            Assert.Equal(GoogleVoiceCallerReadStatus.TimedOut, (await stuckRead.WaitAsync(patience)).Status);
+            stuckRelease.TrySetResult(GoogleVoiceCallerReading.Empty(GoogleVoiceCallerReadStatus.NoActiveCall));
 
             // 4. UIA/COM failure fails open with Unreadable.
-            var throwingReader = new WindowsGoogleVoiceCallerReader(_ => throw new InvalidOperationException("Simulated UIA failure"));
-            var unreadable = await throwingReader.ReadActiveCallerAsync(isDictationActive: false);
+            var throwingReader = new WindowsGoogleVoiceCallerReader(
+                _ => throw new InvalidOperationException("Simulated UIA failure"),
+                timeProvider: clock);
+            var unreadable = await throwingReader.ReadActiveCallerAsync(isDictationActive: false).WaitAsync(patience);
             Assert.Equal(GoogleVoiceCallerReadStatus.Unreadable, unreadable.Status);
         }
         finally

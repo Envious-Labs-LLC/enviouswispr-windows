@@ -60,7 +60,12 @@ public sealed class Wave1BHeartHardeningTests
     [Fact]
     public async Task B2PipelineResolvesLanguageOnceAndPreventsEnglishRewritesOnFrenchParakeetTake()
     {
-        var pipeline = new DeterministicTextPipeline();
+        // The production steps on a clock nobody advances: what is checked here is which stages run for a
+        // French take, and on the real clock a busy machine times a 200 ms stage out before it has run.
+        var pipeline = new DeterministicTextPipeline(
+            DeterministicTextPipeline.DefaultSteps(),
+            new Deterministic.ManualClock(),
+            TaskScheduler.Default);
         const string spoken = "Pour les couleurs de notre calendrier je voudrais confirmer trois rendez-vous importants thumbs up color.";
         var request = new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), spoken, "parakeet-v3", DetectedLanguage: null),
