@@ -242,6 +242,16 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         }
     }
 
+    [Fact]
+    public void EnterInTheLanguageSearchNeverClosesThePickerWithNothingChosen()
+    {
+        var root = FindRepositoryRoot();
+        var picker = LoadAppXaml(root, "LanguagePickerDialog.xaml");
+
+        // With a default button, Enter on an unfinished search presses it: Cancel, and the picker is gone.
+        Assert.Equal("None", (string?)picker.Root!.Attribute("DefaultButton"));
+    }
+
     private static XDocument LoadAppXaml(string root, params string[] parts)
     {
         var fullParts = new string[parts.Length + 4];

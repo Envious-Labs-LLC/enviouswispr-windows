@@ -313,30 +313,21 @@ public sealed partial class MainWindow
         {
             Text = doc.BodyText,
             FontFamily = new FontFamily("Cascadia Mono, Consolas, Courier New"),
-            FontSize = 14,
+            FontSize = 13,
             IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.Wrap,
         };
-        var scrollViewer = new ScrollViewer
-        {
-            Content = textBlock,
-            MaxHeight = 460,
-            Padding = new Thickness(0, 4, 12, 4),
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
-
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
             RequestedTheme = (Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default,
             Title = doc.Title,
-            Content = scrollViewer,
+            Content = textBlock,
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };
         // A licence is a long document, not a short question.
-        BrandDialog.UseFullWidth(dialog);
+        BrandDialog.UseDocumentWidth(dialog);
 
         await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
     }

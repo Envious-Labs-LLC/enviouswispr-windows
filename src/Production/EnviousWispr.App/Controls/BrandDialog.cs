@@ -16,6 +16,7 @@ internal static class BrandDialog
     {
         dialog.Style = (Style)Application.Current.Resources["BrandContentDialogStyle"];
         dialog.RequestedTheme = theme;
+        dialog.Resources[typeof(ComboBox)] = (Style)Application.Current.Resources["BrandDialogComboBoxStyle"];
 
         // A sentence or two reads better narrow. Anything built from controls gets the full width.
         if (!dialog.Resources.ContainsKey(MaxWidthKey))
@@ -32,6 +33,13 @@ internal static class BrandDialog
     {
         dialog.Resources[MinWidthKey] = (double)Application.Current.Resources["BrandDialogWidth"];
         dialog.Resources[MaxWidthKey] = (double)Application.Current.Resources["BrandDialogWidth"];
+    }
+
+    /// <summary>For a long document: as wide as its lines need when the window has room, wrapping when it does not.</summary>
+    public static void UseDocumentWidth(ContentDialog dialog)
+    {
+        dialog.Resources[MinWidthKey] = (double)Application.Current.Resources["BrandDialogWidth"];
+        dialog.Resources[MaxWidthKey] = (double)Application.Current.Resources["BrandDialogDocumentWidth"];
     }
 
     // A bar that shows for as long as there is more to scroll to, kept in step with the dialog's scroller both ways.

@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     CloseButtonText="Cancel"
     AutomationProperties.Name="Choose spoken language"
-    DefaultButton="Close"
+    DefaultButton="None"
     Opened="LanguagePickerDialog_Opened">
     <ContentDialog.Resources>
         <DataTemplate x:Key="LanguagePickerOptionTemplate">
