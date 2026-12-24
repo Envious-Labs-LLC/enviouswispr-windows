@@ -274,9 +274,25 @@ public sealed class ModelStore
         }
     }
 
-    public async Task<ModelDeliveryResult> OpenActiveOfflineAsync(
+    public Task<ModelDeliveryResult> OpenActiveOfflineAsync(
         string modelId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        OpenActiveAsync(modelId, hashFiles: true, cancellationToken);
+
+    /// <summary>
+    /// The active version, checked by its signed file list and each file's size, without hashing the
+    /// files. For models added after the app's start already hashed gigabytes (#496): their bytes
+    /// were hashed when the download was admitted.
+    /// </summary>
+    public Task<ModelDeliveryResult> OpenActiveBySizeAsync(
+        string modelId,
+        CancellationToken cancellationToken = default) =>
+        OpenActiveAsync(modelId, hashFiles: false, cancellationToken);
+
+    private async Task<ModelDeliveryResult> OpenActiveAsync(
+        string modelId,
+        bool hashFiles,
+        CancellationToken cancellationToken)
     {
         ValidateIdentity(modelId, "0.0.0");
         try
@@ -300,7 +316,7 @@ public sealed class ModelStore
             }
 
             var directory = FinalDirectory(pointer.ModelId, pointer.Version, pointer.ManifestDigest);
-            var installed = await VerifyInstalledDirectoryAsync(directory, cancellationToken)
+            var installed = await VerifyInstalledDirectoryAsync(directory, cancellationToken, hashFiles)
                 .ConfigureAwait(false);
             return installed is null ||
                 !string.Equals(installed.ManifestDigest, pointer.ManifestDigest, StringComparison.Ordinal)
@@ -671,7 +687,8 @@ public sealed class ModelStore
 
     private async Task<InstalledModelVersion?> VerifyInstalledDirectoryAsync(
         string directory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool hashFiles = true)
     {
         var manifestPath = Path.Combine(directory, ManifestFileName);
         if (!File.Exists(manifestPath))
@@ -701,8 +718,11 @@ public sealed class ModelStore
 
         foreach (var artifact in manifest.Payload.Files)
         {
-            if (!await DeliveryFiles.MatchesAsync(DeliveryFiles.SafeCombine(directory, artifact.RelativePath), artifact, cancellationToken)
-                .ConfigureAwait(false))
+            var path = DeliveryFiles.SafeCombine(directory, artifact.RelativePath);
+            var matches = hashFiles
+                ? await DeliveryFiles.MatchesAsync(path, artifact, cancellationToken).ConfigureAwait(false)
+                : new FileInfo(path) is { Exists: true } file && file.Length == artifact.SizeBytes;
+            if (!matches)
             {
                 return null;
             }

@@ -115,7 +115,9 @@ public partial class App
             return resolution.DirectoryPath;
         }
 
-        var active = await OfflineModelStore.OpenActiveOfflineAsync(modelId).ConfigureAwait(true);
+        var active = IsCohereModel(modelId)
+            ? await OfflineModelStore.OpenActiveBySizeAsync(modelId).ConfigureAwait(true)
+            : await OfflineModelStore.OpenActiveOfflineAsync(modelId).ConfigureAwait(true);
         var development = DevelopmentModelDirectory(modelId);
         return InstalledModelLocator.Resolve(
             Environment.GetEnvironmentVariable(environmentVariable),
@@ -124,6 +126,9 @@ public partial class App
             development,
             directory => ModelIsComplete(modelId, directory));
     }
+
+    private static bool IsCohereModel(string modelId) =>
+        modelId is CohereModelIds.Large or CohereModelIds.Small;
 
     private static string? DevelopmentModelDirectory(string modelId)
     {
@@ -142,6 +147,11 @@ public partial class App
             string.Equals(modelId, ParakeetModelIds.LegacyV3, StringComparison.Ordinal))
         {
             return ParakeetModelLocator.IsModelComplete(directory);
+        }
+
+        if (IsCohereModel(modelId))
+        {
+            return File.Exists(Path.Combine(directory, CohereModelIds.FileName(modelId)));
         }
 
         var whisper = new LocalWhisperModelProbe().Probe(directory);

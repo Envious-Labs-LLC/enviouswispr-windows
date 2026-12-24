@@ -216,6 +216,8 @@ public partial class App
                 workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
             FinalAsrEngine.Parakeet => CreateParakeetEngine(
                 workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => CreateCohereEngine(
+                engine, workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
         };
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
@@ -224,6 +226,8 @@ public partial class App
             {
                 FinalAsrEngine.Whisper => DiagnosticEngineChoice.Whisper,
                 FinalAsrEngine.Parakeet => DiagnosticEngineChoice.Parakeet,
+                FinalAsrEngine.CohereLarge => DiagnosticEngineChoice.CohereLarge,
+                FinalAsrEngine.CohereSmall => DiagnosticEngineChoice.CohereSmall,
             },
             HardwareClass: DiagnosticHardwareClassFor(hardware),
             RuntimeSelection: selectionReason));
@@ -266,6 +270,8 @@ public partial class App
             {
                 FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, whisperLanguage),
                 FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, whisperLanguage),
+                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                    CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, whisperLanguage),
             };
             started = _transcriptionEngine is null
                 ? new RuntimeWorkerResult(false, RuntimeWorkerState.Faulted)
@@ -332,6 +338,8 @@ public partial class App
             {
                 FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
                 FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                    CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
             });
         }
 
@@ -414,6 +422,55 @@ public partial class App
             sharesAcceleratorWithFinalAsr: sharesFinalAccelerator);
         _livePreviewOptions = options;
     }
+
+    private RuntimeWorkerTranscriptionEngine CreateCohereEngine(
+        FinalAsrEngine engine,
+        string workerExecutable,
+        string modelDirectory,
+        HardwareSnapshot hardware,
+        string language,
+        out DiagnosticRuntimeSelectionReason reason)
+    {
+        var selection = CohereRuntimeSelector.Select(hardware);
+        reason = selection.Provider == RuntimeProviderKind.Cpu
+            ? DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable
+            : DiagnosticRuntimeSelectionReason.GpuSelected;
+        return CohereWorker(engine, workerExecutable, modelDirectory, selection.Provider, selection, language);
+    }
+
+    private RuntimeWorkerTranscriptionEngine CreateCpuCohereEngine(
+        FinalAsrEngine engine,
+        string workerExecutable,
+        string modelDirectory,
+        HardwareSnapshot hardware,
+        string language)
+    {
+        var selection = CohereRuntimeSelector.Select(hardware);
+        return CohereWorker(engine, workerExecutable, modelDirectory, RuntimeProviderKind.Cpu, selection, language);
+    }
+
+    private RuntimeWorkerTranscriptionEngine CohereWorker(
+        FinalAsrEngine engine,
+        string workerExecutable,
+        string modelDirectory,
+        RuntimeProviderKind provider,
+        CohereRuntimeSelection selection,
+        string language) =>
+        new(new RuntimeWorkerTranscriptionOptions(
+            workerExecutable,
+            modelDirectory,
+            provider,
+            // Parakeet's two settings; a Cohere worker reads neither.
+            ParakeetModelPack.Quantized,
+            provider == RuntimeProviderKind.Cpu ? selection.ProcessorFallbackThreads : selection.ThreadCount,
+            CpuFallbackThreads: selection.ProcessorFallbackThreads,
+            Engine: engine,
+            Language: language,
+            CurrentLanguage: CurrentWhisperLanguage,
+            ResourceAdmission: _resourceArbiter,
+            ResourceProbe: _resourceProbe,
+            IsSessionActive: () => _sessionController?.CurrentSession is not null,
+            Logger: _logger));
 
     private RuntimeWorkerTranscriptionEngine? CreateParakeetEngine(
         string workerExecutable,
