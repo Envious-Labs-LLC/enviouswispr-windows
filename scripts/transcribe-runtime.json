@@ -1,7 +1,7 @@
 {
   "version": "0.6.0",
-  "url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz",
-  "size": 18044508,
-  "sha256": "d30604227513b5b6545544940806379b5d4e2349efd47265d4db6611cdab453f",
+  "url": "https://github.com/saurabhav88/transcribe.cpp/releases/download/ew-544-win-v0.6.0.1/transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz",
+  "size": 18044519,
+  "sha256": "619539989169c2055b31e20b3a108e9ae065b96fa1e2139a0110ca97b184c36a",
   "rootFolder": "transcribe-native-windows-x86_64-cpu-vulkan"
 }
