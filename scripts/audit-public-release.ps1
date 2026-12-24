@@ -222,11 +222,20 @@ try {
         throw 'The recording sound manifest does not contain the exact approved asset set.'
     }
 
+    # The one recording the app carries: known speech a graphics card is checked on (#519). A United
+    # States government work, in the public domain; pinned so it cannot be swapped for another.
+    $checkClip = 'src/Production/EnviousWispr.Runtime/GraphicsCheck/known-words.wav'
+    if ($tracked -cnotcontains $checkClip -or
+        (Get-FileHash -LiteralPath (Join-Path $repoRoot $checkClip) -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+        '59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e') {
+        throw "The reviewed graphics check clip is missing or has changed: $checkClip"
+    }
+
     $forbiddenExtensions = @('.gguf', '.onnx', '.ort', '.wav', '.mp3', '.pfx', '.p12', '.pem', '.key')
     $forbiddenTracked = @($tracked | Where-Object {
         $extension = [IO.Path]::GetExtension($_).ToLowerInvariant()
         $isReviewedAudio = $extension -eq '.wav' -and
-            ($reviewedFixturePaths.Contains($_) -or $reviewedSoundPaths.Contains($_))
+            ($reviewedFixturePaths.Contains($_) -or $reviewedSoundPaths.Contains($_) -or $_ -ceq $checkClip)
         $forbiddenExtensions -contains $extension -and -not $isReviewedAudio
     })
     if ($forbiddenTracked.Count -gt 0) {
