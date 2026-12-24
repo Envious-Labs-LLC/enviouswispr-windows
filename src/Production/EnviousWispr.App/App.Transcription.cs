@@ -439,12 +439,8 @@ public partial class App
             new LocalParakeetModelProbe().Probe(parakeetModelDirectory).Int8Complete;
         var whisperPreviewComplete = modelDirectory is not null &&
             new LocalWhisperModelProbe().Probe(modelDirectory).PreviewSmallComplete;
-        // The preview follows this PC's check of the installed Whisper model, whichever engine dictates.
-        var provider = WhisperPreviewRuntime.Select(
-            hardware,
-            forceCpu,
-            vulkanAnswered: WantsVulkan(FinalAsrEngine.Whisper, hardware) &&
-                CheckedCardProvider(FinalAsrEngine.Whisper) == RuntimeProviderKind.Vulkan);
+        // Without NVIDIA's files the preview stays on the processor; only final transcription uses Vulkan (#521).
+        var provider = WhisperPreviewRuntime.Select(hardware, forceCpu);
         var plan = LivePreviewRuntimeResolver.Resolve(
             _settings.Preferences.LivePreviewEngine,
             workerExecutable,

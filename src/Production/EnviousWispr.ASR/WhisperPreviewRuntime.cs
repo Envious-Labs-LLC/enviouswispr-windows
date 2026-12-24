@@ -21,14 +21,7 @@ public static class WhisperPreviewRuntime
     /// Set when the final engine has already fallen back to the processor. The preview must not then
     /// claim the card: it would be competing with a transcription that already failed to get it.
     /// </param>
-    /// <param name="vulkanAnswered">
-    /// Set when this PC's check chose Vulkan for the final Whisper model. CUDA and the forced processor
-    /// still come first.
-    /// </param>
-    public static RuntimeProviderKind Select(
-        HardwareSnapshot hardware,
-        bool forceCpu = false,
-        bool vulkanAnswered = false)
+    public static RuntimeProviderKind Select(HardwareSnapshot hardware, bool forceCpu = false)
     {
         ArgumentNullException.ThrowIfNull(hardware);
         return !forceCpu &&
@@ -37,8 +30,6 @@ public static class WhisperPreviewRuntime
             hardware.Cuda.DeviceCount > 0 &&
             hardware.IsWhisperCudaDependencySetAvailable
                 ? RuntimeProviderKind.Cuda
-                : !forceCpu && vulkanAnswered
-                    ? RuntimeProviderKind.Vulkan
-                    : RuntimeProviderKind.Cpu;
+                : RuntimeProviderKind.Cpu;
     }
 }
