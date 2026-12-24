@@ -5,6 +5,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.PostProcessing.Learning;

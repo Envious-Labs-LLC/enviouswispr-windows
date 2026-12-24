@@ -51,7 +51,7 @@ public sealed record FileSpeechModelPresentation(
                 EnginePolishPresentation.DescribeEngine(speech.Engine).IconGlyph,
                 EnginePolishPresentation.DescribeModelChoice(speech.Engine).Tagline,
                 language != LanguageCatalog.AutomaticCode && !LanguageCatalog.IsSupported(speech.Engine, language)
-                    ? $"Doesn't know {LanguageCatalog.DisplayNameFor(language)}. Uses Automatic."
+                    ? $"Doesn't know {LanguageCatalog.EnglishNameFor(language)}. Uses Automatic."
                     : null,
                 speech.Engine == selected))
             .ToArray();
