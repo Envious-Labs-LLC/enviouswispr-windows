@@ -147,7 +147,7 @@ public sealed partial class SqliteHistoryStore
                 cmd.Parameters.AddWithValue("$providerId", (object?)replacement.PolishProviderId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$modelId", (object?)replacement.PolishModelId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$searchKeywords", (object?)replacement.SearchKeywords ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$isFile", IsFileTranscription(replacement) ? 1 : 0);
+                cmd.Parameters.AddWithValue("$isFile", HistoryEntryKinds.IsFileTranscription(replacement) ? 1 : 0);
                 cmd.Parameters.AddWithValue("$searchLabels", BuildSearchLabels(replacement));
                 cmd.Parameters.AddWithValue("$createdTicks", replacement.CreatedAt.UtcTicks);
                 cmd.Parameters.AddWithValue("$createdIso", replacement.CreatedAt.ToString("O", CultureInfo.InvariantCulture));
