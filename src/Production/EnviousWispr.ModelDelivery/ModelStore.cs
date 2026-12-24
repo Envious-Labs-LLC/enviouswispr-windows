@@ -341,10 +341,21 @@ public sealed class ModelStore
         }
     }
 
-    public async Task<IReadOnlyList<InstalledModelVersion>> ListInstalledAsync(
+    public Task<IReadOnlyList<InstalledModelVersion>> ListInstalledAsync(
         string? modelId = null,
-        CancellationToken cancellationToken = default,
-        bool hashFiles = true)
+        CancellationToken cancellationToken = default) =>
+        ListAsync(modelId, hashFiles: true, cancellationToken);
+
+    /// <summary>One model's installed versions, checked by size instead of by hashing (see <see cref="OpenActiveBySizeAsync"/>).</summary>
+    public Task<IReadOnlyList<InstalledModelVersion>> ListInstalledBySizeAsync(
+        string modelId,
+        CancellationToken cancellationToken = default) =>
+        ListAsync(modelId, hashFiles: false, cancellationToken);
+
+    private async Task<IReadOnlyList<InstalledModelVersion>> ListAsync(
+        string? modelId,
+        bool hashFiles,
+        CancellationToken cancellationToken)
     {
         if (modelId is not null)
         {

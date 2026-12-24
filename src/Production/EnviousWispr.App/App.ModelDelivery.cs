@@ -250,7 +250,9 @@ public partial class App
             var directory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(true);
             installed = directory is not null && ModelIsComplete(modelId, directory);
             var storeInstalled = installed &&
-                (await OfflineModelStore.ListInstalledAsync(modelId, hashFiles: !IsCohereModel(modelId)).ConfigureAwait(true)).Count > 0;
+                (IsCohereModel(modelId)
+                    ? await OfflineModelStore.ListInstalledBySizeAsync(modelId).ConfigureAwait(true)
+                    : await OfflineModelStore.ListInstalledAsync(modelId).ConfigureAwait(true)).Count > 0;
             var legacyRoot = Path.Combine(ModelStoreRoot, modelId);
             canRemove = storeInstalled || (installed && Directory.Exists(legacyRoot));
         }
