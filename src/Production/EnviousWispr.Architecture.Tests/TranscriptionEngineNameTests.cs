@@ -1,3 +1,4 @@
+using EnviousWispr.Presentation;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -128,8 +129,9 @@ public sealed partial class DesignSystemTokenTests
     {
         var xaml = AppXamlSources.ReadMainWindowAndPagesText(FindRepositoryRoot());
 
-        Assert.Contains("Content=\"Parakeet\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Content=\"Whisper\"", xaml, StringComparison.Ordinal);
+        Assert.All(
+            SpeechModels.All,
+            model => Assert.Equal(model.Name, EnginePolishPresentation.DescribeEngine(model.Engine).Name));
         Assert.DoesNotContain("Text=\"Automatic\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Content=\"Automatic\"", xaml, StringComparison.Ordinal);
 

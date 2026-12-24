@@ -3632,8 +3632,6 @@ public sealed partial class DesignSystemTokenTests
             "EgOneMicroStatusBadge",
             "ActiveEngineBadge",
             "ActiveEngineStatusBadge",
-            "ParakeetEngineBadge",
-            "WhisperEngineBadge",
             "ActivePolishProviderBadge",
         })
         {

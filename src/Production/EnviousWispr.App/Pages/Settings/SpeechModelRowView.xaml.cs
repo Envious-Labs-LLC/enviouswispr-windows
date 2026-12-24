@@ -2,6 +2,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -54,6 +55,7 @@ public sealed partial class SpeechModelRowView : UserControl
         if (StatusText.Text != status)
         {
             StatusText.Text = status;
+            FrameworkElementAutomationPeer.FromElement(StatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
 
         Progress.Visibility = card.ShowProgress ? Visibility.Visible : Visibility.Collapsed;

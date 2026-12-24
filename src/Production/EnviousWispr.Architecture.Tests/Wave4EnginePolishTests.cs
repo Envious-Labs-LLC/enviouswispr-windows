@@ -304,11 +304,11 @@ public sealed class Wave4EnginePolishTests
                 .Order()
                 .Select(File.ReadAllText));
 
-        Assert.Contains("Click=\"EngineCardClicked\"", mainWindowXaml, StringComparison.Ordinal);
+        Assert.Contains("<pages:SpeechModelRowView x:Name=\"ParakeetModelRow\"", mainWindowXaml, StringComparison.Ordinal);
         Assert.Contains("Click=\"PolishProviderCardClicked\"", mainWindowXaml, StringComparison.Ordinal);
-        Assert.Contains("if (_lastActiveEngine == selectedEngine)", mainWindowCode, StringComparison.Ordinal);
+        Assert.Contains("_lastActiveEngine == engine", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("if (_lastActivePolishProvider == provider)", mainWindowCode, StringComparison.Ordinal);
-        Assert.Contains("SetSelectedFinalEngineCards(selectedEngine);", mainWindowCode, StringComparison.Ordinal);
+        Assert.Contains("RenderSpeechEngineCards(selectedEngine);", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("SelectChoice(PolishProviderChoices, selectedIndex);", mainWindowCode, StringComparison.Ordinal);
         Assert.Contains("SetPolishProviderChooserOpen(false);", mainWindowCode, StringComparison.Ordinal);
 
