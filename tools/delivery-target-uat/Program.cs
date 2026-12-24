@@ -70,7 +70,7 @@ internal static class Program
         string? forbiddenSubstring,
         string[] copyAnswers)
     {
-        var caretAtStart = mode == "caret-start";
+        var caretAtStart = mode is "caret-start" or "ignores-paste";
         var form = new TargetForm
         {
             Name = "Phase13DeliveryTarget",
@@ -194,6 +194,9 @@ internal static class Program
                 // to finish: its value write lands, the read-back differs, and the adapter must
                 // report the insertion unverified and paste nothing after it.
                 RewriteOnSetText = mode == "unverified-write",
+                // A PASTE THAT IS SENT AND NEVER LANDS (#520): the message is counted and dropped, so the
+                // field keeps its text while the adapter's Ctrl+V was accepted.
+                IgnorePaste = mode == "ignores-paste",
                 Name = mode == "password" ? "ProtectedField" : "StandardEditField",
                 AccessibleName = manualMicrophone
                     ? "Physical microphone delivery target"
@@ -319,7 +322,9 @@ internal static class Program
             form.Activate();
             form.BringToFront();
             focusTarget.Focus();
-            if (focusTarget is TextBox textBox)
+            // ONLY WHILE THE BOX STILL HOLDS ITS STARTING TEXT. The focus hold runs every 100 ms, and moving
+            // the caret back after a paste made the app's arrival check read nothing left of it (#520).
+            if (focusTarget is TextBox textBox && textBox.Text == SeedText)
             {
                 textBox.SelectionStart = caretAtStart ? 0 : textBox.TextLength;
                 textBox.SelectionLength = 0;
@@ -630,12 +635,20 @@ internal static class Program
 
         public int Rewrites { get; private set; }
 
+        /// <summary>Whether a paste is counted and then dropped.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool IgnorePaste { get; init; }
+
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WmPaste)
             {
                 PasteMessages++;
-                base.WndProc(ref m);
+                if (!IgnorePaste)
+                {
+                    base.WndProc(ref m);
+                }
+
                 MessageCounted?.Invoke(this, EventArgs.Empty);
                 return;
             }
