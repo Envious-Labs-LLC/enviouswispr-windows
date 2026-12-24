@@ -172,6 +172,7 @@ try {
     $lines.Add('| --- | --- |')
     $lines.Add('| transcribe.cpp | MIT, Copyright (c) 2026 The transcribe.cpp authors |')
     $lines.Add('| ggml (inside transcribe.cpp) | MIT |')
+    $lines.Add('| Unicode helpers ported from llama.cpp (inside transcribe.cpp) | MIT |')
     $lines.Add('| miniz (inside transcribe.cpp) | MIT |')
     $lines.Add('| Silero VAD (inside transcribe.cpp) | MIT |')
     $lines.Add('| Unicode data tables (inside transcribe.cpp) | Unicode License v3 |')
