@@ -1028,7 +1028,7 @@ public sealed partial class MainWindow
         }
 
         var dialog = new LanguagePickerDialog(
-            engineOverride ?? SelectedFinalEngine(),
+            engineOverride ?? LanguageEngine(),
             _selectedWhisperLanguage,
             SelectedEnglishSpelling(),
             _settings?.RecentLanguages,
@@ -1129,7 +1129,7 @@ public sealed partial class MainWindow
                 ParakeetLanguageUnsupportedCard.Visibility = Visibility.Visible;
                 SetLiveText(
                     ParakeetLanguageUnsupportedText,
-                    engine == FinalAsrEngine.Parakeet
+                    engine == FinalAsrEngine.Parakeet && SelectedFinalEngine() == engine
                         ? $"{displayName} is saved for Whisper. Parakeet supports 25 European languages, so it is detecting automatically right now."
                         : $"{displayName} is saved, but {SpeechModels.For(engine).Name} does not support it, so the language is not locked right now.");
             }
