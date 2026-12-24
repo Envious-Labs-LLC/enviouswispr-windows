@@ -1,6 +1,7 @@
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
+using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.History;
 
@@ -78,6 +79,27 @@ public sealed class HistoryRetranscriptionTests : IDisposable
 
         Assert.Equal(HistoryRetranscriptionStatus.Changed, gone.Status);
         Assert.Null(await store.GetAsync(deleted.Id));
+    }
+
+    [Fact]
+    public async Task UndoPutsBackThePolishedFileEntrysSubtitleTiming()
+    {
+        var store = Store(sqlite: true);
+        var entry = await Added(store, FileEntry());
+        var timings = new TranscriptTimingStore(Path.Combine(_folder, "timings"));
+        var timing = TranscriptTimingSidecarBuilder.BuildFromTokenTimings(
+            "old words unpolished",
+            [new TranscriptTokenTiming("old", 0, 100), new TranscriptTokenTiming(" words", 100, 200), new TranscriptTokenTiming(" unpolished", 200, 300)]);
+        Assert.NotNull(timing);
+        await timings.SaveAsync(entry.Id, timing);
+        var service = new HistoryRetranscriptionService(store, timings, audio: null);
+
+        var result = await service.RunAsync(
+            entry.Id, FinalAsrEngine.Whisper, (_, _, _) => Task.FromResult(Completed("new words")), CancellationToken.None);
+        Assert.False(timings.HasSidecar(entry.Id));
+
+        Assert.Equal(HistoryRetranscriptionStatus.Replaced, await service.UndoAsync(result.Undo!));
+        Assert.NotNull(await timings.LoadAsync(entry.Id, "old words unpolished"));
     }
 
     [Fact]

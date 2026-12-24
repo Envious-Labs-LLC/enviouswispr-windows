@@ -117,7 +117,6 @@ public sealed partial class MainWindow
         _rerunCancel = cancel;
         _isRepolishing = true;
         _repolishingHistoryEntryId = entry.Id;
-        _rerunUndos.Remove(entry.Id);
         ClearCardInlineNotice(entry.Id);
         UpdateHistorySelectionDependentButtons();
 
@@ -149,6 +148,12 @@ public sealed partial class MainWindow
             return;
         }
 
+        // A run that wrote nothing leaves an earlier offer standing; a changed entry can no longer be undone.
+        if (result.Status == HistoryRetranscriptionStatus.Changed)
+        {
+            _rerunUndos.Remove(entry.Id);
+        }
+
         if (result.Undo is { } undo)
         {
             _rerunUndos[entry.Id] = undo;
@@ -169,7 +174,7 @@ public sealed partial class MainWindow
                     : Words.FailedText,
                 _ => Words.FailedText,
             },
-            result.Undo is null ? null : Words.UndoText);
+            _rerunUndos.ContainsKey(entry.Id) ? Words.UndoText : null);
         await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
     }
 
@@ -223,10 +228,10 @@ public sealed partial class MainWindow
     /// <summary>Leaving History ends the offers to Undo; a run still going keeps its line and its Stop.</summary>
     private void ForgetRetranscriptionOffers()
     {
+        _rerunUndos.Clear();
         foreach (var entryId in _rerunLines.Keys.Where(id => id != _repolishingHistoryEntryId || _rerunCancel is null).ToArray())
         {
             _rerunLines.Remove(entryId);
-            _rerunUndos.Remove(entryId);
             if (_renderedItemsById.TryGetValue(entryId, out var card))
             {
                 card.SetRerunLine(null, null);

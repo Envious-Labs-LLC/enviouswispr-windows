@@ -71,7 +71,8 @@ public partial class App
             {
                 _historyRerunActive = false;
                 attempt.Hold.Dispose();
-                TrySchedulePendingModelRefresh();
+                // The run ends on a background thread, and a refresh touches the window.
+                PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
             }
         }
     }

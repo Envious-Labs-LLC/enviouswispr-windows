@@ -116,6 +116,16 @@ public sealed partial class SqliteHistoryStore
                     """
                     UPDATE history_entries
                     SET text = $text,
+                        created_at_utc_ticks = $createdTicks,
+                        created_at_iso = $createdIso,
+                        was_delivered = $wasDelivered,
+                        expires_at_utc_ticks = $expiresTicks,
+                        expires_at_iso = $expiresIso,
+                        audio_file_name = $audioFile,
+                        audio_duration_ms = $audioMs,
+                        target_app_name = $targetAppName,
+                        source_file_path = $sourceFilePath,
+                        meeting_id = $meetingId,
                         engine_id = $engineId,
                         was_polished = $wasPolished,
                         original_text = $originalText,
@@ -139,6 +149,16 @@ public sealed partial class SqliteHistoryStore
                 cmd.Parameters.AddWithValue("$searchKeywords", (object?)replacement.SearchKeywords ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$isFile", IsFileTranscription(replacement) ? 1 : 0);
                 cmd.Parameters.AddWithValue("$searchLabels", BuildSearchLabels(replacement));
+                cmd.Parameters.AddWithValue("$createdTicks", replacement.CreatedAt.UtcTicks);
+                cmd.Parameters.AddWithValue("$createdIso", replacement.CreatedAt.ToString("O", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("$wasDelivered", replacement.WasDelivered ? 1 : 0);
+                cmd.Parameters.AddWithValue("$expiresTicks", replacement.ExpiresAt is { } expiry ? expiry.UtcTicks : DBNull.Value);
+                cmd.Parameters.AddWithValue("$expiresIso", replacement.ExpiresAt is { } iso ? iso.ToString("O", CultureInfo.InvariantCulture) : DBNull.Value);
+                cmd.Parameters.AddWithValue("$audioFile", (object?)replacement.AudioFileName ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$audioMs", replacement.AudioDurationMs is { } ms ? ms : DBNull.Value);
+                cmd.Parameters.AddWithValue("$targetAppName", (object?)replacement.TargetAppName ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$sourceFilePath", (object?)replacement.SourceFilePath ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$meetingId", replacement.MeetingId is { } meeting ? meeting.ToString("D") : DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
 

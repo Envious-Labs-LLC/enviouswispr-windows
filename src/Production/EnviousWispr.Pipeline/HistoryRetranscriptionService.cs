@@ -99,9 +99,11 @@ public sealed class HistoryRetranscriptionService(
 
         // A saved recording may otherwise be pruned by a newer take while it is being read.
         using var protection = before.AudioFileName is { } recording ? audio?.BeginExportProtection(recording) : null;
+        // Timing belongs to the words before AI Polish, as subtitle export reads it.
+        var timedText = string.IsNullOrWhiteSpace(before.OriginalText) ? before.Text : before.OriginalText;
         var oldTiming = timings is null
             ? null
-            : await timings.LoadAsync(before.Id, before.Text, CancellationToken.None).ConfigureAwait(false);
+            : await timings.LoadAsync(before.Id, timedText, CancellationToken.None).ConfigureAwait(false);
 
         var result = await transcribe(path, LanguageFor(before, model), cancellationToken).ConfigureAwait(false);
         if (cancellationToken.IsCancellationRequested || result.Outcome == FileTranscriptionOutcome.Cancelled)
