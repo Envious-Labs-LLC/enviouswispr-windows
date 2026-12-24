@@ -926,15 +926,10 @@ public partial class App
                         window.SetModelDelivery(presentation);
                     }
 
-                    if (string.Equals(_activeDownloadModelId, ParakeetTranscriptionEngine.ModelId, StringComparison.Ordinal))
+                    if (SpeechModels.All.FirstOrDefault(model => model.ModelId == _activeDownloadModelId) is { } downloading)
                     {
-                        _speechEngineDeliveries[ParakeetTranscriptionEngine.ModelId] = new(SpeechModelDelivery.Downloading, percent, presentation.Text);
-                        window.SetSpeechEngineDelivery(FinalAsrEngine.Parakeet, presentation);
-                    }
-                    else if (string.Equals(_activeDownloadModelId, WhisperTranscriptionEngine.ModelId, StringComparison.Ordinal))
-                    {
-                        _speechEngineDeliveries[WhisperTranscriptionEngine.ModelId] = new(SpeechModelDelivery.Downloading, percent, presentation.Text);
-                        window.SetSpeechEngineDelivery(FinalAsrEngine.Whisper, presentation);
+                        _speechEngineDeliveries[downloading.ModelId] = new(SpeechModelDelivery.Downloading, percent, presentation.Text);
+                        window.SetSpeechEngineDelivery(downloading.Engine, presentation);
                     }
                 }
             }

@@ -212,19 +212,7 @@ public static class OnboardingRestore
             HotkeyGestureText: hotkeyText);
     }
 
-    public static string NormalizeSpeechModelId(FinalAsrEngine engine, string? rawModelId)
-    {
-        if (engine == FinalAsrEngine.Whisper)
-        {
-            return WhisperModelIds.Final;
-        }
-
-        if (string.IsNullOrWhiteSpace(rawModelId) ||
-            string.Equals(rawModelId.Trim(), ParakeetModelIds.LegacyV3, StringComparison.OrdinalIgnoreCase))
-        {
-            return ParakeetModelIds.Final;
-        }
-
-        return ParakeetModelIds.Final;
-    }
+    /// <summary>Each engine ships one final model, so a saved model id (retired ones included) resolves to it.</summary>
+    public static string NormalizeSpeechModelId(FinalAsrEngine engine, string? rawModelId) =>
+        SpeechModels.For(engine).ModelId;
 }

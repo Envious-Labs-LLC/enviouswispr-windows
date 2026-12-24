@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         var engine = string.Equals(tag, "Whisper", StringComparison.Ordinal)
             ? FinalAsrEngine.Whisper
             : FinalAsrEngine.Parakeet;
-        var modelId = engine == FinalAsrEngine.Whisper ? WhisperModelIds.Final : ParakeetModelIds.Final;
+        var modelId = SpeechModels.For(engine).ModelId;
         _onboarding.SelectSpeech(engine, modelId);
         _onboardingLipsTracker.ObserveSpeechSelected(_onboarding.Choices.SpeechEngine, _onboarding.Choices.SpeechModelId);
         SyncLiveInventoryToOnboarding();
@@ -557,9 +557,7 @@ public sealed partial class MainWindow
         }
 
         SyncLiveInventoryToOnboarding();
-        var speechInstalled = _onboarding.Choices.SpeechEngine == FinalAsrEngine.Whisper
-            ? _whisperModelState.IsInstalled
-            : _parakeetModelState.IsInstalled;
+        var speechInstalled = ModelStateFor(_onboarding.Choices.SpeechEngine).IsInstalled;
         var polishInstalled = !_onboarding.RequiresLocalEgOne ||
             ResolveEgOneDisplayState(EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)).IsInstalled;
         var needsDownload = !speechInstalled || !polishInstalled;
@@ -585,9 +583,7 @@ public sealed partial class MainWindow
 
     private void StartOnboardingDownloadsIfNeeded()
     {
-        var speechInstalled = _onboarding.Choices.SpeechEngine == FinalAsrEngine.Whisper
-            ? _whisperModelState.IsInstalled
-            : _parakeetModelState.IsInstalled;
+        var speechInstalled = ModelStateFor(_onboarding.Choices.SpeechEngine).IsInstalled;
         var polishInstalled = !_onboarding.RequiresLocalEgOne ||
             ResolveEgOneDisplayState(EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)).IsInstalled;
         if (speechInstalled && polishInstalled)

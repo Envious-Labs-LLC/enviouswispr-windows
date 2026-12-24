@@ -84,11 +84,17 @@ public sealed record SpeechSetupFacts(
     bool ParakeetDownloading,
     bool WhisperDownloading)
 {
-    public bool? IsInstalled(FinalAsrEngine engine) =>
-        engine == FinalAsrEngine.Whisper ? WhisperInstalled : ParakeetInstalled;
+    public bool? IsInstalled(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Whisper => WhisperInstalled,
+        FinalAsrEngine.Parakeet => ParakeetInstalled,
+    };
 
-    public bool IsDownloading(FinalAsrEngine engine) =>
-        engine == FinalAsrEngine.Whisper ? WhisperDownloading : ParakeetDownloading;
+    public bool IsDownloading(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Whisper => WhisperDownloading,
+        FinalAsrEngine.Parakeet => ParakeetDownloading,
+    };
 }
 
 public sealed record SpeechSetupLeaveRequest(
@@ -230,11 +236,7 @@ public static class SpeechSetupLeaveGuard
         };
     }
 
-    public static string FormatEngineName(FinalAsrEngine engine) => engine switch
-    {
-        FinalAsrEngine.Whisper => "Whisper",
-        _ => "Parakeet",
-    };
+    public static string FormatEngineName(FinalAsrEngine engine) => SpeechModels.For(engine).Name;
 }
 
 public enum PolishSetupProblemKind

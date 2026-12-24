@@ -135,9 +135,8 @@ public partial class App
 
         try
         {
-            var speechEngine = string.Equals(speechModelId, WhisperTranscriptionEngine.ModelId, StringComparison.Ordinal)
-                ? FinalAsrEngine.Whisper
-                : FinalAsrEngine.Parakeet;
+            var speechEngine = SpeechModels.All.FirstOrDefault(model => model.ModelId == speechModelId)?.Engine
+                ?? FinalAsrEngine.Parakeet;
             var speechState = await ProbeSpeechEngineModelAsync(speechEngine).ConfigureAwait(true);
             var normalizedPolishId = string.IsNullOrWhiteSpace(polishModelId)
                 ? null
@@ -384,9 +383,8 @@ public partial class App
             CanDownload: snapshot.Speech.CanRetry,
             CanCancel: snapshot.Speech.CanCancel,
             Stage: speechStage);
-        var speechEngine = string.Equals(snapshot.Speech.ModelId, WhisperTranscriptionEngine.ModelId, StringComparison.Ordinal)
-            ? FinalAsrEngine.Whisper
-            : FinalAsrEngine.Parakeet;
+        var speechEngine = SpeechModels.All.FirstOrDefault(model => model.ModelId == snapshot.Speech.ModelId)?.Engine
+            ?? FinalAsrEngine.Parakeet;
         window.SetSpeechEngineDelivery(speechEngine, speechPresentation);
         window.SetModelDelivery(speechPresentation);
 
