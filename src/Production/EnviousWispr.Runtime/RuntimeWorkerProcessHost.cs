@@ -55,6 +55,18 @@ public sealed partial class RuntimeWorkerSupervisor
         }
     }
 
+    /// <summary>
+    /// A person waits for this worker's answer, so Windows must not power throttle it (#538). A worker
+    /// lowered on purpose, the live preview, is left to Windows.
+    /// </summary>
+    private void KeepAtFullSpeedUnlessInBackground(Process process)
+    {
+        if (_processPriority is not (ProcessPriorityClass.BelowNormal or ProcessPriorityClass.Idle))
+        {
+            _ = WindowsPowerThrottling.TryKeepAtFullSpeed(process);
+        }
+    }
+
     /// <summary>Ends the current generation: asks the worker to leave, kills it if it does not, and observes the exit.</summary>
     /// <remarks>
     /// OWNERSHIP IS TAKEN, NOT ASSUMED. The generation's ownership is what an abort takes too; a stop

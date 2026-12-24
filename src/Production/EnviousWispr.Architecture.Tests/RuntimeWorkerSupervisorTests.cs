@@ -591,6 +591,23 @@ public sealed class RuntimeWorkerSupervisorTests
         Assert.False(supervisor.HasProcessJob);
     }
 
+    /// <summary>A worker a person waits on is kept out of power throttling; one lowered on purpose is not (#538).</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(ProcessPriorityClass.Normal, true)]
+    [InlineData(ProcessPriorityClass.BelowNormal, false)]
+    public async Task OnlyAWorkerNobodyLoweredRunsAtFullSpeed(ProcessPriorityClass? priority, bool fullSpeed)
+    {
+        await using var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), maximumRestarts: 0, processPriority: priority);
+        var started = await supervisor.StartAsync(RequestTimeout);
+        Assert.True(started.Succeeded);
+        using var worker = Process.GetProcessById(supervisor.WorkerProcessId!.Value);
+
+        Assert.Equal(
+            OperatingSystem.IsWindows() ? fullSpeed : (bool?)null,
+            WindowsPowerThrottling.IsKeptAtFullSpeed(worker));
+    }
+
     private static RuntimeWorkerTranscriptionRequest TranscriptionRequest() => new(
         Guid.NewGuid(), "unused-test-audio", SampleCount: 1);
 
