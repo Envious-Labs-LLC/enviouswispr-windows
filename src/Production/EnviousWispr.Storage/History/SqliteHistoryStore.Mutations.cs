@@ -597,7 +597,7 @@ public sealed partial class SqliteHistoryStore
         DictationHistoryEntry entry)
     {
         var searchLabels = BuildSearchLabels(entry);
-        var isFile = IsFileTranscription(entry) ? 1 : 0;
+        var isFile = HistoryEntryKinds.IsFileTranscription(entry) ? 1 : 0;
 
         using (var cmd = connection.CreateCommand())
         {

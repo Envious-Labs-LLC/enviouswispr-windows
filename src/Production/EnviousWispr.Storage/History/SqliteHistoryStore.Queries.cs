@@ -418,12 +418,6 @@ public sealed partial class SqliteHistoryStore
             searchKeywords);
     }
 
-    private static bool IsFileTranscription(DictationHistoryEntry entry) =>
-        entry.MeetingId is null
-        && (!string.IsNullOrWhiteSpace(entry.SourceFilePath)
-            || entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase)
-            || entry.EngineId.Contains("transcribe", StringComparison.OrdinalIgnoreCase));
-
     internal static string BuildSearchLabels(DictationHistoryEntry entry)
     {
         var sb = new StringBuilder();
