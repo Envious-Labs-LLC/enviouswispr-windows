@@ -36,7 +36,7 @@ public sealed class MeetingWorkerCancelTests
             CudaRuntimeDirectory: null,
             EffectiveLanguageCode: "en",
             ResourceAdmission: arbiter,
-            ResourceProbe: new WindowsSystemResourceProbe(),
+            ResourceProbe: new HealthyMachine(),
             IsSessionActive: () => false,
             Logger: new SilentLog(),
             OnCardFailed: () => cardFailures++,
