@@ -22,9 +22,7 @@ public static class CohereRuntimeSelector
     {
         ArgumentNullException.ThrowIfNull(hardware);
         var processorThreads = Math.Clamp(hardware.PhysicalCoreCount, MinimumThreads, MaximumThreads);
-        var hasGraphics = hardware.HasActiveAdapter(GraphicsVendor.Nvidia) ||
-            hardware.HasActiveAdapter(GraphicsVendor.Amd) ||
-            hardware.HasActiveAdapter(GraphicsVendor.Intel);
+        var hasGraphics = hardware.HasVulkanCandidate;
 
         // Vulkan runs on any of the three; a card that turns out unable to is caught when the
         // worker loads it, which then falls back to the processor.

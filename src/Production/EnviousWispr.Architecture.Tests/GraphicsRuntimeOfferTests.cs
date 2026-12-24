@@ -42,11 +42,11 @@ public sealed class GraphicsRuntimeOfferTests
     }
 
     [Fact]
-    public void AnNvidiaCardRunningWhisperOnTheProcessorForWantOfTheRuntimeIsOffered()
+    public void AnNvidiaCardWithoutTheRuntimeIsOfferedItWhileWhisperUsesVulkan()
     {
         var hardware = Snapshot(driver: true, GraphicsVendor.Nvidia, runtimeFiles: false);
         Assert.Equal(
-            RuntimeProviderKind.Cpu,
+            RuntimeProviderKind.Vulkan,
             WhisperRuntimeSelector.Select(hardware, WhisperInstalled).Provider);
 
         Assert.True(GraphicsRuntimeOffer.ShouldOffer(hardware, FinalAsrEngine.Whisper, null, WhisperInstalled, runtimeInstalled: false));

@@ -116,6 +116,17 @@ public sealed class WhisperPreviewRuntimeTests
         Assert.Equal(final.Provider, WhisperPreviewRuntime.Select(hardware));
     }
 
+    [Fact]
+    public void ThePreviewUsesVulkanOnlyWhenTheCheckChoseItAndNeverOverCudaOrAForcedProcessor()
+    {
+        var noCuda = Hardware(cuda: false, whisperFiles: false, onnxRuntimeFiles: false);
+        var cuda = Hardware(cuda: true, whisperFiles: true, onnxRuntimeFiles: false);
+
+        Assert.Equal(RuntimeProviderKind.Vulkan, WhisperPreviewRuntime.Select(noCuda, vulkanAnswered: true));
+        Assert.Equal(RuntimeProviderKind.Cpu, WhisperPreviewRuntime.Select(noCuda, forceCpu: true, vulkanAnswered: true));
+        Assert.Equal(RuntimeProviderKind.Cuda, WhisperPreviewRuntime.Select(cuda, vulkanAnswered: true));
+    }
+
     private static HardwareSnapshot Hardware(bool cuda, bool whisperFiles, bool onnxRuntimeFiles) => new(
         HardwareProbeStatus.Complete,
         ProcessorArchitectureKind.X64,

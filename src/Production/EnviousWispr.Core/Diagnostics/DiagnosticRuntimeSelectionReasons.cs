@@ -60,7 +60,9 @@ public static class DiagnosticRuntimeSelectionReasons
         return selection.Reason switch
         {
             WhisperRuntimeSelectionReason.NvidiaCudaWithFullPrecisionModel or
-                WhisperRuntimeSelectionReason.NvidiaCudaWithQuantizedModel =>
+                WhisperRuntimeSelectionReason.NvidiaCudaWithQuantizedModel or
+                WhisperRuntimeSelectionReason.VulkanWithFullPrecisionModel or
+                WhisperRuntimeSelectionReason.VulkanWithQuantizedModel =>
                 DiagnosticRuntimeSelectionReason.GpuSelected,
 
             // BOTH TUNED-CPU MEMBERS MEAN THE SAME THING TO A READER. The selector tries the card

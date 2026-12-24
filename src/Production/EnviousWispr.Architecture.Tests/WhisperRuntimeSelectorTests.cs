@@ -103,6 +103,41 @@ public sealed class WhisperRuntimeSelectorTests
         Assert.Equal(WhisperRuntimeSelectionReason.RequestedProviderUnavailable, result.Reason);
     }
 
+    [Theory]
+    [InlineData(GraphicsVendor.Amd)]
+    [InlineData(GraphicsVendor.Intel)]
+    [InlineData(GraphicsVendor.Nvidia)]
+    public void ACardWithoutCudaFilesIsTriedThroughVulkanUnlessTheProcessorWasAsked(GraphicsVendor vendor)
+    {
+        var hardware = Hardware(cuda: false) with
+        {
+            GraphicsAdapters = [new GraphicsAdapterCapability(vendor, IsActive: true, IsDirectMlCandidate: true)],
+        };
+        var models = new WhisperModelInventory(QuantizedComplete: true, FullPrecisionComplete: true);
+
+        var automatic = WhisperRuntimeSelector.Select(hardware, models);
+        var processor = WhisperRuntimeSelector.Select(hardware, models, RuntimeProviderPreference.Cpu);
+
+        Assert.Equal(RuntimeProviderKind.Vulkan, automatic.Provider);
+        Assert.Equal(WhisperRuntimeSelectionReason.VulkanWithQuantizedModel, automatic.Reason);
+        Assert.Equal(RuntimeProviderKind.Cpu, processor.Provider);
+    }
+
+    [Fact]
+    public void CudaStillWinsOverVulkan()
+    {
+        var hardware = Hardware(cuda: true) with
+        {
+            GraphicsAdapters = [new GraphicsAdapterCapability(GraphicsVendor.Nvidia, IsActive: true, IsDirectMlCandidate: true)],
+        };
+
+        var result = WhisperRuntimeSelector.Select(
+            hardware,
+            new WhisperModelInventory(QuantizedComplete: true, FullPrecisionComplete: false));
+
+        Assert.Equal(RuntimeProviderKind.Cuda, result.Provider);
+    }
+
     private static HardwareSnapshot Hardware(bool cuda) => new(
         HardwareProbeStatus.Complete,
         ProcessorArchitectureKind.X64,
