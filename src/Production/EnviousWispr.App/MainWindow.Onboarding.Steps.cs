@@ -136,8 +136,10 @@ public sealed partial class MainWindow
         {
             OnboardingLanguageChipsGrid.ColumnSpacing = spacing;
             OnboardingLanguageChipsGrid.RowSpacing = 0;
-            OnboardingLanguageChipsCol0.Width = new GridLength(2, GridUnitType.Star);
-            OnboardingLanguageChipsCol1.Width = new GridLength(3, GridUnitType.Star);
+            // Sized to their words and centred as a pair: fixed shares cut off the longer model names.
+            OnboardingLanguageChipsGrid.HorizontalAlignment = HorizontalAlignment.Center;
+            OnboardingLanguageChipsCol0.Width = GridLength.Auto;
+            OnboardingLanguageChipsCol1.Width = GridLength.Auto;
             OnboardingLanguageEngineBadge.HorizontalAlignment = HorizontalAlignment.Right;
             OnboardingSuggestedLanguageButton.HorizontalAlignment = HorizontalAlignment.Left;
             Grid.SetRow(OnboardingSuggestedLanguageButton, 0);

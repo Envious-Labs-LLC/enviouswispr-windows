@@ -203,7 +203,7 @@ public sealed partial class MainWindow
                 "Tuned to your language and PC hardware, running privately offline."),
             OnboardingStep.SpeechCompare => (
                 "Compare speech models",
-                "Both models run privately on your PC with zero audio leaving this device."),
+                "Every model runs privately on your PC with zero audio leaving this device."),
             OnboardingStep.PolishIntro => (
                 "Cleaner writing that still sounds like you",
                 "Optional AI polish strips filler words, fixes grammar, and formats cleanly."),
