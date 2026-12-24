@@ -228,9 +228,8 @@ public sealed class Wave4EnginePolishTests
         Assert.Equal("Collapsed", (string?)chooserPanel.Attribute("Visibility"));
         Assert.NotNull(FindNamedElement(document, "ActiveEngineSummaryCard"));
         Assert.NotNull(FindNamedElement(document, "ChangeEngineButton"));
-        Assert.NotNull(FindNamedElement(document, "EngineCardsGrid"));
-        Assert.NotNull(FindNamedElement(document, "ParakeetEngineCard"));
-        Assert.NotNull(FindNamedElement(document, "WhisperEngineCard"));
+        Assert.NotNull(FindNamedElement(document, "ParakeetModelRow"));
+        Assert.NotNull(FindNamedElement(document, "WhisperModelRow"));
         var graphicsCard = FindNamedElement(document, "GraphicsRuntimeCard");
         var optionsCard = FindNamedElement(document, "SpeechEngineOptionsCard");
         Assert.NotNull(FindNamedElement(document, "WhisperLanguageRow"));

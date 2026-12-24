@@ -1,3 +1,4 @@
+using System.Globalization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -21,7 +22,8 @@ public sealed record SpeechEngineModelState(
     SpeechModelDelivery DeliveryStage = SpeechModelDelivery.Unknown,
     double? DownloadPercent = null,
     string? StatusDetail = null,
-    string? BundleSizeText = null)
+    string? BundleSizeText = null,
+    bool RunsOnGraphics = false)
 {
     public static SpeechEngineModelState Unknown(string bundleSizeText) => new(
         IsInstalled: false,
@@ -226,14 +228,14 @@ public static class EnginePolishPresentation
             Name: "Cohere Large",
             BadgeText: "14 languages",
             Description: "Very accurate local speech recognition for 14 languages (1.4 GB).",
-            IconGlyph: "\uE8D2",
+            IconGlyph: "\uF272",
             ShowWhisperLanguage: true,
             IsRecommended: false),
         FinalAsrEngine.CohereSmall => new EngineSummaryPresentation(
             Name: "Cohere Small",
             BadgeText: "14 languages",
             Description: "Small local speech recognition for 14 languages (386 MB) that is quick even without a graphics card.",
-            IconGlyph: "\uE8D2",
+            IconGlyph: "\uEC0A",
             ShowWhisperLanguage: true,
             IsRecommended: false),
     };
@@ -274,6 +276,50 @@ public static class EnginePolishPresentation
         FinalAsrEngine.Parakeet => "25 languages",
         FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "14 languages",
     };
+
+    /// <summary>The two words the chooser says about a model, and how many languages it knows.</summary>
+    public static (string Tagline, string Languages) DescribeModelChoice(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Parakeet => ("Fastest", "25"),
+        FinalAsrEngine.CohereLarge => ("Most accurate", "14"),
+        FinalAsrEngine.CohereSmall => ("Smallest", "14"),
+        FinalAsrEngine.Whisper => ("Most languages", "99+"),
+    };
+
+    /// <summary>The size shown beside each model, as bytes, for the space the installed ones take.</summary>
+    public static long ModelBytes(FinalAsrEngine engine) => engine switch
+    {
+        FinalAsrEngine.Parakeet => 638L * 1024 * 1024,
+        FinalAsrEngine.Whisper => 548L * 1024 * 1024,
+        FinalAsrEngine.CohereLarge => 1_434L * 1024 * 1024,
+        FinalAsrEngine.CohereSmall => 386L * 1024 * 1024,
+    };
+
+    /// <summary>
+    /// Seconds from the end of 30 seconds of speech to the words, measured in this app's own speech
+    /// process on a fast desktop PC: on its NVIDIA card, or on its processor.
+    /// </summary>
+    public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics) => (engine, onGraphics) switch
+    {
+        (FinalAsrEngine.Whisper, true) => "0.2 s",
+        (FinalAsrEngine.Whisper, false) => "12 s",
+        (FinalAsrEngine.Parakeet, true) => "MEASURE",
+        (FinalAsrEngine.Parakeet, false) => "MEASURE",
+        (FinalAsrEngine.CohereLarge, true) => "MEASURE",
+        (FinalAsrEngine.CohereLarge, false) => "MEASURE",
+        (FinalAsrEngine.CohereSmall, true) => "MEASURE",
+        (FinalAsrEngine.CohereSmall, false) => "MEASURE",
+    };
+
+    public static string SpeechModelFootnote(long installedBytes)
+    {
+        const string wait = "Wait time: after 30 seconds of speech on a fast desktop PC. Yours may take longer.";
+        return installedBytes <= 0
+            ? wait
+            : string.Create(
+                CultureInfo.CurrentCulture,
+                $"{wait} {installedBytes / (1024d * 1024 * 1024):0.0} GB used on this PC.");
+    }
 
     public static SpeechEngineCardPresentation DescribeEngineCard(
         FinalAsrEngine engine,

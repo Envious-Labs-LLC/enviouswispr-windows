@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -12,6 +14,26 @@ public sealed partial class DictationEngineSectionView : UserControl
         ArgumentNullException.ThrowIfNull(host);
         Host = host;
         InitializeComponent();
+        DescribeSpeechModels();
+    }
+
+    private void DescribeSpeechModels()
+    {
+        foreach (var (row, engine) in new[]
+        {
+            (ParakeetModelRow, FinalAsrEngine.Parakeet),
+            (CohereLargeModelRow, FinalAsrEngine.CohereLarge),
+            (CohereSmallModelRow, FinalAsrEngine.CohereSmall),
+            (WhisperModelRow, FinalAsrEngine.Whisper),
+        })
+        {
+            var summary = EnginePolishPresentation.DescribeEngine(engine);
+            var choice = EnginePolishPresentation.DescribeModelChoice(engine);
+            row.Describe(engine, summary.Name, summary.IconGlyph, choice.Tagline, choice.Languages);
+            row.Chosen += Host.SpeechModelChosen;
+            row.DownloadRequested += Host.SpeechModelDownload;
+            row.CancelRequested += () => Host.CancelModelDownloadButton_Click(row, new RoutedEventArgs());
+        }
     }
 
     internal MainWindow Host { get; }
@@ -28,25 +50,11 @@ public sealed partial class DictationEngineSectionView : UserControl
 
     private void CancelGraphicsRuntimeDownloadButton_Click(object sender, RoutedEventArgs e) => Host.CancelGraphicsRuntimeDownloadButton_Click(sender, e);
 
-    private void CancelModelDownloadButton_Click(object sender, RoutedEventArgs e) => Host.CancelModelDownloadButton_Click(sender, e);
-
     private void ChangeEngineButton_Click(object sender, RoutedEventArgs e) => Host.ChangeEngineButton_Click(sender, e);
 
     private void ConfigureSpokenPunctuationButton_Click(object sender, RoutedEventArgs e) => Host.ConfigureSpokenPunctuationButton_Click(sender, e);
 
     private void DownloadGraphicsRuntimeButton_Click(object sender, RoutedEventArgs e) => Host.DownloadGraphicsRuntimeButton_Click(sender, e);
-
-    private void EngineCardChecked(object sender, RoutedEventArgs e) => Host.EngineCardChecked(sender, e);
-
-    private void EngineCardClicked(object sender, RoutedEventArgs e) => Host.EngineCardClicked(sender, e);
-
-    private void EngineCardsGrid_SizeChanged(object sender, SizeChangedEventArgs e) => Host.EngineCardsGrid_SizeChanged(sender, e);
-
-    private void ParakeetDownloadButton_Click(object sender, RoutedEventArgs e) => Host.ParakeetDownloadButton_Click(sender, e);
-
-    private void ParakeetEngineCardContainer_Tapped(object sender, TappedRoutedEventArgs e) => Host.ParakeetEngineCardContainer_Tapped(sender, e);
-
-    private void ParakeetRemoveButton_Click(object sender, RoutedEventArgs e) => Host.ParakeetRemoveButton_Click(sender, e);
 
     private void PickParakeetLanguageButton_Click(object sender, RoutedEventArgs e) => Host.PickParakeetLanguageButton_Click(sender, e);
 
@@ -56,11 +64,5 @@ public sealed partial class DictationEngineSectionView : UserControl
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);
 
-    private void WhisperDownloadButton_Click(object sender, RoutedEventArgs e) => Host.WhisperDownloadButton_Click(sender, e);
-
-    private void WhisperEngineCardContainer_Tapped(object sender, TappedRoutedEventArgs e) => Host.WhisperEngineCardContainer_Tapped(sender, e);
-
     private void WhisperLanguageButton_Click(object sender, RoutedEventArgs e) => Host.WhisperLanguageButton_Click(sender, e);
-
-    private void WhisperRemoveButton_Click(object sender, RoutedEventArgs e) => Host.WhisperRemoveButton_Click(sender, e);
 }

@@ -47,6 +47,26 @@ public partial class App
         }
     }
 
+    /// <summary>Which of the two wait times applies: whether this PC would run the model on its graphics card.</summary>
+    private bool RunsOnGraphicsHere(FinalAsrEngine engine)
+    {
+        if (_lastHardwareSnapshot is not { } hardware)
+        {
+            return false;
+        }
+
+        var cuda = hardware.Cuda.IsDriverAvailable && hardware.Cuda.DeviceCount > 0;
+        return engine switch
+        {
+            FinalAsrEngine.Parakeet => cuda && hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
+                hardware.HasActiveAdapter(GraphicsVendor.Nvidia),
+            FinalAsrEngine.Whisper => cuda && hardware.IsWhisperCudaDependencySetAvailable,
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan &&
+                WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) != RuntimeProviderKind.Cpu,
+        };
+    }
+
     /// <summary>The app version and every graphics driver version: a change in either makes a model cold again.</summary>
     private string WarmUpStamp()
     {

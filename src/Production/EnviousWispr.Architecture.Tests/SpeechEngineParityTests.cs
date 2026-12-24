@@ -360,7 +360,7 @@ public sealed class SpeechEngineParityTests
     }
 
     [Fact]
-    public void SideBySideEngineCardsAndLiveSwitchContractsMatchDesignAndLifecycleRules()
+    public void ModelChooserRowsAndLiveSwitchContractsMatchDesignAndLifecycleRules()
     {
         var root = FindRepositoryRoot();
         var xamlText = AppXamlSources.ReadMainWindowAndPagesText(root);
@@ -369,25 +369,14 @@ public sealed class SpeechEngineParityTests
         var deliveryCode = AppXamlSources.ReadAppModelDeliveryCodeText(root);
 
         var document = AppXamlSources.LoadMainWindowAndPagesDocument(root);
-        var grid = FindNamed(document, "EngineCardsGrid");
-        var cols = grid.Element(XName.Get("Grid.ColumnDefinitions", XamlNamespace))!.Elements().ToArray();
-        Assert.Equal(2, cols.Length);
-
-        var parakeetContainer = FindNamed(document, "ParakeetEngineCardContainer");
-        var whisperContainer = FindNamed(document, "WhisperEngineCardContainer");
-        Assert.Equal("0", (string?)parakeetContainer.Attribute("Grid.Column"));
-        Assert.Equal("1", (string?)whisperContainer.Attribute("Grid.Column"));
+        // One row for every listed model, so none can be left out of the chooser.
+        foreach (var name in SpeechModels.All.Select(model => $"{model.Engine}ModelRow"))
+        {
+            Assert.NotNull(FindNamed(document, name));
+        }
 
         foreach (var name in new[]
         {
-            "ParakeetEngineCard",
-            "WhisperEngineCard",
-            "ParakeetDownloadButton",
-            "ParakeetCancelButton",
-            "ParakeetRemoveButton",
-            "WhisperDownloadButton",
-            "WhisperCancelButton",
-            "WhisperRemoveButton",
             "SpeechEngineNoticeBanner",
             "SpeechEngineNoticeText",
         })
