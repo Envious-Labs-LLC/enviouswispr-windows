@@ -1,3 +1,4 @@
+using EnviousWispr.App.Controls;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -84,13 +85,13 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            RequestedTheme = WindowRoot.ActualTheme,
             Title = Words.ConfirmTitle(row.Name),
-            Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            Content = content,
             PrimaryButtonText = Words.ConfirmText,
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
         };
+        BrandDialog.Apply(dialog, WindowRoot.ActualTheme);
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary ||
             _isRepolishing || _isBulkDeletingHistory || _session.Closing)
         {
