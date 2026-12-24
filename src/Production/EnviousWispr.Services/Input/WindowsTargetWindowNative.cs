@@ -4,12 +4,21 @@ using EnviousWispr.Core.Input;
 
 namespace EnviousWispr.Services.Input;
 
+/// <summary>How a pasted-into window answered a no-op message.</summary>
+internal enum TargetWindowReply
+{
+    Answers,
+    Silent,
+    Gone,
+}
+
 internal static class WindowsTargetWindowNative
 {
     private const uint MonitorDefaultToNearest = 2;
     private const uint WmGetObject = 0x003D;
     private const uint SmtoAbortIfHung = 0x0002;
     private const uint WakeTimeoutMilliseconds = 50;
+    private const uint AnswerTimeoutMilliseconds = 100;
     private static readonly nint ObjidClient = unchecked((nint)(-4));
     private static readonly nint UiaRootObjectId = unchecked((nint)(-25));
     private const int VkShift = 0x10;
@@ -96,6 +105,34 @@ internal static class WindowsTargetWindowNative
             windowRect.Top <= info.Monitor.Top &&
             windowRect.Right >= info.Monitor.Right &&
             windowRect.Bottom >= info.Monitor.Bottom;
+    }
+
+    /// <summary>Whether the pasted-into window still exists and its thread is serving messages.</summary>
+    internal static TargetWindowReply AskWindow(TargetWindowId target)
+    {
+        if (!IsStillThatWindow(target))
+        {
+            return TargetWindowReply.Gone;
+        }
+
+        if (SendMessageTimeout(target.Value, 0 /* WM_NULL */, 0, 0, SmtoAbortIfHung, AnswerTimeoutMilliseconds, out _) != 0)
+        {
+            return TargetWindowReply.Answers;
+        }
+
+        // The send also fails for a window that closed while it was being asked.
+        return IsStillThatWindow(target) ? TargetWindowReply.Silent : TargetWindowReply.Gone;
+    }
+
+    private static bool IsStillThatWindow(TargetWindowId target)
+    {
+        if (!IsWindow(target.Value))
+        {
+            return false;
+        }
+
+        _ = GetWindowThreadProcessId(target.Value, out var processId);
+        return processId == target.ProcessId;
     }
 
     /// <summary>

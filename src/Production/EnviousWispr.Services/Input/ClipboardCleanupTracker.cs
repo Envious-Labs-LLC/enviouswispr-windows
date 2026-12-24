@@ -269,6 +269,20 @@ public sealed class ClipboardCleanupTracker
                     return;
                 }
 
+                // A window that never answered still has the Ctrl+V to handle, so the words stay where it
+                // will read them: the write is left as it is, for every kind of target.
+                if (arrivalStatus == PasteArrivalStatus.TargetNotResponding && _work.IsSequenceStillOurs())
+                {
+                    NotifyOnce(new ClipboardCleanupOutcome(
+                        arrivalStatus,
+                        arrivalElapsedMs,
+                        ClipboardRestored: false,
+                        ClipboardUncertain: false,
+                        RetainedOnClipboard: true,
+                        Preempted: false));
+                    return;
+                }
+
                 if (_work.EligibleForCheckedMissRetention &&
                     arrivalStatus == PasteArrivalStatus.NotObserved &&
                     _work.IsSequenceStillOurs())

@@ -917,6 +917,166 @@ public sealed class Wave2RecoveryAndDeliveryTests
         }
     }
 
+    // THE END OF THE WAIT (#520). One rule: the old clipboard never comes back while the paste may still
+    // be on its way. Times are the injected clock's, so none of these waits for real.
+
+    [Fact]
+    public async Task ArrivalWatchEndsAtOnceWhenTheWordsAreThereAndKeepsReadingWhenTheyAreNot()
+    {
+        var there = await WatchAsync(_ => PasteArrivalStatus.Confirmed, _ => TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.Confirmed, there.Status);
+        Assert.Equal(TimeSpan.Zero, there.Elapsed);
+
+        var late = await WatchAsync(
+            at => at < TimeSpan.FromSeconds(1.5) ? PasteArrivalStatus.NotObserved : PasteArrivalStatus.Confirmed,
+            _ => TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.Confirmed, late.Status);
+        Assert.False(late.WasSilent);
+
+        var never = await WatchAsync(_ => PasteArrivalStatus.NotObserved, _ => TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.NotObserved, never.Status);
+        Assert.True(never.Elapsed >= WindowsTextTargetAdapter.ArrivalNotThereLimit);
+        Assert.True(never.Elapsed < TimeSpan.FromSeconds(2.5));
+
+        // Moving to another window afterwards does not turn "not there" into "can't tell".
+        var switched = await WatchAsync(
+            at => at < TimeSpan.FromSeconds(1) ? PasteArrivalStatus.NotObserved : PasteArrivalStatus.Unreadable,
+            _ => TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.NotObserved, switched.Status);
+    }
+
+    [Fact]
+    public async Task ArrivalWatchGivesUpAtOnceOnlyWhileAnUnreadableWindowAnswers()
+    {
+        var idle = await WatchAsync(_ => PasteArrivalStatus.Unreadable, _ => TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.Unreadable, idle.Status);
+        Assert.Equal(TimeSpan.Zero, idle.Elapsed);
+
+        var frozenThenBack = await WatchAsync(
+            _ => PasteArrivalStatus.Unreadable,
+            at => at < TimeSpan.FromSeconds(3) ? TargetWindowReply.Silent : TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.Unreadable, frozenThenBack.Status);
+        Assert.True(frozenThenBack.WasSilent);
+        Assert.True(frozenThenBack.Elapsed >= TimeSpan.FromSeconds(3) + WindowsTextTargetAdapter.ArrivalRecoveryMargin);
+
+        var frozenThenThere = await WatchAsync(
+            _ => PasteArrivalStatus.Confirmed,
+            at => at < TimeSpan.FromSeconds(3) ? TargetWindowReply.Silent : TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.Confirmed, frozenThenThere.Status);
+        Assert.True(frozenThenThere.WasSilent);
+
+        var frozen = await WatchAsync(_ => PasteArrivalStatus.Unreadable, _ => TargetWindowReply.Silent);
+        Assert.Equal(PasteArrivalStatus.TargetNotResponding, frozen.Status);
+        Assert.True(frozen.Elapsed >= WindowsTextTargetAdapter.ArrivalSilentLimit);
+
+        var closed = await WatchAsync(
+            _ => PasteArrivalStatus.NotObserved,
+            at => at < TimeSpan.FromSeconds(1) ? TargetWindowReply.Answers : TargetWindowReply.Gone);
+        Assert.Equal(PasteArrivalStatus.Unreadable, closed.Status);
+    }
+
+    [Fact]
+    public async Task ArrivalWatchWaitsOutAReadThatNeverAnswers()
+    {
+        var stuck = new TaskCompletionSource<PasteArrivalStatus>();
+        var hanging = await WatchReadsAsync(_ => stuck.Task, _ => TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.BudgetExhausted, hanging.Status);
+        Assert.True(hanging.Elapsed >= WindowsTextTargetAdapter.ArrivalNotThereLimit);
+
+        var earlierReadStillOut = await WatchReadsAsync(_ => null, _ => TargetWindowReply.Answers);
+        Assert.Equal(PasteArrivalStatus.BudgetExhausted, earlierReadStillOut.Status);
+    }
+
+    [Fact]
+    public async Task ArrivalWatchStopsWhenTheCleanupIsCancelled()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero));
+        using var cancel = new CancellationTokenSource();
+        var watch = Task.Run(() => WindowsTextTargetAdapter.WatchArrivalAsync(
+            () => Task.FromResult(PasteArrivalStatus.NotObserved),
+            () => TargetWindowReply.Answers,
+            () => TimeSpan.Zero,
+            clock,
+            cancel.Token));
+        await clock.WhenTimerRegisteredAsync().WaitAsync(TestTimeout);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watch.WaitAsync(TestTimeout));
+    }
+
+    [Fact]
+    public void TheExitDrainOutlastsTheLongestLookAtAPaste() =>
+        Assert.True(
+            WindowsTextTargetAdapter.ArrivalSilentLimit + TimeSpan.FromSeconds(1)
+                < ApplicationLifetime.MaxDictationPreservationWindow);
+
+    [Fact]
+    public async Task AWindowThatNeverAnsweredKeepsTheWordsForEveryKindOfTargetWithoutRewritingThem()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero));
+        var tracker = new ClipboardCleanupTracker(new ClipboardBoardOwnership(), clock);
+        var touched = 0;
+        ClipboardCleanupOutcome? captured = null;
+
+        tracker.SchedulePostPaste(new PendingPostPasteCleanup
+        {
+            Request = DummyCommitRequest(TextTargetKind.Terminal, isScreenDerived: false),
+            EligibleForCheckedMissRetention = false,
+            SnapshotPresent = true,
+            OwnedSequence = 7,
+            FallbackText = "dictated words",
+            SettleDelay = TimeSpan.Zero,
+            SettleFloor = TimeSpan.Zero,
+            ObserveArrivalAsync = _ => Task.FromResult((PasteArrivalStatus.TargetNotResponding, 5_000)),
+            IsSequenceStillOurs = () => true,
+            RestoreClipboardAsync = () =>
+            {
+                touched++;
+                return Task.FromResult((true, false));
+            },
+            RewriteUnmarkedFallbackAsync = () =>
+            {
+                touched++;
+                return Task.FromResult((true, true));
+            },
+            OnCompleted = outcome => captured = outcome,
+        });
+
+        Assert.True(await tracker.DrainAsync(TestTimeout));
+        Assert.Equal(0, touched);
+        Assert.NotNull(captured);
+        Assert.True(captured!.RetainedOnClipboard);
+        Assert.False(captured.ClipboardRestored);
+    }
+
+    private static Task<(PasteArrivalStatus Status, bool WasSilent, TimeSpan Elapsed)> WatchAsync(
+        Func<TimeSpan, PasteArrivalStatus> read,
+        Func<TimeSpan, TargetWindowReply> window) =>
+        WatchReadsAsync(at => Task.FromResult(read(at)), window);
+
+    // Off the test's synchronization context, so each advance of the clock runs the watch to its next wait.
+    private static Task<(PasteArrivalStatus Status, bool WasSilent, TimeSpan Elapsed)> WatchReadsAsync(
+        Func<TimeSpan, Task<PasteArrivalStatus>?> read,
+        Func<TimeSpan, TargetWindowReply> window) =>
+        Task.Run(async () =>
+        {
+            var clock = new ManualClock(new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero));
+            var started = clock.GetTimestamp();
+            TimeSpan Since() => clock.GetElapsedTime(started);
+            var watch = WindowsTextTargetAdapter.WatchArrivalAsync(
+                () => read(Since()),
+                () => window(Since()),
+                Since,
+                clock,
+                CancellationToken.None);
+            for (var step = 0; step < 2_000 && !watch.IsCompleted; step++)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(10));
+            }
+
+            var (status, wasSilent) = await watch.WaitAsync(TestTimeout);
+            return (status, wasSilent, Since());
+        });
+
     private static TextCommitRequest DummyCommitRequest(TextTargetKind targetKind, bool isScreenDerived) => new(
         new ProcessedText(DictationSessionId.Create(), "dictated words"),
         new ProcessedText(DictationSessionId.Create(), "dictated words"),
@@ -1179,6 +1339,8 @@ public sealed class Wave2RecoveryAndDeliveryTests
 
     private sealed class ManualClock(DateTimeOffset start) : TimeProvider
     {
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
         private DateTimeOffset _now = start;
         private readonly List<TimerEntry> _timers = [];
         private readonly Queue<TaskCompletionSource> _waiters = new();

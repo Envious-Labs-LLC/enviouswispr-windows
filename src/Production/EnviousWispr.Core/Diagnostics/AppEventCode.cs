@@ -474,4 +474,10 @@ public enum AppEventCode
 
     /// <summary>The app closed before a deferred polish warm-up could run.</summary>
     PolishRuntimeSkipped,
+
+    /// <summary>Post-paste inspection got no answer from the field in time.</summary>
+    TextDeliveryArrivalTimedOut,
+
+    /// <summary>The pasted-into window did not answer; the dictation was left on the clipboard.</summary>
+    TextDeliveryTargetNotResponding,
 }
