@@ -13,10 +13,13 @@ public sealed class FileRunEngine : IAsyncDisposable
     private readonly Func<ITranscriptionEngine?> _engine;
     private readonly IAsyncDisposable? _owned;
 
-    private FileRunEngine(Func<ITranscriptionEngine?> engine, IAsyncDisposable? owned)
+    private readonly Action<Exception>? _closeFailed;
+
+    private FileRunEngine(Func<ITranscriptionEngine?> engine, IAsyncDisposable? owned, Action<Exception>? closeFailed = null)
     {
         _engine = engine;
         _owned = owned;
+        _closeFailed = closeFailed;
     }
 
     /// <summary>Read again for every piece, as dictation's engine is read today.</summary>
@@ -29,13 +32,15 @@ public sealed class FileRunEngine : IAsyncDisposable
     /// <param name="borrowable">The model dictation's engine holds, or null when a run must not borrow it.</param>
     /// <param name="everyday">Dictation's engine, null while there is none.</param>
     /// <param name="startOneTime">Starts an engine for one model; null when it cannot be loaded.</param>
+    /// <param name="closeFailed">Told when the second engine does not close cleanly.</param>
     /// <returns>Null when there is no engine to run with.</returns>
     public static async Task<FileRunEngine?> AcquireAsync<TEngine>(
         FinalAsrEngine? chosen,
         FinalAsrEngine? borrowable,
         Func<ITranscriptionEngine?> everyday,
         Func<FinalAsrEngine, CancellationToken, Task<TEngine?>> startOneTime,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<Exception>? closeFailed = null)
         where TEngine : class, ITranscriptionEngine, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(everyday);
@@ -46,8 +51,26 @@ public sealed class FileRunEngine : IAsyncDisposable
         }
 
         var started = await startOneTime(model, cancellationToken).ConfigureAwait(false);
-        return started is null ? null : new FileRunEngine(() => started, started);
+        return started is null ? null : new FileRunEngine(() => started, started, closeFailed);
     }
 
-    public ValueTask DisposeAsync() => _owned?.DisposeAsync() ?? ValueTask.CompletedTask;
+    /// <summary>
+    /// Never throws: by now the run has its words, and an engine that fails to close must not take them away.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_owned is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _owned.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            _closeFailed?.Invoke(exception);
+        }
+    }
 }

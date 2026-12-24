@@ -885,7 +885,7 @@ public partial class App
             using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
             var timer = System.Diagnostics.Stopwatch.StartNew();
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.FileTranscriptionStarted));
-            var result = await RunFileTranscriptionAsync(path, model, polishConsent, progress, timer, run.Token)
+            var result = await RunFileTranscriptionAsync(path, model, polishConsent, progress, run.Token)
                 .ConfigureAwait(false);
 
             Guid? savedHistoryEntryId = null;
@@ -938,7 +938,7 @@ public partial class App
                     FileTranscriptionOutcome.Cancelled => AppEventCode.FileTranscriptionCancelled,
                     _ => AppEventCode.FileTranscriptionFailed,
                 },
-                result.Outcome == FileTranscriptionOutcome.Failed ? AppFailureCategory.AsrUnavailable : AppFailureCategory.None,
+                result.LogCategory,
                 timer.ElapsedMilliseconds,
                 ErrorCode: result.Error?.Code));
             return result;

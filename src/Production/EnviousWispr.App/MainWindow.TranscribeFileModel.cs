@@ -16,11 +16,14 @@ public sealed partial class MainWindow
 {
     private FinalAsrEngine? _fileSpeechModel;
     private ContentDialog? _fileSpeechModelDialog;
+    private bool _transcribeFileLoadingModel;
+    private string _transcribeFileWorkingText = string.Empty;
 
     private FileSpeechModelPresentation CurrentFileSpeechModel() =>
         FileSpeechModelPresentation.Build(
             _speechModelStates.Where(pair => pair.Value.IsInstalled).Select(pair => pair.Key),
-            SelectedFinalEngine(),
+            // The one that will really run: another model can be standing in for the one dictation is set to.
+            LanguageEngine(),
             _fileSpeechModel,
             _settings?.Preferences.Dictation.WhisperLanguage);
 

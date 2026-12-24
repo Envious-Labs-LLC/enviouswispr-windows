@@ -26,7 +26,11 @@ public partial class App
             () => _transcriptionEngine,
             async (engine, token) => (await TryCreateDedicatedMeetingEngineAsync(engine, CurrentWhisperLanguage(), token)
                 .ConfigureAwait(false)).Engine,
-            cancellationToken);
+            cancellationToken,
+            exception => _logger.Write(new AppLogEntry(
+                DateTimeOffset.UtcNow,
+                AppEventCode.FileSpeechEngineCloseFailed,
+                AppFailureCategory.RuntimeWorker)));
 
     /// <summary>
     /// One file through decode, speech engine, word cleanup and optional AI Polish. It saves nothing: what happens to
@@ -37,26 +41,18 @@ public partial class App
         FinalAsrEngine? model,
         FileTranscriptionPolishConsent polishConsent,
         IProgress<FileTranscriptionProgress> progress,
-        System.Diagnostics.Stopwatch timer,
         CancellationToken run)
     {
         static FileTranscriptionResult Refused() =>
             new(FileTranscriptionOutcome.Failed, string.Empty, Pieces: 0, TimeSpan.Zero);
 
-    FileTranscriptionResult result;
+        FileTranscriptionResult result;
         var cloudChunkAttempted = false;
         string? attemptedCloudProviderId = null;
         string? attemptedCloudModelId = null;
         try
         {
-            await using var engine = await AcquireFileRunEngineAsync(model, run).ConfigureAwait(false);
-            if (engine is null)
-            {
-                return model is null
-                    ? Refused()
-                    : Refused() with { UnloadableModel = model };
-            }
-
+            // The file is opened first: nobody waits for a model to load only to hear the file is no good.
             var (source, failure) = await Task.Run(
                 () =>
                 {
@@ -66,19 +62,47 @@ public partial class App
                 run).ConfigureAwait(false);
             if (source is null)
             {
-                _logger.Write(new AppLogEntry(
-                    DateTimeOffset.UtcNow,
-                    AppEventCode.FileTranscriptionFailed,
-                    failure == AudioFileOpenFailure.NotAudio ? AppFailureCategory.InvalidData : AppFailureCategory.StorageUnavailable,
-                    timer.ElapsedMilliseconds,
-                    ErrorCode: failure == AudioFileOpenFailure.NotAudio
-                        ? AppErrorCode.AudioFormatUnsupported
-                        : AppErrorCode.StorageUnavailable));
-                return Refused();
+                var notAudio = failure == AudioFileOpenFailure.NotAudio;
+                return Refused() with
+                {
+                    FailureCategory = notAudio ? AppFailureCategory.InvalidData : AppFailureCategory.StorageUnavailable,
+                    Error = new AppError(
+                        notAudio ? AppErrorCode.AudioFormatUnsupported : AppErrorCode.StorageUnavailable,
+                        AppErrorStage.FinalAsr,
+                        CanRetry: false),
+                };
             }
 
             using (source)
             {
+                var oneTime = model is { } asked && asked != _transcriptionEngine?.Engine;
+                if (oneTime)
+                {
+                    // A second model's first load takes seconds, and the page says what it is waiting for.
+                    progress.Report(new FileTranscriptionProgress(0, TimeSpan.Zero, source.Duration, LoadingModel: model));
+                }
+
+                await using var engine = await AcquireFileRunEngineAsync(model, run).ConfigureAwait(false);
+                if (engine is null)
+                {
+                    return model is null
+                        ? Refused()
+                        : Refused() with
+                        {
+                            UnloadableModel = model,
+                            FailureCategory = AppFailureCategory.RuntimeWorker,
+                            Error = new AppError(
+                                AppErrorCode.RuntimeProviderUnavailable,
+                                AppErrorStage.FinalAsr,
+                                CanRetry: true),
+                        };
+                }
+
+                if (oneTime)
+                {
+                    progress.Report(new FileTranscriptionProgress(0, TimeSpan.Zero, source.Duration));
+                }
+
                 var customWords = _settings.UserData.EffectiveCustomWords();
                 var fileTextOptions = _deterministicTextOptions with { CasualModeEnabled = false };
                 var enabledPackIds = _settings.UserData.EnabledVocabularyPackIds;

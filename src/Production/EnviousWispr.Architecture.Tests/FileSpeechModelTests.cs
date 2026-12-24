@@ -110,6 +110,46 @@ public sealed class FileSpeechModelTests
         Assert.Equal(FinalAsrEngine.Parakeet, hindi.Chosen);
     }
 
+    [Fact]
+    public async Task AnEngineThatFailsToCloseDoesNotTakeAFinishedRunAway()
+    {
+        var second = new Engine("second") { CloseThrows = true };
+        Exception? told = null;
+        string? words = null;
+
+        await using (var run = await FileRunEngine.AcquireAsync(
+            FinalAsrEngine.Whisper,
+            FinalAsrEngine.Parakeet,
+            () => null,
+            (_, _) => Task.FromResult<Engine?>(second),
+            CancellationToken.None,
+            exception => told = exception))
+        {
+            words = run!.Current!.EngineId;
+        }
+
+        Assert.Equal("second", words);
+        Assert.IsType<InvalidOperationException>(told);
+    }
+
+    [Fact]
+    public void TheModelStandingInIsTheOneNamedAndSelected()
+    {
+        var running = FileSpeechModelPresentation.RunningModel(
+            FinalAsrEngine.CohereSmall, setIsInstalled: false, FinalAsrEngine.Parakeet);
+        var page = FileSpeechModelPresentation.Build(
+            [FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper], running, null, LanguageCatalog.AutomaticCode);
+
+        Assert.Equal("Same as dictation: Parakeet", page.CardDetail);
+        Assert.Equal(FinalAsrEngine.Parakeet, Assert.Single(page.Rows, row => row.IsSelected).Engine);
+        Assert.Equal(
+            FinalAsrEngine.Whisper,
+            FileSpeechModelPresentation.RunningModel(FinalAsrEngine.Whisper, setIsInstalled: true, FinalAsrEngine.Parakeet));
+        Assert.Equal(
+            FinalAsrEngine.CohereSmall,
+            FileSpeechModelPresentation.RunningModel(FinalAsrEngine.CohereSmall, setIsInstalled: false, ready: null));
+    }
+
     private static FileSpeechModelPresentation Build(
         FinalAsrEngine[] installed,
         FinalAsrEngine? chosen = null,
@@ -135,13 +175,15 @@ public sealed class FileSpeechModelTests
 
         public int Disposals { get; private set; }
 
+        public bool CloseThrows { get; init; }
+
         public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public ValueTask DisposeAsync()
         {
             Disposals++;
-            return ValueTask.CompletedTask;
+            return CloseThrows ? throw new InvalidOperationException() : ValueTask.CompletedTask;
         }
     }
 }

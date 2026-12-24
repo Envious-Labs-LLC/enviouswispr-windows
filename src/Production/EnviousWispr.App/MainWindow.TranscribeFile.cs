@@ -315,7 +315,9 @@ public sealed partial class MainWindow
         TranscribeFileProgress.IsIndeterminate = true;
         TranscribeFileProgress.Visibility = Visibility.Visible;
         SetTranscribeFileStep(FileTranscriptionStepState.StartStep);
-        ShowTranscribeFileStatus($"Working on {Path.GetFileName(filePath)}...");
+        _transcribeFileWorkingText = $"Working on {Path.GetFileName(filePath)}...";
+        _transcribeFileLoadingModel = false;
+        ShowTranscribeFileStatus(_transcribeFileWorkingText);
         var polishConsent = BuildCurrentFilePolishConsent();
         var model = CurrentFileSpeechModel().Chosen;
         var followsDictation = FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(
@@ -373,8 +375,27 @@ public sealed partial class MainWindow
             return;
         }
 
+        // A Stop already pressed keeps its own words on the page.
+        if (_transcribeFileRun?.IsCancellationRequested == true)
+        {
+            return;
+        }
+
+        if (progress.LoadingModel is { } loading)
+        {
+            _transcribeFileLoadingModel = true;
+            ShowTranscribeFileStatus(FileSpeechModelPresentation.LoadingText(loading));
+            return;
+        }
+
         if (progress.PiecesDone == 0)
         {
+            if (_transcribeFileLoadingModel)
+            {
+                _transcribeFileLoadingModel = false;
+                ShowTranscribeFileStatus(_transcribeFileWorkingText);
+            }
+
             return;
         }
 

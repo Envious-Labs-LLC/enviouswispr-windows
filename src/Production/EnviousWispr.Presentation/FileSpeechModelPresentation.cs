@@ -24,6 +24,15 @@ public sealed record FileSpeechModelPresentation(
     public const string CardTitle = "Speech model for this file";
     public const string ChooserFootnote = "Only models on this PC are listed.";
 
+    public static string LoadingText(FinalAsrEngine engine) => $"Loading {SpeechModels.For(engine).Name}...";
+
+    /// <summary>
+    /// The model dictation is really running: the one it is set to, or the one standing in while that one is not on
+    /// this PC.
+    /// </summary>
+    public static FinalAsrEngine RunningModel(FinalAsrEngine set, bool setIsInstalled, FinalAsrEngine? ready) =>
+        ready is { } running && !setIsInstalled ? running : set;
+
     public static string ConfirmText(string modelName) => $"Use {modelName}";
 
     public static string CouldNotLoadText(FinalAsrEngine engine) =>

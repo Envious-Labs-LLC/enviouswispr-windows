@@ -1094,12 +1094,10 @@ public sealed partial class MainWindow
     private FinalAsrEngine LanguageEngine()
     {
         var chosen = SelectedFinalEngine();
-        return _latestEngineReadiness == SpeechEngineReadiness.Ready &&
-            _latestEngineReadinessEngine is { } running &&
-            running != chosen &&
-            !ModelStateFor(chosen).IsInstalled
-                ? running
-                : chosen;
+        return FileSpeechModelPresentation.RunningModel(
+            chosen,
+            ModelStateFor(chosen).IsInstalled,
+            _latestEngineReadiness == SpeechEngineReadiness.Ready ? _latestEngineReadinessEngine : null);
     }
 
     private void RefreshLanguageControls(FinalAsrEngine? engineOverride = null)
