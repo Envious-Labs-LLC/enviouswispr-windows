@@ -33,6 +33,9 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
     /// <summary>Raised when an owned runtime worker process exits with a non-zero code outside a normal shutdown.</summary>
     public static event Action<int>? AbnormalWorkerExitObserved;
 
+    /// <summary>A worker was launched and did not come up ready: a first start, a preload or a recovery.</summary>
+    internal event Action? StartFailed;
+
     public RuntimeWorkerSupervisor(
         string workerExecutable,
         IEnumerable<string>? workerArguments = null,
@@ -550,6 +553,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             {
                 await StopCoreAsync().ConfigureAwait(false);
                 State = RuntimeWorkerState.Faulted;
+                ReportStartFailed();
                 return Failure();
             }
 
@@ -571,6 +575,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
 
             await StopCoreAsync().ConfigureAwait(false);
             State = RuntimeWorkerState.Faulted;
+            ReportStartFailed();
             return Failure();
         }
         catch (OperationCanceledException) when (retireOnCancel)
@@ -579,6 +584,15 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             await StopCoreAsync().ConfigureAwait(false);
             State = RuntimeWorkerState.Stopped;
             throw;
+        }
+    }
+
+    /// <summary>Says nothing for a start an abort cut short: that is a shutdown, not a load that failed.</summary>
+    private void ReportStartFailed()
+    {
+        if (!Volatile.Read(ref _aborted))
+        {
+            StartFailed?.Invoke();
         }
     }
 

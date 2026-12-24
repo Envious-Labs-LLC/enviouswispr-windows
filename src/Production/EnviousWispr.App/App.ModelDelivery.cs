@@ -115,9 +115,7 @@ public partial class App
             return resolution.DirectoryPath;
         }
 
-        var active = IsCohereModel(modelId)
-            ? await OfflineModelStore.OpenActiveBySizeAsync(modelId).ConfigureAwait(true)
-            : await OfflineModelStore.OpenActiveOfflineAsync(modelId).ConfigureAwait(true);
+        var active = await OfflineModelStore.OpenActiveOfflineAsync(modelId).ConfigureAwait(true);
         var development = DevelopmentModelDirectory(modelId);
         return InstalledModelLocator.Resolve(
             Environment.GetEnvironmentVariable(environmentVariable),
@@ -228,9 +226,7 @@ public partial class App
             var directory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(true);
             installed = directory is not null && ModelIsComplete(modelId, directory);
             var storeInstalled = installed &&
-                (IsCohereModel(modelId)
-                    ? await OfflineModelStore.ListInstalledBySizeAsync(modelId).ConfigureAwait(true)
-                    : await OfflineModelStore.ListInstalledAsync(modelId).ConfigureAwait(true)).Count > 0;
+                (await OfflineModelStore.ListInstalledAsync(modelId).ConfigureAwait(true)).Count > 0;
             var legacyRoot = Path.Combine(ModelStoreRoot, modelId);
             canRemove = storeInstalled || (installed && Directory.Exists(legacyRoot));
         }

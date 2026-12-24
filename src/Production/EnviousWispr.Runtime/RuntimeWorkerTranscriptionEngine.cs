@@ -181,8 +181,12 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
 
     public int? WorkerProcessId => _supervisor.WorkerProcessId;
 
-    /// <summary>A take found the worker gone and could not start another. Raised on the take's thread.</summary>
-    public event Action? WorkerStartFailed;
+    /// <summary>A worker of this engine did not come up ready. Raised on whichever thread was starting it.</summary>
+    public event Action? WorkerStartFailed
+    {
+        add => _supervisor.StartFailed += value;
+        remove => _supervisor.StartFailed -= value;
+    }
 
     public async Task<RuntimeWorkerResult> StartAsync(CancellationToken cancellationToken = default)
     {
@@ -516,7 +520,6 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
                     effectiveCancellationToken).ConfigureAwait(false);
                 if (!recovery.Succeeded)
                 {
-                    WorkerStartFailed?.Invoke();
                     throw Failure(AppErrorCode.RuntimeWorkerFailed);
                 }
 

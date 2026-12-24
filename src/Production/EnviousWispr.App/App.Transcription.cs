@@ -428,6 +428,7 @@ public partial class App
             ResourceProbe = options.ResourceProbe ?? _resourceProbe,
             IsSessionActive = options.IsSessionActive ?? (() => _sessionController?.CurrentSession is not null),
         };
+        var previewModel = options.ModelDirectory;
         var sharesFinalAccelerator = _transcriptionEngine?.Provider is { } finalProvider &&
             finalProvider != RuntimeProviderKind.Cpu &&
             options.Provider != RuntimeProviderKind.Cpu;
@@ -435,6 +436,7 @@ public partial class App
             options,
             _resourceArbiter,
             sharesAcceleratorWithFinalAsr: sharesFinalAccelerator);
+        _previewEngine.WorkerStartFailed += () => QueueModelRecheck(previewModel);
         _livePreviewOptions = options;
     }
 
@@ -647,7 +649,7 @@ public partial class App
         _installedFinalEngines = next;
     }
 
-    /// <summary>A worker that cannot be started again for a take has its model hashed in full (#530).</summary>
+    /// <summary>A worker that cannot be started has its model hashed in full (#530).</summary>
     private void WatchForLoadFailure(RuntimeWorkerTranscriptionEngine engine, string modelDirectory) =>
         engine.WorkerStartFailed += () => QueueModelRecheck(modelDirectory);
 
