@@ -10,8 +10,11 @@
 # evidence, and no amount of care in the measurement survives not knowing which binary produced it.
 #
 # THE CONTRACT THIS SCRIPT ENFORCES:
-#   1. dotnet writes to exactly one place, the project's own bin\x64\Release output.
-#   2. Exactly one other folder is ever launched, and it is a byte mirror of that output.
+#   1. dotnet writes under the project's own bin\x64 output, and one folder there is what gets mirrored:
+#      the daily run mirrors a self-contained publish (bin\x64\publish-daily), because only a published
+#      build carries precompiled code and so opens as fast as a release; every other run mirrors the
+#      plain build output, which is quicker to make.
+#   2. Exactly one other folder is ever launched, and it is a byte mirror of that folder.
 #   3. The mirror exists ONLY because a running app holds its DLLs open and the next build then
 #      fails. It is a copy, never a second build.
 #   4. Nothing is launched, and no measurement is reported, unless the md5 of the built
@@ -220,13 +223,30 @@ if (-not $NoFetch) { git fetch --quiet 2>&1 | Out-Null }
 $head = git rev-parse --short HEAD
 $dirty = (git status --porcelain | Measure-Object).Count
 
-'--- building the app (Release x64) ---'
+$appBin = Join-Path $Tree 'src\Production\EnviousWispr.App\bin'
+$publishFolder = Join-Path $appBin 'x64\publish-daily'
+$dotnetArguments = @(
+    'build', 'src\Production\EnviousWispr.App\EnviousWispr.App.csproj',
+    '-c', 'Release', '-p:Platform=x64', '--nologo', '-v', 'minimal')
+if ($isMainDailyDriver) {
+    # PUBLISH ONLY ADDS FILES. Emptied first, or a library the app no longer uses would be mirrored for ever.
+    if (Test-Path -LiteralPath $publishFolder) {
+        Remove-Item -LiteralPath $publishFolder -Recurse -Force
+        if (Test-Path -LiteralPath $publishFolder) {
+            "STOPPING - could not empty $publishFolder, so it cannot be trusted."
+            exit 1
+        }
+    }
+    $dotnetArguments[0] = 'publish'
+    $dotnetArguments += @('-r', 'win-x64', '--self-contained', 'true', '-o', "`"$publishFolder`"")
+    '--- publishing the app (Release x64, self-contained) ---'
+} else {
+    '--- building the app (Release x64) ---'
+}
 $log = Join-Path $env:TEMP 'one-build.log'
 # -p:Platform=x64 IS LOAD-BEARING. Without it the output lands in bin\Release while everything that
 # reads the build reads bin\x64\Release, so a green build mirrors a stale binary.
-$process = Start-Process $Dotnet -ArgumentList @(
-    'build', 'src\Production\EnviousWispr.App\EnviousWispr.App.csproj',
-    '-c', 'Release', '-p:Platform=x64', '--nologo', '-v', 'minimal') `
+$process = Start-Process $Dotnet -ArgumentList $dotnetArguments `
     -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 if ($process -and -not $process.HasExited) {
     try { [EcoQoSManager]::OptOutProcess($process.Handle, $true) | Out-Null } catch { }
@@ -250,7 +270,7 @@ if ((Get-Content $log -ErrorAction SilentlyContinue | Select-String 'Build succe
 # ---- 3. find the one output folder -----------------------------------------------------------
 # DISCOVERED, NOT SPELLED OUT. The target framework moniker carries a Windows SDK version that
 # changes with the SDK, and a hardcoded one turns an SDK bump into a mysterious empty mirror.
-$outputRoot = Join-Path $Tree 'src\Production\EnviousWispr.App\bin\x64\Release'
+$outputRoot = if ($isMainDailyDriver) { $publishFolder } else { Join-Path $appBin 'x64\Release' }
 $built = Get-ChildItem -LiteralPath $outputRoot -Recurse -Filter 'EnviousWispr.App.dll' -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $built) {
@@ -290,6 +310,8 @@ if ($Scan) {
         Where-Object {
             $dir = $_.DirectoryName
             if ($dir -eq $buildFolder -or $dir -eq $RunFolder -or $dir -eq $dailyRunFolder) { return $false }
+            # A publish leaves the plain build output beside it; both belong to this tree.
+            if ($dir.StartsWith($appBin, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
             if ($dir.StartsWith($worktreesRoot, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
             return $true
         }
