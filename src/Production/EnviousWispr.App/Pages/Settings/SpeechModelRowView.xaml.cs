@@ -14,12 +14,17 @@ public sealed partial class SpeechModelRowView : UserControl
 {
     public SpeechModelRowView() => InitializeComponent();
 
+    /// <summary>Narrower than this, the three costs go under the name, which would otherwise break mid-word.</summary>
+    internal const double CompactBelow = 460;
+
     /// <summary>The person picked this model.</summary>
     internal event Action<FinalAsrEngine>? Chosen;
 
     internal event Action<FinalAsrEngine>? DownloadRequested;
 
     internal event Action? CancelRequested;
+
+    internal event Action<bool>? CompactChanged;
 
     internal FinalAsrEngine Engine { get; private set; }
 
@@ -51,7 +56,14 @@ public sealed partial class SpeechModelRowView : UserControl
         // An installed, idle model needs no second line.
         var quiet = card.IsInstalled && !card.ShowProgress && !card.ShowCancelButton;
         DeliveryRow.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
-        var status = card.StatusDetail is { Length: > 0 } detail ? $"{card.StatusText}. {detail}" : card.StatusText;
+        CompactCostText.Text = $"Wait {waitTime} · {LanguagesText.Text} languages · {card.BundleSizeText}";
+
+        // A detail that already opens with the status says it once.
+        var status = card.StatusDetail is { Length: > 0 } detail
+            ? detail.StartsWith(card.StatusText.TrimEnd('.', '…'), StringComparison.OrdinalIgnoreCase)
+                ? detail
+                : $"{card.StatusText}. {detail}"
+            : card.StatusText;
         if (StatusText.Text != status)
         {
             StatusText.Text = status;
@@ -65,6 +77,18 @@ public sealed partial class SpeechModelRowView : UserControl
         DownloadButton.Visibility = card.ShowDownloadButton ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(DownloadButton, $"Download {card.Name} speech model");
         CancelButton.Visibility = card.ShowCancelButton ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Row_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < CompactBelow;
+        WaitColumn.Width = new GridLength(compact ? 0 : 72);
+        LanguagesColumn.Width = new GridLength(compact ? 0 : 72);
+        SizeColumn.Width = new GridLength(compact ? 0 : 64);
+        var columns = compact ? Visibility.Collapsed : Visibility.Visible;
+        WaitText.Visibility = LanguagesText.Visibility = SizeText.Visibility = columns;
+        CompactCostText.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        CompactChanged?.Invoke(compact);
     }
 
     private void Choice_Checked(object sender, RoutedEventArgs e) => Chosen?.Invoke(Engine);

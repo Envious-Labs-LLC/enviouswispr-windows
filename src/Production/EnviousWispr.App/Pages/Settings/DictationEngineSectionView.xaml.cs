@@ -15,6 +15,9 @@ public sealed partial class DictationEngineSectionView : UserControl
         Host = host;
         InitializeComponent();
         DescribeSpeechModels();
+        // The column names go when the rows stop having columns.
+        ParakeetModelRow.CompactChanged += compact =>
+            SpeechModelColumnHeader.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void DescribeSpeechModels()

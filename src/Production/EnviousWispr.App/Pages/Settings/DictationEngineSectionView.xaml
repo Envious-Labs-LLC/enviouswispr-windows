@@ -50,7 +50,7 @@
                 <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Choose a model" />
                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="All models run on your PC. Cohere supports 14 languages. Others may be transcribed incorrectly." TextWrapping="Wrap" />
             </StackPanel>
-            <Grid ColumnSpacing="{StaticResource BrandSpacingS}" Padding="13,0">
+            <Grid x:Name="SpeechModelColumnHeader" ColumnSpacing="{StaticResource BrandSpacingS}" Padding="13,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="72" />

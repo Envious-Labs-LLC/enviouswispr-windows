@@ -406,6 +406,10 @@ public sealed partial class LanguagePickerDialog : ContentDialog
 
         AllLanguagesListView.ItemsSource = matches;
         ShowNeedsModel(trimmed);
+        // An empty box would push the answer under the fold in a small window.
+        CatalogSection.Visibility = matches.Length == 0 && _needsModelEntry is not null
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         if (matches.Length == 0)
         {
             AllLanguagesListView.Visibility = Visibility.Collapsed;

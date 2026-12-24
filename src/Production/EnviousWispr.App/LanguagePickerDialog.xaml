@@ -145,7 +145,7 @@
             </Border>
         </StackPanel>
 
-        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+        <StackPanel x:Name="CatalogSection" Spacing="{StaticResource BrandSpacingXs}">
             <TextBlock
                 x:Name="CatalogHeaderText"
                 Style="{StaticResource BrandSubsectionEyebrowStyle}"
