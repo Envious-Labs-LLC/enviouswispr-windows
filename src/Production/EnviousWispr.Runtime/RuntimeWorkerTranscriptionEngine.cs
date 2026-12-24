@@ -181,6 +181,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
 
     public int? WorkerProcessId => _supervisor.WorkerProcessId;
 
+    /// <summary>A take found the worker gone and could not start another. Raised on the take's thread.</summary>
+    public event Action? WorkerStartFailed;
+
     public async Task<RuntimeWorkerResult> StartAsync(CancellationToken cancellationToken = default)
     {
         TouchLastUsed();
@@ -513,6 +516,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
                     effectiveCancellationToken).ConfigureAwait(false);
                 if (!recovery.Succeeded)
                 {
+                    WorkerStartFailed?.Invoke();
                     throw Failure(AppErrorCode.RuntimeWorkerFailed);
                 }
 

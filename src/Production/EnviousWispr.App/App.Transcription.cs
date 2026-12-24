@@ -265,6 +265,8 @@ public partial class App
         var started = await _transcriptionEngine.StartAsync().ConfigureAwait(true);
         if (!started.Succeeded)
         {
+            // Rechecked after the processor has had its turn, so the hash never delays the fallback.
+            var startedOnGraphics = _transcriptionEngine.Provider != RuntimeProviderKind.Cpu;
             await _transcriptionEngine.DisposeAsync().ConfigureAwait(true);
             _transcriptionEngine = engine switch
             {
@@ -284,6 +286,8 @@ public partial class App
                 }
 
                 _transcriptionEngine = null;
+                RecheckModelAfterLoadFailure(modelDirectory);
+                RecheckModelAfterLoadFailure(startedOnGraphics ? _cudaRuntimeDirectory : null);
                 SetStartupTranscriptionStatus(
                     DictationStatus.Advisory(
                             "Local transcription could not start", StatusActions.OpenTranscription)
@@ -297,6 +301,9 @@ public partial class App
                 return;
             }
 
+            WatchForLoadFailure(_transcriptionEngine!, modelDirectory);
+            RecheckModelAfterLoadFailure(modelDirectory);
+            RecheckModelAfterLoadFailure(startedOnGraphics ? _cudaRuntimeDirectory : null);
             _configuredTranscription = _configuredTranscription with { ForcePreviewCpu = true };
             ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory, forceCpu: true);
             // THE MEMBER NO SELECTOR CAN PRODUCE. Getting here means the selection SUCCEEDED and the
@@ -332,6 +339,7 @@ public partial class App
             return;
         }
 
+        WatchForLoadFailure(_transcriptionEngine, modelDirectory);
         if (_transcriptionEngine.Provider != RuntimeProviderKind.Cpu)
         {
             _transcriptionEngine.WithCpuFallbackFactory(() => engine switch
@@ -639,6 +647,10 @@ public partial class App
         _installedFinalEngines = next;
     }
 
+    /// <summary>A worker that cannot be started again for a take has its model hashed in full (#530).</summary>
+    private void WatchForLoadFailure(RuntimeWorkerTranscriptionEngine engine, string modelDirectory) =>
+        engine.WorkerStartFailed += () => QueueModelRecheck(modelDirectory);
+
     internal sealed record MeetingDedicatedEngineCreationResult(
         bool Succeeded,
         RuntimeWorkerTranscriptionEngine? Engine,
@@ -770,6 +782,15 @@ public partial class App
         var started = await MeetingTranscriptionWorkerFactory
             .TryStartDedicatedAsync(spec, cancellationToken)
             .ConfigureAwait(false);
+        if (started is null)
+        {
+            QueueModelRecheck(modelDirectory);
+        }
+        else
+        {
+            WatchForLoadFailure(started, modelDirectory);
+        }
+
         return started is not null
             ? new MeetingDedicatedEngineCreationResult(true, started, ModelMissing: false)
             : new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false);

@@ -11,6 +11,12 @@ public sealed class ModelStore
     private const string ActiveFileName = "active.json";
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> StoreLocks =
         new(StringComparer.OrdinalIgnoreCase);
+    // One hash of a folder at a time, so callers that arrive together share the first one's marker.
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> CheckLocks =
+        new(StringComparer.OrdinalIgnoreCase);
+    // What each folder looked like the last time a load failure had it hashed again (#530).
+    private static readonly ConcurrentDictionary<string, string> Rechecked =
+        new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -39,7 +45,7 @@ public sealed class ModelStore
         ArgumentNullException.ThrowIfNull(verifier);
         ArgumentNullException.ThrowIfNull(appVersion);
 
-        _rootDirectory = Path.GetFullPath(rootDirectory);
+        _rootDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDirectory));
         _verifier = verifier;
         _appVersion = appVersion;
         _diskSpaceProbe = diskSpaceProbe ?? new WindowsDiskSpaceProbe();
@@ -241,7 +247,7 @@ public sealed class ModelStore
             var candidates = VersionDirectories(modelId, version);
             foreach (var candidate in candidates.OrderByDescending(path => path, StringComparer.Ordinal))
             {
-                var installed = await VerifyInstalledDirectoryAsync(candidate, cancellationToken)
+                var installed = await VerifyInstalledDirectoryAsync(candidate, cancellationToken, hashEveryFile: true)
                     .ConfigureAwait(false);
                 if (installed is not null)
                 {
@@ -277,21 +283,63 @@ public sealed class ModelStore
     public Task<ModelDeliveryResult> OpenActiveOfflineAsync(
         string modelId,
         CancellationToken cancellationToken = default) =>
-        OpenActiveAsync(modelId, hashFiles: true, cancellationToken);
+        OpenActiveAsync(modelId, hashEveryFile: false, cancellationToken);
 
-    /// <summary>
-    /// The active version, checked by its signed file list and each file's size, without hashing the
-    /// files. For models added after the app's start already hashed gigabytes (#496): their bytes
-    /// were hashed when the download was admitted.
-    /// </summary>
-    public Task<ModelDeliveryResult> OpenActiveBySizeAsync(
+    /// <summary>The active version with every byte hashed, for a step that cannot be undone.</summary>
+    internal Task<ModelDeliveryResult> OpenActiveHashedAsync(
         string modelId,
         CancellationToken cancellationToken = default) =>
-        OpenActiveAsync(modelId, hashFiles: false, cancellationToken);
+        OpenActiveAsync(modelId, hashEveryFile: true, cancellationToken);
+
+    /// <summary>
+    /// Hashes an installed version in full after it failed to load, whatever its marker says.
+    /// </summary>
+    /// <returns>
+    /// True only when this call hashed it and found it damaged. False when it is sound, when the folder
+    /// is not one the store installed, or when it has already been hashed for these same files.
+    /// </returns>
+    /// <remarks>
+    /// ONCE PER FOLDER UNTIL A FILE CHANGES. A load also fails for reasons that have nothing to do with
+    /// the files, and an engine that keeps failing must not read gigabytes on every press.
+    /// </remarks>
+    public async Task<bool> RecheckAsync(string directory, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        var fullPath = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar);
+        if (!fullPath.StartsWith(_rootDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(Path.Combine(fullPath, ManifestFileName)))
+        {
+            return false;
+        }
+
+        try
+        {
+            var state = string.Join(
+                '|',
+                Directory.GetFiles(fullPath, "*", SearchOption.AllDirectories)
+                    .Order(StringComparer.OrdinalIgnoreCase)
+                    .Select(path => new FileInfo(path))
+                    .Select(file => $"{file.FullName}:{file.Length}:{file.LastWriteTimeUtc.Ticks}"));
+            if (Rechecked.TryGetValue(fullPath, out var seen) && seen == state)
+            {
+                return false;
+            }
+
+            var sound = await VerifyInstalledDirectoryAsync(fullPath, cancellationToken, hashEveryFile: true)
+                .ConfigureAwait(false) is not null;
+            Rechecked[fullPath] = state;
+            return !sound;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A file a worker still holds says nothing about its bytes; a later failure asks again.
+            return false;
+        }
+    }
 
     private async Task<ModelDeliveryResult> OpenActiveAsync(
         string modelId,
-        bool hashFiles,
+        bool hashEveryFile,
         CancellationToken cancellationToken)
     {
         ValidateIdentity(modelId, "0.0.0");
@@ -316,7 +364,7 @@ public sealed class ModelStore
             }
 
             var directory = FinalDirectory(pointer.ModelId, pointer.Version, pointer.ManifestDigest);
-            var installed = await VerifyInstalledDirectoryAsync(directory, cancellationToken, hashFiles)
+            var installed = await VerifyInstalledDirectoryAsync(directory, cancellationToken, hashEveryFile)
                 .ConfigureAwait(false);
             return installed is null ||
                 !string.Equals(installed.ManifestDigest, pointer.ManifestDigest, StringComparison.Ordinal)
@@ -391,7 +439,7 @@ public sealed class ModelStore
                         var candidate = await VerifyInstalledDirectoryAsync(
                             digestDirectory,
                             cancellationToken,
-                            hashFiles).ConfigureAwait(false);
+                            hashEveryFile: false).ConfigureAwait(false);
                         if (candidate is not null)
                         {
                             installed.Add(candidate);
@@ -443,6 +491,7 @@ public sealed class ModelStore
             EnsureDirectoryUnlocked(versionRoot, cancellationToken);
 
             Directory.Delete(versionRoot, recursive: true);
+            DeleteMarkers(modelId, $"{version}-*.json");
 
             var activePath = Path.Combine(modelRoot, ActiveFileName);
             if (File.Exists(activePath))
@@ -538,6 +587,7 @@ public sealed class ModelStore
                     cancellationToken.ThrowIfCancellationRequested();
                     EnsureDirectoryUnlocked(path, cancellationToken);
                     Directory.Delete(path, recursive: true);
+                    DeleteMarkers(modelId, $"{Path.GetFileName(Path.GetDirectoryName(path))}-{Path.GetFileName(path)}.json");
                 }
 
                 foreach (var versionDirectory in Directory.GetDirectories(versionsRoot))
@@ -584,7 +634,7 @@ public sealed class ModelStore
             manifest.ManifestDigest);
         if (Directory.Exists(finalDirectory))
         {
-            var existing = await VerifyInstalledDirectoryAsync(finalDirectory, cancellationToken)
+            var existing = await VerifyInstalledDirectoryAsync(finalDirectory, cancellationToken, hashEveryFile: true)
                 .ConfigureAwait(false);
             if (existing is not null)
             {
@@ -597,6 +647,8 @@ public sealed class ModelStore
             }
 
             Directory.Delete(finalDirectory, recursive: true);
+            CheckedMarker.Delete(MarkerPath(
+                manifest.Payload.ModelId, manifest.Payload.Version, manifest.ManifestDigest));
         }
 
         var staging = StagingDirectory(manifest);
@@ -677,6 +729,14 @@ public sealed class ModelStore
         if (!Directory.Exists(finalDirectory))
         {
             Directory.Move(staging, finalDirectory);
+            if (CheckedMarker.Stamp(finalDirectory, manifest.Payload.Files) is { } stamps)
+            {
+                await CheckedMarker.WriteAsync(
+                    MarkerPath(manifest.Payload.ModelId, manifest.Payload.Version, manifest.ManifestDigest),
+                    manifest.ManifestDigest,
+                    stamps,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
         else
         {
@@ -701,7 +761,7 @@ public sealed class ModelStore
     private async Task<InstalledModelVersion?> VerifyInstalledDirectoryAsync(
         string directory,
         CancellationToken cancellationToken,
-        bool hashFiles = true)
+        bool hashEveryFile)
     {
         var manifestPath = Path.Combine(directory, ManifestFileName);
         if (!File.Exists(manifestPath))
@@ -729,18 +789,6 @@ public sealed class ModelStore
             return null;
         }
 
-        foreach (var artifact in manifest.Payload.Files)
-        {
-            var path = DeliveryFiles.SafeCombine(directory, artifact.RelativePath);
-            var matches = hashFiles
-                ? await DeliveryFiles.MatchesAsync(path, artifact, cancellationToken).ConfigureAwait(false)
-                : new FileInfo(path) is { Exists: true } file && file.Length == artifact.SizeBytes;
-            if (!matches)
-            {
-                return null;
-            }
-        }
-
         var expectedFiles = manifest.Payload.Files
             .Select(file => NormalizeRelativePath(file.RelativePath))
             .Append(ManifestFileName)
@@ -766,12 +814,76 @@ public sealed class ModelStore
             return null;
         }
 
+        if (!await FilesMatchAsync(directory, manifest, hashEveryFile, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
         return new InstalledModelVersion(
             manifest.Payload.ModelId,
             manifest.Payload.Version,
             manifest.ManifestDigest,
             directory,
             manifest.Payload.License);
+    }
+
+    private async Task<bool> FilesMatchAsync(
+        string directory,
+        VerifiedModelManifest manifest,
+        bool hashEveryFile,
+        CancellationToken cancellationToken)
+    {
+        var markerPath = MarkerPath(manifest.Payload.ModelId, manifest.Payload.Version, manifest.ManifestDigest);
+        var gate = CheckLocks.GetOrAdd(markerPath, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var stamps = CheckedMarker.Stamp(directory, manifest.Payload.Files);
+            if (stamps is null)
+            {
+                return false;
+            }
+
+            if (!hashEveryFile && CheckedMarker.Matches(markerPath, manifest.ManifestDigest, stamps))
+            {
+                return true;
+            }
+
+            foreach (var artifact in manifest.Payload.Files)
+            {
+                if (!await DeliveryFiles.MatchesAsync(DeliveryFiles.SafeCombine(directory, artifact.RelativePath), artifact, cancellationToken)
+                    .ConfigureAwait(false))
+                {
+                    CheckedMarker.Delete(markerPath);
+                    return false;
+                }
+            }
+
+            await CheckedMarker.WriteAsync(markerPath, manifest.ManifestDigest, stamps, cancellationToken)
+                .ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private string MarkerPath(string modelId, string version, string digest) =>
+        DeliveryFiles.SafeCombine(ModelRoot(modelId), $"{CheckedMarker.DirectoryName}/{version}-{digest}.json");
+
+    private void DeleteMarkers(string modelId, string pattern)
+    {
+        var markers = Path.Combine(ModelRoot(modelId), CheckedMarker.DirectoryName);
+        if (!Directory.Exists(markers))
+        {
+            return;
+        }
+
+        foreach (var marker in Directory.GetFiles(markers, pattern))
+        {
+            CheckedMarker.Delete(marker);
+        }
     }
 
     private async Task WriteActivePointerAsync(
