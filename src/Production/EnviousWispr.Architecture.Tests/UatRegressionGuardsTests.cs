@@ -88,6 +88,18 @@ public sealed class UatRegressionGuardsTests
     }
 
     [Fact]
+    public void AWrappedTabStripTakesAnotherRowBeforeItCutsALabel()
+    {
+        double[] fits = [110, 100, 90, 110, 80, 120];
+        double[] oneLongLabel = [110, 100, 90, 110, 80, 170];
+
+        Assert.Equal(3, TabStripLayoutCalculator.ColumnsWhenWrapped(400d, fits));
+        Assert.Equal(2, TabStripLayoutCalculator.ColumnsWhenWrapped(400d, oneLongLabel));
+        Assert.Equal(1, TabStripLayoutCalculator.ColumnsWhenWrapped(150d, oneLongLabel));
+        Assert.Equal(3, TabStripLayoutCalculator.ColumnsWhenWrapped(0d, oneLongLabel));
+    }
+
+    [Fact]
     public void TabStripLayoutCalculatorAllocatesProportionalWidthsAndWrapsCleanly()
     {
         var appTabLabels = new[] { "Appearance", "Permissions", "Privacy", "Backup", "Updates & Licenses" };

@@ -287,7 +287,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void ConfigureMinimumWindowWidth()
     {
-        var contentCardMinimumWidth = (double)Application.Current.Resources["BrandContentCardMinimumWidth"];
         var frameInset = ((Thickness)Application.Current.Resources["BrandWindowFrameInset"]).Left;
 
         // Microsoft.UI.Xaml.Window.MinWidth does not exist in the Windows App SDK this project
@@ -301,11 +300,31 @@ public sealed partial class MainWindow : Window, IDisposable
             // the display's scale factor - on a 150% display the window could be dragged to two
             // thirds of the width the shell arithmetic says it needs, which is precisely the
             // case this floor exists to prevent.
-            presenter.PreferredMinimumWidth = (int)Math.Ceiling(
+            var width = (int)Math.Ceiling(
                 (ProductNavigation.OpenPaneLength
-                 + contentCardMinimumWidth
+                 + (double)Application.Current.Resources["BrandContentCardMinimumWidth"]
                  + (WindowFrameHorizontalInsetCount * frameInset))
                 * DisplayScale());
+
+            // Never taller than the screen can show: a floor the work area cannot hold would push the window's
+            // own buttons or bottom edge out of reach.
+            var height = (int)Math.Ceiling((double)Application.Current.Resources["BrandWindowMinHeight"] * DisplayScale());
+            var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest)?.WorkArea;
+            if (workArea is { Height: > default(int) } area)
+            {
+                height = Math.Min(height, area.Height);
+            }
+
+            // This runs on every move of the window, so the presenter is written only when a floor changes.
+            if (presenter.PreferredMinimumWidth != width)
+            {
+                presenter.PreferredMinimumWidth = width;
+            }
+
+            if (presenter.PreferredMinimumHeight != height)
+            {
+                presenter.PreferredMinimumHeight = height;
+            }
         }
     }
 
@@ -340,6 +359,13 @@ public sealed partial class MainWindow : Window, IDisposable
         AppWindow sender,
         AppWindowChangedEventArgs args)
     {
+        // The floor is in this display's pixels and capped by its work area, so it is worked out again when the
+        // window moves. Setup keeps its own.
+        if (!_isOnboardingWindowGeometryActive && (args.DidPositionChange || args.DidPresenterChange))
+        {
+            ConfigureMinimumWindowWidth();
+        }
+
         if (args.DidVisibilityChange || args.DidPresenterChange)
         {
             if (args.DidVisibilityChange && !sender.IsVisible)

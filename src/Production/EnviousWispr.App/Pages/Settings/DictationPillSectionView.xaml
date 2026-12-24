@@ -11,7 +11,7 @@
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
         <StackPanel x:Name="RecordingpillEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center"><FontIcon x:Name="RecordingpillEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsPillNavGlyph.Glyph, Mode=OneTime}" /><TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="RECORDING PILL" /></StackPanel>
         <Border Style="{StaticResource BrandSettingsCardStyle}">
-            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -28,7 +28,7 @@
                         <Button x:Name="BottomPositionSegmentButton" x:FieldModifier="internal" Click="BottomPositionSegmentButton_Click" Content="Bottom" AutomationProperties.Name="Bottom. Shows the recording pill at the bottom of the active display." Style="{StaticResource BrandSegmentedButtonStyle}" />
                     </StackPanel>
                 </Border>
-            </Grid>
+            </controls:SettingRow>
         </Border>
         <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="STYLE" />
         <!--

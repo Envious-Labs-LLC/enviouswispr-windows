@@ -84,7 +84,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Ellipse x:Name="OnboardingDownloadPillDot" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource BrandStatusDotSize}" Height="{StaticResource BrandStatusDotSize}" Fill="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
-                        <TextBlock x:Name="OnboardingDownloadPillText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Models" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock x:Name="OnboardingDownloadPillText" TextWrapping="NoWrap" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Models" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </Grid>
                 </Button>
             </Grid>
@@ -309,8 +309,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="{StaticResource BrandOnboardingTextSpacing}">
-                                                        <TextBlock Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="{Binding DisplayTitle}" TextWrapping="Wrap" />
+                                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding Subtitle}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <Border Grid.Column="1" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
                                                         <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="{Binding EngineLabel}" />

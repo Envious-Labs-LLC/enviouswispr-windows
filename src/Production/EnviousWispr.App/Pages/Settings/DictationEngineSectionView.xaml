@@ -18,7 +18,7 @@
             <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Changes apply to the next recording" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" HorizontalAlignment="Right" />
         </Grid>
         <Border x:Name="ActiveEngineSummaryCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" Padding="16,14" Tapped="ActiveEngineSummaryCard_Tapped" PointerEntered="ActiveEngineSummaryCard_PointerEntered" PointerExited="ActiveEngineSummaryCard_PointerExited" PointerCaptureLost="ActiveEngineSummaryCard_PointerCaptureLost">
-            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -42,7 +42,7 @@
                     </Border>
                     <Button x:Name="ChangeEngineButton" x:FieldModifier="internal" Click="ChangeEngineButton_Click" Content="Change" AutomationProperties.HelpText="Show or hide transcription engine choices." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                 </StackPanel>
-            </Grid>
+            </controls:SettingRow>
         </Border>
         <StackPanel x:Name="EngineChooserPanel" x:FieldModifier="internal" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingS}">
             <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Final transcription engine" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Final transcription engine" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Chooses the local speech-to-text model on this PC that turns each finished recording into delivered text." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
@@ -216,7 +216,7 @@
                 </StackPanel>
                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                 <!-- Stop recording on silence -->
-                <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -228,7 +228,7 @@
                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Automatically finishes hands-free or toggle recordings after a pause." TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind AutoStopToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="AutoStopToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Automatically finishes hands-free or toggle recordings after a pause. Never cuts off a key you are holding." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="AutoStopToggle_Toggled" />
-                </Grid>
+                </controls:SettingRow>
                 <Border x:Name="AutoStopSecondsDivider" x:FieldModifier="internal" Height="1" Background="{ThemeResource BrandDividerBrush}" />
                 <Grid x:Name="AutoStopSecondsRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -247,7 +247,7 @@
         <StackPanel x:Name="DeterministiccleanupEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center"><FontIcon x:Name="DeterministiccleanupEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.DictionaryNavGlyph.Glyph, Mode=OneTime}" /><TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="TEXT CLEANUP" /></StackPanel>
         <Border Style="{StaticResource BrandSettingsCardStyle}">
             <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE74D;" />
                     <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
@@ -255,9 +255,9 @@
                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Drops um, uh and hmm from your text." TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind FillerRemovalToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="FillerRemovalToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                </Grid>
+                </controls:SettingRow>
                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE76E;" />
                     <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
@@ -265,7 +265,7 @@
                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Say &quot;thumbs up emoji&quot; to type &#x1F44D;." TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind EmojiFormatterToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="EmojiFormatterToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                </Grid>
+                </controls:SettingRow>
                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                 <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -280,7 +280,7 @@
                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                 <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="EnglishSpellingLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="English spelling" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About English spelling" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Sets American or British spelling for English dictation. Leave this on American if you dictate other languages with Parakeet." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><ComboBox x:Name="EnglishSpellingComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind EnglishSpellingLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedChoiceTemplate}" AutomationProperties.HelpText="Applies to English dictation. Keep American if you dictate other languages with Parakeet." HorizontalAlignment="Stretch"><x:String>American (color, organize)</x:String><x:String>British (colour, organise)</x:String></ComboBox><TextBlock Style="{StaticResource BrandHelperStyle}" Text="Applies to English dictation. Keep American if you dictate other languages with Parakeet." TextWrapping="Wrap" /></StackPanel></Grid>
                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" />
                     <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
@@ -288,7 +288,7 @@
                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Leave off the full stop at the end of each dictation." ToolTipService.ToolTip="Only the last full stop goes. Question marks, exclamation marks, and full stops inside the text stay. Transcribe a File is not changed." TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind CasualModeToggleLabel, Mode=OneTime}" AutomationProperties.HelpText="Only the last full stop goes. Question marks, exclamation marks, and full stops inside the text stay. Transcribe a File is not changed." ToolTipService.ToolTip="Only the last full stop goes. Question marks, exclamation marks, and full stops inside the text stay. Transcribe a File is not changed." HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="CasualModeToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                </Grid>
+                </controls:SettingRow>
             </StackPanel>
         </Border>
     </StackPanel>

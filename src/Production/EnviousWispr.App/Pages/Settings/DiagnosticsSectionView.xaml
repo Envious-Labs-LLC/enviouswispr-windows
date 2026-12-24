@@ -21,7 +21,7 @@
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72C;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="First-run setup" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About First-run setup" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Re-runs the welcome tour so you can test your microphone and practice dictating without resetting your settings." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><TextBlock Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" Text="Runs the first-run setup again, practice dictation included, without wiping anything. Unavailable while dictating." /><Button x:Name="RunSetupAgainButton" x:FieldModifier="internal" AutomationProperties.HelpText="Walks through first-run setup again from the welcome screen. Nothing you have saved is changed." Click="RunSetupAgainButton_Click" Content="Run setup again" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" /></StackPanel></Grid>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                        <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE9D9;" />
                             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
@@ -29,7 +29,7 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Saves event and timing logs locally for troubleshooting." TextWrapping="Wrap" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind LocalDiagnosticsToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="LocalDiagnosticsToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE823;" /><StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}"><Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="DiagnosticRetentionDaysLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Delete local diagnostics after this many days" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Delete local diagnostics after this many days" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Automatically removes local diagnostic log files older than 1 to 90 days." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid><NumberBox x:Name="DiagnosticRetentionDaysBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind DiagnosticRetentionDaysLabel, Mode=OneTime}" Style="{StaticResource BrandNumberBoxStyle}" Minimum="1" Maximum="90" SpinButtonPlacementMode="Inline" /></StackPanel></Grid>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -38,7 +38,7 @@
                 </Border>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                        <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE771;" />
                             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
@@ -46,7 +46,7 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Inspect every overlay pill, notice, chip, and card on demand without affecting live dictation." TextWrapping="Wrap" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" x:Name="PillReviewModeToggle" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind PillReviewModeToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="PillReviewModeToggle_Toggled" />
-                        </Grid>
+                        </controls:SettingRow>
                         <StackPanel x:Name="PillReviewControlsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                             <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
@@ -63,7 +63,7 @@
                                 </StackPanel>
                             </Grid>
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                            <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                            <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE718;" />
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
@@ -71,7 +71,7 @@
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Keep the preview pill visible while inspecting instead of auto-dismissing." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" x:Name="PillPreviewHoldOpenToggle" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind PillPreviewHoldOpenToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="PillPreviewHoldOpenToggle_Toggled" />
-                            </Grid>
+                            </controls:SettingRow>
                             <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                 <TextBlock x:Name="PillPreviewStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="PillPreviewActionEventText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />

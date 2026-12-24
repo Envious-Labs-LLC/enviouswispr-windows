@@ -202,7 +202,7 @@ public sealed class FluentShellTests
 
             var row = toggle.Parent;
             Assert.NotNull(row);
-            Assert.Equal("Grid", row!.Name.LocalName);
+            Assert.True(row!.Name.LocalName is "Grid" or "SettingRow", $"{toggleName} must sit in a setting row.");
             Assert.Equal("SettingRow_Tapped", (string?)row.Attribute("Tapped"));
 
             var columns = row.Element(XName.Get("Grid.ColumnDefinitions", PresentationNamespace))?

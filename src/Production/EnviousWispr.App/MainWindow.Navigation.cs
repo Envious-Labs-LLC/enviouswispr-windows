@@ -284,10 +284,15 @@ public sealed partial class MainWindow
 
         if (onboarding)
         {
+            // Set first: moving the window below must not put the main window's floor back.
+            _isOnboardingWindowGeometryActive = true;
             if (AppWindow.Presenter is OverlappedPresenter presenter)
             {
                 presenter.PreferredMinimumWidth = (int)Math.Ceiling(
                     LayoutDouble("BrandOnboardingWindowMinWidth") * scale);
+
+                // Setup sizes itself; the main window's floor does not apply to it.
+                presenter.PreferredMinimumHeight = null;
             }
 
             var width = LayoutDouble("BrandOnboardingWindowWidth") * scale;
@@ -308,7 +313,6 @@ public sealed partial class MainWindow
                 AppWindow.Resize(new SizeInt32((int)Math.Round(width), (int)Math.Round(height)));
             }
 
-            _isOnboardingWindowGeometryActive = true;
             return;
         }
 

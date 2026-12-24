@@ -121,6 +121,8 @@
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{ThemeResource BrandTextPrimaryBrush}" />
+        <!-- A row title wraps before it is cut (#505). Inside a horizontal stack it still has one line. -->
+        <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style x:Key="BrandBodyStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />

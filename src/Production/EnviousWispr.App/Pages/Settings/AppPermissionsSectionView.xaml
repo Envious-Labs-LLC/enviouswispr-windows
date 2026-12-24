@@ -17,7 +17,7 @@
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
                         <TextBlock Text="Audio, local models, dictionaries, snippets, and history stay on this PC. Optional cloud polish sends text directly to the selected provider." TextWrapping="Wrap" />
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -51,7 +51,7 @@
                                 </Border>
                                 <Button x:Name="PermissionsOpenMicrophoneSettingsButton" x:FieldModifier="internal" AutomationProperties.Name="Open microphone privacy settings" AutomationProperties.HelpText="Opens the Windows microphone privacy controls." Click="OpenMicrophonePrivacyButton_Click" Content="Open settings" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                             </StackPanel>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Anonymous usage metrics and crash reports are on by default and never include dictated text, audio, API keys, or file paths. You can turn either off anytime in Privacy." TextWrapping="Wrap" />
                     </StackPanel>

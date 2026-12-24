@@ -484,7 +484,14 @@ public sealed partial class DesignSystemTokenTests
             Assert.Equal("*", (string?)col.Attribute("Width"));
             Assert.Equal("{StaticResource BrandFluentPageMaxWidth}", (string?)col.Attribute("MaxWidth"));
             var container = grid.Elements().Single(e =>
-                e.Name.LocalName is "StackPanel" or "Grid");
+                e.Name.LocalName is "StackPanel" or "Grid" or "ScrollViewer");
+            if (container.Name.LocalName == "ScrollViewer")
+            {
+                // A page that scrolls when the window is too short for it keeps the same column inside.
+                Assert.Null(container.Attribute("MaxWidth"));
+                container = container.Elements().Single();
+            }
+
             Assert.Null(container.Attribute("MaxWidth"));
         }
 
