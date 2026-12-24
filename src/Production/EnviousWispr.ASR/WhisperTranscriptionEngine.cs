@@ -15,19 +15,19 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
     public const string PreviewModelId = WhisperModelIds.Preview;
     public const string NativeRuntimeVersion = "whisper.net-1.9.1-whisper.cpp-23ee035";
     public const int RequiredSampleRate = 16_000;
-    private const int MaxLidWindows = 4;
-    private const int MinimumLidWindowSamples = RequiredSampleRate / 4;
-
     private readonly WhisperFactory _factory;
-    private readonly WhisperProcessor _processor;
+
+    // ONE PROCESSOR PER LANGUAGE, NEVER CHANGED AFTER IT IS BUILT. A cancelled take can leave
+    // whisper.cpp still reading its processor's language, so switching one processor between takes
+    // could free that text underneath it, or leave the next take in the last one's language.
+    private readonly Dictionary<string, WhisperProcessor> _processors = new(StringComparer.Ordinal);
+    private readonly int _threadCount;
     private readonly SemaphoreSlim _transcriptionGate = new(1, 1);
     private const string AutomaticLanguage = "auto";
 
-    // THE LOAD-TIME LANGUAGE IS KEPT APART FROM THE CURRENT ONE. A take that names no language runs in
-    // the language this engine was built with, never in whatever the previous take switched it to.
+    // A take that names no language runs in the language this engine was built with.
     private readonly string _initialLanguage;
     private Action<string, double?>? _activeProgressCallback;
-    private string _language;
     private bool _disposed;
 
     public WhisperTranscriptionEngine(WhisperEngineOptions options)
@@ -55,29 +55,10 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
                     GpuDevice = options.CudaDeviceId,
                 });
             options.OnInitStage?.Invoke("WeightsMapped");
-            var builder = factory.CreateBuilder()
-                .WithThreads(options.ThreadCount)
-                .WithNoContext()
-                .WithTokenTimestamps()
-                .WithoutStringPool()
-                .WithProbabilities()
-                .WithEncoderBeginHandler(_ =>
-                {
-                    _activeProgressCallback?.Invoke("EncoderStarted", null);
-                    return true;
-                })
-                .WithProgressHandler(progress =>
-                    _activeProgressCallback?.Invoke("DecodeProgress", Math.Clamp(progress / 100.0, 0.0, 1.0)));
-            _initialLanguage = string.IsNullOrWhiteSpace(options.Language) ||
-                string.Equals(options.Language, AutomaticLanguage, StringComparison.OrdinalIgnoreCase)
-                ? AutomaticLanguage
-                : options.Language;
-            _language = _initialLanguage;
-            builder = _language == AutomaticLanguage
-                ? builder.WithLanguageDetection()
-                : builder.WithLanguage(_language);
-            _processor = builder.Build();
             _factory = factory;
+            _threadCount = options.ThreadCount;
+            _initialLanguage = NormalizeLanguage(options.Language);
+            ProcessorFor(_initialLanguage);
             options.OnInitStage?.Invoke("ExecutionProviderReady");
         }
         catch (Exception exception) when (IsRuntimeFailure(exception))
@@ -102,12 +83,7 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         CancellationToken cancellationToken = default) =>
         TranscribeCoreAsync(audio, _initialLanguage, onProgress: null, cancellationToken);
 
-    /// <summary>Transcribes this take in the language given, switching the loaded model to it first when it differs.</summary>
-    /// <remarks>
-    /// NO RELOAD: whisper.cpp reads the language from its decoding parameters on every call, and
-    /// Whisper.net's ChangeLanguage replaces only that parameter ("auto" turns detection back on). The
-    /// switch happens inside the transcription gate, so a take never runs with half a change.
-    /// </remarks>
+    /// <summary>Transcribes this take in the language given, without reloading the model.</summary>
     public Task<Transcript> TranscribeAsync(
         CapturedAudio audio,
         string? language,
@@ -133,7 +109,7 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
 
     private async Task<Transcript> TranscribeCoreAsync(
         CapturedAudio audio,
-        string? requestedLanguage,
+        string requestedLanguage,
         Action<string, double?>? onProgress,
         CancellationToken cancellationToken)
     {
@@ -158,26 +134,24 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (requestedLanguage is not null &&
-                !string.Equals(requestedLanguage, _language, StringComparison.Ordinal))
-            {
-                _processor.ChangeLanguage(requestedLanguage);
-                _language = requestedLanguage;
-            }
-
             _activeProgressCallback = onProgress;
-            (string? Language, double? Confidence, double? Margin) lidResult = (null, null, null);
-            if (string.Equals(_language, AutomaticLanguage, StringComparison.Ordinal))
-            {
-                lidResult = DetectMultiWindowLanguage(audio.Samples.Span, audio.SampleRate, cancellationToken);
-            }
+
+            // THE LANGUAGE IS CHECKED ONCE, THEN THE TAKE IS DECODED IN IT (#521). Each check is a full
+            // encoder run, about 5 seconds on a processor. Left on automatic, whisper.cpp checks the
+            // start of the whole take; this asks it the same question of the same audio first and hands
+            // it the answer, so the words are the same and the check is not repeated.
+            var automatic = string.Equals(requestedLanguage, AutomaticLanguage, StringComparison.Ordinal);
+            var check = automatic
+                ? CheckLanguage(audio.Samples.Span, cancellationToken)
+                : default;
+            var processor = ProcessorFor(check.Language ?? requestedLanguage);
 
             var text = new StringBuilder();
             var timings = new List<TranscriptTokenTiming>();
             var pendingTrailingWhitespace = false;
             string? detectedLanguage = null;
             using var processorPhase = UatRuntimePhaseJournal.BeginNativeCall(UatNativeOperation.WhisperProcessor);
-            await foreach (var segment in _processor.ProcessAsync(audio.Samples, cancellationToken)
+            await foreach (var segment in processor.ProcessAsync(audio.Samples, cancellationToken)
                 .ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -204,19 +178,18 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
 
             processorPhase.Returned();
 
-            var finalDetectedLanguage = detectedLanguage ?? lidResult.Language;
-            double? finalConfidence = null;
-            double? finalMargin = null;
-            if (lidResult.Language is not null &&
-                finalDetectedLanguage is not null &&
+            // A silent take still has to be decoded in some language; it is not one the app heard.
+            var heard = check.Language is not null && !AudioQuietCut.IsBelowVoicedFloor(audio.Samples.Span)
+                ? check.Language
+                : null;
+            var finalDetectedLanguage = detectedLanguage ?? heard;
+            double? finalConfidence = heard is not null &&
                 string.Equals(
                     NormalizeBaseLanguage(finalDetectedLanguage),
-                    NormalizeBaseLanguage(lidResult.Language),
-                    StringComparison.Ordinal))
-            {
-                finalConfidence = lidResult.Confidence;
-                finalMargin = lidResult.Margin;
-            }
+                    NormalizeBaseLanguage(heard),
+                    StringComparison.Ordinal)
+                ? check.Confidence
+                : null;
 
             return new Transcript(
                 audio.SessionId,
@@ -224,9 +197,8 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
                 EngineId,
                 timings,
                 DetectedLanguage: finalDetectedLanguage,
-                RecognitionLanguage: _language,
-                DetectedLanguageConfidence: finalConfidence,
-                DetectedLanguageMargin: finalMargin);
+                RecognitionLanguage: requestedLanguage,
+                DetectedLanguageConfidence: finalConfidence);
         }
         catch (OperationCanceledException)
         {
@@ -243,142 +215,55 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         }
     }
 
-    private (string? Language, double? Confidence, double? Margin) DetectMultiWindowLanguage(
+    private WhisperProcessor ProcessorFor(string language)
+    {
+        if (_processors.TryGetValue(language, out var processor))
+        {
+            return processor;
+        }
+
+        var builder = _factory.CreateBuilder()
+            .WithThreads(_threadCount)
+            .WithNoContext()
+            .WithTokenTimestamps()
+            .WithoutStringPool()
+            .WithProbabilities()
+            .WithEncoderBeginHandler(_ =>
+            {
+                _activeProgressCallback?.Invoke("EncoderStarted", null);
+                return true;
+            })
+            .WithProgressHandler(progress =>
+                _activeProgressCallback?.Invoke("DecodeProgress", Math.Clamp(progress / 100.0, 0.0, 1.0)));
+        processor = (language == AutomaticLanguage
+            ? builder.WithLanguageDetection()
+            : builder.WithLanguage(language)).Build();
+        _processors.Add(language, processor);
+        return processor;
+    }
+
+    /// <summary>The language of this take and how sure whisper.cpp is, or nothing when it cannot say.</summary>
+    private (string? Language, double? Confidence) CheckLanguage(
         ReadOnlySpan<float> samples,
-        int sampleRate,
         CancellationToken cancellationToken)
     {
-        var ranges = BuildVoicedLidWindows(samples, sampleRate);
-        if (ranges.Count == 0)
+        cancellationToken.ThrowIfCancellationRequested();
+        _activeProgressCallback?.Invoke("LidWindow", null);
+        (string? Language, float Probability) result;
+        try
         {
-            return (null, null, null);
+            result = ProcessorFor(AutomaticLanguage).DetectLanguageWithProbability(samples);
+        }
+        catch (Exception exception) when (IsRuntimeFailure(exception))
+        {
+            // The decode then detects the language itself.
+            return default;
         }
 
-        var observations = new List<(string Language, float Probability)>(ranges.Count);
-        foreach (var (start, length) in ranges)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _activeProgressCallback?.Invoke("LidWindow", null);
-            try
-            {
-                var slice = samples.Slice(start, length).ToArray();
-                var (lang, probability) = _processor.DetectLanguageWithProbability(slice);
-                if (!string.IsNullOrWhiteSpace(lang) && !float.IsNaN(probability) && !float.IsInfinity(probability))
-                {
-                    observations.Add((lang, probability));
-                }
-            }
-            catch (Exception exception) when (IsRuntimeFailure(exception))
-            {
-                // Heart-protection: skip a single failed LID window without aborting decode.
-            }
-        }
-
-        return AggregateLanguageObservations(observations);
-    }
-
-    internal static IReadOnlyList<(int Start, int Length)> BuildVoicedLidWindows(
-        ReadOnlySpan<float> samples,
-        int sampleRate = RequiredSampleRate,
-        int maxWindows = MaxLidWindows)
-    {
-        if (sampleRate <= 0 || maxWindows <= 0 || samples.Length < MinimumLidWindowSamples)
-        {
-            return [];
-        }
-
-        (double StartSec, double EndSec)[] schedule =
-        [
-            (0.0, 4.0),
-            (4.0, 8.0),
-            (1.0, 5.0),
-            (0.0, 12.0),
-        ];
-
-        var seen = new HashSet<(int, int)>();
-        var windows = new List<(int Start, int Length)>(maxWindows);
-        foreach (var (startSec, endSec) in schedule)
-        {
-            var start = Math.Min(samples.Length, (int)(startSec * sampleRate));
-            var end = Math.Min(samples.Length, (int)(endSec * sampleRate));
-            var length = end - start;
-            if (length < MinimumLidWindowSamples || !seen.Add((start, length)))
-            {
-                continue;
-            }
-
-            if (AudioQuietCut.IsBelowVoicedFloor(samples.Slice(start, length)))
-            {
-                continue;
-            }
-
-            windows.Add((start, length));
-            if (windows.Count >= maxWindows)
-            {
-                break;
-            }
-        }
-
-        return windows;
-    }
-
-    internal static (string? Language, double? Confidence, double? Margin) AggregateLanguageObservations(
-        IReadOnlyList<(string Language, float Probability)> observations)
-    {
-        if (observations.Count == 0)
-        {
-            return (null, null, null);
-        }
-
-        var totals = new Dictionary<string, double>(StringComparer.Ordinal);
-        var validCount = 0;
-        foreach (var (language, probability) in observations)
-        {
-            var normalized = NormalizeBaseLanguage(language);
-            if (normalized.Length == 0 || float.IsNaN(probability) || float.IsInfinity(probability))
-            {
-                continue;
-            }
-
-            var clamped = Math.Clamp((double)probability, 0.0, 1.0);
-            totals[normalized] = totals.GetValueOrDefault(normalized) + clamped;
-            validCount++;
-        }
-
-        if (validCount == 0 || totals.Count == 0)
-        {
-            return (null, null, null);
-        }
-
-        string? topLanguage = null;
-        var topScore = -1.0;
-        var secondObserved = 0.0;
-        var totalObserved = 0.0;
-        foreach (var (language, sum) in totals)
-        {
-            var score = sum / validCount;
-            totalObserved += score;
-            if (score > topScore)
-            {
-                secondObserved = Math.Max(secondObserved, Math.Max(0.0, topScore));
-                topScore = score;
-                topLanguage = language;
-            }
-            else if (score > secondObserved)
-            {
-                secondObserved = score;
-            }
-        }
-
-        if (topLanguage is null)
-        {
-            return (null, null, null);
-        }
-
-        var residualUpperBound = Math.Max(0.0, 1.0 - totalObserved);
-        var runnerUpBound = Math.Max(secondObserved, residualUpperBound);
-        var margin = Math.Max(0.0, topScore - runnerUpBound);
-        return (topLanguage, Math.Clamp(topScore, 0.0, 1.0), Math.Clamp(margin, 0.0, 1.0));
+        cancellationToken.ThrowIfCancellationRequested();
+        return string.IsNullOrWhiteSpace(result.Language) || !float.IsFinite(result.Probability)
+            ? default
+            : (result.Language, Math.Clamp((double)result.Probability, 0.0, 1.0));
     }
 
     private static string NormalizeBaseLanguage(string? language)
@@ -561,7 +446,11 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         }
 
         _disposed = true;
-        _processor.Dispose();
+        foreach (var processor in _processors.Values)
+        {
+            processor.Dispose();
+        }
+
         _factory.Dispose();
         _transcriptionGate.Dispose();
         GC.SuppressFinalize(this);
@@ -575,7 +464,11 @@ public sealed class WhisperTranscriptionEngine : IProgressReportingTranscription
         }
 
         _disposed = true;
-        await _processor.DisposeAsync().ConfigureAwait(false);
+        foreach (var processor in _processors.Values)
+        {
+            await processor.DisposeAsync().ConfigureAwait(false);
+        }
+
         _factory.Dispose();
         _transcriptionGate.Dispose();
         GC.SuppressFinalize(this);

@@ -568,7 +568,6 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             transcript.DetectedLanguage,
             transcript.RecognitionLanguage,
             transcript.DetectedLanguageConfidence,
-            transcript.DetectedLanguageMargin,
             transcript.CutShort);
     }
 

@@ -85,7 +85,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             DateTimeOffset.UtcNow,
             AppEventCode.DictationTranscriptionStarted));
 
-    private sealed record LanguageQualityObservation(string? Language, double? Confidence, double? Margin);
+    private sealed record LanguageQualityObservation(string? Language, double? Confidence);
 
     private readonly object _languageQualityLock = new();
     private LanguageQualityObservation? _lastLanguageObservation;
@@ -99,8 +99,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             _lastLanguageObservation = transcript.DetectedLanguage is not null
                 ? new LanguageQualityObservation(
                     transcript.DetectedLanguage,
-                    transcript.DetectedLanguageConfidence,
-                    transcript.DetectedLanguageMargin)
+                    transcript.DetectedLanguageConfidence)
                 : null;
             if (isEmptyClean)
             {
@@ -218,7 +217,6 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             DeliveryReport.For(
                 delivery,
                 matches ? observation!.Confidence : null,
-                matches ? observation!.Margin : null,
                 polishFailed),
             language);
     }

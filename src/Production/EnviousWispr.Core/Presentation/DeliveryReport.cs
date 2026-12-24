@@ -35,15 +35,13 @@ public sealed class DeliveryReport
         DeliveryLanding landing,
         bool invitesLanguageOffer,
         bool polishFailed,
-        double? detectedLanguageConfidence = null,
-        double? detectedLanguageMargin = null)
+        double? detectedLanguageConfidence = null)
     {
         _result = result;
         _polishFailed = polishFailed;
         Landing = landing;
         InvitesLanguageOffer = invitesLanguageOffer;
         DetectedLanguageConfidence = detectedLanguageConfidence;
-        DetectedLanguageMargin = detectedLanguageMargin;
     }
 
     /// <summary>Where the words ended up.</summary>
@@ -55,11 +53,8 @@ public sealed class DeliveryReport
     /// </summary>
     public bool InvitesLanguageOffer { get; }
 
-    /// <summary>Optional multi-window LID confidence in [0, 1].</summary>
+    /// <summary>Optional probability of the take's language check in [0, 1].</summary>
     public double? DetectedLanguageConfidence { get; }
-
-    /// <summary>Optional top-vs-runner-up LID probability margin in [0, 1].</summary>
-    public double? DetectedLanguageMargin { get; }
 
     /// <summary>True when delivery fell back to copy-only because the foreground app is a remote desktop or VM viewer.</summary>
     public bool IsRemoteDesktopCopyOnly =>
@@ -72,7 +67,6 @@ public sealed class DeliveryReport
     public static DeliveryReport For(
         DeliveryResult result,
         double? detectedLanguageConfidence = null,
-        double? detectedLanguageMargin = null,
         bool polishFailed = false)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -89,8 +83,7 @@ public sealed class DeliveryReport
             // A take that lost its polish keeps its own sentence; a language question does not take its place.
             invitesLanguageOffer: result is { Delivered: true, ClipboardUncertain: false } && !polishFailed,
             polishFailed,
-            detectedLanguageConfidence,
-            detectedLanguageMargin);
+            detectedLanguageConfidence);
     }
 
     /// <summary>The sentence for the status line, and the pill when one is due.</summary>

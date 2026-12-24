@@ -40,7 +40,6 @@ public sealed record Transcript(
     string? DetectedLanguage = null,
     string? RecognitionLanguage = null,
     double? DetectedLanguageConfidence = null,
-    double? DetectedLanguageMargin = null,
     bool CutShort = false);
 
 public sealed record ProcessedText(DictationSessionId SessionId, string Text);

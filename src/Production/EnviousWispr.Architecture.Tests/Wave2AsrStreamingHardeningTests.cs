@@ -692,35 +692,19 @@ public sealed class Wave2AsrStreamingHardeningTests
     }
 
     [Fact]
-    public void MultiWindowWhisperLidAggregationAndLanguageLockSuggesterEnforce085AndAntiFlap()
+    public void LanguageLockSuggesterNeedsThreeHighConfidenceTakesInARow()
     {
         Assert.False(UserPreferences.Default.LivePreviewEnabled);
 
-        // Consistent high-confidence multi-window French passes 0.85 confidence and 0.10 margin.
-        var consistent = WhisperTranscriptionEngine.AggregateLanguageObservations([("fr", 0.91f), ("fr", 0.89f)]);
-        Assert.Equal("fr", consistent.Language);
-        Assert.True(consistent.Confidence >= 0.85);
-        Assert.True(consistent.Margin >= 0.10);
-
-        // Flapping across French and German suppresses confidence & margin cleanly.
-        var flapping = WhisperTranscriptionEngine.AggregateLanguageObservations([("fr", 0.92f), ("de", 0.90f)]);
-        Assert.True(flapping.Confidence < 0.85);
-        Assert.True(flapping.Margin < 0.10);
-
-        // LanguageLockSuggester enforces >= 0.85, margin >= 0.10, and resets streak on flap/low confidence.
+        // LanguageLockSuggester enforces >= 0.95 and resets streak on flap/low confidence.
         var suggester = new LanguageLockSuggester();
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.91, margin: 0.82));
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.90, margin: 0.80));
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.99));
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.98));
         // Low-confidence observation breaks streak so the next single 0.92 does NOT fire an offer yet.
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.72, margin: 0.44));
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.92, margin: 0.84));
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.91, margin: 0.82));
-        var offer = suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.90, margin: 0.80);
-        // Multi-window Whisper LID emits progress cleanly and aggregates >0.85 confidence.
-        var samples = Build((true, 4_500));
-        var windows = WhisperTranscriptionEngine.BuildVoicedLidWindows(samples);
-        Assert.NotEmpty(windows);
-
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.93));
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.97));
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.99));
+        var offer = suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.98);
         Assert.NotNull(offer);
         Assert.Equal("fr", offer.LanguageCode);
     }
