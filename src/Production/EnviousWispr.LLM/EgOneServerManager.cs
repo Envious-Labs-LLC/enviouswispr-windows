@@ -446,6 +446,8 @@ public sealed class EgOneServerManager : IEgOneRuntime
                 return null;
             }
 
+            // A person waits for the polished text too, with the app in the tray (#538).
+            _ = WindowsPowerThrottling.TryKeepAtFullSpeed(process);
             _process = process;
             _processJob = processJob;
             if (terminations != Volatile.Read(ref _terminations))

@@ -545,6 +545,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             }
 
             ApplyProcessPriorityHint(process);
+            KeepAtFullSpeedUnlessInBackground(process);
 
             generation.StderrDrain = process.StandardError.ReadToEndAsync(CancellationToken.None);
             var health = await SendRequestAsync("health", timeout, cancellationToken)
