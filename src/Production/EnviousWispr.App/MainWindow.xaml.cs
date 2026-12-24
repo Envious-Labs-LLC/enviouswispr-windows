@@ -306,6 +306,14 @@ public sealed partial class MainWindow : Window, IDisposable
                  + contentCardMinimumWidth
                  + (WindowFrameHorizontalInsetCount * frameInset))
                 * DisplayScale());
+
+            // Never taller than the screen can show: a floor the work area cannot hold would push the window's
+            // own buttons or bottom edge out of reach.
+            var height = (int)Math.Ceiling((double)Application.Current.Resources["BrandWindowMinHeight"] * DisplayScale());
+            var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest)?.WorkArea;
+            presenter.PreferredMinimumHeight = workArea is { Height: > default(int) } area
+                ? Math.Min(height, area.Height)
+                : height;
         }
     }
 

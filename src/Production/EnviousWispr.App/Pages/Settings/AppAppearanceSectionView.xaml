@@ -15,7 +15,7 @@
                 </StackPanel>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -33,9 +33,9 @@
                                     <Button x:Name="DarkThemeSegmentButton" x:FieldModifier="internal" Click="DarkThemeSegmentButton_Click" Content="Dark" AutomationProperties.Name="Dark. Uses the dark EnviousWispr palette." Style="{StaticResource BrandSegmentedButtonStyle}" />
                                 </StackPanel>
                             </Border>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                        <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -47,7 +47,7 @@
                                 <TextBlock x:Name="StartAtLoginStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Text="Checking Windows startup settings…" TextWrapping="Wrap" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind StartAtLoginToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="StartAtLoginToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Starts EnviousWispr automatically when you sign in to Windows." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="StartAtLoginToggle_Toggled" />
-                        </Grid>
+                        </controls:SettingRow>
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />

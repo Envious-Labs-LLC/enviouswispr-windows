@@ -288,6 +288,9 @@ public sealed partial class MainWindow
             {
                 presenter.PreferredMinimumWidth = (int)Math.Ceiling(
                     LayoutDouble("BrandOnboardingWindowMinWidth") * scale);
+
+                // Setup sizes itself; the main window's floor does not apply to it.
+                presenter.PreferredMinimumHeight = null;
             }
 
             var width = LayoutDouble("BrandOnboardingWindowWidth") * scale;

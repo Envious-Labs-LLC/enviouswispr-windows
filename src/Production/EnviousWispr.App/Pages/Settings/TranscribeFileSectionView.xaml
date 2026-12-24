@@ -17,7 +17,7 @@
             <StackPanel Spacing="{StaticResource BrandSpacingM}">
                 <!-- 3-step progress strip -->
                 <Border x:Name="TranscribeFileStepStrip" x:FieldModifier="internal" Margin="0,0,0,4" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,0,0,1">
-                    <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                    <controls:FitColumnsGrid ColumnSpacing="{StaticResource BrandSpacingM}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
@@ -47,7 +47,7 @@
                                 <TextBlock x:Name="TranscribeStep3Label" x:FieldModifier="internal" Text="Done" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
-                    </Grid>
+                    </controls:FitColumnsGrid>
                 </Border>
                 <!-- True Dashed Clickable Drag-and-Drop Zone -->
                 <Grid x:Name="TranscribeFileDropZone" x:FieldModifier="internal"
@@ -75,8 +75,8 @@
                                 <FontIcon Glyph="&#xE898;" Foreground="{ThemeResource BrandAccentBrush}" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <Button x:Name="TranscribeFileChooseButton" x:FieldModifier="internal" Click="TranscribeFileChooseButton_Click" Content="Choose a file" Style="{StaticResource BrandPrimaryButtonStyle}" HorizontalAlignment="Center" Padding="20,8,20,8" Margin="0,8,0,0" />
-                            <TextBlock Text="Click here or drag and drop an audio or video file" Style="{StaticResource BrandHelperStyle}" HorizontalAlignment="Center" />
-                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" HorizontalAlignment="Center" Margin="0,6,0,0">
+                            <TextBlock Text="Click here or drag and drop an audio or video file" Style="{StaticResource BrandHelperStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingXs}" VerticalSpacing="{StaticResource BrandSpacingXs}" CentersLines="True" HorizontalAlignment="Center" Margin="0,6,0,0">
                                 <TextBlock Text="Supported formats" Style="{StaticResource BrandHelperStyle}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,3"><TextBlock Text="WAV" Style="{StaticResource BrandHelperStyle}" FontFamily="Consolas, Cascadia Mono" Foreground="{ThemeResource BrandTextSecondaryBrush}" /></Border>
                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,3"><TextBlock Text="MP3" Style="{StaticResource BrandHelperStyle}" FontFamily="Consolas, Cascadia Mono" Foreground="{ThemeResource BrandTextSecondaryBrush}" /></Border>
@@ -84,7 +84,7 @@
                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,3"><TextBlock Text="AAC" Style="{StaticResource BrandHelperStyle}" FontFamily="Consolas, Cascadia Mono" Foreground="{ThemeResource BrandTextSecondaryBrush}" /></Border>
                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,3"><TextBlock Text="WMA" Style="{StaticResource BrandHelperStyle}" FontFamily="Consolas, Cascadia Mono" Foreground="{ThemeResource BrandTextSecondaryBrush}" /></Border>
                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,3"><TextBlock Text="FLAC" Style="{StaticResource BrandHelperStyle}" FontFamily="Consolas, Cascadia Mono" Foreground="{ThemeResource BrandTextSecondaryBrush}" /></Border>
-                            </StackPanel>
+                            </controls:WrapPanel>
                         </StackPanel>
                         <StackPanel x:Name="TranscribeFileStagedPanel" x:FieldModifier="internal" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Center">
                             <Border Width="52" Height="52" CornerRadius="14" Background="{ThemeResource BrandAccentLightBrush}" HorizontalAlignment="Center">
@@ -120,7 +120,7 @@
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
                         <TextBlock x:Name="TranscribeFileResultHeadingText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Transcript" />
                         <Border x:Name="TranscribeFileUnsavedNoticeBar" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" BorderBrush="{ThemeResource BrandWarningBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Visibility="Collapsed">
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -129,7 +129,7 @@
                                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
                                 <TextBlock Grid.Column="1" x:Name="TranscribeFileUnsavedNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                 <Button Grid.Column="2" x:Name="TranscribeFileGoToReviewButton" x:FieldModifier="internal" Click="TranscribeFileGoToReviewButton_Click" Content="Go to Review" VerticalAlignment="Center" Style="{StaticResource BrandQuietButtonStyle}" />
-                            </Grid>
+                            </controls:SettingRow>
                         </Border>
                         <Grid x:Name="TranscribeFileResultViewControls" x:FieldModifier="internal" Visibility="Collapsed" ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>

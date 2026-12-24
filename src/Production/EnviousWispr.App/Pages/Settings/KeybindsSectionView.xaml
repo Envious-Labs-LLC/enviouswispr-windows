@@ -23,7 +23,7 @@
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
                         <!-- Recording Mode Row: Push to Talk | Toggle segmented pill picker -->
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -40,10 +40,10 @@
                                     <Button x:Name="ToggleSegmentButton" x:FieldModifier="internal" Click="ToggleSegmentButton_Click" Content="Toggle" Style="{StaticResource BrandSegmentedButtonStyle}" />
                                 </StackPanel>
                             </Border>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <!-- Start / stop recording shortcut -->
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -79,10 +79,10 @@
                                 <TextBox x:Name="HotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Ctrl+Win" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
                                 <Button x:Name="ChangeHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="Hotkey" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <!-- Record without AI Polish shortcut -->
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -97,10 +97,10 @@
                                 <TextBox x:Name="RecordUnpolishedHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
                                 <Button x:Name="ChangeRecordUnpolishedHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="RecordUnpolished" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <!-- Record and translate shortcut -->
-                        <Grid x:Name="RecordTranslateRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow x:Name="RecordTranslateRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -123,10 +123,10 @@
                                 <TextBox x:Name="RecordTranslateHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
                                 <Button x:Name="ChangeRecordTranslateHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="RecordTranslate" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <!-- Cancel recording shortcut -->
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -141,10 +141,10 @@
                                 <TextBox x:Name="CancelHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Escape" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
                                 <Button x:Name="ChangeCancelHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="CancelHotkey" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <!-- Escape Recovery toggle -->
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                        <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -156,14 +156,14 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="When enabled, the cancel key finishes transcription and polishing instead of discarding the recording." TextWrapping="Wrap" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind EscapeRecoveryToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="EscapeRecoveryToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                        </Grid>
+                        </controls:SettingRow>
                     </StackPanel>
                 </Border>
                 <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="SHORTCUTS" Margin="0,4,0,0" />
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
                         <!-- Add selected word to Dictionary -->
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -178,10 +178,10 @@
                                 <TextBox x:Name="QuickAddHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Ctrl+Alt+W" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
                                 <Button x:Name="ChangeQuickAddHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="QuickAdd" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <!-- Paste last dictation -->
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -196,10 +196,10 @@
                                 <TextBox x:Name="PasteLastHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
                                 <Button x:Name="ChangePasteLastHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="PasteLast" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <!-- Copy last dictation -->
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -214,7 +214,7 @@
                                 <TextBox x:Name="CopyLastHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
                                 <Button x:Name="ChangeCopyLastHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="CopyLast" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
+                        </controls:SettingRow>
                     </StackPanel>
                 </Border>
                 <TextBlock x:Name="KeybindCaptureHintText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource BrandAccentBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />

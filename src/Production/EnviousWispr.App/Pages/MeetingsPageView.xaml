@@ -2,7 +2,8 @@
 <UserControl
     x:Class="EnviousWispr.App.Pages.MeetingsPageView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EnviousWispr.App.Controls">
     <ScrollViewer x:Name="MeetingsPage" x:FieldModifier="internal" AutomationProperties.Name="EnviousMeet page" HorizontalScrollMode="Disabled" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
@@ -79,7 +80,7 @@
                     </Border>
 
                     <Border x:Name="MeetingsIntroBanner" x:FieldModifier="internal" Padding="16,12" Style="{StaticResource BrandSettingsCardStyle}">
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -93,13 +94,13 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Start recording a meeting anytime from History or the system tray. Both your mic and call playback are saved locally and transcribed after the call, always yielding to live dictation." TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="DismissMeetingsIntroButton" Click="DismissMeetingsIntroButton_Click" Content="Dismiss" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Top" />
-                        </Grid>
+                        </controls:SettingRow>
                     </Border>
 
                     <!-- Active recording live banner (visible only while recording or mute/warning status is active) -->
                     <Border x:Name="MeetingsActiveRecordingBanner" x:FieldModifier="internal" Padding="20" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -118,7 +119,7 @@
                                         <TextBlock x:Name="MeetingsElapsedText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Typography.NumeralAlignment="Tabular" Text="00:00" />
                                     </Border>
                                 </StackPanel>
-                            </Grid>
+                            </controls:SettingRow>
                             <TextBlock x:Name="MeetingsWarningText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                             <StackPanel x:Name="MeetingsLiveWordsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
                                 <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
@@ -139,7 +140,7 @@
                     </Border>
 
                     <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -165,12 +166,12 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="View recordings, start a new meeting capture, and review past meeting notes in History." TextWrapping="Wrap" />
                             </StackPanel>
                             <Button x:Name="MeetingsViewHistoryButton" x:FieldModifier="internal" Grid.Column="2" Click="MeetingsViewHistoryButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Content="View recorded meetings" VerticalAlignment="Center" />
-                        </Grid>
+                        </controls:SettingRow>
                     </Border>
 
                     <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                            <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                            <controls:SettingRow Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -196,11 +197,11 @@
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Ignore the dictation shortcut while a meeting is actively recording." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch x:Name="PauseDictationDuringMeetingsToggle" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind PauseDictationDuringMeetingsLabel, Mode=OneTime}" Toggled="PauseDictationDuringMeetingsToggle_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
-                            </Grid>
+                            </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
-                            <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                            <controls:SettingRow Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -226,7 +227,7 @@
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Streams a rolling transcript while recording using your local preview model. Turns off automatically during live dictation." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch x:Name="LiveWordsDuringMeetingsToggle" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind LiveWordsDuringMeetingsLabel, Mode=OneTime}" Toggled="LiveWordsDuringMeetingsToggle_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
-                            </Grid>
+                            </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
@@ -265,7 +266,7 @@
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
-                            <Grid x:Name="FollowCallMuteRow" Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                            <controls:SettingRow x:Name="FollowCallMuteRow" Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -291,11 +292,11 @@
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Stops recording audio from your microphone when you mute yourself in the call app." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch x:Name="FollowCallMuteSwitch" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind FollowCallMuteLabel, Mode=OneTime}" Toggled="FollowCallMuteSwitch_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
-                            </Grid>
+                            </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -321,7 +322,7 @@
                                     <TextBlock x:Name="MeetingStorageSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Recordings and transcripts are kept until deleted. Delete audio alone anytime in a meeting's detail view." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Button x:Name="ManageMeetingStorageButton" x:FieldModifier="internal" Grid.Column="2" Click="ManageMeetingStorageButton_Click" Content="Manage storage" AutomationProperties.Name="Manage meeting audio storage in Privacy settings" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
-                            </Grid>
+                            </controls:SettingRow>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -337,7 +338,7 @@
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -363,11 +364,11 @@
                                     <TextBlock x:Name="MeetingTranscriptEngineHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Follows your Speech engine setting. Live dictation keeps priority." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ComboBox x:Name="MeetingTranscriptEngineComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingTranscriptEngineLabel, Mode=OneTime}" SelectionChanged="MeetingTranscriptEngineComboBox_SelectionChanged" VerticalAlignment="Center" />
-                            </Grid>
+                            </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
-                            <Grid x:Name="MeetingTranscriptLanguageRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <controls:SettingRow x:Name="MeetingTranscriptLanguageRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -393,7 +394,7 @@
                                     <TextBlock x:Name="MeetingTranscriptLanguageHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Follows your dictation language." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ComboBox x:Name="MeetingTranscriptLanguageComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingTranscriptLanguageLabel, Mode=OneTime}" SelectionChanged="MeetingTranscriptLanguageComboBox_SelectionChanged" VerticalAlignment="Center" />
-                            </Grid>
+                            </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
@@ -456,7 +457,7 @@
 
                             <StackPanel x:Name="MeetingSummaryChoicesPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -465,8 +466,8 @@
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8BD;" AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="MeetingSummaryProviderLabel" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Summary provider" VerticalAlignment="Center" />
                                     <ComboBox x:Name="MeetingSummaryProviderComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryProviderLabel, Mode=OneTime}" SelectionChanged="MeetingSummaryProviderComboBox_SelectionChanged" />
-                                </Grid>
-                                <Grid x:Name="MeetingSummaryModelRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                                </controls:SettingRow>
+                                <controls:SettingRow x:Name="MeetingSummaryModelRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -478,8 +479,8 @@
                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Leave blank for the provider default, or enter a specific model name." TextWrapping="Wrap" />
                                     </StackPanel>
                                     <TextBox x:Name="MeetingSummaryModelBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Default model" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryModelLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
-                                </Grid>
-                                <Grid x:Name="MeetingSummaryOllamaEndpointRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                                </controls:SettingRow>
+                                <controls:SettingRow x:Name="MeetingSummaryOllamaEndpointRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -491,7 +492,7 @@
                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Defaults to local http://127.0.0.1:11434 when blank." TextWrapping="Wrap" />
                                     </StackPanel>
                                     <TextBox x:Name="MeetingSummaryOllamaEndpointBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="http://127.0.0.1:11434" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryOllamaEndpointLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
-                                </Grid>
+                                </controls:SettingRow>
                             </StackPanel>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -516,7 +517,7 @@
                                 <TextBlock x:Name="MeetingSummaryAboutYouDisabledNote" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Choose a summary provider above to include your name and role in summaries." TextWrapping="Wrap" Visibility="Collapsed" />
                             </StackPanel>
                             <StackPanel x:Name="MeetingSummaryAboutYouFieldsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -525,8 +526,8 @@
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="MeetingSummaryUserNameLabel" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Your name" VerticalAlignment="Center" />
                                     <TextBox x:Name="MeetingSummaryUserNameBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Optional" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryUserNameLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
-                                </Grid>
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                </controls:SettingRow>
+                                <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -535,7 +536,7 @@
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE82D;" AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="MeetingSummaryUserContextLabel" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Role or company" VerticalAlignment="Center" />
                                     <TextBox x:Name="MeetingSummaryUserContextBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Optional, e.g. Product Lead at Acme" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryUserContextLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
-                                </Grid>
+                                </controls:SettingRow>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -545,7 +546,7 @@
                 <StackPanel x:Name="MeetingsPanelCallApps" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingL}" Visibility="Collapsed">
                     <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -571,7 +572,7 @@
                                     <TextBlock x:Name="MeetingsCallAppsStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Manual recording only. Turn on Call detection in General to prompt or auto-start on calls." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Button Grid.Column="2" Click="GoToMeetingsGeneralTabButton_Click" Content="Call detection" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
-                            </Grid>
+                            </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
@@ -608,7 +609,7 @@
                 <StackPanel x:Name="MeetingsPanelPermissions" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingL}" Visibility="Collapsed">
                     <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -642,7 +643,7 @@
                                     </Border>
                                     <Button x:Name="MeetingsPermissionOpenMicButton" x:FieldModifier="internal" AutomationProperties.Name="Open microphone privacy settings" Click="OpenMicrophonePrivacyButton_Click" Content="Open settings" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                                 </StackPanel>
-                            </Grid>
+                            </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 

@@ -167,7 +167,12 @@ public sealed class OvernightUatPolishTests
             Assert.Equal("{StaticResource BrandFluentPageMaxWidth}", (string?)col.Attribute("MaxWidth"));
 
             var container = grid.Elements().Single(e =>
-                e.Name.LocalName is "StackPanel" or "Grid");
+                e.Name.LocalName is "StackPanel" or "Grid" or "ScrollViewer");
+            if (container.Name.LocalName == "ScrollViewer")
+            {
+                container = container.Elements().Single();
+            }
+
             var pagePadding = (string?)page.Attribute("Padding");
             var containerMargin = (string?)container.Attribute("Margin");
             Assert.True(

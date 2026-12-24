@@ -21,6 +21,9 @@ public sealed class WrapPanel : Panel
         typeof(WrapPanel),
         new PropertyMetadata(6.0, OnSpacingChanged));
 
+    /// <summary>Centres each line in the panel, and each item in its line.</summary>
+    public bool CentersLines { get; set; }
+
     public double HorizontalSpacing
     {
         get => (double)GetValue(HorizontalSpacingProperty);
@@ -97,10 +100,8 @@ public sealed class WrapPanel : Panel
         var hSpacing = Math.Max(0, HorizontalSpacing);
         var vSpacing = Math.Max(0, VerticalSpacing);
 
+        var lines = new List<List<UIElement>>();
         var x = 0.0;
-        var y = 0.0;
-        var lineHeight = 0.0;
-
         foreach (var child in Children)
         {
             if (child.Visibility == Visibility.Collapsed)
@@ -108,20 +109,33 @@ public sealed class WrapPanel : Panel
                 continue;
             }
 
-            var desired = child.DesiredSize;
-            if (x > 0 && x + desired.Width > maxWidth)
+            var width = child.DesiredSize.Width;
+            if (lines.Count == 0 || (x > 0 && x + width > maxWidth))
             {
+                lines.Add([]);
                 x = 0;
-                y += lineHeight + vSpacing;
-                lineHeight = 0;
             }
 
-            var arrangeWidth = Math.Min(desired.Width, Math.Max(0, maxWidth - x));
-            child.Arrange(new Rect(x, y, arrangeWidth, desired.Height));
-            x += arrangeWidth + hSpacing;
-            lineHeight = Math.Max(lineHeight, desired.Height);
+            lines[^1].Add(child);
+            x += Math.Min(width, Math.Max(0, maxWidth - x)) + hSpacing;
         }
 
-        return new Size(finalSize.Width, Math.Max(finalSize.Height, y + lineHeight));
+        var y = 0.0;
+        foreach (var line in lines)
+        {
+            var lineHeight = line.Max(child => child.DesiredSize.Height);
+            var lineWidth = line.Sum(child => child.DesiredSize.Width) + (hSpacing * (line.Count - 1));
+            x = CentersLines ? Math.Max(0, (maxWidth - lineWidth) / 2) : 0;
+            foreach (var child in line)
+            {
+                var width = Math.Min(child.DesiredSize.Width, Math.Max(0, maxWidth - x));
+                child.Arrange(new Rect(x, y, width, CentersLines ? lineHeight : child.DesiredSize.Height));
+                x += width + hSpacing;
+            }
+
+            y += lineHeight + vSpacing;
+        }
+
+        return new Size(finalSize.Width, Math.Max(finalSize.Height, y - (lines.Count > 0 ? vSpacing : 0)));
     }
 }
