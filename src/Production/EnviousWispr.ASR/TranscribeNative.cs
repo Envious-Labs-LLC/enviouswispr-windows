@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace EnviousWispr.ASR;
 
@@ -107,7 +108,7 @@ internal static class TranscribeNative
             CheckSize<SessionParams>(SessionParamsAbi);
             CheckSize<RunParams>(RunParamsAbi);
 
-            var status = InitBackends(Path.GetDirectoryName(path)!);
+            var status = InitBackends(Utf8(Path.GetDirectoryName(path)!));
             if (status != TranscribeStatus.Ok)
             {
                 throw new TranscribeLibraryException($"transcribe_init_backends status {status}");
@@ -125,6 +126,9 @@ internal static class TranscribeNative
             _ = SetCohereProgressCallback(session, callback, nint.Zero);
         }
     }
+
+    /// <summary>A path as the library reads it: UTF-8 ending in a zero byte.</summary>
+    public static byte[] Utf8(string value) => Encoding.UTF8.GetBytes(value + '\0');
 
     private static void CheckSize<T>(int which)
         where T : struct
@@ -144,14 +148,14 @@ internal static class TranscribeNative
     private static extern nuint AbiStructSize(int which);
 
     [DllImport(Library, EntryPoint = "transcribe_init_backends", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int InitBackends([MarshalAs(UnmanagedType.LPUTF8Str)] string directory);
+    private static extern int InitBackends(byte[] directory);
 
     [DllImport(Library, EntryPoint = "transcribe_model_load_params_init", CallingConvention = CallingConvention.Cdecl)]
     public static extern void ModelLoadParamsInit(out ModelLoadParams parameters);
 
     [DllImport(Library, EntryPoint = "transcribe_model_load_file", CallingConvention = CallingConvention.Cdecl)]
     public static extern int ModelLoadFile(
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        byte[] path,
         in ModelLoadParams parameters,
         out nint model);
 

@@ -76,7 +76,7 @@ internal sealed class TranscribeSession : ITranscribeSession
             load.Backend = options.Provider == Core.Runtime.RuntimeProviderKind.Vulkan
                 ? TranscribeNative.BackendVulkan
                 : TranscribeNative.BackendCpu;
-            var status = TranscribeNative.ModelLoadFile(options.ModelPath, in load, out session._model);
+            var status = TranscribeNative.ModelLoadFile(TranscribeNative.Utf8(options.ModelPath), in load, out session._model);
             if (status != TranscribeStatus.Ok)
             {
                 throw new TranscribeLibraryException($"transcribe_model_load_file status {status}");

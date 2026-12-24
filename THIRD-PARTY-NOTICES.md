@@ -56,8 +56,8 @@ shipped artifact has a reviewed license record. Source evidence and open decisio
 
 ## Native libraries built outside NuGet
 
-The Cohere speech engine uses transcribe.cpp from our fork (saurabhav88/transcribe.cpp, tag
-ew-5414-v0.6.0.1). The app does not ship it until a release includes `runtimes/transcribe`.
+The Cohere speech engine uses the transcribe.cpp build published by handy-computer/transcribe.cpp,
+pinned in `scripts/transcribe-runtime.json` and shipped under `runtimes/transcribe`.
 
 | Component | License |
 | --- | --- |
