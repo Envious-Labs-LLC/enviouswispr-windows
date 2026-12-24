@@ -1,5 +1,6 @@
 using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -114,6 +115,36 @@ public sealed partial class MainWindow
         var chooser = _fileSpeechModelDialog;
         _fileSpeechModelDialog = null;
         chooser?.Hide();
+    }
+
+    /// <summary>What the page says until the first piece is done; false once there is a piece to count.</summary>
+    private bool ShowTranscribeFileBeforeFirstPiece(FileTranscriptionProgress progress)
+    {
+        // A Stop already pressed keeps its own words on the page.
+        if (_transcribeFileRun?.IsCancellationRequested == true)
+        {
+            return true;
+        }
+
+        if (progress.LoadingModel is { } loading)
+        {
+            _transcribeFileLoadingModel = true;
+            ShowTranscribeFileStatus(FileSpeechModelPresentation.LoadingText(loading));
+            return true;
+        }
+
+        if (progress.PiecesDone > 0)
+        {
+            return false;
+        }
+
+        if (_transcribeFileLoadingModel)
+        {
+            _transcribeFileLoadingModel = false;
+            ShowTranscribeFileStatus(_transcribeFileWorkingText);
+        }
+
+        return true;
     }
 
     private static RadioButton FileSpeechModelChoiceRow(FileSpeechModelRow row)

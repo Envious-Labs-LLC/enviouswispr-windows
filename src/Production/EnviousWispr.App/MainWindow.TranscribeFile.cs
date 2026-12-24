@@ -375,27 +375,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        // A Stop already pressed keeps its own words on the page.
-        if (_transcribeFileRun?.IsCancellationRequested == true)
+        if (ShowTranscribeFileBeforeFirstPiece(progress))
         {
-            return;
-        }
-
-        if (progress.LoadingModel is { } loading)
-        {
-            _transcribeFileLoadingModel = true;
-            ShowTranscribeFileStatus(FileSpeechModelPresentation.LoadingText(loading));
-            return;
-        }
-
-        if (progress.PiecesDone == 0)
-        {
-            if (_transcribeFileLoadingModel)
-            {
-                _transcribeFileLoadingModel = false;
-                ShowTranscribeFileStatus(_transcribeFileWorkingText);
-            }
-
             return;
         }
 
