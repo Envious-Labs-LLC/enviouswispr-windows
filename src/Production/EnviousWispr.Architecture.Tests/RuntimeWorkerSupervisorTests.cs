@@ -591,6 +591,53 @@ public sealed class RuntimeWorkerSupervisorTests
         Assert.False(supervisor.HasProcessJob);
     }
 
+    /// <summary>A worker a person waits on is kept out of power throttling; one lowered on purpose is not (#538).</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(ProcessPriorityClass.Normal, true)]
+    [InlineData(ProcessPriorityClass.BelowNormal, false)]
+    public async Task OnlyAWorkerNobodyLoweredRunsAtFullSpeed(ProcessPriorityClass? priority, bool fullSpeed)
+    {
+        await using var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), maximumRestarts: 0, processPriority: priority);
+        var started = await supervisor.StartAsync(RequestTimeout);
+        Assert.True(started.Succeeded);
+        using var worker = Process.GetProcessById(supervisor.WorkerProcessId!.Value);
+
+        // Windows reports the state back only from 11 22H2; older versions still take the setting.
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+        {
+            return;
+        }
+
+        if (fullSpeed)
+        {
+            Assert.True(WindowsPowerThrottling.IsKeptAtFullSpeed(worker));
+            return;
+        }
+
+        // A process can inherit the setting from whatever runs the tests, so a lowered worker is left
+        // alone when it reads the same as a process our code never touched.
+        using var untouched = Process.Start(new ProcessStartInfo("cmd.exe")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        })!;
+        try
+        {
+            untouched.PriorityClass = ProcessPriorityClass.BelowNormal;
+            Assert.Equal(
+                WindowsPowerThrottling.IsKeptAtFullSpeed(untouched),
+                WindowsPowerThrottling.IsKeptAtFullSpeed(worker));
+        }
+        finally
+        {
+            untouched.Kill();
+            await untouched.WaitForExitAsync().WaitAsync(RequestTimeout);
+        }
+    }
+
     private static RuntimeWorkerTranscriptionRequest TranscriptionRequest() => new(
         Guid.NewGuid(), "unused-test-audio", SampleCount: 1);
 
