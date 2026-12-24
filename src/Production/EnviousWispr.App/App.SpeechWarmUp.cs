@@ -310,7 +310,9 @@ public partial class App
             _graphicsCheckAsked = false;
         }
 
-        if (Leaving)
+        // A swap for a check that is no longer due would load the serving model again for nothing: the
+        // choice may have moved, or another delivery may have checked the card meanwhile.
+        if (Leaving || !NeedsWarmUp(RequestedFinalEngine(), _lastHardwareSnapshot))
         {
             return;
         }
@@ -365,12 +367,6 @@ public partial class App
         }
 
         var hardware = _lastHardwareSnapshot!;
-        var modelDirectory = await ResolveModelDirectoryAsync(SpeechModels.For(engine).ModelId).ConfigureAwait(true);
-        if (modelDirectory is null)
-        {
-            return false;
-        }
-
         var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
         var whisper = engine == FinalAsrEngine.Whisper;
         var processorThreads = whisper
