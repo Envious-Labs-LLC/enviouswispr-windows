@@ -319,9 +319,10 @@ public partial class App
         SpeechWarmUpVerdict verdict;
         try
         {
+            var afterInterruption = false;
             while (true)
             {
-                await WaitUntilNothingIsBeingTranscribedAsync(cancellationToken).ConfigureAwait(true);
+                await WaitForTheSpeechEngineToBeFreeAsync(afterInterruption, cancellationToken).ConfigureAwait(true);
                 var serving = _transcriptionEngine;
                 var takes = serving?.TakesStarted ?? 0;
 
@@ -365,6 +366,7 @@ public partial class App
                 }
 
                 WarmUpLedger.Abandon();
+                afterInterruption = true;
             }
         }
         catch
@@ -387,14 +389,18 @@ public partial class App
         return true;
     }
 
-    /// <summary>Cancels a check when a dictation or a file take starts beside it. True when one did.</summary>
+    /// <summary>What a check must not run beside: a dictation, a file, or a meeting being transcribed.</summary>
+    private bool IsSpeechWanted =>
+        HasActiveOrStartingDictation() || IsSpeechEngineBusy || _meetingCoordinator?.HasPendingWork == true;
+
+    /// <summary>Cancels a check when speech is wanted beside it. True when it was.</summary>
     private async Task<bool> CancelWhenADictationStartsAsync(
         RuntimeWorkerTranscriptionEngine? serving,
         long takes,
         CancellationTokenSource check,
         CancellationToken over)
     {
-        bool Started() => HasActiveOrStartingDictation() || (serving?.TakesStarted ?? 0) != takes;
+        bool Started() => IsSpeechWanted || (serving?.TakesStarted ?? 0) != takes;
 
         while (!over.IsCancellationRequested)
         {
@@ -417,11 +423,28 @@ public partial class App
         return Started();
     }
 
-    private async Task WaitUntilNothingIsBeingTranscribedAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Waits until nothing wants the speech engine. After a check was stopped it also waits for ten
+    /// seconds without a take, so the gaps between the pieces of a file do not start it again each time.
+    /// </summary>
+    private async Task WaitForTheSpeechEngineToBeFreeAsync(bool afterInterruption, CancellationToken cancellationToken)
     {
-        while (HasActiveOrStartingDictation())
+        var takes = _transcriptionEngine?.TakesStarted ?? 0;
+        var quiet = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
-            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(true);
+            var now = _transcriptionEngine?.TakesStarted ?? 0;
+            if (IsSpeechWanted || now != takes)
+            {
+                takes = now;
+                quiet.Restart();
+            }
+            else if (!afterInterruption || quiet.Elapsed >= TimeSpan.FromSeconds(10))
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(true);
         }
     }
 }
