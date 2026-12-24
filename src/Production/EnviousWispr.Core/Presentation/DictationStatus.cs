@@ -137,6 +137,9 @@ public enum PillActionKind
 
     /// <summary>Cancel automatic call-end countdown and keep recording manually.</summary>
     KeepDetectedMeetingRecording,
+
+    /// <summary>Show History, where an entry being transcribed again can be watched or stopped.</summary>
+    OpenHistory,
 }
 
 /// <summary>The one button a notice may carry.</summary>

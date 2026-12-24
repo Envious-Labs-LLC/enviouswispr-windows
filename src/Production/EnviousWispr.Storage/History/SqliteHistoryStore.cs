@@ -246,6 +246,26 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         return result;
     }
 
+    public async Task<HistoryRepolishUpdateResult> ReplaceAsync(
+        DictationHistoryEntry expected,
+        DictationHistoryEntry replacement,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(replacement);
+        ThrowIfDisposed();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(() => ReplaceCore(expected, replacement, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<HistoryRepolishUpdateResult> UpdateRepolishedAsync(
         Guid id,
         string expectedCurrentText,

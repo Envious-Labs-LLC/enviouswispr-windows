@@ -886,6 +886,8 @@ public sealed partial class MainWindow
                         isWaveformExpanded: isWaveformExpanded);
                 }
 
+                var rerun = _rerunLines.GetValueOrDefault(entry.Id);
+                vm.SetRerunLine(rerun.Text, rerun.Action);
                 renderedCards.Add(vm);
                 nextRenderedById[vm.Id] = vm;
                 nextRows.Add(vm);

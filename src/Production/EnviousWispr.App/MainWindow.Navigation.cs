@@ -364,6 +364,14 @@ public sealed partial class MainWindow
             ForgetFileSpeechModel();
         }
 
+        // Only on the way out of History: a run that finishes while the person is elsewhere keeps its Undo.
+        if (resolvedTag != "history" && _wasOnHistory)
+        {
+            ForgetRetranscriptionOffers();
+        }
+
+        _wasOnHistory = isHistoryPage;
+
         var pageKey = PageKeyForTag(resolvedTag);
         _pageRegistry.ActivateContentPage(pageKey);
 

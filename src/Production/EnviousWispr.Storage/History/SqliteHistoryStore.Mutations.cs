@@ -73,6 +73,105 @@ public sealed partial class SqliteHistoryStore
         }
     }
 
+    private HistoryRepolishUpdateResult ReplaceCore(
+        DictationHistoryEntry expected,
+        DictationHistoryEntry replacement,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (replacement.Id != expected.Id || !replacement.IsValid)
+            {
+                return HistoryRepolishUpdateResult.Failed(
+                    new AppError(AppErrorCode.InvalidData, AppErrorStage.HistorySave, CanRetry: false));
+            }
+
+            var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
+            if (openStatus is not null)
+            {
+                return HistoryRepolishUpdateResult.Failed(openStatus.Error);
+            }
+
+            var existing = connection is null ? null : GetCore(expected.Id, cancellationToken);
+            if (connection is null || existing is null)
+            {
+                return HistoryRepolishUpdateResult.NotFound();
+            }
+
+            if (existing.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow)
+            {
+                return HistoryRepolishUpdateResult.Expired();
+            }
+
+            if (existing != expected)
+            {
+                return HistoryRepolishUpdateResult.Stale();
+            }
+
+            using var tx = connection.BeginTransaction();
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText =
+                    """
+                    UPDATE history_entries
+                    SET text = $text,
+                        created_at_utc_ticks = $createdTicks,
+                        created_at_iso = $createdIso,
+                        was_delivered = $wasDelivered,
+                        expires_at_utc_ticks = $expiresTicks,
+                        expires_at_iso = $expiresIso,
+                        audio_file_name = $audioFile,
+                        audio_duration_ms = $audioMs,
+                        target_app_name = $targetAppName,
+                        source_file_path = $sourceFilePath,
+                        meeting_id = $meetingId,
+                        engine_id = $engineId,
+                        was_polished = $wasPolished,
+                        original_text = $originalText,
+                        language_code = $languageCode,
+                        polish_provider_id = $providerId,
+                        polish_model_id = $modelId,
+                        search_keywords = $searchKeywords,
+                        is_file_transcription = $isFile,
+                        search_labels = $searchLabels
+                    WHERE id = $id;
+                    DELETE FROM history_fts WHERE entry_id = $id;
+                    """;
+                cmd.Parameters.AddWithValue("$id", replacement.Id.ToString("D"));
+                cmd.Parameters.AddWithValue("$text", replacement.Text);
+                cmd.Parameters.AddWithValue("$engineId", replacement.EngineId);
+                cmd.Parameters.AddWithValue("$wasPolished", replacement.WasPolished ? 1 : 0);
+                cmd.Parameters.AddWithValue("$originalText", (object?)replacement.OriginalText ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$languageCode", (object?)replacement.LanguageCode ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$providerId", (object?)replacement.PolishProviderId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$modelId", (object?)replacement.PolishModelId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$searchKeywords", (object?)replacement.SearchKeywords ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$isFile", HistoryEntryKinds.IsFileTranscription(replacement) ? 1 : 0);
+                cmd.Parameters.AddWithValue("$searchLabels", BuildSearchLabels(replacement));
+                cmd.Parameters.AddWithValue("$createdTicks", replacement.CreatedAt.UtcTicks);
+                cmd.Parameters.AddWithValue("$createdIso", replacement.CreatedAt.ToString("O", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("$wasDelivered", replacement.WasDelivered ? 1 : 0);
+                cmd.Parameters.AddWithValue("$expiresTicks", replacement.ExpiresAt is { } expiry ? expiry.UtcTicks : DBNull.Value);
+                cmd.Parameters.AddWithValue("$expiresIso", replacement.ExpiresAt is { } iso ? iso.ToString("O", CultureInfo.InvariantCulture) : DBNull.Value);
+                cmd.Parameters.AddWithValue("$audioFile", (object?)replacement.AudioFileName ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$audioMs", replacement.AudioDurationMs is { } ms ? ms : DBNull.Value);
+                cmd.Parameters.AddWithValue("$targetAppName", (object?)replacement.TargetAppName ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$sourceFilePath", (object?)replacement.SourceFilePath ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$meetingId", replacement.MeetingId is { } meeting ? meeting.ToString("D") : DBNull.Value);
+                cmd.ExecuteNonQuery();
+            }
+
+            InsertFtsCore(connection, tx, replacement);
+            tx.Commit();
+            return HistoryRepolishUpdateResult.Updated(replacement);
+        }
+        catch (Exception exception)
+        {
+            return HistoryRepolishUpdateResult.Failed(MapSaveException(exception).Error);
+        }
+    }
+
     private HistoryRepolishUpdateResult UpdateRepolishedCore(
         Guid id,
         string expectedCurrentText,
