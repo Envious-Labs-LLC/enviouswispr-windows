@@ -673,15 +673,17 @@ public partial class App
 
         MeetingDedicatedWorkerSpec? CohereSpec()
         {
+            // The card's check holds for meetings too: a worker of their own runs where dictation would.
             var selection = CohereRuntimeSelector.Select(hardware);
+            var provider = CohereProvider(engine, selection);
             return new MeetingDedicatedWorkerSpec(
                 workerExecutable,
                 modelDirectory,
                 engine,
-                selection.Provider,
+                provider,
                 ParakeetModelPack.Quantized,
                 WhisperModelPack.Quantized,
-                selection.ThreadCount,
+                provider == RuntimeProviderKind.Cpu ? selection.ProcessorFallbackThreads : selection.ThreadCount,
                 PrimaryInterOpThreads: 1,
                 HasCpuFallback: true,
                 CpuParakeetPack: ParakeetModelPack.Quantized,

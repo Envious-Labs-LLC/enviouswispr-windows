@@ -293,6 +293,7 @@ public partial class App
             ? SpeechModels.All.FirstOrDefault(model => model.ModelId == _activeDownloadModelId)?.Engine
             : null;
         _window?.SetSpeechEngineModels(states, activeDownloadEngine);
+        PublishInstalledEngines(states);
     }
 
     private static string? EgOneBundleSizeText(string modelId)

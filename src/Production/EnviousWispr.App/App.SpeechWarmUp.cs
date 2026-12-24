@@ -31,6 +31,21 @@ public partial class App
     private static bool IsCohereEngine(FinalAsrEngine engine) =>
         engine is FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall;
 
+    /// <summary>The same inventory meetings offer to transcribe with, so a removed model leaves both.</summary>
+    private void PublishInstalledEngines(Dictionary<FinalAsrEngine, SpeechEngineModelState> states)
+    {
+        var before = _installedFinalEngines;
+        foreach (var (engine, state) in states)
+        {
+            RecordInstalled(engine, state.IsInstalled);
+        }
+
+        if (!before.SetEquals(_installedFinalEngines))
+        {
+            _meetingUiHost?.NotifyStateChanged();
+        }
+    }
+
     /// <summary>The app version and every graphics driver version: a change in either makes a model cold again.</summary>
     private string WarmUpStamp()
     {
