@@ -31,6 +31,10 @@ public enum AppEventCode
     SettingsRecovered,
     SettingsReset,
     SettingsNewerVersionPreserved,
+    /// <summary>
+    /// The launch's startup work has finished: recovery, hotkey, speech engine and the installed-model check.
+    /// NOT when the window appears, which is <see cref="WindowShown"/>. The name is kept for old log lines.
+    /// </summary>
     ShellShown,
     ShellClosed,
     HotkeyReady,
@@ -480,4 +484,7 @@ public enum AppEventCode
 
     /// <summary>The pasted-into window did not answer; the dictation was left on the clipboard.</summary>
     TextDeliveryTargetNotResponding,
+
+    /// <summary>The launch's window went on screen with its first frame drawn, or the wait for that frame ended.</summary>
+    WindowShown,
 }

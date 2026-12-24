@@ -33,7 +33,6 @@ internal sealed class OverlayWin32Host : IDisposable
     private const uint DwmColorNone = 0xFFFFFFFE;
     private const int DwmwaBorderColor = 34;
     private const int DwmwaNcRenderingPolicy = 2;
-    private const int DwmwaCloak = 13;
     private const int DwmwaWindowCornerPreference = 33;
     private const int GwlStyle = -16;
     private const uint WsPopup = 0x80000000;
@@ -380,8 +379,7 @@ internal sealed class OverlayWin32Host : IDisposable
 
     private bool SetCloaked(bool cloaked)
     {
-        var value = cloaked ? 1u : 0u;
-        var applied = DwmSetWindowAttribute(_windowHandle, DwmwaCloak, ref value, sizeof(uint)) >= 0;
+        var applied = WindowCloak.TrySet(_windowHandle, cloaked);
         if (applied)
         {
             _cloaked = cloaked;
@@ -390,30 +388,7 @@ internal sealed class OverlayWin32Host : IDisposable
         return applied;
     }
 
-    // Completes once XAML has drawn the current content AND the compositor has committed it.
-    private static async Task FrameCommittedAsync()
-    {
-        var rendered = new TaskCompletionSource();
-        EventHandler<Microsoft.UI.Xaml.Media.RenderedEventArgs> onRendered = (_, _) => rendered.TrySetResult();
-        Microsoft.UI.Xaml.Media.CompositionTarget.Rendered += onRendered;
-        try
-        {
-            await WithinFrameWaitLimitAsync(rendered.Task).ConfigureAwait(true);
-        }
-        finally
-        {
-            Microsoft.UI.Xaml.Media.CompositionTarget.Rendered -= onRendered;
-        }
-
-        var commit = Microsoft.UI.Xaml.Media.CompositionTarget.GetCompositorForCurrentThread()
-            .RequestCommitAsync().AsTask();
-        await WithinFrameWaitLimitAsync(commit).ConfigureAwait(true);
-    }
-
-    // Returns when the work ends or the limit passes, on the window thread, and throws for neither.
-    private static async Task WithinFrameWaitLimitAsync(Task work) =>
-        await work.WaitAsync(FrameWaitLimit).ConfigureAwait(
-            ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+    private static Task FrameCommittedAsync() => WindowCloak.FrameCommittedAsync(FrameWaitLimit);
 
     public void BeginDrag(uint pointerId)
     {
