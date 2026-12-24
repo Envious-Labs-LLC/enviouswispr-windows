@@ -1,14 +1,11 @@
-using System.Buffers.Binary;
 using EnviousWispr.ASR;
-using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.Runtime;
 using Microsoft.Win32;
-using Windows.Media.SpeechSynthesis;
-using Windows.Storage.Streams;
 
 namespace EnviousWispr.App;
 
@@ -19,12 +16,9 @@ namespace EnviousWispr.App;
 /// </summary>
 public partial class App
 {
-    private const string WarmUpSentence =
-        "The quick brown fox jumps over the lazy dog. Then it rests by the river for a while, " +
-        "watching the boats go past and listening to the wind in the trees.";
+    // What a slow PC's processor takes on the check's clip: a card slower than this is not worth using.
+    private static readonly TimeSpan CohereCardLimit = TimeSpan.FromSeconds(4);
 
-    // A warm-up that failed is not tried again this run; the ordinary start has its own fallback.
-    private readonly HashSet<FinalAsrEngine> _warmUpFailed = [];
     private SpeechWarmUpLedger? _speechWarmUpLedger;
     private readonly SemaphoreSlim _speechWarmUpGate = new(1, 1);
 
@@ -67,14 +61,13 @@ public partial class App
     private bool NeedsWarmUp(FinalAsrEngine engine, HardwareSnapshot? hardware) =>
         IsCohereEngine(engine) &&
         hardware is not null &&
-        !_warmUpFailed.Contains(engine) &&
         CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan &&
         WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) is null;
 
     /// <summary>Where this PC runs a Cohere model: what the warm-up timed, or the processor until it has.</summary>
     private RuntimeProviderKind CohereProvider(FinalAsrEngine engine, CohereRuntimeSelection selection)
     {
-        if (selection.Provider == RuntimeProviderKind.Cpu || _warmUpFailed.Contains(engine))
+        if (selection.Provider == RuntimeProviderKind.Cpu)
         {
             return selection.Provider;
         }
@@ -173,81 +166,39 @@ public partial class App
             CpuFallbackThreads: selection.ProcessorFallbackThreads,
             Engine: engine,
             Logger: _logger));
-        RuntimeProviderKind? fastest = null;
         var stamp = WarmUpStamp();
-        try
+        var speech = KnownSpeech.Load();
+        var limit = CohereCardLimit;
+
+        // Tests of the two answers a real card here cannot be made to give.
+        switch (Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_GRAPHICS_CHECK"))
         {
-            var clip = await CreateWarmUpClipAsync(cancellationToken).ConfigureAwait(true);
-            fastest = await Task.Run(() => SpeechWarmUp.RunAsync(
-                clip,
-                () => Create(RuntimeProviderKind.Vulkan),
-                () => Create(RuntimeProviderKind.Cpu),
-                cancellationToken), cancellationToken).ConfigureAwait(true);
-        }
-        catch (Exception exception) when (exception is not (OutOfMemoryException or OperationCanceledException))
-        {
-            // Speech synthesis missing, or the worker would not run: the model still starts the ordinary way.
+            case "wrong-words":
+                speech = speech with { Words = "these are not the words in the clip" };
+                break;
+            case "too-slow":
+                limit = TimeSpan.FromMilliseconds(1);
+                break;
         }
 
+        var verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
+            speech,
+            limit,
+            () => Create(RuntimeProviderKind.Vulkan),
+            () => Create(RuntimeProviderKind.Cpu),
+            cancellationToken), cancellationToken).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
-        if (fastest is { } provider)
+        if (verdict.Card != GraphicsCheckResult.Passed)
         {
-            WarmUpLedger.Record(SpeechModels.For(engine).ModelId, stamp, provider);
-        }
-        else
-        {
-            _warmUpFailed.Add(engine);
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, verdict.Card switch
+            {
+                GraphicsCheckResult.WrongWords => AppEventCode.GraphicsCheckWrongWords,
+                GraphicsCheckResult.TooSlow => AppEventCode.GraphicsCheckTooSlow,
+                _ => AppEventCode.GraphicsCheckFailed,
+            }));
         }
 
+        WarmUpLedger.Record(SpeechModels.For(engine).ModelId, stamp, verdict.Provider);
         return true;
-    }
-
-    /// <summary>
-    /// A few seconds of speech made by Windows itself. It has to be speech: silence never reaches the
-    /// part of the model that is slow the first time.
-    /// </summary>
-    private static async Task<CapturedAudio> CreateWarmUpClipAsync(CancellationToken cancellationToken)
-    {
-        using var synthesizer = new SpeechSynthesizer();
-        using var stream = await synthesizer.SynthesizeTextToStreamAsync(WarmUpSentence).AsTask(cancellationToken);
-        var bytes = new byte[checked((int)stream.Size)];
-        using var reader = new DataReader(stream.GetInputStreamAt(0));
-        await reader.LoadAsync((uint)bytes.Length).AsTask(cancellationToken);
-        reader.ReadBytes(bytes);
-        return new CapturedAudio(DictationSessionId.Create(), ReadMonoPcm16At16Khz(bytes), SampleRate: 16_000, Channels: 1);
-    }
-
-    /// <summary>The samples of a 16-bit PCM wave file, first channel only, at 16 kHz by nearest sample.</summary>
-    private static float[] ReadMonoPcm16At16Khz(byte[] wave)
-    {
-        var channels = 1;
-        var rate = 16_000;
-        for (var at = 12; at + 8 <= wave.Length;)
-        {
-            var id = System.Text.Encoding.ASCII.GetString(wave, at, 4);
-            var size = BinaryPrimitives.ReadInt32LittleEndian(wave.AsSpan(at + 4));
-            if (id == "fmt " && at + 16 <= wave.Length)
-            {
-                channels = BinaryPrimitives.ReadInt16LittleEndian(wave.AsSpan(at + 10));
-                rate = BinaryPrimitives.ReadInt32LittleEndian(wave.AsSpan(at + 12));
-            }
-            else if (id == "data")
-            {
-                var frame = 2 * channels;
-                var frames = Math.Min(size, wave.Length - at - 8) / frame;
-                var samples = new float[(int)((long)frames * 16_000 / rate)];
-                for (var i = 0; i < samples.Length; i++)
-                {
-                    var source = at + 8 + (int)((long)i * rate / 16_000) * frame;
-                    samples[i] = BinaryPrimitives.ReadInt16LittleEndian(wave.AsSpan(source)) / 32768f;
-                }
-
-                return samples;
-            }
-
-            at += 8 + size + (size & 1);
-        }
-
-        throw new InvalidDataException("The synthesized speech holds no audio.");
     }
 }

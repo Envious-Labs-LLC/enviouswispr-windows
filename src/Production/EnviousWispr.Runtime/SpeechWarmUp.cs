@@ -66,37 +66,51 @@ public sealed class SpeechWarmUpLedger(string path)
     }
 }
 
+/// <summary>Where a model should run here, and how the card's check went.</summary>
+public sealed record SpeechWarmUpVerdict(RuntimeProviderKind Provider, GraphicsCheckResult Card);
+
 public static class SpeechWarmUp
 {
     /// <summary>
-    /// Transcribes the clip on the graphics card and on the processor and says which was faster, or
-    /// null when neither could. Two of each: the first pays the one-time cost, the second is timed.
+    /// Checks the graphics card on known speech. A card that passes is then raced against the processor
+    /// and the faster is used; one that does not is left alone.
     /// </summary>
     /// <remarks>
     /// Timing both is what makes a PC whose only graphics is built into the processor choose rightly,
     /// without having to tell the two kinds of card apart. Each engine is disposed before the next starts.
     /// </remarks>
-    public static async Task<RuntimeProviderKind?> RunAsync(
-        CapturedAudio clip,
-        Func<ITranscriptionEngine?> createOnGraphics,
+    public static async Task<SpeechWarmUpVerdict> RunAsync(
+        KnownSpeech speech,
+        TimeSpan cardLimit,
+        Func<ITranscriptionEngine> createOnGraphics,
         Func<ITranscriptionEngine> createOnProcessor,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(clip);
+        ArgumentNullException.ThrowIfNull(speech);
         ArgumentNullException.ThrowIfNull(createOnGraphics);
         ArgumentNullException.ThrowIfNull(createOnProcessor);
-        var graphics = createOnGraphics();
-        var graphicsTime = graphics is null
-            ? null
-            : await TimeAsync(graphics, clip, cancellationToken).ConfigureAwait(false);
-        var processorTime = await TimeAsync(createOnProcessor(), clip, cancellationToken).ConfigureAwait(false);
-        return (graphicsTime, processorTime) switch
+        var card = createOnGraphics();
+        GraphicsCheckResult result;
+        TimeSpan cardTime;
+        try
         {
-            (null, null) => null,
-            (null, _) => RuntimeProviderKind.Cpu,
-            (_, null) => RuntimeProviderKind.Vulkan,
-            var (card, processor) => card <= processor ? RuntimeProviderKind.Vulkan : RuntimeProviderKind.Cpu,
-        };
+            (result, cardTime) = await GraphicsSpeechCheck.RunAsync(card, speech, cardLimit, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            await DisposeAsync(card).ConfigureAwait(false);
+        }
+
+        if (result != GraphicsCheckResult.Passed)
+        {
+            return new SpeechWarmUpVerdict(RuntimeProviderKind.Cpu, result);
+        }
+
+        var processorTime = await TimeAsync(createOnProcessor(), speech.Audio, cancellationToken).ConfigureAwait(false);
+        return new SpeechWarmUpVerdict(
+            processorTime < cardTime ? RuntimeProviderKind.Cpu : RuntimeProviderKind.Vulkan,
+            result);
     }
 
     private static async Task<TimeSpan?> TimeAsync(
@@ -106,15 +120,10 @@ public static class SpeechWarmUp
     {
         try
         {
-            var first = await engine.TranscribeAsync(clip, cancellationToken).ConfigureAwait(false);
-            if (first.UsedFallback)
-            {
-                return null;
-            }
-
+            _ = await engine.TranscribeAsync(clip, cancellationToken).ConfigureAwait(false);
             var watch = Stopwatch.StartNew();
-            var timed = await engine.TranscribeAsync(clip, cancellationToken).ConfigureAwait(false);
-            return timed.UsedFallback ? null : watch.Elapsed;
+            _ = await engine.TranscribeAsync(clip, cancellationToken).ConfigureAwait(false);
+            return watch.Elapsed;
         }
         catch (TranscriptionEngineException)
         {
@@ -122,10 +131,10 @@ public static class SpeechWarmUp
         }
         finally
         {
-            if (engine is IAsyncDisposable disposable)
-            {
-                await disposable.DisposeAsync().ConfigureAwait(false);
-            }
+            await DisposeAsync(engine).ConfigureAwait(false);
         }
     }
+
+    private static ValueTask DisposeAsync(ITranscriptionEngine engine) =>
+        engine is IAsyncDisposable disposable ? disposable.DisposeAsync() : ValueTask.CompletedTask;
 }

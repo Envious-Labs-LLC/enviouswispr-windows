@@ -957,7 +957,7 @@ public sealed partial class DesignSystemTokenTests
         var tail = core.Body!.Statements.SkipWhile(statement => statement is not TryStatementSyntax).Skip(1).ToArray();
         var afterTry = string.Join("\n", tail.Select(statement => statement.ToString().Split('\n')[0].Trim()));
         Assert.Equal(
-            "if (Leaving)\n_window?.SetModelDelivery(new(\"Download verified. Starting local transcription…\", Stage: SpeechModelDelivery.Activating));\nawait TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);\nif (Leaving)\nPresentGraphicsRuntime();\nawait PresentModelDeliveryAsync().ConfigureAwait(true);",
+            "if (Leaving)\n_window?.SetModelDelivery(new(\"Download verified. Starting local transcription…\", Stage: SpeechModelDelivery.Activating));\n_transcriptionReconfigurePending = true;\nawait PresentModelDeliveryAsync().ConfigureAwait(true);",
             afterTry);
         var heldReconfigure = DeclarationTextOf(delivery, "TryReconfigureTranscriptionUnderHoldAsync");
         Assert.Contains("SessionHolder.SpeechEngineSwitch", heldReconfigure, StringComparison.Ordinal);

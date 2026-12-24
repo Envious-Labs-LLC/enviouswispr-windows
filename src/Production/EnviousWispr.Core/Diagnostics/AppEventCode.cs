@@ -483,4 +483,13 @@ public enum AppEventCode
 
     /// <summary>A speech model stopped early (a stuck repeat or a full output) and what it had was delivered. Local only.</summary>
     TranscriptionCutShort,
+
+    /// <summary>A graphics card turned a known clip into the wrong words, so the processor is used. Local only.</summary>
+    GraphicsCheckWrongWords,
+
+    /// <summary>A graphics card took too long over a known clip, so the processor is used. Local only.</summary>
+    GraphicsCheckTooSlow,
+
+    /// <summary>A graphics card could not run a known clip at all, so the processor is used. Local only.</summary>
+    GraphicsCheckFailed,
 }
