@@ -1,6 +1,6 @@
 using EnviousWispr.Core.History;
 using EnviousWispr.Presentation;
-using EnviousWispr.Storage.History;
+using EnviousWispr.Storage;
 
 namespace EnviousWispr.Architecture.Tests;
 
