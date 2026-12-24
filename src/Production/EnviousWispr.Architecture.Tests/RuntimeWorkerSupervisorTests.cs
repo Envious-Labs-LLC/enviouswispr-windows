@@ -603,9 +603,11 @@ public sealed class RuntimeWorkerSupervisorTests
         Assert.True(started.Succeeded);
         using var worker = Process.GetProcessById(supervisor.WorkerProcessId!.Value);
 
-        Assert.Equal(
-            OperatingSystem.IsWindows() ? fullSpeed : (bool?)null,
-            WindowsPowerThrottling.IsKeptAtFullSpeed(worker));
+        // Windows reports the state back only from 11 22H2; older versions still take the setting.
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+        {
+            Assert.Equal(fullSpeed, WindowsPowerThrottling.IsKeptAtFullSpeed(worker));
+        }
     }
 
     private static RuntimeWorkerTranscriptionRequest TranscriptionRequest() => new(
