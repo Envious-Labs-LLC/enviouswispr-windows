@@ -352,6 +352,13 @@ public partial class App
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
         SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
         _meetingUiHost?.NotifyStateChanged();
+
+        // Serving from the processor until the card is ready: warm up, then start again on the faster.
+        if (NeedsWarmUp(engine, hardware))
+        {
+            _transcriptionReconfigurePending = true;
+            PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
+        }
     }
 
     private void ConfigureLivePreview(
@@ -432,10 +439,11 @@ public partial class App
         out DiagnosticRuntimeSelectionReason reason)
     {
         var selection = CohereRuntimeSelector.Select(hardware);
-        reason = selection.Provider == RuntimeProviderKind.Cpu
+        var provider = CohereProvider(engine, selection);
+        reason = provider == RuntimeProviderKind.Cpu
             ? DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable
             : DiagnosticRuntimeSelectionReason.GpuSelected;
-        return CohereWorker(engine, workerExecutable, modelDirectory, selection.Provider, selection, language);
+        return CohereWorker(engine, workerExecutable, modelDirectory, provider, selection, language);
     }
 
     private RuntimeWorkerTranscriptionEngine CreateCpuCohereEngine(

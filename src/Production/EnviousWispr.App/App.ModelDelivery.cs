@@ -437,6 +437,19 @@ public partial class App
 
                 if (_transcriptionReconfigurePending)
                 {
+                    var wanted = _settings.Preferences.Dictation.FinalEngine;
+                    if (await KeepsRunningSpeechModelAsync(wanted).ConfigureAwait(true))
+                    {
+                        _transcriptionReconfigurePending = false;
+                        _pendingSpeechReconfigureCompletion?.TrySetResult();
+                        continue;
+                    }
+
+                    if (await WarmUpSpeechModelIfNeededAsync(wanted).ConfigureAwait(true))
+                    {
+                        continue;
+                    }
+
                     var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
                         ?? new SessionHoldAttempt(NoScope.Instance);
                     if (attempt.Hold is not { } hold)
