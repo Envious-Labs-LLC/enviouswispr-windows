@@ -9,7 +9,7 @@ namespace EnviousWispr.Core.Runtime;
 /// </summary>
 /// <remarks>
 /// The app is used from the tray with another program in front, and Windows then runs the speech
-/// process slower: about a sixth of the wait for a 30 second take (#538). Only execution speed is
+/// and polish processes slower: about a seventh of the wait after a take (#538). Only execution speed is
 /// opted out; priority, timer resolution and everything else are left to Windows.
 /// </remarks>
 public static class WindowsPowerThrottling
