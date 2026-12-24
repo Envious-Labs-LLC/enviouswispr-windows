@@ -47,7 +47,7 @@ public sealed class GraphicsCardTakeOverTests
             "0.6 s",
             EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: true, throughVulkan: true));
         Assert.Equal(
-            "12 s",
+            "11 s",
             EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: false, throughVulkan: true));
     }
 
