@@ -615,7 +615,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private IEnumerable<SpeechModelRowView> SpeechModelRows()
+    private SpeechModelRowView[] SpeechModelRows()
     {
         var view = _settingsPageView?.EngineSectionView;
         return view is null

@@ -194,7 +194,7 @@ public static class EnginePolishPresentation
     public const string ParakeetBundleSizeLabel = "638 MB";
     public const string WhisperBundleSizeLabel = "548 MB";
     public const string CohereLargeBundleSizeLabel = "1.4 GB";
-    public const string CohereSmallBundleSizeLabel = "386 MB";
+    public const string CohereSmallBundleSizeLabel = "368 MB";
     public const string RemovalBlockedBusyNotice =
         "Finish the current dictation or file transcription before removing a speech model.";
     public const string SpeechDownloadBlockedBusyNotice =
@@ -234,7 +234,7 @@ public static class EnginePolishPresentation
         FinalAsrEngine.CohereSmall => new EngineSummaryPresentation(
             Name: "Cohere Small",
             BadgeText: "14 languages",
-            Description: "Small local speech recognition for 14 languages (386 MB) that is quick even without a graphics card.",
+            Description: "Small local speech recognition for 14 languages (368 MB) that is quick even without a graphics card.",
             IconGlyph: "\uEC0A",
             ShowWhisperLanguage: true,
             IsRecommended: false),
@@ -280,7 +280,7 @@ public static class EnginePolishPresentation
     /// <summary>The two words the chooser says about a model, and how many languages it knows.</summary>
     public static (string Tagline, string Languages) DescribeModelChoice(FinalAsrEngine engine) => engine switch
     {
-        FinalAsrEngine.Parakeet => ("Fastest", "25"),
+        FinalAsrEngine.Parakeet => ("Good all-rounder", "25"),
         FinalAsrEngine.CohereLarge => ("Most accurate", "14"),
         FinalAsrEngine.CohereSmall => ("Smallest", "14"),
         FinalAsrEngine.Whisper => ("Most languages", "99+"),
@@ -292,7 +292,7 @@ public static class EnginePolishPresentation
         FinalAsrEngine.Parakeet => 638L * 1024 * 1024,
         FinalAsrEngine.Whisper => 548L * 1024 * 1024,
         FinalAsrEngine.CohereLarge => 1_434L * 1024 * 1024,
-        FinalAsrEngine.CohereSmall => 386L * 1024 * 1024,
+        FinalAsrEngine.CohereSmall => 368L * 1024 * 1024,
     };
 
     /// <summary>
@@ -347,13 +347,15 @@ public static class EnginePolishPresentation
         var bundleSize = string.IsNullOrWhiteSpace(state.BundleSizeText)
             ? DefaultBundleSizeLabel(engine)
             : state.BundleSizeText;
-        var (tagline, hardwareNote) = engine switch
+        var hardwareNote = engine switch
         {
-            FinalAsrEngine.Whisper => ("Broad multilingual", "Best with NVIDIA GPU"),
-            FinalAsrEngine.Parakeet => ("Fast local accuracy", "Runs fast on CPU"),
-            FinalAsrEngine.CohereLarge => ("Highest accuracy", "Uses your graphics card"),
-            FinalAsrEngine.CohereSmall => ("Small and quick", "Runs fast on CPU"),
+            FinalAsrEngine.Whisper => "Best with NVIDIA GPU",
+            FinalAsrEngine.Parakeet => "Runs fast on CPU",
+            FinalAsrEngine.CohereLarge => "Uses your graphics card",
+            FinalAsrEngine.CohereSmall => "Runs fast on CPU",
         };
+        // The row's words and its spoken name come from one place.
+        var tagline = DescribeModelChoice(engine).Tagline;
         var isDownloading = state.DeliveryStage == SpeechModelDelivery.Downloading;
         var isActivating = state.DeliveryStage == SpeechModelDelivery.Activating;
         var showDownload = !state.IsInstalled &&

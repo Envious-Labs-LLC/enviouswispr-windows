@@ -236,18 +236,33 @@ public sealed partial class MainWindow
             view.MeetingTranscriptEngineChoicePanel.Visibility = Visibility.Collapsed;
         }
 
-        view.MeetingTranscriptEngineChoicePanel.Children.Clear();
-        for (var index = 0; index < options.Count; index++)
+        // REBUILT ONLY WHEN THE LIST CHANGES. Picking one refreshes this page, and new buttons would
+        // drop a keyboard user's place after every arrow press.
+        var panel = view.MeetingTranscriptEngineChoicePanel;
+        var labels = options.Select(option => option.Label);
+        if (!panel.Children.OfType<RadioButton>().Select(button => button.Content as string).SequenceEqual(labels))
         {
-            var choice = new RadioButton
+            panel.Children.Clear();
+            for (var index = 0; index < options.Count; index++)
             {
-                Content = options[index].Label,
-                GroupName = "MeetingTranscriptionEngine",
-                IsChecked = index == chosen,
-                Tag = index,
-            };
-            choice.Checked += MeetingTranscriptEngineChoice_Checked;
-            view.MeetingTranscriptEngineChoicePanel.Children.Add(choice);
+                var added = new RadioButton
+                {
+                    Content = options[index].Label,
+                    GroupName = "MeetingTranscriptionEngine",
+                    Tag = index,
+                };
+                added.Checked += MeetingTranscriptEngineChoice_Checked;
+                panel.Children.Add(added);
+            }
+        }
+
+        var buttons = panel.Children.OfType<RadioButton>().ToArray();
+        for (var index = 0; index < buttons.Length; index++)
+        {
+            if (buttons[index].IsChecked != (index == chosen))
+            {
+                buttons[index].IsChecked = index == chosen;
+            }
         }
     }
 
