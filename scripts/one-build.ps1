@@ -227,7 +227,8 @@ $buildArguments = @(
     '-c', 'Release', '-p:Platform=x64', '--nologo', '-v', 'minimal')
 try {
     $transcribeRuntime = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
-    $buildArguments += "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime"
+    # Quoted: Start-Process joins these with spaces, and a folder name may hold one.
+    $buildArguments += "-p:EnviousWisprTranscribeRuntimeDir=`"$transcribeRuntime`""
 }
 catch {
     Write-Warning "The Cohere models' library is missing from this build: $($_.Exception.Message)"
