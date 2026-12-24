@@ -247,6 +247,61 @@ public static class SpeechWarmUp
             Raced: true);
     }
 
+    /// <summary>
+    /// Runs a check only while nothing wants the PC's speech engine, and gives it up as soon as something
+    /// does or <paramref name="stop"/> asks for it. Null when the check did not run or was given up: it
+    /// says nothing about the card and is to be asked for again.
+    /// </summary>
+    /// <remarks>
+    /// A check never slows the words a person is waiting for, and a timing that shared the PC is not a
+    /// timing. A card that was quick anyway keeps its answer. <paramref name="wanted"/> is asked on the
+    /// caller's context, about five times a second. Ref: #521.
+    /// </remarks>
+    public static async Task<SpeechWarmUpVerdict?> RunWhileFreeAsync(
+        Func<CancellationToken, Task<SpeechWarmUpVerdict>> run,
+        Func<bool> wanted,
+        CancellationTokenSource stop,
+        CancellationToken closing)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(wanted);
+        ArgumentNullException.ThrowIfNull(stop);
+        closing.ThrowIfCancellationRequested();
+        if (wanted() || stop.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        using var check = CancellationTokenSource.CreateLinkedTokenSource(closing, stop.Token);
+        var running = run(check.Token);
+        var interrupted = false;
+        while (!running.IsCompleted)
+        {
+            if (!interrupted && (wanted() || check.IsCancellationRequested))
+            {
+                interrupted = true;
+                await check.CancelAsync().ConfigureAwait(true);
+            }
+
+            _ = await Task.WhenAny(running, Task.Delay(TimeSpan.FromMilliseconds(200), CancellationToken.None))
+                .ConfigureAwait(true);
+        }
+
+        SpeechWarmUpVerdict? verdict = null;
+        try
+        {
+            verdict = await running.ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (!closing.IsCancellationRequested)
+        {
+        }
+
+        closing.ThrowIfCancellationRequested();
+        var quickPass = verdict is
+            { Card: GraphicsCheckResult.Passed, Raced: false, Provider: RuntimeProviderKind.Vulkan };
+        return quickPass || (!interrupted && !wanted() && !stop.IsCancellationRequested) ? verdict : null;
+    }
+
     private static async Task<TimeSpan?> TimeAsync(
         ITranscriptionEngine engine,
         CapturedAudio clip,

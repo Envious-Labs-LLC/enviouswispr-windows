@@ -706,7 +706,7 @@ public partial class App
 
         if (_modelDelivery is { IsCompleted: false } existing)
         {
-            if (!_isSilentParakeetUpgrade)
+            if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
             {
                 return;
             }

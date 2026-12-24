@@ -233,6 +233,82 @@ public sealed class GraphicsSpeechCheckTests
         }
     }
 
+    [Fact]
+    public async Task ACheckRunsOnlyWhileNothingWantsTheSpeechEngine()
+    {
+        var quick = new SpeechWarmUpVerdict(RuntimeProviderKind.Vulkan, GraphicsCheckResult.Passed);
+        var raced = quick with { Raced = true };
+        using var stop = new CancellationTokenSource();
+
+        var free = await SpeechWarmUp.RunWhileFreeAsync(
+            _ => Task.FromResult(raced), () => false, stop, CancellationToken.None);
+        Assert.Equal(raced, free);
+
+        var ran = false;
+        var busy = await SpeechWarmUp.RunWhileFreeAsync(
+            _ =>
+            {
+                ran = true;
+                return Task.FromResult(raced);
+            },
+            () => true,
+            stop,
+            CancellationToken.None);
+        Assert.Null(busy);
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task ACheckIsGivenUpWhenSpeechIsWantedOrAClickStopsIt()
+    {
+        var wanted = false;
+        using var unclicked = new CancellationTokenSource();
+        var interrupted = await SpeechWarmUp.RunWhileFreeAsync(
+            async token =>
+            {
+                wanted = true;
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("The check was not stopped.");
+            },
+            () => wanted,
+            unclicked,
+            CancellationToken.None);
+        Assert.Null(interrupted);
+
+        using var clicked = new CancellationTokenSource();
+        var stopped = await SpeechWarmUp.RunWhileFreeAsync(
+            async token =>
+            {
+                await clicked.CancelAsync();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("The check was not stopped.");
+            },
+            () => false,
+            clicked,
+            CancellationToken.None);
+        Assert.Null(stopped);
+    }
+
+    [Fact]
+    public async Task ACardThatWasQuickKeepsItsAnswerThroughAnInterruption()
+    {
+        var quick = new SpeechWarmUpVerdict(RuntimeProviderKind.Vulkan, GraphicsCheckResult.Passed);
+        var wanted = false;
+        using var stop = new CancellationTokenSource();
+
+        var verdict = await SpeechWarmUp.RunWhileFreeAsync(
+            _ =>
+            {
+                wanted = true;
+                return Task.FromResult(quick);
+            },
+            () => wanted,
+            stop,
+            CancellationToken.None);
+
+        Assert.Equal(quick, verdict);
+    }
+
     private static async Task<GraphicsCheckResult> CheckAsync(Engine engine) =>
         (await GraphicsSpeechCheck.RunAsync(engine, Speech, Limit, CancellationToken.None)).Result;
 

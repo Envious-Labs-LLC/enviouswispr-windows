@@ -423,8 +423,7 @@ public partial class App
         // Serving from the processor until the card is ready: warm up, then start again on the faster.
         if (NeedsWarmUp(engine, hardware))
         {
-            _transcriptionReconfigurePending = true;
-            PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
+            AskForGraphicsCheckWhenFree(afterInterruption: false);
         }
     }
 

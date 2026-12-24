@@ -200,7 +200,8 @@ public partial class App
             return true;
         }
 
-        if (await WarmUpSpeechModelIfNeededAsync(wanted).ConfigureAwait(true))
+        var check = await CheckGraphicsIfDueAsync(wanted).ConfigureAwait(true);
+        if (check == GraphicsCheckRun.Ran)
         {
             // Nothing to move: a card that was rejected leaves the model where it already runs, and a
             // swap would only refuse dictation while it lasted.
@@ -211,6 +212,17 @@ public partial class App
                 _pendingSpeechReconfigureCompletion?.TrySetResult();
             }
 
+            return true;
+        }
+
+        // NEVER WAITED FOR HERE. This runs inside the one delivery task, and while that is open Download,
+        // Remove and Retry do nothing. A choice not yet serving goes on to the swap and starts on the
+        // processor; the check comes later. Ref: #521.
+        if (check is GraphicsCheckRun.NotFree or GraphicsCheckRun.GivenUp &&
+            !Leaving && wanted == RequestedFinalEngine() && RunsWhereItBelongs(wanted))
+        {
+            _transcriptionReconfigurePending = false;
+            _pendingSpeechReconfigureCompletion?.TrySetResult();
             return true;
         }
 
@@ -239,16 +251,94 @@ public partial class App
         running != wanted &&
         await ResolveModelDirectoryAsync(SpeechModels.For(wanted).ModelId).ConfigureAwait(true) is null;
 
-    /// <summary>Warms the model up when it needs it. True when it did the work, so the caller looks again.</summary>
-    private async Task<bool> WarmUpSpeechModelIfNeededAsync(FinalAsrEngine engine)
+    private enum GraphicsCheckRun
     {
+        NotDue,
+        Ran,
+        NotFree,
+        GivenUp,
+    }
+
+    /// <summary>Set only while a check is running, so a click can stop it.</summary>
+    private CancellationTokenSource? _graphicsCheckStop;
+
+    private bool _graphicsCheckAsked;
+
+    /// <summary>What a check must not run beside: a dictation, a file, or a meeting being transcribed.</summary>
+    private bool IsSpeechWanted =>
+        HasActiveOrStartingDictation() || IsSpeechEngineBusy || _meetingCoordinator?.HasPendingWork == true;
+
+    /// <summary>Stops a check for something the person asked for. True when one was running.</summary>
+    private bool TryStopGraphicsCheck()
+    {
+        if (_graphicsCheckStop is not { IsCancellationRequested: false } running)
+        {
+            return false;
+        }
+
+        running.Cancel();
+        return true;
+    }
+
+    /// <summary>
+    /// Asks for the check again once speech is free. One waiter at a time, outside the delivery task, and
+    /// it ends when the app closes.
+    /// </summary>
+    private async void AskForGraphicsCheckWhenFree(bool afterInterruption)
+    {
+        if (_graphicsCheckAsked || Leaving)
+        {
+            return;
+        }
+
+        _graphicsCheckAsked = true;
+        try
+        {
+            var token = _startupCancellation.Token;
+            await WaitForTheSpeechEngineToBeFreeAsync(afterInterruption, token).ConfigureAwait(true);
+            while (_modelDelivery is { IsCompleted: false })
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(true);
+            }
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        {
+            return;
+        }
+        finally
+        {
+            _graphicsCheckAsked = false;
+        }
+
+        if (Leaving)
+        {
+            return;
+        }
+
+        _transcriptionReconfigurePending = true;
+        TrySchedulePendingModelRefresh();
+    }
+
+    /// <summary>
+    /// Checks the card when the model needs it and speech is free. Anything else that happens is asked
+    /// for again later; it counts as neither unfinished nor failed.
+    /// </summary>
+    private async Task<GraphicsCheckRun> CheckGraphicsIfDueAsync(FinalAsrEngine engine)
+    {
+        if (_startupCancellation.IsCancellationRequested)
+        {
+            return GraphicsCheckRun.NotDue;
+        }
+
         var token = _startupCancellation.Token;
         try
         {
             await _speechWarmUpGate.WaitAsync(token).ConfigureAwait(true);
             try
             {
-                return !Leaving && await WarmUpSpeechModelAsync(engine, token).ConfigureAwait(true);
+                return Leaving
+                    ? GraphicsCheckRun.NotDue
+                    : await CheckGraphicsAsync(engine, token).ConfigureAwait(true);
             }
             finally
             {
@@ -257,15 +347,21 @@ public partial class App
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            return false;
+            return GraphicsCheckRun.NotDue;
         }
     }
 
-    private async Task<bool> WarmUpSpeechModelAsync(FinalAsrEngine engine, CancellationToken cancellationToken)
+    private async Task<GraphicsCheckRun> CheckGraphicsAsync(FinalAsrEngine engine, CancellationToken cancellationToken)
     {
         if (!NeedsWarmUp(engine, _lastHardwareSnapshot))
         {
-            return false;
+            return GraphicsCheckRun.NotDue;
+        }
+
+        var modelDirectory = await ResolveModelDirectoryAsync(SpeechModels.For(engine).ModelId).ConfigureAwait(true);
+        if (modelDirectory is null)
+        {
+            return GraphicsCheckRun.NotDue;
         }
 
         var hardware = _lastHardwareSnapshot!;
@@ -275,18 +371,6 @@ public partial class App
             return false;
         }
 
-        // The model may already be taking dictation on the processor; only then is it ready meanwhile.
-        var alreadyServing = _transcriptionEngine is not null && _configuredTranscription?.Engine == engine;
-        if (alreadyServing)
-        {
-            SetStartupTranscriptionStatus(DictationStatus.ReadyWhileCheckingGraphics().AboutTheTranscriptionEngine());
-        }
-        else
-        {
-            SetStartupTranscriptionStatus(
-                DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
-                    .AboutTheTranscriptionEngine());
-        }
         var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
         var whisper = engine == FinalAsrEngine.Whisper;
         var processorThreads = whisper
@@ -320,63 +404,58 @@ public partial class App
         }
 
         var key = WarmUpKey(engine);
-        SpeechWarmUpVerdict verdict;
+        var serving = _transcriptionEngine;
+        var takes = serving?.TakesStarted ?? 0;
+        var alreadyServing = serving is not null && _configuredTranscription?.Engine == engine;
+        var began = false;
+        bool Wanted() =>
+            IsSpeechWanted || (serving?.TakesStarted ?? 0) != takes || engine != RequestedFinalEngine() ||
+            _livePreviewReconfigurePending || _polishReconfigurePending;
+        Task<SpeechWarmUpVerdict> Run(CancellationToken check)
+        {
+            began = true;
+            ShowGraphicsCheckStatus(engine, alreadyServing);
+            WarmUpLedger.Begin(key, stamp);
+            return Task.Run(
+                () => SpeechWarmUp.RunAsync(
+                    speech,
+                    whisper ? WhisperCardQuickEnough : CohereCardQuickEnough,
+                    limit,
+                    () => Create(RuntimeProviderKind.Vulkan),
+                    () => Create(RuntimeProviderKind.Cpu),
+                    check,
+                    whisper ? WhisperCardShareOfProcessorTime : 1.0),
+                check);
+        }
+
+        SpeechWarmUpVerdict? verdict;
+        using var stop = new CancellationTokenSource();
+        _graphicsCheckStop = stop;
         try
         {
-            var afterInterruption = false;
-            while (true)
-            {
-                await WaitForTheSpeechEngineToBeFreeAsync(afterInterruption, cancellationToken).ConfigureAwait(true);
-                var serving = _transcriptionEngine;
-                var takes = serving?.TakesStarted ?? 0;
-
-                // A DICTATION STOPS THE CHECK, so the check never slows the words a person is waiting for,
-                // and a run that shared the PC says nothing. It starts again from the top once nothing is
-                // being dictated, and counts as neither unfinished nor failed. Ref: #521.
-                using var check = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                using var over = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                WarmUpLedger.Begin(key, stamp);
-                var dictated = CancelWhenADictationStartsAsync(serving, takes, check, over.Token);
-                SpeechWarmUpVerdict? finished = null;
-                try
-                {
-                    finished = await Task.Run(() => SpeechWarmUp.RunAsync(
-                        speech,
-                        whisper ? WhisperCardQuickEnough : CohereCardQuickEnough,
-                        limit,
-                        () => Create(RuntimeProviderKind.Vulkan),
-                        () => Create(RuntimeProviderKind.Cpu),
-                        check.Token,
-                        whisper ? WhisperCardShareOfProcessorTime : 1.0), check.Token).ConfigureAwait(true);
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                }
-                finally
-                {
-                    await over.CancelAsync().ConfigureAwait(true);
-                }
-
-                var interrupted = await dictated.ConfigureAwait(true);
-                cancellationToken.ThrowIfCancellationRequested();
-
-                // A card that was quick anyway needs no second run.
-                var quickPass = finished is
-                    { Card: GraphicsCheckResult.Passed, Raced: false, Provider: RuntimeProviderKind.Vulkan };
-                if (finished is not null && (quickPass || !interrupted))
-                {
-                    verdict = finished;
-                    break;
-                }
-
-                WarmUpLedger.Abandon();
-                afterInterruption = true;
-            }
+            verdict = await SpeechWarmUp.RunWhileFreeAsync(Run, Wanted, stop, cancellationToken).ConfigureAwait(true);
         }
         catch
         {
             WarmUpLedger.Abandon();
             throw;
+        }
+        finally
+        {
+            _graphicsCheckStop = null;
+        }
+
+        if (verdict is null)
+        {
+            WarmUpLedger.Abandon();
+            if (began && alreadyServing)
+            {
+                SetStartupTranscriptionStatus(
+                    DictationStatus.Quiet("Local transcription ready").AboutTheTranscriptionEngine());
+            }
+
+            AskForGraphicsCheckWhenFree(afterInterruption: true);
+            return began ? GraphicsCheckRun.GivenUp : GraphicsCheckRun.NotFree;
         }
 
         if (verdict.Card != GraphicsCheckResult.Passed)
@@ -390,41 +469,22 @@ public partial class App
         }
 
         WarmUpLedger.Record(key, stamp, verdict.Provider);
-        return true;
+        return GraphicsCheckRun.Ran;
     }
 
-    /// <summary>What a check must not run beside: a dictation, a file, or a meeting being transcribed.</summary>
-    private bool IsSpeechWanted =>
-        HasActiveOrStartingDictation() || IsSpeechEngineBusy || _meetingCoordinator?.HasPendingWork == true;
-
-    /// <summary>Cancels a check when speech is wanted beside it. True when it was.</summary>
-    private async Task<bool> CancelWhenADictationStartsAsync(
-        RuntimeWorkerTranscriptionEngine? serving,
-        long takes,
-        CancellationTokenSource check,
-        CancellationToken over)
+    // The model may already be taking dictation on the processor; only then is it ready meanwhile.
+    private void ShowGraphicsCheckStatus(FinalAsrEngine engine, bool alreadyServing)
     {
-        bool Started() => IsSpeechWanted || (serving?.TakesStarted ?? 0) != takes;
-
-        while (!over.IsCancellationRequested)
+        if (alreadyServing)
         {
-            if (Started())
-            {
-                await check.CancelAsync().ConfigureAwait(true);
-                return true;
-            }
-
-            try
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(200), over).ConfigureAwait(true);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
+            SetStartupTranscriptionStatus(DictationStatus.ReadyWhileCheckingGraphics().AboutTheTranscriptionEngine());
         }
-
-        return Started();
+        else
+        {
+            SetStartupTranscriptionStatus(
+                DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
+                    .AboutTheTranscriptionEngine());
+        }
     }
 
     /// <summary>
