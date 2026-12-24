@@ -55,7 +55,7 @@ public sealed class DeliveryReport
     /// </summary>
     public bool InvitesLanguageOffer { get; }
 
-    /// <summary>Optional multi-window LID confidence in [0, 1].</summary>
+    /// <summary>Optional probability of the take's language check in [0, 1].</summary>
     public double? DetectedLanguageConfidence { get; }
 
     /// <summary>Optional top-vs-runner-up LID probability margin in [0, 1].</summary>

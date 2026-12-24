@@ -692,19 +692,19 @@ public sealed class Wave2AsrStreamingHardeningTests
     }
 
     [Fact]
-    public void LanguageLockSuggesterEnforces085AndAntiFlap()
+    public void LanguageLockSuggesterNeedsThreeHighConfidenceTakesInARow()
     {
         Assert.False(UserPreferences.Default.LivePreviewEnabled);
 
-        // LanguageLockSuggester enforces >= 0.85 and resets streak on flap/low confidence.
+        // LanguageLockSuggester enforces >= 0.95 and resets streak on flap/low confidence.
         var suggester = new LanguageLockSuggester();
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.91));
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.90));
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.99));
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.98));
         // Low-confidence observation breaks streak so the next single 0.92 does NOT fire an offer yet.
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.72));
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.92));
-        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.91));
-        var offer = suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.90);
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.93));
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.97));
+        Assert.Null(suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.99));
+        var offer = suggester.Observe("fr", "auto", FinalAsrEngine.Whisper, confidence: 0.98);
         Assert.NotNull(offer);
         Assert.Equal("fr", offer.LanguageCode);
     }

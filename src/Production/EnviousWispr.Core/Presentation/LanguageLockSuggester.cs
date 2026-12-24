@@ -35,11 +35,10 @@ public sealed record LanguageLockOffer(
 /// moves only when the person presses it. That is the property worth stating first, because a
 /// detector that quietly switched recognition mid-use would be a different and much worse feature.
 ///
-/// WHAT WINDOWS CANNOT COPY FROM macOS, and it is one thing: the confidence. macOS requires its high
-/// tier AND a probability of at least 0.85 before an utterance counts toward the run. The Whisper
-/// runtime here reports the language it decided on and no number beside it, so the confidence half
-/// of the bar cannot be applied. The run length carries the whole weight instead, which is why it is
-/// the macOS value of three rather than something shorter.
+/// THE CONFIDENCE IS ONE NUMBER PER TAKE. Whisper on Windows checks a take's language once and
+/// reports how sure it was; a take counts toward the run only when that clears
+/// <see cref="HighConfidenceThreshold"/>. An engine that reports no number is carried by the run
+/// length alone, which is why it is the macOS value of three rather than something shorter.
 ///
 /// AND ONE THING IT DELIBERATELY REFUSES: an offer to pin a language the active engine cannot lock.
 /// Recognition can name any language it likes; when Whisper is active any lockable catalog code
@@ -59,8 +58,13 @@ public sealed class LanguageLockSuggester
     /// <summary>How many offers one language gets before it goes quiet.</summary>
     public const int OffersPerLanguage = 3;
 
-    /// <summary>Minimum Whisper LID probability before an observation advances a lock run.</summary>
-    public const double HighConfidenceThreshold = 0.85;
+    /// <summary>Minimum probability from Whisper's language check before a take advances a lock run.</summary>
+    /// <remarks>
+    /// ONE CHECK PER TAKE, SO THE BAR IS HIGHER THAN THE 0.85 macOS USES (#521). There is no second
+    /// window to disagree with the first, and a take that mixes two languages can score near 0.9 on
+    /// one check. Measured 2026-12-23: single-language recordings 0.92 to 1.00, mixed ones up to 0.93.
+    /// </remarks>
+    public const double HighConfidenceThreshold = 0.95;
 
     /// <summary>Minimum probability margin over the runner-up language to prevent anti-flap churn.</summary>
     public const double MinimumConfidenceMargin = 0.10;
@@ -144,7 +148,7 @@ public sealed class LanguageLockSuggester
     /// <param name="detectedLanguage">What recognition said, or null when it said nothing.</param>
     /// <param name="current">The language setting as it stands right now.</param>
     /// <param name="activeEngine">The final ASR engine currently configured.</param>
-    /// <param name="confidence">Optional multi-window LID confidence in [0, 1]. When present, requires &gt;= 0.85.</param>
+    /// <param name="confidence">Optional probability of the take's language check in [0, 1]. When present, requires &gt;= <see cref="HighConfidenceThreshold"/>.</param>
     /// <param name="margin">Optional probability margin over runner-up language in [0, 1].</param>
     public LanguageLockOffer? Observe(
         string? detectedLanguage,
