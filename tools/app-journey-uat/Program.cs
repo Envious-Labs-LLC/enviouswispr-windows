@@ -4612,7 +4612,7 @@ static void RequireKnownArguments(string[] arguments)
     string[] valuedFlags =
     [
         "--acoustic-gain", "--app-executable", "--deterministic-profile", "--eg1-model", "--eg1-server", "--eg1-store",
-        "--escape-action", "--failure", "--ollama-endpoint", "--ollama-model", "--polish", "--target-mode", "--theme",
+        "--cohere", "--cohere-model", "--escape-action", "--failure", "--ollama-endpoint", "--ollama-model", "--polish", "--target-mode", "--theme",
     ];
     for (var index = 0; index < arguments.Length; index++)
     {
