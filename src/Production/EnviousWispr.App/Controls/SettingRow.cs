@@ -11,8 +11,9 @@ namespace EnviousWispr.App.Controls;
 /// <remarks>
 /// A <see cref="Grid"/> with the columns Auto, star, Auto, so a row with room to spare is laid out exactly as a
 /// plain grid lays it out. The shape is decided while measuring, from the width on offer and the control's own
-/// width, so it never waits for a second layout pass. A stacked row goes back only when the row itself has grown:
-/// a status that changes length while the window stands still cannot make the page jump back and forth.
+/// width, so it never waits for a second layout pass. A stacked row goes back only when the row itself has grown
+/// or its control is gone: a status that changes length while the window stands still cannot make the page jump
+/// back and forth.
 /// </remarks>
 public sealed class SettingRow : Grid
 {
@@ -69,8 +70,9 @@ public sealed class SettingRow : Grid
             _stackedAtWidth = width;
         }
         else if (_stacked
-            && (controlWidth <= SmallControlWidth
-                || (width > _stackedAtWidth && textWidth >= MinimumTextWidth + ReturnSlack)))
+            && (controlWidth == 0
+                || (width > _stackedAtWidth
+                    && (controlWidth <= SmallControlWidth || textWidth >= MinimumTextWidth + ReturnSlack))))
         {
             Unstack();
         }

@@ -301,7 +301,7 @@ public sealed partial class MainWindow : Window, IDisposable
             // the display's scale factor - on a 150% display the window could be dragged to two
             // thirds of the width the shell arithmetic says it needs, which is precisely the
             // case this floor exists to prevent.
-            presenter.PreferredMinimumWidth = (int)Math.Ceiling(
+            var width = (int)Math.Ceiling(
                 (ProductNavigation.OpenPaneLength
                  + contentCardMinimumWidth
                  + (WindowFrameHorizontalInsetCount * frameInset))
@@ -311,9 +311,21 @@ public sealed partial class MainWindow : Window, IDisposable
             // own buttons or bottom edge out of reach.
             var height = (int)Math.Ceiling((double)Application.Current.Resources["BrandWindowMinHeight"] * DisplayScale());
             var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest)?.WorkArea;
-            presenter.PreferredMinimumHeight = workArea is { Height: > default(int) } area
-                ? Math.Min(height, area.Height)
-                : height;
+            if (workArea is { Height: > default(int) } area)
+            {
+                height = Math.Min(height, area.Height);
+            }
+
+            // This runs on every move of the window, so the presenter is written only when a floor changes.
+            if (presenter.PreferredMinimumWidth != width)
+            {
+                presenter.PreferredMinimumWidth = width;
+            }
+
+            if (presenter.PreferredMinimumHeight != height)
+            {
+                presenter.PreferredMinimumHeight = height;
+            }
         }
     }
 
