@@ -32,9 +32,13 @@ public sealed class YourWordsScaleAndStorageTests
         foreach (var listName in new[] { "DictionaryList", "PackWordsList", "SnippetList" })
         {
             var listView = FindNamed(doc, listName);
-            Assert.DoesNotContain(
-                listView.Ancestors(),
-                ancestor => ancestor.Name.LocalName == "ScrollViewer");
+            foreach (var scroller in listView.Ancestors().Where(ancestor => ancestor.Name.LocalName == "ScrollViewer"))
+            {
+                // The one allowed scroller is Dictionary's short-window one, whose child has a height of its
+                // own: the list inside stays bounded, so it still virtualizes.
+                Assert.Equal("DictionaryPageScroll", scroller.Attributes().SingleOrDefault(a => a.Name.LocalName == "Name")?.Value);
+                Assert.NotNull(scroller.Elements().Single().Attribute("Height"));
+            }
 
             var panel = listView.Descendants()
                 .FirstOrDefault(e => e.Name.LocalName == "ItemsStackPanel");

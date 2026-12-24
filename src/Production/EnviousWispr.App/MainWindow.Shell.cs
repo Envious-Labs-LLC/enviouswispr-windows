@@ -222,9 +222,10 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private sealed class TabStripLayoutMemo(bool wrapTwoRows, int buttonCount, string labelsKey)
+    private sealed class TabStripLayoutMemo(bool wrapTwoRows, int columnsWhenWrapped, int buttonCount, string labelsKey)
     {
         public bool WrapTwoRows { get; } = wrapTwoRows;
+        public int ColumnsWhenWrapped { get; } = columnsWhenWrapped;
         public int ButtonCount { get; } = buttonCount;
         public string LabelsKey { get; } = labelsKey;
     }
@@ -240,7 +241,7 @@ public sealed partial class MainWindow
 
     internal void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (sender is Grid stripGrid && Math.Abs(e.NewSize.Width - e.PreviousSize.Width) >= 1.0)
+        if (sender is Grid stripGrid && e.NewSize.Width != e.PreviousSize.Width)
         {
             ApplyResponsiveTabStripLayout(stripGrid, e.NewSize.Width);
         }
@@ -258,15 +259,19 @@ public sealed partial class MainWindow
         var wrapTwoRows = TabStripLayoutCalculator.ShouldWrapTwoRows(width, buttons.Length);
         var labels = buttons.Select(ExtractTabLabelText).ToArray();
         var labelsKey = string.Join("|", labels);
+        var columnsWhenWrapped = wrapTwoRows
+            ? TabStripLayoutCalculator.ColumnsWhenWrapped(width, buttons.Select(NaturalTabWidth).ToArray())
+            : 0;
         if (TabStripLayoutCache.TryGetValue(stripGrid, out var memo) &&
             memo.WrapTwoRows == wrapTwoRows &&
+            memo.ColumnsWhenWrapped == columnsWhenWrapped &&
             memo.ButtonCount == buttons.Length &&
             string.Equals(memo.LabelsKey, labelsKey, StringComparison.Ordinal))
         {
             return;
         }
 
-        TabStripLayoutCache.AddOrUpdate(stripGrid, new TabStripLayoutMemo(wrapTwoRows, buttons.Length, labelsKey));
+        TabStripLayoutCache.AddOrUpdate(stripGrid, new TabStripLayoutMemo(wrapTwoRows, columnsWhenWrapped, buttons.Length, labelsKey));
 
         for (var i = stripGrid.Children.Count - 1; i >= 0; i--)
         {
@@ -305,10 +310,13 @@ public sealed partial class MainWindow
             return;
         }
 
-        stripGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        stripGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var rows = (buttons.Length + columnsWhenWrapped - 1) / columnsWhenWrapped;
+        for (var r = 0; r < rows; r++)
+        {
+            stripGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
 
-        if (buttons.Length == 5)
+        if (buttons.Length == 5 && columnsWhenWrapped == 3)
         {
             for (var c = 0; c < 6; c++)
             {
@@ -352,7 +360,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var cols = (buttons.Length + 1) / 2;
+        var cols = columnsWhenWrapped;
         for (var c = 0; c < cols; c++)
         {
             stripGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -376,11 +384,28 @@ public sealed partial class MainWindow
             }
         }
 
-        var divider = new Border { Style = horizontalSepStyle };
-        Grid.SetRow(divider, 0);
-        Grid.SetColumn(divider, 0);
-        Grid.SetColumnSpan(divider, cols);
-        stripGrid.Children.Add(divider);
+        for (var r = 0; r < rows - 1; r++)
+        {
+            var divider = new Border { Style = horizontalSepStyle };
+            Grid.SetRow(divider, r);
+            Grid.SetColumn(divider, 0);
+            Grid.SetColumnSpan(divider, cols);
+            stripGrid.Children.Add(divider);
+        }
+    }
+
+    // The width a tab asks for when nothing squeezes it, read from its content so the strip's own columns do not cap it.
+    private static double NaturalTabWidth(Button button)
+    {
+        if (button.Content is not FrameworkElement content)
+        {
+            return 0;
+        }
+
+        content.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var width = content.DesiredSize.Width + button.Padding.Left + button.Padding.Right;
+        content.InvalidateMeasure();
+        return width;
     }
 
     private static string ExtractTabLabelText(Button button)

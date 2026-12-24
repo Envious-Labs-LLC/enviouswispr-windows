@@ -331,6 +331,10 @@ public sealed partial class DictionaryPageView : UserControl
         DictionarySearchBox?.Focus(FocusState.Programmatic);
     }
 
+    // The body fills the page while there is room for it, and keeps its least height and scrolls when there is not.
+    private void DictionaryPageScroll_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        DictionaryPageBody.Height = Math.Max(e.NewSize.Height, (double)Application.Current.Resources["BrandDictionaryMinHeight"]);
+
     private void DictionaryTab_Click(object sender, RoutedEventArgs e) => Host.DictionaryTab_Click(sender, e);
 
     private void EditWordRowButton_Click(object sender, RoutedEventArgs e) => Host.EditWordRowButton_Click(sender, e);

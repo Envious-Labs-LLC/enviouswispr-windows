@@ -33,7 +33,7 @@
                         </StackPanel>
                         <StackPanel x:Name="StoreUpdateOptions" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                            <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                            <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -45,9 +45,9 @@
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Automatically checks and installs Store updates while idle." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind InstallUpdatesAutomaticallyToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="InstallUpdatesAutomaticallyToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Automatically checks and installs Microsoft Store updates when idle." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                            </Grid>
+                            </controls:SettingRow>
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                            <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                            <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -59,7 +59,7 @@
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Highlights the system tray icon when an update is waiting." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ShowTrayUpdateAlertToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ShowTrayUpdateAlertToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Shows an update badge on the system tray icon when an update is available." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                            </Grid>
+                            </controls:SettingRow>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -73,7 +73,7 @@
                 </StackPanel>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -85,9 +85,9 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Read the GNU General Public License that governs EnviousWispr source and builds." TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="ViewGplLicenseButton" x:FieldModifier="internal" Click="ViewGplLicenseButton_Click" Content="View License" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="View GNU GPL v3 License" />
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -99,7 +99,7 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Read attributions for Whisper, whisper.cpp, ONNX Runtime, SQLite, NAudio, and bundled packages." TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="ViewThirdPartyNoticesButton" x:FieldModifier="internal" Click="ViewThirdPartyNoticesButton_Click" Content="View Notices" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="View Third-Party and Model Notices" />
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>

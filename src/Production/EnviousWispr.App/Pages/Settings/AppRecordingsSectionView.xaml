@@ -15,7 +15,7 @@
                 </StackPanel>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                        <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE81C;" />
                             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
@@ -23,7 +23,7 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Keeps recent dictations locally so you can search, copy, or paste them again." TextWrapping="Wrap" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind HistoryEnabledToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="HistoryEnabledToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -59,7 +59,7 @@
                             </StackPanel>
                         </Grid>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE74D;" />
                             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
@@ -67,7 +67,7 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Removes saved audio recordings only. Your saved transcript text stays in History." TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="FreeUpRecordingsSpaceButton" x:FieldModifier="internal" Click="FreeUpRecordingsSpaceButton_Click" Content="Free up space..." Style="{StaticResource BrandQuietButtonStyle}" IsEnabled="False" VerticalAlignment="Center" />
-                        </Grid>
+                        </controls:SettingRow>
                         <TextBlock x:Name="RecordingsStorageNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>

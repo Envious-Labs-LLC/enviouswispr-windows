@@ -15,7 +15,7 @@
                 </StackPanel>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -27,9 +27,9 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Never your audio, dictated or transcribed text, history, snippets, dictionary, or API keys. Only feedback you send and, when Share usage metrics is on, anonymous usage and settings counts." TextWrapping="Wrap" />
                             </StackPanel>
                             <HyperlinkButton Grid.Column="2" Content="See details" NavigateUri="https://enviouswispr.com/help/what-data-is-collected/" VerticalAlignment="Center" Style="{StaticResource BrandHyperlinkButtonStyle}" AutomationProperties.Name="See details about what EnviousWispr collects" />
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                        <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -52,9 +52,9 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Anonymous usage, settings, performance, and error data to help us catch broken updates." TextWrapping="Wrap" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ShareUsageMetricsToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ShareUsageMetricsToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Anonymous usage, settings, performance, and error data to help us catch broken updates." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                        </Grid>
+                        </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                        <Grid controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                        <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -78,7 +78,7 @@
                                 <TextBlock x:Name="DiagnosticsStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind SendCrashReportsToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="SendCrashReportsToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Stack traces and diagnostic details to help us fix crashes and errors. Takes effect when EnviousWispr restarts." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
-                        </Grid>
+                        </controls:SettingRow>
                     </StackPanel>
                 </Border>
             </StackPanel>

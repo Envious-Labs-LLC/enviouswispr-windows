@@ -44,7 +44,7 @@
             </StackPanel>
         </Border>
         <Border x:Name="ActiveLivePreviewEngineSummaryCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" Padding="16,14" Tapped="ActiveLivePreviewEngineSummaryCard_Tapped" PointerEntered="ActiveLivePreviewEngineSummaryCard_PointerEntered" PointerExited="ActiveLivePreviewEngineSummaryCard_PointerExited" PointerCaptureLost="ActiveLivePreviewEngineSummaryCard_PointerCaptureLost">
-            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -68,7 +68,7 @@
                     </Border>
                     <Button x:Name="ChangeLivePreviewEngineButton" x:FieldModifier="internal" Click="ChangeLivePreviewEngineButton_Click" Content="Change" AutomationProperties.HelpText="Show or hide Live Preview engine choices." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                 </StackPanel>
-            </Grid>
+            </controls:SettingRow>
         </Border>
         <StackPanel x:Name="LivePreviewChooserPanel" x:FieldModifier="internal" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingS}">
             <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="PREVIEW ENGINE" TextWrapping="Wrap" />

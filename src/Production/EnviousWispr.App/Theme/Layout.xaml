@@ -5,6 +5,10 @@
     <CornerRadius x:Key="BrandWindowCardRadius">18</CornerRadius>
     <Thickness x:Key="BrandWindowFrameInset">14</Thickness>
     <x:Double x:Key="BrandContentCardMinimumWidth">480</x:Double>
+    <!-- The least the window can be dragged to: every page still scrolls to everything at this height (#505). -->
+    <x:Double x:Key="BrandWindowMinHeight">480</x:Double>
+    <!-- Dictionary keeps its pinned header only while the page has this much height; shorter, it scrolls whole. -->
+    <x:Double x:Key="BrandDictionaryMinHeight">600</x:Double>
     <CornerRadius x:Key="BrandSectionRadius">14</CornerRadius>
     <CornerRadius x:Key="BrandButtonRadius">8</CornerRadius>
     <CornerRadius x:Key="BrandCheckBoxRadius">4</CornerRadius>

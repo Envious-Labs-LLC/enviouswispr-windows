@@ -310,12 +310,12 @@
                                 </Grid>
 
                                 <!-- Filter & selection controls bar -->
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                <controls:SplitEndsGrid ColumnSpacing="{StaticResource BrandSpacingS}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                    <controls:WrapPanel Grid.Column="0" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="HistoryDateFilterButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" AutomationProperties.Name="Filter by date">
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                                 <FontIcon FontSize="14" Glyph="&#xE787;" />
@@ -343,7 +343,7 @@
                                             </Button.Flyout>
                                         </Button>
                                         <Button x:Name="ResetHistoryFiltersBarButton" Content="Clear filters" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" Click="ClearHistoryFiltersButton_Click" Visibility="Collapsed" />
-                                    </StackPanel>
+                                    </controls:WrapPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="HistorySelectToggleButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" Click="HistorySelectToggleButton_Click" AutomationProperties.Name="Select dictations">
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
@@ -391,7 +391,7 @@
                                             </Button.Flyout>
                                         </Button>
                                     </StackPanel>
-                                </Grid>
+                                </controls:SplitEndsGrid>
 
                                 <!-- Bulk selection toolbar (visible when Select mode is active) -->
                                 <Border x:Name="HistorySelectionToolbar" Visibility="Collapsed" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="14,12">

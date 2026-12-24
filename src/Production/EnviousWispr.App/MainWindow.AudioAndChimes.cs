@@ -221,9 +221,7 @@ public sealed partial class MainWindow
             {
                 Text = choice.Description,
                 Style = helperStyle,
-                TextWrapping = TextWrapping.NoWrap,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxLines = 1,
+                TextWrapping = TextWrapping.Wrap,
             };
             contentStack.Children.Add(descText);
 

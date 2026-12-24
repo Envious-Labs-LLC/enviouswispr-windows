@@ -1837,7 +1837,7 @@ public sealed partial class DesignSystemTokenTests
     {
         var document = LoadMainWindow();
         var rowGrids = document.Descendants()
-            .Where(element => element.Name.LocalName == "Grid")
+            .Where(element => element.Name.LocalName is "Grid" or "SettingRow")
             // The grid's OWN first column, not any column anywhere beneath it. Descendants() walks
             // into nested grids, so a container wrapping a setting row matched as though it were
             // one — a row with no icon of its own, reported as a row missing its icon.
@@ -2134,6 +2134,7 @@ public sealed partial class DesignSystemTokenTests
             (_, "Width") or (_, "Height") or (_, "MaxWidth") or (_, "MinWidth")
                 or (_, "MaxHeight") or (_, "MinHeight") or (_, "Spacing")
                 or (_, "ColumnSpacing") or (_, "RowSpacing")
+                or (_, "HorizontalSpacing") or (_, "VerticalSpacing")
                 or (_, "FontSize") or (_, "OpenPaneLength") => "Double",
             _ => null,
         };
