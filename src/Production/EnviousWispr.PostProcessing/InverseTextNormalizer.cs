@@ -1492,11 +1492,41 @@ public static partial class InverseTextNormalizer
     // the hotkey path, and the Lazy makes a second pipeline free. Ref: #91, #112.
     private static readonly Lazy<bool> WarmOnce = new(() =>
     {
-        _ = Normalize(WarmRepresentative);
-        _ = Normalize(WarmSpokenPunctuationRepresentative, spokenPunctuation: true, spokenSymbols: true, out _);
-        _ = NormalizeLanguageNeutral(WarmNeutralRepresentative);
+        RunWarmPasses(
+            () => _ = Normalize(WarmRepresentative),
+            () => _ = Normalize(WarmSpokenPunctuationRepresentative, spokenPunctuation: true, spokenSymbols: true, out _),
+            () => _ = NormalizeLanguageNeutral(WarmNeutralRepresentative));
         return true;
     }, LazyThreadSafetyMode.PublicationOnly);
+
+    private const int WarmAttempts = 3;
+
+    /// <summary>
+    /// Runs each warm-up pass, retrying one that hits the pattern time limit and then leaving it.
+    /// </summary>
+    /// <remarks>
+    /// Warming is only ever a saving, and it runs while the app is being constructed: a thread stalled
+    /// for longer than <see cref="RegexTimeout"/> on a busy PC must not stop the app from opening. The
+    /// patterns a timed-out pass built are kept, so a retry gets further, and whatever is still cold is
+    /// paid for by the first dictation.
+    /// </remarks>
+    internal static void RunWarmPasses(params Action[] passes)
+    {
+        foreach (var pass in passes)
+        {
+            for (var attempt = 0; attempt < WarmAttempts; attempt++)
+            {
+                try
+                {
+                    pass();
+                    break;
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                }
+            }
+        }
+    }
 
     private const string WarmRepresentative =
         "one point five dollars and two cents at half past three on the fourth of july nineteen ninety nine";
@@ -1507,7 +1537,7 @@ public static partial class InverseTextNormalizer
     private const string WarmNeutralRepresentative =
         "hans at beispiel punkt de www punto ejemplo punto es localhost dos puntos 3000 2 Punkt 5 Punkt 0";
 
-    /// <summary>Builds every pattern once, so no later call pays construction inside a timed stage.</summary>
+    /// <summary>Builds the patterns once, so no later call pays construction inside a timed stage. Never fails on the time limit.</summary>
     public static void Warm() => _ = WarmOnce.Value;
 
     internal static IReadOnlyList<string> BacktrackingPatterns()
