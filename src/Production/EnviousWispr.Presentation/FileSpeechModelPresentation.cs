@@ -42,7 +42,7 @@ public sealed record FileSpeechModelPresentation(
         var present = installed.ToHashSet();
         var picked = chosen is { } model && model != dictation && present.Contains(model) ? chosen : null;
         var selected = picked ?? dictation;
-        var language = LanguageCatalog.Normalize(languageCode);
+        var language = LanguageCatalog.NormalizeOrDefault(languageCode);
         var rows = SpeechModels.All
             .Where(speech => present.Contains(speech.Engine))
             .Select(speech => new FileSpeechModelRow(
