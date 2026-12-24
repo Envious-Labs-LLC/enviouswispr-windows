@@ -287,7 +287,7 @@ public sealed class Wave11BGoogleVoiceCallerTests
             var firstRead = concurrentReader.ReadActiveCallerAsync(isDictationActive: false);
             await started.Task.WaitAsync(patience);
 
-            var secondRead = await concurrentReader.ReadActiveCallerAsync(isDictationActive: false);
+            var secondRead = await concurrentReader.ReadActiveCallerAsync(isDictationActive: false).WaitAsync(patience);
             Assert.Equal(GoogleVoiceCallerReadStatus.SkippedInFlight, secondRead.Status);
 
             release.TrySetResult(new GoogleVoiceCallerReading(
@@ -324,6 +324,7 @@ public sealed class Wave11BGoogleVoiceCallerTests
                 timeProvider: clock);
             var stuckRead = stuckReader.ReadActiveCallerAsync(isDictationActive: false);
             clock.Advance(TimeSpan.FromMilliseconds(119));
+            Assert.Equal(TimeSpan.FromMilliseconds(1), clock.NextDue);
             Assert.False(stuckRead.IsCompleted);
             clock.Advance(TimeSpan.FromMilliseconds(1));
             Assert.Equal(GoogleVoiceCallerReadStatus.TimedOut, (await stuckRead.WaitAsync(patience)).Status);
