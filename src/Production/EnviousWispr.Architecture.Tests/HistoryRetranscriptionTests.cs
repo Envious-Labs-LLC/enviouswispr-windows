@@ -52,7 +52,7 @@ public sealed class HistoryRetranscriptionTests : IDisposable
             FinalAsrEngine.Whisper,
             async (_, _, _) =>
             {
-                await store.UpdateRepolishedAsync(edited.Id, edited.Text, "polished meanwhile", true, "egone", "eg-1");
+                await store.UpdateRepolishedAsync(edited.Id, edited.Text, "polished meanwhile", true, "egone", "eg-1", CancellationToken.None);
                 return Completed("new words");
             },
             CancellationToken.None);
@@ -66,7 +66,7 @@ public sealed class HistoryRetranscriptionTests : IDisposable
             FinalAsrEngine.Whisper,
             async (_, _, _) =>
             {
-                await store.DeleteAsync(deleted.Id);
+                await store.DeleteAsync(deleted.Id, CancellationToken.None);
                 return Completed("new words");
             },
             CancellationToken.None);
@@ -82,7 +82,7 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         var entry = await Added(store, FileEntry());
         var result = await Service(store).RunAsync(
             entry.Id, FinalAsrEngine.Whisper, (_, _, _) => Task.FromResult(Completed("new words")), CancellationToken.None);
-        await store.UpdateRepolishedAsync(entry.Id, "new words", "polished later", true, "egone", "eg-1");
+        await store.UpdateRepolishedAsync(entry.Id, "new words", "polished later", true, "egone", "eg-1", CancellationToken.None);
 
         Assert.Equal(HistoryRetranscriptionStatus.Changed, await Service(store).UndoAsync(result.Undo!));
         Assert.Equal("polished later", (await store.GetAsync(entry.Id))!.Text);
