@@ -869,7 +869,7 @@ public sealed partial class MainWindow
                     _activeSpeechDownloadEngine is not null && _activeSpeechDownloadEngine != row.Engine);
                 row.Show(
                     card,
-                    EnginePolishPresentation.WaitTimeText(row.Engine, state.RunsOnGraphics),
+                    EnginePolishPresentation.WaitTimeText(row.Engine, state.RunsOnGraphics, state.ThroughVulkan),
                     ResolveWindowThemeBrush("BrandAccentLightBrush"),
                     ResolveWindowThemeBrush("BrandAccentBrush"),
                     ResolveWindowThemeBrush("BrandDividerBrush"));

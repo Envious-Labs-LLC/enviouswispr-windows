@@ -1,6 +1,7 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Runtime;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -36,6 +37,18 @@ public sealed class GraphicsCardTakeOverTests
         var recovery = await card.TryRecoverWorkerAsync(TimeSpan.FromSeconds(1));
 
         Assert.Equal(WorkerRecoveryOutcome.NotSupported, recovery.Outcome);
+    }
+
+    [Fact]
+    public void TheModelListSaysHowLongWhisperTakesOnEachRoute()
+    {
+        Assert.Equal("0.2 s", EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: true));
+        Assert.Equal(
+            "0.6 s",
+            EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: true, throughVulkan: true));
+        Assert.Equal(
+            "12 s",
+            EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: false, throughVulkan: true));
     }
 
     private static RuntimeWorkerTranscriptionEngine CardEngine() => new(new RuntimeWorkerTranscriptionOptions(

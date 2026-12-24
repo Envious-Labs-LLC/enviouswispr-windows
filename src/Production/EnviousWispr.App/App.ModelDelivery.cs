@@ -283,7 +283,11 @@ public partial class App
         foreach (var model in SpeechModels.All)
         {
             states[model.Engine] = (await ProbeSpeechEngineModelAsync(model.Engine).ConfigureAwait(true))
-                with { RunsOnGraphics = RunsOnGraphicsHere(model.Engine) };
+                with
+                {
+                    RunsOnGraphics = RunsOnGraphicsHere(model.Engine),
+                    ThroughVulkan = _lastHardwareSnapshot is { } hardware && WantsVulkan(model.Engine, hardware),
+                };
         }
 
         FinalAsrEngine? activeDownloadEngine = _modelDownload is not null
