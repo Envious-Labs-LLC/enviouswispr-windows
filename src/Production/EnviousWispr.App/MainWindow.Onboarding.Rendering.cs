@@ -296,6 +296,8 @@ public sealed partial class MainWindow
         {
             FinalAsrEngine.Parakeet => "Parakeet \u00B7 25 languages",
             FinalAsrEngine.Whisper => "Whisper \u00B7 99+ languages",
+            FinalAsrEngine.CohereLarge => "Cohere Large \u00B7 14 languages",
+            FinalAsrEngine.CohereSmall => "Cohere Small \u00B7 14 languages",
         };
         ApplyOnboardingStyle(OnboardingLanguageEngineBadge, parakeetRecommended ? "BrandAccentChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(OnboardingLanguageEngineBadgeText, parakeetRecommended ? "BrandAccentChipTextStyle" : "BrandNeutralChipTextStyle");
@@ -387,6 +389,12 @@ public sealed partial class MainWindow
                 rec.Speech.ParakeetSpeedNote,
                 "Meet Parakeet",
                 "Ultra-fast local speech recognition tuned for 25 European languages."),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => (
+                EnginePolishPresentation.DescribeEngine(selectedEngine).BadgeText,
+                "Runs on your PC",
+                "Private local transcription in 14 languages.",
+                $"Meet {SpeechModels.For(selectedEngine).Name}",
+                EnginePolishPresentation.DescribeEngine(selectedEngine).Description),
         };
 
         OnboardingSpeechHeroTimeText.Text = heroTime;
@@ -443,35 +451,35 @@ public sealed partial class MainWindow
         var hasParakeetAdvisory = !parakeetAllowed || !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason);
         var parakeetStatusText = hasParakeetAdvisory
             ? (rec.Speech.ParakeetUnavailableReason ?? $"Doesn't support {rec.EffectiveLanguageEntry?.DisplayName ?? "this language"}")
-            : _parakeetModelState.IsInstalled
+            : ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled
                 ? "Installed \u00B7 25 languages"
                 : "25 European languages";
         OnboardingParakeetCompareStatusBadgeText.Text = parakeetStatusText;
         ApplyOnboardingStyle(
             OnboardingParakeetCompareStatusBadge,
-            hasParakeetAdvisory ? "BrandWarningChipStyle" : _parakeetModelState.IsInstalled ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
+            hasParakeetAdvisory ? "BrandWarningChipStyle" : ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(
             OnboardingParakeetCompareStatusBadgeText,
-            hasParakeetAdvisory ? "BrandWarningChipTextStyle" : _parakeetModelState.IsInstalled ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
+            hasParakeetAdvisory ? "BrandWarningChipTextStyle" : ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
 
-        var parakeetSize = FormatSpeechBundleSize(FinalAsrEngine.Parakeet, _parakeetModelState.BundleSizeText);
-        OnboardingParakeetCompareSizeText.Text = _parakeetModelState.IsInstalled
+        var parakeetSize = FormatSpeechBundleSize(FinalAsrEngine.Parakeet, ModelStateFor(FinalAsrEngine.Parakeet).BundleSizeText);
+        OnboardingParakeetCompareSizeText.Text = ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled
             ? "Ready on this PC"
             : $"Download: {parakeetSize}";
         OnboardingParakeetCompareDetailText.Text = rec.Speech.ParakeetSpeedNote;
 
-        OnboardingWhisperCompareStatusBadgeText.Text = _whisperModelState.IsInstalled
+        OnboardingWhisperCompareStatusBadgeText.Text = ModelStateFor(FinalAsrEngine.Whisper).IsInstalled
             ? "Installed \u00B7 99+ languages"
             : "99+ languages";
         ApplyOnboardingStyle(
             OnboardingWhisperCompareStatusBadge,
-            _whisperModelState.IsInstalled ? "BrandSuccessChipStyle" : "BrandAccentChipStyle");
+            ModelStateFor(FinalAsrEngine.Whisper).IsInstalled ? "BrandSuccessChipStyle" : "BrandAccentChipStyle");
         ApplyOnboardingStyle(
             OnboardingWhisperCompareStatusBadgeText,
-            _whisperModelState.IsInstalled ? "BrandSuccessChipTextStyle" : "BrandAccentChipTextStyle");
+            ModelStateFor(FinalAsrEngine.Whisper).IsInstalled ? "BrandSuccessChipTextStyle" : "BrandAccentChipTextStyle");
 
-        var whisperSize = FormatSpeechBundleSize(FinalAsrEngine.Whisper, _whisperModelState.BundleSizeText);
-        OnboardingWhisperCompareSizeText.Text = _whisperModelState.IsInstalled
+        var whisperSize = FormatSpeechBundleSize(FinalAsrEngine.Whisper, ModelStateFor(FinalAsrEngine.Whisper).BundleSizeText);
+        OnboardingWhisperCompareSizeText.Text = ModelStateFor(FinalAsrEngine.Whisper).IsInstalled
             ? "Ready on this PC"
             : $"Download: {whisperSize}";
         OnboardingWhisperCompareDetailText.Text = rec.Speech.WhisperSpeedNote;

@@ -250,7 +250,7 @@ public partial class App
             var directory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(true);
             installed = directory is not null && ModelIsComplete(modelId, directory);
             var storeInstalled = installed &&
-                (await OfflineModelStore.ListInstalledAsync(modelId).ConfigureAwait(true)).Count > 0;
+                (await OfflineModelStore.ListInstalledAsync(modelId, hashFiles: !IsCohereModel(modelId)).ConfigureAwait(true)).Count > 0;
             var legacyRoot = Path.Combine(ModelStoreRoot, modelId);
             canRemove = storeInstalled || (installed && Directory.Exists(legacyRoot));
         }
@@ -303,12 +303,16 @@ public partial class App
 
     private async Task RefreshSpeechEngineInventoryAsync()
     {
-        var parakeet = await ProbeSpeechEngineModelAsync(FinalAsrEngine.Parakeet).ConfigureAwait(true);
-        var whisper = await ProbeSpeechEngineModelAsync(FinalAsrEngine.Whisper).ConfigureAwait(true);
+        var states = new Dictionary<FinalAsrEngine, SpeechEngineModelState>();
+        foreach (var model in SpeechModels.All)
+        {
+            states[model.Engine] = await ProbeSpeechEngineModelAsync(model.Engine).ConfigureAwait(true);
+        }
+
         FinalAsrEngine? activeDownloadEngine = _modelDownload is not null
             ? SpeechModels.All.FirstOrDefault(model => model.ModelId == _activeDownloadModelId)?.Engine
             : null;
-        _window?.SetSpeechEngineModels(parakeet, whisper, activeDownloadEngine);
+        _window?.SetSpeechEngineModels(states, activeDownloadEngine);
     }
 
     private static string? EgOneBundleSizeText(string modelId)

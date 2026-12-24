@@ -343,7 +343,8 @@ public sealed class ModelStore
 
     public async Task<IReadOnlyList<InstalledModelVersion>> ListInstalledAsync(
         string? modelId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool hashFiles = true)
     {
         if (modelId is not null)
         {
@@ -378,7 +379,8 @@ public sealed class ModelStore
                     {
                         var candidate = await VerifyInstalledDirectoryAsync(
                             digestDirectory,
-                            cancellationToken).ConfigureAwait(false);
+                            cancellationToken,
+                            hashFiles).ConfigureAwait(false);
                         if (candidate is not null)
                         {
                             installed.Add(candidate);

@@ -660,7 +660,33 @@ public partial class App
         {
             FinalAsrEngine.Whisper => WhisperSpec(),
             FinalAsrEngine.Parakeet => ParakeetSpec(),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => CohereSpec(),
         };
+
+        MeetingDedicatedWorkerSpec? CohereSpec()
+        {
+            var selection = CohereRuntimeSelector.Select(hardware);
+            return new MeetingDedicatedWorkerSpec(
+                workerExecutable,
+                modelDirectory,
+                engine,
+                selection.Provider,
+                ParakeetModelPack.Quantized,
+                WhisperModelPack.Quantized,
+                selection.ThreadCount,
+                PrimaryInterOpThreads: 1,
+                HasCpuFallback: true,
+                CpuParakeetPack: ParakeetModelPack.Quantized,
+                CpuWhisperPack: WhisperModelPack.Quantized,
+                CpuIntraOpThreads: selection.ProcessorFallbackThreads,
+                CpuInterOpThreads: 1,
+                CudaRuntimeDirectory: null,
+                EffectiveLanguageCode: languageCode,
+                ResourceAdmission: _resourceArbiter,
+                ResourceProbe: _resourceProbe,
+                IsSessionActive: () => _sessionController?.CurrentSession is not null,
+                Logger: _logger);
+        }
 
         MeetingDedicatedWorkerSpec? WhisperSpec()
         {

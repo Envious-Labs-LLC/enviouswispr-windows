@@ -148,11 +148,7 @@ public sealed partial class MainWindow
     {
         var installed = new Dictionary<FinalAsrEngine, bool?>();
         var downloading = new HashSet<FinalAsrEngine>();
-        foreach (var (engine, state) in new[]
-        {
-            (FinalAsrEngine.Parakeet, _parakeetModelState),
-            (FinalAsrEngine.Whisper, _whisperModelState),
-        })
+        foreach (var (engine, state) in _speechModelStates)
         {
             installed[engine] = state.DeliveryStage == SpeechModelDelivery.Unknown ? null : state.IsInstalled;
             if (_activeSpeechDownloadEngine == engine ||
