@@ -42,10 +42,7 @@ public sealed partial class MainWindow
         TranscribeFileModelCard.Visibility = model.IsOffered && _transcribeFileRun is null
             ? Visibility.Visible
             : Visibility.Collapsed;
-        if (TranscribeFileModelDetailText.Text != model.CardDetail)
-        {
-            TranscribeFileModelDetailText.Text = model.CardDetail;
-        }
+        SetLiveText(TranscribeFileModelDetailText, model.CardDetail);
     }
 
     internal async void TranscribeFileModelChangeButton_Click(object sender, RoutedEventArgs e)
