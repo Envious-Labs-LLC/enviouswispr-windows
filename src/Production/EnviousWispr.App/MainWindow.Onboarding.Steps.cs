@@ -89,9 +89,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var engine = string.Equals(tag, "Whisper", StringComparison.Ordinal)
-            ? FinalAsrEngine.Whisper
-            : FinalAsrEngine.Parakeet;
+        var engine = Enum.Parse<FinalAsrEngine>(tag);
         var modelId = SpeechModels.For(engine).ModelId;
         _onboarding.SelectSpeech(engine, modelId);
         _onboardingLipsTracker.ObserveSpeechSelected(_onboarding.Choices.SpeechEngine, _onboarding.Choices.SpeechModelId);
@@ -147,13 +145,29 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void OnboardingSpeechCompareGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ApplyResponsiveTwoColumnGrid(
-            OnboardingSpeechCompareGrid,
-            e.NewSize.Width,
-            420,
-            OnboardingSpeechCompareCol1,
-            OnboardingWhisperCompareCard);
+    internal void OnboardingSpeechCompareGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (OnboardingSpeechCompareGrid is null || OnboardingSpeechCompareCol1 is null)
+        {
+            return;
+        }
+
+        var stack = e.NewSize.Width > 0 && e.NewSize.Width < 420;
+        OnboardingSpeechCompareCol1.Width = stack ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        FrameworkElement[] cards =
+        [
+            OnboardingParakeetCompareCard,
+            OnboardingCohereLargeCompareCard,
+            OnboardingCohereSmallCompareCard,
+            OnboardingWhisperCompareCard,
+        ];
+        var columns = stack ? 1 : 2;
+        for (var index = 0; index < cards.Length; index++)
+        {
+            Grid.SetRow(cards[index], index / columns);
+            Grid.SetColumn(cards[index], index % columns);
+        }
+    }
 
     internal void OnboardingPolishPickGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ApplyResponsiveTwoColumnGrid(

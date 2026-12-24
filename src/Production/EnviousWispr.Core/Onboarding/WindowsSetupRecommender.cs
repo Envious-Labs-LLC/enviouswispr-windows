@@ -123,7 +123,7 @@ public static class WindowsSetupRecommender
         return engine switch
         {
             FinalAsrEngine.Whisper => usesNvidiaCuda ? "GPU fast" : "99+ langs",
-            FinalAsrEngine.Parakeet => usesNvidiaCuda ? "Fastest" : "Fast local",
+            FinalAsrEngine.Parakeet => "Fast local",
             FinalAsrEngine.CohereLarge => "Most accurate",
             FinalAsrEngine.CohereSmall => "Smallest",
         };

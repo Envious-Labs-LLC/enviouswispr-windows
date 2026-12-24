@@ -39,6 +39,8 @@ public sealed class ChoiceCardColumnTests
     private static readonly HashSet<string> OnboardingHorizontalCards = new(StringComparer.Ordinal)
     {
         "OnboardingParakeetCompareCard",
+        "OnboardingCohereLargeCompareCard",
+        "OnboardingCohereSmallCompareCard",
         "OnboardingWhisperCompareCard",
         "OnboardingPolishPrimaryCard",
         "OnboardingPolishSecondaryCard",
@@ -165,7 +167,13 @@ public sealed class ChoiceCardColumnTests
             doc,
             "OnboardingSpeechCompareGrid",
             "OnboardingSpeechCompareGrid_SizeChanged",
-            ["OnboardingParakeetCompareCard", "OnboardingWhisperCompareCard"]);
+            [
+                "OnboardingParakeetCompareCard",
+                "OnboardingCohereLargeCompareCard",
+                "OnboardingCohereSmallCompareCard",
+                "OnboardingWhisperCompareCard",
+            ],
+            columnCount: 2);
         AssertResponsiveEqualGrid(
             doc,
             "OnboardingPolishPickGrid",
@@ -182,7 +190,8 @@ public sealed class ChoiceCardColumnTests
         XDocument doc,
         string gridName,
         string sizeChangedHandler,
-        string[] expectedCardNames)
+        string[] expectedCardNames,
+        int? columnCount = null)
     {
         var cards = doc.Descendants()
             .Where(element => expectedCardNames.Contains((string?)element.Attribute(XName.Get("Name", XamlNamespace)) ?? string.Empty))
@@ -201,9 +210,10 @@ public sealed class ChoiceCardColumnTests
             .Elements()
             .Select(col => (string?)col.Attribute("Width") ?? string.Empty)
             .ToArray() ?? [];
-        Assert.Equal(Enumerable.Repeat("*", expectedCardNames.Length).ToArray(), columns);
+        var across = columnCount ?? expectedCardNames.Length;
+        Assert.Equal(Enumerable.Repeat("*", across).ToArray(), columns);
         Assert.Equal(
-            Enumerable.Range(0, expectedCardNames.Length).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray(),
+            Enumerable.Range(0, expectedCardNames.Length).Select(i => (i % across).ToString(CultureInfo.InvariantCulture)).ToArray(),
             cards.Select(card => (string?)card.Attribute("Grid.Column") ?? string.Empty).ToArray());
     }
 

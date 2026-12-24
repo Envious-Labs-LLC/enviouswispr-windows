@@ -392,6 +392,8 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <RadioButton x:Name="OnboardingParakeetCompareCard" x:FieldModifier="internal" Grid.Row="0" Grid.Column="0" Tag="Parakeet" GroupName="OnboardingSpeechCompare" Checked="OnboardingSpeechCompareCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" AutomationProperties.Name="Parakeet speech model">
                                 <StackPanel Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingS}">
@@ -407,10 +409,44 @@
                                     </Border>
                                     <TextBlock x:Name="OnboardingParakeetCompareSizeText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Download: 638 MB" TextWrapping="Wrap" />
                                     <TextBlock x:Name="OnboardingParakeetCompareSpeedText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="Fast on CPU and GPU for everyday dictation." TextWrapping="Wrap" />
-                                    <TextBlock x:Name="OnboardingParakeetCompareDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Fastest turnaround on this PC." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="OnboardingParakeetCompareDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Fast local transcription on this PC." TextWrapping="Wrap" />
                                 </StackPanel>
                             </RadioButton>
-                            <RadioButton x:Name="OnboardingWhisperCompareCard" x:FieldModifier="internal" Grid.Row="0" Grid.Column="1" Tag="Whisper" GroupName="OnboardingSpeechCompare" Checked="OnboardingSpeechCompareCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" AutomationProperties.Name="Whisper speech model">
+                            <RadioButton x:Name="OnboardingCohereLargeCompareCard" x:FieldModifier="internal" Grid.Row="0" Grid.Column="1" Tag="CohereLarge" GroupName="OnboardingSpeechCompare" Checked="OnboardingSpeechCompareCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" AutomationProperties.Name="Cohere Large speech model">
+                                <StackPanel Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingS}">
+                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Cohere Large" TextWrapping="Wrap" />
+                                        <Border x:Name="OnboardingCohereLargeCompareRecommendedBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" HorizontalAlignment="Left" Visibility="Collapsed">
+                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource BrandAccentTitleStyle}" Text="Most accurate" TextWrapping="Wrap" />
+                                    <Border x:Name="OnboardingCohereLargeCompareStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left">
+                                        <TextBlock x:Name="OnboardingCohereLargeCompareStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="14 languages" TextWrapping="Wrap" />
+                                    </Border>
+                                    <TextBlock x:Name="OnboardingCohereLargeCompareSizeText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Download: 1.4 GB" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Very accurate dictation in 14 languages." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Uses your graphics card when it has one." TextWrapping="Wrap" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="OnboardingCohereSmallCompareCard" x:FieldModifier="internal" Grid.Row="1" Grid.Column="0" Tag="CohereSmall" GroupName="OnboardingSpeechCompare" Checked="OnboardingSpeechCompareCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" AutomationProperties.Name="Cohere Small speech model">
+                                <StackPanel Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingS}">
+                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Cohere Small" TextWrapping="Wrap" />
+                                        <Border x:Name="OnboardingCohereSmallCompareRecommendedBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" HorizontalAlignment="Left" Visibility="Collapsed">
+                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource BrandAccentTitleStyle}" Text="Smallest" TextWrapping="Wrap" />
+                                    <Border x:Name="OnboardingCohereSmallCompareStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left">
+                                        <TextBlock x:Name="OnboardingCohereSmallCompareStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="14 languages" TextWrapping="Wrap" />
+                                    </Border>
+                                    <TextBlock x:Name="OnboardingCohereSmallCompareSizeText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Download: 368 MB" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandBodyStyle}" Text="A small download for 14 languages." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Quick even without a graphics card." TextWrapping="Wrap" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="OnboardingWhisperCompareCard" x:FieldModifier="internal" Grid.Row="1" Grid.Column="1" Tag="Whisper" GroupName="OnboardingSpeechCompare" Checked="OnboardingSpeechCompareCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}" AutomationProperties.Name="Whisper speech model">
                                 <StackPanel Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingS}">
                                     <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                         <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Whisper" />

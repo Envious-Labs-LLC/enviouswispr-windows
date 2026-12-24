@@ -120,7 +120,7 @@ public sealed class WindowsSetupRecommenderTests
                 Assert.Equal("638 MB", rec.Speech.PrimarySizeLabel);
                 Assert.True(rec.Speech.IsParakeetAvailable);
                 Assert.Null(rec.Speech.ParakeetUnavailableReason);
-                Assert.Equal("Fastest", rec.Speech.HeroTimeText);
+                Assert.Equal("Fast local", rec.Speech.HeroTimeText);
                 Assert.Equal("Runs on your NVIDIA GPU", rec.Speech.HardwareBadgeText);
             }
             else
@@ -189,7 +189,7 @@ public sealed class WindowsSetupRecommenderTests
         Assert.Equal("Runs locally on your CPU", noCudaParakeet.Speech.WhisperHardwareBadgeText);
 
         var withCudaParakeet = WindowsSetupRecommender.Recommend(nvidiaSnapshot with { SelectedLanguageCode = "en" });
-        Assert.Equal("Fastest", withCudaParakeet.Speech.HeroTimeText);
+        Assert.Equal("Fast local", withCudaParakeet.Speech.HeroTimeText);
         Assert.Equal("GPU fast", withCudaParakeet.Speech.WhisperHeroTimeText);
         Assert.DoesNotContain("sec", withCudaParakeet.Speech.ParakeetHeroTimeText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("sec", withCudaParakeet.Speech.WhisperHeroTimeText, StringComparison.OrdinalIgnoreCase);
