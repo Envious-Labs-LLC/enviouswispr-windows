@@ -367,8 +367,15 @@
                                     </Grid>
                                     <TextBlock x:Name="MeetingTranscriptEngineHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Follows your Speech engine setting. Live dictation keeps priority." TextWrapping="Wrap" />
                                 </StackPanel>
-                                <ComboBox x:Name="MeetingTranscriptEngineComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingTranscriptEngineLabel, Mode=OneTime}" SelectionChanged="MeetingTranscriptEngineComboBox_SelectionChanged" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                    <Border Style="{StaticResource BrandAccentChipStyle}">
+                                        <TextBlock x:Name="MeetingTranscriptEngineValueText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="Checking..." />
+                                    </Border>
+                                    <Button x:Name="MeetingTranscriptEngineChangeButton" x:FieldModifier="internal" Content="Change" Click="MeetingTranscriptEngineChangeButton_Click" AutomationProperties.Name="Change transcript engine" AutomationProperties.HelpText="Show or hide transcript engine choices." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                </StackPanel>
                             </controls:SettingRow>
+
+                            <StackPanel x:Name="MeetingTranscriptEngineChoicePanel" x:FieldModifier="internal" Margin="{StaticResource BrandRowTextIndent}" Visibility="Collapsed" Spacing="{StaticResource BrandSpacingXs}" />
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 

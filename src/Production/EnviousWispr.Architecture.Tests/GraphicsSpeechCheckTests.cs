@@ -124,6 +124,53 @@ public sealed class GraphicsSpeechCheckTests
         }
     }
 
+    [Fact]
+    public void ACheckThatNeverEndedCountsAsAFailedCard()
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-graphics-check").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "speech-warmup.json");
+            var frozen = new SpeechWarmUpLedger(path);
+            frozen.Begin("model", "app|driver");
+            Assert.Null(frozen.ProviderFor("model", "app|driver"));
+            Assert.False(frozen.TakeUnfinished("model", "app|driver"));
+
+            var restarted = new SpeechWarmUpLedger(path);
+
+            Assert.True(restarted.TakeUnfinished("model", "app|driver"));
+            Assert.False(restarted.TakeUnfinished("model", "app|driver"));
+            Assert.Equal(RuntimeProviderKind.Cpu, restarted.ProviderFor("model", "app|driver"));
+            Assert.Null(restarted.ProviderFor("model", "app|newer driver"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ACheckGivenUpByClosingTheAppRunsAgain()
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-graphics-check").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "speech-warmup.json");
+            var closing = new SpeechWarmUpLedger(path);
+            closing.Begin("model", "app|driver");
+            closing.Abandon();
+
+            var restarted = new SpeechWarmUpLedger(path);
+
+            Assert.False(restarted.TakeUnfinished("model", "app|driver"));
+            Assert.Null(restarted.ProviderFor("model", "app|driver"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static async Task<GraphicsCheckResult> CheckAsync(Engine engine) =>
         (await GraphicsSpeechCheck.RunAsync(engine, Speech, Limit, CancellationToken.None)).Result;
 

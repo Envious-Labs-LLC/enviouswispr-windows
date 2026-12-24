@@ -28,6 +28,9 @@ public sealed record LanguagePickerOption(
 public sealed partial class LanguagePickerDialog : ContentDialog
 {
     private readonly FinalAsrEngine _engine;
+    private readonly Func<FinalAsrEngine, bool>? _isInstalled;
+    private LanguageEntry? _needsModelEntry;
+    private FinalAsrEngine? _needsModelChoice;
     private readonly string? _selectedEntryCode;
     private readonly bool _isAutomaticSelected;
     private readonly IReadOnlyList<LanguageEntry> _recentEntries;
@@ -41,10 +44,12 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         FinalAsrEngine engine,
         string? currentStoredCode,
         EnglishSpelling currentSpelling,
-        IReadOnlyList<string>? recentCodes)
+        IReadOnlyList<string>? recentCodes,
+        Func<FinalAsrEngine, bool>? isInstalled = null)
     {
         InitializeComponent();
         _engine = engine;
+        _isInstalled = isInstalled;
         var selected = LanguageCatalog.ResolveSelection(currentStoredCode, currentSpelling);
         _selectedEntryCode = selected?.Code;
         _isAutomaticSelected = selected is null;
@@ -70,6 +75,57 @@ public sealed partial class LanguagePickerDialog : ContentDialog
     }
 
     public string? SelectedPickerCode { get; private set; }
+
+    /// <summary>A model on this PC that knows the picked language, to switch to.</summary>
+    internal FinalAsrEngine? UseModel { get; private set; }
+
+    /// <summary>The person asked to see the models.</summary>
+    internal bool SeeModels { get; private set; }
+
+    /// <summary>A searched language the model in use does not know, and who does.</summary>
+    private void ShowNeedsModel(string query)
+    {
+        var entry = _isInstalled is null || query.Length == 0
+            ? null
+            : LanguageCatalog.FilterEntries(FinalAsrEngine.Whisper, query)
+                .FirstOrDefault(candidate => !LanguageCatalog.IsSupported(_engine, candidate.LockCode));
+        NeedsModelPanel.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
+        _needsModelEntry = entry;
+        if (entry is null)
+        {
+            return;
+        }
+
+        var knowing = SpeechModels.All
+            .Where(model => model.Engine != _engine && LanguageCatalog.IsSupported(model.Engine, entry.LockCode))
+            .ToArray();
+        var onPc = knowing.FirstOrDefault(model => _isInstalled!(model.Engine));
+        _needsModelChoice = onPc?.Engine;
+        var inUse = SpeechModels.All.First(model => model.Engine == _engine).Name;
+        var second = onPc is not null
+            ? $"{onPc.Name} does, and it is on this PC."
+            : $"{string.Join(", ", knowing.Select(model => model.Name))} {(knowing.Length == 1 ? "does" : "do")}.";
+        NeedsModelText.Text = $"{inUse} does not know {entry.DisplayName}. {second}";
+        NeedsModelButton.Content = onPc is null ? "See models" : $"Use {onPc.Name}";
+    }
+
+    private void NeedsModelButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_needsModelEntry is not { } entry)
+        {
+            return;
+        }
+
+        if (_needsModelChoice is { } model)
+        {
+            UseModel = model;
+            SelectAndClose(entry.Code);
+            return;
+        }
+
+        SeeModels = true;
+        Hide();
+    }
 
     private void LanguagePickerDialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
@@ -349,6 +405,11 @@ public sealed partial class LanguagePickerDialog : ContentDialog
             };
 
         AllLanguagesListView.ItemsSource = matches;
+        ShowNeedsModel(trimmed);
+        // An empty box would push the answer under the fold in a small window.
+        CatalogSection.Visibility = matches.Length == 0 && _needsModelEntry is not null
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         if (matches.Length == 0)
         {
             AllLanguagesListView.Visibility = Visibility.Collapsed;

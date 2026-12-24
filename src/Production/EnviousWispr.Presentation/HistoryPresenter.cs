@@ -441,14 +441,8 @@ public sealed class HistoryPresenter
     }
 
     /// <summary>Whether a history entry was produced by Transcribe a File.</summary>
-    public static bool IsFileTranscription(DictationHistoryEntry entry)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        return entry.MeetingId is null &&
-               (!string.IsNullOrWhiteSpace(entry.SourceFilePath) ||
-                entry.EngineId.Contains("file", StringComparison.OrdinalIgnoreCase) ||
-                entry.EngineId.Contains("transcribe", StringComparison.OrdinalIgnoreCase));
-    }
+    public static bool IsFileTranscription(DictationHistoryEntry entry) =>
+        HistoryEntryKinds.IsFileTranscription(entry);
 
     /// <summary>Reads a single history entry directly from the underlying store without reloading the catalog.</summary>
     public async Task<DictationHistoryEntry?> GetEntryAsync(

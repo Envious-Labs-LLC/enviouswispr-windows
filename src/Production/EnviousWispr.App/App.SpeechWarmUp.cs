@@ -47,6 +47,26 @@ public partial class App
         }
     }
 
+    /// <summary>Which of the two wait times applies: whether this PC would run the model on its graphics card.</summary>
+    private bool RunsOnGraphicsHere(FinalAsrEngine engine)
+    {
+        if (_lastHardwareSnapshot is not { } hardware)
+        {
+            return false;
+        }
+
+        var cuda = hardware.Cuda.IsDriverAvailable && hardware.Cuda.DeviceCount > 0;
+        return engine switch
+        {
+            FinalAsrEngine.Parakeet => cuda && hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
+                hardware.HasActiveAdapter(GraphicsVendor.Nvidia),
+            FinalAsrEngine.Whisper => cuda && hardware.IsWhisperCudaDependencySetAvailable,
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan &&
+                WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) != RuntimeProviderKind.Cpu,
+        };
+    }
+
     /// <summary>The app version and every graphics driver version: a change in either makes a model cold again.</summary>
     private string WarmUpStamp()
     {
@@ -77,11 +97,26 @@ public partial class App
         return $"{CurrentAppVersion()}|{string.Join(',', drivers)}";
     }
 
-    private bool NeedsWarmUp(FinalAsrEngine engine, HardwareSnapshot? hardware) =>
-        IsCohereEngine(engine) &&
-        hardware is not null &&
-        CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan &&
-        WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) is null;
+    private FinalAsrEngine? _removedSpeechChoice;
+
+    private bool NeedsWarmUp(FinalAsrEngine engine, HardwareSnapshot? hardware)
+    {
+        if (!IsCohereEngine(engine) ||
+            hardware is null ||
+            CohereRuntimeSelector.Select(hardware).Provider != RuntimeProviderKind.Vulkan)
+        {
+            return false;
+        }
+
+        var modelId = SpeechModels.For(engine).ModelId;
+        var stamp = WarmUpStamp();
+        if (WarmUpLedger.TakeUnfinished(modelId, stamp))
+        {
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.GraphicsCheckUnfinished));
+        }
+
+        return WarmUpLedger.ProviderFor(modelId, stamp) is null;
+    }
 
     /// <summary>Where this PC runs a Cohere model: what the warm-up timed, or the processor until it has.</summary>
     private RuntimeProviderKind CohereProvider(FinalAsrEngine engine, CohereRuntimeSelection selection)
@@ -94,10 +129,6 @@ public partial class App
         return WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
     }
 
-    /// <summary>
-    /// A model picked before it is on this PC changes nothing until its download ends: the one that is
-    /// running keeps taking dictation.
-    /// </summary>
     /// <summary>
     /// What has to happen before the engines are swapped, outside the session hold. True when the
     /// caller should look again: the swap was not wanted, warming up took time, or the choice moved.
@@ -147,6 +178,10 @@ public partial class App
             ? engine
             : _settings.Preferences.Dictation.FinalEngine;
 
+    /// <summary>
+    /// A model picked before it is on this PC changes nothing until its download ends: the one that is
+    /// running keeps taking dictation.
+    /// </summary>
     private async Task<bool> KeepsRunningSpeechModelAsync(FinalAsrEngine wanted) =>
         _transcriptionEngine is not null &&
         _configuredTranscription is { Engine: var running } &&
@@ -218,14 +253,24 @@ public partial class App
                 break;
         }
 
-        var verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
-            speech,
-            CohereCardQuickEnough,
-            limit,
-            () => Create(RuntimeProviderKind.Vulkan),
-            () => Create(RuntimeProviderKind.Cpu),
-            cancellationToken), cancellationToken).ConfigureAwait(true);
-        cancellationToken.ThrowIfCancellationRequested();
+        WarmUpLedger.Begin(SpeechModels.For(engine).ModelId, stamp);
+        SpeechWarmUpVerdict verdict;
+        try
+        {
+            verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
+                speech,
+                CohereCardQuickEnough,
+                limit,
+                () => Create(RuntimeProviderKind.Vulkan),
+                () => Create(RuntimeProviderKind.Cpu),
+                cancellationToken), cancellationToken).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            WarmUpLedger.Abandon();
+            throw;
+        }
         if (verdict.Card != GraphicsCheckResult.Passed)
         {
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, verdict.Card switch

@@ -188,16 +188,24 @@ public static class ParakeetModelLocator
         return new ParakeetModelResolution(null, ParakeetModelSource.None);
     }
 
-    public static async Task<bool> IsUltraInstalledInStoreOrDataAsync(
+    public static Task<bool> IsUltraInstalledInStoreOrDataAsync(
         ModelStore store,
         string storeRoot,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        IsUltraInstalledAsync(store, storeRoot, hashEveryFile: false, cancellationToken);
+
+    private static async Task<bool> IsUltraInstalledAsync(
+        ModelStore store,
+        string storeRoot,
+        bool hashEveryFile,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrWhiteSpace(storeRoot);
 
-        var ultraActive = await store.OpenActiveOfflineAsync(ParakeetModelIds.Final, cancellationToken)
-            .ConfigureAwait(false);
+        var ultraActive = hashEveryFile
+            ? await store.OpenActiveHashedAsync(ParakeetModelIds.Final, cancellationToken).ConfigureAwait(false)
+            : await store.OpenActiveOfflineAsync(ParakeetModelIds.Final, cancellationToken).ConfigureAwait(false);
         if (ultraActive.Succeeded &&
             ultraActive.Installed is { DirectoryPath: { } ultraStoreDirectory } &&
             Directory.Exists(ultraStoreDirectory) &&
@@ -209,11 +217,12 @@ public static class ParakeetModelLocator
         var ultraLegacyData = Path.Combine(storeRoot, ParakeetModelIds.Final);
         return Directory.Exists(ultraLegacyData) &&
             IsModelComplete(ultraLegacyData) &&
-            await VerifyBundledUltraDirectoryAsync(ultraLegacyData, cancellationToken).ConfigureAwait(false);
+            await VerifyBundledUltraDirectoryAsync(ultraLegacyData, hashEveryFile, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<bool> VerifyBundledUltraDirectoryAsync(
         string directory,
+        bool hashEveryFile,
         CancellationToken cancellationToken)
     {
         var manifestResult = BundledModelManifests.Load(
@@ -227,6 +236,23 @@ public static class ParakeetModelLocator
         var normalizedRoot = Path.GetFullPath(directory)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var rootPrefix = normalizedRoot + Path.DirectorySeparatorChar;
+        var markerPath = Path.Combine(normalizedRoot, CheckedMarker.DirectoryName, "hand-copied.json");
+        var digestOfManifest = manifestResult.Manifest.ManifestDigest;
+        CheckedMarker.FileStamp[]? stamps;
+        try
+        {
+            stamps = CheckedMarker.Stamp(normalizedRoot, manifestResult.Manifest.Payload.Files);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        if (!hashEveryFile && stamps is not null && CheckedMarker.Matches(markerPath, digestOfManifest, stamps))
+        {
+            return true;
+        }
+
         foreach (var artifact in manifestResult.Manifest.Payload.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -275,6 +301,11 @@ public static class ParakeetModelLocator
             {
                 return false;
             }
+        }
+
+        if (stamps is not null)
+        {
+            await CheckedMarker.WriteAsync(markerPath, digestOfManifest, stamps, cancellationToken).ConfigureAwait(false);
         }
 
         return true;
@@ -353,7 +384,8 @@ public static class ParakeetModelLocator
         ArgumentException.ThrowIfNullOrWhiteSpace(storeRoot);
         ArgumentNullException.ThrowIfNull(unloadEnginesAsync);
 
-        if (!await IsUltraInstalledInStoreOrDataAsync(store, storeRoot, cancellationToken).ConfigureAwait(false))
+        // EVERY BYTE, WHATEVER THE MARKER SAYS: what follows deletes the only other copy.
+        if (!await IsUltraInstalledAsync(store, storeRoot, hashEveryFile: true, cancellationToken).ConfigureAwait(false))
         {
             return new ModelPackageRemovalOutcome(false, ModelDeliveryFailure.VersionNotInstalled);
         }

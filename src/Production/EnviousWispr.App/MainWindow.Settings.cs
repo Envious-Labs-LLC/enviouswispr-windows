@@ -1356,7 +1356,7 @@ public sealed partial class MainWindow
     private void ApplySettingsToEngineSectionCore()
     {
         var dictation = _settings.Preferences.Dictation;
-        SetSelectedFinalEngineCards(dictation.FinalEngine);
+        RenderSpeechEngineCards(dictation.FinalEngine);
         if (EnglishSpellingComboBox is not null)
         {
             EnglishSpellingComboBox.SelectedIndex = (int)dictation.EnglishSpelling;

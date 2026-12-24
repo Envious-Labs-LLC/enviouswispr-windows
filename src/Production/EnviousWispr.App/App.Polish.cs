@@ -252,7 +252,13 @@ public partial class App
     /// <summary>Asks for the polish engine to be warmed, now or as soon as the app is idle.</summary>
     private void RequestPolishWarmup() => PolishWarmupRequest.Request();
 
-    private void OnPolishStartFailed(EgOneStartFailure failure) =>
+    private void OnPolishStartFailed(EgOneStartFailure failure)
+    {
+        if (failure is not (EgOneStartFailure.ServerMissing or EgOneStartFailure.ModelMissing))
+        {
+            _ = RecheckPolishModelAsync();
+        }
+
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
             AppEventCode.PolishRuntimeDegraded,
@@ -265,6 +271,16 @@ public partial class App
                 EgOneStartFailure.NotReady => AppErrorCode.PolishServerNotReady,
                 _ => AppErrorCode.PolishServerExited,
             }));
+    }
+
+    private async Task RecheckPolishModelAsync()
+    {
+        if (_egOneModelResolution is { } resolution &&
+            await resolution.PeekAsync(CancellationToken.None).ConfigureAwait(false) is { } modelFile)
+        {
+            QueueModelRecheck(Path.GetDirectoryName(modelFile));
+        }
+    }
 
     private Task<bool> StartPolishWarmup()
     {

@@ -1135,6 +1135,7 @@ public partial class App
             _sessionCoordinator?.CancelProcessing();
             _polishLifetime.Cancel();
             _startupCancellation.Cancel();
+            _speechWarmUpLedger?.Abandon();
             _recoveryReplayCancellation.Cancel();
             _modelDownload?.Cancel();
             _graphicsRuntimeDownload?.Cancel();

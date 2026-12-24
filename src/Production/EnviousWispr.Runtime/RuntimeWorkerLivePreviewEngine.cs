@@ -58,6 +58,18 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
         _resource = resource;
         _resourceTimeout = resourceTimeout ?? TimeSpan.Zero;
         _keepWarmBetweenTakes = keepWarmBetweenTakes && resource == RuntimeResourceKind.Cpu;
+        Watch(engine);
+    }
+
+    /// <summary>A preview worker did not come up ready, the first one or any replacement.</summary>
+    public event Action? WorkerStartFailed;
+
+    private void Watch(IWorkerTranscriptionRuntime runtime)
+    {
+        if (runtime is RuntimeWorkerTranscriptionEngine worker)
+        {
+            worker.WorkerStartFailed += () => WorkerStartFailed?.Invoke();
+        }
     }
 
     internal bool KeepsWarmBetweenTakes => _keepWarmBetweenTakes;
@@ -93,6 +105,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
 
             var retired = _engine;
             _engine = _replacement();
+            Watch(_engine);
             _retired = false;
             await retired.DisposeAsync().ConfigureAwait(false);
         }

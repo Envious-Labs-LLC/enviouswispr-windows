@@ -304,6 +304,27 @@ public sealed class RuntimeWorkerSupervisorTests
     }
 
     [Fact]
+    public async Task APreviewWorkerThatDoesNotComeUpIsReported()
+    {
+        // What sends the app to check the model's files (#530): the preview has no retry of its own.
+        var supervisor = new RuntimeWorkerSupervisor(
+            WorkerPath(),
+            ["--health-delay-ms", "10000"],
+            maximumRestarts: 0);
+        using var arbiter = new RuntimeResourceArbiter();
+        await using var preview = new RuntimeWorkerLivePreviewEngine(
+            new RuntimeWorkerTranscriptionEngine(supervisor, "test:isolated", startupTimeout: TimeSpan.FromMilliseconds(50)),
+            arbiter,
+            RuntimeResourceKind.Cpu);
+        var reported = 0;
+        preview.WorkerStartFailed += () => reported++;
+
+        Assert.False((await preview.StartAsync()).Succeeded);
+
+        Assert.Equal(1, reported);
+    }
+
+    [Fact]
     public async Task TheAbortReachesTheWorkerThroughBothProductionAdapters()
     {
         // THE ADAPTERS THE SHELL HOLDS, over the real worker. The transcription engine's abort ends a

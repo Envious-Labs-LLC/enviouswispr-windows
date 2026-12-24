@@ -412,6 +412,180 @@ public sealed class ModelDeliveryTests
         await Assert.ThrowsAsync<ArgumentException>(() => store.RemoveVersionAsync("polish", ".."));
     }
 
+    /// <summary>
+    /// #530. A file held with no sharing cannot be hashed, so a check that passes while it is held has
+    /// not read it.
+    /// </summary>
+    [Fact]
+    public async Task AnUnchangedModelIsNotReadAgain()
+    {
+        using var installed = await CheckedModel.InstallAsync();
+
+        using (new FileStream(installed.ModelFile, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.True((await installed.Store.OpenActiveOfflineAsync("speech")).Succeeded);
+            Assert.Single(await installed.Store.ListInstalledAsync("speech"));
+        }
+    }
+
+    /// <summary>An install from before the marker existed: one full check writes it, and nothing downloads.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("{ not json")]
+    public async Task AMissingOrDamagedMarkerCostsOneFullCheck(string? damage)
+    {
+        using var installed = await CheckedModel.InstallAsync();
+        if (damage is null)
+        {
+            File.Delete(installed.Marker);
+        }
+        else
+        {
+            await File.WriteAllTextAsync(installed.Marker, damage);
+        }
+
+        Assert.True((await installed.Store.OpenActiveOfflineAsync("speech")).Succeeded);
+
+        using (new FileStream(installed.ModelFile, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.True((await installed.Store.OpenActiveOfflineAsync("speech")).Succeeded);
+        }
+    }
+
+    [Theory]
+    [InlineData("written-later")]
+    [InlineData("shorter")]
+    [InlineData("missing")]
+    [InlineData("extra")]
+    public async Task AChangedMissingHalfWrittenOrExtraFileIsStillFound(string change)
+    {
+        using var installed = await CheckedModel.InstallAsync();
+        switch (change)
+        {
+            case "written-later":
+                // The same size, other bytes, and a write time the marker does not know.
+                var stamp = File.GetLastWriteTimeUtc(installed.ModelFile);
+                await File.WriteAllBytesAsync(installed.ModelFile, [7, 7, 7]);
+                File.SetLastWriteTimeUtc(installed.ModelFile, stamp.AddSeconds(2));
+                break;
+            case "shorter":
+                await File.WriteAllBytesAsync(installed.ModelFile, [1, 2]);
+                break;
+            case "missing":
+                File.Delete(installed.ModelFile);
+                break;
+            default:
+                await File.WriteAllBytesAsync(Path.Combine(installed.Directory, "extra.bin"), [1]);
+                break;
+        }
+
+        Assert.False((await installed.Store.OpenActiveOfflineAsync("speech")).Succeeded);
+        Assert.Empty(await installed.Store.ListInstalledAsync("speech"));
+    }
+
+    /// <summary>
+    /// The known limit, and its net: same size and same write time passes an ordinary check, and the
+    /// full check after a failed load finds it, once.
+    /// </summary>
+    [Fact]
+    public async Task ALoadFailureHashesTheModelInFullOnceUntilItChanges()
+    {
+        using var installed = await CheckedModel.InstallAsync();
+        await installed.CorruptKeepingItsStampAsync();
+        Assert.True((await installed.Store.OpenActiveOfflineAsync("speech")).Succeeded);
+
+        Assert.True(await installed.Store.RecheckAsync(installed.Directory));
+
+        Assert.False(File.Exists(installed.Marker));
+        Assert.False((await installed.Store.OpenActiveOfflineAsync("speech")).Succeeded);
+        Assert.False(await installed.Store.RecheckAsync(installed.Directory));
+    }
+
+    [Fact]
+    public async Task AnEngineThatKeepsFailingDoesNotKeepReadingASoundModel()
+    {
+        using var installed = await CheckedModel.InstallAsync();
+        Assert.False(await installed.Store.RecheckAsync(installed.Directory));
+
+        // A second hash would find these bytes; none happens while the file looks the same.
+        await installed.CorruptKeepingItsStampAsync();
+
+        Assert.False(await installed.Store.RecheckAsync(installed.Directory));
+        Assert.True((await installed.Store.OpenActiveOfflineAsync("speech")).Succeeded);
+    }
+
+    [Fact]
+    public async Task ActivationHashesEveryByteWhateverTheMarkerSays()
+    {
+        using var installed = await CheckedModel.InstallAsync();
+        await installed.CorruptKeepingItsStampAsync();
+
+        Assert.False((await installed.Store.ActivateAsync("speech", "1.0.0")).Succeeded);
+    }
+
+    [Fact]
+    public async Task RemovingAModelRemovesItsMarkerAndInstallingItAgainWritesANewOne()
+    {
+        using var installed = await CheckedModel.InstallAsync();
+
+        Assert.True((await installed.Store.RemoveVersionAsync("speech", "1.0.0")).Succeeded);
+        Assert.False(File.Exists(installed.Marker));
+
+        Assert.True((await installed.InstallAgainAsync()).Succeeded);
+        Assert.True(File.Exists(installed.Marker));
+        Assert.Equal(ModelDeliveryFailure.None, (await installed.Store.OpenActiveOfflineAsync("speech")).Failure);
+    }
+
+    private sealed class CheckedModel : IDisposable
+    {
+        private static readonly byte[] Bytes = [1, 2, 3];
+        private readonly ModelFixture _fixture = new();
+        private readonly RoutingHandler _handler = new(_ => Ok(Bytes));
+        private string _root = string.Empty;
+
+        // Signed once: a second signature would be a second manifest, so another directory.
+        private byte[] _envelope = [];
+
+        public ModelStore Store { get; private set; } = null!;
+
+        public string Directory { get; private set; } = string.Empty;
+
+        public string ModelFile => Path.Combine(Directory, "model.bin");
+
+        public string Marker => Path.Combine(
+            _root, "speech", "checked", $"1.0.0-{Path.GetFileName(Directory)}.json");
+
+        public static async Task<CheckedModel> InstallAsync()
+        {
+            var model = new CheckedModel();
+            model._root = model._fixture.CreateStoreDirectory();
+            model.Store = model._fixture.Store(model._root, model._handler);
+            model._envelope = model._fixture.Envelope("speech", "1.0.0", Bytes);
+            var result = await model.InstallAgainAsync();
+            Assert.True(result.Succeeded);
+            model.Directory = result.Installed!.DirectoryPath;
+            Assert.True(File.Exists(model.Marker));
+            return model;
+        }
+
+        public Task<ModelDeliveryResult> InstallAgainAsync() =>
+            Store.InstallAsync(_envelope);
+
+        public async Task CorruptKeepingItsStampAsync()
+        {
+            var stamp = File.GetLastWriteTimeUtc(ModelFile);
+            await File.WriteAllBytesAsync(ModelFile, [7, 7, 7]);
+            File.SetLastWriteTimeUtc(ModelFile, stamp);
+        }
+
+        public void Dispose()
+        {
+            _handler.Dispose();
+            _fixture.Dispose();
+        }
+    }
+
     private static HttpResponseMessage Ok(byte[] bytes) => new(HttpStatusCode.OK)
     {
         Content = new ByteArrayContent(bytes),
