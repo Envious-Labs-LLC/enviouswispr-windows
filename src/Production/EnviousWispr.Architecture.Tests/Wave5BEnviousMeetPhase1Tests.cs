@@ -315,7 +315,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 arbiter,
                 () => fakeEngine,
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(null),
                 () => customWords,
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => dictationActive,
@@ -587,7 +587,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 arbiter,
                 () => preemptingEngine,
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(new AudioDeviceId("resolved-mic")),
                 () => [],
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => false,
@@ -597,6 +597,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
 
             var start = await coordinator.StartMeetingAsync("Accelerator Sync");
             Assert.True(start.Succeeded);
+            Assert.Equal(new AudioDeviceId("resolved-mic"), captureFactory.MicrophoneAskedFor);
             captureFactory.Mic!.EmitTone(16_000, amplitude: 0.35f);
             await coordinator.StopMeetingAsync();
 
@@ -637,7 +638,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 arbiter,
                 () => engine,
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(null),
                 () => [],
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => false,
@@ -683,7 +684,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 arbiter,
                 () => blockingEngine,
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(null),
                 () => [],
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => false,
@@ -741,7 +742,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 arbiter,
                 () => new FakeMeetingTranscriptionEngine(),
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(null),
                 () => [],
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => false,
@@ -852,7 +853,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 arbiter,
                 () => new FakeMeetingTranscriptionEngine(),
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(null),
                 () => [],
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => false,
@@ -919,7 +920,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 arbiter,
                 () => new FakeMeetingTranscriptionEngine(),
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(null),
                 () => [],
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => false,
@@ -942,7 +943,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 arbiter,
                 () => new FakeMeetingTranscriptionEngine(),
                 () => FinalAsrEngine.Parakeet,
-                () => null,
+                _ => Task.FromResult<AudioDeviceId?>(null),
                 () => [],
                 MeetingWaveMixer.ReadMono16KhzWav,
                 () => false,
@@ -1022,8 +1023,11 @@ public sealed class Wave5BEnviousMeetPhase1Tests
 
         public FakeTrackCapture? System { get; private set; }
 
+        public AudioDeviceId? MicrophoneAskedFor { get; private set; }
+
         public Task<IMeetingTrackCapture> CreateMicrophoneAsync(AudioDeviceId? preferredDeviceId, CancellationToken cancellationToken)
         {
+            MicrophoneAskedFor = preferredDeviceId;
             Mic = new FakeTrackCapture();
             return Task.FromResult<IMeetingTrackCapture>(Mic);
         }

@@ -97,6 +97,53 @@ public static class InputDeviceResolver
             FallbackFromPinned: hasPreferred);
     }
 
+    /// <summary>
+    /// Which device to hand a recorder for this resolution. Null means "follow the Windows default",
+    /// which keeps Windows moving the stream when the default changes.
+    /// </summary>
+    public static AudioDeviceId? DeviceToOpen(InputDeviceResolution resolution)
+    {
+        ArgumentNullException.ThrowIfNull(resolution);
+
+        return resolution.SelectedDevice is { IsDefault: true } &&
+            resolution.Source != InputDeviceResolutionSource.Pinned
+                ? null
+                : resolution.SelectedDeviceId;
+    }
+
+    /// <summary>
+    /// Reads the device list and resolves what a long recording should open. If the list cannot be read
+    /// within <paramref name="limit"/>, the saved pick (or the Windows default) is used, so a stuck audio
+    /// driver never holds a recording back.
+    /// </summary>
+    public static async Task<AudioDeviceId?> ResolveDeviceToOpenAsync(
+        IAudioDeviceCatalog? catalog,
+        string? preferredDeviceId,
+        TimeSpan limit,
+        CancellationToken cancellationToken = default)
+    {
+        var saved = string.IsNullOrWhiteSpace(preferredDeviceId)
+            ? (AudioDeviceId?)null
+            : new AudioDeviceId(preferredDeviceId);
+        if (catalog is null)
+        {
+            return saved;
+        }
+
+        try
+        {
+            // ON ANOTHER THREAD, so a driver that blocks before returning a task is under the limit too.
+            var devices = await Task.Run(() => catalog.GetCaptureDevicesAsync(cancellationToken), cancellationToken)
+                .WaitAsync(limit, cancellationToken)
+                .ConfigureAwait(false);
+            return DeviceToOpen(Resolve(devices, preferredDeviceId));
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return saved;
+        }
+    }
+
     public static int GetTransportPriorityRank(AudioDeviceTransport transport) =>
         transport switch
         {

@@ -28,7 +28,7 @@ public sealed record MeetingCoordinatorEnvironment(
     IRuntimeResourceAdmission ResourceAdmission,
     Func<ITranscriptionEngine?> GetTranscriptionEngine,
     Func<FinalAsrEngine> GetFinalEngine,
-    Func<AudioDeviceId?> GetPreferredMicrophoneId,
+    Func<CancellationToken, Task<AudioDeviceId?>> ResolveMicrophoneAsync,
     Func<IReadOnlyList<CustomWordEntry>> GetCustomWords,
     Func<string, float[]?> ReadMono16KhzWav,
     Func<bool> IsDictationActive,
@@ -211,11 +211,12 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             IMeetingRecordingSession session;
             try
             {
+                var microphone = await _env.ResolveMicrophoneAsync(cancellationToken).ConfigureAwait(false);
                 session = await _env.Recorder.StartAsync(
                     new MeetingStartOptions(
                         meetingId,
                         directory,
-                        _env.GetPreferredMicrophoneId(),
+                        microphone,
                         captureSystemAudio,
                         _env.OnLiveSamples),
                     cancellationToken).ConfigureAwait(false);
