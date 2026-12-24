@@ -55,6 +55,9 @@ public static class GraphicsRuntimeOffer
             FinalAsrEngine.Parakeet => parakeetModels is not null &&
                 ParakeetRuntimeSelector.Select(withRuntime, parakeetModels).Provider == RuntimeProviderKind.Cuda &&
                 ParakeetRuntimeSelector.Select(hardware, parakeetModels).Provider != RuntimeProviderKind.Cuda,
+
+            // Cohere already uses any graphics card; the NVIDIA pack changes nothing for it.
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => false,
         };
     }
 }

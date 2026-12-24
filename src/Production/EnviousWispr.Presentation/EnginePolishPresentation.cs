@@ -191,6 +191,8 @@ public static class EnginePolishPresentation
     ];
     public const string ParakeetBundleSizeLabel = "638 MB";
     public const string WhisperBundleSizeLabel = "548 MB";
+    public const string CohereLargeBundleSizeLabel = "1.4 GB";
+    public const string CohereSmallBundleSizeLabel = "386 MB";
     public const string RemovalBlockedBusyNotice =
         "Finish the current dictation or file transcription before removing a speech model.";
     public const string SpeechDownloadBlockedBusyNotice =
@@ -220,6 +222,20 @@ public static class EnginePolishPresentation
             IconGlyph: "\uE945",
             ShowWhisperLanguage: true,
             IsRecommended: true),
+        FinalAsrEngine.CohereLarge => new EngineSummaryPresentation(
+            Name: "Cohere Large",
+            BadgeText: "14 languages",
+            Description: "Very accurate local speech recognition for 14 languages (1.4 GB).",
+            IconGlyph: "\uE8D2",
+            ShowWhisperLanguage: true,
+            IsRecommended: false),
+        FinalAsrEngine.CohereSmall => new EngineSummaryPresentation(
+            Name: "Cohere Small",
+            BadgeText: "14 languages",
+            Description: "Small local speech recognition for 14 languages (386 MB) that is quick even without a graphics card.",
+            IconGlyph: "\uE8D2",
+            ShowWhisperLanguage: true,
+            IsRecommended: false),
     };
 
     public static EngineSummaryPresentation DescribeEngine(
@@ -248,12 +264,15 @@ public static class EnginePolishPresentation
     {
         FinalAsrEngine.Whisper => WhisperBundleSizeLabel,
         FinalAsrEngine.Parakeet => ParakeetBundleSizeLabel,
+        FinalAsrEngine.CohereLarge => CohereLargeBundleSizeLabel,
+        FinalAsrEngine.CohereSmall => CohereSmallBundleSizeLabel,
     };
 
     private static string LanguagesLabel(FinalAsrEngine engine) => engine switch
     {
         FinalAsrEngine.Whisper => "99+ languages",
         FinalAsrEngine.Parakeet => "25 languages",
+        FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "14 languages",
     };
 
     public static SpeechEngineCardPresentation DescribeEngineCard(
@@ -286,6 +305,8 @@ public static class EnginePolishPresentation
         {
             FinalAsrEngine.Whisper => ("Broad multilingual", "Best with NVIDIA GPU"),
             FinalAsrEngine.Parakeet => ("Fast local accuracy", "Runs fast on CPU"),
+            FinalAsrEngine.CohereLarge => ("Highest accuracy", "Uses your graphics card"),
+            FinalAsrEngine.CohereSmall => ("Small and quick", "Runs fast on CPU"),
         };
         var isDownloading = state.DeliveryStage == SpeechModelDelivery.Downloading;
         var isActivating = state.DeliveryStage == SpeechModelDelivery.Activating;
@@ -364,8 +385,16 @@ public static class EnginePolishPresentation
                 ConfirmButtonText: "Remove model",
                 CancelButtonText: "Keep model"),
             FinalAsrEngine.Parakeet => DescribeParakeetRemovalDialog(livePreviewUsesParakeet, isSelectedFinalEngine),
+            FinalAsrEngine.CohereLarge => DescribeCohereRemovalDialog(SpeechModels.CohereLarge.Name),
+            FinalAsrEngine.CohereSmall => DescribeCohereRemovalDialog(SpeechModels.CohereSmall.Name),
         };
     }
+
+    private static SpeechEngineRemovalConfirmation DescribeCohereRemovalDialog(string name) => new(
+        Title: $"Remove {name} model?",
+        Message: $"{name} is currently selected for dictation. Removing it pauses dictation until you download it again or switch to another speech model.",
+        ConfirmButtonText: "Remove model",
+        CancelButtonText: "Keep model");
 
     private static SpeechEngineRemovalConfirmation DescribeParakeetRemovalDialog(
         bool livePreviewUsesParakeet,

@@ -6,6 +6,26 @@ namespace EnviousWispr.Architecture.Tests;
 
 public sealed class SetupLeaveGuardTests
 {
+    private static SpeechSetupFacts Facts(
+        FinalAsrEngine picked,
+        bool? parakeet,
+        bool? whisper,
+        bool parakeetDownloading,
+        bool whisperDownloading)
+    {
+        var downloading = new List<FinalAsrEngine>();
+        if (parakeetDownloading) downloading.Add(FinalAsrEngine.Parakeet);
+        if (whisperDownloading) downloading.Add(FinalAsrEngine.Whisper);
+        return new SpeechSetupFacts(
+            picked,
+            new Dictionary<FinalAsrEngine, bool?>
+            {
+                [FinalAsrEngine.Parakeet] = parakeet,
+                [FinalAsrEngine.Whisper] = whisper,
+            },
+            downloading);
+    }
+
     [Fact]
     public void SettingsRouteNormalizesLegacyAliasesAndSubTabs()
     {
@@ -38,25 +58,25 @@ public sealed class SetupLeaveGuardTests
         Assert.Null(SpeechSetupLeaveGuard.CreateRequest(
             engineRoute,
             new SettingsRoute("settings-dictation", null),
-            new SpeechSetupFacts(FinalAsrEngine.Whisper, ParakeetInstalled: true, WhisperInstalled: false, false, false),
+            Facts(FinalAsrEngine.Whisper, parakeet: true, whisper: false, parakeetDownloading: false, whisperDownloading: false),
             FinalAsrEngine.Parakeet));
 
         // Unknown installation status never prompts.
         Assert.Null(SpeechSetupLeaveGuard.CreateRequest(
             engineRoute,
             historyRoute,
-            new SpeechSetupFacts(FinalAsrEngine.Whisper, ParakeetInstalled: true, WhisperInstalled: null, false, false),
+            Facts(FinalAsrEngine.Whisper, parakeet: true, whisper: null, parakeetDownloading: false, whisperDownloading: false),
             FinalAsrEngine.Parakeet));
 
         // Installed engine never prompts.
         Assert.Null(SpeechSetupLeaveGuard.CreateRequest(
             engineRoute,
             livePreviewRoute,
-            new SpeechSetupFacts(FinalAsrEngine.Whisper, ParakeetInstalled: true, WhisperInstalled: true, false, false),
+            Facts(FinalAsrEngine.Whisper, parakeet: true, whisper: true, parakeetDownloading: false, whisperDownloading: false),
             FinalAsrEngine.Parakeet));
 
         // Missing Whisper with Parakeet installed offers Go back to Parakeet.
-        var facts = new SpeechSetupFacts(FinalAsrEngine.Whisper, ParakeetInstalled: true, WhisperInstalled: false, false, false);
+        var facts = Facts(FinalAsrEngine.Whisper, parakeet: true, whisper: false, parakeetDownloading: false, whisperDownloading: false);
         var request = SpeechSetupLeaveGuard.CreateRequest(engineRoute, livePreviewRoute, facts, FinalAsrEngine.Parakeet);
         Assert.NotNull(request);
         Assert.Equal(FinalAsrEngine.Whisper, request!.Engine);
@@ -95,7 +115,7 @@ public sealed class SetupLeaveGuardTests
         var request = SpeechSetupLeaveGuard.CreateRequest(
             new SettingsRoute("settings-dictation", "engine"),
             new SettingsRoute("settings-app", "appearance"),
-            new SpeechSetupFacts(FinalAsrEngine.Parakeet, ParakeetInstalled: false, WhisperInstalled: true, ParakeetDownloading: true, WhisperDownloading: false),
+            Facts(FinalAsrEngine.Parakeet, parakeet: false, whisper: true, parakeetDownloading: true, whisperDownloading: false),
             previousEngineWhenVisitBegan: FinalAsrEngine.Whisper);
 
         Assert.NotNull(request);

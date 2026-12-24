@@ -484,7 +484,7 @@ public partial class App
                     effectiveLanguage);
                 targetEngine = sharedEngineType;
             }
-            else if (requestedEngine != FinalAsrEngine.Whisper && _hasInstalledWhisperFinal)
+            else if (requestedEngine != FinalAsrEngine.Whisper && _installedFinalEngines.Contains(FinalAsrEngine.Whisper))
             {
                 fallbackNote = MeetingTranscriptEngineCatalog.BuildUnsupportedLanguageFallbackNote(
                     FinalAsrEngine.Whisper,
@@ -697,8 +697,7 @@ public partial class App
                 HasPendingTranscriptWork: coordinator?.HasPendingWork ?? false,
                 DictationEngine: _app._settings.Preferences.Dictation.FinalEngine,
                 DictationLanguageCode: _app.CurrentWhisperLanguage(),
-                IsParakeetInstalled: _app._hasInstalledParakeetFinal,
-                IsWhisperInstalled: _app._hasInstalledWhisperFinal);
+                InstalledEngines: _app._installedFinalEngines);
         }
 
         internal void NotifyStateChanged() => StateChanged?.Invoke();

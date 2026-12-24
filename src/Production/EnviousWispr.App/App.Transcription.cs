@@ -25,8 +25,8 @@ public partial class App
     private RuntimeWorkerTranscriptionEngine? _transcriptionEngine;
     private RuntimeWorkerLivePreviewEngine? _previewEngine;
     private RuntimeWorkerTranscriptionOptions? _livePreviewOptions;
-    private volatile bool _hasInstalledParakeetFinal;
-    private volatile bool _hasInstalledWhisperFinal;
+    // Replaced, never changed in place, so a reader on another thread sees one whole set.
+    private volatile IReadOnlySet<FinalAsrEngine> _installedFinalEngines = new HashSet<FinalAsrEngine>();
     /// <summary>Why <see cref="_previewEngine"/> could not be built, or null when it was.</summary>
     /// <remarks>
     /// HELD RATHER THAN LOGGED WHERE IT IS DISCOVERED. Configuration runs on every launch,
@@ -170,8 +170,12 @@ public partial class App
         var previewModelDirectory = previewDirectoryTask.Result;
         var hasParakeet = parakeetPreviewDirectory is not null;
         var hasWhisper = whisperFinalDirectory is not null || previewModelDirectory is not null;
-        _hasInstalledParakeetFinal = parakeetPreviewDirectory is not null;
-        _hasInstalledWhisperFinal = whisperFinalDirectory is not null;
+        RecordInstalled(FinalAsrEngine.Parakeet, parakeetPreviewDirectory is not null);
+        RecordInstalled(FinalAsrEngine.Whisper, whisperFinalDirectory is not null);
+        var cohereLargeDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Large).ConfigureAwait(true);
+        var cohereSmallDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Small).ConfigureAwait(true);
+        RecordInstalled(FinalAsrEngine.CohereLarge, cohereLargeDirectory is not null);
+        RecordInstalled(FinalAsrEngine.CohereSmall, cohereSmallDirectory is not null);
         _meetingUiHost?.NotifyStateChanged();
         _cudaRuntimeDirectory = cudaDirectoryTask.Result;
         if (modelDirectory is null)
@@ -563,6 +567,13 @@ public partial class App
             Logger: _logger));
     }
 
+    private void RecordInstalled(FinalAsrEngine engine, bool installed)
+    {
+        var next = new HashSet<FinalAsrEngine>(_installedFinalEngines);
+        _ = installed ? next.Add(engine) : next.Remove(engine);
+        _installedFinalEngines = next;
+    }
+
     internal sealed record MeetingDedicatedEngineCreationResult(
         bool Succeeded,
         RuntimeWorkerTranscriptionEngine? Engine,
@@ -575,11 +586,7 @@ public partial class App
     {
         var modelId = SpeechModels.For(engine).ModelId;
         var modelDirectory = await ResolveModelDirectoryAsync(modelId).ConfigureAwait(false);
-        _ = engine switch
-        {
-            FinalAsrEngine.Whisper => _hasInstalledWhisperFinal = modelDirectory is not null,
-            FinalAsrEngine.Parakeet => _hasInstalledParakeetFinal = modelDirectory is not null,
-        };
+        RecordInstalled(engine, modelDirectory is not null);
 
         if (modelDirectory is null)
         {

@@ -49,6 +49,17 @@ public static class MeetingTranscriptEngineCatalog
             return true;
         }
 
+        // The stored choice or the model id of either Cohere size.
+        foreach (var model in new[] { SpeechModels.CohereLarge, SpeechModels.CohereSmall })
+        {
+            if (string.Equals(modelToken, FinalAsrEngineChoices.ToPersistedValue(model.Engine), StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(modelToken, model.ModelId, StringComparison.OrdinalIgnoreCase))
+            {
+                engine = model.Engine;
+                return true;
+            }
+        }
+
         engine = default;
         return false;
     }

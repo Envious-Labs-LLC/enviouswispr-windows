@@ -146,20 +146,23 @@ public sealed partial class MainWindow
 
     private SpeechSetupFacts CaptureSpeechSetupFacts()
     {
-        bool? parakeetInstalled = _parakeetModelState.DeliveryStage == SpeechModelDelivery.Unknown
-            ? null
-            : _parakeetModelState.IsInstalled;
-        bool? whisperInstalled = _whisperModelState.DeliveryStage == SpeechModelDelivery.Unknown
-            ? null
-            : _whisperModelState.IsInstalled;
-        return new SpeechSetupFacts(
-            PickedEngine: SelectedFinalEngine(),
-            ParakeetInstalled: parakeetInstalled,
-            WhisperInstalled: whisperInstalled,
-            ParakeetDownloading: _activeSpeechDownloadEngine == FinalAsrEngine.Parakeet
-                || _parakeetModelState.DeliveryStage is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating,
-            WhisperDownloading: _activeSpeechDownloadEngine == FinalAsrEngine.Whisper
-                || _whisperModelState.DeliveryStage is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating);
+        var installed = new Dictionary<FinalAsrEngine, bool?>();
+        var downloading = new HashSet<FinalAsrEngine>();
+        foreach (var (engine, state) in new[]
+        {
+            (FinalAsrEngine.Parakeet, _parakeetModelState),
+            (FinalAsrEngine.Whisper, _whisperModelState),
+        })
+        {
+            installed[engine] = state.DeliveryStage == SpeechModelDelivery.Unknown ? null : state.IsInstalled;
+            if (_activeSpeechDownloadEngine == engine ||
+                state.DeliveryStage is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating)
+            {
+                downloading.Add(engine);
+            }
+        }
+
+        return new SpeechSetupFacts(SelectedFinalEngine(), installed, downloading);
     }
 
     private PolishSetupFacts CapturePolishSetupFacts()

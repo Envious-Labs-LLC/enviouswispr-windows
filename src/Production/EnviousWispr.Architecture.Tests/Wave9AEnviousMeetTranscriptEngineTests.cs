@@ -523,17 +523,18 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
     {
         var engineOptions = MeetingTranscriptEngineOptions.BuildEngineOptions(
             FinalAsrEngine.Parakeet,
-            isParakeetInstalled: true,
-            isWhisperInstalled: false);
-        Assert.Equal(3, engineOptions.Count);
+            installedEngines: [FinalAsrEngine.Parakeet]);
+        Assert.Equal(5, engineOptions.Count); // Match + the four speech models
         Assert.Null(engineOptions[0].EngineId);
         Assert.Equal("Match dictation engine", engineOptions[0].Label);
         Assert.Equal(FinalAsrEngineChoices.ParakeetPersistedValue, engineOptions[1].EngineId);
         Assert.Equal(TranscriptionEngineNames.Parakeet, engineOptions[1].Label);
         Assert.True(engineOptions[1].IsInstalled);
-        Assert.Equal(FinalAsrEngineChoices.WhisperPersistedValue, engineOptions[2].EngineId);
-        Assert.Equal("Whisper (Not installed)", engineOptions[2].Label);
-        Assert.False(engineOptions[2].IsInstalled);
+        Assert.Equal("Cohere Large (Not installed)", engineOptions[2].Label);
+        Assert.Equal("Cohere Small (Not installed)", engineOptions[3].Label);
+        Assert.Equal(FinalAsrEngineChoices.WhisperPersistedValue, engineOptions[4].EngineId);
+        Assert.Equal("Whisper (Not installed)", engineOptions[4].Label);
+        Assert.False(engineOptions[4].IsInstalled);
 
         var parakeetLangs = MeetingTranscriptEngineOptions.BuildLanguageOptions(FinalAsrEngine.Parakeet);
         var whisperLangs = MeetingTranscriptEngineOptions.BuildLanguageOptions(FinalAsrEngine.Whisper);
@@ -545,8 +546,7 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
         var lockedHelper = MeetingTranscriptEngineOptions.FormatEngineHelperText(
             MeetingPreferences.Default,
             FinalAsrEngine.Parakeet,
-            isParakeetInstalled: true,
-            isWhisperInstalled: false,
+            installedEngines: [FinalAsrEngine.Parakeet],
             isLockedMidMeeting: true);
         Assert.Equal(MeetingTranscriptEngineOptions.MidMeetingLockHelperText, lockedHelper);
 
@@ -565,9 +565,8 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
             sampleRecord,
             new MeetingPreferences(TranscriptEngineId: FinalAsrEngineChoices.WhisperPersistedValue),
             FinalAsrEngine.Parakeet,
-            isParakeetInstalled: true,
-            isWhisperInstalled: false);
-        Assert.Equal(2, transcribeAgainChoices.Count);
+            installedEngines: [FinalAsrEngine.Parakeet]);
+        Assert.Equal(4, transcribeAgainChoices.Count);
         Assert.Equal(FinalAsrEngine.Whisper, transcribeAgainChoices[0].Engine);
         Assert.False(transcribeAgainChoices[0].IsInstalled);
         Assert.Contains("Not installed", transcribeAgainChoices[0].Label, StringComparison.Ordinal);

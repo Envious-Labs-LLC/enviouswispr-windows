@@ -79,22 +79,13 @@ public sealed record SetupLeaveDialogContent(
 /// <summary>Live installation and download facts for evaluating a speech engine leave guard.</summary>
 public sealed record SpeechSetupFacts(
     FinalAsrEngine PickedEngine,
-    bool? ParakeetInstalled,
-    bool? WhisperInstalled,
-    bool ParakeetDownloading,
-    bool WhisperDownloading)
+    IReadOnlyDictionary<FinalAsrEngine, bool?> Installed,
+    IReadOnlyCollection<FinalAsrEngine> Downloading)
 {
-    public bool? IsInstalled(FinalAsrEngine engine) => engine switch
-    {
-        FinalAsrEngine.Whisper => WhisperInstalled,
-        FinalAsrEngine.Parakeet => ParakeetInstalled,
-    };
+    /// <summary>Null while that model's state is not known yet, which never prompts.</summary>
+    public bool? IsInstalled(FinalAsrEngine engine) => Installed.GetValueOrDefault(engine);
 
-    public bool IsDownloading(FinalAsrEngine engine) => engine switch
-    {
-        FinalAsrEngine.Whisper => WhisperDownloading,
-        FinalAsrEngine.Parakeet => ParakeetDownloading,
-    };
+    public bool IsDownloading(FinalAsrEngine engine) => Downloading.Contains(engine);
 }
 
 public sealed record SpeechSetupLeaveRequest(

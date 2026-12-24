@@ -32,8 +32,7 @@ public sealed partial class MainWindow
         var isLockedMidMeeting = snapshot.IsRecording || snapshot.HasPendingTranscriptWork;
         var engineOptions = MeetingTranscriptEngineOptions.BuildEngineOptions(
             snapshot.DictationEngine,
-            snapshot.IsParakeetInstalled,
-            snapshot.IsWhisperInstalled);
+            snapshot.InstalledEngines ?? []);
         var effectiveEngine = MeetingTranscriptEngineOptions.ResolveEffectiveEngineForSettings(
             prefs,
             snapshot.DictationEngine);
@@ -51,8 +50,7 @@ public sealed partial class MainWindow
             view.MeetingTranscriptEngineHelperText.Text = MeetingTranscriptEngineOptions.FormatEngineHelperText(
                 prefs,
                 snapshot.DictationEngine,
-                snapshot.IsParakeetInstalled,
-                snapshot.IsWhisperInstalled,
+                snapshot.InstalledEngines ?? [],
                 isLockedMidMeeting);
 
             _meetingTranscriptLanguageChoices = languageOptions;
@@ -311,8 +309,7 @@ public sealed partial class MainWindow
             detail.Record,
             snapshot.Preferences,
             snapshot.DictationEngine,
-            snapshot.IsParakeetInstalled,
-            snapshot.IsWhisperInstalled);
+            snapshot.InstalledEngines ?? []);
 
         foreach (var choice in choices)
         {
