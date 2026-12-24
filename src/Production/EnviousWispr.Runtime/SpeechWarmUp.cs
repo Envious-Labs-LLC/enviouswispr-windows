@@ -6,30 +6,77 @@ using EnviousWispr.Core.Runtime;
 namespace EnviousWispr.Services.Runtime;
 
 /// <summary>What one warm-up of a speech model found: where it runs best on this PC.</summary>
-public sealed record SpeechWarmUpEntry(string Stamp, RuntimeProviderKind Provider);
+public sealed record SpeechWarmUpEntry(string Stamp, RuntimeProviderKind Provider, bool Unfinished = false);
 
 /// <summary>
 /// Which speech models have been warmed up since the app and the graphics drivers last changed.
 /// </summary>
 /// <remarks>
 /// THE FIRST TAKE ON A GRAPHICS CARD AFTER EITHER CHANGES COSTS 10 TO 18 SECONDS while the driver
-/// prepares its programs, so that take is made by the app before a person makes one. The record is
-/// written only after a warm-up finished: one cut short by closing the app leaves nothing, and the
-/// next start does it again. A missing or unreadable file means nothing is warm. Ref: #519.
+/// prepares its programs, so that take is made by the app before a person makes one.
+///
+/// A CHECK THAT TOOK THE PC OR THE APP DOWN MUST NOT RUN AGAIN, so "started" is written before the card
+/// is touched and taken back when the check ends or the app is closed. One still there at a later start
+/// means the card never answered: the processor is used until the app or a driver changes. A missing or
+/// unreadable file means nothing is warm. Ref: #519.
 /// </remarks>
 public sealed class SpeechWarmUpLedger(string path)
 {
     private readonly Lock _gate = new();
 
     // Kept beside the file so a disk that refuses the write does not warm up again and again.
-    private readonly Dictionary<string, SpeechWarmUpEntry> _recordedThisRun = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SpeechWarmUpEntry?> _recordedThisRun = new(StringComparer.Ordinal);
+
+    // The checks this run has under way, which are not yet failures.
+    private readonly HashSet<string> _underWay = new(StringComparer.Ordinal);
 
     public RuntimeProviderKind? ProviderFor(string modelId, string stamp)
     {
         lock (_gate)
         {
-            var entry = _recordedThisRun.GetValueOrDefault(modelId) ?? Read().GetValueOrDefault(modelId);
-            return string.Equals(entry?.Stamp, stamp, StringComparison.Ordinal) ? entry?.Provider : null;
+            var entry = Entry(modelId, stamp);
+            return entry is null || (entry.Unfinished && _underWay.Contains(modelId)) ? null : entry.Provider;
+        }
+    }
+
+    /// <summary>Writes "started" before the graphics card is touched.</summary>
+    public void Begin(string modelId, string stamp)
+    {
+        lock (_gate)
+        {
+            _underWay.Add(modelId);
+            Write(modelId, new SpeechWarmUpEntry(stamp, RuntimeProviderKind.Cpu, Unfinished: true));
+        }
+    }
+
+    /// <summary>A check given up on purpose, such as by closing the app: the next start tries again.</summary>
+    public void Abandon()
+    {
+        lock (_gate)
+        {
+            foreach (var modelId in _underWay.ToArray())
+            {
+                _underWay.Remove(modelId);
+                Write(modelId, null);
+            }
+        }
+    }
+
+    /// <summary>
+    /// True once, when an earlier run started this check and never ended it; the card then counts as
+    /// failed for this stamp.
+    /// </summary>
+    public bool TakeUnfinished(string modelId, string stamp)
+    {
+        lock (_gate)
+        {
+            if (_underWay.Contains(modelId) || Entry(modelId, stamp) is not { Unfinished: true } entry)
+            {
+                return false;
+            }
+
+            Write(modelId, entry with { Unfinished = false });
+            return true;
         }
     }
 
@@ -37,17 +84,40 @@ public sealed class SpeechWarmUpLedger(string path)
     {
         lock (_gate)
         {
-            var entries = Read();
-            entries[modelId] = _recordedThisRun[modelId] = new SpeechWarmUpEntry(stamp, provider);
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-                File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(entries));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // Not recorded, so the next start warms up again.
-            }
+            _underWay.Remove(modelId);
+            Write(modelId, new SpeechWarmUpEntry(stamp, provider));
+        }
+    }
+
+    private SpeechWarmUpEntry? Entry(string modelId, string stamp)
+    {
+        var entry = _recordedThisRun.TryGetValue(modelId, out var recorded)
+            ? recorded
+            : Read().GetValueOrDefault(modelId);
+        return string.Equals(entry?.Stamp, stamp, StringComparison.Ordinal) ? entry : null;
+    }
+
+    private void Write(string modelId, SpeechWarmUpEntry? entry)
+    {
+        var entries = Read();
+        _recordedThisRun[modelId] = entry;
+        if (entry is null)
+        {
+            entries.Remove(modelId);
+        }
+        else
+        {
+            entries[modelId] = entry;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(entries));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Not recorded, so the next start warms up again.
         }
     }
 

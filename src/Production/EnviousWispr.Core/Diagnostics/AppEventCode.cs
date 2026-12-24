@@ -499,4 +499,7 @@ public enum AppEventCode
 
     /// <summary>A graphics card could not run a known clip at all, so the processor is used. Local only.</summary>
     GraphicsCheckFailed,
+
+    /// <summary>An earlier run started the graphics card check and never ended it, so the processor is used.</summary>
+    GraphicsCheckUnfinished,
 }
