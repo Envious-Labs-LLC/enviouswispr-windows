@@ -621,6 +621,10 @@ public sealed partial class MainWindow : Window, IDisposable
                 BringToFront();
                 OpenPage("settings-transcribe-file");
                 break;
+            case PillActionKind.OpenHistory:
+                BringToFront();
+                OpenPage("history");
+                break;
             case PillActionKind.OpenClipboardSettings:
                 OpenClipboardSettings();
                 break;

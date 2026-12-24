@@ -68,6 +68,8 @@ public sealed partial class MainWindow
         private bool _hasOverflow;
         private bool _isGlobalBusy;
         private bool _isRepolishingThisCard;
+        private string? _rerunText;
+        private string? _rerunAction;
         private bool _isPrimaryPasteTarget;
         private HistoryPolishReadiness _polishReadiness;
         private bool _hasAudioRecording;
@@ -427,6 +429,27 @@ public sealed partial class MainWindow
             _inlineNotice = normalized;
             Notify(nameof(InlineNoticeText), nameof(InlineNoticeVisibility));
         }
+
+        /// <summary>The line about transcribing this entry again, with its Stop or Undo.</summary>
+        public void SetRerunLine(string? text, string? action)
+        {
+            if (string.Equals(_rerunText, text, StringComparison.Ordinal) && string.Equals(_rerunAction, action, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _rerunText = text;
+            _rerunAction = action;
+            Notify(nameof(RerunText), nameof(RerunVisibility), nameof(RerunActionText), nameof(RerunActionVisibility));
+        }
+
+        public string RerunText => _rerunText ?? string.Empty;
+
+        public Visibility RerunVisibility => _rerunText is null ? Visibility.Collapsed : Visibility.Visible;
+
+        public string RerunActionText => _rerunAction ?? string.Empty;
+
+        public Visibility RerunActionVisibility => _rerunAction is null ? Visibility.Collapsed : Visibility.Visible;
 
         public void SetWaveformData(IReadOnlyList<float> peaks, long durationMs)
         {

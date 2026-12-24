@@ -190,6 +190,65 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
         }
     }
 
+    public async Task<HistoryRepolishUpdateResult> ReplaceAsync(
+        DictationHistoryEntry expected,
+        DictationHistoryEntry replacement,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(replacement);
+        if (replacement.Id != expected.Id || !replacement.IsValid)
+        {
+            return HistoryRepolishUpdateResult.Failed(
+                new AppError(AppErrorCode.InvalidData, AppErrorStage.HistorySave, CanRetry: false));
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var loaded = await ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (loaded.Status is HistoryLoadStatus.Invalid or HistoryLoadStatus.Unavailable)
+            {
+                return HistoryRepolishUpdateResult.Failed(loaded.Error);
+            }
+
+            var existing = loaded.Entries.FirstOrDefault(entry => entry.Id == expected.Id);
+            if (existing is null)
+            {
+                return HistoryRepolishUpdateResult.NotFound();
+            }
+
+            if (existing.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow)
+            {
+                return HistoryRepolishUpdateResult.Expired();
+            }
+
+            if (existing != expected)
+            {
+                return HistoryRepolishUpdateResult.Stale();
+            }
+
+            await WriteAsync(
+                loaded.Entries.Select(entry => entry.Id == expected.Id ? replacement : entry).ToArray(),
+                cancellationToken).ConfigureAwait(false);
+            return HistoryRepolishUpdateResult.Updated(replacement);
+        }
+        catch (IOException)
+        {
+            return HistoryRepolishUpdateResult.Failed(
+                new AppError(AppErrorCode.StorageUnavailable, AppErrorStage.HistorySave, CanRetry: true));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return HistoryRepolishUpdateResult.Failed(
+                new AppError(AppErrorCode.AccessDenied, AppErrorStage.HistorySave, CanRetry: false));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<HistoryRepolishUpdateResult> UpdateRepolishedAsync(
         Guid id,
         string expectedCurrentText,

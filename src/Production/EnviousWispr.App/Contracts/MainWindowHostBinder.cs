@@ -69,6 +69,8 @@ internal static class MainWindowHostBinder
             _window.QueryDictationAudioStorageAsync = _history.QueryDictationAudioStorageAsync;
             _window.DeleteAllDictationAudio = _history.DeleteAllDictationAudio;
             _window.ReadHistoryEntryText = _history.ReadHistoryEntryText;
+            _window.TranscribeHistoryAgain = _history.TranscribeHistoryAgain;
+            _window.UndoHistoryTranscription = _history.UndoHistoryTranscription;
         }
 
         private void AttachVocabulary()
@@ -188,6 +190,8 @@ internal static class MainWindowHostBinder
             _window.QueryDictationAudioStorageAsync = null;
             _window.DeleteAllDictationAudio = null;
             _window.ReadHistoryEntryText = null;
+            _window.TranscribeHistoryAgain = null;
+            _window.UndoHistoryTranscription = null;
         }
 
         private void DetachVocabulary()

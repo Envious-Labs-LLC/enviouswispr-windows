@@ -19,18 +19,20 @@ public partial class App
     /// The engine for one file run. Dictation's engine is borrowed for its own model; any other model starts in a
     /// temporary engine whose language is fixed at launch. Ref: #522.
     /// </summary>
+    /// <param name="ownLanguage">Set for a History rerun: the run's own language, which dictation's engine does not hold.</param>
     /// <param name="notLoaded">Told why a second engine could not be started.</param>
     private Task<FileRunEngine?> AcquireFileRunEngineAsync(
         FinalAsrEngine? model,
+        string? ownLanguage,
         Action<AppErrorCode> notLoaded,
         CancellationToken cancellationToken) =>
         FileRunEngine.AcquireAsync(
             model,
-            _transcriptionEngine?.Engine,
+            ownLanguage is null ? _transcriptionEngine?.Engine : null,
             () => _transcriptionEngine,
             async (engine, token) =>
             {
-                var created = await TryCreateDedicatedMeetingEngineAsync(engine, CurrentWhisperLanguage(), token)
+                var created = await TryCreateDedicatedMeetingEngineAsync(engine, ownLanguage ?? CurrentWhisperLanguage(), token)
                     .ConfigureAwait(false);
                 if (created.Engine is null)
                 {
@@ -56,7 +58,8 @@ public partial class App
         FinalAsrEngine? model,
         FileTranscriptionPolishConsent polishConsent,
         IProgress<FileTranscriptionProgress> progress,
-        CancellationToken run)
+        CancellationToken run,
+        string? ownLanguage = null)
     {
         static FileTranscriptionResult Refused() =>
             new(FileTranscriptionOutcome.Failed, string.Empty, Pieces: 0, TimeSpan.Zero);
@@ -90,7 +93,7 @@ public partial class App
 
             using (source)
             {
-                var oneTime = model is { } asked && asked != _transcriptionEngine?.Engine;
+                var oneTime = model is { } asked && (ownLanguage is not null || asked != _transcriptionEngine?.Engine);
                 if (oneTime)
                 {
                     // A second model's first load takes seconds, and the page says what it is waiting for.
@@ -98,7 +101,7 @@ public partial class App
                 }
 
                 var whyNotLoaded = AppErrorCode.RuntimeProviderUnavailable;
-                await using var engine = await AcquireFileRunEngineAsync(model, code => whyNotLoaded = code, run)
+                await using var engine = await AcquireFileRunEngineAsync(model, ownLanguage, code => whyNotLoaded = code, run)
                     .ConfigureAwait(false);
                 if (engine is null)
                 {

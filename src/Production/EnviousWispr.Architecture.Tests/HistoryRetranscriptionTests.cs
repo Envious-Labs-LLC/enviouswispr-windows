@@ -1,0 +1,216 @@
+using EnviousWispr.Core.History;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
+using EnviousWispr.Presentation;
+using EnviousWispr.Storage.History;
+
+namespace EnviousWispr.Architecture.Tests;
+
+/// <summary>Transcribe a History entry again: what is written, what never is, and Undo. Ref: #522.</summary>
+public sealed class HistoryRetranscriptionTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("ew-rerun-").FullName;
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACompleteRunReplacesTheTextAndUndoPutsEveryFieldBack(bool sqlite)
+    {
+        var store = Store(sqlite);
+        var before = await Added(store, FileEntry());
+
+        var result = await Service(store).RunAsync(
+            before.Id, FinalAsrEngine.Whisper, (_, _, _) => Task.FromResult(Completed("new words")), CancellationToken.None);
+
+        Assert.Equal(HistoryRetranscriptionStatus.Replaced, result.Status);
+        var after = await store.GetAsync(before.Id);
+        Assert.Equal("new words", after!.Text);
+        Assert.Equal("whisper-large-v3-turbo:cpu", after.EngineId);
+        Assert.False(after.WasPolished);
+        Assert.Null(after.PolishProviderId);
+        Assert.Equal(before.CreatedAt, after.CreatedAt);
+
+        Assert.Equal(HistoryRetranscriptionStatus.Replaced, await Service(store).UndoAsync(result.Undo!));
+        Assert.Equal(before, await store.GetAsync(before.Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnEntryThatChangedOrWentDuringTheRunIsLeftAlone(bool sqlite)
+    {
+        var store = Store(sqlite);
+        var edited = await Added(store, FileEntry());
+        var changed = await Service(store).RunAsync(
+            edited.Id,
+            FinalAsrEngine.Whisper,
+            async (_, _, _) =>
+            {
+                await store.UpdateRepolishedAsync(edited.Id, edited.Text, "polished meanwhile", true, "egone", "eg-1");
+                return Completed("new words");
+            },
+            CancellationToken.None);
+
+        Assert.Equal(HistoryRetranscriptionStatus.Changed, changed.Status);
+        Assert.Equal("polished meanwhile", (await store.GetAsync(edited.Id))!.Text);
+
+        var deleted = await Added(store, FileEntry());
+        var gone = await Service(store).RunAsync(
+            deleted.Id,
+            FinalAsrEngine.Whisper,
+            async (_, _, _) =>
+            {
+                await store.DeleteAsync(deleted.Id);
+                return Completed("new words");
+            },
+            CancellationToken.None);
+
+        Assert.Equal(HistoryRetranscriptionStatus.Changed, gone.Status);
+        Assert.Null(await store.GetAsync(deleted.Id));
+    }
+
+    [Fact]
+    public async Task UndoRefusesAnEntryThatChangedSinceTheRun()
+    {
+        var store = Store(sqlite: true);
+        var entry = await Added(store, FileEntry());
+        var result = await Service(store).RunAsync(
+            entry.Id, FinalAsrEngine.Whisper, (_, _, _) => Task.FromResult(Completed("new words")), CancellationToken.None);
+        await store.UpdateRepolishedAsync(entry.Id, "new words", "polished later", true, "egone", "eg-1");
+
+        Assert.Equal(HistoryRetranscriptionStatus.Changed, await Service(store).UndoAsync(result.Undo!));
+        Assert.Equal("polished later", (await store.GetAsync(entry.Id))!.Text);
+    }
+
+    [Fact]
+    public async Task ARunThatStopsFailsOrCannotLoadWritesNothing()
+    {
+        var store = Store(sqlite: true);
+        var entry = await Added(store, FileEntry());
+        (FileTranscriptionResult Result, HistoryRetranscriptionStatus Status)[] ends =
+        [
+            (Completed("words so far") with { Outcome = FileTranscriptionOutcome.Cancelled }, HistoryRetranscriptionStatus.Stopped),
+            (Completed("words so far") with { Outcome = FileTranscriptionOutcome.Failed }, HistoryRetranscriptionStatus.Failed),
+            (Completed(string.Empty) with { Outcome = FileTranscriptionOutcome.Empty }, HistoryRetranscriptionStatus.Failed),
+            (Completed(string.Empty) with { Outcome = FileTranscriptionOutcome.Failed, UnloadableModel = FinalAsrEngine.Whisper },
+                HistoryRetranscriptionStatus.UnloadableModel),
+        ];
+
+        foreach (var (end, status) in ends)
+        {
+            var result = await Service(store).RunAsync(
+                entry.Id, FinalAsrEngine.Whisper, (_, _, _) => Task.FromResult(end), CancellationToken.None);
+
+            Assert.Equal(status, result.Status);
+            Assert.Null(result.Undo);
+            Assert.Equal(entry, await store.GetAsync(entry.Id));
+        }
+
+        using var stopped = new CancellationTokenSource();
+        var late = await Service(store).RunAsync(
+            entry.Id,
+            FinalAsrEngine.Whisper,
+            (_, _, _) =>
+            {
+                stopped.Cancel();
+                return Task.FromResult(Completed("new words"));
+            },
+            stopped.Token);
+        Assert.Equal(HistoryRetranscriptionStatus.Stopped, late.Status);
+        Assert.Equal(entry, await store.GetAsync(entry.Id));
+    }
+
+    [Fact]
+    public async Task AGoneFileIsSaidAndNothingRuns()
+    {
+        var store = Store(sqlite: true);
+        var entry = await Added(store, FileEntry());
+        File.Delete(entry.SourceFilePath!);
+        var runs = 0;
+
+        var result = await Service(store).RunAsync(
+            entry.Id,
+            FinalAsrEngine.Whisper,
+            (_, _, _) =>
+            {
+                runs++;
+                return Task.FromResult(Completed("new words"));
+            },
+            CancellationToken.None);
+
+        Assert.Equal(HistoryRetranscriptionStatus.SourceUnreadable, result.Status);
+        Assert.Equal(0, runs);
+        Assert.Null(HistoryRetranscriptionService.SourceFor(entry, audio: null));
+    }
+
+    [Fact]
+    public void MeetingsAndTemporaryCopiesAreNeverOffered()
+    {
+        var entry = FileEntry();
+        Assert.NotNull(HistoryRetranscriptionService.SourceFor(entry, audio: null));
+        Assert.Null(HistoryRetranscriptionService.SourceFor(entry with { MeetingId = Guid.NewGuid() }, audio: null));
+        Assert.Null(HistoryRetranscriptionService.SourceFor(entry with { ExpiresAt = entry.CreatedAt.AddDays(1) }, audio: null));
+    }
+
+    [Fact]
+    public void TheRunUsesTheEntrysLanguageOnlyWhenTheModelKnowsIt()
+    {
+        var hindi = FileEntry() with { LanguageCode = "hi" };
+
+        Assert.Equal("hi", HistoryRetranscriptionService.LanguageFor(hindi, FinalAsrEngine.Whisper));
+        Assert.Equal(LanguageCatalog.AutomaticCode, HistoryRetranscriptionService.LanguageFor(hindi, FinalAsrEngine.Parakeet));
+        Assert.Equal(LanguageCatalog.AutomaticCode, HistoryRetranscriptionService.LanguageFor(FileEntry(), FinalAsrEngine.Whisper));
+        Assert.Equal(
+            "This entry is saved as Hindi, which Parakeet doesn't know. If that's right, the new text will be wrong.",
+            HistoryRetranscriptionPresentation.LanguageWarning("hi", FinalAsrEngine.Parakeet));
+        Assert.Null(HistoryRetranscriptionPresentation.LanguageWarning("hi", FinalAsrEngine.Whisper));
+    }
+
+    [Fact]
+    public void TheMenuListsInstalledModelsAndMarksTheOneThatMadeTheText()
+    {
+        var rows = HistoryRetranscriptionPresentation.Rows(
+            [FinalAsrEngine.Whisper, FinalAsrEngine.Parakeet], "parakeet-ultra:cpu:isolated");
+
+        Assert.Equal(["Parakeet (current)", SpeechModels.Whisper.Name], rows.Select(row => row.Label));
+        Assert.Equal(FinalAsrEngine.CohereSmall, HistoryRetranscriptionPresentation.EngineOf("cohere-transcribe-small:cuda"));
+        Assert.Null(HistoryRetranscriptionPresentation.EngineOf("file-transcription"));
+    }
+
+    private IHistoryStore Store(bool sqlite) => sqlite
+        ? new SqliteHistoryStore(Path.Combine(_folder, "history.db"))
+        : new JsonHistoryStore(Path.Combine(_folder, "history.json"));
+
+    private static HistoryRetranscriptionService Service(IHistoryStore store) => new(store, timings: null, audio: null);
+
+    private DictationHistoryEntry FileEntry()
+    {
+        var file = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".wav");
+        File.WriteAllBytes(file, [1, 2, 3]);
+        return DictationHistoryEntry.Create(
+            DateTimeOffset.UtcNow,
+            "old words",
+            "parakeet-ultra:cpu",
+            wasPolished: true,
+            wasDelivered: true,
+            originalText: "old words unpolished",
+            polishProviderId: "egone",
+            polishModelId: "eg-1",
+            sourceFilePath: file);
+    }
+
+    private static async Task<DictationHistoryEntry> Added(IHistoryStore store, DictationHistoryEntry entry)
+    {
+        Assert.True((await store.AddAsync(entry, retentionDays: 30, DateTimeOffset.UtcNow)).Succeeded);
+        return (await store.GetAsync(entry.Id))!;
+    }
+
+    private static FileTranscriptionResult Completed(string text) =>
+        new(FileTranscriptionOutcome.Completed, text, Pieces: 1, TimeSpan.FromSeconds(1), EngineId: "whisper-large-v3-turbo:cpu");
+}

@@ -364,6 +364,11 @@ public sealed partial class MainWindow
             ForgetFileSpeechModel();
         }
 
+        if (resolvedTag != "history")
+        {
+            ForgetRetranscriptionOffers();
+        }
+
         var pageKey = PageKeyForTag(resolvedTag);
         _pageRegistry.ActivateContentPage(pageKey);
 

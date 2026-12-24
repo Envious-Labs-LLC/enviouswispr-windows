@@ -1309,7 +1309,9 @@ public partial class App
             return;
         }
 
-        DictationStatus busy = found;
+        DictationStatus busy = holder == SessionHolder.FileTranscription && _historyRerunActive
+            ? HistoryRerunBusyStatus
+            : found;
         PostToLiveWindow(window =>
         {
             if (_sessionCoordinator?.HeldBy == holder)
@@ -1318,6 +1320,10 @@ public partial class App
             }
         });
     }
+
+    private static DictationStatus HistoryRerunBusyStatus => DictationStatus.Busy(
+        "Transcribing again. Please wait.",
+        new PillAction("View progress", PillActionKind.OpenHistory, "Open History to watch its progress or stop it"));
 
     /// <summary>The pill for each holder, in macOS's words where macOS has them; null where nothing is worth saying.</summary>
     internal static DictationStatus? SessionBusyStatus(SessionHolder holder) => holder switch
