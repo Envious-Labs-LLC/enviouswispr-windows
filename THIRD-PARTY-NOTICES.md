@@ -53,3 +53,17 @@ those terms in the artifact license inventory. This NuGet inventory approves no 
 artifact. A public release remains blocked until every
 shipped artifact has a reviewed license record. Source evidence and open decisions are tracked in
 `docs/distribution/artifact-license-inventory.md`.
+
+## Native libraries built outside NuGet
+
+The Cohere speech engine uses transcribe.cpp from our fork (saurabhav88/transcribe.cpp, tag
+ew-5414-v0.6.0.1). The app does not ship it until a release includes `runtimes/transcribe`.
+
+| Component | License |
+| --- | --- |
+| transcribe.cpp | MIT, Copyright (c) 2026 The transcribe.cpp authors |
+| ggml (inside transcribe.cpp) | MIT |
+| miniz (inside transcribe.cpp) | MIT |
+| Silero VAD (inside transcribe.cpp) | MIT |
+| Unicode data tables (inside transcribe.cpp) | Unicode License v3 |
+| Cohere Transcribe 2 model weights (downloaded separately) | Apache-2.0 |
