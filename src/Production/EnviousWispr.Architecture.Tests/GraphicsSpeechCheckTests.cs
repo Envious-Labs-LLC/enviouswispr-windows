@@ -99,7 +99,7 @@ public sealed class GraphicsSpeechCheckTests
             },
             CancellationToken.None);
 
-        Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed), verdict);
+        Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed, raced), verdict);
         Assert.Equal(raced, processorStarted);
     }
 
@@ -164,6 +164,36 @@ public sealed class GraphicsSpeechCheckTests
 
             Assert.False(restarted.TakeUnfinished("model", "app|driver"));
             Assert.Null(restarted.ProviderFor("model", "app|driver"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OneFailedTakeDoesNotCostTheCardAndTheSecondDoes()
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-graphics-check").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "speech-warmup.json");
+            var first = new SpeechWarmUpLedger(path);
+            first.Record("model", "app|driver", RuntimeProviderKind.Vulkan);
+            first.RecordCardFailure("model", "app|driver");
+            first.RecordCardFailure("model", "app|driver");
+            Assert.Equal(RuntimeProviderKind.Cpu, first.ProviderFor("model", "app|driver"));
+
+            // The next run checks the card again, and it passes.
+            var second = new SpeechWarmUpLedger(path);
+            Assert.Null(second.ProviderFor("model", "app|driver"));
+            second.Begin("model", "app|driver");
+            second.Record("model", "app|driver", RuntimeProviderKind.Vulkan);
+            Assert.Equal(RuntimeProviderKind.Vulkan, second.ProviderFor("model", "app|driver"));
+
+            second.RecordCardFailure("model", "app|driver");
+
+            Assert.Equal(RuntimeProviderKind.Cpu, new SpeechWarmUpLedger(path).ProviderFor("model", "app|driver"));
         }
         finally
         {

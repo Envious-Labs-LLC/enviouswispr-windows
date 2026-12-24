@@ -1176,7 +1176,7 @@ public sealed partial class MainWindow
             Title = "Remove NVIDIA graphics support?",
             Content = new TextBlock
             {
-                Text = "Removing this optional 1.3 GB speedup pack frees disk space. Whisper will keep working on your processor, and you can download graphics support again any time.",
+                Text = "Removing this optional 1.3 GB speedup pack frees disk space. Whisper keeps working without it, a little slower, and you can download graphics support again any time.",
                 TextWrapping = TextWrapping.Wrap,
             },
             PrimaryButtonText = "Remove",

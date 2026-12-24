@@ -33,6 +33,22 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
         return this;
     }
 
+    private bool CardAlreadyTakenOver
+    {
+        get
+        {
+            lock (_fallbackLock)
+            {
+                return _provider == RuntimeProviderKind.Vulkan && _fallbackEngine is not null;
+            }
+        }
+    }
+
+    private async Task<ITranscriptionEngine?> TakeOverCardAsync(CancellationToken cancellationToken) =>
+        _provider == RuntimeProviderKind.Vulkan
+            ? await GetOrCreateFallbackEngineAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+
     /// <inheritdoc />
     public bool IsRetryableWorkerDeath(Exception exception)
     {
@@ -62,12 +78,15 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
     /// </summary>
     public Task<Transcript> TranscribeSingleAttemptAsync(
         CapturedAudio audio,
-        CancellationToken cancellationToken = default) =>
-        TranscribeCoreAsync(
+        CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _takesStarted);
+        return TranscribeCoreAsync(
             audio,
             acquireForegroundResources: true,
             allowInternalRestart: false,
             cancellationToken);
+    }
 
     /// <inheritdoc />
     public Task<WorkerRecoveryResult> TryRecoverWorkerAsync(

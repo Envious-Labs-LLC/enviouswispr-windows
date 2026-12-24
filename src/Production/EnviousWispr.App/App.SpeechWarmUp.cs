@@ -11,7 +11,7 @@ using Microsoft.Win32;
 namespace EnviousWispr.App;
 
 /// <summary>
-/// Getting a Cohere model ready before a person dictates with it. It runs outside the session hold, so
+/// Getting a Cohere or Whisper model ready on a graphics card before a person dictates with it. It runs outside the session hold, so
 /// whatever is serving dictation keeps serving: the previous model on a switch, or the same model on
 /// the processor after an app or graphics driver update. Ref: #519.
 /// </summary>
@@ -23,6 +23,18 @@ public partial class App
 
     private static readonly TimeSpan CohereCardLimit = TimeSpan.FromSeconds(4);
 
+    // Whisper takes about 11 seconds for the same clip on a fast processor, so a modest card is a large
+    // win: it is used under 1.5 seconds, and otherwise when it takes under 80% of the processor's time,
+    // up to 20 seconds. Ref: #521.
+    private static readonly TimeSpan WhisperCardQuickEnough = TimeSpan.FromSeconds(1.5);
+
+    private static readonly TimeSpan WhisperCardLimit = TimeSpan.FromSeconds(20);
+
+    private const double WhisperCardShareOfProcessorTime = 0.8;
+
+    // Which Whisper model file is on this PC: an answer for one file says nothing about another.
+    private WhisperModelPack _whisperPackOnDisk = WhisperModelPack.Quantized;
+
     private SpeechWarmUpLedger? _speechWarmUpLedger;
     private readonly SemaphoreSlim _speechWarmUpGate = new(1, 1);
 
@@ -31,6 +43,38 @@ public partial class App
 
     private static bool IsCohereEngine(FinalAsrEngine engine) =>
         engine is FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall;
+
+    /// <summary>Whether this PC would try the model on a graphics card through Vulkan, after a check.</summary>
+    private static bool WantsVulkan(FinalAsrEngine engine, HardwareSnapshot hardware) => engine switch
+    {
+        FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+            CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan,
+        FinalAsrEngine.Whisper => WhisperRuntimeSelector.Select(
+            hardware,
+            new WhisperModelInventory(QuantizedComplete: true, FullPrecisionComplete: true))
+            .Provider == RuntimeProviderKind.Vulkan,
+        FinalAsrEngine.Parakeet => false,
+    };
+
+    private string WarmUpKey(FinalAsrEngine engine) => engine == FinalAsrEngine.Whisper
+        ? $"{SpeechModels.For(engine).ModelId}:{_whisperPackOnDisk}"
+        : SpeechModels.For(engine).ModelId;
+
+    /// <summary>Vulkan once this PC's check chose it, the processor until then and after a failure.</summary>
+    private RuntimeProviderKind CheckedCardProvider(FinalAsrEngine engine) =>
+        WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
+
+    /// <summary>
+    /// A card that had passed did not start, or failed a take: the processor from here, and the engines
+    /// are swapped when nothing is being dictated. No error reaches the person.
+    /// </summary>
+    private void ReportCardFailure(FinalAsrEngine engine)
+    {
+        WarmUpLedger.RecordCardFailure(WarmUpKey(engine), WarmUpStamp());
+        _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.GraphicsCheckFailed));
+        _transcriptionReconfigurePending = true;
+        PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
+    }
 
     /// <summary>The same inventory meetings offer to transcribe with, so a removed model leaves both.</summary>
     private void PublishInstalledEngines(Dictionary<FinalAsrEngine, SpeechEngineModelState> states)
@@ -60,10 +104,12 @@ public partial class App
         {
             FinalAsrEngine.Parakeet => cuda && hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
                 hardware.HasActiveAdapter(GraphicsVendor.Nvidia),
-            FinalAsrEngine.Whisper => cuda && hardware.IsWhisperCudaDependencySetAvailable,
+            FinalAsrEngine.Whisper => (cuda && hardware.IsWhisperCudaDependencySetAvailable) ||
+                (WantsVulkan(engine, hardware) &&
+                    WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu),
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
-                CohereRuntimeSelector.Select(hardware).Provider == RuntimeProviderKind.Vulkan &&
-                WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) != RuntimeProviderKind.Cpu,
+                WantsVulkan(engine, hardware) &&
+                WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu,
         };
     }
 
@@ -101,14 +147,12 @@ public partial class App
 
     private bool NeedsWarmUp(FinalAsrEngine engine, HardwareSnapshot? hardware)
     {
-        if (!IsCohereEngine(engine) ||
-            hardware is null ||
-            CohereRuntimeSelector.Select(hardware).Provider != RuntimeProviderKind.Vulkan)
+        if (hardware is null || !WantsVulkan(engine, hardware))
         {
             return false;
         }
 
-        var modelId = SpeechModels.For(engine).ModelId;
+        var modelId = WarmUpKey(engine);
         var stamp = WarmUpStamp();
         if (WarmUpLedger.TakeUnfinished(modelId, stamp))
         {
@@ -126,7 +170,7 @@ public partial class App
             return selection.Provider;
         }
 
-        return WarmUpLedger.ProviderFor(SpeechModels.For(engine).ModelId, WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
+        return CheckedCardProvider(engine);
     }
 
     /// <summary>
@@ -170,7 +214,7 @@ public partial class App
         _configuredTranscription?.Engine == wanted &&
         _transcriptionEngine is { } running &&
         _lastHardwareSnapshot is { } hardware &&
-        running.Provider == CohereProvider(wanted, CohereRuntimeSelector.Select(hardware));
+        running.Provider == (WantsVulkan(wanted, hardware) ? CheckedCardProvider(wanted) : RuntimeProviderKind.Cpu);
 
     /// <summary>The model a start would use: the saved one, unless the environment names another.</summary>
     private FinalAsrEngine RequestedFinalEngine() =>
@@ -228,19 +272,25 @@ public partial class App
             DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
                 .AboutTheTranscriptionEngine());
         var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
-        var selection = CohereRuntimeSelector.Select(hardware);
+        var whisper = engine == FinalAsrEngine.Whisper;
+        var processorThreads = whisper
+            ? WhisperRuntimeSelector.Select(
+                hardware, new LocalWhisperModelProbe().Probe(modelDirectory), RuntimeProviderPreference.Cpu).ThreadCount
+            : CohereRuntimeSelector.Select(hardware).ProcessorFallbackThreads;
+        var cardThreads = whisper ? processorThreads : CohereRuntimeSelector.Select(hardware).ThreadCount;
         RuntimeWorkerTranscriptionEngine Create(RuntimeProviderKind provider) => new(new RuntimeWorkerTranscriptionOptions(
             workerExecutable,
             modelDirectory,
             provider,
             ParakeetModelPack.Quantized,
-            provider == RuntimeProviderKind.Cpu ? selection.ProcessorFallbackThreads : selection.ThreadCount,
-            CpuFallbackThreads: selection.ProcessorFallbackThreads,
+            provider == RuntimeProviderKind.Cpu ? processorThreads : cardThreads,
+            CpuFallbackThreads: processorThreads,
             Engine: engine,
+            WhisperPack: _whisperPackOnDisk,
             Logger: _logger));
         var stamp = WarmUpStamp();
         var speech = KnownSpeech.Load();
-        var limit = CohereCardLimit;
+        var limit = whisper ? WhisperCardLimit : CohereCardLimit;
 
         // Tests of the two answers a real card here cannot be made to give.
         switch (Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_GRAPHICS_CHECK"))
@@ -253,18 +303,35 @@ public partial class App
                 break;
         }
 
-        WarmUpLedger.Begin(SpeechModels.For(engine).ModelId, stamp);
+        var key = WarmUpKey(engine);
+        WarmUpLedger.Begin(key, stamp);
         SpeechWarmUpVerdict verdict;
         try
         {
-            verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
-                speech,
-                CohereCardQuickEnough,
-                limit,
-                () => Create(RuntimeProviderKind.Vulkan),
-                () => Create(RuntimeProviderKind.Cpu),
-                cancellationToken), cancellationToken).ConfigureAwait(true);
-            cancellationToken.ThrowIfCancellationRequested();
+            while (true)
+            {
+                await WaitUntilNothingIsBeingTranscribedAsync(cancellationToken).ConfigureAwait(true);
+                var serving = _transcriptionEngine;
+                var takes = serving?.TakesStarted ?? 0;
+                verdict = await Task.Run(() => SpeechWarmUp.RunAsync(
+                    speech,
+                    whisper ? WhisperCardQuickEnough : CohereCardQuickEnough,
+                    limit,
+                    () => Create(RuntimeProviderKind.Vulkan),
+                    () => Create(RuntimeProviderKind.Cpu),
+                    cancellationToken,
+                    whisper ? WhisperCardShareOfProcessorTime : 1.0), cancellationToken).ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // A DICTATION BESIDE THE TIMING SLOWS WHAT IT RAN BESIDE, so that run says nothing and is
+                // made again. A card that was quick anyway needs no second run. Ref: #521.
+                var quickPass = verdict is
+                    { Card: GraphicsCheckResult.Passed, Raced: false, Provider: RuntimeProviderKind.Vulkan };
+                if (quickPass || (serving?.TakesStarted ?? 0) == takes && !HasActiveOrStartingDictation())
+                {
+                    break;
+                }
+            }
         }
         catch
         {
@@ -281,7 +348,15 @@ public partial class App
             }));
         }
 
-        WarmUpLedger.Record(SpeechModels.For(engine).ModelId, stamp, verdict.Provider);
+        WarmUpLedger.Record(key, stamp, verdict.Provider);
         return true;
+    }
+
+    private async Task WaitUntilNothingIsBeingTranscribedAsync(CancellationToken cancellationToken)
+    {
+        while (HasActiveOrStartingDictation())
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(true);
+        }
     }
 }

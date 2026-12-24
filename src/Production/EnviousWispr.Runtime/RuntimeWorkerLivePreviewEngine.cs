@@ -331,8 +331,17 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
         Error: new AppError(code, AppErrorStage.RuntimeResource, CanRetry: true));
 
     private static RuntimeWorkerTranscriptionEngine CreateRuntime(
-        RuntimeWorkerTranscriptionOptions options) =>
-        new(NormalizePreviewOptions(options));
+        RuntimeWorkerTranscriptionOptions options)
+    {
+        var normalized = NormalizePreviewOptions(options);
+        var runtime = new RuntimeWorkerTranscriptionEngine(normalized);
+
+        // A preview on a card that will not start or stops carries on with the processor. Ref: #521.
+        return normalized.Provider == RuntimeProviderKind.Vulkan
+            ? runtime.WithCpuFallbackFactory(() => new RuntimeWorkerTranscriptionEngine(
+                normalized with { Provider = RuntimeProviderKind.Cpu }))
+            : runtime;
+    }
 
     internal static RuntimeWorkerTranscriptionOptions NormalizePreviewOptions(
         RuntimeWorkerTranscriptionOptions options)

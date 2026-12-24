@@ -6,7 +6,11 @@ using EnviousWispr.Core.Runtime;
 namespace EnviousWispr.Services.Runtime;
 
 /// <summary>What one warm-up of a speech model found: where it runs best on this PC.</summary>
-public sealed record SpeechWarmUpEntry(string Stamp, RuntimeProviderKind Provider, bool Unfinished = false);
+public sealed record SpeechWarmUpEntry(
+    string Stamp,
+    RuntimeProviderKind Provider,
+    bool Unfinished = false,
+    int Failures = 0);
 
 /// <summary>
 /// Which speech models have been warmed up since the app and the graphics drivers last changed.
@@ -19,6 +23,10 @@ public sealed record SpeechWarmUpEntry(string Stamp, RuntimeProviderKind Provide
 /// is touched and taken back when the check ends or the app is closed. One still there at a later start
 /// means the card never answered: the processor is used until the app or a driver changes. A missing or
 /// unreadable file means nothing is warm. Ref: #519.
+///
+/// ONE FAILED TAKE DOES NOT COST THE CARD. A laptop can lose its graphics device after sleep or a driver
+/// restart and have it back a moment later. A card that passed and then fails is left alone until the app
+/// restarts, then checked again; the processor is recorded only when it fails a second time. Ref: #521.
 /// </remarks>
 public sealed class SpeechWarmUpLedger(string path)
 {
@@ -26,6 +34,9 @@ public sealed class SpeechWarmUpLedger(string path)
 
     // Kept beside the file so a disk that refuses the write does not warm up again and again.
     private readonly Dictionary<string, SpeechWarmUpEntry?> _recordedThisRun = new(StringComparer.Ordinal);
+
+    // Cards that failed a take in this run: the processor until the app restarts.
+    private readonly HashSet<string> _setAside = new(StringComparer.Ordinal);
 
     // The checks this run has under way, which are not yet failures.
     private readonly HashSet<string> _underWay = new(StringComparer.Ordinal);
@@ -35,7 +46,21 @@ public sealed class SpeechWarmUpLedger(string path)
         lock (_gate)
         {
             var entry = Entry(modelId, stamp);
-            return entry is null || (entry.Unfinished && _underWay.Contains(modelId)) ? null : entry.Provider;
+            if (entry is null || (entry.Unfinished && _underWay.Contains(modelId)))
+            {
+                return null;
+            }
+
+            if (_setAside.Contains(modelId))
+            {
+                return RuntimeProviderKind.Cpu;
+            }
+
+            // Failed once in an earlier run: not known again until this run has checked it.
+            return entry is { Failures: > 0, Provider: not RuntimeProviderKind.Cpu } &&
+                !_recordedThisRun.ContainsKey(modelId)
+                ? null
+                : entry.Provider;
         }
     }
 
@@ -45,7 +70,8 @@ public sealed class SpeechWarmUpLedger(string path)
         lock (_gate)
         {
             _underWay.Add(modelId);
-            Write(modelId, new SpeechWarmUpEntry(stamp, RuntimeProviderKind.Cpu, Unfinished: true));
+            var failures = Entry(modelId, stamp)?.Failures ?? 0;
+            Write(modelId, new SpeechWarmUpEntry(stamp, RuntimeProviderKind.Cpu, Unfinished: true, failures));
         }
     }
 
@@ -85,7 +111,30 @@ public sealed class SpeechWarmUpLedger(string path)
         lock (_gate)
         {
             _underWay.Remove(modelId);
-            Write(modelId, new SpeechWarmUpEntry(stamp, provider));
+            var failures = Entry(modelId, stamp)?.Failures ?? 0;
+            Write(modelId, new SpeechWarmUpEntry(stamp, provider, Failures: failures));
+        }
+    }
+
+    /// <summary>A card that had passed failed to start or failed a take.</summary>
+    public void RecordCardFailure(string modelId, string stamp)
+    {
+        lock (_gate)
+        {
+            if (_setAside.Contains(modelId) ||
+                Entry(modelId, stamp) is not { } entry ||
+                entry.Provider == RuntimeProviderKind.Cpu)
+            {
+                return;
+            }
+
+            _setAside.Add(modelId);
+            var failures = entry.Failures + 1;
+            Write(modelId, entry with
+            {
+                Failures = failures,
+                Provider = failures > 1 ? RuntimeProviderKind.Cpu : entry.Provider,
+            });
         }
     }
 
@@ -137,7 +186,7 @@ public sealed class SpeechWarmUpLedger(string path)
 }
 
 /// <summary>Where a model should run here, and how the card's check went.</summary>
-public sealed record SpeechWarmUpVerdict(RuntimeProviderKind Provider, GraphicsCheckResult Card);
+public sealed record SpeechWarmUpVerdict(RuntimeProviderKind Provider, GraphicsCheckResult Card, bool Raced = false);
 
 public static class SpeechWarmUp
 {
@@ -149,6 +198,8 @@ public static class SpeechWarmUp
     /// Racing the slow ones is what makes a PC whose only graphics is built into the processor choose
     /// rightly, without having to tell the two kinds of card apart. Each engine is disposed before the
     /// next starts.
+    ///
+    /// <paramref name="cardMustTakeUnder"/> is the share of the processor's time a raced card has to beat.
     /// </remarks>
     public static async Task<SpeechWarmUpVerdict> RunAsync(
         KnownSpeech speech,
@@ -156,7 +207,8 @@ public static class SpeechWarmUp
         TimeSpan cardLimit,
         Func<ITranscriptionEngine> createOnGraphics,
         Func<ITranscriptionEngine> createOnProcessor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        double cardMustTakeUnder = 1.0)
     {
         ArgumentNullException.ThrowIfNull(speech);
         ArgumentNullException.ThrowIfNull(createOnGraphics);
@@ -186,8 +238,9 @@ public static class SpeechWarmUp
 
         var processorTime = await TimeAsync(createOnProcessor(), speech.Audio, cancellationToken).ConfigureAwait(false);
         return new SpeechWarmUpVerdict(
-            processorTime < cardTime ? RuntimeProviderKind.Cpu : RuntimeProviderKind.Vulkan,
-            result);
+            cardTime > processorTime * cardMustTakeUnder ? RuntimeProviderKind.Cpu : RuntimeProviderKind.Vulkan,
+            result,
+            Raced: true);
     }
 
     private static async Task<TimeSpan?> TimeAsync(
