@@ -437,7 +437,7 @@
                                             <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" />
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Style="{StaticResource BrandAccentTitleStyle}" Text="Smallest" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandAccentTitleStyle}" Text="Fast local" TextWrapping="Wrap" />
                                     <Border x:Name="OnboardingCohereSmallCompareStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left">
                                         <TextBlock x:Name="OnboardingCohereSmallCompareStatusBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="14 languages" TextWrapping="Wrap" />
                                     </Border>

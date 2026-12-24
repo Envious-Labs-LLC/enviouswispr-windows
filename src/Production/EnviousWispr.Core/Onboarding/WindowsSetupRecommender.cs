@@ -178,7 +178,7 @@ public static class WindowsSetupRecommender
             FinalAsrEngine.Whisper => usesNvidiaCuda ? "GPU fast" : "99+ langs",
             FinalAsrEngine.Parakeet => "Fast local",
             FinalAsrEngine.CohereLarge => "Most accurate",
-            FinalAsrEngine.CohereSmall => "Smallest",
+            FinalAsrEngine.CohereSmall => "Fast local",
         };
     }
 

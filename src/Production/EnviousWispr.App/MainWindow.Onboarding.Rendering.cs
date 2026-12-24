@@ -402,7 +402,7 @@ public sealed partial class MainWindow
                 "Meet Parakeet",
                 "Fast local speech recognition tuned for 25 European languages."),
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => (
-                EnginePolishPresentation.DescribeEngine(selectedEngine).BadgeText,
+                WindowsSetupRecommender.EstimateSpeechHeroTime(selectedEngine, BuildSetupHardwareSnapshot()),
                 "Runs on your PC",
                 "Private local transcription in 14 languages.",
                 $"Meet {SpeechModels.For(selectedEngine).Name}",
