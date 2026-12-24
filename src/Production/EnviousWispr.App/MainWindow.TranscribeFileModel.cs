@@ -14,7 +14,7 @@ namespace EnviousWispr.App;
 public sealed partial class MainWindow
 {
     private FinalAsrEngine? _fileSpeechModel;
-    private bool _isChoosingFileSpeechModel;
+    private ContentDialog? _fileSpeechModelDialog;
 
     private FileSpeechModelPresentation CurrentFileSpeechModel() =>
         FileSpeechModelPresentation.Build(
@@ -43,7 +43,7 @@ public sealed partial class MainWindow
 
     internal async void TranscribeFileModelChangeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_isChoosingFileSpeechModel || _transcribeFileRun is not null || WindowRoot.XamlRoot is not { } root)
+        if (_fileSpeechModelDialog is not null || _transcribeFileRun is not null || WindowRoot.XamlRoot is not { } root)
         {
             return;
         }
@@ -87,10 +87,12 @@ public sealed partial class MainWindow
         });
         dialog.Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
-        _isChoosingFileSpeechModel = true;
+        _fileSpeechModelDialog = dialog;
         try
         {
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            // Leaving the page closes the chooser and drops it, so a late answer is not applied.
+            if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary &&
+                ReferenceEquals(_fileSpeechModelDialog, dialog))
             {
                 _fileSpeechModel = picked;
                 UpdateTranscribeFileModelCard();
@@ -98,8 +100,16 @@ public sealed partial class MainWindow
         }
         finally
         {
-            _isChoosingFileSpeechModel = false;
+            _fileSpeechModelDialog = null;
         }
+    }
+
+    private void ForgetFileSpeechModel()
+    {
+        _fileSpeechModel = null;
+        var chooser = _fileSpeechModelDialog;
+        _fileSpeechModelDialog = null;
+        chooser?.Hide();
     }
 
     private static RadioButton FileSpeechModelChoiceRow(FileSpeechModelRow row)

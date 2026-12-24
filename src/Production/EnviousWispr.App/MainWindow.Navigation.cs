@@ -361,7 +361,7 @@ public sealed partial class MainWindow
 
         if (resolvedTag != "settings-transcribe-file")
         {
-            _fileSpeechModel = null;
+            ForgetFileSpeechModel();
         }
 
         var pageKey = PageKeyForTag(resolvedTag);

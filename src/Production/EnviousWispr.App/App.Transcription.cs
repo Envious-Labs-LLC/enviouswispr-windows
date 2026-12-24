@@ -858,7 +858,7 @@ public partial class App
         static FileTranscriptionResult Refused() =>
             new(FileTranscriptionOutcome.Failed, string.Empty, Pieces: 0, TimeSpan.Zero);
 
-        if (Leaving ||
+        if (Leaving || (model is null && _transcriptionEngine is null) ||
             _presentation is not { } presentation ||
             !presentation.TryEnter(out var lease))
         {
