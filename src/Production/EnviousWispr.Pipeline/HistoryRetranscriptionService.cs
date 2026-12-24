@@ -70,6 +70,33 @@ public sealed class HistoryRetranscriptionService(
         return entry.SourceFilePath is { } file && File.Exists(file) ? file : null;
     }
 
+    /// <summary>
+    /// Whether the card menu offers it. The menu opens on the window's thread, so a file on the network is offered
+    /// without being touched: a share that is switched off can take many seconds to answer. The run itself checks.
+    /// </summary>
+    public static bool MayOffer(DictationHistoryEntry entry, IDictationAudioArchive? audio)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry is { MeetingId: null, ExpiresAt: null, AudioFileName: null, SourceFilePath: { } file } && IsOnNetwork(file))
+        {
+            return true;
+        }
+
+        return SourceFor(entry, audio) is not null;
+    }
+
+    private static bool IsOnNetwork(string path)
+    {
+        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // A mapped drive letter: asking its kind reads nothing from the share.
+        var root = Path.GetPathRoot(path);
+        return root is { Length: >= 2 } && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network;
+    }
+
     /// <summary>The language of the run: the entry's own when the model knows it, otherwise Automatic.</summary>
     public static string LanguageFor(DictationHistoryEntry entry, FinalAsrEngine model)
     {
@@ -96,7 +123,11 @@ public sealed class HistoryRetranscriptionService(
             return new(HistoryRetranscriptionStatus.Changed);
         }
 
-        if (SourceFor(before, audio) is not { } path || !CanOpen(path))
+        // Off the caller's thread: a file on a share that is switched off can take many seconds to answer.
+        var path = await Task.Run(
+            () => SourceFor(before, audio) is { } found && CanOpen(found) ? found : null,
+            CancellationToken.None).ConfigureAwait(false);
+        if (path is null)
         {
             return new(HistoryRetranscriptionStatus.SourceUnreadable, FailureCategory: AppFailureCategory.StorageUnavailable);
         }

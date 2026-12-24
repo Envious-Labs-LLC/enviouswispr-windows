@@ -210,6 +210,63 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         Assert.Null(HistoryRetranscriptionService.SourceFor(entry with { ExpiresAt = entry.CreatedAt.AddDays(1) }, audio: null));
     }
 
+    [Theory]
+    [InlineData(HistoryRetranscriptionStatus.Failed)]
+    [InlineData(HistoryRetranscriptionStatus.Refused)]
+    public async Task AnUndoThatCouldNotBeSavedCanBeRepeatedAndPutsEveryFieldBack(HistoryRetranscriptionStatus first)
+    {
+        var store = Store(sqlite: true);
+        var before = await Added(store, FileEntry());
+        var service = Service(store);
+        var result = await service.RunAsync(
+            before.Id, FinalAsrEngine.Whisper, (_, _, _) => Task.FromResult(Completed("new words")), CancellationToken.None);
+        var offers = new HistoryUndoOffers();
+        offers.Offer(before.Id, result.Undo!);
+
+        var saving = new TaskCompletionSource<HistoryRetranscriptionStatus>();
+        var running = offers.UndoAsync(before.Id, _ => saving.Task);
+        Assert.Null(await offers.UndoAsync(before.Id, service.UndoAsync));
+        saving.SetResult(first);
+
+        Assert.Equal(first, await running);
+        Assert.True(offers.Has(before.Id));
+        Assert.Equal(HistoryRetranscriptionStatus.Replaced, await offers.UndoAsync(before.Id, service.UndoAsync));
+        Assert.Equal(before, await store.GetAsync(before.Id));
+        Assert.False(offers.Has(before.Id));
+    }
+
+    [Fact]
+    public async Task AnUndoOfferGoesWhenTheEntryChangedOrThePersonLeftHistory()
+    {
+        var id = Guid.NewGuid();
+        var undo = new HistoryRetranscriptionUndo(default!, default!, null);
+        var offers = new HistoryUndoOffers();
+        offers.Offer(id, undo);
+        await offers.UndoAsync(id, _ => Task.FromResult(HistoryRetranscriptionStatus.Changed));
+        Assert.False(offers.Has(id));
+
+        offers.Offer(id, undo);
+        await offers.UndoAsync(id, _ =>
+        {
+            offers.ForgetAll();
+            return Task.FromResult(HistoryRetranscriptionStatus.Failed);
+        });
+        Assert.False(offers.Has(id));
+    }
+
+    [Fact]
+    public void ANetworkFileIsOfferedWithoutBeingTouchedAndAMissingLocalOneIsNot()
+    {
+        // The share does not exist, so any check of the file would say no.
+        var onNetwork = FileEntry() with { SourceFilePath = @"\\ew-no-such-host\share\talk.wav" };
+        var missing = FileEntry() with { SourceFilePath = Path.Combine(_folder, "gone.wav") };
+
+        Assert.True(HistoryRetranscriptionService.MayOffer(onNetwork, audio: null));
+        Assert.False(HistoryRetranscriptionService.MayOffer(onNetwork with { MeetingId = Guid.NewGuid() }, audio: null));
+        Assert.False(HistoryRetranscriptionService.MayOffer(missing, audio: null));
+        Assert.True(HistoryRetranscriptionService.MayOffer(FileEntry(), audio: null));
+    }
+
     [Fact]
     public void TheRunUsesTheEntrysLanguageOnlyWhenTheModelKnowsIt()
     {

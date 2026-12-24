@@ -444,7 +444,7 @@ public sealed partial class MainWindow
         _copyPrimaryResetVersions.Remove(entryId);
         _cardInlineNotices.Remove(entryId);
         _rerunLines.Remove(entryId);
-        _rerunUndos.Remove(entryId);
+        _rerunUndos.Forget(entryId);
         _inlineNoticeVersions.Remove(entryId);
         _waveformCache.Remove(entryId);
         _waveformLoadInFlight.Remove(entryId);

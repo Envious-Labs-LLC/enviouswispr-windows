@@ -18,7 +18,7 @@ namespace EnviousWispr.App;
 public sealed partial class MainWindow
 {
     private readonly Dictionary<Guid, (string Text, string? Action)> _rerunLines = [];
-    private readonly Dictionary<Guid, HistoryRetranscriptionUndo> _rerunUndos = [];
+    private readonly HistoryUndoOffers _rerunUndos = new();
     private CancellationTokenSource? _rerunCancel;
 
     public Func<Guid, FinalAsrEngine, FileTranscriptionPolishConsent, CancellationToken, Task<HistoryRetranscriptionResult>>? TranscribeHistoryAgain { get; set; }
@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         }
 
         var rows = TranscribeHistoryAgain is null ||
-            HistoryRetranscriptionService.SourceFor(card.Entry, ResolveDictationAudioArchive()) is null
+            !HistoryRetranscriptionService.MayOffer(card.Entry, ResolveDictationAudioArchive())
                 ? []
                 : Words.Rows(
                     _speechModelStates.Where(pair => pair.Value.IsInstalled).Select(pair => pair.Key),
@@ -156,12 +156,12 @@ public sealed partial class MainWindow
         // A run that wrote nothing leaves an earlier offer standing; a changed entry can no longer be undone.
         if (result.Status == HistoryRetranscriptionStatus.Changed)
         {
-            _rerunUndos.Remove(entry.Id);
+            _rerunUndos.Forget(entry.Id);
         }
 
         if (result.Undo is { } undo)
         {
-            _rerunUndos[entry.Id] = undo;
+            _rerunUndos.Offer(entry.Id, undo);
             _editsViewModes.Remove(entry.Id);
         }
 
@@ -179,7 +179,7 @@ public sealed partial class MainWindow
                     : Words.FailedText,
                 _ => Words.FailedText,
             },
-            _rerunUndos.ContainsKey(entry.Id) ? Words.UndoText : null);
+            _rerunUndos.Has(entry.Id) ? Words.UndoText : null);
         AnnounceRerunLine(entry.Id);
         await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
     }
@@ -197,14 +197,13 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (_isRepolishing || _isBulkDeletingHistory || UndoHistoryTranscription is not { } putBack ||
-            !_rerunUndos.Remove(card.Id, out var undo))
+        if (_isRepolishing || _isBulkDeletingHistory || UndoHistoryTranscription is not { } putBack)
         {
             return;
         }
 
-        var status = await putBack(undo).ConfigureAwait(true);
-        if (_session.Closing)
+        var outcome = await _rerunUndos.UndoAsync(card.Id, putBack).ConfigureAwait(true);
+        if (outcome is not { } status || _session.Closing)
         {
             return;
         }
@@ -218,7 +217,7 @@ public sealed partial class MainWindow
                 HistoryRetranscriptionStatus.Changed => Words.UndoChangedText,
                 _ => Words.UndoFailedText,
             },
-            action: null);
+            _rerunUndos.Has(card.Id) ? Words.UndoText : null);
         AnnounceRerunLine(card.Id);
         await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
     }
@@ -255,7 +254,7 @@ public sealed partial class MainWindow
     /// <summary>Leaving History ends the offers to Undo; a run still going keeps its line and its Stop.</summary>
     private void ForgetRetranscriptionOffers()
     {
-        _rerunUndos.Clear();
+        _rerunUndos.ForgetAll();
         foreach (var entryId in _rerunLines.Keys.Where(id => id != _repolishingHistoryEntryId || _rerunCancel is null).ToArray())
         {
             _rerunLines.Remove(entryId);
