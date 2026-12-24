@@ -41,7 +41,7 @@ public sealed partial class MainWindow
     private FileTranscriptionPolishMockData? _transcribeFileUatMock;
 
     /// <summary>Runs one file through the app's transcription; null until the app has an engine to offer.</summary>
-    public Func<string, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
+    public Func<string, FinalAsrEngine?, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
 
     /// <summary>Reports completed shape-only Transcribe a File attempt metrics to the host observability pipeline.</summary>
     public Action<FileImportJourneySummary>? CaptureFileImportJourney { get; set; }
@@ -186,24 +186,6 @@ public sealed partial class MainWindow
         await PickAndStartFileTranscriptionAsync().ConfigureAwait(true);
     }
 
-    internal void TranscribeFileDropZone_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        _transcribeFileDropZoneHovering = true;
-        UpdateTranscribeDropZoneVisualState();
-    }
-
-    internal void TranscribeFileDropZone_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        _transcribeFileDropZoneHovering = false;
-        UpdateTranscribeDropZoneVisualState();
-    }
-
-    internal void TranscribeFileDropZone_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
-    {
-        _transcribeFileDropZoneHovering = false;
-        UpdateTranscribeDropZoneVisualState();
-    }
-
     private async Task PickAndStartFileTranscriptionAsync()
     {
         if (AbortIfTranscribeFileBusy())
@@ -333,8 +315,12 @@ public sealed partial class MainWindow
         TranscribeFileProgress.IsIndeterminate = true;
         TranscribeFileProgress.Visibility = Visibility.Visible;
         SetTranscribeFileStep(FileTranscriptionStepState.StartStep);
-        ShowTranscribeFileStatus($"Working on {Path.GetFileName(filePath)}...");
+        _transcribeFileWorkingText = $"Working on {Path.GetFileName(filePath)}...";
+        _transcribeFileLoadingModel = false;
+        ShowTranscribeFileStatus(_transcribeFileWorkingText);
+        BringTranscribeFileStopIntoView();
         var polishConsent = BuildCurrentFilePolishConsent();
+        var model = CurrentFileSpeechModel().Chosen;
         var followsDictation = FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(
             GetCurrentPolishReadiness(), IsEffectiveOllamaModelHosted(), polishConsent.Enabled);
         var runJourney = FileImportJourney();
@@ -342,7 +328,7 @@ public sealed partial class MainWindow
         FileTranscriptionResult? result = null;
         try
         {
-            result = await transcribe(filePath, polishConsent, trackedProgress, run.Token).ConfigureAwait(true);
+            result = await transcribe(filePath, model, polishConsent, trackedProgress, run.Token).ConfigureAwait(true);
             ShowTranscribeFileResult(result, filePath, runJourney, wasAdmitted(), followsDictation);
         }
         finally
@@ -351,6 +337,12 @@ public sealed partial class MainWindow
             if (result?.Outcome == FileTranscriptionOutcome.Refused && !string.IsNullOrWhiteSpace(restoreStagedOnRefusal))
             {
                 _stagedTranscribeFilePath = restoreStagedOnRefusal;
+            }
+
+            // The choice was for this file. A start that never happened keeps it for the next try.
+            if (result?.Outcome != FileTranscriptionOutcome.Refused)
+            {
+                _fileSpeechModel = null;
             }
 
             TranscribeFileChooseButton.IsEnabled = true;
@@ -384,7 +376,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (progress.PiecesDone == 0)
+        if (ShowTranscribeFileBeforeFirstPiece(progress))
         {
             return;
         }
@@ -424,6 +416,8 @@ public sealed partial class MainWindow
             FileTranscriptionOutcome.Completed => ($"Done: {Minutes(result.AudioDone)} of audio.", true),
             FileTranscriptionOutcome.Empty => ("No speech was found in that file.", false),
             FileTranscriptionOutcome.Cancelled => ("Stopped. The words so far are below.", !string.IsNullOrWhiteSpace(result.Text)),
+            FileTranscriptionOutcome.Failed when result.UnloadableModel is { } unloadable =>
+                (FileSpeechModelPresentation.CouldNotLoadText(unloadable), false),
             FileTranscriptionOutcome.Failed when string.IsNullOrWhiteSpace(result.Text) =>
                 ("That file could not be transcribed. Choose Dictation Settings -> Engine to check the engine.", false),
             FileTranscriptionOutcome.Failed => ("Transcription stopped part way. The words so far are below.", true),
@@ -491,6 +485,8 @@ public sealed partial class MainWindow
 
     internal void UpdateTranscribeFilePolishToggleUi()
     {
+        UpdateTranscribeFileModelCard();
+
         if (TranscribeFilePolishCard is not null)
         {
             TranscribeFilePolishCard.Visibility = _transcribeFileRun is null

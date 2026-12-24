@@ -68,7 +68,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.Shell.cs",
         "MainWindow.Snippets.cs",
         "MainWindow.SpeechEngine.cs",
-        "MainWindow.TranscribeFile.cs",
+        "MainWindow.TranscribeFile.cs", "MainWindow.TranscribeFileDropZone.cs", "MainWindow.TranscribeFileModel.cs",
         "MainWindow.UpdateSource.cs",
         "MainWindow.WordsAndSnippets.cs",
         "MainWindow.WordsFromApps.cs",
