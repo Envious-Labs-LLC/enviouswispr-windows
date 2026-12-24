@@ -168,7 +168,7 @@ public sealed partial class MainWindow
         SyncStrictnessButtons();
 
         var strictnessSection = Stack(
-            Text("Match strictness", "BrandSubsectionEyebrowStyle"),
+            Text("Match strictness", "BrandRowLabelStyle"),
             strictnessGrid,
             strictnessCaption);
 
@@ -499,7 +499,7 @@ public sealed partial class MainWindow
             replacementBox,
             categoryBox,
             strictnessSection,
-            Text("When you say (mishearings)", "BrandSubsectionEyebrowStyle"),
+            Text("When you say (mishearings)", "BrandRowLabelStyle"),
             aliasChipsHost,
             aliasEntryGrid,
             suggestionsHeader,

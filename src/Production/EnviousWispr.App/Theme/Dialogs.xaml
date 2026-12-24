@@ -17,7 +17,8 @@
         <Setter Property="SecondaryButtonStyle" Value="{StaticResource BrandDestructiveButtonStyle}" />
         <Setter Property="CloseButtonStyle" Value="{StaticResource BrandQuietButtonStyle}" />
         <Setter Property="CornerRadius" Value="{ThemeResource BrandSectionRadius}" />
-        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        <!-- WinUI builds the scroller's own bar only when the pointer reaches it, so the dialog draws one. -->
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContentDialog">
@@ -202,6 +203,7 @@
                                     <ScrollViewer x:Name="ContentScrollViewer" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" ZoomMode="Disabled" IsTabStop="False">
                                         <ContentPresenter x:Name="Content" Margin="20,2,20,14" ContentTemplate="{TemplateBinding ContentTemplate}" Content="{TemplateBinding Content}" FontSize="{StaticResource ControlContentThemeFontSize}" FontFamily="{StaticResource ContentControlThemeFontFamily}" Foreground="{TemplateBinding Foreground}" TextWrapping="Wrap" />
                                     </ScrollViewer>
+                                    <ScrollBar x:Name="DialogScrollBar" Grid.Row="1" HorizontalAlignment="Right" Orientation="Vertical" IndicatorMode="MouseIndicator" Visibility="Collapsed" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
                                     <Grid x:Name="CommandSpace" Grid.Row="2" XYFocusKeyboardNavigation="Enabled" Padding="20,14,20,18" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource BrandDividerBrush}" Background="{TemplateBinding Background}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition x:Name="SecondaryColumn" Width="Auto" />

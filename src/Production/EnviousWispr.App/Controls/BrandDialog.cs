@@ -23,8 +23,8 @@ internal static class BrandDialog
             dialog.Resources[MaxWidthKey] = (double)Application.Current.Resources[dialog.Content is string or TextBlock ? "BrandDialogCompactWidth" : "BrandDialogWidth"];
         }
 
-        dialog.Opened -= KeepScrollBarShowing;
-        dialog.Opened += KeepScrollBarShowing;
+        dialog.Opened -= ShowScrollBar;
+        dialog.Opened += ShowScrollBar;
     }
 
     /// <summary>Holds a dialog at the full width whatever it contains: the word and snippet editors match.</summary>
@@ -34,25 +34,59 @@ internal static class BrandDialog
         dialog.Resources[MaxWidthKey] = (double)Application.Current.Resources["BrandDialogWidth"];
     }
 
-    // WinUI hides a scroll bar until the pointer moves over it, so nothing says there is more below. The dialog's own
-    // bar is held visible; it still only exists while there is something to scroll to.
-    private static void KeepScrollBarShowing(ContentDialog dialog, ContentDialogOpenedEventArgs args)
+    // A bar that shows for as long as there is more to scroll to, kept in step with the dialog's scroller both ways.
+    private static void ShowScrollBar(ContentDialog dialog, ContentDialogOpenedEventArgs args)
     {
         if (Find<ScrollViewer>(dialog, "ContentScrollViewer") is not { } scroller ||
-            Find<ScrollBar>(scroller, "VerticalScrollBar") is not { } bar)
+            Find<ScrollBar>(dialog, "DialogScrollBar") is not { } bar)
         {
             return;
         }
 
-        bar.IndicatorMode = ScrollingIndicatorMode.MouseIndicator;
-        bar.RegisterPropertyChangedCallback(ScrollBar.IndicatorModeProperty, static (sender, _) =>
+        void Follow()
         {
-            var shown = (ScrollBar)sender;
-            if (shown.IndicatorMode != ScrollingIndicatorMode.MouseIndicator)
+            var more = scroller.ScrollableHeight > 0.5;
+            var visibility = more ? Visibility.Visible : Visibility.Collapsed;
+            if (bar.Visibility != visibility)
             {
-                shown.IndicatorMode = ScrollingIndicatorMode.MouseIndicator;
+                bar.Visibility = visibility;
             }
-        });
+
+            if (!more)
+            {
+                return;
+            }
+
+            // Written only on change: this runs on every layout pass.
+            if (bar.Maximum != scroller.ScrollableHeight || bar.ViewportSize != scroller.ViewportHeight)
+            {
+                bar.Maximum = scroller.ScrollableHeight;
+                bar.ViewportSize = scroller.ViewportHeight;
+                bar.LargeChange = scroller.ViewportHeight;
+            }
+
+            if (Math.Abs(bar.Value - scroller.VerticalOffset) > 0.5)
+            {
+                bar.Value = scroller.VerticalOffset;
+            }
+        }
+
+        void OnLayout(object? sender, object e) => Follow();
+        void OnView(object? sender, ScrollViewerViewChangedEventArgs e) => Follow();
+        void OnDrag(object sender, ScrollEventArgs e) => scroller.ChangeView(null, e.NewValue, null, disableAnimation: true);
+        void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs e)
+        {
+            scroller.LayoutUpdated -= OnLayout;
+            scroller.ViewChanged -= OnView;
+            bar.Scroll -= OnDrag;
+            sender.Closed -= OnClosed;
+        }
+
+        scroller.LayoutUpdated += OnLayout;
+        scroller.ViewChanged += OnView;
+        bar.Scroll += OnDrag;
+        dialog.Closed += OnClosed;
+        Follow();
     }
 
     private static T? Find<T>(DependencyObject root, string name)
