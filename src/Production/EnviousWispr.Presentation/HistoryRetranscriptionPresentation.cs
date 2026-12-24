@@ -15,6 +15,7 @@ public static class HistoryRetranscriptionPresentation
     public const string UndoText = "Undo";
     public const string UndoneText = "Undone. The old text is back.";
     public const string UndoChangedText = "This entry changed meanwhile, so it wasn't undone.";
+    public const string UndoBusyText = "Wait for the current work to finish, then press Undo again.";
     public const string UndoFailedText = "Couldn't undo. The text wasn't changed.";
     public const string BusyText = "Another file is being transcribed. Try again when it finishes.";
 

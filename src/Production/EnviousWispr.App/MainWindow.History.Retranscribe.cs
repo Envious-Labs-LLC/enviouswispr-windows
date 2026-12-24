@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<Guid, (string Text, string? Action)> _rerunLines = [];
     private readonly HistoryUndoOffers _rerunUndos = new();
     private CancellationTokenSource? _rerunCancel;
+    private bool _wasOnHistory;
 
     public Func<Guid, FinalAsrEngine, FileTranscriptionPolishConsent, CancellationToken, Task<HistoryRetranscriptionResult>>? TranscribeHistoryAgain { get; set; }
 
@@ -197,10 +198,18 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (_isRepolishing || _isBulkDeletingHistory || UndoHistoryTranscription is not { } putBack)
+        if (UndoHistoryTranscription is not { } putBack)
         {
             return;
         }
+
+        if (_isRepolishing || _isBulkDeletingHistory)
+        {
+            SetCardInlineNotice(card.Id, Words.UndoBusyText);
+            return;
+        }
+
+        ClearCardInlineNotice(card.Id);
 
         var outcome = await _rerunUndos.UndoAsync(card.Id, putBack).ConfigureAwait(true);
         if (outcome is not { } status || _session.Closing)
