@@ -105,6 +105,8 @@ public sealed class RecordingTimersTests
         Assert.Equal(TimeSpan.FromMinutes(59), world.Clock.NextDue);
         world.Clock.Advance(TimeSpan.FromMinutes(59));
         await world.Effects.WhenApproachingCap(1).WaitAsync(Patience);
+        // The warning is counted inside its callback; the wait for the rest of the limit is registered after it returns.
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
         Assert.Equal([world.Session], world.Effects.ApproachingCap);
         Assert.Empty(world.Effects.TimedOut);
         Assert.Equal(TimeSpan.FromMinutes(1), world.Clock.NextDue);
@@ -124,6 +126,8 @@ public sealed class RecordingTimersTests
         world.Watchdog.Start(world.Session, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1));
         world.Clock.Advance(TimeSpan.FromMinutes(4));
         await world.Effects.WhenApproachingCap(1).WaitAsync(Patience);
+        // Advancing before the second wait is registered would leave it due a minute nobody advances.
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
         world.Clock.Advance(TimeSpan.FromMinutes(1));
         await world.Effects.WhenTimedOut(1).WaitAsync(Patience);
 
@@ -139,6 +143,8 @@ public sealed class RecordingTimersTests
         world.Watchdog.Start(world.Session, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1));
         world.Clock.Advance(TimeSpan.FromMinutes(4));
         await world.Effects.WhenApproachingCap(1).WaitAsync(Patience);
+        // Stop while the second wait is the one in flight, which is what this proves.
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
 
         await world.Watchdog.StopAsync().WaitAsync(Patience);
         world.Clock.Advance(TimeSpan.FromMinutes(5));
