@@ -90,9 +90,9 @@ public static class DiagnosticRuntimeSelectionReasons
         {
             RuntimeProviderKind.Cpu => DiagnosticRuntimeSelectionReason.ProcessorSelectedByUserChoice,
 
-            // BOTH ACCELERATED PROVIDERS READ AS "ON THE CARD". The reader's question is whether the
-            // slow path is in use, and neither of these is it.
-            RuntimeProviderKind.Cuda or RuntimeProviderKind.DirectMl =>
+            // EVERY ACCELERATED PROVIDER READS AS "ON THE CARD". The reader's question is whether the
+            // slow path is in use, and none of these is it.
+            RuntimeProviderKind.Cuda or RuntimeProviderKind.DirectMl or RuntimeProviderKind.Vulkan =>
                 DiagnosticRuntimeSelectionReason.GpuSelected,
 
             // A SUCCEEDING SELECTION ALWAYS CARRIES A PROVIDER, so null here is a contract break
