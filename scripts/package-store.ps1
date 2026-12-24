@@ -313,6 +313,7 @@ try {
     }
 
     Assert-NoBundledCuda -Paths $entries
+    Assert-WhisperNatives -Paths $entries
 
     # THE WORKER IS JUDGED FROM THE PACKAGE, NOT FROM THE PUBLISH FOLDER, for the same reason the payload
     # is: the two have already disagreed once. A self-contained worker says so in its own config (a

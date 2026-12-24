@@ -203,6 +203,10 @@ public readonly record struct DictationStatus(
     public static DictationStatus EngineReady(string text = "Ready, press to dictate") =>
         new(text, DictationOverlayState.EngineReady, DwellSeconds: 1.5);
 
+    /// <summary>Dictation already works while a graphics card is being timed; long enough to read.</summary>
+    public static DictationStatus ReadyWhileCheckingGraphics() =>
+        new("Dictation is ready. Checking if your graphics card is faster", DictationOverlayState.EngineReady, DwellSeconds: 4.0);
+
     /// <summary>A dictionary or profile import notice is shown temporarily.</summary>
     public static DictationStatus ImportStatus(string text) =>
         new(text, DictationOverlayState.ImportStatus, DwellSeconds: 3.0);

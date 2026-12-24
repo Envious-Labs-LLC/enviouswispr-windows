@@ -251,7 +251,8 @@ Add `--live-preview` to the same command when the gitignored small preview model
 profile has no `runtime/cuda`. Whisper - the preview and the final engine alike - takes the card only when its own
 three CUDA files (cuBLAS, cuBLASLt, the CUDA runtime; not Parakeet's twelve) are in one of the places the probe
 looks: `ENVIOUSWISPR_CUDA_RUNTIME_DIR`, the app's folder, its `runtimes/cuda/win-x64` folder, or PATH. Otherwise
-both run on the processor; set the variable to exercise the card. The result's
+the app checks the card through Vulkan and uses it if it passes, and the processor if not (#521); set the
+variable to exercise CUDA. The result's
 `provider` field is the HARNESS's own selection, made with every channel's `runtime/cuda` in view, not the app's
 (#163). The guided mode
 passes only when the real global hook starts and stops recording, production WASAPI captures the spoken phrase,

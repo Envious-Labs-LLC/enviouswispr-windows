@@ -871,7 +871,7 @@ public sealed partial class MainWindow
                     _activeSpeechDownloadEngine is not null && _activeSpeechDownloadEngine != row.Engine);
                 row.Show(
                     card,
-                    EnginePolishPresentation.WaitTimeText(row.Engine, state.RunsOnGraphics),
+                    EnginePolishPresentation.WaitTimeText(row.Engine, state.RunsOnGraphics, state.ThroughVulkan),
                     ResolveWindowThemeBrush("BrandAccentLightBrush"),
                     ResolveWindowThemeBrush("BrandAccentBrush"),
                     ResolveWindowThemeBrush("BrandDividerBrush"));
@@ -1178,7 +1178,7 @@ public sealed partial class MainWindow
             Title = "Remove NVIDIA graphics support?",
             Content = new TextBlock
             {
-                Text = "Removing this optional 1.3 GB speedup pack frees disk space. Whisper will keep working on your processor, and you can download graphics support again any time.",
+                Text = "Removing this optional 1.3 GB speedup pack frees disk space. Whisper keeps working without it, a little slower, and you can download graphics support again any time.",
                 TextWrapping = TextWrapping.Wrap,
             },
             PrimaryButtonText = "Remove",

@@ -128,7 +128,8 @@ try {
         'Velopack',
         'Whisper.net',
         'Whisper.net.Runtime',
-        'Whisper.net.Runtime.Cuda.Windows'
+        'Whisper.net.Runtime.Cuda.Windows',
+        'Whisper.net.Runtime.Vulkan'
     )
     foreach ($critical in $criticalPackages) {
         if ($rows.Id -notcontains $critical) {

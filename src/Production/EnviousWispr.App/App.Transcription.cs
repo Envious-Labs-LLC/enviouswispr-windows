@@ -178,6 +178,13 @@ public partial class App
         var hasWhisper = whisperFinalDirectory is not null || previewModelDirectory is not null;
         RecordInstalled(FinalAsrEngine.Parakeet, parakeetPreviewDirectory is not null);
         RecordInstalled(FinalAsrEngine.Whisper, whisperFinalDirectory is not null);
+        if (whisperFinalDirectory is not null)
+        {
+            _whisperPackOnDisk = new LocalWhisperModelProbe().Probe(whisperFinalDirectory).QuantizedComplete
+                ? WhisperModelPack.Quantized
+                : WhisperModelPack.FullPrecision;
+        }
+
         var cohereLargeDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Large).ConfigureAwait(true);
         var cohereSmallDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Small).ConfigureAwait(true);
         RecordInstalled(FinalAsrEngine.CohereLarge, cohereLargeDirectory is not null);
@@ -297,8 +304,15 @@ public partial class App
         var started = await _transcriptionEngine.StartAsync().ConfigureAwait(true);
         if (!started.Succeeded)
         {
+            // A CHECKED CARD THAT WILL NOT START IS NOT AN ERROR TO SHOW: the processor serves. Ref: #521.
+            var checkedCardFailed = _transcriptionEngine.Provider == RuntimeProviderKind.Vulkan;
+            if (checkedCardFailed)
+            {
+                RecordCardFailure(engine);
+            }
+
             // Rechecked after the processor has had its turn, so the hash never delays the fallback.
-            var startedOnGraphics = _transcriptionEngine.Provider != RuntimeProviderKind.Cpu;
+            var startedOnGraphics = !checkedCardFailed && _transcriptionEngine.Provider != RuntimeProviderKind.Cpu;
             await _transcriptionEngine.DisposeAsync().ConfigureAwait(true);
             _transcriptionEngine = engine switch
             {
@@ -356,7 +370,7 @@ public partial class App
             SetStartupTranscriptionStatus(
                 (missingChoice is { } unavailable
                     ? StandInStatus(unavailable, engine)
-                    : degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart
+                    : degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart && !checkedCardFailed
                     ? DictationStatus.Advisory(
                         "Your graphics card did not start, so dictation is slower", StatusActions.OpenTranscription)
                     : DictationStatus.Quiet("Local transcription ready on the processor"))
@@ -376,12 +390,21 @@ public partial class App
         WatchForLoadFailure(_transcriptionEngine, modelDirectory);
         if (_transcriptionEngine.Provider != RuntimeProviderKind.Cpu)
         {
-            _transcriptionEngine.WithCpuFallbackFactory(() => engine switch
+            var onCheckedCard = _transcriptionEngine.Provider == RuntimeProviderKind.Vulkan;
+            _transcriptionEngine.WithCpuFallbackFactory(() =>
             {
-                FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
-                FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
-                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
-                    CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                if (onCheckedCard)
+                {
+                    ReportCardFailure(engine);
+                }
+
+                return engine switch
+                {
+                    FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                    FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                    FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                        CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                };
             });
         }
 
@@ -400,8 +423,7 @@ public partial class App
         // Serving from the processor until the card is ready: warm up, then start again on the faster.
         if (NeedsWarmUp(engine, hardware))
         {
-            _transcriptionReconfigurePending = true;
-            PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
+            AskForGraphicsCheckWhenFree(afterInterruption: false);
         }
     }
 
@@ -417,6 +439,7 @@ public partial class App
             new LocalParakeetModelProbe().Probe(parakeetModelDirectory).Int8Complete;
         var whisperPreviewComplete = modelDirectory is not null &&
             new LocalWhisperModelProbe().Probe(modelDirectory).PreviewSmallComplete;
+        // Without NVIDIA's files the preview stays on the processor; only final transcription uses Vulkan (#521).
         var provider = WhisperPreviewRuntime.Select(hardware, forceCpu);
         var plan = LivePreviewRuntimeResolver.Resolve(
             _settings.Preferences.LivePreviewEngine,
@@ -616,6 +639,13 @@ public partial class App
             hardware,
             models,
             RuntimeProviderPreference.Cpu);
+        // A card that has not passed its check, or lost it, leaves the processor's selection standing.
+        if (selection.Provider == RuntimeProviderKind.Vulkan &&
+            CheckedCardProvider(FinalAsrEngine.Whisper) != RuntimeProviderKind.Vulkan)
+        {
+            selection = cpuSelection;
+        }
+
         reason = DiagnosticRuntimeSelectionReasons.From(selection);
         if (!selection.Succeeded ||
             selection.Provider is null ||
@@ -750,7 +780,8 @@ public partial class App
                 ResourceAdmission: _resourceArbiter,
                 ResourceProbe: _resourceProbe,
                 IsSessionActive: () => _sessionController?.CurrentSession is not null,
-                Logger: _logger);
+                Logger: _logger,
+                OnCardFailed: () => ReportCardFailure(engine));
         }
 
         MeetingDedicatedWorkerSpec? WhisperSpec()
@@ -758,6 +789,12 @@ public partial class App
             var models = new LocalWhisperModelProbe().Probe(modelDirectory);
             var primary = WhisperRuntimeSelector.Select(hardware, models);
             var cpu = WhisperRuntimeSelector.Select(hardware, models, RuntimeProviderPreference.Cpu);
+            if (primary.Provider == RuntimeProviderKind.Vulkan &&
+                CheckedCardProvider(FinalAsrEngine.Whisper) != RuntimeProviderKind.Vulkan)
+            {
+                primary = cpu;
+            }
+
             if (primary.Succeeded && primary.Provider is not null && primary.ModelPack is not null)
             {
                 return new MeetingDedicatedWorkerSpec(
@@ -779,7 +816,8 @@ public partial class App
                     ResourceAdmission: _resourceArbiter,
                     ResourceProbe: _resourceProbe,
                     IsSessionActive: () => _sessionController?.CurrentSession is not null,
-                    Logger: _logger);
+                    Logger: _logger,
+                    OnCardFailed: () => ReportCardFailure(FinalAsrEngine.Whisper));
             }
 
             return null;

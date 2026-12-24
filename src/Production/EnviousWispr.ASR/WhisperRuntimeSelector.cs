@@ -50,6 +50,21 @@ public static class WhisperRuntimeSelector
             }
         }
 
+        // A CANDIDATE, NOT AN ANSWER: the app runs Vulkan only once this PC's card has passed its check
+        // and beaten the processor, and keeps the processor until then. Ref: #521.
+        if (preference == RuntimeProviderPreference.Automatic && hardware.HasVulkanCandidate &&
+            (models.QuantizedComplete || models.FullPrecisionComplete))
+        {
+            return new WhisperRuntimeSelection(
+                true,
+                RuntimeProviderKind.Vulkan,
+                models.QuantizedComplete ? WhisperModelPack.Quantized : WhisperModelPack.FullPrecision,
+                threads,
+                models.QuantizedComplete
+                    ? WhisperRuntimeSelectionReason.VulkanWithQuantizedModel
+                    : WhisperRuntimeSelectionReason.VulkanWithFullPrecisionModel);
+        }
+
         if (models.QuantizedComplete)
         {
             return new WhisperRuntimeSelection(
