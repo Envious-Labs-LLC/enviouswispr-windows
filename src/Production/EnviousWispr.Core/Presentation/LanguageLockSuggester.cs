@@ -66,9 +66,6 @@ public sealed class LanguageLockSuggester
     /// </remarks>
     public const double HighConfidenceThreshold = 0.95;
 
-    /// <summary>Minimum probability margin over the runner-up language to prevent anti-flap churn.</summary>
-    public const double MinimumConfidenceMargin = 0.10;
-
     private readonly Dictionary<string, int> _runs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _offers = new(StringComparer.Ordinal);
 
@@ -149,13 +146,11 @@ public sealed class LanguageLockSuggester
     /// <param name="current">The language setting as it stands right now.</param>
     /// <param name="activeEngine">The final ASR engine currently configured.</param>
     /// <param name="confidence">Optional probability of the take's language check in [0, 1]. When present, requires &gt;= <see cref="HighConfidenceThreshold"/>.</param>
-    /// <param name="margin">Optional probability margin over runner-up language in [0, 1].</param>
     public LanguageLockOffer? Observe(
         string? detectedLanguage,
         string? current,
         FinalAsrEngine activeEngine = FinalAsrEngine.Whisper,
-        double? confidence = null,
-        double? margin = null)
+        double? confidence = null)
     {
         // ALREADY PINNED MEANS THERE IS NOTHING TO OFFER. Somebody who has chosen a language has
         // answered this question, and asking again would be the app arguing with them.
@@ -177,14 +172,8 @@ public sealed class LanguageLockSuggester
             return null;
         }
 
-        // Anti-flap hysteresis: low confidence or narrow margin breaks the candidate streak.
+        // Anti-flap hysteresis: low confidence breaks the candidate streak.
         if (confidence is { } c && (double.IsNaN(c) || c < HighConfidenceThreshold))
-        {
-            _runs.Clear();
-            return null;
-        }
-
-        if (margin is { } m && (double.IsNaN(m) || m < MinimumConfidenceMargin))
         {
             _runs.Clear();
             return null;
