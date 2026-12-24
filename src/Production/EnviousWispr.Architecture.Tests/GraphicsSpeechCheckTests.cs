@@ -99,7 +99,7 @@ public sealed class GraphicsSpeechCheckTests
             },
             CancellationToken.None);
 
-        Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed), verdict);
+        Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed, raced), verdict);
         Assert.Equal(raced, processorStarted);
     }
 
@@ -169,6 +169,144 @@ public sealed class GraphicsSpeechCheckTests
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [Fact]
+    public void OneFailedTakeDoesNotCostTheCardAndTheSecondDoes()
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-graphics-check").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "speech-warmup.json");
+            var first = new SpeechWarmUpLedger(path);
+            first.Record("model", "app|driver", RuntimeProviderKind.Vulkan);
+            first.RecordCardFailure("model", "app|driver");
+            first.RecordCardFailure("model", "app|driver");
+            Assert.Equal(RuntimeProviderKind.Cpu, first.ProviderFor("model", "app|driver"));
+
+            // The next run checks the card again, and it passes.
+            var second = new SpeechWarmUpLedger(path);
+            Assert.Null(second.ProviderFor("model", "app|driver"));
+            second.Begin("model", "app|driver");
+            second.Record("model", "app|driver", RuntimeProviderKind.Vulkan);
+            Assert.Equal(RuntimeProviderKind.Vulkan, second.ProviderFor("model", "app|driver"));
+
+            // A check that passed is not repeated at the next start.
+            var third = new SpeechWarmUpLedger(path);
+            Assert.Equal(RuntimeProviderKind.Vulkan, third.ProviderFor("model", "app|driver"));
+
+            third.RecordCardFailure("model", "app|driver");
+
+            Assert.Equal(RuntimeProviderKind.Cpu, new SpeechWarmUpLedger(path).ProviderFor("model", "app|driver"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ACheckGivenUpLeavesWhatWasThereBefore()
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-graphics-check").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "speech-warmup.json");
+            var first = new SpeechWarmUpLedger(path);
+            first.Record("model", "app|driver", RuntimeProviderKind.Vulkan);
+            first.RecordCardFailure("model", "app|driver");
+
+            var second = new SpeechWarmUpLedger(path);
+            second.Begin("model", "app|driver");
+            second.Abandon();
+
+            // Still to be checked again, still one failure behind it, and not counted as unfinished.
+            var third = new SpeechWarmUpLedger(path);
+            Assert.False(third.TakeUnfinished("model", "app|driver"));
+            Assert.Null(third.ProviderFor("model", "app|driver"));
+            third.RecordCardFailure("model", "app|driver");
+            Assert.Equal(RuntimeProviderKind.Cpu, new SpeechWarmUpLedger(path).ProviderFor("model", "app|driver"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ACheckRunsOnlyWhileNothingWantsTheSpeechEngine()
+    {
+        var quick = new SpeechWarmUpVerdict(RuntimeProviderKind.Vulkan, GraphicsCheckResult.Passed);
+        var raced = quick with { Raced = true };
+        using var stop = new CancellationTokenSource();
+
+        var free = await SpeechWarmUp.RunWhileFreeAsync(
+            _ => Task.FromResult(raced), () => false, stop, CancellationToken.None);
+        Assert.Equal(raced, free);
+
+        var ran = false;
+        var busy = await SpeechWarmUp.RunWhileFreeAsync(
+            _ =>
+            {
+                ran = true;
+                return Task.FromResult(raced);
+            },
+            () => true,
+            stop,
+            CancellationToken.None);
+        Assert.Null(busy);
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task ACheckIsGivenUpWhenSpeechIsWantedOrAClickStopsIt()
+    {
+        var wanted = false;
+        using var unclicked = new CancellationTokenSource();
+        var interrupted = await SpeechWarmUp.RunWhileFreeAsync(
+            async token =>
+            {
+                wanted = true;
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("The check was not stopped.");
+            },
+            () => wanted,
+            unclicked,
+            CancellationToken.None);
+        Assert.Null(interrupted);
+
+        using var clicked = new CancellationTokenSource();
+        var stopped = await SpeechWarmUp.RunWhileFreeAsync(
+            async token =>
+            {
+                await clicked.CancelAsync();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("The check was not stopped.");
+            },
+            () => false,
+            clicked,
+            CancellationToken.None);
+        Assert.Null(stopped);
+    }
+
+    [Fact]
+    public async Task ACardThatWasQuickKeepsItsAnswerThroughAnInterruption()
+    {
+        var quick = new SpeechWarmUpVerdict(RuntimeProviderKind.Vulkan, GraphicsCheckResult.Passed);
+        var wanted = false;
+        using var stop = new CancellationTokenSource();
+
+        var verdict = await SpeechWarmUp.RunWhileFreeAsync(
+            _ =>
+            {
+                wanted = true;
+                return Task.FromResult(quick);
+            },
+            () => wanted,
+            stop,
+            CancellationToken.None);
+
+        Assert.Equal(quick, verdict);
     }
 
     private static async Task<GraphicsCheckResult> CheckAsync(Engine engine) =>

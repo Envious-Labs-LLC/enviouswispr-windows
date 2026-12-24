@@ -3,6 +3,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline;
@@ -56,7 +57,8 @@ public sealed record FileTranscriptionProgress(
     int PiecesDone,
     TimeSpan AudioDone,
     TimeSpan? AudioTotal,
-    bool IsPolishing = false);
+    bool IsPolishing = false,
+    FinalAsrEngine? LoadingModel = null);
 
 /// <summary>Maps file transcription lifecycle events onto the honest 3-step progress bar.</summary>
 public static class FileTranscriptionStepState
@@ -88,6 +90,8 @@ public static class FileTranscriptionStepState
 }
 
 /// <param name="Refusal">For <see cref="FileTranscriptionOutcome.Refused"/>: why the session could not be had.</param>
+/// <param name="FailureCategory">Why a run failed, when it is something other than the speech engine.</param>
+/// <param name="UnloadableModel">A model chosen for this run that could not be loaded, so nothing was transcribed.</param>
 public sealed record FileTranscriptionResult(
     FileTranscriptionOutcome Outcome,
     string Text,
@@ -106,7 +110,16 @@ public sealed record FileTranscriptionResult(
     string? PolishFallbackReason = null,
     string? PolishProviderId = null,
     string? PolishModelId = null,
-    bool PolishUsedCloud = false);
+    bool PolishUsedCloud = false,
+    FinalAsrEngine? UnloadableModel = null,
+    AppFailureCategory FailureCategory = AppFailureCategory.None)
+{
+    /// <summary>What the diagnostics log records for how this run ended.</summary>
+    public AppFailureCategory LogCategory =>
+        Outcome != FileTranscriptionOutcome.Failed ? AppFailureCategory.None
+        : FailureCategory == AppFailureCategory.None ? AppFailureCategory.AsrUnavailable
+        : FailureCategory;
+}
 
 /// <summary>Everything a job touches, handed in so a test drives it without an engine or a file.</summary>
 /// <param name="Transcribe">One piece through the final engine.</param>

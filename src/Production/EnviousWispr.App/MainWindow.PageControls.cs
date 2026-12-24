@@ -450,6 +450,8 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileStagedNameText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileStagedNameText;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileStartButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileStartButton;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileClearStagedButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileClearStagedButton;
+    private global::Microsoft.UI.Xaml.Controls.Border TranscribeFileModelCard => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileModelCard;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileModelDetailText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileModelDetailText;
     private global::Microsoft.UI.Xaml.Controls.Border TranscribeFilePolishCard => _settingsPageView?.TranscribeFileSectionView?.TranscribeFilePolishCard;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileCleanWithPolishHelperText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileCleanWithPolishHelperText;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch TranscribeFileCleanWithPolishToggle => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileCleanWithPolishToggle;

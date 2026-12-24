@@ -29,7 +29,7 @@ internal sealed record WindowDictationHost(
     Action<bool>? OnboardingKeyRehearsalActiveChanged = null,
     Action<string?>? OnboardingPracticeLanguageOverrideChanged = null,
     Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey = null,
-    Func<string, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
+    Func<string, FinalAsrEngine?, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
     Action<DictationStatus?>? OverlayStatusChanged = null,
     Action? DismissRemoteDesktopDiscoveryPermanently = null);
 
@@ -44,7 +44,9 @@ internal sealed record WindowHistoryHost(
     Func<DictationAudioStorageSnapshot>? QueryDictationAudioStorage = null,
     Func<CancellationToken, Task<DictationAudioStorageSnapshot>>? QueryDictationAudioStorageAsync = null,
     Func<Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio = null,
-    Func<Guid, CancellationToken, Task<string?>>? ReadHistoryEntryText = null);
+    Func<Guid, CancellationToken, Task<string?>>? ReadHistoryEntryText = null,
+    Func<Guid, FinalAsrEngine, FileTranscriptionPolishConsent, CancellationToken, Task<HistoryRetranscriptionResult>>? TranscribeHistoryAgain = null,
+    Func<HistoryRetranscriptionUndo, Task<HistoryRetranscriptionStatus>>? UndoHistoryTranscription = null);
 
 internal sealed record WindowVocabularyHost(
     Action<DiagnosticSnippetImport>? SnippetImportReported = null,

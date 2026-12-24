@@ -137,6 +137,9 @@ public enum PillActionKind
 
     /// <summary>Cancel automatic call-end countdown and keep recording manually.</summary>
     KeepDetectedMeetingRecording,
+
+    /// <summary>Show History, where an entry being transcribed again can be watched or stopped.</summary>
+    OpenHistory,
 }
 
 /// <summary>The one button a notice may carry.</summary>
@@ -202,6 +205,10 @@ public readonly record struct DictationStatus(
     /// <summary>The speech engine finished warming up and is ready for dictation.</summary>
     public static DictationStatus EngineReady(string text = "Ready, press to dictate") =>
         new(text, DictationOverlayState.EngineReady, DwellSeconds: 1.5);
+
+    /// <summary>Dictation already works while a graphics card is being timed; long enough to read.</summary>
+    public static DictationStatus ReadyWhileCheckingGraphics() =>
+        new("Dictation is ready. Checking if your graphics card is faster", DictationOverlayState.EngineReady, DwellSeconds: 4.0);
 
     /// <summary>A dictionary or profile import notice is shown temporarily.</summary>
     public static DictationStatus ImportStatus(string text) =>

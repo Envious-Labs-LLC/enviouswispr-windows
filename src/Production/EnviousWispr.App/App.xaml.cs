@@ -696,7 +696,9 @@ public partial class App : Application, IAsyncDisposable
                 QueryDictationAudioStorage: QueryDictationAudioStorage,
                 QueryDictationAudioStorageAsync: QueryDictationAudioStorageAsync,
                 DeleteAllDictationAudio: DeleteAllDictationAudioAsync,
-                ReadHistoryEntryText: ReadHistoryEntryTextAsync),
+                ReadHistoryEntryText: ReadHistoryEntryTextAsync,
+                TranscribeHistoryAgain: TranscribeHistoryAgainAsync,
+                UndoHistoryTranscription: UndoHistoryTranscriptionAsync),
             Vocabulary: BuildVocabularyHostContract(),
             Models: new WindowModelHost(
                 ModelDownloadRequested: OnModelDownloadRequested,

@@ -178,6 +178,13 @@ public partial class App
         var hasWhisper = whisperFinalDirectory is not null || previewModelDirectory is not null;
         RecordInstalled(FinalAsrEngine.Parakeet, parakeetPreviewDirectory is not null);
         RecordInstalled(FinalAsrEngine.Whisper, whisperFinalDirectory is not null);
+        if (whisperFinalDirectory is not null)
+        {
+            _whisperPackOnDisk = new LocalWhisperModelProbe().Probe(whisperFinalDirectory).QuantizedComplete
+                ? WhisperModelPack.Quantized
+                : WhisperModelPack.FullPrecision;
+        }
+
         var cohereLargeDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Large).ConfigureAwait(true);
         var cohereSmallDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Small).ConfigureAwait(true);
         RecordInstalled(FinalAsrEngine.CohereLarge, cohereLargeDirectory is not null);
@@ -297,8 +304,15 @@ public partial class App
         var started = await _transcriptionEngine.StartAsync().ConfigureAwait(true);
         if (!started.Succeeded)
         {
+            // A CHECKED CARD THAT WILL NOT START IS NOT AN ERROR TO SHOW: the processor serves. Ref: #521.
+            var checkedCardFailed = _transcriptionEngine.Provider == RuntimeProviderKind.Vulkan;
+            if (checkedCardFailed)
+            {
+                RecordCardFailure(engine);
+            }
+
             // Rechecked after the processor has had its turn, so the hash never delays the fallback.
-            var startedOnGraphics = _transcriptionEngine.Provider != RuntimeProviderKind.Cpu;
+            var startedOnGraphics = !checkedCardFailed && _transcriptionEngine.Provider != RuntimeProviderKind.Cpu;
             await _transcriptionEngine.DisposeAsync().ConfigureAwait(true);
             _transcriptionEngine = engine switch
             {
@@ -356,7 +370,7 @@ public partial class App
             SetStartupTranscriptionStatus(
                 (missingChoice is { } unavailable
                     ? StandInStatus(unavailable, engine)
-                    : degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart
+                    : degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart && !checkedCardFailed
                     ? DictationStatus.Advisory(
                         "Your graphics card did not start, so dictation is slower", StatusActions.OpenTranscription)
                     : DictationStatus.Quiet("Local transcription ready on the processor"))
@@ -376,12 +390,21 @@ public partial class App
         WatchForLoadFailure(_transcriptionEngine, modelDirectory);
         if (_transcriptionEngine.Provider != RuntimeProviderKind.Cpu)
         {
-            _transcriptionEngine.WithCpuFallbackFactory(() => engine switch
+            var onCheckedCard = _transcriptionEngine.Provider == RuntimeProviderKind.Vulkan;
+            _transcriptionEngine.WithCpuFallbackFactory(() =>
             {
-                FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
-                FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
-                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
-                    CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                if (onCheckedCard)
+                {
+                    ReportCardFailure(engine);
+                }
+
+                return engine switch
+                {
+                    FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                    FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                    FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                        CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, CurrentWhisperLanguage() ?? "auto"),
+                };
             });
         }
 
@@ -400,8 +423,7 @@ public partial class App
         // Serving from the processor until the card is ready: warm up, then start again on the faster.
         if (NeedsWarmUp(engine, hardware))
         {
-            _transcriptionReconfigurePending = true;
-            PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
+            AskForGraphicsCheckWhenFree(afterInterruption: false);
         }
     }
 
@@ -417,6 +439,7 @@ public partial class App
             new LocalParakeetModelProbe().Probe(parakeetModelDirectory).Int8Complete;
         var whisperPreviewComplete = modelDirectory is not null &&
             new LocalWhisperModelProbe().Probe(modelDirectory).PreviewSmallComplete;
+        // Without NVIDIA's files the preview stays on the processor; only final transcription uses Vulkan (#521).
         var provider = WhisperPreviewRuntime.Select(hardware, forceCpu);
         var plan = LivePreviewRuntimeResolver.Resolve(
             _settings.Preferences.LivePreviewEngine,
@@ -616,6 +639,13 @@ public partial class App
             hardware,
             models,
             RuntimeProviderPreference.Cpu);
+        // A card that has not passed its check, or lost it, leaves the processor's selection standing.
+        if (selection.Provider == RuntimeProviderKind.Vulkan &&
+            CheckedCardProvider(FinalAsrEngine.Whisper) != RuntimeProviderKind.Vulkan)
+        {
+            selection = cpuSelection;
+        }
+
         reason = DiagnosticRuntimeSelectionReasons.From(selection);
         if (!selection.Succeeded ||
             selection.Provider is null ||
@@ -696,7 +726,8 @@ public partial class App
     internal sealed record MeetingDedicatedEngineCreationResult(
         bool Succeeded,
         RuntimeWorkerTranscriptionEngine? Engine,
-        bool ModelMissing);
+        bool ModelMissing,
+        AppError? StartError = null);
 
     internal async Task<MeetingDedicatedEngineCreationResult> TryCreateDedicatedMeetingEngineAsync(
         FinalAsrEngine engine,
@@ -749,7 +780,8 @@ public partial class App
                 ResourceAdmission: _resourceArbiter,
                 ResourceProbe: _resourceProbe,
                 IsSessionActive: () => _sessionController?.CurrentSession is not null,
-                Logger: _logger);
+                Logger: _logger,
+                OnCardFailed: () => ReportCardFailure(engine));
         }
 
         MeetingDedicatedWorkerSpec? WhisperSpec()
@@ -757,6 +789,12 @@ public partial class App
             var models = new LocalWhisperModelProbe().Probe(modelDirectory);
             var primary = WhisperRuntimeSelector.Select(hardware, models);
             var cpu = WhisperRuntimeSelector.Select(hardware, models, RuntimeProviderPreference.Cpu);
+            if (primary.Provider == RuntimeProviderKind.Vulkan &&
+                CheckedCardProvider(FinalAsrEngine.Whisper) != RuntimeProviderKind.Vulkan)
+            {
+                primary = cpu;
+            }
+
             if (primary.Succeeded && primary.Provider is not null && primary.ModelPack is not null)
             {
                 return new MeetingDedicatedWorkerSpec(
@@ -778,7 +816,8 @@ public partial class App
                     ResourceAdmission: _resourceArbiter,
                     ResourceProbe: _resourceProbe,
                     IsSessionActive: () => _sessionController?.CurrentSession is not null,
-                    Logger: _logger);
+                    Logger: _logger,
+                    OnCardFailed: () => ReportCardFailure(FinalAsrEngine.Whisper));
             }
 
             return null;
@@ -821,8 +860,10 @@ public partial class App
             return new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false);
         }
 
+        // Kept for the caller's log: the worker says why it could not start.
+        AppError? startError = null;
         var started = await MeetingTranscriptionWorkerFactory
-            .TryStartDedicatedAsync(spec, cancellationToken)
+            .TryStartDedicatedAsync(spec with { StartFailed = error => startError = error }, cancellationToken)
             .ConfigureAwait(false);
         if (started is null)
         {
@@ -835,7 +876,7 @@ public partial class App
 
         return started is not null
             ? new MeetingDedicatedEngineCreationResult(true, started, ModelMissing: false)
-            : new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false);
+            : new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: false, startError);
     }
 
     /// <summary>Transcribes a chosen audio file for the Transcribe a File page. Ref: #211, macOS #2648.</summary>
@@ -844,11 +885,13 @@ public partial class App
     /// IS HELD FOR THE WHOLE FILE, taken before the file is opened and given back after the job returns, inside the
     /// presentation lease so the exit cancels the job and then waits for the hold: a record press meanwhile is refused
     /// at once and the pill says why (macOS, founder decision 2026-09-04). A start refused because the session is in
-    /// use says so; with no engine ready the job refuses at once rather than waiting for one that is not coming. Content-free log: the outcome and how long
+    /// use says so; with no engine ready the job refuses at once rather than waiting for one that is not coming. A
+    /// model other than dictation's runs in an engine of its own, gone when the run ends. Content-free log: the outcome and how long
     /// it took, never a path, a file name or a word.
     /// </remarks>
     private async Task<FileTranscriptionResult> TranscribeFileAsync(
         string path,
+        FinalAsrEngine? model,
         FileTranscriptionPolishConsent polishConsent,
         IProgress<FileTranscriptionProgress> progress,
         CancellationToken cancellationToken)
@@ -856,7 +899,7 @@ public partial class App
         static FileTranscriptionResult Refused() =>
             new(FileTranscriptionOutcome.Failed, string.Empty, Pieces: 0, TimeSpan.Zero);
 
-        if (Leaving || _transcriptionEngine is null ||
+        if (Leaving || (model is null && _transcriptionEngine is null) ||
             _presentation is not { } presentation ||
             !presentation.TryEnter(out var lease))
         {
@@ -883,225 +926,8 @@ public partial class App
             using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
             var timer = System.Diagnostics.Stopwatch.StartNew();
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.FileTranscriptionStarted));
-            FileTranscriptionResult result;
-            var cloudChunkAttempted = false;
-            string? attemptedCloudProviderId = null;
-            string? attemptedCloudModelId = null;
-            try
-            {
-                var (source, failure) = await Task.Run(
-                    () =>
-                    {
-                        var opened = AudioFileSource.TryOpen(path, out var why);
-                        return (opened, why);
-                    },
-                    run.Token).ConfigureAwait(false);
-                if (source is null)
-                {
-                    _logger.Write(new AppLogEntry(
-                        DateTimeOffset.UtcNow,
-                        AppEventCode.FileTranscriptionFailed,
-                        failure == AudioFileOpenFailure.NotAudio ? AppFailureCategory.InvalidData : AppFailureCategory.StorageUnavailable,
-                        timer.ElapsedMilliseconds,
-                        ErrorCode: failure == AudioFileOpenFailure.NotAudio
-                            ? AppErrorCode.AudioFormatUnsupported
-                            : AppErrorCode.StorageUnavailable));
-                    return Refused();
-                }
-
-                using (source)
-                {
-                    var customWords = _settings.UserData.EffectiveCustomWords();
-                    var fileTextOptions = _deterministicTextOptions with { CasualModeEnabled = false };
-                    var enabledPackIds = _settings.UserData.EnabledVocabularyPackIds;
-                    var packOverrides = _settings.UserData.VocabularyPackOverrides;
-                    var filePolisher = polishConsent.Enabled
-                        ? new FileTranscriptionPolishPostProcessor(_runtime.PolishExecutor, _deterministicTextPipeline)
-                        : null;
-                    Transcript? lastFinishedTranscript = null;
-                    DeterministicTextResult? lastDeterministicResult = null;
-                    var environment = new FileTranscriptionEnvironment(
-                        Transcribe: (audio, token) => (_transcriptionEngine
-                                ?? throw new TranscriptionEngineException(new AppError(
-                                    AppErrorCode.RuntimeProviderUnavailable,
-                                    AppErrorStage.FinalAsr,
-                                    CanRetry: true)))
-                            .TranscribeAsync(audio, token),
-                        Finish: async (transcript, token) =>
-                        {
-                            var processed = await _deterministicTextPipeline.ProcessAsync(
-                                new DeterministicTextRequest(
-                                    transcript,
-                                    customWords,
-                                    fileTextOptions,
-                                    EnabledVocabularyPackIds: enabledPackIds,
-                                    VocabularyPackOverrides: packOverrides),
-                                token).ConfigureAwait(false);
-                            lastFinishedTranscript = transcript;
-                            lastDeterministicResult = processed;
-                            var text = processed.Output.Text;
-                            if (fileTextOptions.WordCorrectionEnabled &&
-                                fileTextOptions.FixLearnedWordsEnabled &&
-                                !string.IsNullOrWhiteSpace(text))
-                            {
-                                var checkOutcome = await EnsureLearnedWordCheckStep().ProcessAsync(
-                                    text,
-                                    customWords,
-                                    transcript.DetectedLanguage ?? transcript.RecognitionLanguage,
-                                    processed.HardSwapSpans,
-                                    LearnedWordCandidates.ExtractKnownSpellings(customWords),
-                                    token).ConfigureAwait(false);
-                                if (checkOutcome.Flagged > 0)
-                                {
-                                    _logger.Write(new AppLogEntry(
-                                        DateTimeOffset.UtcNow,
-                                        AppEventCode.LearnedWordChecked,
-                                        ElapsedMilliseconds: checkOutcome.ElapsedMilliseconds,
-                                        Provider: DiagnosticProviderIds.FromProviderId(checkOutcome.ProviderId),
-                                        Changed: checkOutcome.Applied > 0));
-                                }
-
-                                text = checkOutcome.Text;
-                            }
-
-                            return text;
-                        },
-                        Polish: filePolisher is null
-                            ? null
-                            : async (deterministicText, detectedLanguage, token) =>
-                            {
-                                var activeProvider = EffectivePolishProvider(_settings.Preferences.Polish);
-                                var polishSetup = CurrentPolishSetup();
-                                if (polishSetup?.Provider is OllamaPolishProvider && polishSetup.UsesLocalRuntime)
-                                {
-                                    if (_polishWarmup is { IsCompleted: false } warmup)
-                                    {
-                                        using var warmupWaitCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                                        warmupWaitCts.CancelAfter(TimeSpan.FromSeconds(3));
-                                        try
-                                        {
-                                            await warmup.WaitAsync(warmupWaitCts.Token).ConfigureAwait(false);
-                                        }
-                                        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                                        {
-                                        }
-                                        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
-                                        {
-                                        }
-
-                                        polishSetup = CurrentPolishSetup();
-                                    }
-
-                                    if (polishSetup?.Provider is OllamaPolishProvider ollamaProvider && polishSetup.UsesLocalRuntime)
-                                    {
-                                        using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                                        probeCts.CancelAfter(TimeSpan.FromSeconds(2));
-                                        try
-                                        {
-                                            var probe = await ollamaProvider.ProbeModelAsync(probeCts.Token).ConfigureAwait(false);
-                                            if (probe?.Model is { IsRemote: true })
-                                            {
-                                                polishSetup = polishSetup with { UsesLocalRuntime = false };
-                                            }
-                                        }
-                                        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                                        {
-                                        }
-                                        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
-                                        {
-                                        }
-                                    }
-                                }
-
-                                if (polishSetup is null)
-                                {
-                                    return new FileTranscriptionPolishOutcome(
-                                        deterministicText,
-                                        deterministicText,
-                                        WasPolished: false);
-                                }
-
-                                if (!FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
-                                        polishConsent,
-                                        activeProvider,
-                                        polishSetup.ModelId,
-                                        polishSetup.UsesLocalRuntime))
-                                {
-                                    return new FileTranscriptionPolishOutcome(
-                                        deterministicText,
-                                        deterministicText,
-                                        WasPolished: false,
-                                        FallbackReason: !polishSetup.UsesLocalRuntime
-                                            ? "AI Polish was skipped because this destination sends text off this PC and was not opted in."
-                                            : "AI Polish was skipped because the active provider changed after starting.");
-                                }
-
-                                var effectiveTranscript = lastFinishedTranscript is not null
-                                    ? lastFinishedTranscript with
-                                    {
-                                        Text = deterministicText,
-                                        DetectedLanguage = detectedLanguage ?? lastFinishedTranscript.DetectedLanguage,
-                                    }
-                                    : new Transcript(
-                                        DictationSessionId.Create(),
-                                        deterministicText,
-                                        _transcriptionEngine?.EngineId ?? string.Empty,
-                                        [],
-                                        DetectedLanguage: detectedLanguage);
-                                var effectiveLanguage = detectedLanguage
-                                    ?? lastDeterministicResult?.TextLanguage
-                                    ?? lastDeterministicResult?.CleanupLanguage
-                                    ?? lastFinishedTranscript?.RecognitionLanguage;
-                                var polishRequest = new DeterministicTextRequest(
-                                    effectiveTranscript,
-                                    customWords,
-                                    fileTextOptions,
-                                    EnabledVocabularyPackIds: enabledPackIds,
-                                    VocabularyPackOverrides: packOverrides);
-                                return await filePolisher.PolishAsync(
-                                    deterministicText,
-                                    effectiveLanguage,
-                                    polishSetup,
-                                    polishRequest,
-                                    cancellationToken: token,
-                                    deterministicMetadata: lastDeterministicResult,
-                                    onRemoteDispatch: (providerId, modelId) =>
-                                    {
-                                        cloudChunkAttempted = true;
-                                        attemptedCloudProviderId ??= providerId;
-                                        attemptedCloudModelId ??= modelId;
-                                    }).ConfigureAwait(false);
-                            });
-                    result = await Task.Run(
-                        () => FileTranscriptionJob.RunAsync(source, environment, progress, run.Token),
-                        run.Token).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException) when (run.IsCancellationRequested)
-            {
-                result = new FileTranscriptionResult(
-                    FileTranscriptionOutcome.Cancelled,
-                    string.Empty,
-                    Pieces: 0,
-                    TimeSpan.Zero,
-                    PolishProviderId: cloudChunkAttempted ? attemptedCloudProviderId : null,
-                    PolishModelId: cloudChunkAttempted ? attemptedCloudModelId : null,
-                    PolishUsedCloud: cloudChunkAttempted);
-            }
-            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
-            {
-                result = Refused();
-            }
-
-            if (cloudChunkAttempted && !result.PolishUsedCloud)
-            {
-                result = result with
-                {
-                    PolishUsedCloud = true,
-                    PolishProviderId = result.PolishProviderId ?? attemptedCloudProviderId,
-                    PolishModelId = result.PolishModelId ?? attemptedCloudModelId,
-                };
-            }
+            var result = await RunFileTranscriptionAsync(path, model, polishConsent, progress, run.Token)
+                .ConfigureAwait(false);
 
             Guid? savedHistoryEntryId = null;
             var historySaveAttempted = false;
@@ -1153,7 +979,7 @@ public partial class App
                     FileTranscriptionOutcome.Cancelled => AppEventCode.FileTranscriptionCancelled,
                     _ => AppEventCode.FileTranscriptionFailed,
                 },
-                result.Outcome == FileTranscriptionOutcome.Failed ? AppFailureCategory.AsrUnavailable : AppFailureCategory.None,
+                result.LogCategory,
                 timer.ElapsedMilliseconds,
                 ErrorCode: result.Error?.Code));
             return result;

@@ -43,6 +43,7 @@ the result. Canonical validation rejects missing license metadata or notice drif
 | Whisper.net.Runtime | 1.9.1 | expression: MIT | not-applicable |
 | Whisper.net.Runtime.Cuda.Windows | 1.9.1 | expression: MIT | not-applicable |
 | Whisper.net.Runtime.Metal | 1.9.1 | expression: MIT | not-applicable |
+| Whisper.net.Runtime.Vulkan | 1.9.1 | expression: MIT | not-applicable |
 
 Model packs, CUDA redistributables, and EG-1 are separately delivered artifacts, outside this NuGet
 inventory. The NVIDIA CUDA and cuDNN runtime libraries are not in the Store package: they are the

@@ -26,7 +26,8 @@ public partial class App
 
         if (_modelDelivery is { IsCompleted: false } existing)
         {
-            if (!_isSilentParakeetUpgrade)
+            // A graphics card check gives way to a click, as the silent upgrade does.
+            if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
             {
                 return;
             }
@@ -173,7 +174,7 @@ public partial class App
         var existing = _modelDelivery;
         if (existing is { IsCompleted: false })
         {
-            if (!_isSilentParakeetUpgrade)
+            if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
             {
                 return false;
             }

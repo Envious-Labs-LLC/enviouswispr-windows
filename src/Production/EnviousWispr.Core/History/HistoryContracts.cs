@@ -321,6 +321,16 @@ public interface IHistoryStore
         CancellationToken cancellationToken = default) =>
         Task.FromResult(HistoryRepolishUpdateResult.Failed());
 
+    /// <summary>
+    /// Writes <paramref name="replacement"/> over an entry only while the stored entry still equals
+    /// <paramref name="expected"/> field for field. It never adds an entry. Ref: #522.
+    /// </summary>
+    Task<HistoryRepolishUpdateResult> ReplaceAsync(
+        DictationHistoryEntry expected,
+        DictationHistoryEntry replacement,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(HistoryRepolishUpdateResult.Failed());
+
     Task<HistoryOperationResult> DeleteAsync(
         Guid id,
         CancellationToken cancellationToken = default);

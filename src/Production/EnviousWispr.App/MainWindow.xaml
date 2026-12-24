@@ -571,6 +571,12 @@
                                                                 <!-- Inline Paste or Playback Notice -->
                                                                 <TextBlock Visibility="{Binding InlineNoticeVisibility}" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding InlineNoticeText}" TextWrapping="Wrap" />
 
+                                                                <!-- Transcribe again: the running line with Stop, then what happened with Undo -->
+                                                                <StackPanel Visibility="{Binding RerunVisibility}" Spacing="{StaticResource BrandSpacingXs}">
+                                                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding RerunText}" TextWrapping="Wrap" />
+                                                                    <Button Content="{Binding RerunActionText}" Visibility="{Binding RerunActionVisibility}" Click="CardRerunActionButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" HorizontalAlignment="Left" />
+                                                                </StackPanel>
+
                                                                 <!-- Card Footer: Concise provenance stacked cleanly above uncluttered actions -->
                                                                 <StackPanel Spacing="{StaticResource BrandSpacingS}">
                                                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding ProvenanceText}" TextWrapping="Wrap" />
@@ -587,7 +593,7 @@
                                                                         <Button IsEnabled="{Binding CanRunCardActions}" Style="{StaticResource BrandQuietButtonStyle}" Padding="8,4" AutomationProperties.Name="More dictation actions" ToolTipService.ToolTip="More actions">
                                                                             <FontIcon FontSize="14" Glyph="&#xE712;" />
                                                                             <Button.Flyout>
-                                                                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="CardActionsFlyout_Opening">
                                                                                     <MenuFlyoutItem Text="Paste" Tag="{Binding}" Visibility="{Binding NonMeetingCardActionVisibility}" AutomationProperties.AutomationId="{Binding PasteButtonAutomationId}" Click="CardPasteButton_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE77F;" />
@@ -598,6 +604,11 @@
                                                                                             <FontIcon Glyph="&#xE945;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
+                                                                                    <MenuFlyoutSubItem Text="Transcribe again with" Visibility="Collapsed">
+                                                                                        <MenuFlyoutSubItem.Icon>
+                                                                                            <FontIcon Glyph="&#xE72C;" />
+                                                                                        </MenuFlyoutSubItem.Icon>
+                                                                                    </MenuFlyoutSubItem>
                                                                                     <MenuFlyoutItem Text="Copy original" Tag="{Binding}" Visibility="{Binding HasPolishEditsVisibility}" Click="CardCopyOriginalMenuItem_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE8C8;" />
