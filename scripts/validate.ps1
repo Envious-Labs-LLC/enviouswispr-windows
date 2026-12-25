@@ -316,7 +316,7 @@ try {
         Invoke-DotNet -Executable $dotnet8Exe -Arguments @("build", "src/EnviousWispr.Smoke/EnviousWispr.Smoke.csproj", "-c", $Configuration, "--nologo")
     }
 
-    # The Cohere models' library, the same pinned build a package takes, beside the speech worker.
+    # The speech library, the same pinned build a package takes, beside the speech worker.
     $transcribeRuntime = & (Join-Path $PSScriptRoot "fetch-transcribe-runtime.ps1")
 
     Write-Host "Building production WinUI app and module graph ($Configuration, x64)..."
@@ -401,7 +401,7 @@ try {
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "tools/asr-uat/EnviousWispr.Asr.Uat.csproj", "-c", $Configuration, "--nologo")
 
         Write-Host "Building native Whisper UAT harness ($Configuration)..."
-        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "tools/whisper-uat/EnviousWispr.Whisper.Uat.csproj", "-c", $Configuration, "--nologo")
+        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "tools/whisper-uat/EnviousWispr.Whisper.Uat.csproj", "-c", $Configuration, "--nologo", "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime")
 
         # BUILT BY THE GATE THOUGH THE GATE CANNOT RUN IT. It needs a model pack and long recordings that
         # are not in the repository, so it is a measuring instrument rather than a check. Compiling it here
@@ -429,7 +429,7 @@ try {
         Invoke-DotNetTest -Executable $dotnet8Exe -Project "src/EnviousWispr.Tests/EnviousWispr.Tests.csproj"
         Write-Host "Running production CPU and CUDA ASR acceptance..."
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("run", "--project", "tools/asr-uat/EnviousWispr.Asr.Uat.csproj", "-c", $Configuration, "--no-build")
-        Write-Host "Running production CPU and CUDA Whisper acceptance..."
+        Write-Host "Running production CPU and graphics card Whisper acceptance..."
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("run", "--project", "tools/whisper-uat/EnviousWispr.Whisper.Uat.csproj", "-c", $Configuration, "--no-build")
         Write-Host "Running the production WinUI public-fixture journey..."
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("run", "--project", "tools/app-journey-uat/EnviousWispr.AppJourney.Uat.csproj", "-c", $Configuration, "--no-build")

@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="EnviousWispr.Architecture.Tests" />
+    <!-- The model check counts the library's windows against its segments. -->
+    <InternalsVisibleTo Include="EnviousWispr.Whisper.Uat" />
   </ItemGroup>
 
   <ItemGroup>

@@ -258,7 +258,8 @@ static Task<Transcript> TranscribeAsync(
             DictationSessionId.Create(),
             samples,
             ParakeetTranscriptionEngine.RequiredSampleRate,
-            Channels: 1),
+            Channels: 1,
+            WantsWordTimes: true),
         cancellationToken);
 
 static Task<Transcript> TranscribeIsolatedAsync(
@@ -270,7 +271,8 @@ static Task<Transcript> TranscribeIsolatedAsync(
             DictationSessionId.Create(),
             samples,
             ParakeetTranscriptionEngine.RequiredSampleRate,
-            Channels: 1),
+            Channels: 1,
+            WantsWordTimes: true),
         cancellationToken);
 
 static bool TimingsAreValid(
