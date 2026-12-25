@@ -386,10 +386,10 @@ public sealed class GraphicsMemoryTests
     {
         Assert.Null(EnginePolishPresentation.GraphicsMemoryNotice(GraphicsMemoryPlacement.Card, "Cohere Large"));
         Assert.Equal(
-            "Your graphics card is short on memory, so dictation may be slower.",
+            "Your graphics card is full, so dictation may be slower until you close games or video apps.",
             EnginePolishPresentation.GraphicsMemoryNotice(GraphicsMemoryPlacement.CardButShort, "Cohere Large"));
         Assert.Equal(
-            "Your graphics card is short on memory, so Cohere Large is running on your processor.",
+            "Your graphics card is full, so Cohere Large is running on your processor until you close games or video apps.",
             EnginePolishPresentation.GraphicsMemoryNotice(GraphicsMemoryPlacement.Processor, "Cohere Large"));
     }
 

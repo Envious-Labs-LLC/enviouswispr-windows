@@ -213,9 +213,9 @@ public static class EnginePolishPresentation
     {
         GraphicsMemoryPlacement.Card => null,
         GraphicsMemoryPlacement.CardButShort =>
-            "Your graphics card is short on memory, so dictation may be slower.",
+            "Your graphics card is full, so dictation may be slower until you close games or video apps.",
         GraphicsMemoryPlacement.Processor =>
-            $"Your graphics card is short on memory, so {modelName} is running on your processor.",
+            $"Your graphics card is full, so {modelName} is running on your processor until you close games or video apps.",
     };
 
     public const string EgOneFullModelId = EgOneModelCatalog.FullId;
