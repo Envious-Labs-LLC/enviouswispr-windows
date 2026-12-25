@@ -315,9 +315,14 @@ public static class EnginePolishPresentation
     /// Seconds from the end of 30 seconds of speech to the words, measured in this app's own speech
     /// process on a fast desktop PC: on its graphics card, or on its processor.
     /// </summary>
+    /// <remarks>
+    /// MEASURE A CARD FIGURE AFTER A PAUSE. A card drops to its idle clocks between dictations, and the take
+    /// that follows is the one a person waits for: Whisper took 0.39 s then and 0.11 s straight after another
+    /// take (#547).
+    /// </remarks>
     public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics) => (engine, onGraphics) switch
     {
-        (FinalAsrEngine.Whisper, true) => "0.1 s",
+        (FinalAsrEngine.Whisper, true) => "0.4 s",
         (FinalAsrEngine.Whisper, false) => "4.5 s",
         // Parakeet stays on the processor, whatever the card.
         (FinalAsrEngine.Parakeet, _) => "1.5 s",
