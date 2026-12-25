@@ -47,6 +47,7 @@ $requiredIds = @(
     'llama-server-windows',
     'transcribe-cpp-windows',
     'cohere-transcribe-models',
+    'silero-vad-speech-check',
     'nvidia-cuda-runtime',
     'nvidia-cudnn-runtime',
     'minds14-public-uat-fixtures',
@@ -75,6 +76,9 @@ $expectedEvidence = @{
     'cohere-transcribe-models' = @(
         'Apache-2.0',
         'https://www.apache.org/licenses/LICENSE-2.0')
+    'silero-vad-speech-check' = @(
+        'MIT',
+        'https://github.com/snakers4/silero-vad/blob/v6.0/LICENSE')
     'nvidia-cuda-runtime' = @(
         'LicenseRef-NVIDIA-CUDA-EULA',
         'https://docs.nvidia.com/cuda/eula/')

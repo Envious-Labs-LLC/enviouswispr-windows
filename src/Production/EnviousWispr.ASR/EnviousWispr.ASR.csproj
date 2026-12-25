@@ -8,6 +8,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The "is anyone speaking" check (#552): Silero VAD v6.0, MIT, pinned by hash in SpeechPresenceCheck. -->
+    <None Include="Assets\silero_vad.onnx" Link="speech-check\silero_vad.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Assets\silero_vad.LICENSE.txt" Link="speech-check\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The GPU package contains the managed API, CPU execution provider, and CUDA provider.
          Referencing the CPU package beside it can select the wrong native onnxruntime.dll. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.29.0" />

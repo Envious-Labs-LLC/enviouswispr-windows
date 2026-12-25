@@ -80,6 +80,100 @@ public sealed class StreamingTranscriptionControllerTests
         Assert.Equal([AppEventCode.StreamingSegmentEmpty], world.Log.Codes);
     }
 
+    // A STRETCH THE SPEECH CHECK HEARD NOBODY IN IS NOT A MISSED STRETCH: what was committed stays, and the
+    // release reads only the rest. An engine that answers nothing on its own is still doubted (above). #552.
+    [Fact]
+    public async Task APieceTheSpeechCheckHeardNobodyInKeepsTheHeadStartAndAddsNothing()
+    {
+        var world = await TwoPiecesThenNobody();
+        var whole = Build((false, 200), (true, 3000), (false, 1200), (true, 3000), (false, 1200), (true, 2000));
+        world.Engine.NextNobodySpoke = false;
+        world.Engine.NextText = "and the tail";
+
+        var transcript = await world.Controller.TranscribeUsingAnyHeadStartAsync(
+            world.Engine, new CapturedAudio(world.Session, whole, SampleRate, 1), CancellationToken.None);
+
+        Assert.Equal("the first sentence and the tail", transcript.Text);
+        Assert.False(transcript.NobodySpoke);
+        var tail = world.Engine.Requests[2];
+        Assert.Equal(world.Engine.Requests[1].From + world.Engine.Requests[1].Length, tail.From);
+    }
+
+    [Fact]
+    public async Task ATailTheSpeechCheckHeardNobodyInEndsOnTheCommittedWords()
+    {
+        var world = await TwoPiecesThenNobody();
+        var whole = Build((false, 200), (true, 3000), (false, 1200), (true, 3000), (false, 1200), (true, 2000));
+
+        var transcript = await world.Controller.TranscribeUsingAnyHeadStartAsync(
+            world.Engine, new CapturedAudio(world.Session, whole, SampleRate, 1), CancellationToken.None);
+
+        Assert.Equal("the first sentence", transcript.Text);
+        Assert.False(transcript.NobodySpoke);
+        Assert.Equal(3, world.Engine.Requests.Length);
+        Assert.NotEqual(0, world.Engine.Requests[2].From);
+    }
+
+    [Fact]
+    public async Task ATakeWithNobodyInAnyPieceEndsEmptyAsNoSpeech()
+    {
+        var world = World.Build();
+        world.Audio.Samples = Build((false, 200), (true, 3000), (false, 1200), (true, 500));
+        world.Engine.NextText = "";
+        world.Engine.NextNobodySpoke = true;
+        world.Controller.Start(world.Session);
+        world.Clock.Advance(Poll);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        await world.Controller.StopAsync();
+        var whole = world.Audio.Samples;
+
+        var transcript = await world.Controller.TranscribeUsingAnyHeadStartAsync(
+            world.Engine, new CapturedAudio(world.Session, whole, SampleRate, 1), CancellationToken.None);
+
+        Assert.Empty(transcript.Text);
+        Assert.True(transcript.NobodySpoke);
+    }
+
+    // The retry that trims a quiet start exists for an engine that missed words. Where the check heard
+    // nobody no engine ran, and a trimmed copy could slip past the check and be typed. #552.
+    [Theory]
+    [InlineData(5_000)]
+    [InlineData(70_000)]
+    public async Task ATakeWithNobodyInItIsNotReadAgainWithItsQuietStartTrimmed(int noiseMilliseconds)
+    {
+        var world = World.Build();
+        var samples = Build((false, 1_000), (true, noiseMilliseconds));
+        Assert.NotEmpty(AudioQuietCut.FindDegradedLeadTrimCandidates(samples, SampleRate));
+        world.Engine.NextNobodySpoke = true;
+
+        var transcript = await world.Controller.TranscribeUsingAnyHeadStartAsync(
+            world.Engine, new CapturedAudio(world.Session, samples, SampleRate, 1), CancellationToken.None);
+
+        Assert.Empty(transcript.Text);
+        Assert.True(transcript.NobodySpoke);
+        Assert.Equal(samples.Length, world.Engine.Requests.Sum(request => request.Length));
+    }
+
+    /// <summary>One piece committed as words, then one the speech check heard nobody in.</summary>
+    private static async Task<World> TwoPiecesThenNobody()
+    {
+        var world = World.Build();
+        world.Audio.Samples = Build((false, 200), (true, 3000), (false, 1200), (true, 500));
+        world.Engine.NextText = "the first sentence";
+        world.Controller.Start(world.Session);
+        world.Clock.Advance(Poll);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+
+        world.Audio.Samples = Build((false, 200), (true, 3000), (false, 1200), (true, 3000), (false, 1200), (true, 500));
+        world.Engine.NextText = "";
+        world.Engine.NextNobodySpoke = true;
+        world.Clock.Advance(Poll);
+        await world.Clock.WhenRegistered(3).WaitAsync(Patience);
+        await world.Controller.StopAsync();
+        Assert.Equal([AppEventCode.StreamingSegmentCommitted, AppEventCode.StreamingSegmentEmpty], world.Log.Codes);
+        return world;
+    }
+
     [Fact]
     public async Task AFailedSegmentAbandonsTheHeadStartAndTheReleaseTranscribesEverything()
     {
@@ -988,6 +1082,7 @@ public sealed class StreamingTranscriptionControllerTests
 
         public string EngineId => "fake";
         public string NextText { get; set; } = "";
+        public bool NextNobodySpoke { get; set; }
         public Exception? ThrowOnTranscribe { get; set; }
         public bool HoldTranscriptions { get; set; }
         public CancellationToken Token { get; private set; }
@@ -1060,7 +1155,8 @@ public sealed class StreamingTranscriptionControllerTests
                 throw ThrowOnTranscribe;
             }
 
-            return new Transcript(audio.SessionId, NextText, EngineId, [], DetectedLanguage: "en");
+            return new Transcript(
+                audio.SessionId, NextText, EngineId, [], DetectedLanguage: "en", NobodySpoke: NextNobodySpoke);
         }
 
         /// <summary>Where a slice begins in the array it was sliced from; a slice of nothing is at zero.</summary>

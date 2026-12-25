@@ -274,7 +274,9 @@ try {
         'runtimes/transcribe/transcribe.dll',
         'runtimes/transcribe/ggml-vulkan.dll',
         'runtimes/transcribe/licenses/LICENSE',
-        'runtimes/transcribe/licenses/unicode/LICENSE'
+        'runtimes/transcribe/licenses/unicode/LICENSE',
+        'speech-check/silero_vad.onnx',
+        'speech-check/LICENSE.txt'
     )
     $casingResources = Join-Path $repoRoot 'src\Production\EnviousWispr.PostProcessing\Resources\Casing'
     foreach ($dictionary in Get-ChildItem -LiteralPath $casingResources -Filter '*.dic.br' -File) {

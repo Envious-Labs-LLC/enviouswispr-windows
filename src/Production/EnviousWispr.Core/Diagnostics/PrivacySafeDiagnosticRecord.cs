@@ -148,7 +148,8 @@ public sealed record PrivacySafeDiagnosticRecord(
     DiagnosticWordImport? WordImport = null,
     CaseRepairDecision? CaseRepairDecision = null,
     DictationTakeOutcome? TakeOutcome = null,
-    PasteKeyDiagnostic? PasteKeys = null)
+    PasteKeyDiagnostic? PasteKeys = null,
+    SpeechCheckDiagnostic? SpeechCheck = null)
 {
     public const long MaximumElapsedMilliseconds = 86_400_000;
 
@@ -195,6 +196,8 @@ public sealed record PrivacySafeDiagnosticRecord(
                 : null,
             entry.TakeOutcome is { } takeOutcome && Enum.IsDefined(takeOutcome) ? takeOutcome : null,
             // A SHORT PASTE KEYSTROKE AS CATEGORIES AND BOUNDED NUMBERS (#499), dropped whole when out of range.
-            entry.PasteKeys is { } pasteKeys && pasteKeys.IsWithinBounds() ? pasteKeys : null);
+            entry.PasteKeys is { } pasteKeys && pasteKeys.IsWithinBounds() ? pasteKeys : null,
+            // A RECORDING NOBODY SPOKE IN AS TWO BOUNDED NUMBERS (#552): its length and its highest score.
+            entry.SpeechCheck is { } speechCheck && speechCheck.IsWithinBounds() ? speechCheck : null);
     }
 }

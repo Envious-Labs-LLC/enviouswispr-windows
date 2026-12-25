@@ -26,6 +26,7 @@ public sealed class PatternTimeLimitTests
     [InlineData(typeof(ParakeetTranscriptionEngine), "HorizontalWhitespacePattern")]
     [InlineData(typeof(WhisperNonSpeechFilter), "NonSpeechMarkerPattern")]
     [InlineData(typeof(WhisperNonSpeechFilter), "HorizontalWhitespacePattern")]
+    [InlineData(typeof(WhisperNonSpeechFilter), "StarredNotePattern")]
     public void TheEngineCleanupPatternsAllowFiveSeconds(Type owner, string method) =>
         Assert.Equal(TimeSpan.FromSeconds(5), PatternOf(owner, method).MatchTimeout);
 
