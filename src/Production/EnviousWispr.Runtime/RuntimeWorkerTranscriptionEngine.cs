@@ -38,8 +38,7 @@ public sealed record RuntimeWorkerTranscriptionOptions(
     Func<bool>? IsSessionActive = null,
     TimeProvider? Clock = null,
     TimeSpan? IdleCheckInterval = null,
-    IAppLogger? Logger = null,
-    bool AllowThreadSpinning = true);
+    IAppLogger? Logger = null);
 
 internal interface IWorkerTranscriptionRuntime : ITranscriptionEngine, IAsyncDisposable
 {
@@ -660,10 +659,6 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             arguments.Add("--asr-disable-fp32-fallback");
         }
 
-        if (options.Engine == FinalAsrEngine.Parakeet && !options.AllowThreadSpinning)
-        {
-            arguments.Add("--asr-disable-thread-spinning");
-        }
         if (!string.IsNullOrWhiteSpace(options.CudaRuntimeDirectory))
         {
             arguments.Add("--asr-cuda-runtime-directory");

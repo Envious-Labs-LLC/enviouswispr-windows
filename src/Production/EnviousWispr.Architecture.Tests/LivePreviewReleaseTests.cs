@@ -92,20 +92,6 @@ public sealed class LivePreviewReleaseTests
         runtime.Finish();
     }
 
-    [Fact]
-    public void TheParakeetPreviewWorkerDoesNotSpinBetweenPasses()
-    {
-        var options = new RuntimeWorkerTranscriptionOptions(
-            "worker.exe",
-            "model",
-            RuntimeProviderKind.Cpu,
-            ParakeetModelPack.Quantized,
-            IntraOpThreads: 8);
-
-        Assert.True(options.AllowThreadSpinning);
-        Assert.False(RuntimeWorkerLivePreviewEngine.NormalizePreviewOptions(options).AllowThreadSpinning);
-    }
-
     private static RuntimeWorkerLivePreviewEngine WarmPreview(HeldRuntime runtime, RuntimeResourceArbiter arbiter) =>
         new(runtime, arbiter, RuntimeResourceKind.Cpu, keepWarmBetweenTakes: true);
 
