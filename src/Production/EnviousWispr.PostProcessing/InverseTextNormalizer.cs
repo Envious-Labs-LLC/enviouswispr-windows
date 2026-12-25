@@ -409,10 +409,13 @@ public static partial class InverseTextNormalizer
             @"\b[\d,]+(?:\s+slash\s+[\d,]+)+\b",
             match => string.Join('/', Regex.Split(match.Value, @"\s+slash\s+", RegexOptions.IgnoreCase)
                 .Select(part => part.Replace(",", string.Empty, StringComparison.Ordinal).Trim())));
+        var beforeDigitRanges = working;
         working = Replace(
             working,
             @"(?<![-\d.])\b(\d+)\s+to\s+(\d+)\b",
-            match => $"{match.Groups[1].Value}-{match.Groups[2].Value}",
+            match => TouchesDashedNumber(beforeDigitRanges, match)
+                ? match.Value
+                : $"{match.Groups[1].Value}-{match.Groups[2].Value}",
             ignoreCase: false);
         working = Replace(
             working,
@@ -815,12 +818,12 @@ public static partial class InverseTextNormalizer
             }
 
             var joined = string.Concat(digits);
-            if (joined.Length == 7)
+            if (joined.Length == 7 && IsGroupedAs(digits, 3, 4))
             {
                 return $" {joined[..3]}-{joined[3..]} ";
             }
 
-            if (joined.Length == 10)
+            if (joined.Length == 10 && IsGroupedAs(digits, 3, 3, 4))
             {
                 return $" {joined[..3]}-{joined[3..6]}-{joined[6..]} ";
             }
@@ -828,6 +831,31 @@ public static partial class InverseTextNormalizer
             var hasWordZero = tokens.Any(token => token is "zero" or "oh" or "o");
             return hasWordZero && joined.Length <= 6 ? " " + joined + " " : match.Value;
         });
+
+    // A phone number's groups: each is one written block of the group's size, or that many digits said or
+    // written one at a time. A number written in thousands ("1 250 000") never has this shape.
+    private static bool IsGroupedAs(List<string> blocks, params ReadOnlySpan<int> groups)
+    {
+        var at = 0;
+        foreach (var size in groups)
+        {
+            if (at < blocks.Count && blocks[at].Length == size)
+            {
+                at++;
+                continue;
+            }
+
+            for (var digit = 0; digit < size; digit++)
+            {
+                if (at >= blocks.Count || blocks[at++].Length != 1)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return at == blocks.Count;
+    }
 
     private static string NormalizeDigitScales(string input) => Replace(
         input,
@@ -852,13 +880,17 @@ public static partial class InverseTextNormalizer
         var result = Replace(
             input,
             $@"\bbetween\s+(?<left>{NumberOrDigitRun})\s+and\s+(?<right>{NumberOrDigitRun})\b",
-            match => match.Groups["left"].Value.Contains(" and ", StringComparison.OrdinalIgnoreCase)
+            match => match.Groups["left"].Value.Contains(" and ", StringComparison.OrdinalIgnoreCase) ||
+                    TouchesDashedNumber(input, match)
                 ? match.Value
                 : TryRange(match.Groups["left"].Value, match.Groups["right"].Value, "between ") ?? match.Value);
+        var beforeRanges = result;
         result = Replace(
             result,
             $@"\b(?<left>{NumberOrDigitRun})\s+(?:to|through)\s+(?<right>{NumberOrDigitRun})\b",
-            match => TryRange(match.Groups["left"].Value, match.Groups["right"].Value, string.Empty) ?? match.Value);
+            match => TouchesDashedNumber(beforeRanges, match)
+                ? match.Value
+                : TryRange(match.Groups["left"].Value, match.Groups["right"].Value, string.Empty) ?? match.Value);
         result = Replace(
             result,
             $@"\b(?<values>{NumberOrDigitRun}(?:\s+slash\s+{NumberOrDigitRun})+)\b",
@@ -879,6 +911,14 @@ public static partial class InverseTextNormalizer
                     groupThousands: true);
                 return joined is "1 by 1" ? match.Value : joined ?? match.Value;
             });
+    }
+
+    // A range joins two whole numbers, never a piece of a dashed one: "send 500 to 212-555-0147" stays.
+    private static bool TouchesDashedNumber(string text, Match match)
+    {
+        var end = match.Index + match.Length;
+        return (match.Index >= 2 && text[match.Index - 1] == '-' && char.IsAsciiDigit(text[match.Index - 2])) ||
+            (end + 1 < text.Length && text[end] == '-' && char.IsAsciiDigit(text[end + 1]));
     }
 
     private static string NormalizeOrdinals(string input)
