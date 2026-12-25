@@ -26,8 +26,6 @@ public partial class App
     private readonly GraphicsMemoryPolicy _graphicsMemoryPolicy = new(TimeProvider.System);
     private readonly SemaphoreSlim _graphicsMemoryGate = new(1, 1);
 
-    // The model the policy is about, by the card check's own key.
-    private string? _graphicsMemoryModel;
     private bool _graphicsMemoryUnreadableLogged;
     private bool _timingProcessor;
 
@@ -45,7 +43,7 @@ public partial class App
 
     private bool IsMovedForMemory(FinalAsrEngine engine) =>
         _graphicsMemoryPolicy.Placement == GraphicsMemoryPlacement.Processor &&
-        string.Equals(_graphicsMemoryModel, WarmUpKey(engine), StringComparison.Ordinal);
+        _graphicsMemoryPolicy.IsAbout(WarmUpKey(engine));
 
     /// <summary>What a model that was just loaded is watched for, and the first reading of the card.</summary>
     private void WatchGraphicsMemory(FinalAsrEngine engine)
@@ -70,10 +68,9 @@ public partial class App
     private void FollowGraphicsMemoryModel(FinalAsrEngine engine)
     {
         var key = WarmUpKey(engine);
-        if (!string.Equals(_graphicsMemoryModel, key, StringComparison.Ordinal))
+        if (!_graphicsMemoryPolicy.IsAbout(key))
         {
-            _graphicsMemoryModel = key;
-            _graphicsMemoryPolicy.Reset();
+            _graphicsMemoryPolicy.Follow(key);
             _graphicsMemorySaid = GraphicsMemoryPlacement.Card;
         }
     }
@@ -95,21 +92,28 @@ public partial class App
             await _graphicsMemoryGate.WaitAsync(cancellation).ConfigureAwait(true);
             try
             {
-                if (Leaving ||
-                    !string.Equals(_graphicsMemoryModel, WarmUpKey(engine), StringComparison.Ordinal) ||
-                    (take is null && !_graphicsMemoryPolicy.ReadingDue))
+                var key = WarmUpKey(engine);
+                if (Leaving || !_graphicsMemoryPolicy.IsAbout(key) || (take is null && !_graphicsMemoryPolicy.ReadingDue))
                 {
                     return;
                 }
 
                 var reading = await ReadGraphicsMemoryAsync(engine, cancellation).ConfigureAwait(true);
+
+                // Another model may have been chosen while the card was read: none of this is about it.
+                if (Leaving || !_graphicsMemoryPolicy.IsAbout(key))
+                {
+                    return;
+                }
+
                 var before = _graphicsMemoryPolicy.Placement;
-                _graphicsMemoryPolicy.Reading(GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine)));
-                var processorTime = WarmUpLedger.ProcessorTimeFor(WarmUpKey(engine), WarmUpStamp());
+                _graphicsMemoryPolicy.Reading(key, GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine)));
+                var processorTime = WarmUpLedger.ProcessorTimeFor(key, WarmUpStamp());
                 if (take is { Warm: true })
                 {
                     var clip = KnownSpeech.Load().Audio;
                     _graphicsMemoryPolicy.CardTake(
+                        key,
                         take.Took,
                         take.Audio,
                         processorTime,
@@ -277,9 +281,13 @@ public partial class App
             return;
         }
 
-        FollowGraphicsMemoryModel(engine);
+        // A meeting's or a file's own model, or one left while the card was read, moves nothing.
         var before = _graphicsMemoryPolicy.Placement;
-        _graphicsMemoryPolicy.CardFailed();
+        if (!_graphicsMemoryPolicy.CardFailed(WarmUpKey(engine)))
+        {
+            return;
+        }
+
         _graphicsMemoryMoveDue = true;
         if (before != GraphicsMemoryPlacement.Processor)
         {

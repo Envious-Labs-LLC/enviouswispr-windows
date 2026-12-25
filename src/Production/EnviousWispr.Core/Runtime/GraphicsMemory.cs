@@ -109,6 +109,10 @@ public enum GraphicsMemoryPlacement
 /// What to do about a card that is short on memory (#549). The chosen model never changes, only the
 /// device, and it moves to the processor only when this PC's own times say the processor is faster.
 /// </summary>
+/// <remarks>
+/// It is about one model at a time, named to <see cref="Follow"/>. A reading, a take or a failure that
+/// names another is ignored: it was asked for before the model changed, or by a meeting's own model.
+/// </remarks>
 public sealed class GraphicsMemoryPolicy(TimeProvider clock)
 {
     public static readonly TimeSpan ReturnCheckInterval = TimeSpan.FromMinutes(10);
@@ -117,6 +121,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
 
     private DateTimeOffset _lastReading;
     private int _slowTakes;
+    private string? _model;
 
     public GraphicsMemoryPlacement Placement { get; private set; }
 
@@ -124,8 +129,25 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     public bool ReadingDue =>
         Placement != GraphicsMemoryPlacement.Processor || clock.GetUtcNow() - _lastReading >= ReturnCheckInterval;
 
-    public void Reading(GraphicsMemoryFit fit)
+    public bool IsAbout(string model) => string.Equals(_model, model, StringComparison.Ordinal);
+
+    /// <summary>The model that takes dictation now. Nothing learned about another applies to it.</summary>
+    public void Follow(string model)
     {
+        if (!IsAbout(model))
+        {
+            _model = model;
+            Reset();
+        }
+    }
+
+    public void Reading(string model, GraphicsMemoryFit fit)
+    {
+        if (!IsAbout(model))
+        {
+            return;
+        }
+
         _lastReading = clock.GetUtcNow();
         switch (fit)
         {
@@ -150,8 +172,18 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     /// The processor's time is for its known clip; audio longer than the clip is given that much longer,
     /// and shorter audio no less, so a short piece never moves speech on a guess.
     /// </summary>
-    public void CardTake(TimeSpan took, TimeSpan audio, TimeSpan? processorTime, TimeSpan processorClip)
+    public void CardTake(
+        string model,
+        TimeSpan took,
+        TimeSpan audio,
+        TimeSpan? processorTime,
+        TimeSpan processorClip)
     {
+        if (!IsAbout(model))
+        {
+            return;
+        }
+
         if (Placement != GraphicsMemoryPlacement.CardButShort ||
             processorTime is not { } processor ||
             processorClip <= TimeSpan.Zero)
@@ -168,15 +200,24 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
     }
 
-    /// <summary>The card failed while short on memory: the processor serves, and the card is not blamed.</summary>
-    public void CardFailed()
+    /// <summary>
+    /// The card failed while short on memory: the processor serves, and the card is not blamed. False
+    /// when the failure was another model's, which moves nothing.
+    /// </summary>
+    public bool CardFailed(string model)
     {
+        if (!IsAbout(model))
+        {
+            return false;
+        }
+
         Placement = GraphicsMemoryPlacement.Processor;
         _slowTakes = 0;
         _lastReading = clock.GetUtcNow();
+        return true;
     }
 
-    /// <summary>Another model: nothing learned about the last one applies.</summary>
+    /// <summary>Back on the card with nothing learned.</summary>
     public void Reset()
     {
         Placement = GraphicsMemoryPlacement.Card;

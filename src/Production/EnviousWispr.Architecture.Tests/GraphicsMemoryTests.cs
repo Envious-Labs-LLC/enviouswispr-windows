@@ -12,6 +12,7 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class GraphicsMemoryTests
 {
     private const long MiB = 1024 * 1024;
+    private const string Model = "model";
     private static readonly TimeSpan Clip = TimeSpan.FromSeconds(6);
 
     [Fact]
@@ -89,13 +90,15 @@ public sealed class GraphicsMemoryTests
     {
         var policy = Short();
         var processor = TimeSpan.FromSeconds(2);
+        void Take(double seconds) =>
+            policy.CardTake(Model, TimeSpan.FromSeconds(seconds), Clip, processor, Clip);
 
-        policy.CardTake(TimeSpan.FromSeconds(3), Clip, processor, Clip);
+        Take(3);
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
-        policy.CardTake(TimeSpan.FromSeconds(1), Clip, processor, Clip);
-        policy.CardTake(TimeSpan.FromSeconds(3), Clip, processor, Clip);
+        Take(1);
+        Take(3);
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
-        policy.CardTake(TimeSpan.FromSeconds(3), Clip, processor, Clip);
+        Take(3);
         Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
     }
 
@@ -109,7 +112,7 @@ public sealed class GraphicsMemoryTests
 
         for (var take = 0; take < 4; take++)
         {
-            policy.CardTake(TimeSpan.FromSeconds(3), Clip, processor, Clip);
+            policy.CardTake(Model, TimeSpan.FromSeconds(3), Clip, processor, Clip);
         }
 
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
@@ -122,10 +125,10 @@ public sealed class GraphicsMemoryTests
         var processor = TimeSpan.FromSeconds(2);
 
         // Thirty seconds of speech is five clips, so eight seconds on the card still beats the processor.
-        policy.CardTake(TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(30), processor, Clip);
-        policy.CardTake(TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(30), processor, Clip);
-        policy.CardTake(TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1), processor, Clip);
-        policy.CardTake(TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1), processor, Clip);
+        policy.CardTake(Model, TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(30), processor, Clip);
+        policy.CardTake(Model, TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(30), processor, Clip);
+        policy.CardTake(Model, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1), processor, Clip);
+        policy.CardTake(Model, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1), processor, Clip);
 
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
     }
@@ -135,16 +138,17 @@ public sealed class GraphicsMemoryTests
     {
         var clock = new Deterministic.ManualClock();
         var policy = new GraphicsMemoryPolicy(clock);
-        policy.Reading(GraphicsMemoryFit.DoesNotFit);
-        policy.CardFailed();
+        policy.Follow(Model);
+        policy.Reading(Model, GraphicsMemoryFit.DoesNotFit);
+        Assert.True(policy.CardFailed(Model));
         Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
         Assert.False(policy.ReadingDue);
 
         clock.Advance(GraphicsMemoryPolicy.ReturnCheckInterval);
         Assert.True(policy.ReadingDue);
-        policy.Reading(GraphicsMemoryFit.DoesNotFit);
+        policy.Reading(Model, GraphicsMemoryFit.DoesNotFit);
         Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
-        policy.Reading(GraphicsMemoryFit.Fits);
+        policy.Reading(Model, GraphicsMemoryFit.Fits);
 
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
     }
@@ -153,12 +157,26 @@ public sealed class GraphicsMemoryTests
     public void AReadingThatCouldNotBeMadeChangesNothing()
     {
         var policy = new GraphicsMemoryPolicy(TimeProvider.System);
-        policy.Reading(GraphicsMemoryFit.Unknown);
+        policy.Follow(Model);
+        policy.Reading(Model, GraphicsMemoryFit.Unknown);
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
 
-        policy.Reading(GraphicsMemoryFit.DoesNotFit);
-        policy.Reading(GraphicsMemoryFit.Unknown);
+        policy.Reading(Model, GraphicsMemoryFit.DoesNotFit);
+        policy.Reading(Model, GraphicsMemoryFit.Unknown);
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+    }
+
+    [Fact]
+    public void NothingAboutAModelThatIsNotTheChosenOneMovesSpeech()
+    {
+        var policy = Short();
+
+        // Chosen while the card was still being read, or the meetings' own model.
+        policy.Follow("another");
+        policy.Reading(Model, GraphicsMemoryFit.DoesNotFit);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+        Assert.False(policy.CardFailed(Model));
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
     }
 
     [Theory]
@@ -248,7 +266,8 @@ public sealed class GraphicsMemoryTests
     private static GraphicsMemoryPolicy Short()
     {
         var policy = new GraphicsMemoryPolicy(TimeProvider.System);
-        policy.Reading(GraphicsMemoryFit.DoesNotFit);
+        policy.Follow(Model);
+        policy.Reading(Model, GraphicsMemoryFit.DoesNotFit);
         return policy;
     }
 }
