@@ -10,7 +10,8 @@ namespace EnviousWispr.Core.Dictation;
 /// </summary>
 public static partial class WhisperNonSpeechFilter
 {
-    private const int RegexTimeoutMilliseconds = 250;
+    // Above the length of any freeze of a busy PC seen so far; a short limit fails a take, not a pattern.
+    private const int RegexTimeoutMilliseconds = 5_000;
 
     [GeneratedRegex(
         @"(?:\[\s*(?:BLANK[\s_-]*AUDIO|MUSIC(?:\s+PLAYING)?|SILENCE|NO[\s_-]*SPEECH|INAUDIBLE|APPLAUSE|LAUGHTER|LAUGHING|SOUND|(?:BACKGROUND[\s_-]*)?NOISE|COUGH(?:ING|S)?|BREATHING|SIGH(?:ING|S)?|TYPING|CLICKING|STATIC|BEEP(?:ING|S)?|BELL(?:S)?|FOOTSTEPS)\s*\]|\(\s*(?:BLANK[\s_-]*AUDIO|MUSIC(?:\s+PLAYING)?|SILENCE|NO[\s_-]*SPEECH|INAUDIBLE|APPLAUSE|LAUGHTER|LAUGHING|SOUND|(?:BACKGROUND[\s_-]*)?NOISE|COUGH(?:ING|S)?|BREATHING|SIGH(?:ING|S)?|TYPING|CLICKING|STATIC|BEEP(?:ING|S)?|BELL(?:S)?|FOOTSTEPS)\s*\)|<\|[^<>\r\n]{1,64}\|>|[\u266A\u266B\u266C][^\u266A\u266B\u266C\r\n]{0,120}[\u266A\u266B\u266C]|[\u266A\u266B\u266C]+)",
@@ -28,6 +29,20 @@ public static partial class WhisperNonSpeechFilter
             return string.Empty;
         }
 
+        try
+        {
+            return RemoveMarkers(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // THE TAKE COMES FIRST. A marker left in the text is better than a speech process that
+            // crashes over it. Ref: #568.
+            return text.Trim();
+        }
+    }
+
+    private static string RemoveMarkers(string text)
+    {
         var matches = NonSpeechMarkerPattern().Matches(text);
         if (matches.Count == 0)
         {

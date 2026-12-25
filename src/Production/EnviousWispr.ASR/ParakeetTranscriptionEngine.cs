@@ -56,10 +56,10 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
     [GeneratedRegex(
         @"[ \t]+([.,!?;:\)\]\}\u2019\u201D]|'(?:s|t|re|ve|ll|d|m)\b)",
         RegexOptions.CultureInvariant,
-        matchTimeoutMilliseconds: 500)]
+        matchTimeoutMilliseconds: 5_000)]
     private static partial Regex SpaceBeforeClosingPunctuationPattern();
 
-    [GeneratedRegex(@"[ \t]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    [GeneratedRegex(@"[ \t]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 5_000)]
     private static partial Regex HorizontalWhitespacePattern();
 
     private static readonly HashSet<string> LowercaseProtectedAbbreviations = new(StringComparer.Ordinal)
@@ -544,9 +544,18 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
             return string.Empty;
         }
 
-        var strippedBeforeClosing = SpaceBeforeClosingPunctuationPattern().Replace(rawText, "$1");
-        var collapsed = HorizontalWhitespacePattern().Replace(strippedBeforeClosing, " ").Trim();
-        return RepairPostPeriodBoundarySpacing(collapsed);
+        try
+        {
+            var strippedBeforeClosing = SpaceBeforeClosingPunctuationPattern().Replace(rawText, "$1");
+            var collapsed = HorizontalWhitespacePattern().Replace(strippedBeforeClosing, " ").Trim();
+            return RepairPostPeriodBoundarySpacing(collapsed);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // THE TAKE COMES FIRST: the decoder's words go on with their spacing as decoded. Left to
+            // escape, this crashed the speech process over one space before a comma. Ref: #568.
+            return RepairPostPeriodBoundarySpacing(rawText.Trim());
+        }
     }
 
     internal static string RepairPostPeriodBoundarySpacing(string text)
