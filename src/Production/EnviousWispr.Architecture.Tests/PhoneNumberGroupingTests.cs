@@ -81,7 +81,7 @@ public sealed class PhoneNumberGroupingTests
     [Fact]
     public async Task AGroupedNumberSurvivesTheWholePipeline()
     {
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
 
         var result = await pipeline.ProcessAsync(new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "the town has 1 000 000 people", ParakeetModelIds.Final),
@@ -96,7 +96,7 @@ public sealed class PhoneNumberGroupingTests
     [Fact]
     public async Task AShortFrenchTakeKeepsItsGroupedNumber()
     {
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
 
         var result = await pipeline.ProcessAsync(new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "environ 1 250 000", ParakeetModelIds.Final),

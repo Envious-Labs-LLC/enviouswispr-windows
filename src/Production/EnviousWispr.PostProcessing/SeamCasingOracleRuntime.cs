@@ -81,6 +81,20 @@ public sealed class SeamCasingOracleRuntime : ISeamCasingOracle
         }
     }
 
+    /// <summary>A language's word list when it is already in memory, otherwise null. It never loads one.</summary>
+    internal WordList? LoadedDictionary(string baseCode)
+    {
+        if (!_slots.TryGetValue(baseCode, out var slot))
+        {
+            return null;
+        }
+
+        lock (slot.Gate)
+        {
+            return slot.Dictionary;
+        }
+    }
+
     public void Prewarm()
     {
         _ = _armB.Value;

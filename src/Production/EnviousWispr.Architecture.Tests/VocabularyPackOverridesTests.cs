@@ -573,7 +573,7 @@ public sealed class VocabularyPackOverridesTests
                 new EditAlignment.Run("ekipt", "accept", 0, 1, 0, 1, [EditAlignment.Label.Substitute]),
                 new EditAlignment.Run("doc file", "Dockerfile", 2, 4, 2, 3, [EditAlignment.Label.Substitute]),
             ],
-            new CorrectionCandidateFilter.Inputs([], activePackEntries, new HashSet<string>(StringComparer.Ordinal)));
+            new CorrectionCandidateFilter.Inputs([], activePackEntries, new HashSet<string>(StringComparer.Ordinal), "en"));
 
         Assert.IsType<CorrectionCandidateFilter.Disposition.Candidate>(filtered[0].Disposition);
         Assert.IsType<CorrectionCandidateFilter.Disposition.AlreadyCovered>(filtered[1].Disposition);
