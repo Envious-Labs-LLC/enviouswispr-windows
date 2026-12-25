@@ -21,9 +21,10 @@ var audioDirectory = ArgumentValue("--audio") ?? Path.Combine(
     "Envious Labs",
     "EnviousWispr",
     "audio-archive");
-var provider = args.Contains("cpu", StringComparer.OrdinalIgnoreCase)
-    ? RuntimeProviderKind.Cpu
-    : RuntimeProviderKind.Cuda;
+// The processor, as the app's live preview does; "vulkan" measures the same model on the graphics card.
+var provider = args.Contains("vulkan", StringComparer.OrdinalIgnoreCase)
+    ? RuntimeProviderKind.Vulkan
+    : RuntimeProviderKind.Cpu;
 var repeats = int.TryParse(ArgumentValue("--repeats"), out var parsed) ? Math.Max(1, parsed) : 3;
 // NO PADDING, NO LOOPING, NO SYNTHESIS: A WINDOW IS ONLY MEASURED WHERE REAL AUDIO REACHES IT.
 // Looping a short take up to the window length was tried and thrown away. It produced a flat curve -
@@ -79,8 +80,7 @@ await using var engine = new RuntimeWorkerTranscriptionEngine(new RuntimeWorkerT
     TranscriptionTimeout: TimeSpan.FromSeconds(120),
     Engine: FinalAsrEngine.Whisper,
     WhisperPack: WhisperModelPack.PreviewSmall,
-    Language: "auto",
-    CudaRuntimeDirectory: CudaRuntimeDirectory.ForTooling()));
+    Language: "auto"));
 
 var started = await engine.StartAsync();
 if (!started.Succeeded)

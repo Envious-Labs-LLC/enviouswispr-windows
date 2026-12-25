@@ -186,29 +186,21 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
     private const int HeapStride = 16;
 
     public static GraphicsCard? Find(GraphicsCardChoice choice) =>
-        choice == GraphicsCardChoice.Cuda ? FindCuda() : FindVulkan((kinds, _) => Choose(choice, kinds));
+        choice == GraphicsCardChoice.Cuda ? FindCuda() : FindVulkan((kinds, _) => Choose(kinds));
 
     /// <summary>Which of the listed devices the library opens, by their kinds in the order Vulkan gives them.</summary>
-    internal static int? Choose(GraphicsCardChoice choice, IReadOnlyList<uint> deviceTypes)
+    /// <remarks>Graphics built into the processor shares the PC's memory, so it has none of its own to read.</remarks>
+    internal static int? Choose(IReadOnlyList<uint> deviceTypes)
     {
-        int? firstOfAny = null;
         for (var index = 0; index < deviceTypes.Count; index++)
         {
-            if (deviceTypes[index] is not (DiscreteGpu or IntegratedGpu))
-            {
-                continue;
-            }
-
-            if (choice == GraphicsCardChoice.VulkanOwnMemoryFirst && deviceTypes[index] == DiscreteGpu)
+            if (deviceTypes[index] == DiscreteGpu)
             {
                 return index;
             }
-
-            firstOfAny ??= index;
         }
 
-        // Graphics built into the processor shares the PC's memory, so it has no memory of its own to read.
-        return firstOfAny is { } first && deviceTypes[first] == DiscreteGpu ? first : null;
+        return null;
     }
 
     private static GraphicsCard? FindVulkan(Func<uint[], (uint Low, uint High)?[], int?> pick)

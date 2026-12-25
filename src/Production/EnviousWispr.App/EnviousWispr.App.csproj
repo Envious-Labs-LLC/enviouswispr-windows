@@ -196,5 +196,4 @@
     <Copy SourceFiles="@(UnpackagedWinUiXbf)" DestinationFiles="@(UnpackagedWinUiXbf->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(UnpackagedWinUiPri)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
-  <Import Project="..\DropForeignWhisperNatives.targets" />
 </Project>

@@ -460,7 +460,7 @@
                                     </Border>
                                     <TextBlock x:Name="OnboardingWhisperCompareSizeText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Download: 548 MB" TextWrapping="Wrap" />
                                     <TextBlock x:Name="OnboardingWhisperCompareSpeedText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="Covers 99+ languages and mixed scripts." TextWrapping="Wrap" />
-                                    <TextBlock x:Name="OnboardingWhisperCompareDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Best with NVIDIA GPU; runs locally on CPU too." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="OnboardingWhisperCompareDetailText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Best with a graphics card; runs locally on CPU too." TextWrapping="Wrap" />
                                 </StackPanel>
                             </RadioButton>
                         </Grid>

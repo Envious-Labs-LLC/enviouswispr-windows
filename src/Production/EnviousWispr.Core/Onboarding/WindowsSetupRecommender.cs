@@ -15,8 +15,7 @@ public sealed record SetupHardwareSnapshot(
     ProcessorArchitectureKind Architecture,
     double? AvailableDiskGb,
     string? SelectedLanguageCode,
-    string? SystemLanguageCode,
-    bool CudaRuntimeInstalled);
+    string? SystemLanguageCode);
 
 public sealed record SpeechRecommendation(
     string RuleId,
@@ -181,10 +180,9 @@ public static class WindowsSetupRecommender
     public static string EstimateSpeechHeroTime(FinalAsrEngine engine, SetupHardwareSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        var usesNvidiaCuda = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda && snapshot.CudaRuntimeInstalled;
         return engine switch
         {
-            FinalAsrEngine.Whisper => usesNvidiaCuda ? "GPU fast" : "99+ langs",
+            FinalAsrEngine.Whisper => "99+ langs",
             FinalAsrEngine.Parakeet => "Fast local",
             FinalAsrEngine.CohereLarge => "Most accurate",
             FinalAsrEngine.CohereSmall => "Fast local",
@@ -194,18 +192,16 @@ public static class WindowsSetupRecommender
     public static string DescribeSpeechHardwareBadge(FinalAsrEngine engine, SetupHardwareSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        var usesNvidiaCuda = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda && snapshot.CudaRuntimeInstalled;
         return engine switch
         {
             // The Parakeet that Setup installs runs on the processor, whatever the card.
             FinalAsrEngine.Parakeet => "Runs locally on your CPU",
 
             // Whisper also uses any maker's card once the card passes its check (#521).
-            FinalAsrEngine.Whisper => usesNvidiaCuda ? "Runs on your NVIDIA GPU"
-                : snapshot.GpuKind == GpuAccelerationKind.None ? "Runs locally on your CPU"
+            FinalAsrEngine.Whisper => snapshot.GpuKind == GpuAccelerationKind.None ? "Runs locally on your CPU"
                 : "Runs on your PC",
 
-            // Cohere uses any maker's card without the NVIDIA pack, so CUDA says nothing about it.
+            // Cohere uses any maker's card.
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Runs on your PC",
         };
     }
@@ -252,8 +248,6 @@ public static class WindowsSetupRecommender
 
         var whisperSpeedNote = snapshot.GpuKind switch
         {
-            GpuAccelerationKind.NvidiaCuda when snapshot.CudaRuntimeInstalled =>
-                "Accelerated on your NVIDIA GPU via CUDA for fast local transcription.",
             GpuAccelerationKind.None =>
                 "Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU.",
             _ => "Can use your graphics card after a quick check. Runs on your processor until then.",

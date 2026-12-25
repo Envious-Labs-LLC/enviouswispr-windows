@@ -23,8 +23,7 @@ public sealed record SpeechEngineModelState(
     double? DownloadPercent = null,
     string? StatusDetail = null,
     string? BundleSizeText = null,
-    bool RunsOnGraphics = false,
-    bool ThroughVulkan = false)
+    bool RunsOnGraphics = false)
 {
     public static SpeechEngineModelState Unknown(string bundleSizeText) => new(
         IsInstalled: false,
@@ -314,19 +313,22 @@ public static class EnginePolishPresentation
 
     /// <summary>
     /// Seconds from the end of 30 seconds of speech to the words, measured in this app's own speech
-    /// process on a fast desktop PC: on its NVIDIA card, or on its processor.
+    /// process on a fast desktop PC: on its graphics card, or on its processor.
     /// </summary>
-    public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics, bool throughVulkan = false) => (engine, onGraphics) switch
+    /// <remarks>
+    /// MEASURE A CARD FIGURE AFTER A PAUSE. A card drops to its idle clocks between dictations, and the take
+    /// that follows is the one a person waits for. Straight after another take: Whisper 0.11 s, Cohere Large
+    /// 0.23 s, Cohere Small 0.16 s. After a pause: 0.39, 0.61 and 0.60 s (#547).
+    /// </remarks>
+    public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics) => (engine, onGraphics) switch
     {
-        // Whisper through Vulkan, without NVIDIA's own files, measured on the same card (#521).
-        (FinalAsrEngine.Whisper, true) when throughVulkan => "0.6 s",
-        (FinalAsrEngine.Whisper, true) => "0.2 s",
-        (FinalAsrEngine.Whisper, false) => "11 s",
+        (FinalAsrEngine.Whisper, true) => "0.4 s",
+        (FinalAsrEngine.Whisper, false) => "4.5 s",
         // Parakeet stays on the processor, whatever the card.
         (FinalAsrEngine.Parakeet, _) => "1.5 s",
-        (FinalAsrEngine.CohereLarge, true) => "0.2 s",
+        (FinalAsrEngine.CohereLarge, true) => "0.6 s",
         (FinalAsrEngine.CohereLarge, false) => "1.9 s",
-        (FinalAsrEngine.CohereSmall, true) => "0.1 s",
+        (FinalAsrEngine.CohereSmall, true) => "0.6 s",
         (FinalAsrEngine.CohereSmall, false) => "0.6 s",
     };
 
@@ -368,7 +370,7 @@ public static class EnginePolishPresentation
             : state.BundleSizeText;
         var hardwareNote = engine switch
         {
-            FinalAsrEngine.Whisper => "Best with NVIDIA GPU",
+            FinalAsrEngine.Whisper => "Best with a graphics card",
             FinalAsrEngine.Parakeet => "Runs fast on CPU",
             FinalAsrEngine.CohereLarge => "Uses your graphics card",
             FinalAsrEngine.CohereSmall => "Runs fast on CPU",

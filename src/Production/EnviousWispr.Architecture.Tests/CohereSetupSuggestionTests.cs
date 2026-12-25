@@ -72,6 +72,5 @@ public sealed class CohereSetupSuggestionTests
             Architecture: ProcessorArchitectureKind.X64,
             AvailableDiskGb: 100,
             SelectedLanguageCode: language,
-            SystemLanguageCode: "en-US",
-            CudaRuntimeInstalled: false);
+            SystemLanguageCode: "en-US");
 }

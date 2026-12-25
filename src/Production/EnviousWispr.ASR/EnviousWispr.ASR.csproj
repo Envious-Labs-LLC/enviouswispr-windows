@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="EnviousWispr.Architecture.Tests" />
+    <!-- The model check counts the library's windows against its segments. -->
+    <InternalsVisibleTo Include="EnviousWispr.Whisper.Uat" />
   </ItemGroup>
 
   <ItemGroup>
@@ -17,6 +19,5 @@
     <!-- The GPU package contains the managed API, CPU execution provider, and CUDA provider.
          Referencing the CPU package beside it can select the wrong native onnxruntime.dll. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.29.0" />
-    <PackageReference Include="Whisper.net" Version="1.9.1" />
   </ItemGroup>
 </Project>

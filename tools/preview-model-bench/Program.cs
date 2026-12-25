@@ -173,8 +173,12 @@ var worker = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.
 var results = new List<CandidateResult>();
 foreach (var candidate in candidates)
 {
-    foreach (var provider in providers)
+    foreach (var requested in providers)
     {
+        // "cuda" asks for the graphics card, and Whisper runs there on Vulkan.
+        var provider = candidate.Engine == FinalAsrEngine.Whisper && requested == RuntimeProviderKind.Cuda
+            ? RuntimeProviderKind.Vulkan
+            : requested;
         Console.Error.WriteLine($"measuring {candidate.Name} on {provider} (role={CandidateResult.FormatRole(role)})...");
         results.Add(await MeasureAsync(candidate, provider));
     }
@@ -275,8 +279,8 @@ async Task<CandidateResult> MeasureAsync(Candidate candidate, RuntimeProviderKin
         // printed card figures slower than the processor's while another process held the card at 100% - an instrument
         // that answered, well-formed, about the wrong thing. So a busy card is refused by name unless asked for.
         var allowBusyCard = cliOptions.AllowBusyCard;
-        var cardBefore = provider == RuntimeProviderKind.Cuda ? CardLoad() : null;
-        if (provider == RuntimeProviderKind.Cuda && !allowBusyCard)
+        var cardBefore = provider != RuntimeProviderKind.Cpu ? CardLoad() : null;
+        if (provider != RuntimeProviderKind.Cpu && !allowBusyCard)
         {
             // FAILS CLOSED: a card the bench cannot read is a card it cannot say was free.
             if (cardBefore is not { } card)
@@ -402,7 +406,7 @@ async Task<CandidateResult> MeasureAsync(Candidate candidate, RuntimeProviderKin
         RecordWorkerGenerationAndMemory(out var coldPassRestarted);
         // The card's memory with this model loaded, read now rather than after every pass: an estimate of the
         // candidate's share, stated as one, and null if something else released memory meanwhile.
-        var cardLoaded = provider == RuntimeProviderKind.Cuda ? Card() : null;
+        var cardLoaded = provider != RuntimeProviderKind.Cpu ? Card() : null;
 
         // A FALLBACK IS NOT THE CANDIDATE. A card run that fell back to the processor measured the processor.
         if (first.UsedFallback)
@@ -706,7 +710,7 @@ async Task<CandidateResult> MeasureAsync(Candidate candidate, RuntimeProviderKin
         // this model loaded means something else was on the card during the row, and the row is discarded. What this
         // cannot see is work that came and went between the two looks without touching memory: during the row the card's
         // load includes the candidate's own, and Windows reports only the total.
-        if (provider == RuntimeProviderKind.Cuda && !allowBusyCard)
+        if (provider != RuntimeProviderKind.Cpu && !allowBusyCard)
         {
             if (CardLoad() is not { } after)
             {
@@ -883,7 +887,7 @@ static (double? PeakWorkingSet, double? VideoMemory) Memory(int workerId, Runtim
     {
     }
 
-    if (provider != RuntimeProviderKind.Cuda)
+    if (provider == RuntimeProviderKind.Cpu)
     {
         return (peak, null);
     }

@@ -1209,8 +1209,7 @@ public sealed class PreviewModelBenchEvaluationTests
         GraphicsAdapters: [],
         IsDirectMlRuntimeAvailable: true,
         new CudaDriverCapability(true, 1, 13_000),
-        IsOnnxRuntimeCudaDependencySetAvailable: true,
-        IsWhisperCudaDependencySetAvailable: true);
+        IsOnnxRuntimeCudaDependencySetAvailable: true);
 
     private static string FindRepositoryRoot()
     {

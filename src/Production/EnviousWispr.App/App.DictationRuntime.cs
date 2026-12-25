@@ -1347,7 +1347,6 @@ public partial class App
         SessionHolder.DataDeletion => DictationStatus.Busy("Deleting your EnviousWispr data. Please wait."),
         // SAID, BECAUSE THE ENGINE IS DOWN FOR THE SECONDS IT TAKES TO START ON THE CARD, and a press refused in
         // silence for that long reads as a broken key.
-        SessionHolder.GraphicsRuntimeSwitch => DictationStatus.Busy("Moving dictation to your graphics card. Please wait."),
         SessionHolder.SpeechEngineSwitch => DictationStatus.Busy("Updating the local speech engine. Please wait."),
         // SAID LIKE THE LAST-DICTATION PASTE: a press refused while saved words are being pasted back.
         SessionHolder.SavedDictationPaste => DictationStatus.Busy("Pasting your dictation. Please wait."),

@@ -101,7 +101,6 @@ public sealed class WindowPresentationSessionTests
 
         foreach (var (fileName, methodName) in new[]
         {
-            ("App.GraphicsRuntime.cs", "ReportGraphicsRuntimeProgress"),
             ("App.ModelDelivery.Operations.cs", "ReportModelDeliveryProgress"),
         })
         {

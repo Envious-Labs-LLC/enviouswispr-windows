@@ -203,12 +203,12 @@ public sealed class Wave14BSettingsCapsAndNamesTests
 
         var engineChooserPanel = FindNamed(settingsDoc, "EngineChooserPanel");
         var noticeBanner = FindNamed(settingsDoc, "SpeechEngineNoticeBanner");
-        var graphicsCard = FindNamed(settingsDoc, "GraphicsRuntimeCard");
+        var optionsCard = FindNamed(settingsDoc, "SpeechEngineOptionsCard");
         Assert.Equal("Collapsed", (string?)engineChooserPanel.Attribute("Visibility"));
         Assert.False(engineChooserPanel.Descendants().Contains(noticeBanner), "SpeechEngineNoticeBanner must live outside collapsed EngineChooserPanel.");
         var engineSiblings = engineChooserPanel.Parent!.Elements().ToList();
         Assert.True(engineSiblings.IndexOf(engineChooserPanel) < engineSiblings.IndexOf(noticeBanner), "SpeechEngineNoticeBanner must follow EngineChooserPanel.");
-        Assert.True(engineSiblings.IndexOf(noticeBanner) < engineSiblings.IndexOf(graphicsCard), "SpeechEngineNoticeBanner must precede GraphicsRuntimeCard.");
+        Assert.True(engineSiblings.IndexOf(noticeBanner) < engineSiblings.IndexOf(optionsCard), "SpeechEngineNoticeBanner must precede SpeechEngineOptionsCard.");
 
         Assert.Equal("Collapsed", (string?)FindNamed(settingsDoc, "PolishProviderChooserPanel").Attribute("Visibility"));
         Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangeEngineButton").Attribute("Content"));

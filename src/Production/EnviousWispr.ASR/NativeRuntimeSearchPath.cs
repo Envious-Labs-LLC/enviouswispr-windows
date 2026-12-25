@@ -28,20 +28,19 @@ public enum NativeRuntimeSearchPathOutcome
 /// the CUDA folder by prepending it to PATH, which works for an unpackaged build and did nothing for the
 /// packaged one: measured 2026-09-25 on the development PC, with the files in the data folder the card
 /// failed to start under package identity and the worker fell back to the processor, and with the same
-/// files copied beside the executable it started. Now that the libraries arrive as a separate download into
-/// the data folder, beside the executable is not available.
+/// files copied beside the executable it started. A downloaded pack sits in the data folder, so beside the
+/// executable is not available.
 ///
-/// THE MECHANISM IS THE PROCESS-WIDE ONE BECAUSE NEITHER ENGINE LETS US CHOOSE THE FLAGS. onnxruntime loads
-/// its CUDA provider and whisper.cpp's CUDA backend is loaded by Whisper.net; each of those then imports
-/// cuBLAS, cuFFT, the CUDA runtime or cuDNN BY MODULE NAME, and cuDNN loads its own sub-libraries by name at
-/// run time. So the only lever is the process's default search: <c>SetDefaultDllDirectories</c> with
+/// THE MECHANISM IS THE PROCESS-WIDE ONE BECAUSE ONNX RUNTIME DOES NOT LET US CHOOSE THE FLAGS. It loads
+/// its CUDA provider, which then imports cuBLAS, cuFFT, the CUDA runtime or cuDNN BY MODULE NAME, and cuDNN
+/// loads its own sub-libraries by name at run time. So the only lever is the process's default search: <c>SetDefaultDllDirectories</c> with
 /// <c>LOAD_LIBRARY_SEARCH_DEFAULT_DIRS</c> (the application folder, System32, and every folder added with
 /// <c>AddDllDirectory</c>), then <c>AddDllDirectory</c> for the CUDA folder. It behaves the same packaged and
 /// unpackaged, which is the point: one layout, one answer, both ways the app runs.
 ///
 /// IT MUST RUN BEFORE ANY ENGINE LOADS A NATIVE LIBRARY. The worker calls it in engine creation before any
 /// engine is built. Once it succeeds, PATH and the current directory are out of the default search, which
-/// nothing in the worker relies on: .NET and Whisper.net load their own libraries by full path, and the display
+/// nothing in the worker relies on: .NET loads its own libraries by full path, and the display
 /// driver's <c>nvcuda.dll</c> lives in System32.
 /// </remarks>
 public static class NativeRuntimeSearchPath

@@ -157,8 +157,7 @@ public sealed class LivePreviewTwoEngineParityTests
             parakeetModelDirectory: @"C:\models\parakeet",
             parakeetInt8Complete: true,
             whisperPreviewModelDirectory: null,
-            whisperPreviewComplete: false,
-            whisperProvider: RuntimeProviderKind.Cpu);
+            whisperPreviewComplete: false);
 
         Assert.True(plan.Succeeded);
         Assert.Equal(LivePreviewEngineChoice.Parakeet, plan.RequestedEngine);
@@ -190,7 +189,6 @@ public sealed class LivePreviewTwoEngineParityTests
             parakeetInt8Complete: true,
             whisperPreviewModelDirectory: null,
             whisperPreviewComplete: false,
-            whisperProvider: RuntimeProviderKind.Cuda,
             whisperLanguage: "auto");
 
         Assert.True(standIn.Succeeded);
@@ -210,7 +208,6 @@ public sealed class LivePreviewTwoEngineParityTests
             parakeetInt8Complete: true,
             whisperPreviewModelDirectory: @"C:\models\whisper-small",
             whisperPreviewComplete: true,
-            whisperProvider: RuntimeProviderKind.Cuda,
             whisperLanguage: "fr");
 
         Assert.True(whisperReady.Succeeded);
@@ -219,7 +216,8 @@ public sealed class LivePreviewTwoEngineParityTests
         Assert.NotNull(whisperReady.Options);
         Assert.Equal(FinalAsrEngine.Whisper, whisperReady.Options!.Engine);
         Assert.Equal(WhisperModelPack.PreviewSmall, whisperReady.Options.WhisperPack);
-        Assert.Equal(RuntimeProviderKind.Cuda, whisperReady.Options.Provider);
+        // On the processor whatever the card: a card preview worker is stopped after every take.
+        Assert.Equal(RuntimeProviderKind.Cpu, whisperReady.Options.Provider);
         Assert.Equal("fr", whisperReady.Options.Language);
     }
 
@@ -543,8 +541,7 @@ public sealed class LivePreviewTwoEngineParityTests
         GraphicsAdapters: [],
         IsDirectMlRuntimeAvailable: true,
         new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12_040),
-        IsOnnxRuntimeCudaDependencySetAvailable: true,
-        IsWhisperCudaDependencySetAvailable: true);
+        IsOnnxRuntimeCudaDependencySetAvailable: true);
 
     private sealed class StubTextRuntime(string text) : IWorkerTranscriptionRuntime
     {

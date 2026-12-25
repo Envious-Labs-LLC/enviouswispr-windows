@@ -228,7 +228,7 @@ public static class TranscriptTimingSidecarBuilder
             }
 
             cursor = matchEnd;
-            matches.Add(new TokenMatch(matchStart, matchEnd, startMs, endMs));
+            matches.Add(new TokenMatch(matchStart, matchEnd, startMs, endMs, EndMeasured: token.EndMeasured));
         }
 
         return matches;
@@ -360,7 +360,8 @@ public static class TranscriptTimingSidecarBuilder
                     match.End,
                     Math.Min(last.StartMs, match.StartMs),
                     Math.Max(last.EndMs, match.EndMs),
-                    match.StartMs);
+                    match.StartMs,
+                    last.EndMeasured && match.EndMeasured);
             }
             else
             {
@@ -558,6 +559,8 @@ public static class TranscriptTimingSidecarBuilder
         var s = Math.Clamp(anchor.StartMs, pieceStartMs, pieceEndMs - 1);
         var e = Math.Clamp(Math.Max(s + 1, anchor.EndMs), s + 1, pieceEndMs);
         var lastOnset = anchor.LastSubwordStartMs >= 0 ? anchor.LastSubwordStartMs : anchor.StartMs;
+        // A measured end is left alone by export; only an estimated one may be shortened there.
+        var estimated = !anchor.EndMeasured && lastOnset < e;
         spans.Add(new TranscriptTimingSpan(
             utf16Start,
             utf16End,
@@ -565,8 +568,8 @@ public static class TranscriptTimingSidecarBuilder
             e,
             TranscriptTimingProvenance.Word,
             TrackId: 0,
-            EndEstimatedFromNextOnset: lastOnset < e ? true : null,
-            EstimatedEndAnchorStartMs: Math.Clamp(lastOnset, s, e)));
+            EndEstimatedFromNextOnset: estimated ? true : null,
+            EstimatedEndAnchorStartMs: anchor.EndMeasured ? null : Math.Clamp(lastOnset, s, e)));
     }
 
     private static void AddEstimatedGapSpan(
@@ -662,7 +665,8 @@ public static class TranscriptTimingSidecarBuilder
         int End,
         int StartMs,
         int EndMs,
-        int LastSubwordStartMs = -1);
+        int LastSubwordStartMs = -1,
+        bool EndMeasured = false);
 
     private readonly record struct Utf16Slice(int Start, int End);
 }

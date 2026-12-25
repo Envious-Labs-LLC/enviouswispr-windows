@@ -278,7 +278,6 @@ public sealed partial class MainWindow
         { HeldBy: SessionHolder.LastDictationReuse } => "EnviousWispr is pasting your last dictation. Try again in a moment.",
         { HeldBy: SessionHolder.FileTranscription } => "A file is being transcribed. Try again when it finishes.",
         { HeldBy: SessionHolder.DataDeletion } => "EnviousWispr is deleting your data and will close.",
-        { HeldBy: SessionHolder.GraphicsRuntimeSwitch } => "EnviousWispr is moving dictation to your graphics card. Try again in a moment.",
         { HeldBy: SessionHolder.SpeechEngineSwitch } => "EnviousWispr is updating its speech engine. Try again in a moment.",
         { HeldBy: SessionHolder.SavedDictationPaste } => "EnviousWispr is pasting your dictation. Try again in a moment.",
         _ => "EnviousWispr is closing.",

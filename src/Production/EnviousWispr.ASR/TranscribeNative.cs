@@ -6,8 +6,10 @@ namespace EnviousWispr.ASR;
 
 /// <summary>
 /// The part of transcribe.h this app calls, for transcribe.cpp 0.6.0. What ships is our fork's
-/// Windows build (source of tag ew-5414-v0.6.0.1), which adds Cohere's repeat guard and progress.
-/// The progress function is still looked up first, so the maker's build also loads. Ref: #519, #544.
+/// Windows build, which adds Cohere's repeat guard and progress, and for Whisper the confidence of a
+/// detected language and the segment count of each window. Cohere's progress function is still looked
+/// up first, so the maker's build also loads for Cohere. Whisper needs our build, and says so when
+/// it opens a model. Ref: #519, #544, #547.
 /// </summary>
 /// <remarks>
 /// There is no .NET binding upstream. The library is checked at load: its version, and the size of
@@ -18,11 +20,24 @@ internal static class TranscribeNative
     public const string ExpectedVersion = "0.6.0";
     public const int BackendCpu = 1;
     public const int BackendVulkan = 3;
+    public const int TimestampsSegment = 2;
+    public const int TimestampsWord = 3;
 
     private const string Library = "transcribe";
     private const int ModelLoadParamsAbi = 0;
     private const int SessionParamsAbi = 1;
     private const int RunParamsAbi = 2;
+    private const int SegmentAbi = 6;
+    private const int WordAbi = 7;
+
+    private static readonly string[] WhisperExports =
+    [
+        "transcribe_whisper_set_progress_callback",
+        "transcribe_whisper_get_detected_language_logprob",
+        "transcribe_get_whisper_chunk_count",
+        "transcribe_get_whisper_chunk_trace",
+        "transcribe_get_whisper_chunk_segment_count",
+    ];
 
     private static readonly object Gate = new();
     private static nint _library;
@@ -67,6 +82,47 @@ internal static class TranscribeNative
         public nint Prompt;
         public nint Prefix;
         public int TranscriptStyle;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SegmentRow
+    {
+        public ulong StructSize;
+        public long StartMs;
+        public long EndMs;
+        public int FirstWord;
+        public int WordCount;
+        public int FirstToken;
+        public int TokenCount;
+        public nint Text;
+        public int SpeakerId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WordRow
+    {
+        public ulong StructSize;
+        public long StartMs;
+        public long EndMs;
+        public int SegmentIndex;
+        public int FirstToken;
+        public int TokenCount;
+        public nint Text;
+    }
+
+    // The library writes only the fields that fit in StructSize, so this struct needs no size check.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WhisperWindowTrace
+    {
+        public ulong StructSize;
+        public long StartMs;
+        public long EndMs;
+        public float TemperatureUsed;
+        public float CompressionRatio;
+        public float AverageLogProbability;
+        public float NoSpeechProbability;
+        public byte NoSpeechTriggered;
+        public int Fallbacks;
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -137,6 +193,21 @@ internal static class TranscribeNative
         }
     }
 
+    /// <summary>Refuses a library without what Whisper needs. Call after <see cref="Initialize"/>.</summary>
+    public static void RequireWhisper()
+    {
+        foreach (var name in WhisperExports)
+        {
+            if (!NativeLibrary.TryGetExport(_library, name, out _))
+            {
+                throw new TranscribeLibraryException($"transcribe.dll has no {name}.");
+            }
+        }
+
+        CheckSize<SegmentRow>(SegmentAbi);
+        CheckSize<WordRow>(WordAbi);
+    }
+
     /// <summary>A path as the library reads it: UTF-8 ending in a zero byte.</summary>
     public static byte[] Utf8(string value) => Encoding.UTF8.GetBytes(value + '\0');
 
@@ -182,7 +253,7 @@ internal static class TranscribeNative
     public static extern void SessionFree(nint session);
 
     [DllImport(Library, EntryPoint = "transcribe_set_abort_callback", CallingConvention = CallingConvention.Cdecl)]
-    public static extern void SetAbortCallback(nint session, AbortCallback callback, nint userData);
+    public static extern void SetAbortCallback(nint session, AbortCallback? callback, nint userData);
 
     [DllImport(Library, EntryPoint = "transcribe_cohere_v2_set_progress_callback", CallingConvention = CallingConvention.Cdecl)]
     private static extern int SetCohereProgressCallback(nint session, ProgressCallback callback, nint userData);
@@ -195,4 +266,37 @@ internal static class TranscribeNative
 
     [DllImport(Library, EntryPoint = "transcribe_full_text", CallingConvention = CallingConvention.Cdecl)]
     public static extern nint FullText(nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_model_backend", CallingConvention = CallingConvention.Cdecl)]
+    public static extern nint ModelBackend(nint model);
+
+    [DllImport(Library, EntryPoint = "transcribe_whisper_set_progress_callback", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int SetWhisperProgressCallback(nint session, ProgressCallback? callback, nint userData);
+
+    [DllImport(Library, EntryPoint = "transcribe_n_segments", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int SegmentCount(nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_get_segment", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int GetSegment(nint session, int index, ref SegmentRow row);
+
+    [DllImport(Library, EntryPoint = "transcribe_n_words", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int WordCount(nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_get_word", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int GetWord(nint session, int index, ref WordRow row);
+
+    [DllImport(Library, EntryPoint = "transcribe_detected_language", CallingConvention = CallingConvention.Cdecl)]
+    public static extern nint DetectedLanguage(nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_whisper_get_detected_language_logprob", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int GetDetectedLanguageLogProbability(nint session, out float logProbability);
+
+    [DllImport(Library, EntryPoint = "transcribe_get_whisper_chunk_count", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int WhisperWindowCount(nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_get_whisper_chunk_trace", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int GetWhisperWindow(nint session, int index, ref WhisperWindowTrace trace);
+
+    [DllImport(Library, EntryPoint = "transcribe_get_whisper_chunk_segment_count", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int WhisperWindowSegmentCount(nint session, int index);
 }

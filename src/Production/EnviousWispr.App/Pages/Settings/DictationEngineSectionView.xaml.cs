@@ -51,17 +51,11 @@ public sealed partial class DictationEngineSectionView : UserControl
 
     private void AutoStopToggle_Toggled(object sender, RoutedEventArgs e) => Host.AutoStopToggle_Toggled(sender, e);
 
-    private void CancelGraphicsRuntimeDownloadButton_Click(object sender, RoutedEventArgs e) => Host.CancelGraphicsRuntimeDownloadButton_Click(sender, e);
-
     private void ChangeEngineButton_Click(object sender, RoutedEventArgs e) => Host.ChangeEngineButton_Click(sender, e);
 
     private void ConfigureSpokenPunctuationButton_Click(object sender, RoutedEventArgs e) => Host.ConfigureSpokenPunctuationButton_Click(sender, e);
 
-    private void DownloadGraphicsRuntimeButton_Click(object sender, RoutedEventArgs e) => Host.DownloadGraphicsRuntimeButton_Click(sender, e);
-
     private void PickParakeetLanguageButton_Click(object sender, RoutedEventArgs e) => Host.PickParakeetLanguageButton_Click(sender, e);
-
-    private void RemoveGraphicsRuntimeButton_Click(object sender, RoutedEventArgs e) => Host.RemoveGraphicsRuntimeButton_Click(sender, e);
 
     private void ResetLanguageToAutoButton_Click(object sender, RoutedEventArgs e) => Host.ResetLanguageToAutoButton_Click(sender, e);
 

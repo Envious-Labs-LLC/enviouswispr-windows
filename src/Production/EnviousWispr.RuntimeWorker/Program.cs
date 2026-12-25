@@ -166,7 +166,10 @@ try
                             transcription.SessionId,
                             string.Empty,
                             "test-transcribe-stub",
-                            [],
+                            // A REQUEST FOR WORD TIMES COMES BACK AS ONE MEASURED WORD, for the same reason.
+                            transcription.WantsWordTimes
+                                ? [new TranscriptTokenTiming("word", TimeSpan.Zero, TimeSpan.FromSeconds(1), EndMeasured: true)]
+                                : [],
                             UsedFallback: false,
                             // ECHOED, so a test can read which language the request carried.
                             RecognitionLanguage: transcription.Language,
@@ -285,14 +288,7 @@ static TranscriptionEngineCreation? CreateTranscriptionEngine(
         search is NativeRuntimeSearchPathOutcome.DirectoryMissing or NativeRuntimeSearchPathOutcome.Refused;
     if (engineKind == FinalAsrEngine.Whisper)
     {
-        return CreateWhisperEngine(
-            arguments,
-            modelDirectory,
-            provider,
-            intraOpThreads,
-            fallbackThreads,
-            cardUnreachable,
-            onStage);
+        return CreateWhisperEngine(arguments, modelDirectory, provider, intraOpThreads, onStage);
     }
 
     if (engineKind != FinalAsrEngine.Parakeet ||
@@ -345,8 +341,6 @@ static TranscriptionEngineCreation CreateWhisperEngine(
     string modelDirectory,
     RuntimeProviderKind provider,
     int threadCount,
-    int fallbackThreads,
-    bool cardUnreachable,
     Action<string>? onStage = null)
 {
     var packText = ReadStringArgument(arguments, "--asr-whisper-model-pack") ?? "quantized";
@@ -358,43 +352,17 @@ static TranscriptionEngineCreation CreateWhisperEngine(
             CanRetry: true));
     }
 
-    var language = ReadStringArgument(arguments, "--asr-whisper-language");
-    var primary = new WhisperEngineOptions(
+    // ONE ENGINE, NO SECOND ONE INSIDE THIS PROCESS. A take that fails on the card is made again on the
+    // processor by the app's own processor worker, which also records that the card failed. Ref: #521.
+    var engine = new WhisperTranscribeEngine(new WhisperEngineOptions(
         Path.Combine(modelDirectory, WhisperModelFileNames.For(pack)),
         provider,
         pack,
         threadCount,
-        language,
-        OnInitStage: onStage);
-    WhisperEngineOptions? fallback = null;
-    // NONE FOR VULKAN: Whisper.net keeps the first native library a process loads, so this process cannot
-    // go back to the processor's. The app's own processor worker takes over instead. Ref: #521.
-    if (provider == RuntimeProviderKind.Cuda)
-    {
-        var quantizedPath = Path.Combine(modelDirectory, WhisperModelFileNames.Quantized);
-        var fallbackPack = File.Exists(quantizedPath)
-            ? WhisperModelPack.Quantized
-            : pack;
-        fallback = new WhisperEngineOptions(
-            Path.Combine(modelDirectory, WhisperModelFileNames.For(fallbackPack)),
-            RuntimeProviderKind.Cpu,
-            fallbackPack,
-            fallbackThreads,
-            language,
-            UseFlashAttention: false,
-            OnInitStage: onStage);
-    }
-
-    if (cardUnreachable)
-    {
-        return OnTheProcessor(new WhisperEngineFactory().Create(fallback!).Engine);
-    }
-
-    var creation = new WhisperEngineFactory().Create(primary, fallback);
-    return new TranscriptionEngineCreation(
-        creation.Engine,
-        creation.UsedFallback,
-        creation.DegradedError);
+        ReadStringArgument(arguments, "--asr-whisper-language"),
+        OnInitStage: onStage,
+        LibraryDirectory: ReadStringArgument(arguments, "--asr-transcribe-library-directory")));
+    return new TranscriptionEngineCreation(engine, UsedFallback: false, DegradedError: null);
 }
 
 static TranscriptionEngineCreation CreateCohereEngine(
@@ -471,7 +439,8 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
             sessionId,
             samples,
             ParakeetTranscriptionEngine.RequiredSampleRate,
-            Channels: 1);
+            Channels: 1,
+            WantsWordTimes: transcription.WantsWordTimes);
         // THE TAKE CARRIES ITS LANGUAGE (#241, #358). A request without one keeps the engine's
         // load-time setting; an unrecognized code is refused; Whisper runs 99+ languages and
         // Parakeet pins script selection across its 25 supported European languages.

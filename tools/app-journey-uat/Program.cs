@@ -514,11 +514,11 @@ var modelDirectory = cohere is not null
     : Path.Combine(
         modelRootDirectory,
         "models",
-        englishParakeet ? ParakeetTranscriptionEngine.ModelId : WhisperTranscriptionEngine.ModelId);
+        englishParakeet ? ParakeetTranscriptionEngine.ModelId : WhisperModelIds.Final);
 var previewModelDirectory = Path.Combine(
     modelRootDirectory,
     "models",
-    WhisperTranscriptionEngine.PreviewModelId);
+    WhisperModelIds.Preview);
 var fixturePath = Path.Combine(
     repositoryRoot,
     "tools",
@@ -1473,7 +1473,7 @@ try
     var probedModelDirectory = cleanUser
         ? await ResolveCleanUserActivatedModelDirectoryAsync(
             Path.Combine(unvirtualizedProductRoot, "models"),
-            englishParakeet ? ParakeetTranscriptionEngine.ModelId : WhisperTranscriptionEngine.ModelId) ?? modelDirectory
+            englishParakeet ? ParakeetTranscriptionEngine.ModelId : WhisperModelIds.Final) ?? modelDirectory
         : modelDirectory;
     string provider;
     string modelPack;
@@ -4031,8 +4031,8 @@ static void RemoveCleanUserArtifacts(string productRoot)
         string[] allowedModelIds =
         [
             ParakeetTranscriptionEngine.ModelId,
-            WhisperTranscriptionEngine.ModelId,
-            WhisperTranscriptionEngine.PreviewModelId,
+            WhisperModelIds.Final,
+            WhisperModelIds.Preview,
         ];
         foreach (var modelId in allowedModelIds)
         {

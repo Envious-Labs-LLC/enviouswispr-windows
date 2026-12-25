@@ -251,7 +251,7 @@ public enum RecordingSoundPairing
 /// <summary>Which spelling English dictation is delivered in. Ref: macOS #3124.</summary>
 /// <remarks>
 /// A PREFERENCE OF ITS OWN, NOT A LANGUAGE. The engines only ever receive "en" - Parakeet has no language input on
-/// Windows and whisper.cpp's language token carries no region - so British is applied to the words after
+/// Windows and Whisper's language token carries no region - so British is applied to the words after
 /// recognition, wherever the take is English: Parakeet's always, and Whisper's when it is locked to or detects
 /// English. macOS folds the same choice into its language picker as "English (UK)"; Windows has no language picker
 /// for its default engine, so here it is a setting beside the other text features.

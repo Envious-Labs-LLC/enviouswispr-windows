@@ -59,9 +59,7 @@ public static class DiagnosticRuntimeSelectionReasons
         ArgumentNullException.ThrowIfNull(selection);
         return selection.Reason switch
         {
-            WhisperRuntimeSelectionReason.NvidiaCudaWithFullPrecisionModel or
-                WhisperRuntimeSelectionReason.NvidiaCudaWithQuantizedModel or
-                WhisperRuntimeSelectionReason.VulkanWithFullPrecisionModel or
+            WhisperRuntimeSelectionReason.VulkanWithFullPrecisionModel or
                 WhisperRuntimeSelectionReason.VulkanWithQuantizedModel =>
                 DiagnosticRuntimeSelectionReason.GpuSelected,
 

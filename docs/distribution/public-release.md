@@ -51,7 +51,7 @@ The script publishes the self-contained app, verifies the pinned Store packaging
 `Microsoft.Windows.SDK.BuildTools.MSIX 1.7.251221100`, `msstore` CLI `0.4.4.3+`), verifies that `Package.appxmanifest`
 carries the assigned Partner Center identity (rejecting placeholder identities), stages and verifies
 `runtime\llama-server.exe` plus its native dependencies inside the MSIX archive under Microsoft Store policy 10.2.2,
-rejects bundled CUDA/cuDNN libraries (delivered separately on demand via `models/manifests/cuda-runtime.json`),
+rejects bundled CUDA/cuDNN libraries,
 requires the package to declare the Microsoft Visual C++ runtime (`Microsoft.VCLibs.140.00.UWPDesktop`), and
 ensures both the extracted `EnviousWispr.RuntimeWorker.exe` and `runtime\llama-server.exe` launch from the extracted
 MSIX payload.
@@ -116,7 +116,7 @@ Use the submission-ready text below in Partner Center (**Application -> Packages
 > EnviousWispr declares `<rescap:Capability Name="unvirtualizedResources" />` paired with a single Windows 11 directory exclusion in `Package.appxmanifest`:
 > `<virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\Envious Labs\EnviousWispr</virtualization:ExcludedDirectory>`.
 >
-> Without this exclusion, MSIX redirects writes under `%LocalAppData%` into package-private `LocalCache` storage and deletes that directory when the package is uninstalled. Excluding `%LocalAppData%\Envious Labs\EnviousWispr` from file-system write virtualization preserves the user's multi-gigabyte downloaded on-device speech and polish model packs (`models\`, up to ~3 GB across Parakeet, Whisper, EG-1, and optional on-demand CUDA runtime libraries), dictation history (`history.json`), custom dictionary and snippets, and preferences (`settings.json`) across MSIX repairs, updates, and uninstall/reinstall cycles.
+> Without this exclusion, MSIX redirects writes under `%LocalAppData%` into package-private `LocalCache` storage and deletes that directory when the package is uninstalled. Excluding `%LocalAppData%\Envious Labs\EnviousWispr` from file-system write virtualization preserves the user's multi-gigabyte downloaded on-device speech and polish model packs (`models\`, up to ~3 GB across Parakeet, Whisper, EG-1, and NVIDIA runtime libraries an earlier version may have added), dictation history (`history.json`), custom dictionary and snippets, and preferences (`settings.json`) across MSIX repairs, updates, and uninstall/reinstall cycles.
 >
 > Virtualization is not disabled globally: the exclusion is scoped strictly to the single product folder `$(KnownFolder:LocalAppData)\Envious Labs\EnviousWispr` (never the parent company folder or the Windows registry). Because MSIX packages do not execute custom uninstaller dialogs during package removal, EnviousWispr discloses data retention during first-run onboarding and provides explicit in-app controls under **Settings -> Backup** (**Export my data** to a `.zip` archive and **Delete all EnviousWispr data**, which removes `%LocalAppData%\Envious Labs\EnviousWispr` and stored Windows Credential Manager API keys upon user confirmation).
 

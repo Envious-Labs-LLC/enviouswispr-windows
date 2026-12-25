@@ -125,43 +125,10 @@ public sealed class ModelProvisioningTests
     /// <summary>Packs with no external upstream that serves the raw files, so the Envious Labs mirror is their only source.</summary>
     private static readonly HashSet<string> MirrorOnlyPacks = new(StringComparer.Ordinal)
     {
-        CudaRuntimeDirectory.PackId,
         EnviousWispr.Core.Polish.EgOneModelCatalog.FullId,
         EnviousWispr.Core.Polish.EgOneModelCatalog.MiniId,
         EnviousWispr.Core.Polish.EgOneModelCatalog.MicroId,
     };
-
-    [Fact]
-    public void TheGraphicsRuntimePackCarriesExactlyTheFilesTheProbeRequiresFromOnePinnedRelease()
-    {
-        // THE PACK AND THE PROBE MUST AGREE. A file the probe requires and the pack lacks is a download that
-        // installs and still leaves the card unused; a file the pack carries and nothing needs is size for
-        // nothing. Named here as literals as well, so a change to both at once still has to be made on purpose.
-        var loaded = BundledModelManifests.Load(
-            CudaRuntimeDirectory.PackId,
-            new ModelManifestVerifier(new Dictionary<string, string>()));
-        Assert.True(loaded.Succeeded, loaded.Status.ToString());
-        var files = loaded.Manifest!.Payload.Files.Select(file => file.RelativePath).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(
-            EnviousWispr.Services.Runtime.CudaRuntimeDependencyProbe.RequiredLibraryNames.Order(StringComparer.Ordinal),
-            files);
-        Assert.Equal(
-            [
-                "cublas64_13.dll", "cublasLt64_13.dll", "cudart64_13.dll", "cudnn64_9.dll", "cudnn_adv64_9.dll",
-                "cudnn_engines_precompiled64_9.dll", "cudnn_engines_runtime_compiled64_9.dll",
-                "cudnn_engines_tensor_ir64_9.dll", "cudnn_graph64_9.dll", "cudnn_heuristic64_9.dll",
-                "cudnn_ops64_9.dll", "cufft64_12.dll",
-            ],
-            files);
-        Assert.All(
-            loaded.Manifest.Payload.Files,
-            file => Assert.Contains(
-                "/cuda-runtime/cublas13.6.0.2-cudart13.3.29-cudnn9.24.0.43-cufft12.3.0.29/",
-                file.Sources[0].AbsolutePath,
-                StringComparison.Ordinal));
-        Assert.Contains("docs.nvidia.com/cuda/eula", loaded.Manifest.Payload.License.Url.AbsoluteUri, StringComparison.Ordinal);
-        Assert.Contains("cudnn", loaded.Manifest.Payload.License.Notice, StringComparison.Ordinal);
-    }
 
     [Fact]
     public async Task TheCorePointerReadNamesTheDirectoryTheStoreAdmittedThePackTo()

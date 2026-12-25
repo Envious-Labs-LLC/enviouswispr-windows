@@ -125,11 +125,7 @@ try {
         'Microsoft.ML.OnnxRuntime.Gpu',
         'Microsoft.WindowsAppSDK',
         'NAudio.Wasapi',
-        'Velopack',
-        'Whisper.net',
-        'Whisper.net.Runtime',
-        'Whisper.net.Runtime.Cuda.Windows',
-        'Whisper.net.Runtime.Vulkan'
+        'Velopack'
     )
     foreach ($critical in $criticalPackages) {
         if ($rows.Id -notcontains $critical) {
@@ -151,22 +147,25 @@ try {
             "$(MarkdownCell "$($row.Kind): $($row.License)") | $(MarkdownCell $row.Sha256) |")
     }
     $lines.Add('')
-    $lines.Add('Model packs, CUDA redistributables, and EG-1 are separately delivered artifacts, outside this NuGet')
-    $lines.Add('inventory. The NVIDIA CUDA and cuDNN runtime libraries are not in the Store package: they are the')
-    $lines.Add('`cuda-runtime` delivery manifest, downloaded only on an NVIDIA PC. That manifest names the NVIDIA CUDA')
-    $lines.Add('Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the NVIDIA cuDNN Software License Agreement')
-    $lines.Add('(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html); the founder approves')
-    $lines.Add('those terms in the artifact license inventory. This NuGet inventory approves no separately delivered')
+    $lines.Add('Model packs and EG-1 are separately delivered artifacts, outside this NuGet inventory. No package')
+    $lines.Add('carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier releases offered')
+    $lines.Add('them on NVIDIA PCs under the NVIDIA CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the')
+    $lines.Add('NVIDIA cuDNN Software License Agreement')
+    $lines.Add('(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html); files already on a PC')
+    $lines.Add('are still used by the Parakeet speech engine. This NuGet inventory approves no separately delivered')
     $lines.Add('artifact. A public release remains blocked until every')
     $lines.Add('shipped artifact has a reviewed license record. Source evidence and open decisions are tracked in')
     $lines.Add('`docs/distribution/artifact-license-inventory.md`.')
     $lines.Add('')
     $lines.Add('## Native libraries built outside NuGet')
     $lines.Add('')
-    $lines.Add('The Cohere speech engine uses transcribe.cpp by handy-computer, built from the fork')
-    $lines.Add('saurabhav88/transcribe.cpp, which adds a guard against repeated phrases. The build is')
+    $lines.Add('The Whisper and Cohere speech engines use transcribe.cpp by handy-computer, built from the fork')
+    $lines.Add('saurabhav88/transcribe.cpp, which adds a guard against repeated phrases, Whisper word times and')
+    $lines.Add('fixes for Whisper and Parakeet. The build is')
     $lines.Add('pinned in `scripts/transcribe-runtime.json` and shipped under `runtimes/transcribe`. The license texts,')
     $lines.Add('the Unicode copyright and permission notice included, ship beside it in `runtimes/transcribe/licenses`.')
+    $lines.Add('Its Whisper word timing follows openai-whisper and whisper.cpp, whose license texts ship in `licenses`')
+    $lines.Add('as `OpenAI-Whisper-MIT.txt` and `whisper.cpp-MIT.txt`.')
     $lines.Add('')
     $lines.Add('| Component | License |')
     $lines.Add('| --- | --- |')
@@ -176,6 +175,8 @@ try {
     $lines.Add('| miniz (inside transcribe.cpp) | MIT |')
     $lines.Add('| Silero VAD (inside transcribe.cpp) | MIT |')
     $lines.Add('| Unicode data tables (inside transcribe.cpp) | Unicode License v3 |')
+    $lines.Add('| Word timing method from openai-whisper (inside transcribe.cpp) | MIT, Copyright (c) 2022 OpenAI |')
+    $lines.Add('| Token time estimate from whisper.cpp (inside transcribe.cpp) | MIT, Copyright (c) 2023-2026 The ggml authors |')
     $lines.Add('| Cohere Transcribe 2 model weights (downloaded separately) | Apache-2.0 |')
     $lines.Add('')
     $lines.Add('## Speech check model')

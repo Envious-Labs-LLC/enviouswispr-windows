@@ -70,15 +70,6 @@ public sealed partial class MainWindow
     private string? _livePreviewWhisperDeliveryDetail;
     private LivePreviewActionKind _livePreviewActionKind = LivePreviewActionKind.None;
 
-    /// <summary>The person asked for the NVIDIA graphics runtime to be downloaded.</summary>
-    public event Action? GraphicsRuntimeDownloadRequested;
-
-    /// <summary>The person asked for the running graphics runtime download to stop.</summary>
-    public event Action? GraphicsRuntimeDownloadCancelRequested;
-
-    /// <summary>The person asked for the NVIDIA graphics runtime pack to be removed.</summary>
-    public event Action? GraphicsRuntimeRemoveRequested;
-
     /// <summary>Shows where the words went, and asks about the language if this is the moment to.</summary>
     /// <remarks>
     /// ONE ENTRY POINT SO THE PILL CANNOT BE SET TWICE. The offer takes the pill INSTEAD of the
@@ -882,7 +873,7 @@ public sealed partial class MainWindow
                     _activeSpeechDownloadEngine is not null && _activeSpeechDownloadEngine != row.Engine);
                 row.Show(
                     card,
-                    EnginePolishPresentation.WaitTimeText(row.Engine, state.RunsOnGraphics, state.ThroughVulkan),
+                    EnginePolishPresentation.WaitTimeText(row.Engine, state.RunsOnGraphics),
                     ResolveWindowThemeBrush("BrandAccentLightBrush"),
                     ResolveWindowThemeBrush("BrandAccentBrush"),
                     ResolveWindowThemeBrush("BrandDividerBrush"));
@@ -1156,117 +1147,6 @@ public sealed partial class MainWindow
 
     internal void CancelModelDownloadButton_Click(object sender, RoutedEventArgs e) =>
         ModelDownloadCancelRequested?.Invoke();
-
-    internal void DownloadGraphicsRuntimeButton_Click(object sender, RoutedEventArgs e) =>
-        GraphicsRuntimeDownloadRequested?.Invoke();
-
-    internal void CancelGraphicsRuntimeDownloadButton_Click(object sender, RoutedEventArgs e) =>
-        GraphicsRuntimeDownloadCancelRequested?.Invoke();
-
-    internal async void RemoveGraphicsRuntimeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_session.Closing)
-        {
-            return;
-        }
-
-        ShowSpeechEngineNotice(string.Empty);
-        if (IsSpeechEngineBusy?.Invoke() == true)
-        {
-            ShowSpeechEngineNotice(EnginePolishPresentation.RemovalBlockedBusyNotice);
-            return;
-        }
-
-        if (Content?.XamlRoot is not { } xamlRoot)
-        {
-            return;
-        }
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = xamlRoot,
-            RequestedTheme = (Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default,
-            Title = "Remove NVIDIA graphics support?",
-            Content = new TextBlock
-            {
-                Text = "Removing this optional 1.3 GB speedup pack frees disk space. Whisper keeps working without it, a little slower, and you can download graphics support again any time.",
-                TextWrapping = TextWrapping.Wrap,
-            },
-            PrimaryButtonText = "Remove",
-            PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-        };
-
-        if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || _session.Closing)
-        {
-            return;
-        }
-
-        if (IsSpeechEngineBusy?.Invoke() == true)
-        {
-            ShowSpeechEngineNotice(EnginePolishPresentation.RemovalBlockedBusyNotice);
-            return;
-        }
-
-        GraphicsRuntimeRemoveRequested?.Invoke();
-    }
-
-    /// <summary>
-    /// Shows the standalone NVIDIA graphics runtime card when Whisper is selected on an NVIDIA PC, or hides it otherwise.
-    /// </summary>
-    /// <remarks>
-    /// HIDDEN UNLESS IT APPLIES. Parakeet stays on CPU and non-NVIDIA PCs never see the card, while
-    /// <paramref name="cudaRuntimeInstalled"/> preserves accurate CUDA availability for AI Polish.
-    /// </remarks>
-    public void SetGraphicsRuntimeDelivery(ModelDeliveryPresentation? presentation, bool? cudaRuntimeInstalled = null)
-    {
-        _hasGraphicsRuntimeSnapshot = true;
-        _latestGraphicsRuntimeDelivery = presentation;
-        _latestGraphicsRuntimeInstalled = cudaRuntimeInstalled;
-        var previousCudaAvailable = _cudaRuntimeAvailable;
-        _cudaRuntimeAvailable = cudaRuntimeInstalled ?? (presentation?.Stage == SpeechModelDelivery.Installed);
-        if (!IsSettingsPageLoaded
-            || GraphicsRuntimeCard is null
-            || GraphicsRuntimeRow is null
-            || GraphicsRuntimeOptionalBadge is null
-            || GraphicsRuntimeStatusText is null
-            || GraphicsRuntimeProgress is null
-            || DownloadGraphicsRuntimeButton is null
-            || CancelGraphicsRuntimeDownloadButton is null
-            || RemoveGraphicsRuntimeButton is null)
-        {
-            return;
-        }
-
-        if (previousCudaAvailable != _cudaRuntimeAvailable)
-        {
-            RenderSpeechEngineCards();
-            UpdateActiveEngineDisplay();
-            UpdateEgOneCards();
-        }
-
-        if (presentation is null)
-        {
-            GraphicsRuntimeCard.Visibility = Visibility.Collapsed;
-            GraphicsRuntimeRow.Visibility = Visibility.Collapsed;
-            UpdateSpeechEngineOptionsCardVisibility();
-            return;
-        }
-
-        GraphicsRuntimeCard.Visibility = Visibility.Visible;
-        GraphicsRuntimeRow.Visibility = Visibility.Visible;
-        GraphicsRuntimeOptionalBadge.Visibility = presentation.Stage == SpeechModelDelivery.Installed
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        SetLiveText(GraphicsRuntimeStatusText, presentation.Text);
-        GraphicsRuntimeProgress.Visibility = presentation.Percent is null ? Visibility.Collapsed : Visibility.Visible;
-        GraphicsRuntimeProgress.Value = presentation.Percent ?? 0;
-        DownloadGraphicsRuntimeButton.Visibility = presentation.CanDownload ? Visibility.Visible : Visibility.Collapsed;
-        CancelGraphicsRuntimeDownloadButton.Visibility = presentation.CanCancel ? Visibility.Visible : Visibility.Collapsed;
-        RemoveGraphicsRuntimeButton.Visibility = presentation.CanRemove ? Visibility.Visible : Visibility.Collapsed;
-        UpdateSpeechEngineOptionsCardVisibility();
-    }
 
     private void UpdateSpeechEngineOptionsCardVisibility()
     {

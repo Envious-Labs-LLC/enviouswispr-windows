@@ -23,13 +23,10 @@ public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long
 /// <summary>How the library that runs a model chooses its card, so the card measured is the card used (#549).</summary>
 public enum GraphicsCardChoice
 {
-    /// <summary>The first card with memory of its own, in Vulkan's order: what the Cohere library does.</summary>
+    /// <summary>The first card with memory of its own, in Vulkan's order: what the speech library does.</summary>
     VulkanOwnMemoryFirst,
 
-    /// <summary>The first graphics device of any kind, in Vulkan's order: what Whisper does.</summary>
-    VulkanFirstDevice,
-
-    /// <summary>The first CUDA device: what Whisper does with NVIDIA's files.</summary>
+    /// <summary>The first CUDA device: what Parakeet uses with NVIDIA's files.</summary>
     Cuda,
 }
 
@@ -90,12 +87,12 @@ public static class GraphicsMemoryNeeds
         FinalAsrEngine.CohereSmall => 948 * MiB,
         FinalAsrEngine.Whisper => whisperPack switch
         {
-            // 50 to 100 dictations. NVIDIA's own path held 930 over 90, so one figure covers both paths.
-            WhisperModelPack.Quantized => 1007 * MiB,
-            // Seen on the other path before the step was turned off; NVIDIA's path, which the preview
-            // uses, held 562 over 40.
-            WhisperModelPack.PreviewSmall => 674 * MiB,
-            WhisperModelPack.FullPrecision => null,
+            // 88 takes: 674 over the first 40 dictations, 883 by the 60th, 894 after 28 more pieces of 30 s
+            // with word times (#547).
+            WhisperModelPack.Quantized => 894 * MiB,
+
+            // The preview runs on the processor (#547), and nothing installs full precision.
+            WhisperModelPack.PreviewSmall or WhisperModelPack.FullPrecision => null,
         },
 
         // The Parakeet the app installs runs on the processor.

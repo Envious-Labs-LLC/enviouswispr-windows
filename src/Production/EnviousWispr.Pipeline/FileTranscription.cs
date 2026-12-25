@@ -27,7 +27,7 @@ public static class AudioPieceCutter
     public static int NextPieceLength(ReadOnlySpan<float> audio, bool atEnd, int sampleRate = SampleRate) =>
         AudioQuietCut.NextPieceLength(audio, atEnd, sampleRate);
 
-    /// <summary>A piece with nothing in it: whisper.cpp writes words into silence, so it is not sent at all.</summary>
+    /// <summary>A piece with nothing in it: Whisper writes words into silence, so it is not sent at all.</summary>
     public static bool IsSilent(ReadOnlySpan<float> piece) => AudioQuietCut.IsSilent(piece);
 }
 
@@ -82,7 +82,6 @@ public static class FileTranscriptionStepState
         { HeldBy: SessionHolder.UpdateApply } => "update_in_progress",
         { HeldBy: SessionHolder.FileTranscription } => "file_transcription_active",
         { HeldBy: SessionHolder.SpeechEngineSwitch } => "engine_updating",
-        { HeldBy: SessionHolder.GraphicsRuntimeSwitch } => "graphics_switching",
         { HeldBy: SessionHolder.DataDeletion } => "data_deletion",
         { HeldBy: SessionHolder.LastDictationReuse or SessionHolder.SavedDictationPaste } => "pasting",
         _ => "engine_busy",
@@ -218,7 +217,7 @@ public static class FileTranscriptionJob
                 if (!AudioPieceCutter.IsSilent(piece))
                 {
                     var transcript = await environment.Transcribe(
-                        new CapturedAudio(sessionId, piece, AudioPieceCutter.SampleRate, Channels: 1),
+                        new CapturedAudio(sessionId, piece, AudioPieceCutter.SampleRate, Channels: 1, WantsWordTimes: true),
                         cancellationToken).ConfigureAwait(false);
                     first ??= transcript;
                     if (!string.IsNullOrWhiteSpace(transcript.Text))
@@ -375,7 +374,7 @@ public static class FileTranscriptionJob
                 end = start;
             }
 
-            shifted.Add(new TranscriptTokenTiming(token.Text, start, end));
+            shifted.Add(token with { Start = start, End = end });
         }
 
         return shifted.Count == 0 ? null : [.. shifted];

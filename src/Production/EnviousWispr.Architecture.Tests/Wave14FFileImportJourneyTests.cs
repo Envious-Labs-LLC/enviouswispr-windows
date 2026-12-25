@@ -360,8 +360,6 @@ public sealed class Wave14FFileImportJourneyTests
             new SessionHoldAttempt(null, SessionHoldRefusal.Held, SessionHolder.FileTranscription)));
         Assert.Equal("engine_updating", FileTranscriptionStepState.ClassifyStartRefusal(
             new SessionHoldAttempt(null, SessionHoldRefusal.Held, SessionHolder.SpeechEngineSwitch)));
-        Assert.Equal("graphics_switching", FileTranscriptionStepState.ClassifyStartRefusal(
-            new SessionHoldAttempt(null, SessionHoldRefusal.Held, SessionHolder.GraphicsRuntimeSwitch)));
         Assert.Equal("data_deletion", FileTranscriptionStepState.ClassifyStartRefusal(
             new SessionHoldAttempt(null, SessionHoldRefusal.Held, SessionHolder.DataDeletion)));
         Assert.Equal("pasting", FileTranscriptionStepState.ClassifyStartRefusal(

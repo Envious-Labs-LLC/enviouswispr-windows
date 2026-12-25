@@ -145,7 +145,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <RadioButton x:Name="LivePreviewWhisperEngineCard" x:FieldModifier="internal" Grid.Column="0" GroupName="LivePreviewEngine" Checked="LivePreviewEngineCard_Checked" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource BrandTextPrimaryBrush}" Padding="4,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Whisper (Full Multilingual). Covers 99 languages with automatic language detection. Needs one optional 190 MB download; best with an NVIDIA graphics card (slower on processor-only PCs).">
+                                <RadioButton x:Name="LivePreviewWhisperEngineCard" x:FieldModifier="internal" Grid.Column="0" GroupName="LivePreviewEngine" Checked="LivePreviewEngineCard_Checked" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource BrandTextPrimaryBrush}" Padding="4,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Whisper (Full Multilingual). Covers 99 languages with automatic language detection. Needs one optional 190 MB download and runs on your CPU.">
                                     <TextBlock Text="Whisper (Full Multilingual)" TextWrapping="Wrap" />
                                 </RadioButton>
                                 <Border x:Name="LivePreviewWhisperEngineBadge" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandAccentChipStyle}" Padding="8,2">
@@ -172,7 +172,7 @@
                                     <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Download size" />
                                     <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="190 MB" />
                                     <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource BrandHelperStyle}" Text="Hardware" />
-                                    <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="Best with NVIDIA GPU" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="Runs on CPU" TextWrapping="Wrap" />
                                 </Grid>
                             </StackPanel>
                             <StackPanel Grid.Row="2" Spacing="{StaticResource BrandSpacingS}">

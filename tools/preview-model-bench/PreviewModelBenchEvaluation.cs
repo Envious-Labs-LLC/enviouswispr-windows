@@ -2097,7 +2097,7 @@ internal static class PreviewModelBenchEvaluation
 
         Options:
           --role <preview|final>         Worker role and thread/priority profile (default: preview)
-          --providers <cpu,cuda>         Comma-separated runtime providers to measure (default: cpu,cuda)
+          --providers <cpu,cuda>         Comma-separated runtime providers to measure (default: cpu,cuda); for Whisper, cuda means the card through Vulkan
           --only <substring>             Filter candidate models by name substring
           --language <lang|auto>         Requested Whisper recognition language (default: auto)
           --corpus-manifest <path>       Manifest file or corpus directory (cases.sealed.jsonl, cases.jsonl, manifest.jsonl, or manifest.json)

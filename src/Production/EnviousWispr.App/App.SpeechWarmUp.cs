@@ -130,16 +130,17 @@ public partial class App
         {
             FinalAsrEngine.Parakeet => cuda && hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
                 hardware.HasActiveAdapter(GraphicsVendor.Nvidia),
-            FinalAsrEngine.Whisper => (cuda && hardware.IsWhisperCudaDependencySetAvailable) ||
-                (WantsVulkan(engine, hardware) &&
-                    WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu),
-            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+            FinalAsrEngine.Whisper or FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
                 WantsVulkan(engine, hardware) &&
                 WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu,
         } && !IsMovedForMemory(engine);
     }
 
-    /// <summary>The app version and every graphics driver version: a change in either makes a model cold again.</summary>
+    /// <summary>
+    /// The app version, the speech library's file and every graphics driver version: a change in any of
+    /// them makes a model cold again. A rebuild of one version can carry another library, and what the
+    /// card did under the old one says nothing about it.
+    /// </summary>
     private string WarmUpStamp()
     {
         var drivers = new SortedSet<string>(StringComparer.Ordinal);
@@ -166,7 +167,9 @@ public partial class App
             // Unreadable drivers leave the app version alone to say when to warm up again.
         }
 
-        return $"{CurrentAppVersion()}|{string.Join(',', drivers)}";
+        var library = new FileInfo(Path.Combine(CohereWorkerEngine.DefaultLibraryDirectory, "transcribe.dll"));
+        var libraryBuild = library.Exists ? $"{library.Length}.{library.LastWriteTimeUtc.Ticks}" : "none";
+        return $"{CurrentAppVersion()}|{libraryBuild}|{string.Join(',', drivers)}";
     }
 
     private FinalAsrEngine? _removedSpeechChoice;

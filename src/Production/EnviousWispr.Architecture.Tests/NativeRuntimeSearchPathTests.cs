@@ -96,7 +96,6 @@ public sealed class NativeRuntimeSearchPathTests
         Assert.Contains("var search = NativeRuntimeSearchPath.Configure(cudaRuntimeDirectory);", worker, StringComparison.Ordinal);
         Assert.Contains("search is NativeRuntimeSearchPathOutcome.DirectoryMissing or NativeRuntimeSearchPathOutcome.Refused", worker, StringComparison.Ordinal);
         Assert.Contains("return OnTheProcessor(new ParakeetEngineFactory().Create(fallback!).Engine);", worker, StringComparison.Ordinal);
-        Assert.Contains("return OnTheProcessor(new WhisperEngineFactory().Create(fallback!).Engine);", worker, StringComparison.Ordinal);
         Assert.Contains("UsedFallback: true,\n    new AppError(AppErrorCode.RuntimeProviderUnavailable", worker.ReplaceLineEndings("\n"), StringComparison.Ordinal);
     }
 

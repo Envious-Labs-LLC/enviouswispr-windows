@@ -177,6 +177,17 @@ function Install-StartMenuShortcut {
     }
 }
 
+# ---- 0. the speech library, before anything is stopped or replaced ----------------------------
+# The same pinned build a package takes, beside the speech worker. Without it no Whisper or Cohere model
+# starts, so a build that cannot get it stops here and leaves the running app and its files as they were.
+try {
+    $transcribeRuntime = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
+}
+catch {
+    "STOPPING - the speech library could not be fetched: $($_.Exception.Message)"
+    exit 1
+}
+
 # ---- 1. nothing may be running in $RunFolder, or the build silently writes nothing -----------
 # A LOCKED DLL DOES NOT FAIL LOUDLY ENOUGH. MSBuild reports the copy failure among its output and the
 # previous binary stays in place, so the next launch tests the change that was never written. Killing
@@ -243,16 +254,8 @@ if ($isMainDailyDriver) {
 } else {
     '--- building the app (Release x64) ---'
 }
-# The Cohere models' library, the same pinned build a package takes, beside the speech worker. A build
-# with no network still builds; only the Cohere models cannot start in it.
-try {
-    $transcribeRuntime = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
-    # Quoted: Start-Process joins these with spaces, and a folder name may hold one.
-    $dotnetArguments += "-p:EnviousWisprTranscribeRuntimeDir=`"$transcribeRuntime`""
-}
-catch {
-    Write-Warning "The Cohere models' library is missing from this build: $($_.Exception.Message)"
-}
+# Quoted: Start-Process joins these with spaces, and a folder name may hold one.
+$dotnetArguments += "-p:EnviousWisprTranscribeRuntimeDir=`"$transcribeRuntime`""
 
 $log = Join-Path $env:TEMP 'one-build.log'
 # -p:Platform=x64 IS LOAD-BEARING. Without it the output lands in bin\Release while everything that

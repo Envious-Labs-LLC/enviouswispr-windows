@@ -454,8 +454,7 @@ public sealed class FeedbackTests : IDisposable
             GraphicsAdapters: [new GraphicsAdapterCapability(GraphicsVendor.Nvidia, IsActive: true, IsDirectMlCandidate: true)],
             IsDirectMlRuntimeAvailable: true,
             Cuda: new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12040),
-            IsOnnxRuntimeCudaDependencySetAvailable: true,
-            IsWhisperCudaDependencySetAvailable: true);
+            IsOnnxRuntimeCudaDependencySetAvailable: true);
 
         var snapshot = coordinator.BuildDiagnosticsSnapshot(settings, cudaHardware);
         Assert.Equal("0.19.0", snapshot.AppVersion);

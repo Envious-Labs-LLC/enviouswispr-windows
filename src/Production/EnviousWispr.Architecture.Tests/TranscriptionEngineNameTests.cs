@@ -980,23 +980,18 @@ public sealed partial class DesignSystemTokenTests
         Assert.Contains("_modelDelivery is { IsCompleted: false }", retryRequest, StringComparison.Ordinal);
         var retry = deliveryTree.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.ValueText == "RetryTranscriptionAsync");
         Assert.Equal(
-            "if (_sessionController?.CurrentSession is not null || _sessionCoordinator?.IsProcessing == true)\n_missingModelIds = await MissingModelIdsAsync(_settings.Preferences).ConfigureAwait(true);\nif (Leaving)\nif (_missingModelIds.Count > 0)\nawait ReconfigureTranscriptionAsync().ConfigureAwait(true);\nif (Leaving)\nPresentGraphicsRuntime();\nawait PresentModelDeliveryAsync().ConfigureAwait(true);",
+            "if (_sessionController?.CurrentSession is not null || _sessionCoordinator?.IsProcessing == true)\n_missingModelIds = await MissingModelIdsAsync(_settings.Preferences).ConfigureAwait(true);\nif (Leaving)\nif (_missingModelIds.Count > 0)\nawait ReconfigureTranscriptionAsync().ConfigureAwait(true);\nif (Leaving)\nawait PresentModelDeliveryAsync().ConfigureAwait(true);",
             string.Join("\n", retry.Body!.Statements.Select(statement => statement.ToString().Split('\n')[0].Trim())));
 
-        // THE RECONFIGURATION BOTH DELIVERIES SHARE (a speech model, the graphics runtime) checks Leaving
+        // THE RECONFIGURATION checks Leaving
         // before it tears an engine down and after the teardown, before it builds one.
-        var graphics = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.GraphicsRuntime.cs"));
-        var graphicsTree = CSharpSyntaxTree.ParseText(graphics).GetRoot();
-        var reconfigure = graphicsTree.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.ValueText == "ReconfigureTranscriptionAsync");
+        var reconfiguration = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.EngineReconfiguration.cs"));
+        var reconfigurationTree = CSharpSyntaxTree.ParseText(reconfiguration).GetRoot();
+        var reconfigure = reconfigurationTree.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.ValueText == "ReconfigureTranscriptionAsync");
         var guarded = Assert.IsType<TryStatementSyntax>(reconfigure.Body!.Statements[1]).Block.Statements;
         Assert.Equal(
             "if (Leaving)\nawait TeardownTranscriptionAsync().ConfigureAwait(true);\nif (Leaving)\nawait ConfigureTranscriptionAsync(_settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true);",
             string.Join("\n", guarded.Select(statement => statement.ToString().Split('\n')[0].Trim())));
-
-        // THE GRAPHICS RUNTIME DELIVERY IS CANCELLED AND JOINED LIKE THE MODEL DELIVERY.
-        Assert.Contains("_graphicsRuntimeDownload?.Cancel();", policy, StringComparison.Ordinal);
-        Assert.Contains("new LifetimeStep(\"graphics runtime delivery\", () => Join(Interlocked.Exchange(ref _graphicsRuntimeDelivery, null)))", quiesce, StringComparison.Ordinal);
-        Assert.Contains("_graphicsRuntimeDelivery is { IsCompleted: false }", graphics, StringComparison.Ordinal);
     }
 
     [Fact]

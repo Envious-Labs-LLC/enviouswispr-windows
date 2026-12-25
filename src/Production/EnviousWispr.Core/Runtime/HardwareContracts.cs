@@ -60,7 +60,6 @@ public sealed record HardwareSnapshot(
     bool IsDirectMlRuntimeAvailable,
     CudaDriverCapability Cuda,
     bool IsOnnxRuntimeCudaDependencySetAvailable,
-    bool IsWhisperCudaDependencySetAvailable,
     AppError? Error = null)
 {
     public bool HasActiveAdapter(GraphicsVendor vendor) =>
@@ -204,8 +203,6 @@ public sealed record RuntimeSelection(
 
 public enum WhisperRuntimeSelectionReason
 {
-    NvidiaCudaWithFullPrecisionModel,
-    NvidiaCudaWithQuantizedModel,
     VulkanWithFullPrecisionModel,
     VulkanWithQuantizedModel,
     TunedCpuWithQuantizedModel,

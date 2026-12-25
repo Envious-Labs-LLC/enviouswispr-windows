@@ -112,9 +112,6 @@ internal static class MainWindowHostBinder
             _window.IsSpeechEngineBusy = _models.IsSpeechEngineBusy;
             Subscribe(h => _window.PreviewModelDownloadRequested += h, _models.PreviewModelDownloadRequested);
             Subscribe(h => _window.PreviewModelRemoveRequested += h, _models.PreviewModelRemoveRequested);
-            Subscribe(h => _window.GraphicsRuntimeDownloadRequested += h, _models.GraphicsRuntimeDownloadRequested);
-            Subscribe(h => _window.GraphicsRuntimeDownloadCancelRequested += h, _models.GraphicsRuntimeDownloadCancelRequested);
-            Subscribe(h => _window.GraphicsRuntimeRemoveRequested += h, _models.GraphicsRuntimeRemoveRequested);
             Subscribe(h => _window.CloudKeyCheckInvalidated += h, _models.CloudKeyCheckInvalidated);
             Subscribe(h => _window.CloudKeyActivationRetryRequested += h, _models.CloudKeyActivationRetryRequested);
             _window.QueryChatGptAuthState = _models.QueryChatGptAuthState;
@@ -233,9 +230,6 @@ internal static class MainWindowHostBinder
             _window.IsSpeechEngineBusy = null;
             Unsubscribe(h => _window.PreviewModelDownloadRequested -= h, _models.PreviewModelDownloadRequested);
             Unsubscribe(h => _window.PreviewModelRemoveRequested -= h, _models.PreviewModelRemoveRequested);
-            Unsubscribe(h => _window.GraphicsRuntimeDownloadRequested -= h, _models.GraphicsRuntimeDownloadRequested);
-            Unsubscribe(h => _window.GraphicsRuntimeDownloadCancelRequested -= h, _models.GraphicsRuntimeDownloadCancelRequested);
-            Unsubscribe(h => _window.GraphicsRuntimeRemoveRequested -= h, _models.GraphicsRuntimeRemoveRequested);
             Unsubscribe(h => _window.CloudKeyCheckInvalidated -= h, _models.CloudKeyCheckInvalidated);
             Unsubscribe(h => _window.CloudKeyActivationRetryRequested -= h, _models.CloudKeyActivationRetryRequested);
             _window.QueryChatGptAuthState = null;

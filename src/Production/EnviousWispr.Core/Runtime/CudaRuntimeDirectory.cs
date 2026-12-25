@@ -17,17 +17,18 @@ namespace EnviousWispr.Core.Runtime;
 /// product succeeds teaches people to ignore it. Ref: #129.
 ///
 /// THREE PLACES, IN ONE ORDER: the environment variable a person set on purpose; the graphics runtime
-/// pack the app downloaded (the <c>cuda-runtime</c> delivery manifest, which the model store installs
-/// under <c>models/cuda-runtime/versions/&lt;version&gt;/&lt;digest&gt;</c>); and the hand-provisioned
-/// <c>runtime/cuda</c> folder a development machine already has. The Store package carries no CUDA
-/// files (founder decision 2026-09-25), so on a customer's PC the pack is the only one there is.
+/// pack an earlier release downloaded (installed under
+/// <c>models/cuda-runtime/versions/&lt;version&gt;/&lt;digest&gt;</c>); and the hand-provisioned
+/// <c>runtime/cuda</c> folder a development machine already has. No package carries CUDA files (founder
+/// decision 2026-09-25) and the app no longer offers the download, so on a customer's PC an already
+/// downloaded pack is the only one there is.
 /// </remarks>
 public static partial class CudaRuntimeDirectory
 {
     public const string EnvironmentVariable = "ENVIOUSWISPR_CUDA_RUNTIME_DIR";
     public const string DataDirectoryVariable = "ENVIOUSWISPR_DATA_DIRECTORY";
 
-    /// <summary>The delivery manifest id of the graphics runtime pack: <c>models/manifests/cuda-runtime.json</c>.</summary>
+    /// <summary>The folder name of the graphics runtime pack under <c>models</c>.</summary>
     public const string PackId = "cuda-runtime";
 
     private const string RuntimeFolder = "runtime";

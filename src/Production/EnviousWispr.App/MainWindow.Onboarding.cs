@@ -52,7 +52,6 @@ public sealed partial class MainWindow
     private MicrophoneConsent _onboardingMicConsent = MicrophoneConsent.Unknown;
     private WindowsSetupRecommendation? _onboardingRecommendation;
     private OnboardingDownloadSnapshot? _onboardingDownloadSnapshot;
-    private bool _cudaRuntimeAvailable;
 
     private OnboardingLanguageRow[] _onboardingAllLanguageRows = [];
     private Border[] _onboardingProgressSegments = [];

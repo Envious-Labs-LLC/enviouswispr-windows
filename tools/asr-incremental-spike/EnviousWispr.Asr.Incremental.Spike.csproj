@@ -18,4 +18,12 @@
     </ItemGroup>
     <Copy SourceFiles="@(RuntimeWorkerFiles)" DestinationFiles="@(RuntimeWorkerFiles->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
+
+  <!-- The speech library, where the worker copied here looks for it. -->
+  <Target Name="CopyTranscribeRuntime" AfterTargets="Build" Condition="'$(EnviousWisprTranscribeRuntimeDir)' != ''">
+    <ItemGroup>
+      <TranscribeRuntimeFiles Include="$(EnviousWisprTranscribeRuntimeDir)\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TranscribeRuntimeFiles)" DestinationFiles="@(TranscribeRuntimeFiles->'$(OutDir)runtimes\transcribe\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

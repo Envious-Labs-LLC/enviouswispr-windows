@@ -75,16 +75,16 @@
     {
       "id": "transcribe-cpp-windows",
       "artifactClass": "native-runtime",
-      "plannedPayload": "transcribe.cpp 0.6.0 Windows x64 library (Vulkan and CPU backends) with ggml, used only for the Cohere speech models",
+      "plannedPayload": "transcribe.cpp 0.6.0 Windows x64 library (Vulkan and CPU backends) with ggml, used for the Whisper and Cohere speech models",
       "upstreamIdentity": "saurabhav88/transcribe.cpp, a fork of handy-computer/transcribe.cpp",
       "observedLicense": "MIT",
-      "sourceUrl": "https://github.com/saurabhav88/transcribe.cpp/blob/ew-544-win-v0.6.0.1/LICENSE",
-      "sourceRevision": "ew-544-win-v0.6.0.1 release asset (built from source commit d0755029b2ff3dd12866f7dd080d2977ef8b4452) transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz, 18044519 bytes, SHA-256 619539989169c2055b31e20b3a108e9ae065b96fa1e2139a0110ca97b184c36a (pinned in scripts/transcribe-runtime.json)",
+      "sourceUrl": "https://github.com/saurabhav88/transcribe.cpp/blob/ew-547-win-v0.6.0.1/LICENSE",
+      "sourceRevision": "ew-547-win-v0.6.0.1 release asset (built from source commit 1231c415ee799beb3ad66515a206fc18b341dfcd) transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz, 18071606 bytes, SHA-256 e15edce6df7fc2c258d3bc0706dad20e3515adf29856eb039b00a4a3aa3964cc (pinned in scripts/transcribe-runtime.json)",
       "shipDisposition": "pending-review",
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Founder approval of the pinned build and its notices (transcribe.cpp, ggml, miniz, Silero VAD, Unicode data) before a Store upload."
+        "Founder approval of the pinned build and its notices (transcribe.cpp, ggml, miniz, Silero VAD, Unicode data, and the openai-whisper and whisper.cpp word timing) before a Store upload."
       ]
     },
     {
@@ -120,11 +120,11 @@
     {
       "id": "nvidia-cuda-runtime",
       "artifactClass": "native-runtime",
-      "plannedPayload": "Separately delivered on-demand CUDA 13 runtime subset, not in the Store package: cublas64_13.dll, cublasLt64_13.dll, cudart64_13.dll and cufft64_12.dll in the cuda-runtime delivery manifest (models/manifests/cuda-runtime.json), downloaded only on an NVIDIA PC whose speech engine would use the card",
+      "plannedPayload": "Separately delivered on-demand CUDA 13 runtime subset, never in a package: cublas64_13.dll, cublasLt64_13.dll, cudart64_13.dll and cufft64_12.dll. Earlier releases download it on NVIDIA PCs; later builds no longer offer it",
       "upstreamIdentity": "NVIDIA CUDA Toolkit libraries as published in the NVIDIA Python wheels nvidia-cublas, nvidia-cuda-runtime and nvidia-cufft",
       "observedLicense": "LicenseRef-NVIDIA-CUDA-EULA",
       "sourceUrl": "https://docs.nvidia.com/cuda/eula/",
-      "sourceRevision": "nvidia-cublas 13.6.0.2, nvidia-cuda-runtime 13.3.29, nvidia-cufft 12.3.0.29 (files byte-identical to the wheels; sizes and SHA-256 in models/manifests/cuda-runtime.json)",
+      "sourceRevision": "nvidia-cublas 13.6.0.2, nvidia-cuda-runtime 13.3.29, nvidia-cufft 12.3.0.29 (files byte-identical to the wheels; sizes and SHA-256 in the cuda-runtime delivery manifest of the releases that offer it)",
       "shipDisposition": "approved-to-ship",
       "approvedBy": "Saurabh Vaish",
       "approvedAt": "2026-12-01",
@@ -133,11 +133,11 @@
     {
       "id": "nvidia-cudnn-runtime",
       "artifactClass": "native-runtime",
-      "plannedPayload": "Separately delivered on-demand cuDNN 9 runtime subset, not in the Store package: the eight cudnn*64_9.dll files in the cuda-runtime delivery manifest (models/manifests/cuda-runtime.json)",
+      "plannedPayload": "Separately delivered on-demand cuDNN 9 runtime subset, never in a package: the eight cudnn*64_9.dll files. Earlier releases download it on NVIDIA PCs; later builds no longer offer it",
       "upstreamIdentity": "NVIDIA cuDNN as published in the NVIDIA Python wheel nvidia-cudnn-cu13",
       "observedLicense": "LicenseRef-NVIDIA-cuDNN-SLA",
       "sourceUrl": "https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html",
-      "sourceRevision": "nvidia-cudnn-cu13 9.24.0.43 (files byte-identical to the wheel; sizes and SHA-256 in models/manifests/cuda-runtime.json)",
+      "sourceRevision": "nvidia-cudnn-cu13 9.24.0.43 (files byte-identical to the wheel; sizes and SHA-256 in the cuda-runtime delivery manifest of the releases that offer it)",
       "shipDisposition": "approved-to-ship",
       "approvedBy": "Saurabh Vaish",
       "approvedAt": "2026-12-01",

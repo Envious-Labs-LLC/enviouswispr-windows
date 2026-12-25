@@ -62,8 +62,7 @@ public sealed class CohereSelectionTests
             GraphicsAdapters: [new GraphicsAdapterCapability(GraphicsVendor.Amd, IsActive: true, IsDirectMlCandidate: true)],
             IsDirectMlRuntimeAvailable: false,
             Cuda: new CudaDriverCapability(IsDriverAvailable: false, DeviceCount: 0, DriverVersion: null),
-            IsOnnxRuntimeCudaDependencySetAvailable: false,
-            IsWhisperCudaDependencySetAvailable: false);
+            IsOnnxRuntimeCudaDependencySetAvailable: false);
 
         Assert.Equal(
             new CohereRuntimeSelection(RuntimeProviderKind.Vulkan, ThreadCount: 4, ProcessorFallbackThreads: 8),

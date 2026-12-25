@@ -123,7 +123,8 @@ public sealed record RuntimeWorkerTranscriptionRequest(
     Guid SessionId,
     string MemoryMapName,
     int SampleCount,
-    string? Language = null);
+    string? Language = null,
+    bool WantsWordTimes = false);
 
 public sealed record RuntimeWorkerTranscript(
     Guid SessionId,

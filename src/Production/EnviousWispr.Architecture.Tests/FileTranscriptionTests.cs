@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.History;
 using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -82,6 +83,40 @@ public sealed class FileTranscriptionTests
         Assert.Equal(FileTranscriptionOutcome.Failed, result.Outcome);
         Assert.Equal("piece 1", result.Text);
         Assert.Equal(AppErrorCode.TranscriptionFailed, result.Error?.Code);
+    }
+
+    /// <summary>A file asks every piece for word times, and a measured end survives the move to file time. Ref: #547.</summary>
+    [Fact]
+    public async Task EveryPieceAsksForWordTimesAndAMeasuredEndSurvives()
+    {
+        var asked = new List<bool>();
+
+        var result = await FileTranscriptionJob.RunAsync(
+            new ArraySource(Concat(Tone(55), Silence(0.5), Tone(40))),
+            new FileTranscriptionEnvironment(
+                (audio, _) =>
+                {
+                    asked.Add(audio.WantsWordTimes);
+                    return Task.FromResult(new Transcript(audio.SessionId, "long word", "engine",
+                    [
+                        new TranscriptTokenTiming("long", TimeSpan.Zero, TimeSpan.FromSeconds(2), EndMeasured: true),
+                        new TranscriptTokenTiming("word", TimeSpan.FromSeconds(2.05), TimeSpan.FromSeconds(2.4), EndMeasured: true),
+                    ]));
+                },
+                (transcript, _) => Task.FromResult(transcript.Text)),
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Equal([true, true], asked);
+        var spans = result.TimingSidecar!.Spans;
+        Assert.Equal(4, spans.Count);
+        Assert.All(spans, span =>
+        {
+            Assert.Equal(TranscriptTimingProvenance.Word, span.Provenance);
+            Assert.Null(span.EndEstimatedFromNextOnset);
+        });
+        Assert.True(spans[2].StartMs >= 50_000);
+        Assert.Equal(spans[2].StartMs + 2000, spans[2].EndMs);
     }
 
     [Fact]
