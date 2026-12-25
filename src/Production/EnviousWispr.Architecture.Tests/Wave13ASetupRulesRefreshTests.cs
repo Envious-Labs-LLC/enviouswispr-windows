@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Numerics;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -18,6 +19,9 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
 {
     private const string TestKeyId = "test-key-2026";
     private const string AlternateKeyId = "alt-key-2026";
+
+    // For the requests and waits of a case that does not ask about time: no pause of a busy build machine reaches it.
+    private static readonly TimeSpan NoLimit = TimeSpan.FromMinutes(1);
 
     private static readonly JsonSerializerOptions RulesJsonOptions = new()
     {
@@ -665,7 +669,7 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
         // Bounded 50ms HTTP timeout triggers TaskCanceledException internally -> fails open as TransportFailed.
         var slowHandler = new FakeRulesHttpHandler(async (_, ct) =>
         {
-            await Task.Delay(TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct).ConfigureAwait(false);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
         var timeoutService = CreateService(
@@ -679,14 +683,21 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
         Assert.Equal(SetupRulesOrigin.Bundled, timeoutResult.Snapshot.Origin);
         Assert.Equal(1, timeoutResult.Snapshot.Rules.Revision);
 
-        // Explicit caller cancellation aborts immediately.
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(40));
-        var cancelService = CreateService(
-            Path.Combine(_tempRoot, "cancel"),
-            trustedKeys,
-            slowHandler,
-            httpTimeout: TimeSpan.FromSeconds(5));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelService.RefreshIfDueAsync(cancellationToken: cts.Token));
+        // Explicit caller cancellation aborts immediately. It is sent once the request is under way, and the
+        // service's own limit cannot come first.
+        using var cts = new CancellationTokenSource();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waitingHandler = new FakeRulesHttpHandler(async (_, ct) =>
+        {
+            entered.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct).ConfigureAwait(false);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var cancelService = CreateService(Path.Combine(_tempRoot, "cancel"), trustedKeys, waitingHandler);
+        var cancelled = cancelService.RefreshIfDueAsync(cancellationToken: cts.Token);
+        await entered.Task.WaitAsync(NoLimit);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
 
         // Immediate 200 OK headers with stalled rules body must bound total transfer and not wedge future refreshes.
         var stalledRulesClock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 19, 9, 0, 0, TimeSpan.Zero));
@@ -713,16 +724,18 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             timeProvider: stalledRulesClock,
             httpTimeout: TimeSpan.FromMilliseconds(50));
 
-        var stalledRulesResult = await stalledRulesService.RefreshIfDueAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        var stalledRulesResult = await stalledRulesService.RefreshIfDueAsync().WaitAsync(NoLimit);
         Assert.Equal(SetupRulesRefreshOutcome.TransportFailed, stalledRulesResult.Outcome);
 
         stallRulesBody = false;
+        SetDownloadLimit(stalledRulesService, NoLimit);
         stalledRulesClock.Advance(TimeSpan.FromHours(25));
-        var recoveredResult = await stalledRulesService.RefreshIfDueAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        var recoveredResult = await stalledRulesService.RefreshIfDueAsync().WaitAsync(NoLimit);
         Assert.Equal(SetupRulesRefreshOutcome.Accepted, recoveredResult.Outcome);
         Assert.Equal(2, recoveredResult.Snapshot.Rules.Revision);
 
         // Stalled signature body after valid rules headers returns SignatureUnavailable within timeout.
+        SetupRulesRefreshService? stalledSigService = null;
         var stalledSigHandler = new FakeRulesHttpHandler((req, _) =>
         {
             if (req.RequestUri == SetupRulesSigningPolicy.DefaultSignatureEndpoint)
@@ -734,19 +747,20 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
                 });
             }
 
+            // The rules file has had all the time it needs; only the signature request gets the short limit.
+            SetDownloadLimit(stalledSigService!, TimeSpan.FromMilliseconds(50));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 RequestMessage = req,
                 Content = new ByteArrayContent(rev2),
             });
         });
-        var stalledSigService = CreateService(
+        stalledSigService = CreateService(
             Path.Combine(_tempRoot, "stalled-sig-body"),
             trustedKeys,
-            stalledSigHandler,
-            httpTimeout: TimeSpan.FromMilliseconds(50));
+            stalledSigHandler);
 
-        var stalledSigResult = await stalledSigService.RefreshIfDueAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        var stalledSigResult = await stalledSigService.RefreshIfDueAsync().WaitAsync(NoLimit);
         Assert.Equal(SetupRulesRefreshOutcome.SignatureUnavailable, stalledSigResult.Outcome);
     }
 
@@ -777,7 +791,7 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
 
         var service = CreateService(Path.Combine(_tempRoot, "coalesce"), trustedKeys, handler);
         var task1 = service.RefreshIfDueAsync();
-        await firstRequestEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await firstRequestEntered.Task.WaitAsync(NoLimit);
 
         var task2 = service.RefreshIfDueAsync();
         var task3 = service.RefreshIfDueAsync();
@@ -804,8 +818,16 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             trustedPublicKeys: trustedKeys,
             messageHandler: handler,
             timeProvider: timeProvider,
-            httpTimeout: httpTimeout,
+            // The app's own limit is 5 seconds; a slow build machine must not reach it in a case that is not about it.
+            httpTimeout: httpTimeout ?? NoLimit,
             adoptIntoGlobalCurrent: adoptIntoGlobalCurrent);
+
+    // The service has one download limit for all its requests. A case that wants the short one on the stalled
+    // request only changes it between requests.
+    private static void SetDownloadLimit(SetupRulesRefreshService service, TimeSpan limit) =>
+        typeof(SetupRulesRefreshService)
+            .GetField("_httpTimeout", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .SetValue(service, limit);
 
     private static byte[] CreateSignedRulesPayloadBytes(
         int revision,
@@ -857,7 +879,7 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             Stream stream,
             TransportContext? context,
             CancellationToken cancellationToken) =>
-            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
 
         protected override bool TryComputeLength(out long length)
         {
@@ -888,7 +910,7 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             Memory<byte> buffer,
             CancellationToken cancellationToken = default)
         {
-            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
             return 0;
         }
 

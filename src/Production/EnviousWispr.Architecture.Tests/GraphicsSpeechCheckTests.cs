@@ -14,6 +14,9 @@ public sealed class GraphicsSpeechCheckTests
 
     private static readonly TimeSpan QuickEnough = TimeSpan.FromMilliseconds(150);
 
+    // For the cases that do not ask about speed: no pause of a busy build machine reaches it.
+    private static readonly TimeSpan NoLimit = TimeSpan.FromMinutes(1);
+
     [Fact]
     public void TheShippedClipIsElevenSecondsOfSpeech() =>
         Assert.Equal(11 * 16_000, Speech.Audio.Samples.Length);
@@ -39,7 +42,7 @@ public sealed class GraphicsSpeechCheckTests
     public async Task ASlowSecondRunFails() =>
         Assert.Equal(
             GraphicsCheckResult.TooSlow,
-            await CheckAsync(new Engine(Speech.Words, secondRunDelay: TimeSpan.FromSeconds(30))));
+            await CheckAsync(new Engine(Speech.Words, secondRunDelay: TimeSpan.FromSeconds(30)), Limit));
 
     [Fact]
     public async Task AnEngineThatStopsFails() =>
@@ -81,23 +84,26 @@ public sealed class GraphicsSpeechCheckTests
     }
 
     [Theory]
-    [InlineData(0, RuntimeProviderKind.Vulkan, false)]
-    [InlineData(300, RuntimeProviderKind.Cpu, true)]
-    public async Task OnlyASlowCardIsRacedAgainstTheProcessor(int cardDelay, RuntimeProviderKind used, bool raced)
+    [InlineData(0, 60_000, RuntimeProviderKind.Vulkan, false)]
+    [InlineData(300, 150, RuntimeProviderKind.Cpu, true)]
+    public async Task OnlyASlowCardIsRacedAgainstTheProcessor(
+        int cardDelay, int quickEnough, RuntimeProviderKind used, bool raced)
     {
         var processorStarted = false;
 
         var verdict = await SpeechWarmUp.RunAsync(
             Speech,
-            QuickEnough,
-            Limit,
+            TimeSpan.FromMilliseconds(quickEnough),
+            NoLimit,
             () => new Engine(Speech.Words, secondRunDelay: TimeSpan.FromMilliseconds(cardDelay)),
             () =>
             {
                 processorStarted = true;
                 return new Engine(Speech.Words);
             },
-            CancellationToken.None);
+            CancellationToken.None,
+            // The fake processor takes no time: a held-up run of it must not hand the slow card the race.
+            cardMustTakeUnder: 0.01);
 
         Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed, raced), verdict with { ProcessorTime = null });
         Assert.Equal(raced, processorStarted);
@@ -312,8 +318,8 @@ public sealed class GraphicsSpeechCheckTests
         Assert.Equal(quick, verdict);
     }
 
-    private static async Task<GraphicsCheckResult> CheckAsync(Engine engine) =>
-        (await GraphicsSpeechCheck.RunAsync(engine, Speech, Limit, CancellationToken.None)).Result;
+    private static async Task<GraphicsCheckResult> CheckAsync(Engine engine, TimeSpan? limit = null) =>
+        (await GraphicsSpeechCheck.RunAsync(engine, Speech, limit ?? NoLimit, CancellationToken.None)).Result;
 
     private sealed class Engine(
         string text,
@@ -336,8 +342,7 @@ public sealed class GraphicsSpeechCheckTests
 
             if (++_runs > 1)
             {
-                await Task.Delay(secondRunDelay, cancellationToken);
-            }
+                await Task.Delay(secondRunDelay, cancellationToken);            }
 
             return new Transcript(audio.SessionId, text, EngineId, [], UsedFallback: fellBack);
         }
