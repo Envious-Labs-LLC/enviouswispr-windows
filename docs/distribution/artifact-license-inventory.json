@@ -78,13 +78,13 @@
       "plannedPayload": "transcribe.cpp 0.6.0 Windows x64 library (Vulkan and CPU backends) with ggml, used for the Whisper and Cohere speech models",
       "upstreamIdentity": "saurabhav88/transcribe.cpp, a fork of handy-computer/transcribe.cpp",
       "observedLicense": "MIT",
-      "sourceUrl": "https://github.com/saurabhav88/transcribe.cpp/blob/ew-544-win-v0.6.0.1/LICENSE",
-      "sourceRevision": "ew-544-win-v0.6.0.1 release asset (built from source commit d0755029b2ff3dd12866f7dd080d2977ef8b4452) transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz, 18044519 bytes, SHA-256 619539989169c2055b31e20b3a108e9ae065b96fa1e2139a0110ca97b184c36a (pinned in scripts/transcribe-runtime.json)",
+      "sourceUrl": "https://github.com/saurabhav88/transcribe.cpp/blob/ew-547-win-v0.6.0.1/LICENSE",
+      "sourceRevision": "ew-547-win-v0.6.0.1 release asset (built from source commit 1231c415ee799beb3ad66515a206fc18b341dfcd) transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz, 18071606 bytes, SHA-256 e15edce6df7fc2c258d3bc0706dad20e3515adf29856eb039b00a4a3aa3964cc (pinned in scripts/transcribe-runtime.json)",
       "shipDisposition": "pending-review",
       "approvedBy": null,
       "approvedAt": null,
       "openRequirements": [
-        "Founder approval of the pinned build and its notices (transcribe.cpp, ggml, miniz, Silero VAD, Unicode data) before a Store upload."
+        "Founder approval of the pinned build and its notices (transcribe.cpp, ggml, miniz, Silero VAD, Unicode data, and the openai-whisper and whisper.cpp word timing) before a Store upload."
       ]
     },
     {
