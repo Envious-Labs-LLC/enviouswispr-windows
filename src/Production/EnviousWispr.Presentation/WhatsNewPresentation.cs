@@ -36,7 +36,7 @@ public static class WhatsNewPresentation
                     "enviousmeet-dual-track",
                     "\uE716",
                     "Dual-track call recording without meeting bots",
-                    "Capture your microphone and system call audio on separate tracks so transcripts stay clear. Recordings and transcripts stay on your PC."),
+                    "Capture your microphone and system call audio on separate tracks so transcripts stay clear. Recordings stay on your PC; a cloud summary sends the transcript and your notes to the provider you choose."),
                 new(
                     "enviousmeet-call-detection",
                     "\uE774",
