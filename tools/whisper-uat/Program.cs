@@ -221,12 +221,13 @@ static WindowRun RunWindowCheck(
     return new WindowRun(provider.ToString(), windows, passed);
 }
 
-static CapturedAudio Take(float[] samples) => new(
+// Dictation asks for no word times; only a file does, and they cost the engine an extra pass.
+static CapturedAudio Take(float[] samples, bool wordTimes = false) => new(
     DictationSessionId.Create(),
     samples,
     sampleRate,
     Channels: 1,
-    WantsWordTimes: true);
+    WantsWordTimes: wordTimes);
 
 static async Task<ProviderResult> RunProviderAsync(
     RuntimeProviderKind provider,
@@ -274,9 +275,12 @@ static async Task<ProviderResult> RunProviderAsync(
     if (part is null or "clips")
     {
         _ = await TranscribeAsync(engine, clips["clip10"]);
-        clip10 = await MeasureAsync(engine, clips["clip10"], "telemetry");
-        clip20 = await MeasureAsync(engine, clips["clip20"], "sentiment analysis");
-        clip94 = await MeasureAsync(engine, clips["clip94"], requiredPhrase: null);
+        // The preview model cannot time words. The long clip's word times are checked on the card only,
+        // where the second pass stays short.
+        var words = modelPack != WhisperModelPack.PreviewSmall;
+        clip10 = await MeasureAsync(engine, clips["clip10"], "telemetry", words);
+        clip20 = await MeasureAsync(engine, clips["clip20"], "sentiment analysis", words);
+        clip94 = await MeasureAsync(engine, clips["clip94"], requiredPhrase: null, words && provider != RuntimeProviderKind.Cpu);
     }
 
     var multilingualResults = new List<LanguageResult>();
@@ -519,17 +523,24 @@ static IReadOnlyList<LanguageCorpusSummary> SummarizeLanguageResults(
 static async Task<ClipResult> MeasureAsync(
     RuntimeWorkerTranscriptionEngine engine,
     float[] samples,
-    string? requiredPhrase)
+    string? requiredPhrase,
+    bool checkWordTimes)
 {
     var timer = Stopwatch.StartNew();
     var transcript = await TranscribeAsync(engine, samples);
     timer.Stop();
     var duration = TimeSpan.FromSeconds(samples.Length / (double)sampleRate);
-    var timingsValid = transcript.TokenTimings is { Count: > 0 } timings &&
-        timings.All(timing =>
-            timing.Start >= TimeSpan.Zero &&
-            timing.End >= timing.Start &&
-            timing.End <= duration);
+    // A second pass, not timed: a file's words, each with an end measured in the audio. A segment the
+    // library could not place comes with the model's estimate and fails this.
+    var timed = checkWordTimes ? await engine.TranscribeAsync(Take(samples, wordTimes: true)) : null;
+    bool? timingsValid = timed is null
+        ? null
+        : timed.TokenTimings is { Count: > 0 } timings &&
+            timings.All(timing =>
+                timing.EndMeasured &&
+                timing.Start >= TimeSpan.Zero &&
+                timing.End >= timing.Start &&
+                timing.End <= duration);
     var phrasePresent = requiredPhrase is null ||
         transcript.Text.Contains(requiredPhrase, StringComparison.OrdinalIgnoreCase);
     var languageDetected = string.Equals(transcript.DetectedLanguage, "en", StringComparison.OrdinalIgnoreCase);
@@ -539,11 +550,11 @@ static async Task<ClipResult> MeasureAsync(
         !string.IsNullOrWhiteSpace(transcript.Text),
         phrasePresent,
         languageDetected,
-        transcript.TokenTimings?.Count ?? 0,
+        timed?.TokenTimings?.Count ?? 0,
         timingsValid,
         !transcript.UsedFallback,
         Passed: !string.IsNullOrWhiteSpace(transcript.Text) &&
-            phrasePresent && languageDetected && timingsValid);
+            phrasePresent && languageDetected && timingsValid != false);
 }
 
 static Task<Transcript> TranscribeAsync(
@@ -816,7 +827,7 @@ internal sealed record ClipResult(
     bool PhrasePresent,
     bool LanguageDetected,
     int TimingCount,
-    bool TimingsValid,
+    bool? TimingsValid,
     bool PrimaryProviderUsed,
     bool Passed);
 

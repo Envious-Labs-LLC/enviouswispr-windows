@@ -407,13 +407,13 @@ try {
         # are not in the repository, so it is a measuring instrument rather than a check. Compiling it here
         # is what stops it rotting into something that cannot be pointed at the next question.
         Write-Host "Building live-preview cost spike ($Configuration)..."
-        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "tools/asr-incremental-spike/EnviousWispr.Asr.Incremental.Spike.csproj", "-c", $Configuration, "--nologo")
+        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "tools/asr-incremental-spike/EnviousWispr.Asr.Incremental.Spike.csproj", "-c", $Configuration, "--nologo", "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime")
 
         # THE PREVIEW MODEL BENCH (#127), compiled for the same reason: it runs against the product's own runtime worker
         # and model packs, so a change there that it no longer builds against is found here, not the next time a model
         # has to be chosen.
         Write-Host "Building live-preview model bench ($Configuration)..."
-        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "tools/preview-model-bench/EnviousWispr.Preview.Model.Bench.csproj", "-c", $Configuration, "--nologo")
+        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "tools/preview-model-bench/EnviousWispr.Preview.Model.Bench.csproj", "-c", $Configuration, "--nologo", "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime")
 
         # THE STAGE BUDGET BENCH (#239), compiled for the same reason: the cleanup stages' deadlines are set from
         # what it prints, so it must still build against the stages the next time one of them changes.
