@@ -317,8 +317,8 @@ public static class EnginePolishPresentation
     /// </summary>
     public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics) => (engine, onGraphics) switch
     {
-        (FinalAsrEngine.Whisper, true) => "0.6 s",
-        (FinalAsrEngine.Whisper, false) => "11 s",
+        (FinalAsrEngine.Whisper, true) => "0.1 s",
+        (FinalAsrEngine.Whisper, false) => "4.5 s",
         // Parakeet stays on the processor, whatever the card.
         (FinalAsrEngine.Parakeet, _) => "1.5 s",
         (FinalAsrEngine.CohereLarge, true) => "0.2 s",
