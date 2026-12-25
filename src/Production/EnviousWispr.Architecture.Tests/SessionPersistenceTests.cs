@@ -142,7 +142,7 @@ public sealed class SessionPersistenceTests
     {
         var (persistence, _, history, _, effects) = Build();
 
-        await persistence.SaveHistoryAsync(Transcript(), "hello world", HistoryWriteIntent.Delivered(wasPolished: true, wasDelivered: true));
+        await persistence.SaveHistoryAsync(Transcript(), "hello world", HistoryWriteIntent.Delivered(wasPolished: true, wasDelivered: true), HistorySnippetMask.None);
 
         var entry = Assert.Single(history.Added);
         Assert.Equal("hello world", entry.Text);
@@ -160,7 +160,7 @@ public sealed class SessionPersistenceTests
     {
         var (persistence, _, history, _, effects) = Build();
 
-        await persistence.SaveHistoryAsync(Transcript(), "   ", HistoryWriteIntent.EscapeRecovery(wasPolished: false, Now.AddHours(24)));
+        await persistence.SaveHistoryAsync(Transcript(), "   ", HistoryWriteIntent.EscapeRecovery(wasPolished: false, Now.AddHours(24)), HistorySnippetMask.None);
 
         Assert.Empty(history.Added);
         Assert.Empty(effects.Trace);
@@ -172,7 +172,7 @@ public sealed class SessionPersistenceTests
         var clock = new SteppingClock(Now);
         var (persistence, _, history, _, _) = Build(historyEnabled: () => true, clock: clock);
 
-        await persistence.SaveHistoryAsync(Transcript(), "hello world", HistoryWriteIntent.Held(wasPolished: false));
+        await persistence.SaveHistoryAsync(Transcript(), "hello world", HistoryWriteIntent.Held(wasPolished: false), HistorySnippetMask.None);
 
         var entry = Assert.Single(history.Added);
         Assert.False(entry.WasPolished);
@@ -210,7 +210,7 @@ public sealed class SessionPersistenceTests
     {
         var (persistence, _, history, _, effects) = Build(historyEnabled: false);
 
-        await persistence.SaveHistoryAsync(Transcript(), "hello world", HistoryWriteIntent.Held(wasPolished: false));
+        await persistence.SaveHistoryAsync(Transcript(), "hello world", HistoryWriteIntent.Held(wasPolished: false), HistorySnippetMask.None);
 
         Assert.Empty(history.Added);
         Assert.Empty(effects.Trace);
@@ -222,7 +222,7 @@ public sealed class SessionPersistenceTests
         var (persistence, _, history, _, _) = Build(historyEnabled: false);
         var expiresAt = Now.AddHours(24);
 
-        await persistence.SaveHistoryAsync(Transcript(), "kept words", HistoryWriteIntent.EscapeRecovery(wasPolished: false, expiresAt));
+        await persistence.SaveHistoryAsync(Transcript(), "kept words", HistoryWriteIntent.EscapeRecovery(wasPolished: false, expiresAt), HistorySnippetMask.None);
 
         var entry = Assert.Single(history.Added);
         Assert.Equal(expiresAt, entry.ExpiresAt);
@@ -235,7 +235,7 @@ public sealed class SessionPersistenceTests
         var (persistence, _, history, _, effects) = Build();
         history.AddSucceeds = false;
 
-        await persistence.SaveHistoryAsync(Transcript(), "hello world", HistoryWriteIntent.Held(wasPolished: false));
+        await persistence.SaveHistoryAsync(Transcript(), "hello world", HistoryWriteIntent.Held(wasPolished: false), HistorySnippetMask.None);
 
         Assert.Empty(effects.Trace);
     }
@@ -246,9 +246,9 @@ public sealed class SessionPersistenceTests
         var enabled = false;
         var (persistence, _, history, _, _) = Build(historyEnabled: () => enabled);
 
-        await persistence.SaveHistoryAsync(Transcript(), "first", HistoryWriteIntent.Held(wasPolished: false));
+        await persistence.SaveHistoryAsync(Transcript(), "first", HistoryWriteIntent.Held(wasPolished: false), HistorySnippetMask.None);
         enabled = true;
-        await persistence.SaveHistoryAsync(Transcript(), "second", HistoryWriteIntent.Held(wasPolished: false));
+        await persistence.SaveHistoryAsync(Transcript(), "second", HistoryWriteIntent.Held(wasPolished: false), HistorySnippetMask.None);
 
         Assert.Equal(["second"], history.Added.Select(entry => entry.Text));
     }

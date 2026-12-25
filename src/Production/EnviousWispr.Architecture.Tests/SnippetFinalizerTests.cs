@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Architecture.Tests;

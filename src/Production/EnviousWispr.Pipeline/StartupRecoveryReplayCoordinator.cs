@@ -413,6 +413,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                         transcript,
                         finalized.Processed.Output.Text,
                         HistoryWriteIntent.Held(finalized.WasPolished),
+                        finalized.SnippetMask,
                         originalText: finalized.Processed.DeterministicText,
                         languageCode: language,
                         polishProviderId: finalized.WasPolished ? opts.Polish?.Provider.ProviderId : null,

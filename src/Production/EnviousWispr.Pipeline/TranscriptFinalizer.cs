@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.PostProcessing.Learning;
@@ -49,6 +50,9 @@ public sealed record FinalizedTranscript(
 
     /// <summary>How many snippets the delivered text carries. Delivery leaves the words of a take with any as they are.</summary>
     public int SnippetsExpanded { get; init; }
+
+    /// <summary>What History keeps so a later polish can hide the same snippets again.</summary>
+    public required HistorySnippetMask SnippetMask { get; init; }
 
     /// <summary>Target language code when AI translation produced the delivered text; otherwise null.</summary>
     public string? TranslatedLanguageCode { get; init; }
@@ -350,6 +354,9 @@ public sealed class TranscriptFinalizer
         }
 
         var deterministic = SnippetFinalizer.Resolve(processed.DeterministicText, null, records).Text;
+        var snippetMask = records.Count == 0
+            ? HistorySnippetMask.None
+            : new HistorySnippetMask(processed.DeterministicText, records);
         if (persistRecoveryText)
         {
             await _effects.SaveRecoveryTextAsync(processed.Output with { Text = deterministic }, cancellationToken)
@@ -503,6 +510,7 @@ public sealed class TranscriptFinalizer
         return new FinalizedTranscript(request, processed, polishResult, polishVerdict)
         {
             SnippetsExpanded = records.Count,
+            SnippetMask = snippetMask,
             TranslatedLanguageCode = translatedLanguageCode,
         };
     }
@@ -563,7 +571,7 @@ public sealed class TranscriptFinalizer
     }
 
     /// <summary>Whether anything a model could improve is left once every sentinel is taken out.</summary>
-    private static bool HasWordsOutsideSentinels(string text, IReadOnlyList<SnippetExpansionRecord> records)
+    internal static bool HasWordsOutsideSentinels(string text, IReadOnlyList<SnippetExpansionRecord> records)
     {
         var rest = records.Aggregate(
             text,

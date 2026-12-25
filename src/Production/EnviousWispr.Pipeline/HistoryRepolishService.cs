@@ -3,6 +3,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline;
 
@@ -27,7 +28,8 @@ public sealed class RepolishExecutionLease(Action onDispose, CancellationToken t
 
 /// <summary>
 /// Re-polishes an existing dictation history entry using the current polish provider,
-/// preserving pre-AI original text and avoiding compound LLM edits.
+/// preserving pre-AI original text and avoiding compound LLM edits. Snippet text stays hidden from the
+/// provider, as in the live take, when the entry carries its <see cref="HistorySnippetMask"/>.
 /// </summary>
 public sealed class HistoryRepolishService : IHistoryRepolishService
 {
@@ -162,8 +164,30 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return HistoryRepolishResult.Refused();
         }
 
+        // An entry with no mask was saved before one was kept, and is sent as it reads.
+        var slots = entry.SnippetMask?.Slots ?? [];
+        var sendText = startingText;
+        if (slots.Count > 0)
+        {
+            sendText = entry.SnippetMask!.Text;
+
+            // NOTHING IS SENT ON A MASK THAT DOES NOT REBUILD THE SAVED TEXT. A fault in the mask must
+            // never turn into the full text, snippets and all, going out quietly.
+            if (!string.Equals(SnippetFinalizer.Resolve(sendText, null, slots).Text, startingText, StringComparison.Ordinal))
+            {
+                RecordRefusal();
+                return HistoryRepolishResult.Refused();
+            }
+
+            if (!TranscriptFinalizer.HasWordsOutsideSentinels(sendText, slots))
+            {
+                RecordRefusal();
+                return HistoryRepolishResult.SnippetOnly();
+            }
+        }
+
         var sessionId = DictationSessionId.Create();
-        var input = new ProcessedText(sessionId, startingText);
+        var input = new ProcessedText(sessionId, sendText);
 
         PolishGuardedResult polishExecution;
         try
@@ -194,7 +218,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return HistoryRepolishResult.Refused();
         }
 
-        var transcript = new Transcript(sessionId, startingText, entry.EngineId, DetectedLanguage: entry.LanguageCode);
+        var transcript = new Transcript(sessionId, sendText, entry.EngineId, DetectedLanguage: entry.LanguageCode);
         var deterministicOptions = _textOptions() with { CasualModeEnabled = false };
         var customWords = _customWords();
         var enabledPackIds = _enabledVocabularyPackIds();
@@ -210,14 +234,23 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             [],
             IsDegraded: false)
         {
-            DeterministicText = startingText,
+            DeterministicText = sendText,
         };
 
         var applied = await _pipeline
             .ApplyPolishedTextAsync(request, deterministicResult, polishReview.Text, callerCancellationToken)
             .ConfigureAwait(false);
 
-        var newText = applied.Output.Text;
+        // Restored after the last writer, by the rule live dictation uses: a polish that lost, copied or
+        // swapped a placeholder is refused whole.
+        var resolution = SnippetFinalizer.Resolve(applied.DeterministicText, applied.Output.Text, slots);
+        if (resolution.RejectedPolish)
+        {
+            RecordRefusal();
+            return HistoryRepolishResult.SnippetPolishRejected();
+        }
+
+        var newText = resolution.PolishedText!;
 
         var updateResult = await _historyStore.UpdateRepolishedAsync(
             entry.Id,

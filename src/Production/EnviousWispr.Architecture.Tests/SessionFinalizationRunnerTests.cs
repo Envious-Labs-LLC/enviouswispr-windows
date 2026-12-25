@@ -73,7 +73,12 @@ public sealed class SessionFinalizationRunnerTests
         Assert.Equal(1, report.Finalized?.SnippetsExpanded);
         Assert.Contains("SaveRecovery:Kind regards,\nSam Smith\nsam@example.com", world.Trace);
         Assert.DoesNotContain(world.Trace, entry => entry.Contains("EWSNIP", StringComparison.Ordinal));
-        Assert.Equal("Kind regards,\nSam Smith\nsam@example.com", Assert.Single(world.History.Added).Text);
+        var saved = Assert.Single(world.History.Added);
+        Assert.Equal("Kind regards,\nSam Smith\nsam@example.com", saved.Text);
+
+        // History also keeps the hidden form, so polishing the entry again can hide the same text.
+        Assert.DoesNotContain("Sam Smith", saved.SnippetMask!.Text, StringComparison.Ordinal);
+        Assert.Equal(saved.OriginalText, SnippetFinalizer.Resolve(saved.SnippetMask.Text, null, saved.SnippetMask.Slots).Text);
     }
 
     /// <summary>The twin: an ordinary take is not marked, so the route's cursor-aware repair still runs for it.</summary>

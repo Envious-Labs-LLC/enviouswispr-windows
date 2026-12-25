@@ -349,6 +349,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         Transcript transcript,
         string text,
         HistoryWriteIntent intent,
+        HistorySnippetMask snippetMask,
         string? originalText = null,
         string? languageCode = null,
         string? polishProviderId = null,
@@ -361,6 +362,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
     {
         ArgumentNullException.ThrowIfNull(transcript);
         ArgumentNullException.ThrowIfNull(intent);
+        ArgumentNullException.ThrowIfNull(snippetMask);
         cancellationToken.ThrowIfCancellationRequested();
         var preferences = _historyPreferences();
         if ((!preferences.IsEnabled && !intent.Force) || string.IsNullOrWhiteSpace(text))
@@ -396,7 +398,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
             AudioFileName: archivedAudio?.FileName,
             AudioDurationMs: archivedAudio?.DurationMs,
             TargetAppName: NormalizeOptionalMetadata(targetAppName, maxLength: 256),
-            SourceFilePath: NormalizeOptionalMetadata(sourceFilePath, maxLength: 2048));
+            SourceFilePath: NormalizeOptionalMetadata(sourceFilePath, maxLength: 2048),
+            SnippetMask: snippetMask);
         HistoryOperationResult result;
         try
         {

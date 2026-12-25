@@ -753,6 +753,7 @@ public sealed class HistoryAudioExportAndParityTests
             transcript,
             "Typed in Outlook",
             HistoryWriteIntent.FileTranscription(),
+            HistorySnippetMask.None,
             targetAppName: "Outlook",
             sourceFilePath: sourcePath);
 

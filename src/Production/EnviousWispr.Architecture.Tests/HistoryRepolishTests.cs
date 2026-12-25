@@ -106,6 +106,63 @@ public sealed class HistoryRepolishTests
     }
 
     [Fact]
+    public async Task SnippetTextIsHiddenFromThePolishServiceAndRestoredInTheSavedText()
+    {
+        string? sent = null;
+        var world = CreateWorld(text => text.Replace("send it", "Send it", StringComparison.Ordinal));
+        var entry = CreateSnippetEntry();
+        world.Store.Entries.Add(entry);
+        world.PolishProvider!.OnTryPolish = request => sent = request.Input.Text;
+
+        var result = await world.Service.RepolishAsync(entry.Id);
+
+        Assert.Equal("send it to EWSNIPAAAA before friday please", sent);
+        Assert.True(result.Succeeded);
+        Assert.Equal("Send it to 42 Lantern Road before friday please", result.Entry!.Text);
+    }
+
+    [Theory]
+    [InlineData("Send it before Friday, please.")]
+    [InlineData("Send it to EWSNIPAAAA, EWSNIPAAAA, before Friday please.")]
+    public async Task APolishThatLosesOrCopiesTheSnippetPlaceLeavesTheEntryAsItWas(string answer)
+    {
+        var world = CreateWorld(_ => answer);
+        var entry = CreateSnippetEntry();
+        world.Store.Entries.Add(entry);
+
+        var result = await world.Service.RepolishAsync(entry.Id);
+
+        Assert.Equal(HistoryRepolishStatus.SnippetPolishRejected, result.Status);
+        Assert.Equal(0, world.Store.UpdateCalls);
+    }
+
+    [Theory]
+    [InlineData("send it to 43 Lantern Road before friday please", "send it to EWSNIPAAAA before friday please", HistoryRepolishStatus.PolishRefused)]
+    [InlineData("42 Lantern Road", "EWSNIPAAAA", HistoryRepolishStatus.SnippetOnly)]
+    public async Task NothingIsSentForAMaskThatDoesNotRebuildTheTextOrHasNothingElseInIt(
+        string saved,
+        string masked,
+        HistoryRepolishStatus expected)
+    {
+        var calls = 0;
+        var world = CreateWorld(text => text);
+        var entry = CreateSnippetEntry() with
+        {
+            Text = saved,
+            OriginalText = saved,
+            SnippetMask = new HistorySnippetMask(masked, [new SnippetExpansionRecord("EWSNIPAAAA", "42 Lantern Road")]),
+        };
+        world.Store.Entries.Add(entry);
+        world.PolishProvider!.OnTryPolish = _ => calls++;
+
+        var result = await world.Service.RepolishAsync(entry.Id);
+
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(0, calls);
+        Assert.Equal(0, world.Store.UpdateCalls);
+    }
+
+    [Fact]
     public async Task PolishOutputGuardRefusalLeavesStoreUntouched()
     {
         // Preamble or runaway output that PolishOutputGuard refuses
@@ -304,6 +361,15 @@ public sealed class HistoryRepolishTests
         "whisper",
         WasPolished: false,
         WasDelivered: true);
+
+    private static DictationHistoryEntry CreateSnippetEntry() =>
+        CreateEntry("send it to 42 Lantern Road before friday please") with
+        {
+            OriginalText = "send it to 42 Lantern Road before friday please",
+            SnippetMask = new HistorySnippetMask(
+                "send it to EWSNIPAAAA before friday please",
+                [new SnippetExpansionRecord("EWSNIPAAAA", "42 Lantern Road")]),
+        };
 
     private static TestWorld CreateWorld(
         Func<string, string>? polishAnswer = null,

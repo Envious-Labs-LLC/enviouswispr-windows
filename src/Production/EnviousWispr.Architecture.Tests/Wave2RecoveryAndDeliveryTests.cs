@@ -223,7 +223,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
             () => persistence.SaveHistoryAsync(
                 transcript,
                 "hello recovery spool",
-                HistoryWriteIntent.Delivered(wasPolished: false, wasDelivered: true)));
+                HistoryWriteIntent.Delivered(wasPolished: false, wasDelivered: true), HistorySnippetMask.None));
 
         // Still on disk while SaveHistoryAsync is pending.
         await historyStore.AddEntered.Task.WaitAsync(TestTimeout);

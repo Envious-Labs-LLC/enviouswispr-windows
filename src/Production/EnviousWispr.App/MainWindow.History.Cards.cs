@@ -481,6 +481,8 @@ public sealed partial class MainWindow
                     HistoryRepolishStatus.NoProviderConfigured => "Enable an AI polish provider in settings first.",
                     HistoryRepolishStatus.EscapeRecoveryEntryMustBeKept => "Choose Keep before re-polishing this entry.",
                     HistoryRepolishStatus.PolishRefused => "The active AI polish provider returned no updated transcript.",
+                    HistoryRepolishStatus.SnippetPolishRejected => "AI Polish changed your snippet text, so this dictation was left as it was.",
+                    HistoryRepolishStatus.SnippetOnly => "This dictation is only snippet text, so there is nothing to polish.",
                     HistoryRepolishStatus.EntryNotFound => "This entry may have already been removed.",
                     HistoryRepolishStatus.EntryExpired => "This entry is past retention.",
                     _ => "The AI polish service encountered an error.",

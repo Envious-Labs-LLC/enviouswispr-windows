@@ -452,6 +452,7 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             new Transcript(DictationSessionId.Create(), "we should ship file polish on friday", "parakeet", DetectedLanguage: "en"),
             polishedDisplay,
             HistoryWriteIntent.FileTranscription(wasPolished: true),
+            HistorySnippetMask.None,
             originalText: originalDeterministic,
             languageCode: "en",
             polishProviderId: "eg-one",

@@ -214,6 +214,7 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
             transcript,
             "hello",
             HistoryWriteIntent.Delivered(wasPolished: false, wasDelivered: true),
+            HistorySnippetMask.None,
             audio: audio);
         Assert.NotNull(savedId);
         var savedEntry = Assert.Single(fakeStore.Added);
@@ -227,6 +228,7 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
             transcript,
             "ignored",
             HistoryWriteIntent.Delivered(wasPolished: false, wasDelivered: true),
+            HistorySnippetMask.None,
             audio: audio);
         Assert.Null(skippedId);
         Assert.Single(Directory.GetFiles(recordingsDir, "*.wav"));
@@ -238,6 +240,7 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
             transcript,
             "rollback",
             HistoryWriteIntent.Delivered(wasPolished: false, wasDelivered: true),
+            HistorySnippetMask.None,
             audio: audio);
         Assert.Null(failedId);
         Assert.Single(Directory.GetFiles(recordingsDir, "*.wav"));
@@ -381,11 +384,13 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
             new Transcript(session1, "one", "parakeet"),
             "one",
             HistoryWriteIntent.Delivered(false, true),
+            HistorySnippetMask.None,
             audio: audio);
         var id2 = await persistence.SaveHistoryAsync(
             new Transcript(session2, "two", "parakeet"),
             "two",
             HistoryWriteIntent.Delivered(false, true),
+            HistorySnippetMask.None,
             audio: audio);
         Assert.NotNull(id1);
         Assert.NotNull(id2);
@@ -397,6 +402,7 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
             new Transcript(session3, "three-failed", "parakeet"),
             "three-failed",
             HistoryWriteIntent.Delivered(false, true),
+            HistorySnippetMask.None,
             audio: audio);
         Assert.Null(failedId);
         Assert.True(File.Exists(Path.Combine(recordingsDir, $"{id1:D}.wav")));
@@ -409,6 +415,7 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
             new Transcript(session3, "three-ok", "parakeet"),
             "three-ok",
             HistoryWriteIntent.Delivered(false, true),
+            HistorySnippetMask.None,
             audio: audio);
         Assert.NotNull(id3);
         Assert.False(File.Exists(Path.Combine(recordingsDir, $"{id1:D}.wav")));
@@ -565,6 +572,7 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
                 new Transcript(DictationSessionId.Create(), "still-saves", "parakeet"),
                 "still-saves",
                 HistoryWriteIntent.Delivered(false, true),
+                HistorySnippetMask.None,
                 audio: audio);
             Assert.NotNull(savedId);
         }
@@ -672,6 +680,7 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
             new Transcript(DictationSessionId.Create(), "escape recovery text", "parakeet"),
             "escape recovery text",
             recoveryIntent,
+            HistorySnippetMask.None,
             audio: audio);
 
         Assert.NotNull(savedId);

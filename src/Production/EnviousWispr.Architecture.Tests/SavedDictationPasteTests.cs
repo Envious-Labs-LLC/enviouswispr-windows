@@ -501,7 +501,7 @@ public sealed class SavedDictationPasteTests
             var entryId = await world.Persistence.SaveHistoryAsync(
                 new Transcript(session, Words, "parakeet", []),
                 Words,
-                HistoryWriteIntent.EscapeRecovery(wasPolished: false, Now.AddHours(24)));
+                HistoryWriteIntent.EscapeRecovery(wasPolished: false, Now.AddHours(24)), HistorySnippetMask.None);
             Assert.NotNull(entryId);
             world.EntryId = entryId.Value;
             Assert.True(world.Persistence.OfferUndo(new EscapeRecoveryUndoOffer(session, entryId.Value, target ?? Frozen)));

@@ -441,7 +441,8 @@ public partial class App
                     AudioDurationMs: readyRecord.EffectiveDurationMs,
                     TargetAppName: readyRecord.Title,
                     MeetingId: meetingId,
-                    SearchKeywords: MeetingCallerFormatter.BuildHistorySearchKeywords(readyRecord.CallParties)),
+                    SearchKeywords: MeetingCallerFormatter.BuildHistorySearchKeywords(readyRecord.CallParties),
+                    SnippetMask: HistorySnippetMask.None),
                 _settings.Preferences.History.RetentionDays,
                 now,
                 cancellationToken).ConfigureAwait(false);
