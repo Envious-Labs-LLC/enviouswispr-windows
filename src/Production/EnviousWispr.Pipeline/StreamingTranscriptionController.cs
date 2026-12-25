@@ -94,7 +94,10 @@ public sealed partial class StreamingTranscriptionController
     private DictationSessionId? _sessionId;
     private Transcript? _lastCommittedTranscript;
     private int _streamedThroughSample;
+    // Where the stretch waiting to be read again ends; past _streamedThroughSample only while one waits (#578).
+    private int _carriedThroughSample;
     private int _lastSnapshotSamples;
+    // A stretch with no answer that the head start cannot keep: the release reads the whole take.
     private bool _hadEmptySegment;
     private bool _usable;
 
@@ -179,6 +182,7 @@ public sealed partial class StreamingTranscriptionController
                 _streamed.Clear();
                 _lastCommittedTranscript = null;
                 _streamedThroughSample = 0;
+                _carriedThroughSample = 0;
                 _sessionId = sessionId;
             }
 
@@ -304,7 +308,11 @@ public sealed partial class StreamingTranscriptionController
                     snapshotSampleRate,
                     snapshotChannels);
                 segmenter ??= new SpeechSegmenter(snapshotSampleRate, SegmentPause);
-                var localCommitted = Math.Max(0, _streamedThroughSample - snapshotStartSample);
+                // A carried stretch is sent again, so the next pause is looked for after it, not inside it.
+                var carriesStretch = _carriedThroughSample > _streamedThroughSample;
+                var localCommitted = Math.Max(
+                    0,
+                    (carriesStretch ? _carriedThroughSample : _streamedThroughSample) - snapshotStartSample);
                 var localCommit = StreamingCommitPlanner.NextCommit(
                     snapshotSamples.Span,
                     snapshotSampleRate,
@@ -315,14 +323,27 @@ public sealed partial class StreamingTranscriptionController
                     continue;
                 }
 
-                var range = new StreamingCommit(
-                    snapshotStartSample + localRange.StartSample,
-                    snapshotStartSample + localRange.EndSample);
-                var slice = snapshotSamples.Slice(
-                    localRange.StartSample,
-                    localRange.LengthSamples);
+                var newStartSample = snapshotStartSample + localRange.StartSample;
+                var newEndSample = snapshotStartSample + localRange.EndSample;
+                if (carriesStretch &&
+                    newEndSample - _streamedThroughSample > snapshotSampleRate * AudioQuietCut.MaximumPieceSeconds)
+                {
+                    // Too long to send as one. Dropping the carried stretch would lose whatever is in it, so
+                    // the head start is given up and the release reads the whole take.
+                    lock (_progressSync)
+                    {
+                        _hadEmptySegment = true;
+                        _streamedThroughSample = _carriedThroughSample;
+                    }
+
+                    carriesStretch = false;
+                }
+
+                var range = new StreamingCommit(carriesStretch ? _streamedThroughSample : newStartSample, newEndSample);
+                var slice = snapshotSamples.Slice(range.StartSample - snapshotStartSample, range.LengthSamples);
+                var newSlice = snapshotSamples.Slice(localRange.StartSample, localRange.LengthSamples);
                 var coverage = _phaseJournal is not null
-                    ? segmenter.MeasureCoverage(snapshotSamples.Span, localRange.StartSample, localRange.EndSample)
+                    ? segmenter.MeasureCoverage(snapshotSamples.Span, range.StartSample - snapshotStartSample, localRange.EndSample)
                     : default;
                 var remainingInSnapshot = Math.Max(0, totalCapturedSamples - range.EndSample);
                 var sampleRate = snapshotSampleRate > 0 ? (int?)snapshotSampleRate : null;
@@ -393,33 +414,41 @@ public sealed partial class StreamingTranscriptionController
                 }
 
                 var segmentElapsedMs = (long)_clock.GetElapsedTime(segmentStarted).TotalMilliseconds;
-                var sliceBelowVoicedFloor = AudioQuietCut.IsBelowVoicedFloor(slice.Span);
                 var isSegmentEmpty = string.IsNullOrWhiteSpace(transcript.Text);
+                // Nobody spoke is an answer, not a miss: no engine ran, so none missed words (#552).
+                var isUnanswered = isSegmentEmpty && !transcript.NobodySpoke;
+                var newStretchIsVoiced = !AudioQuietCut.IsBelowVoicedFloor(newSlice.Span);
                 lock (_progressSync)
                 {
-                    if (isSegmentEmpty)
+                    if (isUnanswered && transcript.DegradedError is null && newStretchIsVoiced)
                     {
-                        // Only invalidate head-start when a voiced slice blanks or a degraded error occurred.
-                        // Quiet/below-voiced-floor slices that decode empty cleanly must preserve committed chunks (F11).
-                        // So must a slice the speech check heard nobody in: no engine ran, so none missed words (#552).
-                        if (!transcript.NobodySpoke && (transcript.DegradedError is not null || !sliceBelowVoicedFloor))
-                        {
-                            _hadEmptySegment = true;
-                        }
-                        else
-                        {
-                            _lastCommittedTranscript ??= transcript;
-                        }
+                        // A loud stretch with no words is read once more, together with the speech after it
+                        // (#578). Only the newest one waits: what stood before it has now been read twice.
+                        _streamedThroughSample = newStartSample;
+                        _carriedThroughSample = newEndSample;
                     }
                     else
                     {
-                        _streamed.Append(transcript.Text);
-                        _lastCommittedTranscript = _lastCommittedTranscript is { UsedFallback: true } prior && !transcript.UsedFallback
-                            ? transcript with { UsedFallback = true, DegradedError = prior.DegradedError }
-                            : transcript;
-                    }
+                        if (isUnanswered && transcript.DegradedError is not null)
+                        {
+                            _hadEmptySegment = true;
+                        }
+                        else if (isSegmentEmpty)
+                        {
+                            // Quiet stretches that decode empty cleanly preserve committed chunks (F11).
+                            _lastCommittedTranscript ??= transcript;
+                        }
+                        else
+                        {
+                            _streamed.Append(transcript.Text);
+                            _lastCommittedTranscript = _lastCommittedTranscript is { UsedFallback: true } prior && !transcript.UsedFallback
+                                ? transcript with { UsedFallback = true, DegradedError = prior.DegradedError }
+                                : transcript;
+                        }
 
-                    _streamedThroughSample = range.EndSample;
+                        _streamedThroughSample = range.EndSample;
+                        _carriedThroughSample = 0;
+                    }
                 }
 
                 _lastSnapshotSamples = totalCapturedSamples;

@@ -416,35 +416,198 @@ public sealed class StreamingTranscriptionControllerTests
         Assert.Equal(0, world.Log.Entries.Last().ElapsedMilliseconds);
     }
 
+    // A LOUD PIECE THAT CAME BACK WITH NO WORDS IS READ ONCE MORE, WITH THE SPEECH AFTER IT (#578), so one
+    // noisy stretch no longer makes the release read the whole take again.
     [Fact]
-    public async Task AnEmptySecondSegmentAtEndOfCaptureFallsBackToWholeRecordingRatherThanSkipping()
+    public async Task AnEmptyPieceIsSentAgainOnlyWithTheSpeechAfterIt()
     {
-        var world = World.Build();
-        world.Audio.Samples = Build((false, 200), (true, 3000), (false, 1200));
-        world.Engine.NextText = "first sentence";
-        world.Controller.Start(world.Session);
-        world.Clock.Advance(Poll);
-        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        var world = await OnePieceThenAnEmptyOne();
 
-        // Second segment commits through the end of the recording, but its streaming pass returns empty.
-        var fullAudio = Build((false, 200), (true, 3000), (false, 1200), (true, 2000), (false, 1200));
-        world.Audio.Samples = fullAudio;
-        world.Engine.NextText = "";
-        world.Clock.Advance(Poll);
-        await world.Clock.WhenRegistered(3).WaitAsync(Patience);
+        // Ten more looks at the same audio: the empty piece alone is not read again.
+        for (var look = 0; look < 10; look++)
+        {
+            await PollOnce(world, Pieces(3000, 3000));
+        }
+
+        Assert.Equal(2, world.Engine.Requests.Length);
+
+        world.Engine.NextText = "two three";
+        await PollOnce(world, Pieces(3000, 3000, 3000));
+        var empty = world.Engine.Requests[1];
+        var pair = world.Engine.Requests[2];
+        Assert.Equal(empty.From, pair.From);
+        Assert.True(pair.Length > empty.Length + (SampleRate * 3), "the pair holds the empty piece and the speech after it");
+
         await world.Controller.StopAsync();
+        world.Engine.NextText = "four";
+        var transcript = await Release(world, Pieces(3000, 3000, 3000));
 
-        world.Engine.NextText = "first sentence second sentence";
-        var transcript = await world.Controller.TranscribeUsingAnyHeadStartAsync(
-            world.Engine,
-            new CapturedAudio(world.Session, fullAudio, SampleRate, 1),
-            CancellationToken.None);
+        Assert.Equal("one two three four", transcript.Text);
+        Assert.Equal(pair.From + pair.Length, world.Engine.Requests[3].From);
+    }
 
-        Assert.Equal(3, world.Engine.Requests.Length);
-        Assert.Equal((0, fullAudio.Length), world.Engine.Requests.Last());
-        Assert.Equal("first sentence second sentence", transcript.Text);
+    [Fact]
+    public async Task APairThatAlsoComesBackEmptyKeepsOnlyTheNewerPieceWaiting()
+    {
+        var world = await OnePieceThenAnEmptyOne();
+        await PollOnce(world, Pieces(3000, 3000, 3000));
+        world.Engine.NextText = "three four";
+
+        await PollOnce(world, Pieces(3000, 3000, 3000, 3000));
+
+        var older = world.Engine.Requests[1];
+        Assert.Equal(older.From + older.Length, world.Engine.Requests[3].From);
+        await world.Controller.StopAsync();
+        world.Engine.NextText = "five";
+        Assert.Equal("one three four five", (await Release(world, Pieces(3000, 3000, 3000, 3000))).Text);
+    }
+
+    // Dropping the empty piece would lose whatever a long stretch held, so the whole take is read instead.
+    [Fact]
+    public async Task APairTooLongToSendGivesUpTheHeadStartInsteadOfDroppingTheEmptyPiece()
+    {
+        var world = await OnePieceThenAnEmptyOne(emptyMilliseconds: 25_000);
+        world.Engine.NextText = "three";
+
+        await PollOnce(world, Pieces(3000, 25_000, 40_000));
+
+        var empty = world.Engine.Requests[1];
+        Assert.Equal(empty.From + empty.Length, world.Engine.Requests[2].From);
+        await world.Controller.StopAsync();
+        world.Engine.NextText = "whole take";
+        await Release(world, Pieces(3000, 25_000, 40_000));
+        Assert.Equal(0, world.Engine.Requests[3].From);
         Assert.DoesNotContain(AppEventCode.StreamingHeadStartUsed, world.Log.Codes);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APairAnsweredDegradedOrFailedReadsTheWholeTake(bool fails)
+    {
+        var world = await OnePieceThenAnEmptyOne();
+        var error = new AppError(AppErrorCode.RuntimeWorkerFailed, AppErrorStage.RuntimeWorker, CanRetry: true);
+        world.Engine.NextDegradedError = fails ? null : error;
+        world.Engine.ThrowOnTranscribe = fails ? new TranscriptionEngineException(error) : null;
+        if (fails)
+        {
+            // A failed request ends the loop, so there is no next look to wait for.
+            world.Audio.Samples = Pieces(3000, 3000, 3000);
+            world.Clock.Advance(Poll);
+            await world.Controller.Loop!.WaitAsync(Patience);
+        }
+        else
+        {
+            await PollOnce(world, Pieces(3000, 3000, 3000));
+        }
+
+        await world.Controller.StopAsync();
+
+        world.Engine.NextDegradedError = null;
+        world.Engine.ThrowOnTranscribe = null;
+        world.Engine.NextText = "everything";
+        var transcript = await Release(world, Pieces(3000, 3000, 3000));
+
+        Assert.Equal("everything", transcript.Text);
+        Assert.Equal((0, Pieces(3000, 3000, 3000).Length), world.Engine.Requests.Last());
+    }
+
+    [Fact]
+    public async Task AnEmptyPieceAtTheEndOfCaptureIsReadWithTheTail()
+    {
+        var world = World.Build();
+        world.Controller.Start(world.Session);
+        world.Engine.NextText = "one";
+        await PollOnce(world, Pieces(3000));
+        var whole = Build((false, 200), (true, 3000), (false, 1200), (true, 3000), (false, 1200));
+        world.Engine.NextText = "";
+        await PollOnce(world, whole);
+        await world.Controller.StopAsync();
+        world.Engine.NextText = "two";
+
+        var transcript = await Release(world, whole);
+
+        Assert.Equal("one two", transcript.Text);
+        Assert.Equal(world.Engine.Requests[1], world.Engine.Requests[2]);
+        Assert.Contains(AppEventCode.StreamingHeadStartUsed, world.Log.Codes);
+    }
+
+    [Fact]
+    public async Task ATakeWhoseEveryPieceCameBackEmptyIsReadWhole()
+    {
+        var world = World.Build();
+        world.Controller.Start(world.Session);
+        await PollOnce(world, Pieces(3000));
+        await PollOnce(world, Pieces(3000, 3000));
+        await world.Controller.StopAsync();
+        world.Engine.NextText = "everything";
+
+        var transcript = await Release(world, Pieces(3000, 3000));
+
+        Assert.Equal("everything", transcript.Text);
+        Assert.Equal((0, Pieces(3000, 3000).Length), world.Engine.Requests.Last());
+    }
+
+    // The reading position stays put while a piece waits; the audio kept for a worker death must not.
+    [Fact]
+    public async Task TheSalvageBufferStillHoldsEverySampleWhileAPieceWaits()
+    {
+        var session = DictationSessionId.Create();
+        var engine = new FakeEngine { NextText = "one" };
+        var audio = new FakeIncrementalAudio { Session = session };
+        var clock = new Deterministic.ManualClock();
+        var buffer = new InSessionAudioSalvageBuffer();
+        var controller = new StreamingTranscriptionController(
+            new FakeEffects { Engine = engine, Audio = audio }, new FakeLogger(), clock, salvageBuffer: buffer);
+        controller.Start(session);
+        foreach (var samples in new[] { Pieces(3000), Pieces(3000, 3000), Pieces(3000, 3000, 3000) })
+        {
+            audio.Samples = samples;
+            var registered = clock.Registered;
+            clock.Advance(Poll);
+            await clock.WhenRegistered(registered + 1).WaitAsync(Patience);
+            engine.NextText = "";
+        }
+
+        await controller.StopAsync();
+
+        Assert.Equal(engine.Requests[1].From, audio.RequestedStarts[2]);
+        Assert.Equal(Pieces(3000, 3000, 3000), buffer.Freeze(session, 1, "test")!.Samples.ToArray());
+    }
+
+    /// <summary>A take of speech pieces, each ended by a pause, with a word still being said.</summary>
+    private static float[] Pieces(params int[] speechMilliseconds) => Build(
+    [
+        (false, 200),
+        .. speechMilliseconds.SelectMany(speech => new[] { (true, speech), (false, 1200) }),
+        (true, 500),
+    ]);
+
+    /// <summary>Grows the take and lets the loop look at it once.</summary>
+    private static async Task PollOnce(World world, float[] samples)
+    {
+        world.Audio.Samples = samples;
+        var registered = world.Clock.Registered;
+        world.Clock.Advance(Poll);
+        await world.Clock.WhenRegistered(registered + 1).WaitAsync(Patience);
+    }
+
+    /// <summary>One piece committed as words, then a loud one the engine answered with nothing.</summary>
+    private static async Task<World> OnePieceThenAnEmptyOne(int emptyMilliseconds = 3000)
+    {
+        var world = World.Build();
+        world.Controller.Start(world.Session);
+        world.Engine.NextText = "one";
+        await PollOnce(world, Pieces(3000));
+        world.Engine.NextText = "";
+        await PollOnce(world, Pieces(3000, emptyMilliseconds));
+        Assert.Equal([AppEventCode.StreamingSegmentCommitted, AppEventCode.StreamingSegmentEmpty], world.Log.Codes);
+        return world;
+    }
+
+    private static Task<Transcript> Release(World world, float[] whole) =>
+        world.Controller.TranscribeUsingAnyHeadStartAsync(
+            world.Engine, new CapturedAudio(world.Session, whole, SampleRate, 1), CancellationToken.None);
 
     [Fact]
     public async Task CloseAdmissionPreventsNewPollFromIssuingWhilePreservingAlreadyCommittedHeadStart()
@@ -1083,6 +1246,7 @@ public sealed class StreamingTranscriptionControllerTests
         public string EngineId => "fake";
         public string NextText { get; set; } = "";
         public bool NextNobodySpoke { get; set; }
+        public AppError? NextDegradedError { get; set; }
         public Exception? ThrowOnTranscribe { get; set; }
         public bool HoldTranscriptions { get; set; }
         public CancellationToken Token { get; private set; }
@@ -1156,7 +1320,7 @@ public sealed class StreamingTranscriptionControllerTests
             }
 
             return new Transcript(
-                audio.SessionId, NextText, EngineId, [], DetectedLanguage: "en", NobodySpoke: NextNobodySpoke);
+                audio.SessionId, NextText, EngineId, [], DegradedError: NextDegradedError, DetectedLanguage: "en", NobodySpoke: NextNobodySpoke);
         }
 
         /// <summary>Where a slice begins in the array it was sliced from; a slice of nothing is at zero.</summary>
