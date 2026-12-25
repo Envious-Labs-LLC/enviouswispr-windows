@@ -221,7 +221,9 @@ public partial class App
             }
             .OfType<int>()
             .ToArray();
-        var reading = await _graphicsMemory.ReadAsync(card, own, cancellationToken).ConfigureAwait(true);
+        var reading = await _graphicsMemory
+            .ReadAsync(card, own, _transcriptionEngine?.WorkerProcessId, cancellationToken)
+            .ConfigureAwait(true);
         if (reading is null && !_graphicsMemoryUnreadableLogged)
         {
             _graphicsMemoryUnreadableLogged = true;

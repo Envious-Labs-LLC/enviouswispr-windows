@@ -4,8 +4,15 @@ using EnviousWispr.Core.Settings;
 namespace EnviousWispr.Core.Runtime;
 
 /// <summary>What the graphics card holds right now, in bytes, for the card a speech library opens.</summary>
-public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long OwnBytes)
+public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long OwnBytes, long SpeechInPcMemoryBytes = 0)
 {
+    /// <summary>
+    /// Whether the speech model is in the PC's memory instead of the card's, which is what a load onto a
+    /// full card does (#549, measured 2026-12-25). A speech process on the card keeps 12 to 39 MiB of the
+    /// PC's memory there; one that spilled kept 380 MiB or more.
+    /// </summary>
+    public bool SpeechSpilled => SpeechInPcMemoryBytes > 150 * 1024 * 1024;
+
     /// <summary>The card less what every other program holds: what this app's own processes hold is free to it.</summary>
     public long AvailableToAppBytes => Math.Max(0, TotalBytes - Math.Max(0, UsedBytes - OwnBytes));
 }
@@ -32,6 +39,7 @@ public interface IGraphicsMemoryReader
     Task<GraphicsMemoryReading?> ReadAsync(
         GraphicsCardChoice card,
         IReadOnlyCollection<int> ownProcessIds,
+        int? speechProcessId,
         CancellationToken cancellationToken);
 }
 
@@ -52,8 +60,11 @@ public static class GraphicsMemoryNeeds
     private const long MiB = 1024 * 1024;
     private const double BytesPerGiB = 1024d * 1024 * 1024;
 
-    /// <summary>Room kept beyond the measured figures.</summary>
-    public const long MarginBytes = 300 * MiB;
+    /// <summary>
+    /// Room kept beyond the measured figures. Windows keeps part of a card back from a program that is
+    /// loading (#549): a load spilled with 0.84 GiB to spare and fit with 0.92.
+    /// </summary>
+    public const long MarginBytes = 1024 * MiB;
 
     /// <summary>What Windows and other programs hold on a card. For Setup, which judges a card and not a moment.</summary>
     public const long DesktopAllowanceBytes = 1024 * MiB;
@@ -104,7 +115,7 @@ public enum GraphicsMemoryPlacement
 {
     Card,
 
-    /// <summary>On the card, which is short on memory, so dictation may be slower.</summary>
+    /// <summary>Meant for the card, but it did not fit there, so dictation may be slower.</summary>
     CardButShort,
 
     /// <summary>Moved to the processor because the card is short on memory.</summary>
@@ -148,8 +159,10 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     }
 
     /// <remarks>
-    /// Coming back to the card asks for one margin more than leaving it did, so a card at the limit does
-    /// not change its mind after every dictation.
+    /// On the card, speech is short only when its model spilled AND the card is short: a model that loaded
+    /// and stayed is as fast on a card other programs then filled, and another driver may keep more in the
+    /// PC's memory with room to spare (#549). A spilled model moves back by itself once there is room; one
+    /// moved to the processor goes back only with room for a whole load.
     /// </remarks>
     public void Reading(string model, GraphicsMemoryReading? reading, long? needBytes)
     {
@@ -159,20 +172,18 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
 
         _lastReading = clock.GetUtcNow();
-        var need = Placement == GraphicsMemoryPlacement.Card ? needBytes : needBytes + GraphicsMemoryNeeds.MarginBytes;
-        switch (GraphicsMemoryNeeds.Fit(reading, need))
+        switch (GraphicsMemoryNeeds.Fit(reading, needBytes))
         {
             case GraphicsMemoryFit.Fits:
                 Placement = GraphicsMemoryPlacement.Card;
                 _slowTakes = 0;
                 break;
-            case GraphicsMemoryFit.DoesNotFit:
-                if (Placement == GraphicsMemoryPlacement.Card)
-                {
-                    Placement = GraphicsMemoryPlacement.CardButShort;
-                }
-
+            case GraphicsMemoryFit.DoesNotFit when Placement != GraphicsMemoryPlacement.Processor:
+                Placement = reading!.SpeechSpilled
+                    ? GraphicsMemoryPlacement.CardButShort
+                    : GraphicsMemoryPlacement.Card;
                 break;
+            case GraphicsMemoryFit.DoesNotFit:
             case GraphicsMemoryFit.Unknown:
                 break;
         }

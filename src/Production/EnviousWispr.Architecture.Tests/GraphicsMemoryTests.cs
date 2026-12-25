@@ -134,22 +134,70 @@ public sealed class GraphicsMemoryTests
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
     }
 
+    [Theory]
+    [InlineData(12, false)]
+    [InlineData(39, false)]
+    [InlineData(380, true)]
+    [InlineData(1355, true)]
+    public void AModelInThePcsMemoryIsSpilledAndStagingBuffersAreNot(long mebibytes, bool spilled) =>
+        Assert.Equal(spilled, new GraphicsMemoryReading(8000 * MiB, 0, 0, mebibytes * MiB).SpeechSpilled);
+
+    [Theory]
+    [InlineData(true, false, GraphicsMemoryPlacement.CardButShort)]
+    [InlineData(true, true, GraphicsMemoryPlacement.Card)]
+    [InlineData(false, false, GraphicsMemoryPlacement.Card)]
+    [InlineData(false, true, GraphicsMemoryPlacement.Card)]
+    public void SpeechIsShortOnlyWhenItSpilledAndTheCardIsShort(
+        bool spilled, bool room, GraphicsMemoryPlacement expected)
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+        var free = room ? Need + GraphicsMemoryNeeds.MarginBytes : Need + GraphicsMemoryNeeds.MarginBytes - 1;
+
+        policy.Reading(Model, spilled ? Spilled(free) : Free(free), Need);
+
+        Assert.Equal(expected, policy.Placement);
+    }
+
     [Fact]
-    public void ACardWithRoomAgainTakesSpeechBack()
+    public void ASpilledModelThatMovedBackIsNotShortAnyMore()
+    {
+        var policy = Short();
+
+        // Other programs still hold the card, but the model is on it again.
+        policy.Reading(Model, Free(0), Need);
+
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+    }
+
+    [Fact]
+    public void ASlowerProcessorNeverTakesAModelThatSpilled()
+    {
+        // Whisper spilled took about 5 seconds; this PC's processor takes 8 (#549).
+        var policy = Short();
+        for (var take = 0; take < 4; take++)
+        {
+            policy.CardTake(Model, TimeSpan.FromSeconds(5), Clip, TimeSpan.FromSeconds(8), Clip);
+        }
+
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+    }
+
+    [Fact]
+    public void AMovedModelGoesBackOnlyWithRoomForAWholeLoad()
     {
         var clock = new Deterministic.ManualClock();
         var policy = new GraphicsMemoryPolicy(clock);
         policy.Follow(Model);
-        policy.Reading(Model, Free(0), Need);
         Assert.True(policy.CardFailed(Model));
         Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
         Assert.False(policy.ReadingDue);
 
         clock.Advance(GraphicsMemoryPolicy.ReturnCheckInterval);
         Assert.True(policy.ReadingDue);
-        policy.Reading(Model, Free(0), Need);
+        policy.Reading(Model, Free(Need + GraphicsMemoryNeeds.MarginBytes - 1), Need);
         Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
-        policy.Reading(Model, Free(4000 * MiB), Need);
+        policy.Reading(Model, Free(Need + GraphicsMemoryNeeds.MarginBytes), Need);
 
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
     }
@@ -162,34 +210,9 @@ public sealed class GraphicsMemoryTests
         policy.Reading(Model, null, Need);
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
 
-        policy.Reading(Model, Free(0), Need);
+        policy.Reading(Model, Spilled(0), Need);
         policy.Reading(Model, null, Need);
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ComingBackToTheCardAsksForOneMarginMoreThanLeavingDid(bool moved)
-    {
-        var policy = Short();
-        if (moved)
-        {
-            Assert.True(policy.CardFailed(Model));
-        }
-
-        var away = policy.Placement;
-        var toStay = Need + GraphicsMemoryNeeds.MarginBytes;
-        policy.Reading(Model, Free(toStay), Need);
-        Assert.Equal(away, policy.Placement);
-        policy.Reading(Model, Free(toStay + GraphicsMemoryNeeds.MarginBytes - 1), Need);
-        Assert.Equal(away, policy.Placement);
-        policy.Reading(Model, Free(toStay + GraphicsMemoryNeeds.MarginBytes), Need);
-        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
-
-        // Back on the card, the limit is the one for leaving again.
-        policy.Reading(Model, Free(toStay), Need);
-        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
     }
 
     [Fact]
@@ -199,7 +222,7 @@ public sealed class GraphicsMemoryTests
 
         // Chosen while the card was still being read, or the meetings' own model.
         policy.Follow("another");
-        policy.Reading(Model, Free(0), Need);
+        policy.Reading(Model, Spilled(0), Need);
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
         Assert.False(policy.CardFailed(Model));
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
@@ -219,13 +242,13 @@ public sealed class GraphicsMemoryTests
     public async Task AReadingThatFailsOrHangsAnswersNothingWithoutBeingWaitedFor()
     {
         var broken = new GraphicsMemoryReader(
-            (_, _) => throw new InvalidOperationException("no driver"), TimeSpan.FromSeconds(5));
-        Assert.Null(await broken.ReadAsync(GraphicsCardChoice.Cuda, [], CancellationToken.None));
+            (_, _, _) => throw new InvalidOperationException("no driver"), TimeSpan.FromSeconds(5));
+        Assert.Null(await broken.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
 
         using var release = new ManualResetEventSlim();
         var started = 0;
         var stuck = new GraphicsMemoryReader(
-            (_, _) =>
+            (_, _, _) =>
             {
                 Interlocked.Increment(ref started);
                 release.Wait(TimeSpan.FromSeconds(30));
@@ -233,10 +256,10 @@ public sealed class GraphicsMemoryTests
             },
             TimeSpan.FromMilliseconds(50));
         var clock = Stopwatch.StartNew();
-        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], CancellationToken.None));
+        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
 
         // While it is stuck no second read is started, and nobody waits past the limit.
-        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], CancellationToken.None));
+        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
         Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
         Assert.Equal(1, Volatile.Read(ref started));
         release.Set();
@@ -247,15 +270,15 @@ public sealed class GraphicsMemoryTests
     {
         using var release = new ManualResetEventSlim();
         var reader = new GraphicsMemoryReader(
-            (_, pids) =>
+            (_, pids, _) =>
             {
                 release.Wait(TimeSpan.FromSeconds(30));
                 return new GraphicsMemoryReading(8000 * MiB, 0, pids.Single() * MiB);
             },
             TimeSpan.FromSeconds(30));
 
-        var first = reader.ReadAsync(GraphicsCardChoice.Cuda, [1], CancellationToken.None);
-        var second = reader.ReadAsync(GraphicsCardChoice.Cuda, [2], CancellationToken.None);
+        var first = reader.ReadAsync(GraphicsCardChoice.Cuda, [1], null, CancellationToken.None);
+        var second = reader.ReadAsync(GraphicsCardChoice.Cuda, [2], null, CancellationToken.None);
         Assert.False(second.IsCompleted);
         release.Set();
 
@@ -271,8 +294,8 @@ public sealed class GraphicsMemoryTests
         var known = 1u;
         var readings = new GraphicsCardReadings(
             _ => cards.Dequeue(),
-            (card, _) => card.LuidLow == known ? new GraphicsMemoryReading(card.TotalBytes, 0, 0) : null);
-        GraphicsMemoryReading? Read() => readings.Read(GraphicsCardChoice.Cuda, []);
+            (card, _, _) => card.LuidLow == known ? new GraphicsMemoryReading(card.TotalBytes, 0, 0) : null);
+        GraphicsMemoryReading? Read() => readings.Read(GraphicsCardChoice.Cuda, [], null);
 
         Assert.Null(Read());
         Assert.NotNull(Read());
@@ -312,8 +335,8 @@ public sealed class GraphicsMemoryTests
     [Fact]
     public void APretendReadingForTestsIsReadInMebibytes()
     {
-        Assert.True(GraphicsMemoryReader.TryParseUatReading("total=8000,used=7000,own=500", out var reading));
-        Assert.Equal(new GraphicsMemoryReading(8000 * MiB, 7000 * MiB, 500 * MiB), reading);
+        Assert.True(GraphicsMemoryReader.TryParseUatReading("total=8000,used=7000,own=500,spilled=600", out var reading));
+        Assert.Equal(new GraphicsMemoryReading(8000 * MiB, 7000 * MiB, 500 * MiB, 600 * MiB), reading);
         Assert.False(GraphicsMemoryReader.TryParseUatReading("used=7000", out _));
         Assert.False(GraphicsMemoryReader.TryParseUatReading(null, out _));
     }
@@ -372,11 +395,14 @@ public sealed class GraphicsMemoryTests
 
     private static GraphicsMemoryReading Free(long bytes) => new(8000 * MiB, (8000 * MiB) - bytes, 0);
 
+    private static GraphicsMemoryReading Spilled(long bytes) =>
+        Free(bytes) with { SpeechInPcMemoryBytes = 1000 * MiB };
+
     private static GraphicsMemoryPolicy Short()
     {
         var policy = new GraphicsMemoryPolicy(TimeProvider.System);
         policy.Follow(Model);
-        policy.Reading(Model, Free(0), Need);
+        policy.Reading(Model, Spilled(0), Need);
         return policy;
     }
 }
