@@ -771,7 +771,9 @@ internal sealed class ParakeetTdtRecipe
 
         for (var x = 0; x < matches.Count; x++)
         {
-            result.Add(left[leftIndices[x]]);
+            // One sound heard by both windows: the later one may be the only one to hear the unknown piece after it.
+            var kept = left[leftIndices[x]];
+            result.Add(kept.UnknownFrame >= 0 ? kept : kept with { UnknownFrame = right[rightIndices[x]].UnknownFrame });
             if (x < matches.Count - 1)
             {
                 var gapLeftCount = Math.Max(0, leftIndices[x + 1] - (leftIndices[x] + 1));

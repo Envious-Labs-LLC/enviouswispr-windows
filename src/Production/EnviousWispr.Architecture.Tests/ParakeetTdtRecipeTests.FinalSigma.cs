@@ -113,6 +113,19 @@ public sealed partial class ParakeetTdtRecipeTests
         Assert.Equal(Unknown, vocab.SelectAfter(unblocked, 1, mask, null));
     }
 
+    [Fact]
+    public void APieceTheLockRulesOutDoesNotHideTheSigma()
+    {
+        var vocab = CreateGreekVocab();
+        // The model's own favourite is a Latin piece; under a Greek lock a Greek one would be written instead.
+        var scores = Scores(5, unknown: -30f, ShippedBlock);
+        scores[5] = -10f;
+        scores[3] = -35f;
+
+        Assert.Equal(Unknown, vocab.SelectAfter(scores, 1, vocab.MaskFor(ParakeetScript.Greek), null));
+        Assert.Equal(5, vocab.SelectAfter(scores, 1, null, null));
+    }
+
     // Frame -> the piece the model wants there, or Unknown for "my unknown piece beats everything".
     private static ScriptedRecipeBackend GreekModel(
         ParakeetVocabulary vocab, float block, Dictionary<int, int> script) =>
@@ -222,6 +235,17 @@ public sealed partial class ParakeetTdtRecipeTests
 
         // κα was marked in both windows, and the second window shows the word goes on.
         Assert.Equal("της και", recipe.TokensToText(recipe.Merge(left, right)));
+    }
+
+    [Fact]
+    public void TheSigmaOnlyTheLaterWindowHeardSurvivesTheJoin()
+    {
+        var vocab = CreateGreekVocab();
+        var recipe = CreateRecipe(new ScriptedRecipeBackend(), vocab);
+        var left = new List<ParakeetTdtRecipe.DecodedToken> { new(1, 0, 1), new(2, 10, 1), new(3, 12, 1) };
+        var right = new List<ParakeetTdtRecipe.DecodedToken> { new(2, 10, 1), new(3, 12, 1, UnknownFrame: 13), new(1, 20, 1) };
+
+        Assert.Equal("τη καις τη", recipe.TokensToText(recipe.Merge(left, right)));
     }
 
     [Fact]

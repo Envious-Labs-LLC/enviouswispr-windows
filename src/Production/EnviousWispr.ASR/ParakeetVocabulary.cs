@@ -122,24 +122,23 @@ internal sealed class ParakeetVocabulary
         bool[]? blockedTokenMask)
     {
         var selected = IndexOfMaximum(logits);
-        if (_unknownIndex >= 0)
+        if (selected == _unknownIndex)
         {
-            if (selected == _unknownIndex)
-            {
-                return selected;
-            }
+            return selected;
+        }
 
-            if (EndsInGreekLetter(previousToken))
+        var choice = Restrict(logits, selected, BlankIndex, allowedTokenMask, blockedTokenMask);
+        if (_unknownIndex >= 0 && EndsInGreekLetter(previousToken))
+        {
+            // Measured against what would be written otherwise, so a piece the lock rules out does not hide it.
+            var unblocked = logits[_unknownIndex] - UnknownPieceBlock;
+            if (unblocked <= HighestUnblockedScore && unblocked > logits[choice])
             {
-                var unblocked = logits[_unknownIndex] - UnknownPieceBlock;
-                if (unblocked <= HighestUnblockedScore && unblocked > logits[selected])
-                {
-                    return _unknownIndex;
-                }
+                return _unknownIndex;
             }
         }
 
-        return Restrict(logits, selected, BlankIndex, allowedTokenMask, blockedTokenMask);
+        return choice;
     }
 
     internal bool IsUnknown(int token) => token == _unknownIndex;
