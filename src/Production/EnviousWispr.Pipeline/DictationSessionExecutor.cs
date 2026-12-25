@@ -75,8 +75,8 @@ public interface IDictationSessionEffects
     /// <summary>The session was recovered after a failure: the log line.</summary>
     void RecordSessionRecovered(AppError failure);
 
-    /// <summary>The session was recovered after a failure: the status, worded for the kind of failure.</summary>
-    void ShowSessionRecovered(SessionFailureKind kind);
+    /// <summary>The session was recovered after a failure: the status, worded for the kind of failure and for whether its recording was kept.</summary>
+    void ShowSessionRecovered(SessionFailureKind kind, bool recordingKept);
 
     /// <summary>Records whether a dictation is in flight, at every place one can end.</summary>
     Task RecordDictationEdgeAsync();
@@ -468,23 +468,6 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         return true;
     }
 
-    /// <summary>The finalisation's own token source, as the opaque generation an interruption captures before it is admitted.</summary>
-    public object? ProcessingGeneration => Volatile.Read(ref _processing);
-
-    public void CancelProcessing(object generation)
-    {
-        ArgumentNullException.ThrowIfNull(generation);
-        // ONLY THE GENERATION NAMED. The finalisation in flight when the interruption was captured may
-        // have ended on its own by now, and the consumer may already be inside the interruption's own
-        // finalisation with a new source: that one is the take's preservation, not what the
-        // interruption was queued behind, and it is left to run.
-        var processing = Volatile.Read(ref _processing);
-        if (ReferenceEquals(processing, generation))
-        {
-            Cancel(processing);
-        }
-    }
-
     private static void Cancel(CancellationTokenSource? processing)
     {
         try
@@ -501,6 +484,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
     public Task ExpireAsync(SessionCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
+        // A take still being worked on is not waiting to be recovered: its own line stays. Ref #577.
+        if (IsProcessing)
+        {
+            return Task.CompletedTask;
+        }
+
         using var dictation = _controller.CurrentSession is { } interrupted
             ? DictationScope.Begin(interrupted.Id.Value)
             : NoScope.Instance;
@@ -863,6 +852,8 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
             failure = new AppError(AppErrorCode.Cancelled, AppErrorStage.Session, CanRetry: true);
         }
 
+        // READ BEFORE THE RESET, which forgets which take this was.
+        var recordingKept = _controller.CurrentSession is { } ending && _persistence.HoldsRecordingOf(ending.Id);
         if (_controller.CurrentSession is not null)
         {
             if (_persistence.IsExitPreservationActive)
@@ -878,7 +869,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         _persistence.ShowPendingRecovery();
         if (!quitting)
         {
-            _effects.ShowSessionRecovered(kind);
+            _effects.ShowSessionRecovered(kind, recordingKept);
         }
     }
 

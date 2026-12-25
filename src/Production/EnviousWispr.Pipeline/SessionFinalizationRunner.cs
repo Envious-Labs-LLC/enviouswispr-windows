@@ -512,7 +512,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         if (engine is null)
         {
             _salvageBuffer?.Clear(sessionId);
-            await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
+            // No words came of this take, so its recording stays for the next launch. Ref #577.
             _effects.RecordTranscriptionUnavailable();
             await CompleteAndResetAsync(sessionId, DictationTakeOutcome.Failed, AppErrorCode.ModelPackUnavailable).ConfigureAwait(false);
             _effects.ShowTranscriptionUnavailable();
@@ -807,18 +807,19 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
 
             effectiveFence.TryAbandon();
             _salvageBuffer?.Clear(sessionId);
-            await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
+            // ONLY THE PERSON'S OWN CANCEL DELETES THE RECORDING. A time limit or anything else that
+            // stops the work leaves words nobody has seen, so the next launch reads them. Ref #577.
+            if (IsEscapeClaimed)
+            {
+                await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
+            }
+
             throw;
         }
         catch (TranscriptionEngineException exception)
         {
             effectiveFence.TryAbandon();
             _salvageBuffer?.Clear(sessionId);
-            if (!_persistence.IsExitPreservationActive && !salvageAttempted)
-            {
-                await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
-            }
-
             timer.Stop();
             _effects.RecordTranscriptionFailed(exception.Error, timer.ElapsedMilliseconds);
             await CompleteAndResetAsync(sessionId, DictationTakeOutcome.Failed, exception.Error.Code).ConfigureAwait(false);

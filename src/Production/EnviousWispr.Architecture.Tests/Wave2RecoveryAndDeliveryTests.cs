@@ -283,6 +283,38 @@ public sealed class Wave2RecoveryAndDeliveryTests
     }
 
     [Fact]
+    public async Task ARecordingThatFailsAtEveryStartStaysUntilItIsDiscarded()
+    {
+        // A take the engine cannot read is kept (#577), so each start tries it again: the pass ends on its
+        // own, and Discard on the recovering pill removes it.
+        using var temp = new TempFolder();
+        var spoolStore = new RecoverySpoolStore(temp.Path);
+        await WriteOrphanSpoolAsync(spoolStore, sampleCount: 16_000, "en");
+        var logger = new TestLogger();
+        var persistence = CreatePersistence(new GatedFakeHistoryStore(), logger, temp.Path, spoolStore);
+        ITranscriptionEngine engine = new CallbackEngine((_, _) => throw new TranscriptionEngineException(
+            new AppError(AppErrorCode.TranscriptionFailed, AppErrorStage.FinalAsr, CanRetry: true)));
+        var coordinator = CreateReplayCoordinator(
+            spoolStore, () => engine, persistence, logger, _ => { }, minimumSpokenSamples: RecoverySpoolConstants.MinimumSpokenSamples);
+
+        for (var start = 0; start < 2; start++)
+        {
+            var summary = await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+            Assert.Equal(1, summary.FailedCount);
+            Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+        }
+
+        var held = new HeldEngine();
+        engine = held;
+        var third = coordinator.ReplayPendingSpoolsAsync();
+        await held.Entered.Task.WaitAsync(TestTimeout);
+        Assert.True(await coordinator.DiscardActiveOrNextAsync().WaitAsync(TestTimeout));
+        held.Release();
+        await third.WaitAsync(TestTimeout);
+        Assert.Empty(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+    }
+
+    [Fact]
     public async Task StartupRecoveryReplayCoordinatorYieldsCleanlyBetweenItemsForLiveDictationAndSupportsDiscard()
     {
         using var temp = new TempFolder();

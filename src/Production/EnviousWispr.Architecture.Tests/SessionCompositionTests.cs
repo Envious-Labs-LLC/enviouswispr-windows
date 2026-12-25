@@ -95,32 +95,6 @@ public sealed class SessionCompositionTests
     }
 
     [Fact]
-    public async Task ComposedLifecycleCancellationReachesRunner()
-    {
-        // THE ENGINE IS SLOW AND WINDOWS LOCKS. The interruption goes through the composed
-        // coordinator, which cancels the processing in flight before it queues; the token the
-        // executor armed is the one the runner handed the engine, so the engine sees the cancel.
-        var world = ComposedSessionWorld.Create("hello world");
-        world.Engine.Hold = true;
-        await world.Coordinator.SubmitAsync(PushToTalkSignal.Pressed);
-        var release = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
-        await world.Engine.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.True(world.Coordinator.IsProcessing);
-
-        var interruption = await world.Coordinator.InterruptAsync(SystemLifecycleTransition.SessionLocked)
-            .WaitAsync(TimeSpan.FromSeconds(10));
-        var released = await release.WaitAsync(TimeSpan.FromSeconds(10));
-
-        Assert.True(world.Engine.Token!.Value.IsCancellationRequested, "the engine's token is the cancelled deadline");
-        Assert.Equal(SessionCommandDisposition.Failed, released.Disposition);
-        Assert.Empty(world.Delivery.Requests);
-        Assert.Null(world.Controller.CurrentSession);
-        Assert.False(world.Coordinator.IsProcessing);
-        Assert.NotEqual(SessionCommandDisposition.Failed, interruption.Disposition);
-        Assert.Equal([true, false, false], world.RunState.Edges);
-    }
-
-    [Fact]
     public async Task ComposedShutdownNeverTearsDownBesideACommandAndTheCommandEndsOnItsOwnTerms()
     {
         // THE TRANSCRIPTION OUTLIVES THE SHUTDOWN'S BUDGET. Nothing is torn down beside it: the

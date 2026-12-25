@@ -171,21 +171,11 @@ public interface ISessionCommandExecutor
 
     /// <summary>
     /// Cancels the finalisation in flight, if any, now - not when the next command reaches the front
-    /// of the queue. Windows locking and the shell's exit both need the transcription they are waiting
-    /// behind to stop first.
+    /// of the queue. The shell's exit policy: the transcription it is waiting behind stops first.
     /// </summary>
     void CancelProcessing()
     {
     }
-
-    /// <summary>The finalisation in flight right now, as an opaque generation, or null when none is; what an interruption captures before it is admitted.</summary>
-    object? ProcessingGeneration => null;
-
-    /// <summary>
-    /// Cancels the finalisation in flight only if it is still the one captured as
-    /// <paramref name="generation"/>: a later one - the interrupting command's own, say - is left alone.
-    /// </summary>
-    void CancelProcessing(object generation) => CancelProcessing();
 
     /// <summary>
     /// Cancels the active transcription decode immediately for Escape without queueing behind FinalizeAsync.
@@ -417,28 +407,15 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     /// executor is told at that moment that recovery is pending - what the shell's five-second wait
     /// for its gate used to report - and the interruption is skipped when its turn comes.
     /// </summary>
-    public Task<SessionCommandResult> InterruptAsync(SystemLifecycleTransition transition)
-    {
-        // THE DEADLINE IS CANCELLED HERE, NOW, not when the interruption reaches the front of the queue:
-        // a finalisation in flight is what the queue is waiting behind, and cancelling it is how the
-        // interruption gets its turn inside the five seconds it allows itself. ADMITTED FIRST, THEN
-        // CANCELLED, AND ONLY THE FINALISATION THAT WAS THERE BEFORE: the generation in flight is
-        // captured before admission; an interruption admission refuses (the shutdown has closed it)
-        // cancels nothing, so the finalisation the shutdown is waiting for is cut short by nobody but
-        // the shell's own exit policy; and the cancel names the captured generation, so a finalisation
-        // that began after the interruption was published - the interruption's own preservation of the
-        // take, run by a consumer that was idle - is never the one cut. One admission takes is run
-        // whatever closes after it: it has cut the finalisation on the promise of preserving the take,
-        // and the shutdown waits for it like any other command.
-        var inFlight = _executor.ProcessingGeneration;
-        var interruption = Submit(new SessionCommand(SessionCommandKind.Interruption, PushToTalkSignal.Cancelled, Transition: transition));
-        if (!interruption.IsCompleted && inFlight is not null)
-        {
-            _executor.CancelProcessing(inFlight);
-        }
-
-        return interruption;
-    }
+    /// <remarks>
+    /// A FINALISATION IN FLIGHT IS LEFT TO FINISH. It used to be cancelled so this command got its turn
+    /// inside those five seconds, which threw away a dictation a healthy engine needed one more second
+    /// for. It ends under the same delivery rules as one this command starts: typed only into the window
+    /// it was dictated into, otherwise kept on the clipboard and in History. Only the shell's exit
+    /// cancels. Ref #577.
+    /// </remarks>
+    public Task<SessionCommandResult> InterruptAsync(SystemLifecycleTransition transition) =>
+        Submit(new SessionCommand(SessionCommandKind.Interruption, PushToTalkSignal.Cancelled, Transition: transition));
 
     /// <summary>Whether a finalisation is in flight: a transcription or a delivery under its deadline.</summary>
     public bool IsProcessing => _executor.IsProcessing;
@@ -1101,10 +1078,9 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             // started. A wait on the gate that ended just before admission closed does not run; an
             // interruption that expired while parked behind a hold does not run; one that starts
             // here can no longer expire.
-            // AN INTERRUPTION ADMITTED BEFORE THE CLOSURE STILL RUNS: it has already cancelled the
-            // finalisation it was admitted against, on the promise of preserving the take, and the
-            // shutdown waits for it as for any command. Everything else admitted before the closure
-            // is refused at its turn, as it always was.
+            // AN INTERRUPTION ADMITTED BEFORE THE CLOSURE STILL RUNS: it may be what ends a live
+            // recording and keeps its words, and the shutdown waits for it as for any command.
+            // Everything else admitted before the closure is refused at its turn, as it always was.
             bool committed;
             lock (_admission)
             {
