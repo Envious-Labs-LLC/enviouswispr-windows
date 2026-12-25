@@ -31,7 +31,8 @@ internal static class WindowsTargetWindowNative
     internal static TargetContextStatus ActivateAndValidateWindow(
         TargetWindowId target,
         UiaPreparationBudget budget,
-        out bool wasReactivated)
+        out bool wasReactivated,
+        bool activate = true)
     {
         wasReactivated = false;
         if (!target.IsValid || !IsWindow(target.Value))
@@ -51,7 +52,7 @@ internal static class WindowsTargetWindowNative
             return TargetContextStatus.Elevated;
         }
 
-        if (GetForegroundWindow() != target.Value)
+        if (activate && GetForegroundWindow() != target.Value)
         {
             wasReactivated = true;
             _ = WindowsWindowIdentity.TryRestoreAndFocus(target.Value);

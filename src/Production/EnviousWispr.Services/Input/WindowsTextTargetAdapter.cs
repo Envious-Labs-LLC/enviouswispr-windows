@@ -79,6 +79,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var (result, _) = await CaptureContextWithFocusAsync(
             target,
             options,
+            activate: true,
             cancellationToken).ConfigureAwait(false);
         return result;
     }
@@ -86,7 +87,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
     private async Task<(TargetContextResult Result, FocusedElementFacts? Focus)> CaptureContextWithFocusAsync(
         TargetWindowId target,
         TextDeliveryOptions options,
-        CancellationToken cancellationToken = default)
+        bool activate,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
         ValidateOptions(options);
@@ -96,7 +98,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             try
             {
                 return await Task.Run(
-                    () => CaptureContextWithFocus(target, options),
+                    () => CaptureContextWithFocus(target, options, activate),
                     cancellationToken).ConfigureAwait(false);
             }
             finally
@@ -168,6 +170,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var (current, focus) = await CaptureContextWithFocusAsync(
             request.Target,
             request.Options,
+            activate: true,
             cancellationToken).ConfigureAwait(false);
         if (current.Status != TargetContextStatus.Available ||
             current.Context is null ||
@@ -218,20 +221,22 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         }
 
         // KEYS STILL DOWN (#499): the paste waits for them instead of refusing, and asks about the field again after.
+        uint noted = 0;
         if (_keyGate is not null && WindowsTargetWindowNative.AnyInputKeyHeld() &&
             _keyGate.BeginWait(request.Text.SessionId) is { } keyWait)
         {
             using (keyWait)
             {
                 var started = _clock.GetTimestamp();
-                var noted = await WindowsClipboardPaste.SettledSequenceAsync(_boardOwnership, cancellationToken).ConfigureAwait(false);
+                noted = await WindowsClipboardPaste.SettledSequenceAsync(_boardOwnership, cancellationToken).ConfigureAwait(false);
                 var ended = await SettleHeldKeysAsync(
                     keyWait,
                     WindowsTargetWindowNative.AnyInputKeyHeld,
                     () => ReadFrontWindow(request.Target),
                     async () =>
                     {
-                        var (now, _) = await CaptureContextWithFocusAsync(request.Target, request.Options, cancellationToken).ConfigureAwait(false);
+                        // LOOKS ONLY: a window the person has left is never brought back to the front.
+                        var (now, _) = await CaptureContextWithFocusAsync(request.Target, request.Options, activate: false, cancellationToken).ConfigureAwait(false);
                         return now.Status == TargetContextStatus.Available && now.Context is not null &&
                             CaretUnchanged(request.ExpectedContext, now.Context, checkCaretTextUnchanged: verifyCaretText)
                                 ? TextDeliveryRefusalReason.None
@@ -278,7 +283,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             cancellationToken,
             onPasteDispatched: () => dispatchedWatch = Stopwatch.StartNew(),
             boardOwnership: _boardOwnership,
-            excludeFromClipboardHistory: request.Options.ExcludeFromClipboardHistory).ConfigureAwait(false);
+            excludeFromClipboardHistory: request.Options.ExcludeFromClipboardHistory,
+            noted: noted).ConfigureAwait(false);
 
         if (!dispatch.Result.Delivered || dispatch.Result.Route != TextDeliveryRoute.ClipboardPaste)
         {
@@ -973,10 +979,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
     private static (TargetContextResult Result, FocusedElementFacts? Focus) CaptureContextWithFocus(
         TargetWindowId target,
-        TextDeliveryOptions options)
+        TextDeliveryOptions options,
+        bool activate = true)
     {
         var budget = new UiaPreparationBudget(TargetActivationTimeout);
-        var windowStatus = ActivateAndValidateWindow(target, budget, out var wasReactivated);
+        var windowStatus = ActivateAndValidateWindow(target, budget, out var wasReactivated, activate);
         if (windowStatus != TargetContextStatus.Available)
         {
             return (
@@ -1598,8 +1605,9 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
     private static TargetContextStatus ActivateAndValidateWindow(
         TargetWindowId target,
         UiaPreparationBudget budget,
-        out bool wasReactivated) =>
-        WindowsTargetWindowNative.ActivateAndValidateWindow(target, budget, out wasReactivated);
+        out bool wasReactivated,
+        bool activate) =>
+        WindowsTargetWindowNative.ActivateAndValidateWindow(target, budget, out wasReactivated, activate);
 
     private static TextDeliveryRefusalReason PreflightInput(
         TargetWindowId target,

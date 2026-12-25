@@ -176,6 +176,12 @@ internal sealed class HotkeyEdgeTracker
         return (active & ~ignored) == required;
     }
 
+    /// <summary>While a paste waits other keys are down by definition, so extra ones do not count; the cancel key's own still must.</summary>
+    private bool CancelModifiersMatch(HotkeyModifiers active) =>
+        _pasteWaitArmed
+            ? (active & _cancel.Modifiers) == _cancel.Modifiers
+            : ModifiersMatch(active, _cancel.Modifiers);
+
     public bool UsesAnyGestureTimer =>
         _recordTracks.Any(track => track.UsesGesture);
 
@@ -226,7 +232,7 @@ internal sealed class HotkeyEdgeTracker
         }
     }
 
-    /// <summary>A paste is waiting for held keys (#499): the cancel key is taken whatever is held with it.</summary>
+    /// <summary>A paste is waiting for held keys (#499): the cancel key is taken whatever is held besides its own modifiers.</summary>
     public void SetPasteWaitArmed(bool armed)
     {
         lock (_sync)
@@ -479,7 +485,7 @@ internal sealed class HotkeyEdgeTracker
             }
 
             if (virtualKey == _cancel.VirtualKey &&
-                (_pasteWaitArmed || ModifiersMatch(activeModifiers, _cancel.Modifiers)) &&
+                CancelModifiersMatch(activeModifiers) &&
                 !StandsAsideForTyping(virtualKey, activeModifiers, _cancelHeld))
             {
                 return ProcessCancel(isKeyDown: true, activeModifiers: activeModifiers);
@@ -1381,8 +1387,7 @@ internal sealed class HotkeyEdgeTracker
                 return new HotkeyEdgeDecision(Consume: true);
             }
 
-            if (!_pasteWaitArmed &&
-                ((!_recordingActive && !_cancelArmed) || !ModifiersMatch(activeModifiers, _cancel.Modifiers)))
+            if ((!_recordingActive && !_cancelArmed && !_pasteWaitArmed) || !CancelModifiersMatch(activeModifiers))
             {
                 return new HotkeyEdgeDecision(Consume: false);
             }

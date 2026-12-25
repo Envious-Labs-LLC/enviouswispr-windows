@@ -92,6 +92,8 @@ public sealed class HeldKeyPasteTests
     {
         var world = ComposedSessionWorld.Create("words that wait for a key");
         world.Delivery.Hold = true;
+        var busy = new List<(PushToTalkSignal, SessionHolder?)>();
+        world.Coordinator.CommandBusy += (signal, holder) => busy.Add((signal, holder));
         await world.PressAsync();
         Assert.Null(world.KeyGate.BeginWait(world.SessionId));
         var release = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
@@ -123,6 +125,9 @@ public sealed class HeldKeyPasteTests
             Assert.Equal(1, world.Capture.StartCount);
         }
 
+        // The refused record press is said: with no holder named, the app shows that it is busy with a dictation.
+        Assert.Equal(act == "record key" ? [(PushToTalkSignal.Pressed, null)] : [], busy);
+
         wait.Dispose();
         world.Delivery.AllowExit.SetResult();
         await release.WaitAsync(Patience);
@@ -152,6 +157,23 @@ public sealed class HeldKeyPasteTests
         Assert.False(tracker.Process(Escape, isKeyDown: true, HotkeyModifiers.Control).Consume);
     }
 
+    [Fact]
+    public void AWaitingPasteNeverTakesAPlainCopyForAChosenCancelChord()
+    {
+        const uint C = 'C';
+        var tracker = new HotkeyEdgeTracker(
+            new HotkeyBinding(0x77, HotkeyModifiers.None),
+            new HotkeyBinding(C, HotkeyModifiers.Control | HotkeyModifiers.Shift),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            DictationRecordingMode.PushToTalk);
+        tracker.SetPasteWaitArmed(true);
+
+        Assert.False(tracker.Process(C, isKeyDown: true, HotkeyModifiers.Control).Consume);
+        Assert.False(tracker.Process(C, isKeyDown: false, HotkeyModifiers.Control).Consume);
+        var taken = tracker.Process(C, isKeyDown: true, HotkeyModifiers.Control | HotkeyModifiers.Shift | HotkeyModifiers.Alt);
+        Assert.Equal(PushToTalkSignal.Cancelled, taken.Signal);
+    }
+
     /// <summary>The real clipboard: a wait that ends in a copy never replaces what the person copied meanwhile.</summary>
     [ClipboardTheory]
     [InlineData(false)]
@@ -174,6 +196,25 @@ public sealed class HeldKeyPasteTests
 
             Assert.Equal(personCopies, result.PasteStopped);
             Assert.Equal(!personCopies, result.ClipboardFallback);
+            Assert.Equal(
+                personCopies ? "their newer copy" : "the dictated words",
+                await RunOnStaForTestingAsync(() => Clipboard.GetText()));
+
+            // The paste that goes ahead after the wait and is then refused keeps their copy the same way, with the
+            // give-back setting off too. A refused paste sends no keystroke.
+            await RunOnStaForTestingAsync(() => { Clipboard.SetText("before the wait"); return true; });
+            noted = await SettledSequenceAsync(board, CancellationToken.None);
+            if (personCopies)
+            {
+                await RunOnStaForTestingAsync(() => { Clipboard.SetText("their newer copy"); return true; });
+            }
+
+            var refused = (await PasteDeferredRestoreAsync(
+                "the dictated words", "the dictated words", restoreClipboard: false, PasteKeystrokeKind.CtrlV,
+                () => TextDeliveryRefusalReason.TargetChanged, CancellationToken.None, boardOwnership: board, noted: noted)).Result;
+
+            Assert.Equal(personCopies, refused.PasteStopped);
+            Assert.Equal(!personCopies, refused.ClipboardFallback);
             Assert.Equal(
                 personCopies ? "their newer copy" : "the dictated words",
                 await RunOnStaForTestingAsync(() => Clipboard.GetText()));
