@@ -52,9 +52,12 @@ shipped artifact has a reviewed license record. Source evidence and open decisio
 ## Native libraries built outside NuGet
 
 The Whisper and Cohere speech engines use transcribe.cpp by handy-computer, built from the fork
-saurabhav88/transcribe.cpp, which adds a guard against repeated phrases. The build is
+saurabhav88/transcribe.cpp, which adds a guard against repeated phrases, Whisper word times and
+fixes for Whisper and Parakeet. The build is
 pinned in `scripts/transcribe-runtime.json` and shipped under `runtimes/transcribe`. The license texts,
 the Unicode copyright and permission notice included, ship beside it in `runtimes/transcribe/licenses`.
+Its Whisper word timing follows openai-whisper and whisper.cpp, whose license texts ship in `licenses`
+as `OpenAI-Whisper-MIT.txt` and `whisper.cpp-MIT.txt`.
 
 | Component | License |
 | --- | --- |
@@ -64,6 +67,8 @@ the Unicode copyright and permission notice included, ship beside it in `runtime
 | miniz (inside transcribe.cpp) | MIT |
 | Silero VAD (inside transcribe.cpp) | MIT |
 | Unicode data tables (inside transcribe.cpp) | Unicode License v3 |
+| Word timing method from openai-whisper (inside transcribe.cpp) | MIT, Copyright (c) 2022 OpenAI |
+| Token time estimate from whisper.cpp (inside transcribe.cpp) | MIT, Copyright (c) 2023-2026 The ggml authors |
 | Cohere Transcribe 2 model weights (downloaded separately) | Apache-2.0 |
 
 ## Speech check model
