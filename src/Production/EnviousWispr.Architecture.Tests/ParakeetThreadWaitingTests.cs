@@ -15,17 +15,25 @@ public sealed partial class ParakeetThreadWaitingTests
     public void EverySpeechSessionIsBuiltWithThreadWaitingOff()
     {
         var sources = ProductionSources();
-        var engine = sources.Single(source => source.Name == "ParakeetTranscriptionEngine.cs").Text;
+
+        // The speech engine, and the check that runs before it (#552): each builds its options once.
+        var builders = sources.Where(source => NewSessionOptions().IsMatch(source.Text)).ToArray();
+        Assert.Equal(
+            ["ParakeetTranscriptionEngine.cs", "SpeechPresenceCheck.cs"],
+            builders.Select(source => source.Name).Order(StringComparer.Ordinal));
 
         // The eight spaces are the method body's own indentation: nothing decides whether this line runs.
-        Assert.Contains(
-            "\n        sessionOptions.AddSessionConfigEntry(\"session.intra_op.allow_spinning\", \"0\");\n",
-            engine,
-            StringComparison.Ordinal);
-        Assert.Single(sources.SelectMany(source => Regex.Matches(source.Text, "allow_spinning")));
+        Assert.All(builders, builder =>
+        {
+            Assert.Single(NewSessionOptions().Matches(builder.Text));
+            Assert.Contains(
+                "\n        sessionOptions.AddSessionConfigEntry(\"session.intra_op.allow_spinning\", \"0\");\n",
+                builder.Text,
+                StringComparison.Ordinal);
+        });
+        Assert.Equal(builders.Length, sources.Sum(source => Regex.Count(source.Text, "allow_spinning")));
 
-        // One builder, and every session takes what it built: a session built without options waits again.
-        Assert.Single(sources.SelectMany(source => NewSessionOptions().Matches(source.Text)));
+        // Every session takes what was built: a session built without options waits again.
         var sessions = sources.SelectMany(source => NewSession().Matches(source.Text)).ToArray();
         Assert.NotEmpty(sessions);
         Assert.All(sessions, session => Assert.EndsWith("sessionOptions);", session.Value, StringComparison.Ordinal));

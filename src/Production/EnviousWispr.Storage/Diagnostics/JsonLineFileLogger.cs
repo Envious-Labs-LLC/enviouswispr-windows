@@ -165,6 +165,7 @@ public sealed class JsonLineFileLogger : IAppLogger
                 (record.SnippetImport is null || record.SnippetImport.IsWithinBounds()) &&
                 (record.WordImport is null || record.WordImport.IsWithinBounds()) &&
                 (record.PasteKeys is null || record.PasteKeys.IsWithinBounds()) &&
+                (record.SpeechCheck is null || record.SpeechCheck.IsWithinBounds()) &&
                 record.ElapsedMilliseconds is null or
                     (>= 0 and <= PrivacySafeDiagnosticRecord.MaximumElapsedMilliseconds);
         }

@@ -135,4 +135,8 @@ public sealed record RuntimeWorkerTranscript(
     string? DetectedLanguage = null,
     string? RecognitionLanguage = null,
     double? DetectedLanguageConfidence = null,
-    bool CutShort = false);
+    bool CutShort = false,
+    // Set only when the speech check heard nobody, so no engine ran: the highest score it saw (#552).
+    double? NoSpeechScore = null,
+    // The speech check could not be loaded, so this take went to the engine unchecked.
+    bool SpeechCheckOff = false);

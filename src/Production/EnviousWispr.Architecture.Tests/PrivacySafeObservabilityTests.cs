@@ -341,13 +341,14 @@ public sealed class PrivacySafeObservabilityTests
                 DiagnosticWordImportSource.Handy, DiagnosticWordImportOutcome.Completed, null, 6, 3, 1, 1, 1, 2),
             CaseRepairDecision: CaseRepairDecision.LowercasedFirst,
             TakeOutcome: DictationTakeOutcome.NoSound,
-            PasteKeys: new PasteKeyDiagnostic(PasteSendFailure.KeyUpFailed, 1, 5, PasteDesktopKind.Other, 2));
+            PasteKeys: new PasteKeyDiagnostic(PasteSendFailure.KeyUpFailed, 1, 5, PasteDesktopKind.Other, 2),
+            SpeechCheck: new SpeechCheckDiagnostic(AudioMilliseconds: 1_200, HighestScorePercent: 4));
 
         var populated = typeof(PrivacySafeDiagnosticRecord)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.Name != "EqualityContract")
             .ToArray();
-        Assert.Equal(20, populated.Length);
+        Assert.Equal(21, populated.Length);
 
         var line = LocalDiagnosticLine.From(record, Guid.NewGuid());
         foreach (var property in populated)

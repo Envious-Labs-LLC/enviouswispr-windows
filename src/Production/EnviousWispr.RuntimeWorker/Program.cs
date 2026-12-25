@@ -16,6 +16,8 @@ var parentProcessId = ReadIntegerArgument(args, "--parent-pid");
 var healthDelayMilliseconds = ReadIntegerArgument(args, "--health-delay-ms", defaultValue: 0);
 // Test-only opt-in: exercise successful worker responses without loading a speech model.
 var testTranscribeStub = args.Contains("--test-transcribe-stub", StringComparer.Ordinal);
+// Test-only: the stubbed take is answered as the speech check answers one that holds nobody.
+var testHeardNothing = args.Contains("--test-heard-nothing", StringComparer.Ordinal);
 // Test-only: a stubbed transcription that takes this long, so a wedged worker can be staged.
 var transcribeDelayMilliseconds = ReadIntegerArgument(args, "--transcribe-delay-ms", defaultValue: 0);
 // Test-only: a shutdown request that takes this long to honour, so a slow teardown can be staged.
@@ -46,6 +48,7 @@ catch (ArgumentException)
 var phaseJournal = UatRuntimePhaseJournal.FromEnvironment(parentProcessId);
 var writeGate = new SemaphoreSlim(1, 1);
 TranscriptionEngineCreation? engineCreation = null;
+SpeechPresenceCheck? speechCheck = null;
 
 try
 {
@@ -120,6 +123,12 @@ try
                                 Error: exception.Error));
                         return 4;
                     }
+
+                    // After the engine, which arranges where native libraries are found.
+                    speechCheck = engineCreation is null
+                        ? null
+                        : SpeechPresenceCheck.TryLoad(
+                            Path.Combine(AppContext.BaseDirectory, SpeechPresenceCheck.RelativeModelPath));
                 }
 
                 await WriteResponseAsync(
@@ -157,10 +166,12 @@ try
                             [],
                             UsedFallback: false,
                             // ECHOED, so a test can read which language the request carried.
-                            RecognitionLanguage: transcription.Language))
+                            RecognitionLanguage: transcription.Language,
+                            NoSpeechScore: testHeardNothing ? 0.04 : null))
                     : await TranscribeAsync(
                         request,
                         engineCreation,
+                        speechCheck,
                         phaseJournal,
                         (stage, progress) => EmitProgressSync(writeGate, protocolVersion, request.RequestId, stage, progress));
                 try
@@ -215,6 +226,7 @@ try
 }
 finally
 {
+    speechCheck?.Dispose();
     (engineCreation?.Engine as IDisposable)?.Dispose();
 }
 
@@ -427,6 +439,7 @@ static TranscriptionEngineCreation OnTheProcessor(ITranscriptionEngine engine) =
 static async Task<RuntimeWorkerResponse> TranscribeAsync(
     RuntimeWorkerRequest request,
     TranscriptionEngineCreation? engineCreation,
+    SpeechPresenceCheck? speechCheck,
     UatRuntimePhaseJournal? phaseJournal,
     Action<string, double?>? onProgress = null)
 {
@@ -464,6 +477,23 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
             return Failure(request.RequestId, AppErrorCode.TranscriptionFailed);
         }
 
+        // NOBODY SPOKE, NO ENGINE: speech models invent words over silence and noise (#552).
+        if (speechCheck?.Judge(samples) is { HasSpeech: false } silent)
+        {
+            return new RuntimeWorkerResponse(
+                protocolVersion,
+                request.RequestId,
+                Status: "complete",
+                new RuntimeWorkerTranscript(
+                    sessionId.Value,
+                    string.Empty,
+                    engineCreation.Engine.EngineId,
+                    [],
+                    engineCreation.UsedFallback,
+                    engineCreation.DegradedError,
+                    NoSpeechScore: silent.HighestScore));
+        }
+
         onProgress?.Invoke("DecodeStarted", 0.0);
         var transcript = engineCreation.Engine is IProgressReportingTranscriptionEngine progressEngine
             ? await progressEngine.TranscribeAsync(audio, language, onProgress)
@@ -487,7 +517,8 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
                 transcript.DetectedLanguage,
                 transcript.RecognitionLanguage,
                 transcript.DetectedLanguageConfidence,
-                transcript.CutShort));
+                transcript.CutShort,
+                SpeechCheckOff: speechCheck is null));
     }
     catch (TranscriptionEngineException exception)
     {

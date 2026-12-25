@@ -55,6 +55,11 @@ public sealed class WhisperNonSpeechAndSeamTests
     [InlineData(" [BLANK_AUDIO] Hello [MUSIC] world. ", "Hello world.")]
     [InlineData("[BLANK_AUDIO], Hello there.", "Hello there.")]
     [InlineData("[BLANK_AUDIO].", "")]
+    [InlineData("*sniff*", "")]
+    [InlineData(" *fart noise*. ", "")]
+    [InlineData("*click click click*", "")]
+    [InlineData("*puff* *thud*", "")]
+    [InlineData("[BLANK_AUDIO] *pfff*", "")]
     public void WhisperNonSpeechFilterStripsNonSpeechMarkersCleanly(string raw, string expected) =>
         Assert.Equal(expected, WhisperNonSpeechFilter.Clean(raw));
 
@@ -69,6 +74,11 @@ public sealed class WhisperNonSpeechAndSeamTests
     [InlineData("[BLANK_AUDIO] - first item", "- first item")]
     [InlineData("(silence) ...wait", "...wait")]
     [InlineData("[BLANK_AUDIO],5", ",5")]
+    [InlineData("Put *stars* around it.", "Put *stars* around it.")]
+    [InlineData("*sighs* I think so", "*sighs* I think so")]
+    [InlineData("2 * 3 * 4", "2 * 3 * 4")]
+    [InlineData("See the note*", "See the note*")]
+    [InlineData("*", "*")]
     public void WhisperNonSpeechFilterPreservesDictatedBracketsAndSpokenWords(string raw, string expected) =>
         Assert.Equal(expected, WhisperNonSpeechFilter.Clean(raw));
 

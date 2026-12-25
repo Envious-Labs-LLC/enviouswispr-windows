@@ -6,7 +6,8 @@ namespace EnviousWispr.Core.Dictation;
 /// <summary>
 /// Removes non-speech Whisper decoder markers (such as <c>[BLANK_AUDIO]</c>, <c>[MUSIC]</c>,
 /// <c>(silence)</c>, angle-bracket special tokens, and music-note spans) while preserving normal
-/// bracketed user text such as <c>[1]</c>, <c>[TODO]</c>, or <c>(see note)</c>.
+/// bracketed user text such as <c>[1]</c>, <c>[TODO]</c>, or <c>(see note)</c>. A result that is nothing
+/// but <c>*notes*</c> such as <c>*sniff*</c> is empty; an asterisk inside a sentence stays (#552).
 /// </summary>
 public static partial class WhisperNonSpeechFilter
 {
@@ -18,6 +19,10 @@ public static partial class WhisperNonSpeechFilter
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: RegexTimeoutMilliseconds)]
     private static partial Regex NonSpeechMarkerPattern();
+
+    // A SOUND WRITTEN AS AN ACTION: *sniff*, *click click*. The words between the stars vary without end.
+    [GeneratedRegex(@"\*[^*\r\n]{1,80}\*", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: RegexTimeoutMilliseconds)]
+    private static partial Regex StarredNotePattern();
 
     [GeneratedRegex(@"[ \t\u00A0]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: RegexTimeoutMilliseconds)]
     private static partial Regex HorizontalWhitespacePattern();
@@ -46,7 +51,7 @@ public static partial class WhisperNonSpeechFilter
         var matches = NonSpeechMarkerPattern().Matches(text);
         if (matches.Count == 0)
         {
-            return text.Trim();
+            return EmptyIfOnlyNotes(text.Trim());
         }
 
         var removedAtLeadingEdge = IsOnlyWhitespaceBefore(text, matches[0].Index);
@@ -93,8 +98,16 @@ public static partial class WhisperNonSpeechFilter
             collapsed = TrimLeadingStrayPunctuation(collapsed);
         }
 
-        return ContainsLetterOrDigit(collapsed) ? collapsed : string.Empty;
+        return ContainsLetterOrDigit(collapsed) ? EmptyIfOnlyNotes(collapsed) : string.Empty;
     }
+
+    // Only when the notes are ALL there is: beside any other word, the text is left as it is.
+    private static string EmptyIfOnlyNotes(string text) =>
+        text.Contains('*', StringComparison.Ordinal) &&
+        StarredNotePattern().IsMatch(text) &&
+        !ContainsLetterOrDigit(StarredNotePattern().Replace(text, " "))
+            ? string.Empty
+            : text;
 
     public static bool ContainsLetterOrDigit(string? text)
     {

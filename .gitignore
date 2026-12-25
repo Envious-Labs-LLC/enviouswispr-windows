@@ -34,6 +34,8 @@ venv/
 *.gguf
 *.safetensors
 *.onnx
+# Except the speech check's model (#552): shipped with the app, pinned by hash in the public-repo audit.
+!src/Production/EnviousWispr.ASR/Assets/silero_vad.onnx
 *.onnx.data
 *.mlmodel*
 *.bin

@@ -520,4 +520,10 @@ public enum AppEventCode
 
     /// <summary>Acting on the card's memory failed; speech stays where it is. Local only.</summary>
     GraphicsMemoryCheckFailed,
+
+    /// <summary>The speech check heard nobody in a recording, so no engine ran and nothing was typed. Local only.</summary>
+    SpeechCheckHeardNothing,
+
+    /// <summary>The speech check could not be loaded; recordings go to the engine unchecked. Local only.</summary>
+    SpeechCheckUnavailable,
 }

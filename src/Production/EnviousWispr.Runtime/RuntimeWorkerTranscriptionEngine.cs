@@ -91,6 +91,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     private long _lastUsedUtcTicks;
     private long _takesStarted;
     private int _activeTranscriptions;
+    private int _speechCheckOffLogged;
     private long _timedGeneration;
     private bool _disposed;
 
@@ -573,7 +574,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             took = Stopwatch.GetElapsedTime(started);
 
             // Warm: the worker was up before this take, was not replaced during it, and has answered before.
-            warm = running && generation == _supervisor.CurrentWorkerGeneration &&
+            // A take the speech check answered never reached the engine, so it warms nothing.
+            warm = response?.Transcript?.NoSpeechScore is null &&
+                running && generation == _supervisor.CurrentWorkerGeneration &&
                 Interlocked.Exchange(ref _timedGeneration, generation) == generation;
             if (response is null && !allowInternalRestart)
             {
@@ -632,7 +635,10 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.TranscriptionCutShort));
         }
 
-        if (_provider != RuntimeProviderKind.Cpu)
+        LogSpeechCheck(transcript, audioDuration);
+
+        // A take no engine ran on says nothing about how fast the card is.
+        if (_provider != RuntimeProviderKind.Cpu && transcript.NoSpeechScore is null)
         {
             try
             {
@@ -656,6 +662,26 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             transcript.RecognitionLanguage,
             transcript.DetectedLanguageConfidence,
             transcript.CutShort);
+    }
+
+    // THE APP KEEPS THE LOG, so the worker reports and this writes: each take judged empty, and once when
+    // the check is not there at all (#552).
+    private void LogSpeechCheck(RuntimeWorkerTranscript transcript, TimeSpan audioDuration)
+    {
+        if (transcript.SpeechCheckOff && Interlocked.Exchange(ref _speechCheckOffLogged, 1) == 0)
+        {
+            _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.SpeechCheckUnavailable));
+        }
+
+        if (transcript.NoSpeechScore is { } score)
+        {
+            _logger?.Write(new AppLogEntry(
+                _clock.GetUtcNow(),
+                AppEventCode.SpeechCheckHeardNothing,
+                SpeechCheck: new SpeechCheckDiagnostic(
+                    (int)Math.Min(audioDuration.TotalMilliseconds, SpeechCheckDiagnostic.MaximumAudioMilliseconds),
+                    (int)Math.Clamp(Math.Round(score * 100), 0, 100))));
+        }
     }
 
     /// <summary>What each take is told: the live language preference, or the load-time fallback.</summary>
