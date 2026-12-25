@@ -28,10 +28,10 @@ public static class DiagnosticRuntimeSelectionReasons
         ArgumentNullException.ThrowIfNull(selection);
         return selection.Reason switch
         {
-            // THE ONLY AUTOMATIC ROUTE TO THE PROCESSOR. The selector reaches it when no usable
-            // graphics path was found, so the pack it names is not the question a reader has.
+            // PARAKEET HAS NO CARD ROUTE, so its automatic choice says nothing about what the PC has.
+            // Saying "no card available" on a PC with one would send a reader after the wrong thing. Ref: #547.
             RuntimeSelectionReason.TunedCpuUniversalFallback =>
-                DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable,
+                DiagnosticRuntimeSelectionReason.ProcessorSelectedModelRunsThereOnly,
 
             RuntimeSelectionReason.ManualProviderAccepted => ForManualChoice(selection.Provider),
 

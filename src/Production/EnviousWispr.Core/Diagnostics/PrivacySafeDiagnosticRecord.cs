@@ -137,6 +137,9 @@ public enum DiagnosticRuntimeSelectionReason
 
     /// <summary>The card's check chose the processor: the card failed it or a take since, or was slower.</summary>
     ProcessorSelectedByCardCheck,
+
+    /// <summary>The model only runs on the processor, whatever cards the PC has.</summary>
+    ProcessorSelectedModelRunsThereOnly,
 }
 
 public sealed record PrivacySafeDiagnosticRecord(

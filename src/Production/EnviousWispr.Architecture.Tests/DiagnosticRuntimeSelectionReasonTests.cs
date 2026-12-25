@@ -118,7 +118,7 @@ public sealed class DiagnosticRuntimeSelectionReasonTests
     }
 
     [Fact]
-    public void TheAutomaticProcessorFallbackSaysNoCardWasAvailable()
+    public void TheAutomaticProcessorChoiceSaysWhyTheCardIsNotUsed()
     {
         Assert.Equal(
             DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable,
@@ -128,8 +128,9 @@ public sealed class DiagnosticRuntimeSelectionReasonTests
                 WhisperModelPack.Quantized,
                 ThreadCount: 4,
                 WhisperRuntimeSelectionReason.TunedCpuWithQuantizedModel)));
+        // Parakeet's choice: it runs there on a PC with a card too.
         Assert.Equal(
-            DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable,
+            DiagnosticRuntimeSelectionReason.ProcessorSelectedModelRunsThereOnly,
             DiagnosticRuntimeSelectionReasons.From(new RuntimeSelection(
                 true,
                 RuntimeProviderKind.Cpu,
