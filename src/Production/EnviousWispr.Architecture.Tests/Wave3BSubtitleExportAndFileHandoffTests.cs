@@ -279,6 +279,31 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
         Assert.Equal("custom", SubtitleExporter.SuggestDefaultStem("   ", fallback: "custom"));
     }
 
+    /// <summary>A long word whose end was measured keeps it; an estimated one is still shortened. Ref: #547.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyAnEstimatedWordEndIsShortenedByExport(bool measured)
+    {
+        const string raw = "Langsamkeit jetzt";
+        var sidecar = TranscriptTimingSidecarBuilder.Build(
+            raw,
+            [
+                new TimedTranscriptPiece(raw, StartMs: 0, EndMs: 2500, ShiftedTokens:
+                [
+                    new TranscriptTokenTiming("Langsamkeit", TimeSpan.Zero, TimeSpan.FromSeconds(2), measured),
+                    new TranscriptTokenTiming("jetzt", TimeSpan.FromMilliseconds(2050), TimeSpan.FromMilliseconds(2400), measured),
+                ]),
+            ],
+            mediaEndMs: 2500);
+
+        var outcome = SubtitleExporter.Export(raw, null, sidecar!, SubtitleTextMode.Original, SubtitleFormat.Srt);
+
+        Assert.True(outcome.Succeeded);
+        // Both words make one cue only while the first keeps its two seconds.
+        Assert.Equal(measured, outcome.Value!.Text.Contains("00:00:00,000 --> 00:00:02,400", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task MultiPieceFileTranscriptionOffsetsTimingsAndRetainsSidecarOnCancel()
     {

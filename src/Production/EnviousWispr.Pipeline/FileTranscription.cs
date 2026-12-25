@@ -218,7 +218,7 @@ public static class FileTranscriptionJob
                 if (!AudioPieceCutter.IsSilent(piece))
                 {
                     var transcript = await environment.Transcribe(
-                        new CapturedAudio(sessionId, piece, AudioPieceCutter.SampleRate, Channels: 1),
+                        new CapturedAudio(sessionId, piece, AudioPieceCutter.SampleRate, Channels: 1, WantsWordTimes: true),
                         cancellationToken).ConfigureAwait(false);
                     first ??= transcript;
                     if (!string.IsNullOrWhiteSpace(transcript.Text))
@@ -375,7 +375,7 @@ public static class FileTranscriptionJob
                 end = start;
             }
 
-            shifted.Add(new TranscriptTokenTiming(token.Text, start, end));
+            shifted.Add(token with { Start = start, End = end });
         }
 
         return shifted.Count == 0 ? null : [.. shifted];

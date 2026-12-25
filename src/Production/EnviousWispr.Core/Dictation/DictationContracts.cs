@@ -14,6 +14,7 @@ public enum AudioCaptureOutcome
     Cancelled,
 }
 
+/// <param name="WantsWordTimes">A time for every word is wanted, not only the text. Only file transcription asks: it costs the engine an extra pass. Ref: #547.</param>
 public sealed record CapturedAudio(
     DictationSessionId SessionId,
     ReadOnlyMemory<float> Samples,
@@ -21,12 +22,15 @@ public sealed record CapturedAudio(
     int Channels,
     AudioCaptureOutcome Outcome = AudioCaptureOutcome.Completed,
     AppError? Error = null,
-    int DrainedPreRollSampleCount = 0);
+    int DrainedPreRollSampleCount = 0,
+    bool WantsWordTimes = false);
 
+/// <param name="EndMeasured">The end was measured in the audio. False where an engine takes it from the next word's start, so subtitle export may shorten it. Ref: #547.</param>
 public sealed record TranscriptTokenTiming(
     string Text,
     TimeSpan Start,
-    TimeSpan End);
+    TimeSpan End,
+    bool EndMeasured = false);
 
 /// <param name="CutShort">The engine stopped early (a stuck repeat or a full output) and the text is what it had.</param>
 /// <param name="RecognitionLanguage">The language the engine was told to recognise this take in: a Whisper code, "auto" for detection, or null for an engine that takes no language (Parakeet). Not what it heard: that is <paramref name="DetectedLanguage"/>.</param>
