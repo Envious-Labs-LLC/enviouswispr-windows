@@ -362,9 +362,13 @@ public sealed partial class MainWindow
             return;
         }
 
+        var sameSearch = string.Equals(_lastLanguageQuery, query, StringComparison.Ordinal);
         _lastLanguageQuery = query;
         _lastSelectedLanguageCode = selectedCode;
-        var filtered = string.IsNullOrWhiteSpace(query)
+        // The rows on screen are kept while the search text is the same, so choosing one redraws none of them.
+        var filtered = sameSearch && OnboardingLanguageListView.ItemsSource is OnboardingLanguageRow[] shown
+            ? shown
+            : string.IsNullOrWhiteSpace(query)
             ? _onboardingAllLanguageRows
             : SetupLanguageMetadata.SearchPickerEntries(query)
                 .Select(entry => new OnboardingLanguageRow(
@@ -381,7 +385,7 @@ public sealed partial class MainWindow
 
         OnboardingLanguageListView.ContainerContentChanging -= OnboardingLanguageListView_ContainerContentChanging;
         OnboardingLanguageListView.ContainerContentChanging += OnboardingLanguageListView_ContainerContentChanging;
-        // With an empty search box this is the list already shown: no row is redrawn, so focus and scroll stay put.
+        // The same rows again redraws nothing, so focus and scroll stay put.
         OnboardingLanguageListView.ItemsSource = filtered;
         foreach (var row in filtered)
         {
