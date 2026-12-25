@@ -208,7 +208,7 @@ public sealed class ParakeetScriptPinningTests
         Assert.Equal("auto", unsupported.RecognitionLanguage);
     }
 
-    private sealed class FakeScriptBackend : ParakeetTranscriptionEngine.IParakeetBackend
+    internal sealed class FakeScriptBackend : ParakeetTranscriptionEngine.IParakeetBackend
     {
         public int EncoderDimension => 4;
 

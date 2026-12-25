@@ -385,22 +385,31 @@ public static partial class PolishOutputGuard
 
     private static bool HasMissingSymbolTokens(string input, string output)
     {
-        var expected = CountSymbolTokens(input);
-        if (expected.Count == 0)
+        try
         {
+            var expected = CountSymbolTokens(input);
+            if (expected.Count == 0)
+            {
+                return false;
+            }
+
+            var actual = CountSymbolTokens(output);
+            foreach (var (token, count) in expected)
+            {
+                if (!actual.TryGetValue(token, out var surviving) || surviving < count)
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
-
-        var actual = CountSymbolTokens(output);
-        foreach (var (token, count) in expected)
+        catch (RegexMatchTimeoutException)
         {
-            if (!actual.TryGetValue(token, out var surviving) || surviving < count)
-            {
-                return true;
-            }
+            // THE CHECK COULD NOT BE MADE, SO THE POLISH IS NOT TRUSTED and the words as said go on. Left
+            // to escape, this ended the take with nothing typed. Ref: #568.
+            return true;
         }
-
-        return false;
     }
 
     private static PolishOutputReview Refuse(PolishOutputVerdict verdict, string input) =>
