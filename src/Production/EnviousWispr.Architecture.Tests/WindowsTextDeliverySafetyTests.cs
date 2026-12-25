@@ -1290,6 +1290,35 @@ public sealed class WindowsTextDeliverySafetyTests
         Assert.False(pasted.ClipboardUncertain);
     }
 
+    [ClipboardFact]
+    public async Task ARefusedPastesWordsReplacedAsSoonAsTheyWereWrittenAreNeverReportedAsCopied()
+    {
+        // #555: the write succeeded and somebody replaced it before it could be claimed. The clipboard holds theirs,
+        // so "copied, press Ctrl+V" would paste their copy and drop the words: they are held instead.
+        const string meanwhile = "EnviousWispr text the person copied over the fallback";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText("EnviousWispr sentinel copied before the paste");
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words",
+            "dictated words ",
+            restoreClipboard: true,
+            static () => TextDeliveryRefusalReason.TargetChanged,
+            RealWrite,
+            static () => throw new InvalidOperationException("a refused paste must not send the paste keystroke"),
+            CancellationToken.None,
+            writeFallbackText: (window, text, expected) =>
+            {
+                var written = RealWrite(window, text, expected);
+                ClipboardGuard.SetText(meanwhile);
+                return written with { OwnedSequence = null };
+            });
+
+        Assert.False(pasted.ClipboardFallback);
+        Assert.True(pasted.PasteStopped);
+        Assert.Equal(meanwhile, ClipboardGuard.GetText());
+    }
+
     [ClipboardTheory]
     [InlineData("formats")]
     [InlineData("empty")]
@@ -1789,18 +1818,30 @@ public sealed class WindowsTextDeliverySafetyTests
         public static bool WriteUnreadable()
         {
             var memory = GlobalAlloc(MoveableMemory, (UIntPtr)4);
-            if (memory == IntPtr.Zero || !OpenClipboard(IntPtr.Zero))
-            {
-                return false;
-            }
-
+            var taken = false;
             try
             {
-                return EmptyClipboard() && SetClipboardData(Unreadable, memory) != IntPtr.Zero;
+                if (memory == IntPtr.Zero || !OpenClipboard(IntPtr.Zero))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    taken = EmptyClipboard() && SetClipboardData(Unreadable, memory) != IntPtr.Zero;
+                    return taken;
+                }
+                finally
+                {
+                    CloseClipboard();
+                }
             }
             finally
             {
-                CloseClipboard();
+                if (!taken && memory != IntPtr.Zero)
+                {
+                    _ = GlobalFree(memory);
+                }
             }
         }
 

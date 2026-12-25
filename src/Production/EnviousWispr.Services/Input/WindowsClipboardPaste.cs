@@ -409,9 +409,12 @@ internal static partial class WindowsClipboardPaste
             {
                 using var window = TryCreateClipboardWindow();
                 var write = WriteClipboardText(window?.Handle ?? IntPtr.Zero, text, UnmarkedClipboardWriter, ourSequence);
-                return write.Written
-                    ? (true, true)
-                    : (false, !write.Superseded && GetClipboardSequenceNumber() == ourSequence);
+                if (write.LeftSomebodyElses)
+                {
+                    return (false, false);
+                }
+
+                return write.Written ? (true, true) : (false, GetClipboardSequenceNumber() == ourSequence);
             },
             onUnexpectedFailure: static _ => (false, false),
             cancellationToken);
@@ -577,7 +580,7 @@ internal static partial class WindowsClipboardPaste
             var fallback = ourSequence is { } inserted
                 ? WriteClipboardText(handle, fallbackText, writeFallbackText, inserted)
                 : new ClipboardWrite(Written: false, OwnedSequence: null, Superseded: true);
-            if (fallback.Superseded)
+            if (fallback.LeftSomebodyElses)
             {
                 return new DeferredPasteDispatch(
                     new TextCommitResult(
@@ -662,7 +665,7 @@ internal static partial class WindowsClipboardPaste
             if (writeFallbackText != writeText)
             {
                 var unmarkedFallback = WriteClipboardText(handle, fallbackText, writeFallbackText, ours);
-                if (unmarkedFallback.Superseded)
+                if (unmarkedFallback.LeftSomebodyElses)
                 {
                     return Stopped();
                 }
@@ -1075,7 +1078,11 @@ internal static partial class WindowsClipboardPaste
 
     /// <param name="OwnedSequence">The clipboard's sequence number when what is on it is our own change; null when nothing of ours is on it.</param>
     /// <param name="Superseded">Somebody else wrote first, so nothing of ours was written (#555).</param>
-    internal readonly record struct ClipboardWrite(bool Written, uint? OwnedSequence, bool Superseded = false);
+    internal readonly record struct ClipboardWrite(bool Written, uint? OwnedSequence, bool Superseded = false)
+    {
+        /// <summary>For words left for the person to paste: the clipboard holds somebody else's copy, whether they wrote first or replaced ours.</summary>
+        public bool LeftSomebodyElses => Superseded || (Written && OwnedSequence is null);
+    }
 
     // Win32 OpenClipboard(IntPtr.Zero) can succeed across concurrent threads in the same process and allow
     // CloseClipboard() on one thread to unmap HGLOBAL clipboard handles while another is inside Marshal.Copy.

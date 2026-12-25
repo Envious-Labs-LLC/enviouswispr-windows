@@ -209,6 +209,28 @@ public sealed class PasteRefusalRetryTests
         Assert.Equal("their newer copy", OnSta(Clipboard.GetText));
     }
 
+    [ClipboardFact]
+    public async Task ARewriteReplacedAsSoonAsItWasMadeIsNeverReportedAsCopied()
+    {
+        // #555: the rewrite succeeded and somebody replaced it before it could be claimed.
+        using var clipboard = SavedClipboard.Capture();
+        var keys = new Keyboard(down: _ => new KeyEvents(false, 1, AccessDenied));
+
+        var result = await Paste(keys, writeFallback: (window, text, expected) =>
+        {
+            var written = UnmarkedClipboardWriter(window, text, expected);
+            var other = new Thread(() => Clipboard.SetText("their newer copy"));
+            other.SetApartmentState(ApartmentState.STA);
+            other.Start();
+            other.Join();
+            return written with { OwnedSequence = null };
+        });
+
+        Assert.False(result.ClipboardFallback);
+        Assert.True(result.PasteStopped);
+        Assert.Equal("their newer copy", OnSta(Clipboard.GetText));
+    }
+
     [ClipboardTheory]
     [InlineData(false)]
     [InlineData(true)]
