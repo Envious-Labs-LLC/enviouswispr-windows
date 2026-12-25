@@ -92,6 +92,20 @@ public sealed class WhisperTranscribeEngineTests : IDisposable
         Assert.True(model.Sessions[0].Disposed);
     }
 
+    // The app remakes a card take on the processor for this code (RuntimeWorkerTranscriptionEngine), and a
+    // second engine in the same process takes it only when it is marked retryable.
+    [Fact]
+    public async Task AnErrorStatusFromARunIsATranscriptionFailureTheProcessorMayTake()
+    {
+        var model = new FakeModel(_ => new WhisperRun(5, [], [], []));
+        using var engine = Engine(model);
+
+        var failure = await Assert.ThrowsAsync<TranscriptionEngineException>(() => engine.TranscribeAsync(Take()));
+
+        Assert.Equal(AppErrorCode.TranscriptionFailed, failure.Error.Code);
+        Assert.True(failure.Error.CanRetry);
+    }
+
     [Fact]
     public async Task AStuckRepeatDeliversItsTextMarkedAsCutShort()
     {
