@@ -337,7 +337,10 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
 
         // User restores or keeps original "Quentin's" (including with added comma) -> weak-held pair must NOT be cross-paired and saved.
-        observer.Emit(new PastedRegionEvent.Settled(strongEdited + " on Kubernetes", SettleEvidence.Strong));
+        // Emitted off the thread pool, so a wrongly released save is queued ahead of the judge's and runs first.
+        var emit = new Thread(() => observer.Emit(new PastedRegionEvent.Settled(strongEdited + " on Kubernetes", SettleEvidence.Strong)));
+        emit.Start();
+        emit.Join();
         await presenter.ShownQueue.Task.WaitAsync(Patience);
         observer.Finish(PastedRegionEndReason.Settled);
         await WaitUntilAsync(() => !watcher.IsWatching);
@@ -362,6 +365,7 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
     [InlineData("Cloud Code", "Claude Code", true)]
     [InlineData("Jay", "Jay-Z", true)]
     [InlineData("Jon Smith", "Smith, Jon Lee", true)]
+    [InlineData("Let", "Let's Encrypt", true)] // "let's" is a contraction, not "let" made possessive
     public void WordsAddedAroundTheOldOnesAreNotLearned(string heard, string changed, bool learned, string? saved = null)
     {
         var run = new EditAlignment.Run(heard, changed, 0, 1, 0, 1, SubstituteLabels);

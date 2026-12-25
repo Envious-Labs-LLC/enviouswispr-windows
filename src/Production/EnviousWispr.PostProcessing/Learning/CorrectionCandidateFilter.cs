@@ -205,8 +205,8 @@ public static class CorrectionCandidateFilter
 
     /// <summary>
     /// True when every old word is still there, in order, among more words: something was added and nothing
-    /// was corrected (#586). A possessive ending added to an old word does not count as changing it.
-    /// macOS has no such rule.
+    /// was corrected (#586). A possessive ending added to an old word does not count as changing it, but
+    /// "let's" and "it's" are contractions, so there the word did change. macOS has no such rule.
     /// </summary>
     public static bool IsAdditionOnly(string original, string corrected)
     {
@@ -221,7 +221,9 @@ public static class CorrectionCandidateFilter
         foreach (var word in now)
         {
             if (found < old.Length &&
-                (word == old[found] || EditAlignment.PossessiveStem(word) == old[found]))
+                (word == old[found] ||
+                    (EditAlignment.PossessiveStem(word) == old[found] &&
+                        !EditAlignment.ContractionHosts.Contains(old[found]))))
             {
                 found++;
             }
