@@ -30,6 +30,22 @@ if (modelPack == WhisperModelPack.PreviewSmall)
 {
     modelDirectory = Path.Combine(repositoryRoot, "models", "whisper-small");
 }
+// ONE PART AT A TIME, for a processor run that has to stay short on a shared PC: clips, languages, kept or
+// windows. --language narrows the languages part; the last two take their own English and German.
+var part = Option("--part")?.ToLowerInvariant();
+var onlyLanguage = Option("--language")?.ToLowerInvariant();
+var threads = int.TryParse(Option("--threads"), out var requestedThreads) && requestedThreads > 0 ? requestedThreads : 8;
+if (part is not (null or "clips" or "languages" or "kept" or "windows") ||
+    (onlyLanguage is not null && !multilingual.ContainsKey(onlyLanguage)))
+{
+    Console.Error.WriteLine("Unknown --part or --language.");
+    return 2;
+}
+
+var rows = onlyLanguage is null
+    ? multilingual
+    : new Dictionary<string, IReadOnlyList<MultilingualFixture>> { [onlyLanguage] = multilingual[onlyLanguage] };
+
 if (mode is "fixed-cpu" or "fixed-vulkan")
 {
     var provider = mode == "fixed-cpu" ? RuntimeProviderKind.Cpu : RuntimeProviderKind.Vulkan;
@@ -55,51 +71,55 @@ if (mode is "language-switch-cpu" or "language-switch-vulkan")
     return switches.Count > 0 && switches.All(result => result.Passed) ? 0 : 10;
 }
 
-var cpu = requestedProvider is null or "cpu"
-    ? await RunProviderAsync(
-        RuntimeProviderKind.Cpu,
-        modelPack,
-        repositoryRoot,
-        modelDirectory,
-        clips,
-        multilingual)
-    : null;
-var vulkan = requestedProvider is null or "vulkan"
-    ? await RunProviderAsync(
-        RuntimeProviderKind.Vulkan,
-        modelPack,
-        repositoryRoot,
-        modelDirectory,
-        clips,
-        multilingual)
-    : null;
-var sessions = new List<SessionCheck>();
-foreach (var result in new[] { (Result: cpu, Kind: RuntimeProviderKind.Cpu), (Result: vulkan, Kind: RuntimeProviderKind.Vulkan) })
+var providers = new[] { (Name: "cpu", Kind: RuntimeProviderKind.Cpu), (Name: "vulkan", Kind: RuntimeProviderKind.Vulkan) }
+    .Where(provider => requestedProvider is null || requestedProvider == provider.Name)
+    .ToArray();
+ProviderResult? cpu = null, vulkan = null;
+if (part is null or "clips" or "languages")
 {
-    if (result.Result is not null)
+    foreach (var provider in providers)
     {
-        sessions.Add(await RunSessionCheckAsync(result.Kind, modelPack, modelDirectory, clips, multilingual));
+        var result = await RunProviderAsync(
+            provider.Kind, modelPack, repositoryRoot, modelDirectory, clips, rows, part, threads);
+        (cpu, vulkan) = provider.Kind == RuntimeProviderKind.Cpu ? (result, vulkan) : (cpu, result);
     }
 }
 
-Console.WriteLine(JsonSerializer.Serialize(new { cpu, vulkan, sessions }));
-return (cpu?.Passed ?? true) && (vulkan?.Passed ?? true) && sessions.All(check => check.Passed) ? 0 : 8;
+var sessions = new List<SessionCheck>();
+var windowChecks = new List<WindowRun>();
+foreach (var provider in providers)
+{
+    if (part is null or "kept")
+    {
+        sessions.Add(await RunSessionCheckAsync(
+            provider.Kind, modelPack, modelDirectory, clips, multilingual, threads));
+    }
+
+    if (part is null or "windows")
+    {
+        windowChecks.Add(RunWindowCheck(provider.Kind, modelPack, modelDirectory, clips, multilingual, threads));
+    }
+}
+
+Console.WriteLine(JsonSerializer.Serialize(new { cpu, vulkan, sessions, windowChecks }));
+return (cpu?.Passed ?? true) && (vulkan?.Passed ?? true) && sessions.All(check => check.Passed) &&
+    windowChecks.All(check => check.Passed) ? 0 : 8;
 
 // THE ENGINE KEEPS ITS WORKING MEMORY BETWEEN TAKES (#547). Only the real library can say whether a take
-// on kept memory reads as it would on new memory, after another language and after a cancel, and whether
-// its windows account for every segment: when they do not, the "no speech" score is dropped in silence.
+// on kept memory reads as it would on new memory, after another language and after a cancel.
 static async Task<SessionCheck> RunSessionCheckAsync(
     RuntimeProviderKind provider,
     WhisperModelPack modelPack,
     string modelDirectory,
     IReadOnlyDictionary<string, float[]> clips,
-    IReadOnlyDictionary<string, IReadOnlyList<MultilingualFixture>> multilingual)
+    IReadOnlyDictionary<string, IReadOnlyList<MultilingualFixture>> multilingual,
+    int threads)
 {
     var options = new WhisperEngineOptions(
         Path.Combine(modelDirectory, WhisperModelFileNames.For(modelPack)),
         provider,
         modelPack,
-        ThreadCount: 8);
+        ThreadCount: threads);
     var english = multilingual["en"][0].Samples;
     // A clip the model places as German on its own. Row 0 it does not: that is the language section's business.
     var german = multilingual["de"].Single(fixture => fixture.Row == 300).Samples;
@@ -145,14 +165,44 @@ static async Task<SessionCheck> RunSessionCheckAsync(
         newGerman = await engine.TranscribeAsync(Take(german), "auto");
     }
 
+    var englishSame = newEnglish.Text.Length > 0 && first.Text == newEnglish.Text;
+    var germanSame = newGerman.Text.Length > 0 && germanAfterEnglish.Text == newGerman.Text &&
+        germanAfterEnglish.DetectedLanguage == "de" && newGerman.DetectedLanguage == "de";
+    var afterGermanSame = englishAfterGerman.Text == newEnglish.Text;
+    var afterCancelSame = englishAfterCancel.Text == newEnglish.Text;
+    return new SessionCheck(
+        provider.ToString(),
+        englishSame,
+        germanSame,
+        afterGermanSame,
+        cancelled,
+        afterCancelSame,
+        Passed: englishSame && germanSame && afterGermanSame && cancelled && afterCancelSame);
+}
+
+// THE WINDOWS OF A RUN MUST ACCOUNT FOR EVERY SEGMENT (#547): when they do not, the "no speech" score is
+// dropped in silence.
+static WindowRun RunWindowCheck(
+    RuntimeProviderKind provider,
+    WhisperModelPack modelPack,
+    string modelDirectory,
+    IReadOnlyDictionary<string, float[]> clips,
+    IReadOnlyDictionary<string, IReadOnlyList<MultilingualFixture>> multilingual,
+    int threads)
+{
+    var options = new WhisperEngineOptions(
+        Path.Combine(modelDirectory, WhisperModelFileNames.For(modelPack)),
+        provider,
+        modelPack,
+        ThreadCount: threads);
     var windows = new List<WindowCheck>();
     using (var model = TranscribeWhisperModel.Load(options))
     using (var session = model.OpenSession())
     {
         foreach (var (name, samples, language) in new[]
                  {
-                     ("english", english, (string?)"en"),
-                     ("german-automatic", german, null),
+                     ("english", multilingual["en"][0].Samples, (string?)"en"),
+                     ("german-automatic", multilingual["de"].Single(fixture => fixture.Row == 300).Samples, null),
                      ("long", clips["clip94"], "en"),
                  })
         {
@@ -165,23 +215,10 @@ static async Task<SessionCheck> RunSessionCheckAsync(
         }
     }
 
-    var englishSame = newEnglish.Text.Length > 0 && first.Text == newEnglish.Text;
-    var germanSame = newGerman.Text.Length > 0 && germanAfterEnglish.Text == newGerman.Text &&
-        germanAfterEnglish.DetectedLanguage == "de" && newGerman.DetectedLanguage == "de";
-    var afterGermanSame = englishAfterGerman.Text == newEnglish.Text;
-    var afterCancelSame = englishAfterCancel.Text == newEnglish.Text;
     // The long clip has to span more than one window, or the counts were never put to the test.
-    var windowsAddUp = windows.All(window => window.Segments > 0 && window.SegmentsInWindows == window.Segments) &&
+    var passed = windows.All(window => window.Segments > 0 && window.SegmentsInWindows == window.Segments) &&
         windows.Single(window => window.Name == "long").Windows > 1;
-    return new SessionCheck(
-        provider.ToString(),
-        englishSame,
-        germanSame,
-        afterGermanSame,
-        cancelled,
-        afterCancelSame,
-        windows,
-        Passed: englishSame && germanSame && afterGermanSame && cancelled && afterCancelSame && windowsAddUp);
+    return new WindowRun(provider.ToString(), windows, passed);
 }
 
 static CapturedAudio Take(float[] samples) => new(
@@ -197,7 +234,9 @@ static async Task<ProviderResult> RunProviderAsync(
     string repositoryRoot,
     string modelDirectory,
     IReadOnlyDictionary<string, float[]> clips,
-    IReadOnlyDictionary<string, IReadOnlyList<MultilingualFixture>> multilingual)
+    IReadOnlyDictionary<string, IReadOnlyList<MultilingualFixture>> multilingual,
+    string? part,
+    int threads)
 {
     var worker = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
     await using var engine = new RuntimeWorkerTranscriptionEngine(new RuntimeWorkerTranscriptionOptions(
@@ -205,8 +244,8 @@ static async Task<ProviderResult> RunProviderAsync(
         modelDirectory,
         provider,
         ParakeetModelPack.Quantized,
-        IntraOpThreads: provider == RuntimeProviderKind.Cpu ? 8 : 4,
-        CpuFallbackThreads: 8,
+        IntraOpThreads: provider == RuntimeProviderKind.Cpu ? threads : 4,
+        CpuFallbackThreads: threads,
         Engine: FinalAsrEngine.Whisper,
         WhisperPack: modelPack,
         Language: "auto"));
@@ -231,34 +270,51 @@ static async Task<ProviderResult> RunProviderAsync(
             Passed: false);
     }
 
-    _ = await TranscribeAsync(engine, clips["clip10"]);
-    var clip10 = await MeasureAsync(engine, clips["clip10"], "telemetry");
-    var clip20 = await MeasureAsync(engine, clips["clip20"], "sentiment analysis");
-    var clip94 = await MeasureAsync(engine, clips["clip94"], requiredPhrase: null);
-    var multilingualResults = new List<LanguageResult>();
-    foreach (var (language, fixtures) in multilingual)
+    ClipResult? clip10 = null, clip20 = null, clip94 = null;
+    if (part is null or "clips")
     {
-        foreach (var fixture in fixtures)
+        _ = await TranscribeAsync(engine, clips["clip10"]);
+        clip10 = await MeasureAsync(engine, clips["clip10"], "telemetry");
+        clip20 = await MeasureAsync(engine, clips["clip20"], "sentiment analysis");
+        clip94 = await MeasureAsync(engine, clips["clip94"], requiredPhrase: null);
+    }
+
+    var multilingualResults = new List<LanguageResult>();
+    if (part is null or "languages")
+    {
+        foreach (var (language, fixtures) in multilingual)
         {
-            multilingualResults.Add(await MeasureLanguageAsync(engine, language, fixture));
+            foreach (var fixture in fixtures)
+            {
+                multilingualResults.Add(await MeasureLanguageAsync(engine, language, fixture));
+            }
         }
     }
 
-    var processId = engine.WorkerProcessId;
-    var cancellationTimer = Stopwatch.StartNew();
-    using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
     var cancellationObserved = false;
-    try
+    var workerRemoved = false;
+    var cancellationTimer = new Stopwatch();
+    if (part is null or "clips")
     {
-        _ = await TranscribeAsync(engine, clips["clip94"], cancellation.Token);
-    }
-    catch (OperationCanceledException)
-    {
-        cancellationObserved = true;
+        var processId = engine.WorkerProcessId;
+        cancellationTimer.Start();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        try
+        {
+            _ = await TranscribeAsync(engine, clips["clip94"], cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            cancellationObserved = true;
+        }
+
+        cancellationTimer.Stop();
+        workerRemoved = processId is not null && !IsProcessRunning(processId.Value);
     }
 
-    cancellationTimer.Stop();
-    var workerRemoved = processId is not null && !IsProcessRunning(processId.Value);
+    // Only what this run made is judged.
+    var clipsPassed = part == "languages" ||
+        (clip10!.Passed && clip20!.Passed && clip94!.Passed && cancellationObserved && workerRemoved);
     return new ProviderResult(
         provider.ToString(),
         loadTimer.ElapsedMilliseconds,
@@ -271,9 +327,7 @@ static async Task<ProviderResult> RunProviderAsync(
         workerRemoved,
         multilingualResults,
         SummarizeLanguageResults(multilingualResults),
-        Passed: clip10.Passed && clip20.Passed && clip94.Passed &&
-            multilingualResults.All(result => result.Passed) &&
-            cancellationObserved && workerRemoved);
+        Passed: clipsPassed && multilingualResults.All(result => result.Passed));
 }
 
 static async Task<IReadOnlyList<LanguageResult>> RunFixedLanguageDiagnosticsAsync(
@@ -543,6 +597,12 @@ static int LevenshteinDistance(IReadOnlyList<string> left, IReadOnlyList<string>
     return previous[right.Count];
 }
 
+string? Option(string name)
+{
+    var at = Array.FindIndex(args, argument => argument.Equals(name, StringComparison.OrdinalIgnoreCase));
+    return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+}
+
 static float[] ReadWaveFile(string path)
 {
     var bytes = File.ReadAllBytes(path);
@@ -769,8 +829,9 @@ internal sealed record SessionCheck(
     bool EnglishAfterGermanSameAsNew,
     bool CancellationObserved,
     bool AfterCancelSameAsNew,
-    IReadOnlyList<WindowCheck> Windows,
     bool Passed);
+
+internal sealed record WindowRun(string Provider, IReadOnlyList<WindowCheck> Windows, bool Passed);
 
 internal sealed record ProviderResult(
     string Provider,
