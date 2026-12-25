@@ -137,11 +137,15 @@ public sealed class HistoryRepolishTests
     }
 
     [Theory]
-    [InlineData("send it to 43 Lantern Road before friday please", "send it to EWSNIPAAAA before friday please", HistoryRepolishStatus.PolishRefused)]
-    [InlineData("42 Lantern Road", "EWSNIPAAAA", HistoryRepolishStatus.SnippetOnly)]
-    public async Task NothingIsSentForAMaskThatDoesNotRebuildTheTextOrHasNothingElseInIt(
+    [InlineData("send it to 43 Lantern Road before friday please", "send it to EWSNIPAAAA before friday please", true, HistoryRepolishStatus.PolishRefused)]
+    // The place is missing from the hidden form, or no place is recorded: both would rebuild the text as it reads.
+    [InlineData("send it to 42 Lantern Road before friday please", "send it to 42 Lantern Road before friday please", true, HistoryRepolishStatus.PolishRefused)]
+    [InlineData("send it to 42 Lantern Road before friday please", "send it to 42 Lantern Road before friday please", false, HistoryRepolishStatus.PolishRefused)]
+    [InlineData("42 Lantern Road", "EWSNIPAAAA", true, HistoryRepolishStatus.SnippetOnly)]
+    public async Task NothingIsSentForAMaskThatIsFaultyOrHasNothingElseInIt(
         string saved,
         string masked,
+        bool recordsThePlace,
         HistoryRepolishStatus expected)
     {
         var calls = 0;
@@ -150,7 +154,9 @@ public sealed class HistoryRepolishTests
         {
             Text = saved,
             OriginalText = saved,
-            SnippetMask = new HistorySnippetMask(masked, [new SnippetExpansionRecord("EWSNIPAAAA", "42 Lantern Road")]),
+            SnippetMask = new HistorySnippetMask(
+                masked,
+                recordsThePlace ? [new SnippetExpansionRecord("EWSNIPAAAA", "42 Lantern Road")] : []),
         };
         world.Store.Entries.Add(entry);
         world.PolishProvider!.OnTryPolish = _ => calls++;

@@ -167,13 +167,15 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         // An entry with no mask was saved before one was kept, and is sent as it reads.
         var slots = entry.SnippetMask?.Slots ?? [];
         var sendText = startingText;
-        if (slots.Count > 0)
+        if (entry.SnippetMask is { } mask && mask != HistorySnippetMask.None)
         {
-            sendText = entry.SnippetMask!.Text;
+            sendText = mask.Text;
 
-            // NOTHING IS SENT ON A MASK THAT DOES NOT REBUILD THE SAVED TEXT. A fault in the mask must
-            // never turn into the full text, snippets and all, going out quietly.
-            if (!string.Equals(SnippetFinalizer.Resolve(sendText, null, slots).Text, startingText, StringComparison.Ordinal))
+            // NOTHING IS SENT ON A MASK THAT DOES NOT HOLD EACH OF ITS PLACES ONCE, IN ORDER, AND REBUILD
+            // THE SAVED TEXT. A fault in the mask must never turn into the full text going out quietly.
+            var rebuilt = SnippetFinalizer.Resolve(sendText, sendText, slots);
+            if (slots.Count == 0 || rebuilt.RejectedPolish ||
+                !string.Equals(rebuilt.Text, startingText, StringComparison.Ordinal))
             {
                 RecordRefusal();
                 return HistoryRepolishResult.Refused();
