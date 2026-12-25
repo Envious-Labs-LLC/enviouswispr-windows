@@ -109,6 +109,10 @@ internal sealed class ComposedSessionWorld
     public static ComposedSessionWorld Create(string spoken, TimeProvider? clock, IApplicationRunStateStore runState, Guid runId, IRecoveryTextStore? recoveryStore = null, ISystemResourceProbe? resources = null) =>
         CreateCore(spoken, clock, runState, runId, recoveryStore, resources, minimumHoldDuration: TimeSpan.Zero, useProductionDefaultHold: false);
 
+    /// <summary>The same world with the production recording store, fed by <paramref name="spoolSink"/> as the capture feeds it.</summary>
+    public static ComposedSessionWorld CreateWithSpool(string spoken, IRecoverySpoolStore spoolStore, Func<Action<Action<ReadOnlyMemory<float>>?>?> spoolSink, TimeProvider? clock = null) =>
+        CreateCore(spoken, clock, new FakeRunState(), Guid.NewGuid(), recoveryStore: null, resources: null, minimumHoldDuration: TimeSpan.Zero, useProductionDefaultHold: false, spoolStore: spoolStore, spoolSink: spoolSink);
+
     private static ComposedSessionWorld CreateCore(
         string spoken,
         TimeProvider? clock,
@@ -117,7 +121,9 @@ internal sealed class ComposedSessionWorld
         IRecoveryTextStore? recoveryStore,
         ISystemResourceProbe? resources,
         TimeSpan? minimumHoldDuration,
-        bool useProductionDefaultHold)
+        bool useProductionDefaultHold,
+        IRecoverySpoolStore? spoolStore = null,
+        Func<Action<Action<ReadOnlyMemory<float>>?>?>? spoolSink = null)
     {
         var log = new RecordingLogger();
         clock ??= TimeProvider.System;
@@ -166,7 +172,9 @@ internal sealed class ComposedSessionWorld
                     world!.ClipboardReads++;
                     return Task.FromResult(world.ClipboardHolds);
                 }),
-            clock));
+            clock,
+            RecoverySpoolStore: spoolStore,
+            AttachCaptureSpoolSink: spoolSink));
 
         var coordinator = SessionComposition.Compose(new SessionCompositionParts(
             controller,

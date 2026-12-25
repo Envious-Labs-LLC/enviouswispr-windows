@@ -119,6 +119,9 @@ public interface ISessionRecoveryState
         CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     Task DiscardAudioSpoolAsync(DictationSessionId? sessionId = null) => Task.CompletedTask;
+
+    /// <summary>Whether this take's recording was written to disk and has not been deleted since.</summary>
+    bool HoldsRecordingOf(DictationSessionId sessionId) => false;
 }
 
 public sealed class SessionPersistence : ISessionRecoveryState
@@ -140,6 +143,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
     private List<float[]>? _stagedAudioPackets;
     private IRecoverySpoolWriter? _activeSpoolWriter;
     private DictationSessionId? _activeSpoolSessionId;
+    private DictationSessionId? _finalizedSpoolSessionId;
     private bool _spoolBufferingActive;
     private volatile bool _exitPreservationMode;
 
@@ -596,6 +600,11 @@ public sealed class SessionPersistence : ISessionRecoveryState
             }
 
             await writer.MarkFinalizingAsync(cancellationToken).ConfigureAwait(false);
+            lock (_spoolGate)
+            {
+                _finalizedSpoolSessionId = sessionId;
+            }
+
             await UpdateRunStateSpoolAsync(sessionId.Value, RecoverySpoolStatus.Finalizing, CancellationToken.None)
                 .ConfigureAwait(false);
         }
@@ -614,6 +623,25 @@ public sealed class SessionPersistence : ISessionRecoveryState
         finally
         {
             await writer.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    public bool HoldsRecordingOf(DictationSessionId sessionId)
+    {
+        lock (_spoolGate)
+        {
+            return _finalizedSpoolSessionId == sessionId;
+        }
+    }
+
+    private void ForgetRecordingOf(DictationSessionId sessionId)
+    {
+        lock (_spoolGate)
+        {
+            if (_finalizedSpoolSessionId == sessionId)
+            {
+                _finalizedSpoolSessionId = null;
+            }
         }
     }
 
@@ -647,6 +675,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
 
         if (_recoverySpoolStore is not null && ownedSession is { } id && id.Value != Guid.Empty)
         {
+            ForgetRecordingOf(id);
             await _recoverySpoolStore.DeleteSessionAsync(id).ConfigureAwait(false);
         }
 
@@ -771,6 +800,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         using var dictation = DictationScope.Begin(sessionId.Value);
         if (_recoverySpoolStore is not null && sessionId.Value != Guid.Empty)
         {
+            ForgetRecordingOf(sessionId);
             await _recoverySpoolStore.DeleteSessionAsync(sessionId).ConfigureAwait(false);
         }
 

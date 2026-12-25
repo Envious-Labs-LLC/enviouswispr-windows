@@ -237,8 +237,12 @@ public partial class App
                 _pushToTalkHook?.ReinstallIfNeeded();
             }
 
-            PostToLiveWindow(window =>
-                window.SetSessionStatus(DictationStatus.Quiet("Windows resumed. EnviousWispr is ready")));
+            // A take still being transcribed keeps its own line: "ready" would hide it. Ref #577.
+            if (_sessionCoordinator?.IsProcessing != true)
+            {
+                PostToLiveWindow(window =>
+                    window.SetSessionStatus(DictationStatus.Quiet("Windows resumed. EnviousWispr is ready")));
+            }
         }
     }
 

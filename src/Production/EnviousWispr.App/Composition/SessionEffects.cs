@@ -133,10 +133,12 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
             AppFailureCategory.Recovery,
             ErrorCode: failure.Code));
 
-    public void ShowSessionRecovered(SessionFailureKind kind) =>
+    public void ShowSessionRecovered(SessionFailureKind kind, bool recordingKept) =>
         _view.ShowStatus(kind switch
         {
-            SessionFailureKind.TimedOut => DictationStatus.Quiet("The dictation timed out and was recovered safely"),
+            SessionFailureKind.TimedOut when recordingKept => DictationStatus.Advisory(
+                "This dictation took too long. Its recording is safe and is transcribed the next time EnviousWispr starts."),
+            SessionFailureKind.TimedOut => DictationStatus.Error("Session failed and was reset safely"),
             SessionFailureKind.Interrupted or SessionFailureKind.InterruptionFailed =>
                 DictationStatus.Quiet("Windows interrupted the session; it was reset safely"),
             SessionFailureKind.InterruptionTimedOut =>
