@@ -271,13 +271,20 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         _otherProgramsBytes = reading!.OtherProgramsBytes;
         if (Placement != GraphicsMemoryPlacement.Processor)
         {
-            _grown = fit == GraphicsMemoryFit.Fits && reading.SpeechSpilled &&
+            // An unread figure leaves a grown model grown: only one that could be read says it is not.
+            var spilled = reading.SpeechInPcMemoryBytes is null ? _grown : reading.SpeechSpilled;
+            _grown = fit == GraphicsMemoryFit.Fits && spilled &&
                 GraphicsMemoryNeeds.Fit(reading, mostBytes) is
                     GraphicsMemoryFit.DoesNotFit or GraphicsMemoryFit.TooSmall;
             if (_grown)
             {
                 fit = GraphicsMemoryNeeds.Fit(reading, mostBytes);
             }
+        }
+        else if (_movedGrown)
+        {
+            // It went there for what it grows to, so that is what is short and what must fit.
+            fit = GraphicsMemoryNeeds.Fit(reading, mostBytes);
         }
 
         // A card ruled out for its size stays said that way, whatever else then fills it.
@@ -287,10 +294,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         if (Placement == GraphicsMemoryPlacement.Processor)
         {
             // Speech is not on the card, so there is no spill figure to wait for.
-            var room = _movedGrown
-                ? GraphicsMemoryNeeds.Fit(reading, mostBytes) == GraphicsMemoryFit.Fits
-                : !isShort;
-            if (!room &&
+            if (isShort &&
                 !(_movedBesideOthers && _otherProgramsBytes <= GraphicsMemoryNeeds.DesktopAllowanceBytes))
             {
                 return;

@@ -29,8 +29,7 @@ public partial class App
     private bool _graphicsMemoryUnreadableLogged;
     private bool _timingProcessor;
 
-    // What the status line last said about the card, so the sentence is said once per change.
-    // The sentence the status line last heard, so a change of reason is said as well as a change of place.
+    // The sentence the status line last heard: each change is said once, a change of reason included.
     private string? _graphicsMemorySaid;
 
     // Speech has to change device, even if the model that is running is not the one that was chosen.
