@@ -18,7 +18,7 @@ While history is on, the app keeps your dictation text and a recording of your d
 play them back (at most 100 recordings and 512 MB). Meetings keep their audio, transcript, and notes on your PC.
 
 If a dictation is interrupted or fails before its words are saved, its recording stays encrypted on your PC
-until the words are recovered or you discard it.
+until the words are recovered, you discard it, or you delete all data.
 
 ## Optional cloud polish
 
