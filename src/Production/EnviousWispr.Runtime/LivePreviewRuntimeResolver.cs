@@ -30,6 +30,27 @@ public static class LivePreviewRuntimeResolver
             ? WhisperModelIds.Preview
             : ParakeetModelIds.Final;
 
+    /// <summary>
+    /// Whether the dictation's Whisper preview may join the final text on the graphics card. On the processor its
+    /// first words took 4 to 10 seconds and short takes showed none; on the card they take about 1.6. Ref: #557.
+    /// </summary>
+    /// <param name="finalEngine">The engine that writes the final text.</param>
+    /// <param name="finalProvider">Where that engine is running now, which is not where it asked to run.</param>
+    /// <param name="cardPassedCheck">This PC's card check of that engine still says it passed.</param>
+    /// <param name="cardPreviewFailed">A preview on the card has failed to start since the app started.</param>
+    /// <param name="fit">Whether the card holds the final engine and the preview beside what else is on it.</param>
+    public static bool MayPreviewOnCard(
+        FinalAsrEngine finalEngine,
+        RuntimeProviderKind? finalProvider,
+        bool cardPassedCheck,
+        bool cardPreviewFailed,
+        GraphicsMemoryFit fit) =>
+        finalEngine == FinalAsrEngine.Whisper &&
+        finalProvider == RuntimeProviderKind.Vulkan &&
+        cardPassedCheck &&
+        !cardPreviewFailed &&
+        fit == GraphicsMemoryFit.Fits;
+
     public static int ChoosePreviewThreads(HardwareSnapshot hardware)
     {
         ArgumentNullException.ThrowIfNull(hardware);
@@ -174,8 +195,8 @@ public static class LivePreviewRuntimeResolver
         ArgumentNullException.ThrowIfNull(hardware);
 
         var threads = ChoosePreviewThreads(hardware);
-        // THE PROCESSOR: a card preview worker is stopped after every take, so each take would pay the card's
-        // first pass again, and on a short take no words showed in time. Ref: #521, #547.
+        // THE PROCESSOR IS WHAT THIS BUILDS. The app moves the dictation's preview to the card only where
+        // MayPreviewOnCard says so; meetings keep these options. Ref: #557.
         return new RuntimeWorkerTranscriptionOptions(
             workerExecutable,
             modelDirectory,

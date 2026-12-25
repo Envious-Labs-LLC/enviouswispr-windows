@@ -88,8 +88,12 @@ public static class GraphicsMemoryNeeds
             // with word times (#547).
             WhisperModelPack.Quantized => 894 * MiB,
 
-            // The preview runs on the processor (#547), and nothing installs full precision.
-            WhisperModelPack.PreviewSmall or WhisperModelPack.FullPrecision => null,
+            // The preview's own process, kept between takes on the card (#557): 534 idle after most takes, 567
+            // after long ones, which the margin covers.
+            WhisperModelPack.PreviewSmall => 534 * MiB,
+
+            // Nothing installs full precision.
+            WhisperModelPack.FullPrecision => null,
         },
 
         // The Parakeet the app installs runs on the processor.

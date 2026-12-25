@@ -726,9 +726,9 @@ public sealed class PerformanceAndDeliveryFastPathTests
     }
 
     [Fact]
-    public async Task LivePreviewKeepsWorkerWarmOnCpuBetweenTakesAndStopsCleanlyOnAbort()
+    public async Task LivePreviewKeepsItsWorkerBetweenTakesOnEitherHardwareAndStopsCleanlyOnAbort()
     {
-        var sharedGpuOptions = new RuntimeWorkerTranscriptionOptions(
+        var cardOptions = new RuntimeWorkerTranscriptionOptions(
             WorkerExecutable: "worker.exe",
             ModelDirectory: "models",
             Provider: RuntimeProviderKind.Vulkan,
@@ -739,50 +739,34 @@ public sealed class PerformanceAndDeliveryFastPathTests
             Language: "en");
         using var arbiter = new RuntimeResourceArbiter();
 
-        await using var sharedGpuPreview = new RuntimeWorkerLivePreviewEngine(
-            sharedGpuOptions,
-            arbiter,
-            sharesAcceleratorWithFinalAsr: true);
-        Assert.False(sharedGpuPreview.KeepsWarmBetweenTakes);
-
-        await using var unsharedGpuPreview = new RuntimeWorkerLivePreviewEngine(
-            sharedGpuOptions,
-            arbiter,
-            sharesAcceleratorWithFinalAsr: false);
-        Assert.False(unsharedGpuPreview.KeepsWarmBetweenTakes);
+        // Stopping a card worker at the release held the final text up for 0.6 to 0.8 seconds (#557).
+        await using var cardPreview = new RuntimeWorkerLivePreviewEngine(cardOptions, arbiter);
+        Assert.True(cardPreview.KeepsWarmBetweenTakes);
 
         await using var cpuPreview = new RuntimeWorkerLivePreviewEngine(
-            sharedGpuOptions with
+            cardOptions with
             {
                 Provider = RuntimeProviderKind.Cpu,
                 Engine = FinalAsrEngine.Parakeet,
                 ModelPack = ParakeetModelPack.Quantized,
             },
-            arbiter,
-            sharesAcceleratorWithFinalAsr: true);
+            arbiter);
         Assert.True(cpuPreview.KeepsWarmBetweenTakes);
 
         var fakeWorker = new TrackingPreviewRuntime();
-        await using var internalGpuPreview = new RuntimeWorkerLivePreviewEngine(
-            fakeWorker,
-            arbiter,
-            RuntimeResourceKind.Accelerator,
-            keepWarmBetweenTakes: true);
-        Assert.False(internalGpuPreview.KeepsWarmBetweenTakes);
-
         await using var warmEngine = new RuntimeWorkerLivePreviewEngine(
             fakeWorker,
             arbiter,
-            RuntimeResourceKind.Cpu,
+            RuntimeResourceKind.Accelerator,
             keepWarmBetweenTakes: true);
 
         Assert.True((await warmEngine.StartAsync()).Succeeded);
         await warmEngine.StopAsync();
 
-        // Worker stays warm (Spawned once, NOT stopped) while releasing resource lease before Final ASR.
+        // Worker stays warm (Spawned once, NOT stopped) while releasing the card before Final ASR.
         Assert.Equal(1, fakeWorker.SpawnCount);
         Assert.False(fakeWorker.Stopped);
-        var finalLease = await arbiter.AcquireAsync(RuntimeResourceKind.Cpu, RuntimeWorkloadKind.FinalAsr, TimeSpan.Zero);
+        var finalLease = await arbiter.AcquireAsync(RuntimeResourceKind.Accelerator, RuntimeWorkloadKind.FinalAsr, TimeSpan.Zero);
         Assert.True(finalLease.Succeeded);
         await finalLease.Lease!.DisposeAsync();
 

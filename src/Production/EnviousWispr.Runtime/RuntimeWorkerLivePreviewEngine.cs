@@ -26,8 +26,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
     public RuntimeWorkerLivePreviewEngine(
         RuntimeWorkerTranscriptionOptions options,
         RuntimeResourceArbiter resourceArbiter,
-        TimeSpan? resourceTimeout = null,
-        bool sharesAcceleratorWithFinalAsr = false)
+        TimeSpan? resourceTimeout = null)
         : this(
             CreateRuntime(options),
             resourceArbiter,
@@ -36,7 +35,9 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
                 : RuntimeResourceKind.Accelerator,
             resourceTimeout,
             () => CreateRuntime(options),
-            keepWarmBetweenTakes: options.Provider == RuntimeProviderKind.Cpu)
+            // On the card too: stopping a card worker at the release took 0.6 to 0.8 seconds before the
+            // final text, and the next take started it again. Ref: #557.
+            keepWarmBetweenTakes: true)
     {
     }
 
@@ -57,7 +58,7 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
         _resourceArbiter = resourceArbiter;
         _resource = resource;
         _resourceTimeout = resourceTimeout ?? TimeSpan.Zero;
-        _keepWarmBetweenTakes = keepWarmBetweenTakes && resource == RuntimeResourceKind.Cpu;
+        _keepWarmBetweenTakes = keepWarmBetweenTakes;
         Watch(engine);
     }
 
@@ -237,8 +238,8 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
             return new RuntimeWorkerResult(true, RuntimeWorkerState.Disposed);
         }
 
-        // Keep the live preview worker warm between dictations when idle/not sharing Accelerator
-        // hardware so release drops the ~200ms worker teardown and next take avoids cold spawn.
+        // Keep the live preview worker warm between dictations, so the release does not wait for the
+        // worker teardown and the next take avoids a cold spawn.
         // Always release the arbiter lease before Final ASR; idle/memory-pressure unload is handled
         // via ModelUnloadPolicy inside the runtime engine.
         if (_keepWarmBetweenTakes &&
