@@ -248,6 +248,134 @@ public sealed partial class ParakeetTdtRecipeTests
         Assert.Equal("τη καις τη", recipe.TokensToText(recipe.Merge(left, right)));
     }
 
+    // Pieces that come in two capitals, or as one piece in one window and two in the other.
+    private static readonly string[] SeamTokens =
+    [
+        "<unk>",   // 0
+        " τη",     // 1
+        " Τη",     // 2
+        " ΤΗ",     // 3
+        ",",       // 4
+        " κα",     // 5
+        "ι",       // 6
+        " και",    // 7
+        " Κα",     // 8
+        "<blk>",   // 9
+    ];
+
+    private const int SeamBlank = 9;
+
+    private static ParakeetTdtRecipe SeamRecipe(ScriptedRecipeBackend? backend = null) =>
+        CreateRecipe(backend ?? new ScriptedRecipeBackend(), ParakeetVocabulary.FromTokens(SeamTokens, SeamBlank));
+
+    private static ParakeetTdtRecipe.DecodedToken Piece(int id, int frame) => new(id, frame, 1);
+
+    private static ParakeetTdtRecipe.DecodedToken Marked(int id, int frame) => new(id, frame, 1, UnknownFrame: frame + 1);
+
+    [Fact]
+    public void TheCapitalAndLowerCaseCopiesOfAWordShareTheirSigma()
+    {
+        var recipe = SeamRecipe();
+
+        // The lower-case copy is kept, whether it came first or second.
+        Assert.Equal("της", recipe.TokensToText(recipe.CollapseSeamDuplicates([Marked(2, 10), Piece(1, 12)])));
+        Assert.Equal("της", recipe.TokensToText(recipe.CollapseSeamDuplicates([Piece(1, 10), Marked(2, 12)])));
+        // The capital copy is kept.
+        Assert.Equal("Της", recipe.TokensToText(recipe.CollapseSeamDuplicates([Piece(2, 10), Marked(3, 12)])));
+        // The kept copy ends in a comma: the sigma still goes on its last letter.
+        Assert.Equal("της,", recipe.TokensToText(recipe.CollapseSeamDuplicates([Piece(1, 10), Piece(4, 11), Marked(2, 12)])));
+        // A mark inside the dropped copy, before the word went on, is not the kept word's sigma.
+        Assert.Equal("και", recipe.TokensToText(recipe.CollapseSeamDuplicates([Piece(7, 10), Marked(8, 12), Piece(6, 13)])));
+    }
+
+    [Fact]
+    public void TheMarkKeepsItsPlaceAfterTheKeptLetter()
+    {
+        var kept = ParakeetTdtRecipe.HandOverMark(Marked(1, 30), Piece(1, 10));
+
+        Assert.Equal(11, kept.UnknownFrame);
+    }
+
+    [Fact]
+    public void TheSigmaSurvivesWhenOneWindowSpelledTheWordInOnePieceAndTheOtherInTwo()
+    {
+        var recipe = SeamRecipe();
+        var left = new List<ParakeetTdtRecipe.DecodedToken> { Piece(1, 0), Marked(7, 10), Piece(1, 20) };
+        var right = new List<ParakeetTdtRecipe.DecodedToken> { Piece(1, 0), Piece(5, 10), Piece(6, 11), Piece(1, 20) };
+
+        // The later window's two pieces are kept and the marked single piece is dropped.
+        Assert.Equal("τη καις τη", recipe.TokensToText(recipe.Merge(left, right)));
+    }
+
+    [Fact]
+    public void TheSigmaOfAWindowThatStartsInsideTheWordStillCounts()
+    {
+        var recipe = SeamRecipe();
+        var left = new List<ParakeetTdtRecipe.DecodedToken> { Piece(1, 0), Piece(5, 10), Piece(6, 11), Piece(1, 20) };
+        var right = new List<ParakeetTdtRecipe.DecodedToken> { Marked(6, 11), Piece(1, 20) };
+
+        Assert.Equal("τη καις τη", recipe.TokensToText(recipe.Merge(left, right)));
+    }
+
+    [Fact]
+    public void TheSigmaSurvivesAJoinAtTheMidpoint()
+    {
+        var recipe = SeamRecipe();
+        var left = new List<ParakeetTdtRecipe.DecodedToken> { Piece(1, 30) };
+        var right = new List<ParakeetTdtRecipe.DecodedToken> { Marked(1, 30), Piece(5, 60) };
+
+        Assert.Equal("της κα", recipe.TokensToText(recipe.Merge(left, right)));
+    }
+
+    [Fact]
+    public void AMarkBeforeTheWordWentOnIsNotHandedToAShorterCopy()
+    {
+        var recipe = SeamRecipe();
+        var left = new List<ParakeetTdtRecipe.DecodedToken> { Piece(5, 30) };
+        var right = new List<ParakeetTdtRecipe.DecodedToken> { Marked(5, 30), Piece(6, 31), Piece(1, 60) };
+
+        Assert.Equal("κα τη", recipe.TokensToText(recipe.Merge(left, right)));
+    }
+
+    [Fact]
+    public void TheSigmaOnlyARepairProbeHeardGoesToTheWordBesideTheGap()
+    {
+        var backend = new ScriptedRecipeBackend((_, frame, _, _, _) => frame switch
+        {
+            0 => (1, 1),
+            1 => (Unknown, 1),
+            _ => (SeamBlank, 1),
+        });
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = SeamRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(Loud(3.0), [Piece(1, 0), Piece(5, 35)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("της κα", recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void TheSigmaOnlyTheLastWindowsWarmUpHeardGoesToTheWordListedBefore()
+    {
+        // Twenty seconds: the last window starts its warm-up at frame 64 and lists pieces from frame 161.
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) => (window, frame) switch
+        {
+            (0, 100) => (1, 1),
+            (1, 36) => (1, 1),
+            (1, 37) => (Unknown, 1),
+            (1, 131) => (5, 1),
+            _ => (SeamBlank, 1),
+        });
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = SeamRecipe(backend);
+
+        var result = recipe.Transcribe(Loud(20.0), null, null, runContext, CancellationToken.None);
+
+        Assert.Equal(2, result.WindowCount);
+        Assert.Equal("της κα", recipe.TokensToText(result.Tokens));
+        Assert.Equal([100, 195], result.Tokens.Select(token => token.Frame));
+    }
+
     [Fact]
     public async Task TheUnknownPieceDoesNotUseUpTheSymbolLimitOfAWindow()
     {
