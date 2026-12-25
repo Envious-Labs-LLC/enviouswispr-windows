@@ -72,6 +72,13 @@ public sealed partial class MainWindow
         SyncLiveInventoryToOnboarding();
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
+        // A row's status is read when somebody reaches the row, which is not the same as being told. Automatic
+        // detection is not a row and says its own state.
+        if (_onboardingAllLanguageRows.FirstOrDefault(row =>
+                string.Equals(row.Code, _onboarding.Choices.LanguageCode, StringComparison.OrdinalIgnoreCase)) is { } chosen)
+        {
+            Announce($"{chosen.DisplayTitle}, selected");
+        }
     }
 
     internal void OnboardingOpenSpeechCompareButton_Click(object sender, RoutedEventArgs e)

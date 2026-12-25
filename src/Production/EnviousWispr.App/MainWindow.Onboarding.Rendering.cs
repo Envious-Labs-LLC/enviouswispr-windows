@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
@@ -12,6 +13,7 @@ using EnviousWispr.ModelDelivery;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Diagnostics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace EnviousWispr.App;
@@ -372,16 +374,41 @@ public sealed partial class MainWindow
                     OnboardingLanguageModels(entry.Code)))
                 .ToArray();
 
-        for (var i = 0; i < filtered.Length; i++)
+        foreach (var row in filtered)
         {
-            filtered[i] = filtered[i] with
-            {
-                IsSelected = string.Equals(filtered[i].Code, selectedCode, StringComparison.OrdinalIgnoreCase),
-            };
+            row.IsSelected = string.Equals(row.Code, selectedCode, StringComparison.OrdinalIgnoreCase);
         }
 
+        OnboardingLanguageListView.ContainerContentChanging -= OnboardingLanguageListView_ContainerContentChanging;
+        OnboardingLanguageListView.ContainerContentChanging += OnboardingLanguageListView_ContainerContentChanging;
+        // With an empty search box this is the list already shown: no row is redrawn, so focus and scroll stay put.
         OnboardingLanguageListView.ItemsSource = filtered;
+        foreach (var row in filtered)
+        {
+            if (OnboardingLanguageListView.ContainerFromItem(row) is { } container)
+            {
+                DescribeOnboardingLanguageRow(container, row);
+            }
+        }
+
         OnboardingLanguageEmptyText.Visibility = filtered.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static void OnboardingLanguageListView_ContainerContentChanging(
+        ListViewBase sender,
+        ContainerContentChangingEventArgs args)
+    {
+        if (!args.InRecycleQueue && args.ItemContainer is { } container && args.Item is OnboardingLanguageRow row)
+        {
+            DescribeOnboardingLanguageRow(container, row);
+        }
+    }
+
+    // The same two marks as the app's language window.
+    private static void DescribeOnboardingLanguageRow(DependencyObject container, OnboardingLanguageRow row)
+    {
+        AutomationProperties.SetName(container, row.AccessibilityLabel);
+        AutomationProperties.SetItemStatus(container, row.IsSelected ? "Selected" : string.Empty);
     }
 
     private void DrawOnboardingSpeechPick()
@@ -1005,13 +1032,54 @@ public sealed partial class MainWindow
         return WindowsSetupRules.FormatDownloadLabel(raw, fallbackBytes);
     }
 
-    public sealed record OnboardingLanguageRow(
-        string Code,
-        string DisplayTitle,
-        string Subtitle,
-        string EngineLabel,
-        bool IsSelected = false)
+    /// <summary>One row of Setup's language list.</summary>
+    /// <remarks>
+    /// The row says when it changes, so choosing a language updates it in place. Copying rows into the array the list
+    /// already held redrew nothing, and the tick never showed.
+    /// </remarks>
+    public sealed partial class OnboardingLanguageRow(string code, string displayTitle, string subtitle, string engineLabel)
+        : INotifyPropertyChanged
     {
+        private bool _isSelected;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public string Code { get; } = code;
+
+        public string DisplayTitle { get; } = displayTitle;
+
+        public string Subtitle { get; } = subtitle;
+
+        public string EngineLabel { get; } = engineLabel;
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (_isSelected == value)
+                {
+                    return;
+                }
+
+                _isSelected = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedVisibility)));
+            }
+        }
+
         public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
+
+        // The title shown, the spelling line where it says more than the title, the model chips, then the tick.
+        public string AccessibilityLabel => string.Join(", ", new[]
+        {
+            DisplayTitle,
+            Code is "en" or LanguageCatalog.EnglishUkCode ? Subtitle : null,
+            EngineLabel.Replace(" \u00B7 ", ", ", StringComparison.Ordinal),
+            IsSelected ? "Selected" : null,
+        }.Where(part => !string.IsNullOrEmpty(part)));
+
+        // A row not yet on screen is read by this.
+        public override string ToString() => AccessibilityLabel;
     }
 }

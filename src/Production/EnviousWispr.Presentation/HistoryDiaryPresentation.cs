@@ -41,7 +41,10 @@ public sealed record HistoryPagedResult(
 }
 
 /// <summary>One explanatory row inside the History help flyout.</summary>
-public sealed record HistoryHelpItem(string Glyph, string Title, string Body);
+public sealed record HistoryHelpItem(string Glyph, string Title, string Body)
+{
+    public override string ToString() => $"{Title}. {Body}";
+}
 
 /// <summary>Pure presentation helpers for the chronological History card diary.</summary>
 public static class HistoryDiaryPresentation

@@ -84,6 +84,8 @@ public sealed record PillPreviewEntry(
     public string DwellDescription => PersistsUntilDismissed
         ? "Stays open until dismissed"
         : PillPreviewCatalog.DwellDescriptionFor(Kind, HoverPauses);
+
+    public override string ToString() => DisplayLabel;
 }
 
 /// <summary>macOS overlay pill deliberately excluded on Windows, with rationale.</summary>

@@ -29,6 +29,8 @@ public sealed record DictationTranslationTarget(
     /// </summary>
     public bool MatchesSpokenLanguage(string? spokenLanguage) =>
         TranslationTargetCatalog.AreEquivalentLanguages(Code, spokenLanguage);
+
+    public override string ToString() => DisplayName;
 }
 
 /// <summary>Supported translation targets for "Record and translate", reusing the app's canonical Whisper language catalog.</summary>
