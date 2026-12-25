@@ -537,9 +537,9 @@ public sealed partial class MainWindow
             SetGraphicsRuntimeDelivery(_latestGraphicsRuntimeDelivery, _latestGraphicsRuntimeInstalled);
         }
 
-        if (!string.IsNullOrEmpty(_latestSpeechEngineNotice))
+        if (!string.IsNullOrEmpty(_latestSpeechEngineNotice) || _graphicsMemoryNotice.Length > 0)
         {
-            ShowSpeechEngineNotice(_latestSpeechEngineNotice);
+            ShowSpeechEngineNotice(_latestSpeechEngineNotice ?? string.Empty);
         }
     }
 

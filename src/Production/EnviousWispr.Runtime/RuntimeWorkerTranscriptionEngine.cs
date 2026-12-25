@@ -40,6 +40,12 @@ public sealed record RuntimeWorkerTranscriptionOptions(
     TimeSpan? IdleCheckInterval = null,
     IAppLogger? Logger = null);
 
+/// <summary>
+/// One take made on a graphics card: how long it took, how long its audio was, and whether the worker
+/// was already warm, so the time says something about the card.
+/// </summary>
+public sealed record GraphicsTake(TimeSpan Took, TimeSpan Audio, bool Warm);
+
 internal interface IWorkerTranscriptionRuntime : ITranscriptionEngine, IAsyncDisposable
 {
     /// <summary>The worker's process id while one is alive, or null: the one fact the preview's resource follows.</summary>
@@ -85,7 +91,14 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     private long _lastUsedUtcTicks;
     private long _takesStarted;
     private int _activeTranscriptions;
+    private long _timedGeneration;
     private bool _disposed;
+
+    /// <summary>
+    /// A take an engine on a graphics card answered. Raised on the caller's thread before the words go
+    /// back, so a handler returns at once. Ref: #549.
+    /// </summary>
+    public event Action<GraphicsTake>? GraphicsTakeCompleted;
 
     /// <summary>The model this engine was started with.</summary>
     public FinalAsrEngine Engine => _engine;
@@ -509,6 +522,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         IAsyncDisposable? resourceLease = null;
         IAsyncDisposable? cpuFallbackLease = null;
         RuntimeWorkerResponse? response;
+        var took = TimeSpan.Zero;
+        var warm = false;
         var audioDuration = TimeSpan.FromSeconds(audio.Samples.Length / (double)RequiredSampleRate);
         var requestTimeout = ComputePieceTimeout(
             audioDuration,
@@ -547,11 +562,19 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
                 }
             }
 
+            var generation = _supervisor.CurrentWorkerGeneration;
+            var running = _supervisor.WorkerProcessId is not null;
+            var started = Stopwatch.GetTimestamp();
             response = await _supervisor.TranscribeAsync(
                 request,
                 requestTimeout,
                 allowInternalRestart,
                 effectiveCancellationToken).ConfigureAwait(false);
+            took = Stopwatch.GetElapsedTime(started);
+
+            // Warm: the worker was up before this take, was not replaced during it, and has answered before.
+            warm = running && generation == _supervisor.CurrentWorkerGeneration &&
+                Interlocked.Exchange(ref _timedGeneration, generation) == generation;
             if (response is null && !allowInternalRestart)
             {
                 throw Failure(AppErrorCode.RuntimeWorkerFailed);
@@ -607,6 +630,11 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         {
             // Counted, never shown: the text is delivered as it is, and nothing about it is recorded.
             _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.TranscriptionCutShort));
+        }
+
+        if (_provider != RuntimeProviderKind.Cpu)
+        {
+            GraphicsTakeCompleted?.Invoke(new GraphicsTake(took, audioDuration, warm));
         }
 
         return new Transcript(

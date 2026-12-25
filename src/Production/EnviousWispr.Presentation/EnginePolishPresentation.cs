@@ -205,6 +205,19 @@ public static class EnginePolishPresentation
     public const string EgOneDownloadBlockedBusyNotice =
         "Finish the current dictation or file transcription, then download.";
 
+    /// <summary>
+    /// The one sentence about a card that is short on memory, or null when there is nothing to say
+    /// (#549). It names the chosen model only where that model was moved off the card.
+    /// </summary>
+    public static string? GraphicsMemoryNotice(GraphicsMemoryPlacement placement, string modelName) => placement switch
+    {
+        GraphicsMemoryPlacement.Card => null,
+        GraphicsMemoryPlacement.CardButShort =>
+            "Your graphics card is short on memory, so dictation may be slower.",
+        GraphicsMemoryPlacement.Processor =>
+            $"Your graphics card is short on memory, so {modelName} is running on your processor.",
+    };
+
     public const string EgOneFullModelId = EgOneModelCatalog.FullId;
     public const string EgOneMiniModelId = EgOneModelCatalog.MiniId;
     public const string EgOneMicroModelId = EgOneModelCatalog.MicroId;

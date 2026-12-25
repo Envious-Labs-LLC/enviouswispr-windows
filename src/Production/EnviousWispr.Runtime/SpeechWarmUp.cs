@@ -11,7 +11,8 @@ public sealed record SpeechWarmUpEntry(
     RuntimeProviderKind Provider,
     bool Unfinished = false,
     int Failures = 0,
-    bool CheckAgain = false);
+    bool CheckAgain = false,
+    double? ProcessorSeconds = null);
 
 /// <summary>
 /// Which speech models have been warmed up since the app and the graphics drivers last changed.
@@ -142,6 +143,32 @@ public sealed class SpeechWarmUpLedger(string path)
         }
     }
 
+    /// <summary>
+    /// How long this PC's processor took on the known clip for that model, or null when it has not been
+    /// timed since the app and drivers last changed. It says nothing about the card. Ref: #549.
+    /// </summary>
+    public TimeSpan? ProcessorTimeFor(string modelId, string stamp)
+    {
+        lock (_gate)
+        {
+            return Entry(ProcessorKey(modelId), stamp)?.ProcessorSeconds is { } seconds
+                ? TimeSpan.FromSeconds(seconds)
+                : null;
+        }
+    }
+
+    public void RecordProcessorTime(string modelId, string stamp, TimeSpan took)
+    {
+        lock (_gate)
+        {
+            Write(ProcessorKey(modelId), new SpeechWarmUpEntry(
+                stamp, RuntimeProviderKind.Cpu, ProcessorSeconds: took.TotalSeconds));
+        }
+    }
+
+    // Kept apart from the model's own entry: a time alone must not read as a checked card.
+    private static string ProcessorKey(string modelId) => $"{modelId}#processor";
+
     private SpeechWarmUpEntry? Entry(string modelId, string stamp)
     {
         var entry = _recordedThisRun.TryGetValue(modelId, out var recorded)
@@ -189,8 +216,12 @@ public sealed class SpeechWarmUpLedger(string path)
     }
 }
 
-/// <summary>Where a model should run here, and how the card's check went.</summary>
-public sealed record SpeechWarmUpVerdict(RuntimeProviderKind Provider, GraphicsCheckResult Card, bool Raced = false);
+/// <summary>Where a model should run here, how the card's check went, and the processor's time when it was asked.</summary>
+public sealed record SpeechWarmUpVerdict(
+    RuntimeProviderKind Provider,
+    GraphicsCheckResult Card,
+    bool Raced = false,
+    TimeSpan? ProcessorTime = null);
 
 public static class SpeechWarmUp
 {
@@ -244,7 +275,30 @@ public static class SpeechWarmUp
         return new SpeechWarmUpVerdict(
             cardTime > processorTime * cardMustTakeUnder ? RuntimeProviderKind.Cpu : RuntimeProviderKind.Vulkan,
             result,
-            Raced: true);
+            Raced: true,
+            processorTime);
+    }
+
+    /// <summary>
+    /// Whether a check's answer is about the card. A quick pass is, whatever the memory; anything else
+    /// from a card with no room for the model is not, and is not to be kept. Ref: #549.
+    /// </summary>
+    public static bool VerdictStands(SpeechWarmUpVerdict verdict, GraphicsMemoryFit memoryAfter)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+        return verdict is { Card: GraphicsCheckResult.Passed, Provider: not RuntimeProviderKind.Cpu } ||
+            memoryAfter != GraphicsMemoryFit.DoesNotFit;
+    }
+
+    /// <summary>The processor's time on the clip, after one take to settle in. Null when it could not.</summary>
+    public static Task<TimeSpan?> TimeProcessorAsync(
+        Func<ITranscriptionEngine> createOnProcessor,
+        CapturedAudio clip,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(createOnProcessor);
+        ArgumentNullException.ThrowIfNull(clip);
+        return TimeAsync(createOnProcessor(), clip, cancellationToken);
     }
 
     /// <summary>

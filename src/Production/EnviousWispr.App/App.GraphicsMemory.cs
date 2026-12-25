@@ -1,0 +1,367 @@
+using EnviousWispr.App.Composition;
+using EnviousWispr.ASR;
+using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.LLM;
+using EnviousWispr.Presentation;
+using EnviousWispr.Services.Diagnostics;
+using EnviousWispr.Services.Runtime;
+
+namespace EnviousWispr.App;
+
+/// <summary>
+/// What the app does when the graphics card runs short of memory (#549). The card is read after a load,
+/// after a take and after a dictation, never on the way to one. The chosen model never changes; only
+/// where it runs.
+/// </summary>
+/// <remarks>
+/// Everything here runs on the window's thread; only the reading itself leaves it.
+/// </remarks>
+public partial class App
+{
+    private readonly GraphicsMemoryReader _graphicsMemory = new();
+    private readonly GraphicsMemoryPolicy _graphicsMemoryPolicy = new(TimeProvider.System);
+    private readonly SemaphoreSlim _graphicsMemoryGate = new(1, 1);
+
+    // The model the policy is about, by the card check's own key.
+    private string? _graphicsMemoryModel;
+    private bool _graphicsMemoryUnreadableLogged;
+    private bool _timingProcessor;
+
+    // A card check put off because the card had no room for the model; asked for again once it has.
+    private bool _graphicsCheckWaitingForRoom;
+
+    // What the status line last said about the card, so the sentence is said once per change.
+    private GraphicsMemoryPlacement _graphicsMemorySaid;
+
+    // Speech has to change device, even if the model that is running is not the one that was chosen.
+    private bool _graphicsMemoryMoveDue;
+
+    // Models whose processor could not be timed in this run: not asked again after every take.
+    private readonly HashSet<string> _processorNotTimed = new(StringComparer.Ordinal);
+
+    private bool IsMovedForMemory(FinalAsrEngine engine) =>
+        _graphicsMemoryPolicy.Placement == GraphicsMemoryPlacement.Processor &&
+        string.Equals(_graphicsMemoryModel, WarmUpKey(engine), StringComparison.Ordinal);
+
+    /// <summary>What a model that was just loaded is watched for, and the first reading of the card.</summary>
+    private void WatchGraphicsMemory(FinalAsrEngine engine)
+    {
+        FollowGraphicsMemoryModel(engine);
+        _graphicsMemoryMoveDue = false;
+
+        // The load wrote the status line itself: it has said the processor, and never a short card.
+        _graphicsMemorySaid = _graphicsMemoryPolicy.Placement == GraphicsMemoryPlacement.Processor
+            ? GraphicsMemoryPlacement.Processor
+            : GraphicsMemoryPlacement.Card;
+        if (_transcriptionEngine is { Provider: not RuntimeProviderKind.Cpu } onCard)
+        {
+            onCard.GraphicsTakeCompleted += take =>
+                PostToLiveWindow(_ => CheckGraphicsMemory(engine, take));
+        }
+
+        ShowGraphicsMemory(engine);
+        CheckGraphicsMemory(engine, take: null);
+    }
+
+    private void FollowGraphicsMemoryModel(FinalAsrEngine engine)
+    {
+        var key = WarmUpKey(engine);
+        if (!string.Equals(_graphicsMemoryModel, key, StringComparison.Ordinal))
+        {
+            _graphicsMemoryModel = key;
+            _graphicsMemoryPolicy.Reset();
+            _graphicsMemorySaid = GraphicsMemoryPlacement.Card;
+        }
+    }
+
+    /// <summary>After a dictation: the card may have room again, or may have filled up.</summary>
+    private void CheckGraphicsMemoryAfterDictation()
+    {
+        if (_configuredTranscription?.Engine is { } engine)
+        {
+            CheckGraphicsMemory(engine, take: null);
+        }
+    }
+
+    private async void CheckGraphicsMemory(FinalAsrEngine engine, GraphicsTake? take)
+    {
+        try
+        {
+            var cancellation = _startupCancellation.Token;
+            await _graphicsMemoryGate.WaitAsync(cancellation).ConfigureAwait(true);
+            try
+            {
+                if (Leaving ||
+                    !string.Equals(_graphicsMemoryModel, WarmUpKey(engine), StringComparison.Ordinal) ||
+                    (take is null && !_graphicsMemoryPolicy.ReadingDue))
+                {
+                    return;
+                }
+
+                var reading = await ReadGraphicsMemoryAsync(engine, cancellation).ConfigureAwait(true);
+                var before = _graphicsMemoryPolicy.Placement;
+                _graphicsMemoryPolicy.Reading(GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine)));
+                var processorTime = WarmUpLedger.ProcessorTimeFor(WarmUpKey(engine), WarmUpStamp());
+                if (take is { Warm: true })
+                {
+                    var clip = KnownSpeech.Load().Audio;
+                    _graphicsMemoryPolicy.CardTake(
+                        take.Took,
+                        take.Audio,
+                        processorTime,
+                        TimeSpan.FromSeconds(clip.Samples.Length / (double)clip.SampleRate));
+                }
+
+                var after = _graphicsMemoryPolicy.Placement;
+                if (after != before)
+                {
+                    ApplyGraphicsMemoryPlacement(engine, before, after);
+                }
+
+                SayGraphicsMemory(engine);
+                if (after == GraphicsMemoryPlacement.CardButShort && processorTime is null)
+                {
+                    TimeProcessorWhenFree(engine);
+                }
+
+                if (_graphicsCheckWaitingForRoom && SpeechFits(engine, reading) == GraphicsMemoryFit.Fits)
+                {
+                    _graphicsCheckWaitingForRoom = false;
+                    AskForGraphicsCheckWhenFree(afterInterruption: false);
+                }
+            }
+            finally
+            {
+                _graphicsMemoryGate.Release();
+            }
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        {
+        }
+    }
+
+    /// <summary>The card a model would run on here, or null when it runs on none that was measured.</summary>
+    private static RuntimeProviderKind? CardProviderFor(FinalAsrEngine engine, HardwareSnapshot hardware)
+    {
+        RuntimeProviderKind? provider = engine switch
+        {
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => CohereRuntimeSelector.Select(hardware).Provider,
+            FinalAsrEngine.Whisper => WhisperRuntimeSelector.Select(
+                hardware, new WhisperModelInventory(QuantizedComplete: true, FullPrecisionComplete: true)).Provider,
+            FinalAsrEngine.Parakeet => null,
+        };
+        return provider is RuntimeProviderKind.Cuda or RuntimeProviderKind.Vulkan ? provider : null;
+    }
+
+    /// <summary>Everything the app means to keep on the card with that model, not only speech.</summary>
+    private long? GraphicsMemoryNeed(FinalAsrEngine engine)
+    {
+        if (GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk) is not { } need)
+        {
+            return null;
+        }
+
+        if (_polishResource == RuntimeResourceKind.Accelerator &&
+            _polishProvider is EgOnePolishProvider polish && polish.UsesAccelerator != false)
+        {
+            need += GraphicsMemoryNeeds.Polish(polish.ModelId);
+        }
+
+        if (_settings.Preferences.LivePreviewEnabled &&
+            _previewEngine is { ResourceKind: RuntimeResourceKind.Accelerator })
+        {
+            need += GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall) ?? 0;
+        }
+
+        return need;
+    }
+
+    /// <summary>Whether the card has room for the speech model alone, which is what a card check asks.</summary>
+    private GraphicsMemoryFit SpeechFits(FinalAsrEngine engine, GraphicsMemoryReading? reading) =>
+        GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk));
+
+    private async Task<GraphicsMemoryReading?> ReadGraphicsMemoryAsync(
+        FinalAsrEngine engine,
+        CancellationToken cancellationToken)
+    {
+        if (_lastHardwareSnapshot is not { } hardware || CardProviderFor(engine, hardware) is not { } provider)
+        {
+            return null;
+        }
+
+        var card = provider == RuntimeProviderKind.Cuda ? GraphicsCardChoice.Cuda
+            : engine == FinalAsrEngine.Whisper ? GraphicsCardChoice.VulkanFirstDevice
+            : GraphicsCardChoice.VulkanOwnMemoryFirst;
+        var own = new[]
+            {
+                _transcriptionEngine?.WorkerProcessId,
+                _previewEngine?.WorkerProcessId,
+                (_polishProvider as EgOnePolishProvider)?.OwnedProcessId,
+            }
+            .OfType<int>()
+            .ToArray();
+        var reading = await _graphicsMemory.ReadAsync(card, own, cancellationToken).ConfigureAwait(true);
+        if (reading is null && !_graphicsMemoryUnreadableLogged)
+        {
+            _graphicsMemoryUnreadableLogged = true;
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.GraphicsMemoryUnreadable));
+        }
+
+        return reading;
+    }
+
+    private void ApplyGraphicsMemoryPlacement(
+        FinalAsrEngine engine,
+        GraphicsMemoryPlacement before,
+        GraphicsMemoryPlacement after)
+    {
+        _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, after switch
+        {
+            GraphicsMemoryPlacement.Card => AppEventCode.GraphicsMemoryFreed,
+            GraphicsMemoryPlacement.CardButShort => AppEventCode.GraphicsMemoryShort,
+            GraphicsMemoryPlacement.Processor => AppEventCode.GraphicsMemoryMovedToProcessor,
+        }));
+        ShowGraphicsMemory(engine);
+        if (before == GraphicsMemoryPlacement.Processor || after == GraphicsMemoryPlacement.Processor)
+        {
+            // The engines are swapped when nothing is being dictated, and the swap says its own status.
+            _graphicsMemoryMoveDue = true;
+            _transcriptionReconfigurePending = true;
+            TrySchedulePendingModelRefresh();
+        }
+    }
+
+    /// <summary>
+    /// The status line's sentence for a card that stays in use. It is not written during a dictation, so a
+    /// change found after a take is said once the dictation is over.
+    /// </summary>
+    private void SayGraphicsMemory(FinalAsrEngine engine)
+    {
+        var placement = _graphicsMemoryPolicy.Placement;
+        if (placement == _graphicsMemorySaid || placement == GraphicsMemoryPlacement.Processor ||
+            HasActiveOrStartingDictation())
+        {
+            return;
+        }
+
+        _graphicsMemorySaid = placement;
+        SetStartupTranscriptionStatus(
+            (GraphicsMemoryStatus(engine) ?? DictationStatus.Quiet("Local transcription ready"))
+                .AboutTheTranscriptionEngine());
+    }
+
+    private void ShowGraphicsMemory(FinalAsrEngine engine) =>
+        _window?.ShowGraphicsMemoryNotice(EnginePolishPresentation.GraphicsMemoryNotice(
+            _graphicsMemoryPolicy.Placement, SpeechModels.For(engine).Name));
+
+    private DictationStatus? GraphicsMemoryStatus(FinalAsrEngine engine) =>
+        EnginePolishPresentation.GraphicsMemoryNotice(
+            _graphicsMemoryPolicy.Placement, SpeechModels.For(engine).Name) is { } notice
+            ? DictationStatus.Advisory(notice, StatusActions.OpenTranscription)
+            : null;
+
+    /// <summary>
+    /// A card that would not start, or failed a take. Short on memory, that is not the card's fault: the
+    /// processor serves until it has room. Otherwise it counts against the card as before.
+    /// </summary>
+    private async Task RecordCardFailureUnlessShortAsync(FinalAsrEngine engine)
+    {
+        var reading = await ReadGraphicsMemoryAsync(engine, _startupCancellation.Token).ConfigureAwait(true);
+        if (GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine)) != GraphicsMemoryFit.DoesNotFit)
+        {
+            RecordCardFailure(engine);
+            return;
+        }
+
+        FollowGraphicsMemoryModel(engine);
+        var before = _graphicsMemoryPolicy.Placement;
+        _graphicsMemoryPolicy.CardFailed();
+        _graphicsMemoryMoveDue = true;
+        if (before != GraphicsMemoryPlacement.Processor)
+        {
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.GraphicsMemoryMovedToProcessor));
+        }
+
+        ShowGraphicsMemory(engine);
+    }
+
+    /// <summary>
+    /// How fast this PC's processor runs the model, asked once while the card is short and speech is free.
+    /// Given up, to be asked again, as soon as anything wants speech.
+    /// </summary>
+    private async void TimeProcessorWhenFree(FinalAsrEngine engine)
+    {
+        if (_timingProcessor || Leaving || _processorNotTimed.Contains(WarmUpKey(engine)))
+        {
+            return;
+        }
+
+        _timingProcessor = true;
+        try
+        {
+            var token = _startupCancellation.Token;
+            await WaitForTheSpeechEngineToBeFreeAsync(afterInterruption: false, token).ConfigureAwait(true);
+            await _speechWarmUpGate.WaitAsync(token).ConfigureAwait(true);
+            try
+            {
+                var modelDirectory = await ResolveModelDirectoryAsync(SpeechModels.For(engine).ModelId).ConfigureAwait(true);
+                if (modelDirectory is null || _lastHardwareSnapshot is not { } hardware || Leaving)
+                {
+                    return;
+                }
+
+                var key = WarmUpKey(engine);
+                var stamp = WarmUpStamp();
+                var clip = KnownSpeech.Load().Audio;
+                var serving = _transcriptionEngine;
+                var takes = serving?.TakesStarted ?? 0;
+                using var stop = new CancellationTokenSource();
+                _graphicsCheckStop = stop;
+                try
+                {
+                    var verdict = await SpeechWarmUp.RunWhileFreeAsync(
+                        check => Task.Run(
+                            async () => new SpeechWarmUpVerdict(
+                                RuntimeProviderKind.Cpu,
+                                GraphicsCheckResult.Passed,
+                                Raced: true,
+                                await SpeechWarmUp.TimeProcessorAsync(
+                                    () => CreateSpeechProbe(engine, modelDirectory, hardware, RuntimeProviderKind.Cpu),
+                                    clip,
+                                    check).ConfigureAwait(false)),
+                            check),
+                        () => IsSpeechWanted || (serving?.TakesStarted ?? 0) != takes || engine != RequestedFinalEngine(),
+                        stop,
+                        token).ConfigureAwait(true);
+                    if (verdict?.ProcessorTime is { } took)
+                    {
+                        WarmUpLedger.RecordProcessorTime(key, stamp, took);
+                    }
+                    else if (verdict is not null)
+                    {
+                        _processorNotTimed.Add(key);
+                    }
+                }
+                finally
+                {
+                    _graphicsCheckStop = null;
+                }
+            }
+            finally
+            {
+                _speechWarmUpGate.Release();
+            }
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        {
+        }
+        finally
+        {
+            _timingProcessor = false;
+        }
+    }
+}

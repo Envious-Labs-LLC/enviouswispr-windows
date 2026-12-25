@@ -1,0 +1,254 @@
+using System.Diagnostics;
+using EnviousWispr.Core.Onboarding;
+using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
+using EnviousWispr.Services.Diagnostics;
+using EnviousWispr.Services.Runtime;
+
+namespace EnviousWispr.Architecture.Tests;
+
+/// <summary>A graphics card short on memory, and what the app does about it (#549).</summary>
+public sealed class GraphicsMemoryTests
+{
+    private const long MiB = 1024 * 1024;
+    private static readonly TimeSpan Clip = TimeSpan.FromSeconds(6);
+
+    [Fact]
+    public void TheSpeechWorkerStartsWithTheDriversMemoryStepOff()
+    {
+        var start = RuntimeWorkerSupervisor.WorkerStartInfo("worker.exe", ["--transcribe"]);
+
+        Assert.Equal("1", start.Environment["GGML_VK_DISABLE_COOPMAT2"]);
+        Assert.Contains("--transcribe", start.ArgumentList);
+    }
+
+    [Fact]
+    public void WhatTheAppItselfHoldsOnTheCardIsFreeToIt()
+    {
+        var reading = new GraphicsMemoryReading(8000 * MiB, UsedBytes: 7000 * MiB, OwnBytes: 2500 * MiB);
+
+        Assert.Equal(3500 * MiB, reading.AvailableToAppBytes);
+    }
+
+    [Fact]
+    public void AModelFitsOnlyWithTheMarginToSpare()
+    {
+        var need = 1798 * MiB;
+        GraphicsMemoryReading Free(long bytes) => new(8000 * MiB, (8000 * MiB) - bytes, 0);
+
+        Assert.Equal(GraphicsMemoryFit.Fits, GraphicsMemoryNeeds.Fit(Free(need + GraphicsMemoryNeeds.MarginBytes), need));
+        Assert.Equal(
+            GraphicsMemoryFit.DoesNotFit,
+            GraphicsMemoryNeeds.Fit(Free(need + GraphicsMemoryNeeds.MarginBytes - 1), need));
+    }
+
+    [Fact]
+    public void NotKnowingIsNeverReadAsAFullOrAnEmptyCard()
+    {
+        var full = new GraphicsMemoryReading(8000 * MiB, 8000 * MiB, 0);
+
+        Assert.Equal(GraphicsMemoryFit.Unknown, GraphicsMemoryNeeds.Fit(null, MiB));
+        Assert.Equal(GraphicsMemoryFit.Unknown, GraphicsMemoryNeeds.Fit(new GraphicsMemoryReading(0, 0, 0), MiB));
+        Assert.Equal(GraphicsMemoryFit.Unknown, GraphicsMemoryNeeds.Fit(full, needBytes: null));
+    }
+
+    [Fact]
+    public void OnlyMeasuredModelsHaveAFigure()
+    {
+        Assert.Equal(1798 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized));
+        Assert.Equal(810 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereSmall, WhisperModelPack.Quantized));
+        Assert.Equal(842 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.Quantized));
+        Assert.Null(GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.FullPrecision));
+        Assert.Null(GraphicsMemoryNeeds.Speech(FinalAsrEngine.Parakeet, WhisperModelPack.Quantized));
+    }
+
+    [Theory]
+    [InlineData(4d, FinalAsrEngine.CohereSmall)]
+    [InlineData(24d, FinalAsrEngine.CohereLarge)]
+    [InlineData(null, FinalAsrEngine.CohereLarge)]
+    public void SetupSuggestsLargeOnlyOnACardThatCanHoldIt(double? videoMemoryGiB, FinalAsrEngine expected)
+    {
+        var pc = new SetupHardwareSnapshot(
+            TotalRamGb: 32,
+            GpuKind: GpuAccelerationKind.DiscreteVulkan,
+            DedicatedVramGb: videoMemoryGiB,
+            PhysicalCoreCount: 8,
+            PerformanceCoreCount: 8,
+            Architecture: ProcessorArchitectureKind.X64,
+            AvailableDiskGb: 100,
+            SelectedLanguageCode: "ja",
+            SystemLanguageCode: "en-US",
+            CudaRuntimeInstalled: false);
+
+        Assert.Equal(expected, WindowsSetupRecommender.RecommendForSetup(pc).Speech.PrimaryEngine);
+    }
+
+    [Fact]
+    public void ACardShortOnMemoryKeepsSpeechUntilThisPcsProcessorHasBeatenItTwice()
+    {
+        var policy = Short();
+        var processor = TimeSpan.FromSeconds(2);
+
+        policy.CardTake(TimeSpan.FromSeconds(3), Clip, processor, Clip);
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+        policy.CardTake(TimeSpan.FromSeconds(1), Clip, processor, Clip);
+        policy.CardTake(TimeSpan.FromSeconds(3), Clip, processor, Clip);
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+        policy.CardTake(TimeSpan.FromSeconds(3), Clip, processor, Clip);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(30d)]
+    public void SpeechStaysOnTheCardWhereTheProcessorIsUnknownOrSlower(double? processorSeconds)
+    {
+        var policy = Short();
+        TimeSpan? processor = processorSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
+
+        for (var take = 0; take < 4; take++)
+        {
+            policy.CardTake(TimeSpan.FromSeconds(3), Clip, processor, Clip);
+        }
+
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+    }
+
+    [Fact]
+    public void ALongerTakeIsGivenThatMuchLongerAndAShortOneNoLess()
+    {
+        var policy = Short();
+        var processor = TimeSpan.FromSeconds(2);
+
+        // Thirty seconds of speech is five clips, so eight seconds on the card still beats the processor.
+        policy.CardTake(TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(30), processor, Clip);
+        policy.CardTake(TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(30), processor, Clip);
+        policy.CardTake(TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1), processor, Clip);
+        policy.CardTake(TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1), processor, Clip);
+
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+    }
+
+    [Fact]
+    public void ACardWithRoomAgainTakesSpeechBack()
+    {
+        var clock = new Deterministic.ManualClock();
+        var policy = new GraphicsMemoryPolicy(clock);
+        policy.Reading(GraphicsMemoryFit.DoesNotFit);
+        policy.CardFailed();
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
+        Assert.False(policy.ReadingDue);
+
+        clock.Advance(GraphicsMemoryPolicy.ReturnCheckInterval);
+        Assert.True(policy.ReadingDue);
+        policy.Reading(GraphicsMemoryFit.DoesNotFit);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
+        policy.Reading(GraphicsMemoryFit.Fits);
+
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+    }
+
+    [Fact]
+    public void AReadingThatCouldNotBeMadeChangesNothing()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Reading(GraphicsMemoryFit.Unknown);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+
+        policy.Reading(GraphicsMemoryFit.DoesNotFit);
+        policy.Reading(GraphicsMemoryFit.Unknown);
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+    }
+
+    [Theory]
+    [InlineData(GraphicsCardChoice.VulkanOwnMemoryFirst, new uint[] { 1, 2 }, 1)]
+    [InlineData(GraphicsCardChoice.VulkanOwnMemoryFirst, new uint[] { 4, 2, 2 }, 1)]
+    [InlineData(GraphicsCardChoice.VulkanFirstDevice, new uint[] { 2, 1 }, 0)]
+    [InlineData(GraphicsCardChoice.VulkanFirstDevice, new uint[] { 1, 2 }, null)]
+    [InlineData(GraphicsCardChoice.VulkanOwnMemoryFirst, new uint[] { 1 }, null)]
+    public void OnAPcWithTwoGraphicsChipsTheOneTheLibraryOpensIsMeasured(
+        GraphicsCardChoice choice, uint[] deviceTypes, int? expected) =>
+        Assert.Equal(expected, GraphicsCard.Choose(choice, deviceTypes));
+
+    [Fact]
+    public async Task AReadingThatFailsOrHangsAnswersNothingWithoutBeingWaitedFor()
+    {
+        var broken = new GraphicsMemoryReader(
+            (_, _) => throw new InvalidOperationException("no driver"), TimeSpan.FromSeconds(5));
+        Assert.Null(await broken.ReadAsync(GraphicsCardChoice.Cuda, [], CancellationToken.None));
+
+        using var release = new ManualResetEventSlim();
+        var stuck = new GraphicsMemoryReader(
+            (_, _) =>
+            {
+                release.Wait(TimeSpan.FromSeconds(30));
+                return new GraphicsMemoryReading(MiB, 0, 0);
+            },
+            TimeSpan.FromMilliseconds(50));
+        var clock = Stopwatch.StartNew();
+        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], CancellationToken.None));
+
+        // While it is stuck nobody waits at all.
+        Assert.True(stuck.ReadAsync(GraphicsCardChoice.Cuda, [], CancellationToken.None).IsCompletedSuccessfully);
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        release.Set();
+    }
+
+    [Fact]
+    public void APretendReadingForTestsIsReadInMebibytes()
+    {
+        Assert.True(GraphicsMemoryReader.TryParseUatReading("total=8000,used=7000,own=500", out var reading));
+        Assert.Equal(new GraphicsMemoryReading(8000 * MiB, 7000 * MiB, 500 * MiB), reading);
+        Assert.False(GraphicsMemoryReader.TryParseUatReading("used=7000", out _));
+        Assert.False(GraphicsMemoryReader.TryParseUatReading(null, out _));
+    }
+
+    [Theory]
+    [InlineData(GraphicsCheckResult.TooSlow, RuntimeProviderKind.Cpu, GraphicsMemoryFit.DoesNotFit, false)]
+    [InlineData(GraphicsCheckResult.Failed, RuntimeProviderKind.Cpu, GraphicsMemoryFit.DoesNotFit, false)]
+    [InlineData(GraphicsCheckResult.TooSlow, RuntimeProviderKind.Cpu, GraphicsMemoryFit.Fits, true)]
+    [InlineData(GraphicsCheckResult.TooSlow, RuntimeProviderKind.Cpu, GraphicsMemoryFit.Unknown, true)]
+    [InlineData(GraphicsCheckResult.Passed, RuntimeProviderKind.Vulkan, GraphicsMemoryFit.DoesNotFit, true)]
+    public void ASlowAnswerFromAFullCardIsNotRecordedAgainstIt(
+        GraphicsCheckResult card, RuntimeProviderKind provider, GraphicsMemoryFit memoryAfter, bool stands) =>
+        Assert.Equal(stands, SpeechWarmUp.VerdictStands(new SpeechWarmUpVerdict(provider, card), memoryAfter));
+
+    [Fact]
+    public void TheProcessorsTimeIsKeptWithoutSayingAnythingAboutTheCard()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"warmup-{Guid.NewGuid():N}.json");
+        try
+        {
+            new SpeechWarmUpLedger(path).RecordProcessorTime("model", "app|driver", TimeSpan.FromSeconds(1.5));
+            var restarted = new SpeechWarmUpLedger(path);
+
+            Assert.Equal(TimeSpan.FromSeconds(1.5), restarted.ProcessorTimeFor("model", "app|driver"));
+            Assert.Null(restarted.ProviderFor("model", "app|driver"));
+            Assert.Null(restarted.ProcessorTimeFor("model", "app|newer-driver"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void TheSpeechPageSaysOneThingWhileTheCardIsShortAndNothingAfter()
+    {
+        Assert.Null(EnginePolishPresentation.GraphicsMemoryNotice(GraphicsMemoryPlacement.Card, "Cohere Large"));
+        Assert.Equal(
+            "Your graphics card is short on memory, so dictation may be slower.",
+            EnginePolishPresentation.GraphicsMemoryNotice(GraphicsMemoryPlacement.CardButShort, "Cohere Large"));
+        Assert.Equal(
+            "Your graphics card is short on memory, so Cohere Large is running on your processor.",
+            EnginePolishPresentation.GraphicsMemoryNotice(GraphicsMemoryPlacement.Processor, "Cohere Large"));
+    }
+
+    private static GraphicsMemoryPolicy Short()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Reading(GraphicsMemoryFit.DoesNotFit);
+        return policy;
+    }
+}

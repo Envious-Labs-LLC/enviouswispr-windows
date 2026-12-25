@@ -563,6 +563,7 @@ public partial class App
 
     private void OnDictationEnded()
     {
+        CheckGraphicsMemoryAfterDictation();
         TrySchedulePendingModelRefresh();
         TryStartSilentParakeetUpgrade();
     }

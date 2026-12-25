@@ -505,4 +505,16 @@ public enum AppEventCode
 
     /// <summary>An earlier run started the graphics card check and never ended it, so the processor is used.</summary>
     GraphicsCheckUnfinished,
+
+    /// <summary>What the app keeps on the graphics card no longer fits beside other programs. Local only.</summary>
+    GraphicsMemoryShort,
+
+    /// <summary>The card is short on memory and the processor is faster here, so speech moved to it. Local only.</summary>
+    GraphicsMemoryMovedToProcessor,
+
+    /// <summary>The card has room again. Local only.</summary>
+    GraphicsMemoryFreed,
+
+    /// <summary>The card's free memory could not be read, so nothing is done about it. Local only.</summary>
+    GraphicsMemoryUnreadable,
 }

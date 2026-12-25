@@ -1,0 +1,185 @@
+using EnviousWispr.Core.Polish;
+using EnviousWispr.Core.Settings;
+
+namespace EnviousWispr.Core.Runtime;
+
+/// <summary>What the graphics card holds right now, in bytes, for the card a speech library opens.</summary>
+public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long OwnBytes)
+{
+    /// <summary>The card less what every other program holds: what this app's own processes hold is free to it.</summary>
+    public long AvailableToAppBytes => Math.Max(0, TotalBytes - Math.Max(0, UsedBytes - OwnBytes));
+}
+
+/// <summary>How the library that runs a model chooses its card, so the card measured is the card used (#549).</summary>
+public enum GraphicsCardChoice
+{
+    /// <summary>The first card with memory of its own, in Vulkan's order: what the Cohere library does.</summary>
+    VulkanOwnMemoryFirst,
+
+    /// <summary>The first graphics device of any kind, in Vulkan's order: what Whisper does.</summary>
+    VulkanFirstDevice,
+
+    /// <summary>The first CUDA device: what Whisper does with NVIDIA's files.</summary>
+    Cuda,
+}
+
+public interface IGraphicsMemoryReader
+{
+    /// <summary>
+    /// Null when the card's own memory cannot be known: graphics that share the PC's memory, a reading
+    /// that failed, or one that did not answer in time. It is never read as an empty card.
+    /// </summary>
+    Task<GraphicsMemoryReading?> ReadAsync(
+        GraphicsCardChoice card,
+        IReadOnlyCollection<int> ownProcessIds,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>Whether what the app wants on the card fits in what other programs leave.</summary>
+public enum GraphicsMemoryFit
+{
+    Unknown,
+    Fits,
+    DoesNotFit,
+}
+
+/// <summary>
+/// What each model takes on the card. The one place that answers whether something fits: Setup, the
+/// speech page and a model load all ask here (#549).
+/// </summary>
+public static class GraphicsMemoryNeeds
+{
+    private const long MiB = 1024 * 1024;
+    private const double BytesPerGiB = 1024d * 1024 * 1024;
+
+    /// <summary>Room kept beyond the measured figures.</summary>
+    public const long MarginBytes = 300 * MiB;
+
+    /// <summary>What Windows and other programs hold on a card. For Setup, which judges a card and not a moment.</summary>
+    public const long DesktopAllowanceBytes = 1024 * MiB;
+
+    /// <summary>
+    /// The most a speech process was seen to hold across takes, with the driver's memory step off (#549,
+    /// measured 2026-12-25). Null where nothing was measured.
+    /// </summary>
+    public static long? Speech(FinalAsrEngine engine, WhisperModelPack whisperPack) => engine switch
+    {
+        FinalAsrEngine.CohereLarge => 1798 * MiB,
+        FinalAsrEngine.CohereSmall => 810 * MiB,
+        FinalAsrEngine.Whisper => whisperPack switch
+        {
+            WhisperModelPack.Quantized => 842 * MiB,
+            WhisperModelPack.PreviewSmall => 674 * MiB,
+            WhisperModelPack.FullPrecision => null,
+        },
+
+        // The Parakeet the app installs runs on the processor.
+        FinalAsrEngine.Parakeet => null,
+    };
+
+    /// <summary>What a polish server with all its layers on the card holds.</summary>
+    public static long Polish(string? egOneModelId) => EgOneMemoryFacts.PeakMemoryBytes(egOneModelId);
+
+    public static GraphicsMemoryFit Fit(GraphicsMemoryReading? reading, long? needBytes) =>
+        reading is null || reading.TotalBytes <= 0 || needBytes is not { } need
+            ? GraphicsMemoryFit.Unknown
+            : reading.AvailableToAppBytes >= need + MarginBytes
+                ? GraphicsMemoryFit.Fits
+                : GraphicsMemoryFit.DoesNotFit;
+
+    /// <summary>For Setup: whether a card of this size can hold it beside the desktop. A card of unknown size can.</summary>
+    public static bool CardCanHold(double? dedicatedGiB, long needBytes) =>
+        dedicatedGiB is not > 0 ||
+        dedicatedGiB.Value * BytesPerGiB - DesktopAllowanceBytes >= needBytes + MarginBytes;
+}
+
+/// <summary>Where speech runs when the card's memory is taken into account.</summary>
+public enum GraphicsMemoryPlacement
+{
+    Card,
+
+    /// <summary>On the card, which is short on memory, so dictation may be slower.</summary>
+    CardButShort,
+
+    /// <summary>Moved to the processor because the card is short on memory.</summary>
+    Processor,
+}
+
+/// <summary>
+/// What to do about a card that is short on memory (#549). The chosen model never changes, only the
+/// device, and it moves to the processor only when this PC's own times say the processor is faster.
+/// </summary>
+public sealed class GraphicsMemoryPolicy(TimeProvider clock)
+{
+    public static readonly TimeSpan ReturnCheckInterval = TimeSpan.FromMinutes(10);
+
+    private const int SlowTakesToMove = 2;
+
+    private DateTimeOffset _lastReading;
+    private int _slowTakes;
+
+    public GraphicsMemoryPlacement Placement { get; private set; }
+
+    /// <summary>On the card every take is followed by a reading; after a move there is one in ten minutes.</summary>
+    public bool ReadingDue =>
+        Placement != GraphicsMemoryPlacement.Processor || clock.GetUtcNow() - _lastReading >= ReturnCheckInterval;
+
+    public void Reading(GraphicsMemoryFit fit)
+    {
+        _lastReading = clock.GetUtcNow();
+        switch (fit)
+        {
+            case GraphicsMemoryFit.Fits:
+                Placement = GraphicsMemoryPlacement.Card;
+                _slowTakes = 0;
+                break;
+            case GraphicsMemoryFit.DoesNotFit:
+                if (Placement == GraphicsMemoryPlacement.Card)
+                {
+                    Placement = GraphicsMemoryPlacement.CardButShort;
+                }
+
+                break;
+            case GraphicsMemoryFit.Unknown:
+                break;
+        }
+    }
+
+    /// <summary>
+    /// A take the card made. Short on memory, two in a row slower than the processor move speech there.
+    /// The processor's time is for its known clip; audio longer than the clip is given that much longer,
+    /// and shorter audio no less, so a short piece never moves speech on a guess.
+    /// </summary>
+    public void CardTake(TimeSpan took, TimeSpan audio, TimeSpan? processorTime, TimeSpan processorClip)
+    {
+        if (Placement != GraphicsMemoryPlacement.CardButShort ||
+            processorTime is not { } processor ||
+            processorClip <= TimeSpan.Zero)
+        {
+            _slowTakes = 0;
+            return;
+        }
+
+        _slowTakes = took > processor * Math.Max(1.0, audio / processorClip) ? _slowTakes + 1 : 0;
+        if (_slowTakes >= SlowTakesToMove)
+        {
+            Placement = GraphicsMemoryPlacement.Processor;
+            _slowTakes = 0;
+        }
+    }
+
+    /// <summary>The card failed while short on memory: the processor serves, and the card is not blamed.</summary>
+    public void CardFailed()
+    {
+        Placement = GraphicsMemoryPlacement.Processor;
+        _slowTakes = 0;
+        _lastReading = clock.GetUtcNow();
+    }
+
+    /// <summary>Another model: nothing learned about the last one applies.</summary>
+    public void Reset()
+    {
+        Placement = GraphicsMemoryPlacement.Card;
+        _slowTakes = 0;
+    }
+}
