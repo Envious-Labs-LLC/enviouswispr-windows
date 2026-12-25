@@ -19,7 +19,7 @@ public static class ModelPackageCleaner
         ArgumentException.ThrowIfNullOrWhiteSpace(legacyDirectory);
         ArgumentNullException.ThrowIfNull(unloadEnginesAsync);
 
-        // Unload active worker processes BEFORE removing store/legacy files so ONNX/whisper.cpp handles are unlocked.
+        // Unload active worker processes BEFORE removing store/legacy files so speech library handles are unlocked.
         await unloadEnginesAsync().ConfigureAwait(false);
 
         if (Directory.Exists(legacyDirectory))

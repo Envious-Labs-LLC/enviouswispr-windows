@@ -6,7 +6,7 @@ namespace EnviousWispr.ASR;
 /// <remarks>
 /// PER TAKE, LIKE macOS (DictationSessionConfigFactory reads the setting for every recording). A language
 /// fixed when the model loaded kept the old choice until the app restarted, while the pill and the picker
-/// both said the new one was in use (#241). whisper.cpp takes the language as a decoding parameter, so a
+/// both said the new one was in use (#241). Whisper takes the language as a decoding parameter, so a
 /// change costs no reload.
 /// </remarks>
 public interface ILanguageSelectableTranscriptionEngine : ITranscriptionEngine

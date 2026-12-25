@@ -27,7 +27,7 @@ public static class AudioPieceCutter
     public static int NextPieceLength(ReadOnlySpan<float> audio, bool atEnd, int sampleRate = SampleRate) =>
         AudioQuietCut.NextPieceLength(audio, atEnd, sampleRate);
 
-    /// <summary>A piece with nothing in it: whisper.cpp writes words into silence, so it is not sent at all.</summary>
+    /// <summary>A piece with nothing in it: Whisper writes words into silence, so it is not sent at all.</summary>
     public static bool IsSilent(ReadOnlySpan<float> piece) => AudioQuietCut.IsSilent(piece);
 }
 

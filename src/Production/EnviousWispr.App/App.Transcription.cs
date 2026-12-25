@@ -20,8 +20,7 @@ namespace EnviousWispr.App;
 /// <summary>Final speech-recognition engines, Live Preview configuration, and file transcription.</summary>
 public partial class App
 {
-    // RESOLVED AT EACH CONFIGURATION, NOT ONCE AT CONSTRUCTION: the graphics runtime pack can arrive while
-    // the app runs, and the next worker it starts must be given its folder.
+    // Resolved at each configuration, and given to Parakeet's workers.
     private string? _cudaRuntimeDirectory;
     private RuntimeWorkerTranscriptionEngine? _transcriptionEngine;
     private RuntimeWorkerLivePreviewEngine? _previewEngine;

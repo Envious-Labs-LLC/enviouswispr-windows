@@ -286,7 +286,6 @@ public partial class App
                 with
                 {
                     RunsOnGraphics = RunsOnGraphicsHere(model.Engine),
-                    ThroughVulkan = _lastHardwareSnapshot is { } hardware && WantsVulkan(model.Engine, hardware),
                 };
         }
 

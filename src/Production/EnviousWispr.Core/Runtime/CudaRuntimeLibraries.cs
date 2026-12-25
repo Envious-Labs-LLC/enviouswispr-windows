@@ -1,22 +1,12 @@
 namespace EnviousWispr.Core.Runtime;
 
-/// <summary>The CUDA runtime files each speech engine loads, named once for the app, the probe and the resolver.</summary>
+/// <summary>The CUDA runtime files Parakeet loads, named once for the app, the probe and the resolver.</summary>
 /// <remarks>
-/// TWO ENGINES, TWO FILE SETS, AND NEITHER MAY BORROW THE OTHER'S ANSWER. Parakeet runs on onnxruntime,
-/// whose CUDA provider needs cuBLAS, cuFFT, the CUDA runtime and all of cuDNN. whisper.cpp's CUDA backend
-/// imports cuBLAS alone and cuBLAS imports cuBLASLt (read from the PE import tables of the pinned Whisper.net
-/// 1.9.1 CUDA runtime). Asking Whisper about the onnxruntime set put a working card on the processor for
-/// want of cuDNN (#99); asking it nothing put a card with no files on the card and the worker failed to
-/// start (#163).
-///
-/// `cudart64_13` IS REQUIRED BY THE MANAGED LOADER, NOT BY THE NATIVE IMPORTS. None of the three native
-/// libraries imports it; Whisper.net's own `CudaHelper` loads it by name to decide whether CUDA is
-/// available at all (the pinned `Whisper.net.dll` carries the name `cudart64_13`), so without it the
-/// CUDA runtime is never chosen.
+/// Parakeet runs on onnxruntime, whose CUDA provider needs cuBLAS, cuFFT, the CUDA runtime and all of cuDNN.
 /// </remarks>
 public static class CudaRuntimeLibraries
 {
-    /// <summary>The onnxruntime (Parakeet) set, which is also exactly what the graphics runtime pack delivers.</summary>
+    /// <summary>Every file the set needs, which is also what the graphics runtime pack of earlier releases holds.</summary>
     public static IReadOnlyList<string> Required { get; } =
     [
         "cublasLt64_13.dll",

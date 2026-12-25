@@ -50,7 +50,7 @@
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
 
     <!--
-      THE VISUAL C++ RUNTIME, which a clean PC does not have. ONNX Runtime, whisper.cpp and llama.cpp all
+      THE VISUAL C++ RUNTIME, which a clean PC does not have. ONNX Runtime, transcribe.cpp and llama.cpp all
       import it, so without this line the app opens and can never transcribe.
 
       The floor is 14.40, not the 14.0.24217.0 in Microsoft's sample: those libraries are built against the

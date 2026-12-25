@@ -42,13 +42,8 @@ public sealed class GraphicsCardTakeOverTests
     [Fact]
     public void TheModelListSaysHowLongWhisperTakesOnEachRoute()
     {
-        Assert.Equal("0.2 s", EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: true));
-        Assert.Equal(
-            "0.6 s",
-            EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: true, throughVulkan: true));
-        Assert.Equal(
-            "11 s",
-            EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: false, throughVulkan: true));
+        Assert.Equal("0.6 s", EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: true));
+        Assert.Equal("11 s", EnginePolishPresentation.WaitTimeText(FinalAsrEngine.Whisper, onGraphics: false));
     }
 
     private static RuntimeWorkerTranscriptionEngine CardEngine() => new(new RuntimeWorkerTranscriptionOptions(

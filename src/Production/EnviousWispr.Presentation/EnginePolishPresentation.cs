@@ -23,8 +23,7 @@ public sealed record SpeechEngineModelState(
     double? DownloadPercent = null,
     string? StatusDetail = null,
     string? BundleSizeText = null,
-    bool RunsOnGraphics = false,
-    bool ThroughVulkan = false)
+    bool RunsOnGraphics = false)
 {
     public static SpeechEngineModelState Unknown(string bundleSizeText) => new(
         IsInstalled: false,
@@ -314,13 +313,11 @@ public static class EnginePolishPresentation
 
     /// <summary>
     /// Seconds from the end of 30 seconds of speech to the words, measured in this app's own speech
-    /// process on a fast desktop PC: on its NVIDIA card, or on its processor.
+    /// process on a fast desktop PC: on its graphics card, or on its processor.
     /// </summary>
-    public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics, bool throughVulkan = false) => (engine, onGraphics) switch
+    public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics) => (engine, onGraphics) switch
     {
-        // Whisper through Vulkan, without NVIDIA's own files, measured on the same card (#521).
-        (FinalAsrEngine.Whisper, true) when throughVulkan => "0.6 s",
-        (FinalAsrEngine.Whisper, true) => "0.2 s",
+        (FinalAsrEngine.Whisper, true) => "0.6 s",
         (FinalAsrEngine.Whisper, false) => "11 s",
         // Parakeet stays on the processor, whatever the card.
         (FinalAsrEngine.Parakeet, _) => "1.5 s",
