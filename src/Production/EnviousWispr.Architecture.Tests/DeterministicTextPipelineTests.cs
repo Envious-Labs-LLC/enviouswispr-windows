@@ -140,10 +140,10 @@ public sealed class DeterministicTextPipelineTests
     public async Task PolishRunsAfterDeterministicWorkAndBeforeEmojiRestoration()
     {
         var pipeline = PatientPipeline.Create();
-        // WARMED AS THE APP WARMS IT, with the production deadlines untouched (#239). This test is about
-        // order, and a stage's first call on a loaded hosted runner once crossed its deadline here and
-        // stood down, which is the deadline doing its job, not the order failing. The deadline's own
-        // behaviour is tested below with a stage that overruns it.
+        // The default steps with their deadlines lifted (#561): this test is about order, and on a loaded
+        // runner a stage can outlast its production deadline, which is the deadline doing its job, not
+        // the order failing. The deadline's own behaviour is tested below with a stage that overruns it.
+        // The steps are still warmed as the app warms them, and every one of them has to warm (#239).
         Assert.Empty(pipeline.WarmStages());
         var request = new DeterministicTextRequest(
             new Transcript(
