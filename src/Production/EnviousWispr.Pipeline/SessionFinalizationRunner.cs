@@ -710,6 +710,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                             transcript,
                             processed.Output.Text,
                             HistoryWriteIntent.Delivered(finalized.WasPolished, result.Delivered),
+                            finalized.SnippetMask,
                             originalText: finalized.Processed.DeterministicText,
                             languageCode: language,
                             polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
@@ -739,6 +740,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     recoveryOnly
                         ? HistoryWriteIntent.EscapeRecovery(finalized.WasPolished, _clock.GetUtcNow().AddHours(24))
                         : HistoryWriteIntent.Held(finalized.WasPolished),
+                    finalized.SnippetMask,
                     originalText: finalized.Processed.DeterministicText,
                     languageCode: finalized.TranslatedLanguageCode ?? DeliveryLanguagePolicy.For(transcript),
                     polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,

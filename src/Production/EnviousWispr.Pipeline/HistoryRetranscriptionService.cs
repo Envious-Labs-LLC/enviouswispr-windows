@@ -176,6 +176,9 @@ public sealed class HistoryRetranscriptionService(
 
             // Written for the old words.
             SearchKeywords = null,
+
+            // A file run fills in no snippets.
+            SnippetMask = HistorySnippetMask.None,
         };
 
         // From here Stop no longer applies: the card reports what actually happened.

@@ -1256,7 +1256,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             TargetAppName: targetAppName,
             SourceFilePath: null,
             MeetingId: record.Id,
-            SearchKeywords: searchKeywords);
+            SearchKeywords: searchKeywords,
+            SnippetMask: HistorySnippetMask.None);
 
         if (!entry.IsValid)
         {

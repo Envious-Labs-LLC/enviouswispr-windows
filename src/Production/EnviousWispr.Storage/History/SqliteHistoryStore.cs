@@ -13,7 +13,7 @@ namespace EnviousWispr.Services.History;
 public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQueryStore, IDisposable
 {
     public const int MaximumEntries = 50_000;
-    private const int CurrentSchemaVersion = 4;
+    private const int CurrentSchemaVersion = 5;
     private const int SqliteErrorCantOpen = 14;
     private const int SqliteErrorCorrupt = 11;
     private const int SqliteErrorNotADb = 26;

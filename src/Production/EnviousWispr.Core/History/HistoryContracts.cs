@@ -20,7 +20,8 @@ public sealed record DictationHistoryEntry(
     string? TargetAppName = null,
     string? SourceFilePath = null,
     Guid? MeetingId = null,
-    string? SearchKeywords = null)
+    string? SearchKeywords = null,
+    HistorySnippetMask? SnippetMask = null)
 {
     public const int MaximumTextLength = 100_000;
 
@@ -188,6 +189,8 @@ public enum HistoryRepolishStatus
     EscapeRecoveryEntryMustBeKept,
     StaleEntry,
     PolishRefused,
+    SnippetPolishRejected,
+    SnippetOnly,
     Failed,
     Closing,
 }
@@ -219,6 +222,12 @@ public sealed record HistoryRepolishResult(
 
     public static HistoryRepolishResult Refused() =>
         new(HistoryRepolishStatus.PolishRefused);
+
+    public static HistoryRepolishResult SnippetPolishRejected() =>
+        new(HistoryRepolishStatus.SnippetPolishRejected);
+
+    public static HistoryRepolishResult SnippetOnly() =>
+        new(HistoryRepolishStatus.SnippetOnly);
 
     public static HistoryRepolishResult FailedResult() =>
         new(HistoryRepolishStatus.Failed);

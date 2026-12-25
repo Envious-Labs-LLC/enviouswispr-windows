@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security;
 using System.Text;
+using System.Text.Json;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -82,7 +83,8 @@ public sealed partial class SqliteHistoryStore
                            CASE WHEN m.rn <= $limit THEN e.target_app_name ELSE NULL END,
                            CASE WHEN m.rn <= $limit THEN e.source_file_path ELSE NULL END,
                            CASE WHEN m.rn <= $limit THEN e.meeting_id ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.search_keywords ELSE NULL END
+                           CASE WHEN m.rn <= $limit THEN e.search_keywords ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.snippet_mask ELSE NULL END
                     FROM matched m
                     LEFT JOIN history_entries e ON m.rn <= $limit AND e.rowid = m.rid
                     ORDER BY m.rn;
@@ -240,7 +242,7 @@ public sealed partial class SqliteHistoryStore
                 SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                        expires_at_iso, original_text, language_code, polish_provider_id,
                        polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                       source_file_path, meeting_id, search_keywords
+                       source_file_path, meeting_id, search_keywords, snippet_mask
                 FROM history_entries
                 WHERE id = $id
                 LIMIT 1;
@@ -275,7 +277,7 @@ public sealed partial class SqliteHistoryStore
             SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                    expires_at_iso, original_text, language_code, polish_provider_id,
                    polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                   source_file_path, meeting_id, search_keywords
+                   source_file_path, meeting_id, search_keywords, snippet_mask
             FROM history_entries
             ORDER BY created_at_utc_ticks DESC, rowid DESC;
             """;
@@ -397,6 +399,7 @@ public sealed partial class SqliteHistoryStore
                 ? parsedMeetingId
                 : null;
         var searchKeywords = reader.IsDBNull(offset + 16) ? null : reader.GetString(offset + 16);
+        var snippetMask = reader.IsDBNull(offset + 17) ? null : ReadSnippetMask(reader.GetString(offset + 17));
 
         return new DictationHistoryEntry(
             id,
@@ -415,8 +418,28 @@ public sealed partial class SqliteHistoryStore
             targetAppName,
             sourceFilePath,
             meetingId,
-            searchKeywords);
+            searchKeywords,
+            snippetMask);
     }
+
+    /// <summary>A column that cannot be read is not the same as no column: nothing may be sent for it.</summary>
+    private static HistorySnippetMask ReadSnippetMask(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<HistorySnippetMask>(json) is { Text: not null, Slots: not null } mask &&
+                mask.Slots.All(slot => slot is { Sentinel.Length: > 0, Expansion: not null })
+                    ? mask
+                    : HistorySnippetMask.Unreadable;
+        }
+        catch (JsonException)
+        {
+            return HistorySnippetMask.Unreadable;
+        }
+    }
+
+    private static object SnippetMaskColumn(HistorySnippetMask? mask) =>
+        mask is null ? DBNull.Value : JsonSerializer.Serialize(mask);
 
     internal static string BuildSearchLabels(DictationHistoryEntry entry)
     {

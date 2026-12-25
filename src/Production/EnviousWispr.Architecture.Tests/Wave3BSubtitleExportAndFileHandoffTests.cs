@@ -374,6 +374,7 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
             new Transcript(DictationSessionId.Create(), text1, "parakeet"),
             text1,
             HistoryWriteIntent.FileTranscription(),
+            HistorySnippetMask.None,
             sourceFilePath: Path.Combine(_tempDir, "one.wav"),
             timingSidecar: sidecar1);
 
@@ -389,6 +390,7 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
             new Transcript(DictationSessionId.Create(), text1, "parakeet"),
             text1,
             HistoryWriteIntent.FileTranscription(),
+            HistorySnippetMask.None,
             timingSidecar: sidecar1);
         Assert.NotNull(id2);
         Assert.True(timingStore.HasSidecar(id2!.Value));

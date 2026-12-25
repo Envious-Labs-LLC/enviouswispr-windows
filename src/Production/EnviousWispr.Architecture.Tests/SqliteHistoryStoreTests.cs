@@ -3,6 +3,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.History;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -59,6 +60,53 @@ public sealed class SqliteHistoryStoreTests
             Assert.True((await store.ClearAsync()).Succeeded);
             Assert.Empty((await store.LoadAsync(30, Now)).Entries);
         });
+    }
+
+    [Fact]
+    public async Task AVersion4FileIsUpgradedWithItsRowsAndKeepsTheSnippetMaskOfNewOnes()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var dbPath = Path.Combine(directory, "history.db");
+            var older = DictationHistoryEntry.Create(Now, "older take", "parakeet-tdt-v3:cpu", false, true);
+            using (var current = new SqliteHistoryStore(dbPath))
+            {
+                Assert.True((await current.AddAsync(older, 30, Now)).Succeeded);
+            }
+
+            Execute(dbPath, "ALTER TABLE history_entries DROP COLUMN snippet_mask; PRAGMA user_version = 4;");
+
+            using var store = new SqliteHistoryStore(dbPath);
+            var mask = new HistorySnippetMask("to EWSNIPAAAA", [new SnippetExpansionRecord("EWSNIPAAAA", "42 Lantern Road", true)]);
+            var newer = DictationHistoryEntry.Create(Now.AddMinutes(1), "to 42 Lantern Road", "parakeet-tdt-v3:cpu", false, true) with
+            {
+                SnippetMask = mask,
+            };
+            Assert.True((await store.AddAsync(newer, 30, Now)).Succeeded);
+
+            Assert.Null((await store.GetAsync(older.Id))!.SnippetMask);
+            var read = (await store.GetAsync(newer.Id))!;
+            Assert.Equal(mask, read.SnippetMask);
+            Assert.Equal([mask, null], (await store.LoadAsync(30, Now)).Entries.Select(e => e.SnippetMask));
+
+            // Replacing compares the whole entry with a fresh read, mask included.
+            var replaced = await store.ReplaceAsync(read, read with { Text = "again", SnippetMask = HistorySnippetMask.None });
+            Assert.Equal(HistoryRepolishUpdateStatus.Updated, replaced.Status);
+            Assert.Equal(HistorySnippetMask.None, (await store.GetAsync(newer.Id))!.SnippetMask);
+
+            // A column nobody can read sends nothing; it is not the same as no column.
+            Execute(dbPath, "UPDATE history_entries SET snippet_mask = '{broken'");
+            Assert.Equal(HistorySnippetMask.Unreadable, (await store.GetAsync(newer.Id))!.SnippetMask);
+        });
+    }
+
+    private static void Execute(string dbPath, string sql)
+    {
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     [Fact]

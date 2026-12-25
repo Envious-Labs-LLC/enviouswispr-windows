@@ -4,21 +4,6 @@ using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.PostProcessing;
 
-/// <summary>
-/// One expansion the pipeline owes the person: the sentinel that stands in for it through the text
-/// chain, and the exact text that must replace that sentinel before anything is stored, shown or pasted.
-/// </summary>
-/// <param name="Sentinel">The opaque token substituted into the text. Unique within its take.</param>
-/// <param name="Expansion">The text this snippet delivers, fill-ins already resolved. Never sent to a model.</param>
-/// <param name="SuppressFollowingSentenceEnding">
-/// True when THIS SNIPPET OWNS ITS ENDING, so the finalizer drops a sentence terminator sitting right
-/// after the sentinel in whatever polish returns. It records the DECISION, not whether anything was
-/// removed from the recogniser's text: a whole-dictation snippet the recogniser left unpunctuated still
-/// owns its ending, and a model is the other source of a terminator. The decision has to TRAVEL because
-/// the model is the last writer (macOS #2637).
-/// </param>
-public sealed record SnippetExpansionRecord(string Sentinel, string Expansion, bool SuppressFollowingSentenceEnding = false);
-
 /// <summary>What the expander did to one take.</summary>
 /// <param name="Text">The text with each fired snippet replaced by its sentinel.</param>
 /// <param name="Records">One record per fired snippet, in the order they appear. Empty means nothing fired.</param>

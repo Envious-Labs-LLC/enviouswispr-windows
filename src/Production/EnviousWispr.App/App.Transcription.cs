@@ -4,6 +4,7 @@ using EnviousWispr.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -991,6 +992,7 @@ public partial class App
                         fileTranscript,
                         result.Text,
                         HistoryWriteIntent.FileTranscription(wasPolished),
+                        HistorySnippetMask.None,
                         originalText: originalText,
                         languageCode: result.DetectedLanguage,
                         polishProviderId: wasPolished ? result.PolishProviderId : null,
