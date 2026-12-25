@@ -171,6 +171,16 @@ public sealed class GraphicsMemoryTests
     }
 
     [Fact]
+    public void ASpillFigureThatCouldNotBeReadChangesNothing()
+    {
+        var policy = Short();
+
+        policy.Reading(Model, Free(0) with { SpeechInPcMemoryBytes = null }, Need);
+
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+    }
+
+    [Fact]
     public void ASlowTakeBeforeARecoveryIsNotCountedAfterIt()
     {
         var policy = Short();
@@ -228,6 +238,25 @@ public sealed class GraphicsMemoryTests
         policy.Reading(Model, Spilled(0), Need);
         policy.Reading(Model, null, Need);
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+    }
+
+    [Fact]
+    public void ACheckWaitingForRoomIsSaidAsTheProcessorUntilThereIsRoom()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+        policy.WaitForRoom("another");
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
+
+        policy.WaitForRoom(Model);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Shown);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+        policy.RoomFound();
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
+
+        policy.WaitForRoom(Model);
+        policy.Follow("another");
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
     }
 
     [Fact]
@@ -408,7 +437,8 @@ public sealed class GraphicsMemoryTests
             EnginePolishPresentation.GraphicsMemoryNotice(GraphicsMemoryPlacement.Processor, "Cohere Large"));
     }
 
-    private static GraphicsMemoryReading Free(long bytes) => new(8000 * MiB, (8000 * MiB) - bytes, 0);
+    // A speech process on the card keeps a few MiB of the PC's memory there.
+    private static GraphicsMemoryReading Free(long bytes) => new(8000 * MiB, (8000 * MiB) - bytes, 0, 20 * MiB);
 
     private static GraphicsMemoryReading Spilled(long bytes) =>
         Free(bytes) with { SpeechInPcMemoryBytes = 1000 * MiB };

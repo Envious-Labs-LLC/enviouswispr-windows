@@ -29,9 +29,6 @@ public partial class App
     private bool _graphicsMemoryUnreadableLogged;
     private bool _timingProcessor;
 
-    // A card check put off because the card had no room for the model; asked for again once it has.
-    private bool _graphicsCheckWaitingForRoom;
-
     // What the status line last said about the card, so the sentence is said once per change.
     private GraphicsMemoryPlacement _graphicsMemorySaid;
 
@@ -126,16 +123,17 @@ public partial class App
                     ApplyGraphicsMemoryPlacement(engine, before, after);
                 }
 
+                if (_graphicsMemoryPolicy.CheckWaitsForRoom && SpeechFits(engine, reading) == GraphicsMemoryFit.Fits)
+                {
+                    _graphicsMemoryPolicy.RoomFound();
+                    ShowGraphicsMemory(engine);
+                    AskForGraphicsCheckWhenFree(afterInterruption: false);
+                }
+
                 SayGraphicsMemory(engine);
                 if (after == GraphicsMemoryPlacement.CardButShort && processorTime is null)
                 {
                     TimeProcessorWhenFree(engine);
-                }
-
-                if (_graphicsCheckWaitingForRoom && SpeechFits(engine, reading) == GraphicsMemoryFit.Fits)
-                {
-                    _graphicsCheckWaitingForRoom = false;
-                    AskForGraphicsCheckWhenFree(afterInterruption: false);
                 }
             }
             finally
@@ -260,9 +258,11 @@ public partial class App
     /// </summary>
     private void SayGraphicsMemory(FinalAsrEngine engine)
     {
-        var placement = _graphicsMemoryPolicy.Placement;
-        if (placement == _graphicsMemorySaid || placement == GraphicsMemoryPlacement.Processor ||
-            HasActiveOrStartingDictation())
+        var placement = _graphicsMemoryPolicy.Shown;
+
+        // A move to the processor is said by the swap that makes it; a check that waits swaps nothing.
+        var saidBySwap = _graphicsMemoryPolicy.Placement == GraphicsMemoryPlacement.Processor;
+        if (placement == _graphicsMemorySaid || saidBySwap || HasActiveOrStartingDictation())
         {
             return;
         }
@@ -275,13 +275,27 @@ public partial class App
 
     private void ShowGraphicsMemory(FinalAsrEngine engine) =>
         _window?.ShowGraphicsMemoryNotice(EnginePolishPresentation.GraphicsMemoryNotice(
-            _graphicsMemoryPolicy.Placement, SpeechModels.For(engine).Name));
+            _graphicsMemoryPolicy.Shown, SpeechModels.For(engine).Name));
 
     private DictationStatus? GraphicsMemoryStatus(FinalAsrEngine engine) =>
         EnginePolishPresentation.GraphicsMemoryNotice(
-            _graphicsMemoryPolicy.Placement, SpeechModels.For(engine).Name) is { } notice
+            _graphicsMemoryPolicy.Shown, SpeechModels.For(engine).Name) is { } notice
             ? DictationStatus.Advisory(notice, StatusActions.OpenTranscription)
             : null;
+
+    /// <summary>The first check of a card with no room waits, and the processor it waits on is said.</summary>
+    private void WaitForRoomToCheckTheCard(FinalAsrEngine engine)
+    {
+        var key = WarmUpKey(engine);
+        _graphicsMemoryPolicy.WaitForRoom(key);
+
+        // A check for a model that is not loaded yet says nothing; the one after its load does.
+        if (_graphicsMemoryPolicy.IsAbout(key))
+        {
+            ShowGraphicsMemory(engine);
+            SayGraphicsMemory(engine);
+        }
+    }
 
     /// <summary>
     /// A checked card that would not start, or failed a take. Short on memory, that is not its fault;

@@ -397,8 +397,14 @@ public partial class App
         // card's, so it is not checked now and is asked again once it has room (#549).
         if (await HasNoRoomForSpeechAsync(engine, cancellationToken).ConfigureAwait(true))
         {
-            _graphicsCheckWaitingForRoom = true;
+            WaitForRoomToCheckTheCard(engine);
             return GraphicsCheckRun.NoRoom;
+        }
+
+        if (_graphicsMemoryPolicy.IsAbout(WarmUpKey(engine)))
+        {
+            _graphicsMemoryPolicy.RoomFound();
+            ShowGraphicsMemory(engine);
         }
 
         var whisper = engine == FinalAsrEngine.Whisper;
@@ -485,7 +491,7 @@ public partial class App
                     DictationStatus.Quiet("Local transcription ready").AboutTheTranscriptionEngine());
             }
 
-            _graphicsCheckWaitingForRoom = true;
+            WaitForRoomToCheckTheCard(engine);
             return GraphicsCheckRun.NoRoom;
         }
 

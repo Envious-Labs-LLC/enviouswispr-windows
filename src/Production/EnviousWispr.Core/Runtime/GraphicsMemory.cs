@@ -4,7 +4,8 @@ using EnviousWispr.Core.Settings;
 namespace EnviousWispr.Core.Runtime;
 
 /// <summary>What the graphics card holds right now, in bytes, for the card a speech library opens.</summary>
-public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long OwnBytes, long SpeechInPcMemoryBytes = 0)
+/// <param name="SpeechInPcMemoryBytes">Null when the speech process's figure could not be read.</param>
+public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long OwnBytes, long? SpeechInPcMemoryBytes = null)
 {
     /// <summary>
     /// Whether the speech model is in the PC's memory instead of the card's, which is what a load onto a
@@ -142,6 +143,27 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
 
     public GraphicsMemoryPlacement Placement { get; private set; }
 
+    /// <summary>
+    /// A card never tried on this PC is not checked while it has no room for the model, because the answer
+    /// would be about memory. Speech waits on the processor meanwhile.
+    /// </summary>
+    public bool CheckWaitsForRoom { get; private set; }
+
+    /// <summary>What to say about the card now: a check that waits leaves speech on the processor.</summary>
+    public GraphicsMemoryPlacement Shown => CheckWaitsForRoom ? GraphicsMemoryPlacement.Processor : Placement;
+
+    /// <summary>Another model's check is ignored: it says nothing about the one in use.</summary>
+    public void WaitForRoom(string model)
+    {
+        if (IsAbout(model))
+        {
+            CheckWaitsForRoom = true;
+        }
+    }
+
+    /// <summary>The card has room, so its check is due.</summary>
+    public void RoomFound() => CheckWaitsForRoom = false;
+
     /// <summary>On the card every take is followed by a reading; after a move there is one in ten minutes.</summary>
     public bool ReadingDue =>
         Placement != GraphicsMemoryPlacement.Processor || clock.GetUtcNow() - _lastReading >= ReturnCheckInterval;
@@ -175,6 +197,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         switch (GraphicsMemoryNeeds.Fit(reading, needBytes))
         {
             case GraphicsMemoryFit.DoesNotFit when Placement == GraphicsMemoryPlacement.Processor:
+            case GraphicsMemoryFit.DoesNotFit when reading!.SpeechInPcMemoryBytes is null:
             case GraphicsMemoryFit.Unknown:
                 break;
             case GraphicsMemoryFit.DoesNotFit when reading!.SpeechSpilled:
@@ -241,6 +264,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     public void Reset()
     {
         Placement = GraphicsMemoryPlacement.Card;
+        CheckWaitsForRoom = false;
         _slowTakes = 0;
     }
 }

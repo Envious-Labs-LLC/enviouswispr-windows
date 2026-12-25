@@ -482,7 +482,7 @@ internal static class GraphicsMemoryCounters
             }
 
             var own = processes.Sum(counter => Sum(counter) ?? 0);
-            return new GraphicsMemoryReading(card.TotalBytes, used, own, watchShared ? Sum(shared) ?? 0 : 0);
+            return new GraphicsMemoryReading(card.TotalBytes, used, own, watchShared ? Sum(shared) : null);
         }
         finally
         {
