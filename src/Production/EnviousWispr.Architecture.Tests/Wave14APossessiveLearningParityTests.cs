@@ -299,12 +299,20 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         var presenter = new FakePresenter(coordinator);
         coordinator.AttachPresenter(presenter);
 
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<CorrectionCandidate>();
         var judge = new DelegateJudge(req =>
-            new CorrectionJudgeOutcome.Verdict(
+        {
+            foreach (var candidate in req.Candidates)
+            {
+                asked.Enqueue(candidate);
+            }
+
+            return new CorrectionJudgeOutcome.Verdict(
                 req.Candidates
                     .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.CorrectionAndSafe, Probability: 0.80))
                     .ToArray(),
-                "test-judge"));
+                "test-judge");
+        });
 
         var observer = new FakePastedRegionObserver();
         var watcher = new ObservedCorrectionWatcher(
@@ -317,22 +325,53 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
             memory,
             logger);
 
+        // The real fix at the end of the final edit gives the test a save to wait for.
         watcher.OnPasteCompleted(new PasteCompletedEvent(
-            pasted,
+            pasted + " on cuber netties",
             new TargetWindowId(1, 3, "notepad"),
             "en",
             DateTimeOffset.UtcNow));
         await observer.Started.Task.WaitAsync(Patience);
 
-        observer.Emit(new PastedRegionEvent.Settled(weakEdited, SettleEvidence.Weak));
+        observer.Emit(new PastedRegionEvent.Settled(weakEdited + " on cuber netties", SettleEvidence.Weak));
         await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
 
         // User restores or keeps original "Quentin's" (including with added comma) -> weak-held pair must NOT be cross-paired and saved.
-        observer.Emit(new PastedRegionEvent.Settled(strongEdited, SettleEvidence.Strong));
+        observer.Emit(new PastedRegionEvent.Settled(strongEdited + " on Kubernetes", SettleEvidence.Strong));
+        await presenter.ShownQueue.Task.WaitAsync(Patience);
         observer.Finish(PastedRegionEndReason.Settled);
         await WaitUntilAsync(() => !watcher.IsWatching);
-        Assert.False(presenter.ShownQueue.Task.IsCompleted);
-        Assert.Empty(store.Current.UserData.CustomWords);
+        Assert.DoesNotContain(asked, c => c.Replacement.Contains("Quentin", StringComparison.Ordinal));
+        Assert.Equal(["Kubernetes"], store.Current.UserData.CustomWords.Select(w => w.Replacement));
+    }
+
+    [Theory]
+    // Only words added, the old ones kept in order: nothing was corrected (#586).
+    [InlineData("Sam", "Sam Rivera", false)]
+    [InlineData("Azure", "Azure DevOps", false)]
+    [InlineData("eye", "OpenAI's eye tracker", false)]
+    [InlineData("The", "Also the", false)]
+    [InlineData("Quentin", "Qwen's, Quentin", false)]
+    [InlineData("Quentin", "Quentin's team", false)]
+    [InlineData("milk eggs", "milk and eggs today", false)]
+    [InlineData("Quentin", "Quentin and Quentin's", false)]
+    [InlineData("Sam", "Sam Altman", false, "Sam Altman")] // already in Your Words
+    // An old word changed or moved: still a correction.
+    [InlineData("Quentin", "Qwen", true)]
+    [InlineData("cuber netties", "Kubernetes", true)]
+    [InlineData("Cloud Code", "Claude Code", true)]
+    [InlineData("Jay", "Jay-Z", true)]
+    [InlineData("Jon Smith", "Smith, Jon Lee", true)]
+    public void WordsAddedAroundTheOldOnesAreNotLearned(string heard, string changed, bool learned, string? saved = null)
+    {
+        var run = new EditAlignment.Run(heard, changed, 0, 1, 0, 1, SubstituteLabels);
+        CustomWordEntry[] words = saved is null ? [] : [new CustomWordEntry([], saved)];
+
+        var filtered = Assert.Single(CorrectionCandidateFilter.Filter(
+            [run],
+            new CorrectionCandidateFilter.Inputs(words, [], new HashSet<string>())));
+
+        Assert.Equal(learned, filtered.Disposition is CorrectionCandidateFilter.Disposition.Candidate);
     }
 
     [Fact]
