@@ -180,7 +180,7 @@ try {
     $lines.Add('')
     $lines.Add('## Speech check model')
     $lines.Add('')
-    $lines.Add('The app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present')
+    $lines.Add('With Whisper, the app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present')
     $lines.Add('Silero Team), shipped unchanged as `speech-check/silero_vad.onnx` with its license text beside it.')
     $lines.Add('')
     $lines.Add('## Recorded audio')

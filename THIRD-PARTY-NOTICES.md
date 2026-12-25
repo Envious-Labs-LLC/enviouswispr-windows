@@ -74,7 +74,7 @@ the Unicode copyright and permission notice included, ship beside it in `runtime
 
 ## Speech check model
 
-The app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present
+With Whisper, the app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present
 Silero Team), shipped unchanged as `speech-check/silero_vad.onnx` with its license text beside it.
 
 ## Recorded audio

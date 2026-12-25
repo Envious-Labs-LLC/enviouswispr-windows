@@ -49,6 +49,8 @@ var phaseJournal = UatRuntimePhaseJournal.FromEnvironment(parentProcessId);
 var writeGate = new SemaphoreSlim(1, 1);
 TranscriptionEngineCreation? engineCreation = null;
 SpeechPresenceCheck? speechCheck = null;
+// Which engine this process runs decides whether its takes are checked for speech (#552).
+var engineName = ReadStringArgument(args, "--asr-engine");
 
 try
 {
@@ -127,7 +129,8 @@ try
                     // After the engine, which arranges where native libraries are found.
                     speechCheck = engineCreation is null
                         ? null
-                        : SpeechPresenceCheck.TryLoad(
+                        : SpeechPresenceCheck.TryLoadFor(
+                            engineName,
                             Path.Combine(AppContext.BaseDirectory, SpeechPresenceCheck.RelativeModelPath));
                 }
 
@@ -172,6 +175,7 @@ try
                         request,
                         engineCreation,
                         speechCheck,
+                        SpeechPresenceCheck.AppliesTo(engineName),
                         phaseJournal,
                         (stage, progress) => EmitProgressSync(writeGate, protocolVersion, request.RequestId, stage, progress));
                 try
@@ -440,6 +444,7 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
     RuntimeWorkerRequest request,
     TranscriptionEngineCreation? engineCreation,
     SpeechPresenceCheck? speechCheck,
+    bool checksSpeech,
     UatRuntimePhaseJournal? phaseJournal,
     Action<string, double?>? onProgress = null)
 {
@@ -519,7 +524,7 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
                 transcript.RecognitionLanguage,
                 transcript.DetectedLanguageConfidence,
                 transcript.CutShort,
-                SpeechCheckOff: presence is not { Failed: false }));
+                SpeechCheckOff: checksSpeech && presence is not { Failed: false }));
     }
     catch (TranscriptionEngineException exception)
     {

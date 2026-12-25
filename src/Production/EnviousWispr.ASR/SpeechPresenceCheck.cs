@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using EnviousWispr.Core.Settings;
 using Microsoft.ML.OnnxRuntime;
 
 namespace EnviousWispr.ASR;
@@ -47,6 +48,18 @@ public sealed class SpeechPresenceCheck : IDisposable
     private readonly InferenceSession _session;
 
     private SpeechPresenceCheck(InferenceSession session) => _session = session;
+
+    /// <summary>
+    /// ONLY A WHISPER PROCESS CHECKS ITS TAKES. Whisper is the engine that types words over silence and
+    /// noise (196 of 273 recordings with nobody speaking). Parakeet did on 5 and Cohere on 1 at most, and
+    /// the check would cost them words they hear today. Ref: #552.
+    /// </summary>
+    public static bool AppliesTo(string? engine) =>
+        FinalAsrEngineChoices.TryParse(engine, out var kind) && kind == FinalAsrEngine.Whisper;
+
+    /// <summary>The check for a process running this engine, or null where the engine gets none or it will not load.</summary>
+    public static SpeechPresenceCheck? TryLoadFor(string? engine, string modelPath) =>
+        AppliesTo(engine) ? TryLoad(modelPath) : null;
 
     /// <summary>Loads the check, or null when the model is missing, is not the known file, or will not load.</summary>
     public static SpeechPresenceCheck? TryLoad(string modelPath)

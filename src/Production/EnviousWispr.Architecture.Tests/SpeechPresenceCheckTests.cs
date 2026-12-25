@@ -22,6 +22,23 @@ public sealed class SpeechPresenceCheckTests
         SpeechPresenceCheck.TryLoad(ShippedModel) ?? throw new InvalidOperationException("The shipped model did not load.");
 
     [Theory]
+    [InlineData("parakeet")]
+    [InlineData("CohereLarge")]
+    [InlineData("CohereSmall")]
+    [InlineData(null)]
+    public void AParakeetOrCohereProcessHasNoCheckForATakeToReach(string? engine) =>
+        Assert.Null(SpeechPresenceCheck.TryLoadFor(engine, ShippedModel));
+
+    [Fact]
+    public void AWhisperProcessJudgesItsTakes()
+    {
+        using var check = SpeechPresenceCheck.TryLoadFor("whisper", ShippedModel);
+
+        Assert.NotNull(check);
+        Assert.False(check.Judge(new float[Rate]).HasSpeech);
+    }
+
+    [Theory]
     [InlineData("silence", 0f)]
     [InlineData("hum", 0.1f)]
     [InlineData("tone", 0.1f)]
