@@ -51,7 +51,7 @@ single bit, so none of the three can carry a word that was said, and the flag sa
 The field-by-field list is the approved data dictionary in `docs/privacy/observability.md`, and that
 document is authoritative. A build gate compares it against the record that crosses the network, so a
 field cannot ship undisclosed. The paragraph above is the plain-language summary of the same promise. Local diagnostics
-default on with a 14-day retention setting that the user can disable or change from 1–90 days.
+default on with a 14-day retention setting that the user can disable or change from 1 to 90 days.
 
 Anonymous usage counts (sent to PostHog) and crash reports (sent to Sentry) are on for new installs. Turn either
 off in the privacy settings: `Share usage metrics` stops at once, and `Send crash reports` stops after a restart.
