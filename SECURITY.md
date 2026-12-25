@@ -21,9 +21,11 @@ against another person's account, machine, data, or service without authorizatio
 ## Security boundaries
 
 Audio must remain local. Cloud polish is direct BYOK and may receive text only after explicit provider
-selection. Secrets belong in Windows Credential Manager. Updates and model packs require identity,
-signature, and hash admission. Runtime workers are isolated and failures must preserve the last safe text.
-Telemetry is consented, content-free, and schema allowlisted.
+selection. Secrets belong in Windows Credential Manager. A model pack is admitted only when every file matches the
+size and SHA-256 listed inside the app. A released build must be signed, and updates come through the
+Microsoft Store or that signed installer. Runtime workers are isolated and failures must preserve the last safe text.
+Usage counts and crash reports are on by default, can be
+turned off in Settings, and carry no dictated content.
 
 GitHub private vulnerability reporting, secret scanning, push protection, validity checks, and automated
 dependency security fixes are enabled for this repository. A public release also requires review of the

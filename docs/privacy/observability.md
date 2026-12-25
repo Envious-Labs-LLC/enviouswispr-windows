@@ -28,7 +28,7 @@ JSONL writer, exporter, or HTTP transport.
 | `elapsedMilliseconds` | optional integer, 0–86,400,000 | Bounded stage/runtime duration. Values outside the bound are removed. |
 | `provider` | optional `DiagnosticProvider` enum | EG-1, Ollama, OpenAI, Anthropic, or Gemini only. No endpoint/model string. |
 | `errorCode` | optional `AppErrorCode` enum | Typed product failure, never exception text. |
-| `engine` | optional `DiagnosticEngineChoice` enum | Parakeet or Whisper only. |
+| `engine` | optional `DiagnosticEngineChoice` enum | Parakeet, Whisper, Cohere Large, or Cohere Small only. |
 | `hardwareClass` | optional `DiagnosticHardwareClass` enum | Unknown, CPU-only, GPU-present, or NVIDIA-CUDA. No device name, vendor/product ID, memory size, driver version, or fingerprint. |
 | `stage` | optional `DeterministicTextStage` enum | Which deterministic cleanup step a record is about: snippet expansion, custom words, filler words, spoken emoji, inverse text normalization, English spelling, or emoji restoration. For snippet expansion, `changed` says only that a snippet fired: never which one, its trigger, or its text. |
 | `stageStatus` | optional `DeterministicStageStatus` enum | Completed, Skipped, TimedOut, or Failed. A skipped step is the answer to most questions asked of this pipeline, so it is reported rather than omitted. |
@@ -60,10 +60,24 @@ telemetry request:
 - clipboard contents, surrounding text, selection, focused-control value, window title, process path, or
   target-app identity;
 - microphone/device names and IDs, model/file paths, model IDs, user profile paths, or stable machine IDs;
-- exception messages, stack traces, HTTP response bodies, or arbitrary provider strings.
+- exception messages, HTTP response bodies, or arbitrary provider strings;
+- stack traces, except the code positions a crash report carries (below).
 
-Crashes are represented only by `UnhandledFailure`, a typed failure category, and an optional typed error
-code. Windows may separately create operating-system crash records outside this product-controlled stream.
+In the diagnostic record a crash is represented only by `UnhandledFailure`, a typed failure category, and an
+optional typed error code. Windows may separately create operating-system crash records outside this
+product-controlled stream.
+
+## What the two senders add
+
+The record above is what the app keeps and exports. The two network senders add the following, and nothing a
+person said or typed.
+
+- Usage counts (PostHog): a random ID made on first use and saved on the PC (not derived from the machine), app
+  and Windows versions, hardware buckets, settings choices, and the fixed values of each event.
+- Crash reports (Sentry): the exception's type and numeric code, never its message; stack frames as function names,
+  file names without folders, line numbers, and code offsets; system and engine facts; recent events; and the usage
+  ID while usage counts are on, otherwise a fresh random one.
+- Both pass a second sanitizer before sending. Each is turned off by its own switch in the privacy settings.
 
 ## Local retention and export
 
