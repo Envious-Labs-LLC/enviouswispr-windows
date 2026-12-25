@@ -5,7 +5,8 @@ namespace EnviousWispr.ASR;
 
 /// <param name="HasSpeech">True when speech was heard, and whenever the check cannot tell.</param>
 /// <param name="HighestScore">The highest score seen; only meaningful when <paramref name="HasSpeech"/> is false.</param>
-public readonly record struct SpeechPresence(bool HasSpeech, float HighestScore);
+/// <param name="Failed">The check broke part way, so the answer is yes without the audio having been judged.</param>
+public readonly record struct SpeechPresence(bool HasSpeech, float HighestScore, bool Failed = false);
 
 /// <summary>
 /// Answers one question before a speech engine runs: is there any speech in this audio? Speech models
@@ -87,6 +88,22 @@ public sealed class SpeechPresenceCheck : IDisposable
             return new SpeechPresence(HasSpeech: true, HighestScore: 0);
         }
 
+        // A CHECK THAT BREAKS LETS THE TAKE THROUGH. Without this the error ends the speech worker, and the
+        // words are lost to a check that exists only to leave them out when there are none.
+        try
+        {
+            return Listen(samples);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            return new SpeechPresence(HasSpeech: true, HighestScore: 0, Failed: true);
+        }
+    }
+
+    public void Dispose() => _session.Dispose();
+
+    private SpeechPresence Listen(ReadOnlySpan<float> samples)
+    {
         var highest = 0f;
         var levels = Measure(samples);
         if (Hears(samples, levels.Loud, ref highest))
@@ -106,8 +123,6 @@ public sealed class SpeechPresenceCheck : IDisposable
 
         return new SpeechPresence(HasSpeech: false, highest);
     }
-
-    public void Dispose() => _session.Dispose();
 
     // As it is, then turned up: a quiet or whispered voice is heard better louder. The copy goes to the
     // model only.

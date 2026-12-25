@@ -478,7 +478,8 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
         }
 
         // NOBODY SPOKE, NO ENGINE: speech models invent words over silence and noise (#552).
-        if (speechCheck?.Judge(samples) is { HasSpeech: false } silent)
+        var presence = speechCheck?.Judge(samples);
+        if (presence is { HasSpeech: false } silent)
         {
             return new RuntimeWorkerResponse(
                 protocolVersion,
@@ -518,7 +519,7 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
                 transcript.RecognitionLanguage,
                 transcript.DetectedLanguageConfidence,
                 transcript.CutShort,
-                SpeechCheckOff: speechCheck is null));
+                SpeechCheckOff: presence is not { Failed: false }));
     }
     catch (TranscriptionEngineException exception)
     {

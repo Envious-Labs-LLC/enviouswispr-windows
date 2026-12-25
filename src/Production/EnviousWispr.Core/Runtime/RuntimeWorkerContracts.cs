@@ -138,5 +138,5 @@ public sealed record RuntimeWorkerTranscript(
     bool CutShort = false,
     // Set only when the speech check heard nobody, so no engine ran: the highest score it saw (#552).
     double? NoSpeechScore = null,
-    // The speech check could not be loaded, so this take went to the engine unchecked.
+    // The speech check was not there or broke, so this take went to the engine unchecked.
     bool SpeechCheckOff = false);
