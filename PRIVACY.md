@@ -27,12 +27,12 @@ The provider receives:
 
 - the transcript text, including a History entry you ask the app to polish again, a dictation recovered after
   a crash, which is processed at the next start, and the transcript of a file you transcribe with polish
-  turned on (the file's audio stays on your PC);
+  turned on (the file's audio stays on your PC). In live dictation, and when a recovered dictation is processed,
+  the text of your snippets is hidden from the provider. A file transcript has no snippets filled into it. When
+  you polish a History entry again, the saved text is sent as it reads, snippets included;
 - during live dictation, the name of the program you are dictating into (from the program's own name, never a
   window title);
 - your language or translation setting.
-
-Polishing a saved dictation again sends its saved text, snippets included, to that provider.
 
 It does not receive audio, your custom-word list, or what is on your screen. A provider failure returns the last
 valid deterministic result.

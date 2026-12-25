@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Talk naturally. Paste perfectly.</strong><br/>
-  Free, private voice-to-text for Windows. Hold a key, speak, and clean text lands where you type. Your voice never leaves your PC.<br/>
+  Fast, private, free voice-to-text for Windows. Hold a key, speak, and clean text lands where you type. Your voice never leaves your PC.<br/>
   Open source, no account, no subscription. On-device AI polish and bot-free meeting notes included.
 </p>
 
@@ -33,7 +33,7 @@
 
 ## Why EnviousWispr for Windows
 
-EnviousWispr brings private voice-to-text natively to Windows 11 (.NET 10 / WinUI 3). Hold your push-to-talk key, speak naturally, release, and cleaned text lands straight in the window where you were working.
+EnviousWispr brings fast, private voice-to-text natively to Windows 11 (.NET 10 / WinUI 3). Hold your push-to-talk key, speak naturally, release, and cleaned text lands straight in the window where you were working.
 
 - **Your voice stays on your PC:** Microphone capture, speech recognition, deterministic cleanup, and local **EG-1** AI polish all run on your machine, offline once the models are downloaded.
 - **No subscription or account wall:** The app is free and open source under GPLv3, with zero paywalls and no Envious Labs account required.
