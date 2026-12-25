@@ -41,15 +41,28 @@ internal sealed class ParakeetVocabulary
         " these",
     };
 
+    // THE UNKNOWN PIECE IS GREEK'S FINAL SIGMA. No Parakeet alphabet has "ς", and the model writes its unknown
+    // piece where the letter belongs. The shipped Ultra export adds this block to that piece's score so it is
+    // never chosen; it is taken off only straight after a Greek letter. Ref: #550.
+    private const float UnknownPieceBlock = -10_000f;
+
+    // A real score is below this once the block is off. A file with a smaller block, or none, lands above it, and
+    // one with a larger block never beats a real piece: both are chosen from exactly as before.
+    private const float HighestUnblockedScore = 50f;
+
     private readonly bool[] _latinMask;
     private readonly bool[] _cyrillicMask;
     private readonly bool[] _greekMask;
     private readonly bool[] _frenchEnglishBlocklistMask;
+    private readonly bool[] _endsInGreekLetter;
+    private readonly int _unknownIndex;
 
     private ParakeetVocabulary(string[] tokens, int blankIndex)
     {
         Tokens = tokens;
         BlankIndex = blankIndex;
+        _unknownIndex = Array.IndexOf(tokens, "<unk>");
+        _endsInGreekLetter = Array.ConvertAll(tokens, EndsInGreek);
         _latinMask = BuildScriptMask(tokens, blankIndex, ParakeetScript.Latin);
         _cyrillicMask = BuildScriptMask(tokens, blankIndex, ParakeetScript.Cyrillic);
         _greekMask = BuildScriptMask(tokens, blankIndex, ParakeetScript.Greek);
@@ -97,9 +110,66 @@ internal sealed class ParakeetVocabulary
         ReadOnlySpan<float> logits,
         int blankIndex,
         bool[]? allowedTokenMask,
+        bool[]? blockedTokenMask) =>
+        Restrict(logits, IndexOfMaximum(logits), blankIndex, allowedTokenMask, blockedTokenMask);
+
+    /// <summary>One greedy choice, told which piece the model wrote last.</summary>
+    /// <remarks>The unknown piece is never swapped for a letter, mark or digit by the language lock.</remarks>
+    internal int SelectAfter(
+        ReadOnlySpan<float> logits,
+        int previousToken,
+        bool[]? allowedTokenMask,
         bool[]? blockedTokenMask)
     {
         var selected = IndexOfMaximum(logits);
+        if (selected == _unknownIndex)
+        {
+            return selected;
+        }
+
+        var choice = Restrict(logits, selected, BlankIndex, allowedTokenMask, blockedTokenMask);
+        if (_unknownIndex >= 0 && EndsInGreekLetter(previousToken))
+        {
+            // Measured against what would be written otherwise, so a piece the lock rules out does not hide it.
+            var unblocked = logits[_unknownIndex] - UnknownPieceBlock;
+            if (unblocked <= HighestUnblockedScore && unblocked > logits[choice])
+            {
+                return _unknownIndex;
+            }
+        }
+
+        return choice;
+    }
+
+    internal bool IsUnknown(int token) => token == _unknownIndex;
+
+    internal bool EndsInGreekLetter(int token) =>
+        (uint)token < (uint)_endsInGreekLetter.Length && _endsInGreekLetter[token];
+
+    // A separate accent mark belongs to the letter before it.
+    private static bool EndsInGreek(string piece)
+    {
+        for (var index = piece.Length - 1; index >= 0; index--)
+        {
+            var letter = piece[index];
+            if (char.GetUnicodeCategory(letter) == System.Globalization.UnicodeCategory.NonSpacingMark)
+            {
+                continue;
+            }
+
+            return letter is (>= '\u0370' and <= '\u03FF') or (>= '\u1F00' and <= '\u1FFF') && char.IsLetter(letter);
+        }
+
+        return false;
+    }
+
+    private static int Restrict(
+        ReadOnlySpan<float> logits,
+        int selected,
+        int blankIndex,
+        bool[]? allowedTokenMask,
+        bool[]? blockedTokenMask)
+    {
         if (selected == blankIndex)
         {
             return selected;

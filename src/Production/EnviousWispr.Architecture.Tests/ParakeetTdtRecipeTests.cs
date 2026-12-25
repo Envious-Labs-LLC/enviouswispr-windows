@@ -4,7 +4,7 @@ using EnviousWispr.Core.Runtime;
 
 namespace EnviousWispr.Architecture.Tests;
 
-public sealed class ParakeetTdtRecipeTests
+public sealed partial class ParakeetTdtRecipeTests
 {
     private static readonly string[] TestTokens =
     [

@@ -32,6 +32,7 @@ internal sealed class ParakeetTdtRecipe
     internal const float SpeechRmsCeiling = 0.008f;
 
     private const char SentencePieceBoundary = '\u2581';
+    private const char FinalSigma = '\u03C2';
     private const int RmsBlockFrames = 64;
 
     private readonly ParakeetTranscriptionEngine.IParakeetBackend _backend;
@@ -41,7 +42,8 @@ internal sealed class ParakeetTdtRecipe
     private readonly bool[] _punctuationOrSymbol;
     private readonly int[] _caseVariant;
 
-    internal readonly record struct DecodedToken(int Id, int Frame, int Duration);
+    /// <param name="UnknownFrame">Where the model wrote its unknown piece right after this one, or -1.</param>
+    internal readonly record struct DecodedToken(int Id, int Frame, int Duration, int UnknownFrame = -1);
 
     internal readonly record struct SinglePassRescueResult(
         IReadOnlyList<DecodedToken> Tokens,
@@ -171,6 +173,7 @@ internal sealed class ParakeetTdtRecipe
         var effectiveTotal = Math.Max(FrameSamples, Math.Min(totalSamples, speechEnd));
         var outputs = new List<List<DecodedToken>>();
         var windowRanges = new List<(int StartSample, int EndSample)>();
+        var heardBeforeCut = new List<DecodedToken>();
         var start = 0;
         var windowIndex = 0;
         var allowFullPrecisionFallback = singlePassBlankRescue is not null;
@@ -206,7 +209,8 @@ internal sealed class ParakeetTdtRecipe
                     cancellationToken,
                     emitAfterFrame: start / FrameSamples,
                     startFrame: 0,
-                    allowFullPrecisionFallback: allowFullPrecisionFallback));
+                    allowFullPrecisionFallback: allowFullPrecisionFallback,
+                    heard: heardBeforeCut));
             }
             else
             {
@@ -242,6 +246,8 @@ internal sealed class ParakeetTdtRecipe
             seamRanges.Add((Math.Max(0, seamStart), seamEnd));
             merged = Merge(merged, outputs[i]);
         }
+
+        HandOverWordMarks(heardBeforeCut, merged);
 
         merged = EnforceMonotonic(merged);
         if (outputs.Count > 1)
@@ -318,7 +324,8 @@ internal sealed class ParakeetTdtRecipe
         CancellationToken cancellationToken,
         int? emitAfterFrame = null,
         int? startFrame = null,
-        bool allowFullPrecisionFallback = false)
+        bool allowFullPrecisionFallback = false,
+        List<DecodedToken>? heard = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var realSampleCount = samples.Length;
@@ -361,7 +368,8 @@ internal sealed class ParakeetTdtRecipe
             runContext,
             cancellationToken,
             emitAfterFrame,
-            startFrame);
+            startFrame,
+            heard: heard);
         if (decoded.Count == 0 && allowFullPrecisionFallback)
         {
             try
@@ -387,7 +395,8 @@ internal sealed class ParakeetTdtRecipe
                         runContext,
                         cancellationToken,
                         emitAfterFrame,
-                        startFrame);
+                        startFrame,
+                        heard: heard);
                     if (fp32Decoded.Count > 0)
                     {
                         return fp32Decoded;
@@ -423,7 +432,8 @@ internal sealed class ParakeetTdtRecipe
         CancellationToken cancellationToken,
         int? emitAfterFrame = null,
         int? startFrame = null,
-        Action<double>? onDecodeProgress = null)
+        Action<double>? onDecodeProgress = null,
+        List<DecodedToken>? heard = null)
     {
         var encoderDimension = _backend.EncoderDimension;
         if (encodedLength <= 0 ||
@@ -458,6 +468,9 @@ internal sealed class ParakeetTdtRecipe
         var count = 0;
         var tokenLimit = TokenLimit(frames);
         var lastReportedFrame = t - 16;
+
+        // The limit is on pieces written, so the unknown piece leaves it as it was.
+        bool CountsWithinLimit(int piece) => _vocabulary.IsUnknown(piece) || ++count <= tokenLimit;
 
         while (t < frames)
         {
@@ -500,14 +513,9 @@ internal sealed class ParakeetTdtRecipe
             t += duration;
             if (t >= frames)
             {
-                if (isLast && token != blankIndex && current < frames && ++count <= tokenLimit)
+                if (isLast && token != blankIndex && current < frames && CountsWithinLimit(token))
                 {
-                    var globalFrame = current + offsetFrame;
-                    if (emitAfterFrame is null || globalFrame >= emitAfterFrame.Value)
-                    {
-                        decoded.Add(new DecodedToken(token, globalFrame, duration));
-                    }
-
+                    Emit(decoded, new DecodedToken(token, current + offsetFrame, duration), lastHistoryToken);
                     lastHistoryToken = token;
                 }
 
@@ -519,17 +527,12 @@ internal sealed class ParakeetTdtRecipe
                 continue;
             }
 
-            if (++count > tokenLimit)
+            if (!CountsWithinLimit(token))
             {
                 break;
             }
 
-            var global = current + offsetFrame;
-            if (emitAfterFrame is null || global >= emitAfterFrame.Value)
-            {
-                decoded.Add(new DecodedToken(token, global, duration));
-            }
-
+            Emit(decoded, new DecodedToken(token, current + offsetFrame, duration), lastHistoryToken);
             lastHistoryToken = token;
             atFrame = current == lastEmit ? atFrame + 1 : 1;
             lastEmit = current;
@@ -576,19 +579,18 @@ internal sealed class ParakeetTdtRecipe
                     cancellationToken);
 
                 var duration = MapDuration(step.Step);
-                if (step.Token == blankIndex || !IsPunctuationPiece(_vocabulary.Tokens[step.Token]))
+                // A take that ends on a Greek word can give its final sigma only here.
+                var finalSigma = _vocabulary.IsUnknown(step.Token) &&
+                    lastHistoryToken is { } previous && _vocabulary.EndsInGreekLetter(previous);
+                if (step.Token == blankIndex ||
+                    (!finalSigma && !IsPunctuationPiece(_vocabulary.Tokens[step.Token])))
                 {
                     blanks++;
                 }
                 else
                 {
                     blanks = 0;
-                    var global = Math.Min(index, frames - 1) + offsetFrame;
-                    if (emitAfterFrame is null || global >= emitAfterFrame.Value)
-                    {
-                        decoded.Add(new DecodedToken(step.Token, global, 1));
-                    }
-
+                    Emit(decoded, new DecodedToken(step.Token, Math.Min(index, frames - 1) + offsetFrame, 1), lastHistoryToken);
                     lastHistoryToken = step.Token;
                     Array.Copy(scratchState1, state1, stateLength);
                     Array.Copy(scratchState2, state2, stateLength);
@@ -599,10 +601,43 @@ internal sealed class ParakeetTdtRecipe
             }
         }
 
+        // Frames only go up, so cutting here lists the same pieces and still knows what was heard before the cut.
+        if (emitAfterFrame is { } firstFrame)
+        {
+            heard?.AddRange(decoded);
+            decoded.RemoveAll(piece => piece.Frame < firstFrame);
+        }
+
         return decoded;
     }
 
+    // The unknown piece is never listed, so joining windows sees only real pieces: it marks the one it followed.
+    private void Emit(List<DecodedToken> decoded, DecodedToken token, int? previous)
+    {
+        if (!_vocabulary.IsUnknown(token.Id))
+        {
+            decoded.Add(token);
+        }
+        else if (decoded.Count > 0 && decoded[^1].Id == previous)
+        {
+            decoded[^1] = decoded[^1] with { UnknownFrame = token.Frame };
+        }
+    }
+
     internal List<DecodedToken> Merge(IReadOnlyList<DecodedToken> left, IReadOnlyList<DecodedToken> right)
+    {
+        var merged = Join(left, right);
+        if (left.Count > 0 && right.Count > 0)
+        {
+            var overlapFrames = (int)(OverlapSeconds / SecondsPerFrame);
+            HandOverWordMarks(left, merged, fromFrame: right[0].Frame - (2 * overlapFrames));
+            HandOverWordMarks(right, merged);
+        }
+
+        return merged;
+    }
+
+    private List<DecodedToken> Join(IReadOnlyList<DecodedToken> left, IReadOnlyList<DecodedToken> right)
     {
         if (left.Count == 0)
         {
@@ -749,7 +784,12 @@ internal sealed class ParakeetTdtRecipe
 
         for (var x = 0; x < matches.Count; x++)
         {
-            result.Add(left[leftIndices[x]]);
+            // One sound heard by both windows, also where a window starts inside a word and only the piece matches.
+            var kept = left[leftIndices[x]];
+            var copy = right[rightIndices[x]];
+            result.Add(copy.UnknownFrame >= 0 && WordEndingAt(right, rightIndices[x]) is not null
+                ? HandOverMark(copy, kept)
+                : kept);
             if (x < matches.Count - 1)
             {
                 var gapLeftCount = Math.Max(0, leftIndices[x + 1] - (leftIndices[x] + 1));
@@ -999,11 +1039,13 @@ internal sealed class ParakeetTdtRecipe
                 !string.Equals(previous, previousLower, StringComparison.Ordinal))
             {
                 keep[lastKept] = false;
+                HandOverMark(words[lastKept], words[i]);
                 lastKept = i;
             }
             else
             {
                 keep[i] = false;
+                HandOverMark(words[i], words[lastKept]);
             }
         }
 
@@ -1170,6 +1212,7 @@ internal sealed class ParakeetTdtRecipe
                         blockedTokenMask,
                         runContext,
                         cancellationToken);
+                    HandOverWordMarks(window, working);
 
                     var candidate = new List<DecodedToken>();
                     foreach (var token in window)
@@ -1235,18 +1278,123 @@ internal sealed class ParakeetTdtRecipe
         }
 
         var text = new StringBuilder();
-        foreach (var token in tokens)
+        for (var i = 0; i < tokens.Count; i++)
         {
-            text.Append(_vocabulary.Tokens[token.Id]);
+            text.Append(_vocabulary.Tokens[tokens[i].Id]);
+            if (TakesFinalSigma(_vocabulary, tokens, i))
+            {
+                text.Append(FinalSigma);
+            }
         }
 
         return ParakeetTranscriptionEngine.NormalizeDecodedTokenText(
             text.ToString().Replace(SentencePieceBoundary, ' '));
     }
 
+    // Two hearings of one sound, and one is dropped: the kept one takes a mark that only the dropped one has.
+    internal static DecodedToken HandOverMark(DecodedToken dropped, DecodedToken kept) =>
+        dropped.UnknownFrame < 0 || kept.UnknownFrame >= 0
+            ? kept
+            : kept with { UnknownFrame = kept.Frame + Math.Max(0, dropped.UnknownFrame - dropped.Frame) };
+
+    // Two copies of one word, from last letter to last letter: the kept copy may end in a comma.
+    private void HandOverMark(List<DecodedToken> droppedWord, List<DecodedToken> keptWord)
+    {
+        var from = droppedWord.FindLastIndex(piece => HasLetter(piece.Id));
+        var to = keptWord.FindLastIndex(piece => HasLetter(piece.Id));
+        if (from >= 0 && to >= 0)
+        {
+            keptWord[to] = HandOverMark(droppedWord[from], keptWord[to]);
+        }
+    }
+
+    // Where the two hearings are not paired piece by piece: the mark goes to the same word at the same time.
+    internal void HandOverWordMarks(IReadOnlyList<DecodedToken> heard, List<DecodedToken> kept, int fromFrame = 0)
+    {
+        var slack = (int)(OverlapSeconds / SecondsPerFrame);
+        for (var i = 0; i < heard.Count; i++)
+        {
+            var source = heard[i];
+            if (source.UnknownFrame < 0 || source.Frame < fromFrame || WordEndingAt(heard, i) is not { } word)
+            {
+                continue;
+            }
+
+            var best = -1;
+            var bestDistance = int.MaxValue;
+            for (var j = kept.Count - 1; j >= 0 && kept[j].Frame >= source.Frame - slack; j--)
+            {
+                var distance = Math.Abs(kept[j].Frame - source.Frame);
+                if (distance < bestDistance &&
+                    distance * SecondsPerFrame < OverlapSeconds / 2.0 &&
+                    string.Equals(WordEndingAt(kept, j), word, StringComparison.Ordinal))
+                {
+                    best = j;
+                    bestDistance = distance;
+                }
+            }
+
+            if (best >= 0)
+            {
+                kept[best] = HandOverMark(source, kept[best]);
+            }
+        }
+    }
+
+    // The letters of the word whose last letter is in this piece, in lower case; null anywhere else.
+    private string? WordEndingAt(IReadOnlyList<DecodedToken> tokens, int index)
+    {
+        if (!HasLetter(tokens[index].Id))
+        {
+            return null;
+        }
+
+        for (var next = index + 1; next < tokens.Count && !IsBoundary(_vocabulary.Tokens[tokens[next].Id]); next++)
+        {
+            if (HasLetter(tokens[next].Id))
+            {
+                return null;
+            }
+        }
+
+        var start = index;
+        while (start > 0 && !IsBoundary(_vocabulary.Tokens[tokens[start].Id]))
+        {
+            start--;
+        }
+
+        var word = new StringBuilder();
+        for (var i = start; i <= index; i++)
+        {
+            word.Append(StripBoundaryPrefix(_vocabulary.Tokens[tokens[i].Id]));
+        }
+
+        return TrimPunctuationAndWhitespace(word.ToString()).ToLowerInvariant();
+    }
+
+    private bool HasLetter(int tokenId) =>
+        !_vocabulary.IsUnknown(tokenId) && _vocabulary.Tokens[tokenId].Any(char.IsLetter);
+
+    // Decided on the joined pieces, because a later piece can still continue the word.
+    private static bool TakesFinalSigma(ParakeetVocabulary vocabulary, IReadOnlyList<DecodedToken> tokens, int index)
+    {
+        if (tokens[index].UnknownFrame < 0 || !vocabulary.EndsInGreekLetter(tokens[index].Id))
+        {
+            return false;
+        }
+
+        if (index + 1 == tokens.Count)
+        {
+            return true;
+        }
+
+        var next = vocabulary.Tokens[tokens[index + 1].Id];
+        return next.Length == 0 || IsBoundary(next) || char.IsPunctuation(next[0]);
+    }
+
     internal static TranscriptTokenTiming[] BuildTimings(
         IReadOnlyList<DecodedToken> tokens,
-        string[] vocabularyTokens,
+        ParakeetVocabulary vocabulary,
         TimeSpan fullAudioDuration,
         int startSampleOffset = 0)
     {
@@ -1265,7 +1413,14 @@ internal sealed class ParakeetTdtRecipe
         {
             var token = tokens[i];
             var rawStart = startOffset + TimeSpan.FromSeconds(token.Frame * SecondsPerFrame);
-            var rawEnd = startOffset + TimeSpan.FromSeconds((token.Frame + Math.Max(1, token.Duration)) * SecondsPerFrame);
+            var sigma = TakesFinalSigma(vocabulary, tokens, i);
+            var endFrame = token.Frame + Math.Max(1, token.Duration);
+            if (sigma)
+            {
+                endFrame = Math.Max(endFrame, token.UnknownFrame + 1);
+            }
+
+            var rawEnd = startOffset + TimeSpan.FromSeconds(endFrame * SecondsPerFrame);
             if (i + 1 < tokens.Count)
             {
                 var nextStart = startOffset + TimeSpan.FromSeconds(tokens[i + 1].Frame * SecondsPerFrame);
@@ -1293,7 +1448,8 @@ internal sealed class ParakeetTdtRecipe
             }
 
             previousStart = clampedStart;
-            result[i] = new TranscriptTokenTiming(vocabularyTokens[token.Id], clampedStart, clampedEnd);
+            var piece = vocabulary.Tokens[token.Id];
+            result[i] = new TranscriptTokenTiming(sigma ? piece + FinalSigma : piece, clampedStart, clampedEnd);
         }
 
         return result;

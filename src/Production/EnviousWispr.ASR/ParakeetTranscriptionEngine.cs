@@ -409,7 +409,7 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
         var fullDuration = TimeSpan.FromSeconds(samples.Length / (double)RequiredSampleRate);
         var timings = ParakeetTdtRecipe.BuildTimings(
             recipeResult.Tokens,
-            _vocabulary.Tokens,
+            _vocabulary,
             fullDuration,
             recipeResult.StartSampleOffset);
         return new Transcript(
@@ -949,6 +949,7 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
         private readonly InferenceSession _preprocessor;
         private readonly InferenceSession _encoder;
         private readonly InferenceSession _decoder;
+        private readonly ParakeetVocabulary _vocabulary;
         private InferenceSession? _fp32FallbackEncoder;
         private bool _fp32FallbackUnavailable;
 
@@ -958,6 +959,7 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
             InferenceSession preprocessor,
             InferenceSession encoder,
             InferenceSession decoder,
+            ParakeetVocabulary vocabulary,
             int encoderDimension,
             int stateLeadingDimension,
             int stateDimension)
@@ -967,6 +969,7 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
             _preprocessor = preprocessor;
             _encoder = encoder;
             _decoder = decoder;
+            _vocabulary = vocabulary;
             EncoderDimension = encoderDimension;
             StateLeadingDimension = stateLeadingDimension;
             StateDimension = stateDimension;
@@ -1014,6 +1017,7 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
                         preprocessor,
                         encoder,
                         decoder,
+                        vocabulary,
                         encoderDimension,
                         stateLeadingDimension,
                         stateDimension),
@@ -1325,9 +1329,9 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
                 decoderPhase.Returned();
 
                 var output = TensorSpan<float>(result[0]);
-                var token = ParakeetVocabulary.SelectToken(
+                var token = _vocabulary.SelectAfter(
                     output[..vocabularySize],
-                    blankIndex,
+                    previousToken: target[0],
                     allowedTokenMask,
                     blockedTokenMask);
                 var step = ParakeetVocabulary.IndexOfMaximum(output[vocabularySize..]);

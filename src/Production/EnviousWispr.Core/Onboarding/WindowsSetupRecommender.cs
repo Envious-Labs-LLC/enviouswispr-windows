@@ -77,7 +77,9 @@ public static class WindowsSetupRecommender
 
     /// <summary>
     /// Languages Parakeet technically lists in its 25-language lock table that should still recommend
-    /// Whisper during setup advice (matching macOS 1e6ee7016: Greek drops final sigma in Parakeet).
+    /// Whisper during setup advice, following macOS 1e6ee7016, made because Parakeet dropped Greek's final
+    /// sigma. Windows writes that letter since #550 (word error on 50 public Greek recordings, processor:
+    /// 32.61% before, 21.96% after). The advice stays until Parakeet is compared with what Setup suggests.
     /// </summary>
     public static IReadOnlySet<string> ParakeetAdviceExclusions { get; } = new ReadOnlySet<string>(
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
