@@ -373,7 +373,6 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
                 MaximumWorkerRestarts = 0,
                 AllowFullPrecisionFallback = false,
                 ResourceAdmission = null,
-                AllowThreadSpinning = false,
             };
         }
 

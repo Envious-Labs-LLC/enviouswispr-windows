@@ -12,5 +12,4 @@ public sealed record ParakeetEngineOptions(
     int CudaDeviceId = 0,
     string? CudaRuntimeDirectory = null,
     bool AllowFullPrecisionFallback = true,
-    Action<string>? OnInitStage = null,
-    bool AllowThreadSpinning = true);
+    Action<string>? OnInitStage = null);

@@ -736,12 +736,9 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
             IntraOpNumThreads = options.IntraOpThreads,
             InterOpNumThreads = options.InterOpThreads,
         };
-        if (!options.AllowThreadSpinning)
-        {
-            // Idle worker threads busy-wait for the next pass by default. A preview runs a pass every
-            // half second, so the waiting alone kept most of the processor busy while recording (#497).
-            sessionOptions.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
-        }
+        // Idle worker threads busy-wait for the next pass by default, which held the processor busy for
+        // seconds after the words were ready (#548) and through a whole recording with live preview (#497).
+        sessionOptions.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
 
         if (options.Provider == RuntimeProviderKind.Cuda)
         {
