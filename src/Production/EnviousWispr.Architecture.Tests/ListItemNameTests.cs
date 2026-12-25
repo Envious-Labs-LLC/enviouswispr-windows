@@ -98,6 +98,8 @@ public sealed class ListItemNameTests
     private static (int CheckedSites, List<string> Problems) Scan(IReadOnlyList<(string Path, string Text)> sources)
     {
         var trees = sources.Select(source => CSharpSyntaxTree.ParseText(source.Text, path: source.Path)).ToArray();
+        // Every assembly this test run loads, the production projects the test project references among them. One
+        // that were missing would fail the scan as "cannot tell", not pass it.
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path));
