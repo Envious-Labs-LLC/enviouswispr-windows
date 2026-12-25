@@ -337,7 +337,7 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
         await WaitUntilAsync(() => watcher.WeakHeldCount == 1);
 
         // User restores or keeps original "Quentin's" (including with added comma) -> weak-held pair must NOT be cross-paired and saved.
-        // Emitted off the thread pool, so a wrongly released save is queued ahead of the judge's and runs first.
+        // Emitted off the thread pool, so a wrongly released save is queued ahead of the judge and in practice runs first.
         var emit = new Thread(() => observer.Emit(new PastedRegionEvent.Settled(strongEdited + " on Kubernetes", SettleEvidence.Strong)));
         emit.Start();
         emit.Join();
