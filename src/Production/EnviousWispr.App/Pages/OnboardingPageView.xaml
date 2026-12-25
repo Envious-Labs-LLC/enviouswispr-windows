@@ -222,7 +222,7 @@
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandOnboardingTextSpacing}">
                                         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Free and open source" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="No account. No subscription. Anonymous usage and crash reports only." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="No account. No subscription. Anonymous usage and crash reports." TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
@@ -235,7 +235,7 @@
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                                     <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Privacy &amp; data" />
                                     <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Audio stays on this PC; dictated text stays local unless you turn on cloud polish. Anonymous usage metrics and crash reports are on by default to help us catch broken updates, and can be turned off anytime in Privacy." TextWrapping="Wrap" />
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Uninstalling keeps your history and downloaded models. To remove them, use Delete all EnviousWispr data on the Your data page before you uninstall." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Uninstalling keeps your history and downloaded models. To remove them, use Delete all EnviousWispr data in App Settings, under Backup, before you uninstall." TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </Border>
