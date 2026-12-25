@@ -109,7 +109,8 @@ public partial class App
                 // Speech on the processor because the card was tried or checked and did not serve.
                 var ruledOut = _transcriptionEngine is { Provider: RuntimeProviderKind.Cpu } &&
                     WarmUpLedger.ProviderFor(key, WarmUpStamp()) == RuntimeProviderKind.Cpu;
-                _graphicsMemoryPolicy.Reading(key, reading, GraphicsMemoryNeed(engine), ruledOut);
+                _graphicsMemoryPolicy.Reading(
+                    key, reading, GraphicsMemoryNeed(engine), ruledOut, GraphicsMemoryMost(engine));
                 var processorTime = WarmUpLedger.ProcessorTimeFor(key, WarmUpStamp());
                 if (take is { Warm: true })
                 {
@@ -180,9 +181,16 @@ public partial class App
     }
 
     /// <summary>Everything a load of that model has to find room for on the card, not only speech.</summary>
-    private long? GraphicsMemoryNeed(FinalAsrEngine engine)
+    private long? GraphicsMemoryNeed(FinalAsrEngine engine) =>
+        WithTheRest(GraphicsMemoryNeeds.SpeechOnceLoaded(engine, _whisperPackOnDisk));
+
+    /// <summary>The same with the most that model holds after many dictations.</summary>
+    private long? GraphicsMemoryMost(FinalAsrEngine engine) =>
+        WithTheRest(GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk));
+
+    private long? WithTheRest(long? speech)
     {
-        if (GraphicsMemoryNeeds.SpeechOnceLoaded(engine, _whisperPackOnDisk) is not { } need)
+        if (speech is not { } need)
         {
             return null;
         }

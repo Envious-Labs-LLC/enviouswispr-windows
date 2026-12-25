@@ -185,6 +185,10 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     // Speech left the card while other programs held more of it than a desktop does.
     private bool _movedBesideOthers;
 
+    // The model spilled although a load would fit, so it had grown: a whole load is then not room enough.
+    private bool _grown;
+    private bool _movedGrown;
+
     public GraphicsMemoryPlacement Placement { get; private set; }
 
     /// <summary>
@@ -242,8 +246,14 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     /// PC's memory with room to spare (#549). A spilled model moves back by itself once there is room. One
     /// moved to the processor goes back with room for a whole load, or, if other programs were on the card
     /// when it moved, once they are gone: it served that card before them, whatever the sum says.
+    /// A model can also grow past the room in long use: <paramref name="mostBytes"/> is what it holds then.
     /// </remarks>
-    public void Reading(string model, GraphicsMemoryReading? reading, long? needBytes, bool cardRuledOut = false)
+    public void Reading(
+        string model,
+        GraphicsMemoryReading? reading,
+        long? needBytes,
+        bool cardRuledOut = false,
+        long? mostBytes = null)
     {
         if (!IsAbout(model))
         {
@@ -258,13 +268,29 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
             return;
         }
 
-        CardTooSmall = fit == GraphicsMemoryFit.TooSmall;
         _otherProgramsBytes = reading!.OtherProgramsBytes;
+        if (Placement != GraphicsMemoryPlacement.Processor)
+        {
+            _grown = fit == GraphicsMemoryFit.Fits && reading.SpeechSpilled &&
+                GraphicsMemoryNeeds.Fit(reading, mostBytes) is
+                    GraphicsMemoryFit.DoesNotFit or GraphicsMemoryFit.TooSmall;
+            if (_grown)
+            {
+                fit = GraphicsMemoryNeeds.Fit(reading, mostBytes);
+            }
+        }
+
+        // A card ruled out for its size stays said that way, whatever else then fills it.
+        CardTooSmall = fit == GraphicsMemoryFit.TooSmall ||
+            (cardRuledOut && CardTooSmall && fit == GraphicsMemoryFit.DoesNotFit);
         var isShort = fit != GraphicsMemoryFit.Fits;
         if (Placement == GraphicsMemoryPlacement.Processor)
         {
             // Speech is not on the card, so there is no spill figure to wait for.
-            if (isShort &&
+            var room = _movedGrown
+                ? GraphicsMemoryNeeds.Fit(reading, mostBytes) == GraphicsMemoryFit.Fits
+                : !isShort;
+            if (!room &&
                 !(_movedBesideOthers && _otherProgramsBytes <= GraphicsMemoryNeeds.DesktopAllowanceBytes))
             {
                 return;
@@ -318,6 +344,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         {
             Placement = GraphicsMemoryPlacement.Processor;
             _movedBesideOthers = _otherProgramsBytes > GraphicsMemoryNeeds.DesktopAllowanceBytes;
+            _movedGrown = _grown;
             _slowTakes = 0;
         }
     }
@@ -338,6 +365,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
 
         // Short on memory is "DoesNotFit", which only other programs can cause.
         _movedBesideOthers = true;
+        _movedGrown = false;
         _slowTakes = 0;
         _lastReading = clock.GetUtcNow();
         return true;
@@ -351,6 +379,8 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         CardTooSmall = false;
         CardRuledOut = false;
         _movedBesideOthers = false;
+        _grown = false;
+        _movedGrown = false;
         _otherProgramsBytes = 0;
         _slowTakes = 0;
     }

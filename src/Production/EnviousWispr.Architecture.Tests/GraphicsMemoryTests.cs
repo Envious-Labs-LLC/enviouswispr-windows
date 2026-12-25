@@ -522,6 +522,41 @@ public sealed class GraphicsMemoryTests
         // Room found later: nothing to say again.
         policy.Reading(Model, Free(large + GraphicsMemoryNeeds.MarginBytes), large, cardRuledOut: true);
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
+
+        // A game on a card ruled out for its size changes nothing that is said.
+        var withCleanup = large + GraphicsMemoryNeeds.Polish("eg-1");
+        policy.Reading(Model, new GraphicsMemoryReading(6144 * MiB, 500 * MiB, 0), withCleanup, cardRuledOut: true);
+        policy.Reading(Model, new GraphicsMemoryReading(6144 * MiB, 3500 * MiB, 0), withCleanup, cardRuledOut: true);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Shown);
+        Assert.True(policy.CardTooSmall);
+    }
+
+    [Fact]
+    public void AModelThatGrewPastTheRoomIsSaidAndOnlyGoesBackWithRoomForWhatItGrewTo()
+    {
+        var loaded = GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.Quantized)!.Value;
+        var most = GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.Quantized)!.Value;
+        GraphicsMemoryReading Card(int othersMiB, long? inPcMemory) => new(8192 * MiB, othersMiB * MiB, 0, inPcMemory);
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+
+        // A load fits beside 6300 MiB, what the model grows to does not.
+        policy.Reading(Model, Card(6300, 20 * MiB), loaded, mostBytes: most);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+        policy.Reading(Model, Card(6300, 1000 * MiB), loaded, mostBytes: most);
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+        Assert.False(policy.CardTooSmall);
+
+        for (var take = 0; take < 2; take++)
+        {
+            policy.CardTake(Model, TimeSpan.FromSeconds(9), Clip, TimeSpan.FromSeconds(1), Clip);
+        }
+
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
+        policy.Reading(Model, Card(6300, null), loaded, mostBytes: most);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
+        policy.Reading(Model, Card(6000, null), loaded, mostBytes: most);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
     }
 
     [Fact]
