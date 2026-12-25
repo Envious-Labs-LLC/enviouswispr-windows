@@ -125,11 +125,9 @@ public partial class App
             return false;
         }
 
-        var cuda = hardware.Cuda.IsDriverAvailable && hardware.Cuda.DeviceCount > 0;
         return engine switch
         {
-            FinalAsrEngine.Parakeet => cuda && hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
-                hardware.HasActiveAdapter(GraphicsVendor.Nvidia),
+            FinalAsrEngine.Parakeet => false,
             FinalAsrEngine.Whisper or FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
                 WantsVulkan(engine, hardware) &&
                 WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu,

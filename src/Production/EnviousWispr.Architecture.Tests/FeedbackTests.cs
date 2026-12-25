@@ -453,8 +453,7 @@ public sealed class FeedbackTests : IDisposable
             TotalPhysicalMemoryBytes: 32UL * 1024 * 1024 * 1024,
             GraphicsAdapters: [new GraphicsAdapterCapability(GraphicsVendor.Nvidia, IsActive: true, IsDirectMlCandidate: true)],
             IsDirectMlRuntimeAvailable: true,
-            Cuda: new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12040),
-            IsOnnxRuntimeCudaDependencySetAvailable: true);
+            Cuda: new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12040));
 
         var snapshot = coordinator.BuildDiagnosticsSnapshot(settings, cudaHardware);
         Assert.Equal("0.19.0", snapshot.AppVersion);

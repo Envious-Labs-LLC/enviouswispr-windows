@@ -83,7 +83,7 @@ public sealed class DiagnosticRuntimeSelectionReasonTests
     /// </remarks>
     [Theory]
     [InlineData(RuntimeProviderKind.Cpu, DiagnosticRuntimeSelectionReason.ProcessorSelectedByUserChoice)]
-    [InlineData(RuntimeProviderKind.Cuda, DiagnosticRuntimeSelectionReason.GpuSelected)]
+    [InlineData(RuntimeProviderKind.Vulkan, DiagnosticRuntimeSelectionReason.GpuSelected)]
     [InlineData(RuntimeProviderKind.DirectMl, DiagnosticRuntimeSelectionReason.GpuSelected)]
     public void ManualAcceptanceIsReportedAgainstTheProviderTheUserChose(
         RuntimeProviderKind provider,

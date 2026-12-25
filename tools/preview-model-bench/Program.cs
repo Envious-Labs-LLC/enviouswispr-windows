@@ -108,10 +108,8 @@ if (!string.IsNullOrWhiteSpace(prefixReferencesPath))
         fixtures);
 }
 
-// THE SAME HARDWARE PROBE PRODUCTION USES (ConfigureLivePreview / ParakeetRuntimeSelector / WhisperRuntimeSelector),
-// scoped to the selected release channel's app data directory so one channel never borrows another channel's CUDA pack.
-var cudaRuntimeDirectory = PreviewModelBenchEvaluation.ResolveCudaRuntimeDirectory(activeAppDataDirectory);
-var hardware = await new WindowsHardwareDiscovery(cudaRuntimeDirectory).ProbeAsync();
+// THE SAME HARDWARE PROBE PRODUCTION USES (ConfigureLivePreview / ParakeetRuntimeSelector / WhisperRuntimeSelector).
+var hardware = await new WindowsHardwareDiscovery().ProbeAsync();
 var previewThreads = PreviewModelBenchEvaluation.ChoosePreviewThreads(hardware);
 var whisperProbe = new LocalWhisperModelProbe();
 var parakeetProbe = new LocalParakeetModelProbe();
@@ -134,12 +132,6 @@ var parakeetInt8Directory = PreviewModelBenchEvaluation.ResolveCandidateModelDir
     modelsRoot,
     repositoryRoot,
     releaseChannel: releaseChannelArg);
-var parakeetFp32Directory = PreviewModelBenchEvaluation.ResolveCandidateModelDirectory(
-    ParakeetModelIds.Final,
-    directory => parakeetProbe.Probe(directory).Fp32Complete,
-    modelsRoot,
-    repositoryRoot,
-    releaseChannel: releaseChannelArg);
 
 var candidates = new List<Candidate?>
 {
@@ -151,10 +143,6 @@ var candidates = new List<Candidate?>
         whisperTurboDirectory, ModelFile: null),
     new($"{ParakeetModelIds.Final} int8", FinalAsrEngine.Parakeet, WhisperModelPack.Quantized,
         parakeetInt8Directory, ModelFile: null),
-    // THE PRODUCT REFUSES THE QUANTIZED PARAKEET PACK ON THE CARD before it looks for any library, so a card
-    // candidate is the full-precision pack, named as such (ParakeetTranscriptionEngine, validation before CUDA).
-    new($"{ParakeetModelIds.Final} full precision", FinalAsrEngine.Parakeet, WhisperModelPack.Quantized,
-        parakeetFp32Directory, ModelFile: null, ParakeetModelPack.FullPrecision),
 }
 .Where(candidate => candidate is not null)
 .Select(candidate => candidate!)
@@ -173,12 +161,13 @@ var worker = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.
 var results = new List<CandidateResult>();
 foreach (var candidate in candidates)
 {
-    foreach (var requested in providers)
+    foreach (var provider in providers)
     {
-        // "cuda" asks for the graphics card, and Whisper runs there on Vulkan.
-        var provider = candidate.Engine == FinalAsrEngine.Whisper && requested == RuntimeProviderKind.Cuda
-            ? RuntimeProviderKind.Vulkan
-            : requested;
+        if (candidate.Engine == FinalAsrEngine.Parakeet && provider != RuntimeProviderKind.Cpu)
+        {
+            continue;
+        }
+
         Console.Error.WriteLine($"measuring {candidate.Name} on {provider} (role={CandidateResult.FormatRole(role)})...");
         results.Add(await MeasureAsync(candidate, provider));
     }
@@ -256,8 +245,7 @@ async Task<CandidateResult> MeasureAsync(Candidate candidate, RuntimeProviderKin
                 : candidate.ModelDirectory,
             provider,
             hardware,
-            requestedLanguageArg,
-            cudaRuntimeDirectory);
+            requestedLanguageArg);
         var workerPriority = initialOptions.WorkerPriority ?? ProcessPriorityClass.Normal;
         var requestedLanguage = initialOptions.Language;
 
@@ -328,8 +316,7 @@ async Task<CandidateResult> MeasureAsync(Candidate candidate, RuntimeProviderKin
             modelDirectory!,
             provider,
             hardware,
-            requestedLanguageArg,
-            cudaRuntimeDirectory);
+            requestedLanguageArg);
         var cold = Stopwatch.StartNew();
         await using var engine = new RuntimeWorkerTranscriptionEngine(workerOptions);
         var started = await engine.StartAsync();

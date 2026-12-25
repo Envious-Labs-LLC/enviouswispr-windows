@@ -122,7 +122,7 @@ try {
     }
 
     $criticalPackages = @(
-        'Microsoft.ML.OnnxRuntime.Gpu',
+        'Microsoft.ML.OnnxRuntime',
         'Microsoft.WindowsAppSDK',
         'NAudio.Wasapi',
         'Velopack'
@@ -151,8 +151,8 @@ try {
     $lines.Add('carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier releases offered')
     $lines.Add('them on NVIDIA PCs under the NVIDIA CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the')
     $lines.Add('NVIDIA cuDNN Software License Agreement')
-    $lines.Add('(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html); files already on a PC')
-    $lines.Add('are still used by the Parakeet speech engine. This NuGet inventory approves no separately delivered')
+    $lines.Add('(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html). This version does not')
+    $lines.Add('use them and deletes the copies in its own data folder. This NuGet inventory approves no separately delivered')
     $lines.Add('artifact. A public release remains blocked until every')
     $lines.Add('shipped artifact has a reviewed license record. Source evidence and open decisions are tracked in')
     $lines.Add('`docs/distribution/artifact-license-inventory.md`.')

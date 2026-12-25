@@ -1,5 +1,7 @@
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.ModelDelivery;
 
 namespace EnviousWispr.App;
 
@@ -19,24 +21,6 @@ public partial class App
         FinalAsrEngine Engine,
         string ModelDirectory,
         HardwareSnapshot Hardware);
-
-    /// <summary>
-    /// The folder of NVIDIA files Parakeet's worker is given: the environment override, a pack the model
-    /// store verifies, or a hand-provisioned folder, in that order (<see cref="CudaRuntimeDirectory"/>).
-    /// </summary>
-    /// <remarks>
-    /// THE APP NO LONGER OFFERS THE PACK. Whisper needs no NVIDIA files, so this reads only what a PC
-    /// already has. The store re-hashes a pack to say it is installed, as it does every speech model at
-    /// launch. Ref: #547.
-    /// </remarks>
-    private async Task<string?> ResolveCudaRuntimeDirectoryAsync()
-    {
-        var active = await OfflineModelStore
-            .OpenActiveOfflineAsync(CudaRuntimeDirectory.PackId)
-            .ConfigureAwait(true);
-        var packDirectory = active.Succeeded ? active.Installed?.DirectoryPath : null;
-        return CudaRuntimeDirectory.ForApplication(_dataDirectory, packDirectory);
-    }
 
     /// <summary>Tears the engines down and runs the launch configuration again, one caller at a time.</summary>
     private async Task ReconfigureTranscriptionAsync()
@@ -62,6 +46,32 @@ public partial class App
         finally
         {
             _engineReconfiguration.Release();
+        }
+    }
+
+    /// <summary>Deletes what is left of the NVIDIA add-on, after speech is ready and off the dictation's way. Ref: #547.</summary>
+    private async Task RemoveRetiredCudaRuntimeAsync()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        AppEventCode? outcome = null;
+        try
+        {
+            var removal = await Task.Run(() => RetiredCudaRuntimeCleanup.Run(
+                _dataDirectory,
+                Environment.GetEnvironmentVariable(RetiredCudaRuntimeCleanup.OverrideVariable))).ConfigureAwait(false);
+            outcome = removal.LeftBehind > 0 || removal.StoreBusy
+                ? AppEventCode.RetiredRuntimeRemovalIncomplete
+                : removal.Removed > 0 ? AppEventCode.RetiredRuntimeRemoved : null;
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            outcome = AppEventCode.RetiredRuntimeRemovalIncomplete;
+        }
+
+        if (outcome is { } code)
+        {
+            _logger.Write(new AppLogEntry(
+                DateTimeOffset.UtcNow, code, ElapsedMilliseconds: clock.ElapsedMilliseconds));
         }
     }
 }

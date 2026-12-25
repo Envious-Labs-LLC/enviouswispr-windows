@@ -21,7 +21,6 @@ public sealed record MeetingDedicatedWorkerSpec(
     WhisperModelPack CpuWhisperPack,
     int CpuIntraOpThreads,
     int CpuInterOpThreads,
-    string? CudaRuntimeDirectory,
     string EffectiveLanguageCode,
     IRuntimeResourceAdmission ResourceAdmission,
     ISystemResourceProbe ResourceProbe,
@@ -49,7 +48,6 @@ public static class MeetingTranscriptionWorkerFactory
             spec.PrimaryIntraOpThreads,
             spec.PrimaryInterOpThreads,
             spec.CpuIntraOpThreads,
-            spec.CudaRuntimeDirectory,
             normalizedLanguage,
             currentLanguage);
         var primary = await TryStartCandidateAsync(primaryOptions, spec.StartFailed, cancellationToken).ConfigureAwait(false);
@@ -77,7 +75,6 @@ public static class MeetingTranscriptionWorkerFactory
             spec.CpuIntraOpThreads,
             spec.CpuInterOpThreads,
             spec.CpuIntraOpThreads,
-            cudaRuntimeDirectory: null,
             normalizedLanguage,
             currentLanguage);
 
@@ -105,7 +102,6 @@ public static class MeetingTranscriptionWorkerFactory
         int intraOpThreads,
         int interOpThreads,
         int cpuFallbackThreads,
-        string? cudaRuntimeDirectory,
         string language,
         Func<string?> currentLanguage) =>
         new(
@@ -116,7 +112,6 @@ public static class MeetingTranscriptionWorkerFactory
             intraOpThreads,
             interOpThreads,
             CpuFallbackThreads: cpuFallbackThreads,
-            CudaRuntimeDirectory: cudaRuntimeDirectory,
             Engine: spec.Engine,
             WhisperPack: whisperPack,
             Language: language,

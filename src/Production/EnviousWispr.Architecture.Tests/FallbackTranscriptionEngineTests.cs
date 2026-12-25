@@ -87,41 +87,15 @@ public sealed class FallbackTranscriptionEngineTests
         Assert.Equal(2, primary.Calls);
     }
 
-    [Fact]
-    public void FactoryFallsBackWhenCudaCannotInitialize()
+    [Theory]
+    [InlineData(RuntimeProviderKind.DirectMl)]
+    [InlineData(RuntimeProviderKind.Vulkan)]
+    public void ParakeetRefusesAGraphicsCardBeforeLoadingModels(RuntimeProviderKind provider)
     {
-        var createdProviders = new List<RuntimeProviderKind>();
-        var factory = new ParakeetEngineFactory(options =>
-        {
-            createdProviders.Add(options.Provider);
-            if (options.Provider == RuntimeProviderKind.Cuda)
-            {
-                throw Failure(AppErrorCode.RuntimeProviderUnavailable);
-            }
+        var failure = Assert.Throws<TranscriptionEngineException>(
+            () => new ParakeetTranscriptionEngine(Options(provider)));
 
-            return new StubEngine(
-                "cpu",
-                (audio, _) => Task.FromResult(new Transcript(audio.SessionId, string.Empty, "cpu")));
-        });
-
-        var result = factory.Create(Options(RuntimeProviderKind.Cuda), Options(RuntimeProviderKind.Cpu));
-
-        Assert.True(result.UsedFallback);
-        Assert.Equal(AppErrorCode.RuntimeProviderUnavailable, result.DegradedError?.Code);
-        Assert.Equal([RuntimeProviderKind.Cuda, RuntimeProviderKind.Cpu], createdProviders);
-    }
-
-    [Fact]
-    public void ParakeetRejectsKnownIncompatibleProviderAndPackBeforeLoadingModels()
-    {
-        var directMl = Assert.Throws<TranscriptionEngineException>(
-            () => new ParakeetTranscriptionEngine(Options(RuntimeProviderKind.DirectMl)));
-        var cudaInt8 = Assert.Throws<TranscriptionEngineException>(
-            () => new ParakeetTranscriptionEngine(
-                Options(RuntimeProviderKind.Cuda) with { ModelPack = ParakeetModelPack.Quantized }));
-
-        Assert.Equal(AppErrorCode.RuntimeProviderIncompatible, directMl.Error.Code);
-        Assert.Equal(AppErrorCode.RuntimeProviderIncompatible, cudaInt8.Error.Code);
+        Assert.Equal(AppErrorCode.RuntimeProviderIncompatible, failure.Error.Code);
     }
 
     private static CapturedAudio Audio() => new(
@@ -133,10 +107,8 @@ public sealed class FallbackTranscriptionEngineTests
     private static ParakeetEngineOptions Options(RuntimeProviderKind provider) => new(
         ModelDirectory: "unused",
         provider,
-        provider == RuntimeProviderKind.Cuda
-            ? ParakeetModelPack.FullPrecision
-            : ParakeetModelPack.Quantized,
-        IntraOpThreads: provider == RuntimeProviderKind.Cuda ? 1 : 8);
+        ParakeetModelPack.Quantized,
+        IntraOpThreads: 8);
 
     private static TranscriptionEngineException Failure(
         AppErrorCode code = AppErrorCode.TranscriptionFailed) => new(

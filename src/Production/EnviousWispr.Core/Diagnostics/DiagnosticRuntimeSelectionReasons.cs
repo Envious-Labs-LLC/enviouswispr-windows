@@ -28,9 +28,6 @@ public static class DiagnosticRuntimeSelectionReasons
         ArgumentNullException.ThrowIfNull(selection);
         return selection.Reason switch
         {
-            RuntimeSelectionReason.NvidiaCudaWithQdqFreeModel =>
-                DiagnosticRuntimeSelectionReason.GpuSelected,
-
             // THE ONLY AUTOMATIC ROUTE TO THE PROCESSOR. The selector reaches it when no usable
             // graphics path was found, so the pack it names is not the question a reader has.
             RuntimeSelectionReason.TunedCpuUniversalFallback =>
@@ -92,7 +89,7 @@ public static class DiagnosticRuntimeSelectionReasons
 
             // EVERY ACCELERATED PROVIDER READS AS "ON THE CARD". The reader's question is whether the
             // slow path is in use, and none of these is it.
-            RuntimeProviderKind.Cuda or RuntimeProviderKind.DirectMl or RuntimeProviderKind.Vulkan =>
+            RuntimeProviderKind.DirectMl or RuntimeProviderKind.Vulkan =>
                 DiagnosticRuntimeSelectionReason.GpuSelected,
 
             // A SUCCEEDING SELECTION ALWAYS CARRIES A PROVIDER, so null here is a contract break

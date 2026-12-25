@@ -20,8 +20,6 @@ namespace EnviousWispr.App;
 /// <summary>Final speech-recognition engines, Live Preview configuration, and file transcription.</summary>
 public partial class App
 {
-    // Resolved at each configuration, and given to Parakeet's workers.
-    private string? _cudaRuntimeDirectory;
     private RuntimeWorkerTranscriptionEngine? _transcriptionEngine;
     private RuntimeWorkerLivePreviewEngine? _previewEngine;
     private RuntimeWorkerTranscriptionOptions? _livePreviewOptions;
@@ -160,14 +158,12 @@ public partial class App
         var previewDirectoryTask = ResolveModelDirectoryAsync(
             WhisperModelIds.Preview,
             "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY");
-        var cudaDirectoryTask = ResolveCudaRuntimeDirectoryAsync();
 
         await Task.WhenAll(
                 modelDirectoryTask,
                 parakeetDirectoryTask,
                 whisperDirectoryTask,
-                previewDirectoryTask,
-                cudaDirectoryTask)
+                previewDirectoryTask)
             .ConfigureAwait(true);
 
         var modelDirectory = modelDirectoryTask.Result;
@@ -190,7 +186,6 @@ public partial class App
         RecordInstalled(FinalAsrEngine.CohereLarge, cohereLargeDirectory is not null);
         RecordInstalled(FinalAsrEngine.CohereSmall, cohereSmallDirectory is not null);
         _meetingUiHost?.NotifyStateChanged();
-        _cudaRuntimeDirectory = cudaDirectoryTask.Result;
         // A model picked and never downloaded (cancelled, no network, app closed) must not leave
         // dictation off: another one runs, and the choice stays so the chooser still offers it.
         FinalAsrEngine? missingChoice = null;
@@ -233,7 +228,7 @@ public partial class App
             return;
         }
 
-        var hardware = await new WindowsHardwareDiscovery(_cudaRuntimeDirectory)
+        var hardware = await new WindowsHardwareDiscovery()
             .ProbeAsync()
             .ConfigureAwait(true);
         _lastHardwareSnapshot = hardware;
@@ -342,7 +337,6 @@ public partial class App
                 }
 
                 RecheckModelAfterLoadFailure(modelDirectory);
-                RecheckModelAfterLoadFailure(startedOnGraphics ? _cudaRuntimeDirectory : null);
                 SetStartupTranscriptionStatus(
                     DictationStatus.Advisory(
                             "Local transcription could not start", StatusActions.OpenTranscription)
@@ -369,7 +363,6 @@ public partial class App
             }
 
             RecheckModelAfterLoadFailure(modelDirectory);
-            RecheckModelAfterLoadFailure(startedOnGraphics ? _cudaRuntimeDirectory : null);
             ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
             // THE MEMBER NO SELECTOR CAN PRODUCE. Getting here means the selection SUCCEEDED and the
             // runtime then refused to start, which the selector cannot see and therefore cannot
@@ -618,7 +611,6 @@ public partial class App
                 CpuFallbackThreads: cpuSelection.IntraOpThreads,
                 Language: language,
                 CurrentLanguage: CurrentWhisperLanguage,
-                CudaRuntimeDirectory: _cudaRuntimeDirectory,
                 ResourceAdmission: _resourceArbiter,
                 ResourceProbe: _resourceProbe,
                 IsSessionActive: () => _sessionController?.CurrentSession is not null,
@@ -776,8 +768,7 @@ public partial class App
             return new MeetingDedicatedEngineCreationResult(false, null, ModelMissing: true);
         }
 
-        var cudaDirectory = _cudaRuntimeDirectory ?? await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(false);
-        var hardware = _lastHardwareSnapshot ?? await new WindowsHardwareDiscovery(cudaDirectory)
+        var hardware = _lastHardwareSnapshot ?? await new WindowsHardwareDiscovery()
             .ProbeAsync(cancellationToken)
             .ConfigureAwait(false);
         var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
@@ -808,7 +799,6 @@ public partial class App
                 CpuWhisperPack: WhisperModelPack.Quantized,
                 CpuIntraOpThreads: selection.ProcessorFallbackThreads,
                 CpuInterOpThreads: 1,
-                CudaRuntimeDirectory: null,
                 EffectiveLanguageCode: languageCode,
                 ResourceAdmission: _resourceArbiter,
                 ResourceProbe: _resourceProbe,
@@ -845,7 +835,6 @@ public partial class App
                     CpuWhisperPack: cpu.ModelPack ?? primary.ModelPack.Value,
                     CpuIntraOpThreads: cpu.ThreadCount,
                     CpuInterOpThreads: 1,
-                    CudaRuntimeDirectory: null,
                     EffectiveLanguageCode: languageCode,
                     ResourceAdmission: _resourceArbiter,
                     ResourceProbe: _resourceProbe,
@@ -878,7 +867,6 @@ public partial class App
                     CpuWhisperPack: WhisperModelPack.Quantized,
                     CpuIntraOpThreads: cpu.IntraOpThreads,
                     CpuInterOpThreads: cpu.InterOpThreads,
-                    CudaRuntimeDirectory: cudaDirectory,
                     EffectiveLanguageCode: languageCode,
                     ResourceAdmission: _resourceArbiter,
                     ResourceProbe: _resourceProbe,

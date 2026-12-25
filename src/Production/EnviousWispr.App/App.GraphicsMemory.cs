@@ -176,7 +176,7 @@ public partial class App
                 hardware, new WhisperModelInventory(QuantizedComplete: true, FullPrecisionComplete: true)).Provider,
             FinalAsrEngine.Parakeet => null,
         };
-        return provider is RuntimeProviderKind.Cuda or RuntimeProviderKind.Vulkan ? provider : null;
+        return provider is RuntimeProviderKind.Vulkan ? provider : null;
     }
 
     /// <summary>Everything a load of that model has to find room for on the card, not only speech.</summary>
@@ -210,14 +210,12 @@ public partial class App
         FinalAsrEngine engine,
         CancellationToken cancellationToken)
     {
-        if (_lastHardwareSnapshot is not { } hardware || CardProviderFor(engine, hardware) is not { } provider)
+        if (_lastHardwareSnapshot is not { } hardware || CardProviderFor(engine, hardware) is null)
         {
             return null;
         }
 
-        var card = provider == RuntimeProviderKind.Cuda
-            ? GraphicsCardChoice.Cuda
-            : GraphicsCardChoice.VulkanOwnMemoryFirst;
+        var card = GraphicsCardChoice.VulkanOwnMemoryFirst;
         var own = new[]
             {
                 _transcriptionEngine?.WorkerProcessId,

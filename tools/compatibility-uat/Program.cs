@@ -9,7 +9,7 @@ using EnviousWispr.Services.Runtime;
 using Microsoft.Win32;
 
 var outputPath = ArgumentValue(args, "--output");
-var hardware = await new WindowsHardwareDiscovery(CudaRuntimeDirectory.ForTooling()).ProbeAsync();
+var hardware = await new WindowsHardwareDiscovery().ProbeAsync();
 using var deviceCatalog = new WasapiDeviceCatalog();
 var captureDevices = await deviceCatalog.GetCaptureDevicesAsync();
 var operatingSystem = Environment.OSVersion.Version;
@@ -34,7 +34,6 @@ var snapshot = new WindowsCompatibilitySnapshot(
     activeGraphicsVendors,
     hardware.IsDirectMlRuntimeAvailable,
     hardware.Cuda.IsDriverAvailable,
-    hardware.IsOnnxRuntimeCudaDependencySetAvailable,
     hardware.Cuda.DeviceCount,
     hardware.Cuda.DriverVersion,
     DisplayCount: Math.Max(1, NativeMethods.GetSystemMetrics(NativeMethods.SystemMetricMonitorCount)),

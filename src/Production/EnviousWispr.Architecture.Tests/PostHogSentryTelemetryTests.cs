@@ -642,8 +642,7 @@ public sealed class PostHogSentryTelemetryTests
                 TotalPhysicalMemoryBytes: 32UL * 1024 * 1024 * 1024,
                 GraphicsAdapters: [new GraphicsAdapterCapability(GraphicsVendor.Nvidia, IsActive: true, IsDirectMlCandidate: true)],
                 IsDirectMlRuntimeAvailable: true,
-                new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12_040),
-                IsOnnxRuntimeCudaDependencySetAvailable: true);
+                new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12_040));
 
             Assert.True(service.RecordAppLaunched(hardware, isFreshInstall: true, aiCapable: true, aiEnabled: false, speechModelsInstalled: "parakeet"));
             service.ObserveDiagnosticRecord(PrivacySafeDiagnosticRecord.From(new AppLogEntry(

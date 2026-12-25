@@ -25,9 +25,6 @@ public enum GraphicsCardChoice
 {
     /// <summary>The first card with memory of its own, in Vulkan's order: what the speech library does.</summary>
     VulkanOwnMemoryFirst,
-
-    /// <summary>The first CUDA device: what Parakeet uses with NVIDIA's files.</summary>
-    Cuda,
 }
 
 public interface IGraphicsMemoryReader

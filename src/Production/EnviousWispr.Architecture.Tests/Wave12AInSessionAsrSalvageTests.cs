@@ -243,7 +243,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
         var gpuOptions = new RuntimeWorkerTranscriptionOptions(
             WorkerPath(),
             ModelDirectory: Path.GetTempPath(),
-            Provider: RuntimeProviderKind.Cuda,
+            Provider: RuntimeProviderKind.Vulkan,
             ModelPack: ParakeetModelPack.Quantized,
             IntraOpThreads: 1,
             Engine: FinalAsrEngine.Whisper,
@@ -252,7 +252,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
         var fakePrimary = new ScriptedPrimaryWorkerEngine
         {
-            Provider = RuntimeProviderKind.Cuda,
+            Provider = RuntimeProviderKind.Vulkan,
             ErrorToThrow = new AppError(AppErrorCode.RuntimeWorkerFailed, AppErrorStage.RuntimeWorker, CanRetry: true),
         };
         var fakeCpu = new ScriptedFallbackEngine("test:cpu-pack:isolated")
@@ -766,7 +766,7 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
         public string EngineId => "test:primary-gpu";
         public string FallbackEngineId => _fallback?.FallbackEngineId ?? "test:primary-cpu";
-        public RuntimeProviderKind Provider { get; init; } = RuntimeProviderKind.Cuda;
+        public RuntimeProviderKind Provider { get; init; } = RuntimeProviderKind.Vulkan;
         public long CurrentWorkerGeneration => 1;
         public AppError ErrorToThrow { get; init; } = new(AppErrorCode.RuntimeWorkerFailed, AppErrorStage.RuntimeWorker, CanRetry: true);
 

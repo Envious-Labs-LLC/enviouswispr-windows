@@ -8,9 +8,7 @@ the result. Canonical validation rejects missing license metadata or notice drif
 | --- | --- | --- | --- |
 | Microsoft.Data.Sqlite | 10.0.5 | expression: MIT | not-applicable |
 | Microsoft.Data.Sqlite.Core | 10.0.5 | expression: MIT | not-applicable |
-| Microsoft.ML.OnnxRuntime.Gpu | 1.29.0 | file: embedded package file LICENSE | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
-| Microsoft.ML.OnnxRuntime.Gpu.Linux | 1.29.0 | file: embedded package file LICENSE | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
-| Microsoft.ML.OnnxRuntime.Gpu.Windows | 1.29.0 | file: embedded package file LICENSE | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
+| Microsoft.ML.OnnxRuntime | 1.29.0 | file: embedded package file LICENSE | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
 | Microsoft.ML.OnnxRuntime.Managed | 1.29.0 | file: embedded package file LICENSE.txt | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
 | Microsoft.Web.WebView2 | 1.0.3719.77 | file: embedded package file LICENSE.txt | 0AF8F1B807512AAE39C2AC1AA4D0CAE65CABECB6FD554B8439A5162A0D6ECA55 |
 | Microsoft.Windows.AI.MachineLearning | 2.1.74 | file: embedded package file license.txt | 66395F8CB219087FAE2BD025010BD9076B736C14F03B48F20295471C0C376814 |
@@ -43,8 +41,8 @@ Model packs and EG-1 are separately delivered artifacts, outside this NuGet inve
 carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier releases offered
 them on NVIDIA PCs under the NVIDIA CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the
 NVIDIA cuDNN Software License Agreement
-(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html); files already on a PC
-are still used by the Parakeet speech engine. This NuGet inventory approves no separately delivered
+(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html). This version does not
+use them and deletes the copies in its own data folder. This NuGet inventory approves no separately delivered
 artifact. A public release remains blocked until every
 shipped artifact has a reviewed license record. Source evidence and open decisions are tracked in
 `docs/distribution/artifact-license-inventory.md`.
