@@ -317,8 +317,8 @@ public static class EnginePolishPresentation
     /// </summary>
     /// <remarks>
     /// MEASURE A CARD FIGURE AFTER A PAUSE. A card drops to its idle clocks between dictations, and the take
-    /// that follows is the one a person waits for: Whisper took 0.39 s then and 0.11 s straight after another
-    /// take (#547).
+    /// that follows is the one a person waits for. Straight after another take: Whisper 0.11 s, Cohere Large
+    /// 0.23 s, Cohere Small 0.16 s. After a pause: 0.39, 0.61 and 0.60 s (#547).
     /// </remarks>
     public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics) => (engine, onGraphics) switch
     {
@@ -326,9 +326,9 @@ public static class EnginePolishPresentation
         (FinalAsrEngine.Whisper, false) => "4.5 s",
         // Parakeet stays on the processor, whatever the card.
         (FinalAsrEngine.Parakeet, _) => "1.5 s",
-        (FinalAsrEngine.CohereLarge, true) => "0.2 s",
+        (FinalAsrEngine.CohereLarge, true) => "0.6 s",
         (FinalAsrEngine.CohereLarge, false) => "1.9 s",
-        (FinalAsrEngine.CohereSmall, true) => "0.1 s",
+        (FinalAsrEngine.CohereSmall, true) => "0.6 s",
         (FinalAsrEngine.CohereSmall, false) => "0.6 s",
     };
 
