@@ -1,0 +1,315 @@
+using EnviousWispr.ASR;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Runtime;
+
+namespace EnviousWispr.Architecture.Tests;
+
+/// <summary>The Whisper engine on transcribe.cpp, without the native library or a model. Ref: #547.</summary>
+public sealed class WhisperTranscribeEngineTests : IDisposable
+{
+    private const int Ok = 0;
+    private const int Aborted = 13;
+    private const int OutputRepetition = 19;
+
+    private readonly string _model = Path.GetTempFileName();
+
+    public WhisperTranscribeEngineTests() => File.WriteAllBytes(_model, [1]);
+
+    public void Dispose() => File.Delete(_model);
+
+    [Fact]
+    public async Task TheSessionIsKeptAfterATake()
+    {
+        var model = new FakeModel(_ => Run("Hello."));
+        using var engine = Engine(model);
+
+        var first = await engine.TranscribeAsync(Take());
+        var second = await engine.TranscribeAsync(Take());
+
+        Assert.Equal("Hello.", first.Text);
+        Assert.Equal("Hello.", second.Text);
+        Assert.Single(model.Sessions);
+        Assert.False(model.Sessions[0].Disposed);
+    }
+
+    [Theory]
+    [InlineData(Aborted)]
+    [InlineData(5)]
+    public async Task ASessionWhoseRunDidNotFinishIsThrownAwayAndTheModelStays(int status)
+    {
+        var runs = 0;
+        var model = new FakeModel(_ => ++runs == 1 ? new WhisperRun(status, [], [], []) : Run("Again."));
+        using var engine = Engine(model);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => engine.TranscribeAsync(Take()));
+        var next = await engine.TranscribeAsync(Take());
+
+        Assert.Equal("Again.", next.Text);
+        Assert.Equal(2, model.Sessions.Count);
+        Assert.True(model.Sessions[0].Disposed);
+        Assert.False(model.Disposed);
+    }
+
+    [Fact]
+    public async Task ATakeCancelledWhileItRunsIsNotDeliveredAndItsSessionIsThrownAway()
+    {
+        using var cancel = new CancellationTokenSource();
+        var model = new FakeModel(_ =>
+        {
+            cancel.Cancel();
+            return Run("Too late.");
+        });
+        using var engine = Engine(model);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => engine.TranscribeAsync(Take(), cancel.Token));
+
+        Assert.True(model.Sessions[0].Disposed);
+    }
+
+    [Fact]
+    public async Task ALibraryFailureDuringATakeIsATranscriptionFailure()
+    {
+        var model = new FakeModel(_ => throw new TranscribeLibraryException("gone"));
+        using var engine = Engine(model);
+
+        var failure = await Assert.ThrowsAsync<TranscriptionEngineException>(() => engine.TranscribeAsync(Take()));
+
+        Assert.Equal(AppErrorCode.TranscriptionFailed, failure.Error.Code);
+        Assert.True(model.Sessions[0].Disposed);
+    }
+
+    [Fact]
+    public async Task AStuckRepeatDeliversItsTextMarkedAsCutShort()
+    {
+        var model = new FakeModel(_ => Run("So so so.") with { Status = OutputRepetition });
+        using var engine = Engine(model);
+
+        var transcript = await engine.TranscribeAsync(Take());
+
+        Assert.Equal("So so so.", transcript.Text);
+        Assert.True(transcript.CutShort);
+    }
+
+    [Fact]
+    public void ACardEngineThatLandsOnTheProcessorIsRefusedAndFreesTheModel()
+    {
+        var model = new FakeModel(_ => Run("never")) { Backend = "CPU" };
+
+        var failure = Assert.Throws<TranscriptionEngineException>(() => Engine(model, RuntimeProviderKind.Vulkan));
+
+        Assert.Equal(AppErrorCode.RuntimeProviderUnavailable, failure.Error.Code);
+        Assert.True(model.Disposed);
+        Assert.Empty(model.Sessions);
+    }
+
+    [Fact]
+    public void ACardEngineOnTheCardLoads()
+    {
+        var model = new FakeModel(_ => Run("ok")) { Backend = "Vulkan0" };
+
+        using var engine = Engine(model, RuntimeProviderKind.Vulkan);
+
+        Assert.Equal($"{WhisperModelIds.Final}:vulkan", engine.EngineId);
+    }
+
+    [Fact]
+    public void WindowScoresGoToSegmentsByCountNotByTime()
+    {
+        // The second window starts before the first one's last segment ends.
+        var scores = WhisperTranscribeEngine.NoSpeechPerSegment(3, [new(0.9f, 2), new(0.1f, 1)]);
+
+        Assert.Equal([0.9f, 0.9f, 0.1f], scores);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void CountsThatDoNotAddUpScoreNothing(int segments)
+    {
+        var scores = WhisperTranscribeEngine.NoSpeechPerSegment(segments, [new(0.9f, 2), new(0.9f, 1)]);
+
+        Assert.All(scores, score => Assert.Equal(0f, score));
+    }
+
+    [Theory]
+    [InlineData(0.01f, 0.95f, "Hello")]
+    [InlineData(0.95f, 0.01f, "Hello...")]
+    public async Task ASegmentIsJudgedByItsOwnWindowsScore(float first, float second, string text)
+    {
+        var model = new FakeModel(_ => new WhisperRun(
+            Ok,
+            [Segment(" Hello", 0, 1), Segment("...", 1, 2)],
+            [],
+            [new(first, 1), new(second, 1)]));
+        using var engine = Engine(model);
+
+        Assert.Equal(text, (await engine.TranscribeAsync(Take())).Text);
+    }
+
+    [Fact]
+    public async Task AutomaticLanguageLetsTheModelPickAndReportsHowSureItWas()
+    {
+        var model = new FakeModel(_ => Run("Guten Tag.") with { DetectedLanguage = "de", LanguageLogProbability = MathF.Log(0.75f) });
+        using var engine = Engine(model);
+
+        var transcript = await engine.TranscribeAsync(Take());
+
+        Assert.Null(model.Sessions[0].Language);
+        Assert.Equal("de", transcript.DetectedLanguage);
+        Assert.Equal("auto", transcript.RecognitionLanguage);
+        Assert.Equal(0.75, transcript.DetectedLanguageConfidence!.Value, 3);
+    }
+
+    [Fact]
+    public async Task AQuietTakeClaimsNoConfidence()
+    {
+        var model = new FakeModel(_ => Run("Thank you.") with { DetectedLanguage = "en", LanguageLogProbability = -0.1f });
+        using var engine = Engine(model);
+
+        var transcript = await engine.TranscribeAsync(Take(level: 0.00001f));
+
+        Assert.Equal("en", transcript.DetectedLanguage);
+        Assert.Null(transcript.DetectedLanguageConfidence);
+    }
+
+    [Fact]
+    public async Task ASetLanguageIsPassedOnAndClaimsNoConfidence()
+    {
+        var model = new FakeModel(_ => Run("Guten Tag."));
+        using var engine = Engine(model);
+
+        var transcript = await engine.TranscribeAsync(Take(), " DE ");
+
+        Assert.Equal("de", model.Sessions[0].Language);
+        Assert.Equal("de", transcript.DetectedLanguage);
+        Assert.Null(transcript.DetectedLanguageConfidence);
+    }
+
+    [Fact]
+    public async Task WordTimesAreAskedForOnlyWhenWantedAndKeptWordByWord()
+    {
+        var model = new FakeModel(_ => new WhisperRun(
+            Ok,
+            [Segment(" one two", 0, 1), Segment(" three", 1, 2)],
+            [
+                new(" one", TimeSpan.FromSeconds(0.1), TimeSpan.FromSeconds(0.4), 0),
+                new(" two", TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(0.9), 0),
+            ],
+            [new(0f, 2)]));
+        using var engine = Engine(model);
+
+        var dictation = await engine.TranscribeAsync(Take());
+        Assert.False(model.Sessions[0].WordTimes);
+        Assert.Empty(dictation.TokenTimings!);
+
+        var file = await engine.TranscribeAsync(Take() with { WantsWordTimes = true });
+
+        Assert.True(model.Sessions[0].WordTimes);
+        // The second segment's words were not placed, so it keeps one entry with an estimated end.
+        Assert.Equal(
+            [
+                new TranscriptTokenTiming(" one", TimeSpan.FromSeconds(0.1), TimeSpan.FromSeconds(0.4), EndMeasured: true),
+                new TranscriptTokenTiming(" two", TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(0.9), EndMeasured: true),
+                new TranscriptTokenTiming("three", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)),
+            ],
+            file.TokenTimings);
+    }
+
+    [Fact]
+    public async Task TheSmallModelNeverAsksForWordTimes()
+    {
+        var model = new FakeModel(_ => Run("Hello."));
+        using var engine = Engine(model, pack: WhisperModelPack.PreviewSmall);
+
+        var transcript = await engine.TranscribeAsync(Take() with { WantsWordTimes = true });
+
+        Assert.False(model.Sessions[0].WordTimes);
+        Assert.False(Assert.Single(transcript.TokenTimings!).EndMeasured);
+    }
+
+    [Fact]
+    public async Task ClosingStopsARunningTakeAndThenFreesTheSessionAndModel()
+    {
+        using var started = new ManualResetEventSlim();
+        var model = new FakeModel(token =>
+        {
+            started.Set();
+            token.WaitHandle.WaitOne(TimeSpan.FromSeconds(10));
+            return new WhisperRun(token.IsCancellationRequested ? Aborted : Ok, [], [], []);
+        });
+        var engine = Engine(model);
+        var take = engine.TranscribeAsync(Take());
+        Assert.True(started.Wait(TimeSpan.FromSeconds(10)));
+
+        engine.Dispose();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => take);
+        Assert.True(model.Sessions[0].Disposed);
+        Assert.True(model.Disposed);
+    }
+
+    private WhisperTranscribeEngine Engine(
+        FakeModel model,
+        RuntimeProviderKind provider = RuntimeProviderKind.Cpu,
+        WhisperModelPack pack = WhisperModelPack.Quantized) =>
+        new(new WhisperEngineOptions(_model, provider, pack, ThreadCount: 2), _ => model);
+
+    private static CapturedAudio Take(float level = 0.2f)
+    {
+        var samples = new float[32_000];
+        for (var index = 0; index < samples.Length; index++)
+        {
+            samples[index] = index % 80 < 40 ? level : -level;
+        }
+
+        return new CapturedAudio(DictationSessionId.Create(), samples, 16_000, Channels: 1);
+    }
+
+    private static WhisperSegmentRow Segment(string text, double start, double end) =>
+        new(text, TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end));
+
+    private static WhisperRun Run(string text) => new(Ok, [Segment(text, 0, 2)], [], [new(0f, 1)]);
+
+    private sealed class FakeModel(Func<CancellationToken, WhisperRun> run) : IWhisperModel
+    {
+        public string Backend { get; init; } = "CPU";
+
+        public List<FakeSession> Sessions { get; } = [];
+
+        public bool Disposed { get; private set; }
+
+        public IWhisperSession OpenSession()
+        {
+            var session = new FakeSession(run);
+            Sessions.Add(session);
+            return session;
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class FakeSession(Func<CancellationToken, WhisperRun> run) : IWhisperSession
+    {
+        public string? Language { get; private set; }
+
+        public bool WordTimes { get; private set; }
+
+        public bool Disposed { get; private set; }
+
+        public WhisperRun Run(
+            float[] samples,
+            string? language,
+            bool wordTimes,
+            Action<double>? onProgress,
+            CancellationToken cancellationToken)
+        {
+            ObjectDisposedException.ThrowIf(Disposed, this);
+            Language = language;
+            WordTimes = wordTimes;
+            return run(cancellationToken);
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+}
