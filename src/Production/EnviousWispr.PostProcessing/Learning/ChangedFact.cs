@@ -12,15 +12,17 @@ namespace EnviousWispr.PostProcessing.Learning;
 /// </summary>
 internal static partial class ChangedFact
 {
-    // The languages the app has word lists for. Windows supplies their calendar names.
+    // The languages the app has word lists for. Windows supplies their calendar names, kept one language at a
+    // time: "may" and "Mei" are months in two languages, and one for the other is not a changed date.
     private static readonly string[] CalendarLanguages =
         ["da", "de", "en", "es", "fi", "fr", "it", "nl", "pt", "ru", "sv", "tr"];
 
-    private static readonly HashSet<string> CalendarNames = CalendarLanguages
+    private static readonly HashSet<string>[] Calendars = CalendarLanguages
         .Select(code => CultureInfo.GetCultureInfo(code).DateTimeFormat)
-        .SelectMany(format => format.DayNames.Concat(format.MonthNames).Concat(format.MonthGenitiveNames))
-        .Where(name => name.Length > 0)
-        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        .Select(format => format.DayNames.Concat(format.MonthNames).Concat(format.MonthGenitiveNames)
+            .Where(name => name.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase))
+        .ToArray();
 
     /// <param name="englishWords">
     /// The English word list, or null when it is not in memory: names are then asked about like any other word.
@@ -34,7 +36,7 @@ internal static partial class ChangedFact
             return false;
         }
 
-        if ((old.All(IsDayMonthOrNumber) && now.All(IsDayMonthOrNumber)) || OnlyDigitsDiffer(original, corrected))
+        if (AreDatesTimesOrNumbers([.. old, .. now]) || OnlyDigitsDiffer(original, corrected))
         {
             return true;
         }
@@ -46,10 +48,13 @@ internal static partial class ChangedFact
             now.All(word => IsName(englishWords, word));
     }
 
-    private static bool IsDayMonthOrNumber(string word) =>
-        CalendarNames.Contains(word) ||
-        CorrectionCandidateFilter.IsNumberWord(word) ||
-        NumberAsWritten().IsMatch(word);
+    // Every word a day or month of one language, a number, or the half of a clock time the app types as "5:00 PM".
+    private static bool AreDatesTimesOrNumbers(string[] words) =>
+        Calendars.Any(calendar => words.All(word =>
+            calendar.Contains(word) ||
+            word.ToLowerInvariant() is "am" or "pm" or "a.m" or "p.m" ||
+            CorrectionCandidateFilter.IsNumberWord(word) ||
+            NumberAsWritten().IsMatch(word)));
 
     // "GPT-4" to "GPT-5", "Q3" to "Q4": the same word with another number in it.
     private static bool OnlyDigitsDiffer(string original, string corrected) =>

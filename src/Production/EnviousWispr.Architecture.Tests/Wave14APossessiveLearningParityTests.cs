@@ -392,6 +392,8 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
     [InlineData("3rd", "5th", "en", false)]
     [InlineData("3:30", "4:30", "en", false)]
     [InlineData("5pm", "6pm", "en", false)]
+    [InlineData("5:00 PM", "6:00 AM", "en", false)]
+    [InlineData("5:00 PM", "5:00 AM", "en", false)]
     [InlineData("$15", "$20", "en", false)]
     [InlineData("15%", "20%", "en", false)]
     [InlineData("GPT-4", "GPT-5", "en", false)]
@@ -407,6 +409,7 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
     // A mishearing: one side is no day, number or known name.
     [InlineData("reno", "Renault", "fr", true)]
     [InlineData("Lennox", "Linux", "en", true)] // the list does not know Lennox as a name
+    [InlineData("may", "Mei", "en", true)] // two months, in two languages: a name misheard, not a date
     [InlineData("saurab", "Saurabh", "en", true)]
     [InlineData("cloud code", "Claude Code", "en", true)]
     [InlineData("be to be", "B2B", "en", true)]
