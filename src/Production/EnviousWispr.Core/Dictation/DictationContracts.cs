@@ -40,7 +40,9 @@ public sealed record Transcript(
     string? DetectedLanguage = null,
     string? RecognitionLanguage = null,
     double? DetectedLanguageConfidence = null,
-    bool CutShort = false);
+    bool CutShort = false,
+    // The speech check heard nobody, so no engine ran: empty because nobody spoke, not missed words (#552).
+    bool NobodySpoke = false);
 
 public sealed record ProcessedText(DictationSessionId SessionId, string Text);
 

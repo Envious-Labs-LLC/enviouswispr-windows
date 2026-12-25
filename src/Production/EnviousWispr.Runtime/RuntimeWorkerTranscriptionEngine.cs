@@ -661,7 +661,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             transcript.DetectedLanguage,
             transcript.RecognitionLanguage,
             transcript.DetectedLanguageConfidence,
-            transcript.CutShort);
+            transcript.CutShort,
+            NobodySpoke: transcript.NoSpeechScore is not null);
     }
 
     // THE APP KEEPS THE LOG, so the worker reports and this writes: each take judged empty, and once when

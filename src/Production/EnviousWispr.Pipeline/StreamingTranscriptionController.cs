@@ -401,7 +401,8 @@ public sealed partial class StreamingTranscriptionController
                     {
                         // Only invalidate head-start when a voiced slice blanks or a degraded error occurred.
                         // Quiet/below-voiced-floor slices that decode empty cleanly must preserve committed chunks (F11).
-                        if (transcript.DegradedError is not null || !sliceBelowVoicedFloor)
+                        // So must a slice the speech check heard nobody in: no engine ran, so none missed words (#552).
+                        if (!transcript.NobodySpoke && (transcript.DegradedError is not null || !sliceBelowVoicedFloor))
                         {
                             _hadEmptySegment = true;
                         }
@@ -950,6 +951,7 @@ public sealed partial class StreamingTranscriptionController
         return tail with
         {
             Text = joined.ToString(),
+            NobodySpoke = false,
             UsedFallback = usedFallback,
             DegradedError = degradedError,
         };
@@ -1006,6 +1008,8 @@ public sealed partial class StreamingTranscriptionController
             !audio.Samples.IsEmpty &&
             !cancellationToken.IsCancellationRequested &&
             (transcript is null || string.IsNullOrWhiteSpace(transcript.Text)) &&
+            // Nobody spoke is an answer, not a miss: a trimmed copy could slip past the check (#552).
+            transcript?.NobodySpoke != true &&
             !(singleAttemptForSalvage && initialFailure is not null && engine is ISalvageableWorkerEngine salvageForLead && salvageForLead.IsRetryableWorkerDeath(initialFailure)))
         {
             var salvaged = await AttemptDegradedLeadSalvageAsync(engine, audio, cancellationToken)
@@ -1116,6 +1120,7 @@ public sealed partial class StreamingTranscriptionController
         var assembled = new StreamingTranscriptAccumulator();
         Transcript? firstTranscript = null;
         var usedFallback = false;
+        var nobodySpoke = true;
         AppError? degradedError = null;
         var offset = 0;
 
@@ -1167,6 +1172,7 @@ public sealed partial class StreamingTranscriptionController
             }
 
             firstTranscript ??= pieceTranscript;
+            nobodySpoke &= pieceTranscript.NobodySpoke;
             usedFallback |= pieceTranscript.UsedFallback;
             degradedError ??= pieceTranscript.DegradedError;
             if (!string.IsNullOrWhiteSpace(pieceTranscript.Text))
@@ -1188,7 +1194,8 @@ public sealed partial class StreamingTranscriptionController
             UsedFallback: usedFallback,
             DegradedError: degradedError,
             DetectedLanguage: firstTranscript.DetectedLanguage,
-            RecognitionLanguage: firstTranscript.RecognitionLanguage);
+            RecognitionLanguage: firstTranscript.RecognitionLanguage,
+            NobodySpoke: nobodySpoke);
     }
 
     private bool CanPreserveCommittedHeadStart(
