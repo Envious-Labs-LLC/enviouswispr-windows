@@ -1037,7 +1037,10 @@ public sealed partial class MainWindow
 
     private RecordingSoundPairing SelectedRecordingSoundPairing() => _selectedRecordingSoundPairing;
 
-    private sealed record MicrophoneChoice(string? Id, string DisplayName);
+    private sealed record MicrophoneChoice(string? Id, string DisplayName)
+    {
+        public override string ToString() => DisplayName;
+    }
 
     private sealed record InputChannelChoice(int ChannelIndex, string DisplayName)
     {
