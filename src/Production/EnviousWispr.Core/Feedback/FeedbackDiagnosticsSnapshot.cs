@@ -14,6 +14,13 @@ public sealed partial record FeedbackDiagnosticsSnapshot
     public const int MaxRecentEventCodes = 20;
     private const int MaxFieldLength = 80;
 
+    /// <summary>
+    /// The key shapes every scrubber removes. Google has two forms: "AIza" (older keys) and "AQ." (the auth
+    /// keys AI Studio now creates). Google documents neither length, so both are open-ended.
+    /// </summary>
+    public const string ApiKeyPattern =
+        @"(?i)\b(?:sk-[A-Za-z0-9_\-]{17,}|phc_[A-Za-z0-9_\-]{16,}|sntrys_[A-Za-z0-9_\-]{13,}|key_[A-Za-z0-9_\-]{16,}|AIza[A-Za-z0-9_\-]{30,}|AQ\.[A-Za-z0-9_.\-]{20,})";
+
     [JsonConstructor]
     public FeedbackDiagnosticsSnapshot(
         string appVersion,
@@ -150,6 +157,6 @@ public sealed partial record FeedbackDiagnosticsSnapshot
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
     private static partial Regex EmailRegex();
 
-    [GeneratedRegex(@"(?i)\b(?:sk-[A-Za-z0-9_\-]{17,}|phc_[A-Za-z0-9_\-]{16,}|sntrys_[A-Za-z0-9_\-]{13,}|key_[A-Za-z0-9_\-]{16,})", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(ApiKeyPattern, RegexOptions.CultureInvariant)]
     private static partial Regex ApiKeyRegex();
 }

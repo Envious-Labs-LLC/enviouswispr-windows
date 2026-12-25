@@ -695,7 +695,6 @@ public sealed partial class MainWindow
         TextBlock? SpecsText,
         TextBlock? EnglishValueText,
         TextBlock? InternationalValueText,
-        TextBlock? PolishTimeValueText,
         TextBlock? ModelMemoryValueText,
         TextBlock? DetailText,
         ProgressBar? ProgressBar,
@@ -781,7 +780,6 @@ public sealed partial class MainWindow
                 EgOneFullSpecsText,
                 EgOneFullEnglishValueText,
                 EgOneFullInternationalValueText,
-                EgOneFullPolishTimeValueText,
                 EgOneFullModelMemoryValueText,
                 EgOneFullDetailText,
                 EgOneFullProgress,
@@ -804,7 +802,6 @@ public sealed partial class MainWindow
                 EgOneMiniSpecsText,
                 EgOneMiniEnglishValueText,
                 EgOneMiniInternationalValueText,
-                EgOneMiniPolishTimeValueText,
                 EgOneMiniModelMemoryValueText,
                 EgOneMiniDetailText,
                 EgOneMiniProgress,
@@ -827,7 +824,6 @@ public sealed partial class MainWindow
                 EgOneMicroSpecsText,
                 EgOneMicroEnglishValueText,
                 EgOneMicroInternationalValueText,
-                EgOneMicroPolishTimeValueText,
                 EgOneMicroModelMemoryValueText,
                 EgOneMicroDetailText,
                 EgOneMicroProgress,
@@ -936,11 +932,6 @@ public sealed partial class MainWindow
         if (slot.InternationalValueText is not null)
         {
             slot.InternationalValueText.Text = card.InternationalScoreText;
-        }
-
-        if (slot.PolishTimeValueText is not null)
-        {
-            slot.PolishTimeValueText.Text = card.PolishTimeText;
         }
 
         if (slot.ModelMemoryValueText is not null)

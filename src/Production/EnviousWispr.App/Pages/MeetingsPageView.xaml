@@ -703,12 +703,12 @@
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Audio recordings, transcripts, and notes remain stored only on this PC. Summary text is sent only when you choose a cloud AI provider in Summaries." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Audio recordings, transcripts, and notes remain stored only on this PC. The transcript and your notes are sent only when you choose a cloud AI provider in Summaries." TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Audio tracks and transcripts stay on your PC. Summaries only contact a cloud provider if you enable one in Summaries." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Audio tracks stay on your PC. A cloud summary, if you choose one in Summaries, sends the transcript and your notes to that provider." TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

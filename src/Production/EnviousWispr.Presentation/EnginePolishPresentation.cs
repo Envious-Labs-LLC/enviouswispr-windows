@@ -89,7 +89,6 @@ public sealed record EgOneTierFacts(
     string DefaultDiskSizeText,
     string EnglishScoreText = "",
     string InternationalScoreText = "",
-    string PolishTimeText = "",
     string CompactMemoryText = "");
 
 /// <summary>Runtime installation and download state for one EG-1 model size.</summary>
@@ -142,7 +141,6 @@ public sealed record EgOneCardPresentation(
     EgOneMemoryPresentation? Memory = null,
     string EnglishScoreText = "",
     string InternationalScoreText = "",
-    string PolishTimeText = "",
     string CompactMemoryText = "",
     bool ShowInUsePill = false,
     bool ShowRecommendedPill = false,
@@ -510,7 +508,7 @@ public static class EnginePolishPresentation
         EgOneModelCatalog.IsKnown(modelId);
 
     public const string EgOneMeasuredOnFootnote =
-        "Benchmark scores from our dictation suite; actual polish time varies by PC.";
+        "Scores measured on the Mac versions of these models.";
 
     public static EgOneTierFacts DescribeEgOneTier(string? modelId) =>
         NormalizeEgOneModelId(modelId) switch
@@ -526,7 +524,6 @@ public static class EnginePolishPresentation
                 DefaultDiskSizeText: "~1.4 GB disk",
                 EnglishScoreText: "96%",
                 InternationalScoreText: "82%",
-                PolishTimeText: "~55 ms",
                 CompactMemoryText: "~1.6 GB"),
             EgOneMicroModelId => new EgOneTierFacts(
                 ModelId: EgOneMicroModelId,
@@ -539,20 +536,18 @@ public static class EnginePolishPresentation
                 DefaultDiskSizeText: "~520 MB disk",
                 EnglishScoreText: "92%",
                 InternationalScoreText: "71%",
-                PolishTimeText: "~35 ms",
                 CompactMemoryText: "~1.0 GB"),
             _ => new EgOneTierFacts(
                 ModelId: EgOneFullModelId,
                 Title: "EG-1",
                 Tagline: "Best quality",
-                Description: "The most accurate offline model. Best on PCs with 24 GB+ RAM and GPU acceleration for long dictation and multilingual cleanup.",
+                Description: "The most accurate of the three EG-1 sizes. Best on PCs with 24 GB+ RAM and GPU acceleration for long dictation and multilingual cleanup.",
                 QualityText: "Best accuracy",
                 SpeedText: "Standard speed",
                 MemoryText: "~3.4 GB memory",
                 DefaultDiskSizeText: "~3.0 GB disk",
                 EnglishScoreText: "97%",
                 InternationalScoreText: "86%",
-                PolishTimeText: "~101 ms",
                 CompactMemoryText: "~3.4 GB"),
         };
 
@@ -805,7 +800,6 @@ public static class EnginePolishPresentation
             Memory: memory,
             EnglishScoreText: facts.EnglishScoreText,
             InternationalScoreText: facts.InternationalScoreText,
-            PolishTimeText: facts.PolishTimeText,
             CompactMemoryText: facts.CompactMemoryText,
             ShowInUsePill: showInUsePill,
             ShowRecommendedPill: showRecommendedPill,
@@ -853,6 +847,6 @@ public static class EnginePolishPresentation
                 StatusText: "Claude is selected. Translation output options will appear here in a future update."),
             _ => new DictationOutputLanguagePresentation(
                 IsVisible: true,
-                StatusText: "Switch AI Polish to Claude (Anthropic) to unlock dictation translation when available."),
+                StatusText: "Switch AI Polish to Claude (Anthropic) to use dictation translation when available."),
         };
 }

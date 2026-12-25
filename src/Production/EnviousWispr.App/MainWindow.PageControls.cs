@@ -510,7 +510,6 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border EgOneFullRecommendedBadge => _settingsPageView?.AiPolishSectionView?.EgOneFullRecommendedBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneFullEnglishValueText => _settingsPageView?.AiPolishSectionView?.EgOneFullEnglishValueText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneFullInternationalValueText => _settingsPageView?.AiPolishSectionView?.EgOneFullInternationalValueText;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneFullPolishTimeValueText => _settingsPageView?.AiPolishSectionView?.EgOneFullPolishTimeValueText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneFullModelMemoryValueText => _settingsPageView?.AiPolishSectionView?.EgOneFullModelMemoryValueText;
     private global::Microsoft.UI.Xaml.Controls.Border EgOneFullStatusBadge => _settingsPageView?.AiPolishSectionView?.EgOneFullStatusBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneFullStatusBadgeText => _settingsPageView?.AiPolishSectionView?.EgOneFullStatusBadgeText;
@@ -548,7 +547,6 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border EgOneMiniRecommendedBadge => _settingsPageView?.AiPolishSectionView?.EgOneMiniRecommendedBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMiniEnglishValueText => _settingsPageView?.AiPolishSectionView?.EgOneMiniEnglishValueText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMiniInternationalValueText => _settingsPageView?.AiPolishSectionView?.EgOneMiniInternationalValueText;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMiniPolishTimeValueText => _settingsPageView?.AiPolishSectionView?.EgOneMiniPolishTimeValueText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMiniModelMemoryValueText => _settingsPageView?.AiPolishSectionView?.EgOneMiniModelMemoryValueText;
     private global::Microsoft.UI.Xaml.Controls.Border EgOneMiniStatusBadge => _settingsPageView?.AiPolishSectionView?.EgOneMiniStatusBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMiniStatusBadgeText => _settingsPageView?.AiPolishSectionView?.EgOneMiniStatusBadgeText;
@@ -586,7 +584,6 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Border EgOneMicroRecommendedBadge => _settingsPageView?.AiPolishSectionView?.EgOneMicroRecommendedBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMicroEnglishValueText => _settingsPageView?.AiPolishSectionView?.EgOneMicroEnglishValueText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMicroInternationalValueText => _settingsPageView?.AiPolishSectionView?.EgOneMicroInternationalValueText;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMicroPolishTimeValueText => _settingsPageView?.AiPolishSectionView?.EgOneMicroPolishTimeValueText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMicroModelMemoryValueText => _settingsPageView?.AiPolishSectionView?.EgOneMicroModelMemoryValueText;
     private global::Microsoft.UI.Xaml.Controls.Border EgOneMicroStatusBadge => _settingsPageView?.AiPolishSectionView?.EgOneMicroStatusBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMicroStatusBadgeText => _settingsPageView?.AiPolishSectionView?.EgOneMicroStatusBadgeText;

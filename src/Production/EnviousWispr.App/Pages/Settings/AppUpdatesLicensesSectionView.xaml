@@ -107,7 +107,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" />
-                            <HyperlinkButton Grid.Column="1" HorizontalAlignment="Left" Content="View the EnviousWispr source" NavigateUri="https://github.com/Envious-Labs-LLC" Style="{StaticResource BrandHyperlinkButtonStyle}" />
+                            <HyperlinkButton Grid.Column="1" HorizontalAlignment="Left" Content="View the EnviousWispr source" NavigateUri="https://github.com/Envious-Labs-LLC/enviouswispr-windows" Style="{StaticResource BrandHyperlinkButtonStyle}" />
                         </Grid>
                     </StackPanel>
                 </Border>

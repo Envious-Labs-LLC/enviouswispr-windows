@@ -24,9 +24,9 @@
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE897;" />
                             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="What we collect" TextWrapping="Wrap" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Never your audio, dictated or transcribed text, history, snippets, dictionary, or API keys. Only feedback you send and, when Share usage metrics is on, anonymous usage and settings counts." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Never your audio, dictated or transcribed text, history, snippets, dictionary, or API keys. Only feedback you send, anonymous usage and settings counts when Share usage metrics is on, and crash reports when Send crash reports is on." TextWrapping="Wrap" />
                             </StackPanel>
-                            <HyperlinkButton Grid.Column="2" Content="See details" NavigateUri="https://enviouswispr.com/help/what-data-is-collected/" VerticalAlignment="Center" Style="{StaticResource BrandHyperlinkButtonStyle}" AutomationProperties.Name="See details about what EnviousWispr collects" />
+                            <HyperlinkButton Grid.Column="2" Content="See details" NavigateUri="https://github.com/Envious-Labs-LLC/enviouswispr-windows/blob/main/PRIVACY.md" VerticalAlignment="Center" Style="{StaticResource BrandHyperlinkButtonStyle}" AutomationProperties.Name="See details about what EnviousWispr collects" />
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">

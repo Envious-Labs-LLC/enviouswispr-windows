@@ -461,7 +461,7 @@ public sealed partial class SentryFeedbackSender : ISentryFeedbackTransport, IDi
             HttpClientProfile.NoRedirect,
             TimeSpan.FromSeconds(10)), true);
 
-    [GeneratedRegex(@"(?i)\b(?:sk-[A-Za-z0-9_\-]{17,}|phc_[A-Za-z0-9_\-]{16,}|sntrys_[A-Za-z0-9_\-]{13,}|key_[A-Za-z0-9_\-]{16,})", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(FeedbackDiagnosticsSnapshot.ApiKeyPattern, RegexOptions.CultureInvariant)]
     private static partial Regex EmbeddedApiKeyRegex();
 
     [GeneratedRegex(@"[0-9a-fA-F]{32,}", RegexOptions.CultureInvariant)]

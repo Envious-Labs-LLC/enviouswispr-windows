@@ -51,7 +51,7 @@ public static class OnboardingCopy
         new("\uEA18", "Private", "Your voice stays on this PC."),
         new("\uE945", "Fast, even offline", "Runs locally on GPU or CPU. Works offline once models download."),
         new("\uE734", "Polished for you", "Filler words, grammar, and formatting get fixed."),
-        new("\uE77B", "Free and open source", "No account. No subscription. Anonymous stats only."),
+        new("\uE77B", "Free and open source", "No account. No subscription. Anonymous usage and crash reports."),
     ];
 
     public const string PermissionsTitle = "One quick permission";
