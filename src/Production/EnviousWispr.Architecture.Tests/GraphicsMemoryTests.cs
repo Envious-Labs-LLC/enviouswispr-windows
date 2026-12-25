@@ -121,8 +121,7 @@ public sealed class GraphicsMemoryTests
             Architecture: ProcessorArchitectureKind.X64,
             AvailableDiskGb: 100,
             SelectedLanguageCode: "ja",
-            SystemLanguageCode: "en-US",
-            CudaRuntimeInstalled: false);
+            SystemLanguageCode: "en-US");
 
         Assert.Equal(expected, WindowsSetupRecommender.RecommendForSetup(pc).Speech.PrimaryEngine);
     }

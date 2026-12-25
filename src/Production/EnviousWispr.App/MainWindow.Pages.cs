@@ -36,9 +36,6 @@ public sealed partial class MainWindow
     private bool _updateInstallInProgress;
     private UpdateOperationResult? _latestUpdateResult;
     private StartupRegistrationResult? _latestStartupRegistration;
-    private bool _hasGraphicsRuntimeSnapshot;
-    private ModelDeliveryPresentation? _latestGraphicsRuntimeDelivery;
-    private bool? _latestGraphicsRuntimeInstalled;
     private bool _hasSpeedCheckResult;
     private LatencySummary? _latestSpeedCheckSummary;
     private MicrophoneChoice? _selectedMicrophoneChoice;
@@ -532,7 +529,6 @@ public sealed partial class MainWindow
         { HeldBy: SessionHolder.LastDictationReuse } => "EnviousWispr is pasting your last dictation. Try again in a moment.",
         { HeldBy: SessionHolder.FileTranscription } => "Another file is being transcribed right now.",
         { HeldBy: SessionHolder.DataDeletion } => "EnviousWispr is deleting your data and will close.",
-        { HeldBy: SessionHolder.GraphicsRuntimeSwitch } => "EnviousWispr is moving dictation to your graphics card. Try again in a moment.",
         { HeldBy: SessionHolder.SpeechEngineSwitch } => "EnviousWispr is updating its speech engine. Try again in a moment.",
         { HeldBy: SessionHolder.SavedDictationPaste } => "EnviousWispr is pasting your dictation. Try again in a moment.",
         _ => "EnviousWispr is closing.",

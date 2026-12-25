@@ -843,8 +843,7 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
             Architecture: ProcessorArchitectureKind.X64,
             AvailableDiskGb: 200d,
             SelectedLanguageCode: "en",
-            SystemLanguageCode: "en-US",
-            CudaRuntimeInstalled: false);
+            SystemLanguageCode: "en-US");
 
     private sealed class StalledBodyHttpContent : HttpContent
     {

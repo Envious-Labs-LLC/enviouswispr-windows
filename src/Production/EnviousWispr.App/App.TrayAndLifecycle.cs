@@ -1142,7 +1142,6 @@ public partial class App
             _speechWarmUpLedger?.Abandon();
             _recoveryReplayCancellation.Cancel();
             _modelDownload?.Cancel();
-            _graphicsRuntimeDownload?.Cancel();
             _onboardingDownloadCancellation?.Cancel();
             CancelChatGptAuthProcessing();
         },
@@ -1183,7 +1182,6 @@ public partial class App
             new LifetimeStep("recovery replay", () => Join(Interlocked.Exchange(ref _recoveryReplay, null))),
             new LifetimeStep("history persistence", () => _sessionPersistence.DrainPendingHistoryAsync(TimeSpan.FromSeconds(5))),
             new LifetimeStep("model delivery", () => Join(Interlocked.Exchange(ref _modelDelivery, null))),
-            new LifetimeStep("graphics runtime delivery", () => Join(Interlocked.Exchange(ref _graphicsRuntimeDelivery, null))),
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
             new LifetimeStep("polish warm-up", async () =>
             {

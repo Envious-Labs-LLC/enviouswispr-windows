@@ -160,7 +160,7 @@ public partial class App
         var missing = new List<string>();
         foreach (var modelId in wanted)
         {
-            var variable = modelId == WhisperTranscriptionEngine.PreviewModelId
+            var variable = modelId == WhisperModelIds.Preview
                 ? "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY"
                 : "ENVIOUSWISPR_MODEL_DIRECTORY";
             if (await ResolveModelDirectoryAsync(modelId, variable).ConfigureAwait(true) is null)
@@ -178,13 +178,13 @@ public partial class App
         var parakeetInstalled = parakeetDirectory is not null &&
             new LocalParakeetModelProbe().Probe(parakeetDirectory).Int8Complete;
         var whisperPreviewDirectory = await ResolveModelDirectoryAsync(
-            WhisperTranscriptionEngine.PreviewModelId,
+            WhisperModelIds.Preview,
             "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY").ConfigureAwait(true);
         var whisperPreviewInstalled = whisperPreviewDirectory is not null &&
             new LocalWhisperModelProbe().Probe(whisperPreviewDirectory).PreviewSmallComplete;
         var storeInstalled = whisperPreviewInstalled &&
-            (await OfflineModelStore.ListInstalledAsync(WhisperTranscriptionEngine.PreviewModelId).ConfigureAwait(true)).Count > 0;
-        var legacyWhisperRoot = Path.Combine(ModelStoreRoot, WhisperTranscriptionEngine.PreviewModelId);
+            (await OfflineModelStore.ListInstalledAsync(WhisperModelIds.Preview).ConfigureAwait(true)).Count > 0;
+        var legacyWhisperRoot = Path.Combine(ModelStoreRoot, WhisperModelIds.Preview);
         var canRemoveWhisper = storeInstalled || (whisperPreviewInstalled && Directory.Exists(legacyWhisperRoot));
         _window?.SetLivePreviewModelInventory(parakeetInstalled, whisperPreviewInstalled, canRemoveWhisper);
     }
@@ -464,7 +464,6 @@ public partial class App
                                 return false;
                             }
 
-                            PresentGraphicsRuntime();
                         }
                         finally
                         {
@@ -649,7 +648,6 @@ public partial class App
                         return;
                     }
 
-                    PresentGraphicsRuntime();
                 }
 
                 if (!IsConfiguredTranscriptionUsingLegacyV3() && !IsSpeechEngineBusy)
@@ -745,7 +743,6 @@ public partial class App
             return;
         }
 
-        PresentGraphicsRuntime();
         await PresentModelDeliveryAsync().ConfigureAwait(true);
     }
 
@@ -763,7 +760,7 @@ public partial class App
             }
 
             previewModelDirectory = await ResolveModelDirectoryAsync(
-                WhisperTranscriptionEngine.PreviewModelId,
+                WhisperModelIds.Preview,
                 "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY").ConfigureAwait(true);
             if (Leaving)
             {
@@ -830,8 +827,7 @@ public partial class App
                     hardware,
                     CurrentWhisperLanguage(),
                     parakeetPreviewDirectory,
-                    previewModelDirectory,
-                    forceCpu: configured.ForcePreviewCpu);
+                    previewModelDirectory);
                 return PreviewReconfigureOutcome.Applied;
             }
             finally

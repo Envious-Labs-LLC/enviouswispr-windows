@@ -623,7 +623,6 @@ public partial class App : Application, IAsyncDisposable
             return;
         }
 
-        PresentGraphicsRuntime();
         StartStartupRecoveryReplay();
         await PresentModelDeliveryAsync().ConfigureAwait(true);
         if (Leaving)
@@ -719,9 +718,6 @@ public partial class App : Application, IAsyncDisposable
                 IsSpeechEngineBusy: () => IsSpeechEngineBusy,
                 PreviewModelDownloadRequested: OnPreviewModelDownloadRequested,
                 PreviewModelRemoveRequested: OnPreviewModelRemoveRequested,
-                GraphicsRuntimeDownloadRequested: OnGraphicsRuntimeDownloadRequested,
-                GraphicsRuntimeDownloadCancelRequested: OnGraphicsRuntimeDownloadCancelRequested,
-                GraphicsRuntimeRemoveRequested: OnGraphicsRuntimeRemoveRequested,
                 CloudKeyCheckInvalidated: InvalidateCloudKeyLaunchCheck,
                 CloudKeyActivationRetryRequested: TriggerCloudKeyLaunchRetryOnActivated,
                 QueryChatGptAuthState: QueryCurrentChatGptAuthState,

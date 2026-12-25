@@ -375,14 +375,6 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock WhisperLanguageHelperText => _settingsPageView?.EngineSectionView?.WhisperLanguageHelperText;
     private global::Microsoft.UI.Xaml.Controls.Border ParakeetLanguageUnsupportedCard => _settingsPageView?.EngineSectionView?.ParakeetLanguageUnsupportedCard;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ParakeetLanguageUnsupportedText => _settingsPageView?.EngineSectionView?.ParakeetLanguageUnsupportedText;
-    private global::Microsoft.UI.Xaml.Controls.Border GraphicsRuntimeCard => _settingsPageView?.EngineSectionView?.GraphicsRuntimeCard;
-    private global::Microsoft.UI.Xaml.Controls.Grid GraphicsRuntimeRow => _settingsPageView?.EngineSectionView?.GraphicsRuntimeRow;
-    private global::Microsoft.UI.Xaml.Controls.Border GraphicsRuntimeOptionalBadge => _settingsPageView?.EngineSectionView?.GraphicsRuntimeOptionalBadge;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock GraphicsRuntimeStatusText => _settingsPageView?.EngineSectionView?.GraphicsRuntimeStatusText;
-    private global::Microsoft.UI.Xaml.Controls.ProgressBar GraphicsRuntimeProgress => _settingsPageView?.EngineSectionView?.GraphicsRuntimeProgress;
-    private global::Microsoft.UI.Xaml.Controls.Button DownloadGraphicsRuntimeButton => _settingsPageView?.EngineSectionView?.DownloadGraphicsRuntimeButton;
-    private global::Microsoft.UI.Xaml.Controls.Button CancelGraphicsRuntimeDownloadButton => _settingsPageView?.EngineSectionView?.CancelGraphicsRuntimeDownloadButton;
-    private global::Microsoft.UI.Xaml.Controls.Button RemoveGraphicsRuntimeButton => _settingsPageView?.EngineSectionView?.RemoveGraphicsRuntimeButton;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch AutoStopToggle => _settingsPageView?.EngineSectionView?.AutoStopToggle;
     private global::Microsoft.UI.Xaml.Controls.Border AutoStopSecondsDivider => _settingsPageView?.EngineSectionView?.AutoStopSecondsDivider;
     private global::Microsoft.UI.Xaml.Controls.Grid AutoStopSecondsRow => _settingsPageView?.EngineSectionView?.AutoStopSecondsRow;

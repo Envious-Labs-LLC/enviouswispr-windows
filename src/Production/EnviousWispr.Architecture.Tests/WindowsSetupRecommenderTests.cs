@@ -100,8 +100,8 @@ public sealed class WindowsSetupRecommenderTests
     [Fact]
     public void SpeechRecommendationsCoverAll101PickerLanguagesPlusAutoAndExcludeGreekFromParakeetAdvice()
     {
-        var nvidiaSnapshot = CreateSnapshot(ramGb: 32, gpu: GpuAccelerationKind.NvidiaCuda, vramGb: 12, cores: 12, cudaInstalled: true);
-        var cpuSnapshot = CreateSnapshot(ramGb: 16, gpu: GpuAccelerationKind.None, vramGb: null, cores: 8, cudaInstalled: false);
+        var nvidiaSnapshot = CreateSnapshot(ramGb: 32, gpu: GpuAccelerationKind.NvidiaCuda, vramGb: 12, cores: 12);
+        var cpuSnapshot = CreateSnapshot(ramGb: 16, gpu: GpuAccelerationKind.None, vramGb: null, cores: 8);
 
         Assert.Contains("el", WindowsSetupRecommender.ParakeetAdviceExclusions);
         Assert.Contains("el", LanguageCatalog.ParakeetSupportedCodes);
@@ -134,13 +134,13 @@ public sealed class WindowsSetupRecommenderTests
                         ? $"Whisper is more accurate for {entry.EnglishName}"
                         : $"Doesn't support {entry.EnglishName}",
                     rec.Speech.ParakeetUnavailableReason);
-                Assert.Equal("GPU fast", rec.Speech.HeroTimeText);
-                Assert.Equal("Runs on your NVIDIA GPU", rec.Speech.HardwareBadgeText);
+                Assert.Equal("99+ langs", rec.Speech.HeroTimeText);
+                Assert.Equal("Runs on your PC", rec.Speech.HardwareBadgeText);
             }
 
             Assert.Equal("Private local transcription on this PC.", rec.Speech.HeroSubtext);
             Assert.DoesNotContain("sec", rec.Speech.HeroTimeText, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("NVIDIA GPU", rec.Speech.WhisperSpeedNote, StringComparison.Ordinal);
+            Assert.Contains("graphics card after a quick check", rec.Speech.WhisperSpeedNote, StringComparison.Ordinal);
             Assert.DoesNotContain('\u2014', rec.Speech.WhisperSpeedNote);
             Assert.DoesNotContain('\u2013', rec.Speech.WhisperSpeedNote);
         }
@@ -176,26 +176,13 @@ public sealed class WindowsSetupRecommenderTests
         Assert.True(autoGreek.Speech.IsParakeetAvailable);
         Assert.Equal("Whisper is more accurate for Greek", autoGreek.Speech.ParakeetUnavailableReason);
 
-        // NVIDIA GPU without CUDA runtime pack installed falls back to CPU capability labels and badge.
-        var nvidiaWithoutCuda = CreateSnapshot(ramGb: 32, gpu: GpuAccelerationKind.NvidiaCuda, vramGb: 12, cores: 12, cudaInstalled: false);
-        var noCudaParakeet = WindowsSetupRecommender.Recommend(nvidiaWithoutCuda with { SelectedLanguageCode = "en" });
-        Assert.Equal("Fast local", noCudaParakeet.Speech.HeroTimeText);
-        Assert.Equal("Fast local", noCudaParakeet.Speech.ParakeetHeroTimeText);
-        Assert.Equal("99+ langs", noCudaParakeet.Speech.WhisperHeroTimeText);
-        Assert.DoesNotContain("sec", noCudaParakeet.Speech.ParakeetHeroTimeText, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("sec", noCudaParakeet.Speech.WhisperHeroTimeText, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("Runs locally on your CPU", noCudaParakeet.Speech.HardwareBadgeText);
-        Assert.Equal("Runs locally on your CPU", noCudaParakeet.Speech.ParakeetHardwareBadgeText);
-        Assert.Equal("Runs on your PC", noCudaParakeet.Speech.WhisperHardwareBadgeText);
-        Assert.Contains("graphics card after a quick check", noCudaParakeet.Speech.WhisperSpeedNote, StringComparison.Ordinal);
-
-        var withCudaParakeet = WindowsSetupRecommender.Recommend(nvidiaSnapshot with { SelectedLanguageCode = "en" });
-        Assert.Equal("Fast local", withCudaParakeet.Speech.HeroTimeText);
-        Assert.Equal("GPU fast", withCudaParakeet.Speech.WhisperHeroTimeText);
-        Assert.DoesNotContain("sec", withCudaParakeet.Speech.ParakeetHeroTimeText, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("sec", withCudaParakeet.Speech.WhisperHeroTimeText, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("Runs locally on your CPU", withCudaParakeet.Speech.HardwareBadgeText);
-        Assert.Equal("Runs on your NVIDIA GPU", withCudaParakeet.Speech.WhisperHardwareBadgeText);
+        // AN NVIDIA CARD READS LIKE ANY OTHER CARD: Whisper needs no NVIDIA files, and Parakeet stays on
+        // the processor.
+        var nvidiaEnglish = WindowsSetupRecommender.Recommend(nvidiaSnapshot with { SelectedLanguageCode = "en" });
+        Assert.Equal("Fast local", nvidiaEnglish.Speech.HeroTimeText);
+        Assert.Equal("99+ langs", nvidiaEnglish.Speech.WhisperHeroTimeText);
+        Assert.Equal("Runs locally on your CPU", nvidiaEnglish.Speech.HardwareBadgeText);
+        Assert.Equal("Runs on your PC", nvidiaEnglish.Speech.WhisperHardwareBadgeText);
     }
 
     [Fact]
@@ -293,8 +280,7 @@ public sealed class WindowsSetupRecommenderTests
         double? vramGb,
         int cores,
         string selectedLang = "en",
-        string systemLang = "en-US",
-        bool cudaInstalled = false) => new(
+        string systemLang = "en-US") => new(
             TotalRamGb: ramGb,
             GpuKind: gpu,
             DedicatedVramGb: vramGb,
@@ -303,6 +289,5 @@ public sealed class WindowsSetupRecommenderTests
             Architecture: ProcessorArchitectureKind.X64,
             AvailableDiskGb: 200d,
             SelectedLanguageCode: selectedLang,
-            SystemLanguageCode: systemLang,
-            CudaRuntimeInstalled: cudaInstalled);
+            SystemLanguageCode: systemLang);
 }

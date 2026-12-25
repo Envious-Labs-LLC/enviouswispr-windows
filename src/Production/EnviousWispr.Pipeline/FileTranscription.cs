@@ -82,7 +82,6 @@ public static class FileTranscriptionStepState
         { HeldBy: SessionHolder.UpdateApply } => "update_in_progress",
         { HeldBy: SessionHolder.FileTranscription } => "file_transcription_active",
         { HeldBy: SessionHolder.SpeechEngineSwitch } => "engine_updating",
-        { HeldBy: SessionHolder.GraphicsRuntimeSwitch } => "graphics_switching",
         { HeldBy: SessionHolder.DataDeletion } => "data_deletion",
         { HeldBy: SessionHolder.LastDictationReuse or SessionHolder.SavedDictationPaste } => "pasting",
         _ => "engine_busy",

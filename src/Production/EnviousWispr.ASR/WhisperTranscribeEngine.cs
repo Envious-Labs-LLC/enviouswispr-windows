@@ -13,6 +13,8 @@ namespace EnviousWispr.ASR;
 /// </remarks>
 public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEngine, IDisposable
 {
+    public const int RequiredSampleRate = 16_000;
+
     private const string AutomaticLanguage = "auto";
 
     private readonly IWhisperModel _model;
@@ -119,7 +121,7 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
             throw new OperationCanceledException(cancellationToken);
         }
 
-        if (audio.SampleRate != WhisperTranscriptionEngine.RequiredSampleRate || audio.Channels != 1)
+        if (audio.SampleRate != RequiredSampleRate || audio.Channels != 1)
         {
             throw Failure(AppErrorCode.AudioFormatUnsupported);
         }
@@ -199,14 +201,14 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
     {
         var scores = NoSpeechPerSegment(run.Segments.Count, run.Windows);
         var kept = new bool[run.Segments.Count];
-        var pieces = new WhisperTranscriptionEngine.WhisperSegmentPiece[run.Segments.Count];
+        var pieces = new WhisperSegmentCleanup.WhisperSegmentPiece[run.Segments.Count];
         for (var index = 0; index < pieces.Length; index++)
         {
             pieces[index] = new(run.Segments[index].Text, scores[index]);
-            kept[index] = WhisperTranscriptionEngine.CleanSegment(pieces[index].Text, scores[index]).Length > 0;
+            kept[index] = WhisperSegmentCleanup.CleanSegment(pieces[index].Text, scores[index]).Length > 0;
         }
 
-        var text = WhisperTranscriptionEngine.CleanAndJoinSegments(pieces);
+        var text = WhisperSegmentCleanup.CleanAndJoinSegments(pieces);
         var timings = audio.WantsWordTimes ? Timings(run, kept, wordTimes, audio.Duration()) : [];
 
         var automatic = string.Equals(requestedLanguage, AutomaticLanguage, StringComparison.Ordinal);
@@ -288,7 +290,7 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
             if (!added && segment.Start >= TimeSpan.Zero && segment.End > segment.Start && segment.Start < duration)
             {
                 timings.Add(new TranscriptTokenTiming(
-                    WhisperTranscriptionEngine.CleanSegment(segment.Text, noSpeechProbability: 0),
+                    WhisperSegmentCleanup.CleanSegment(segment.Text, noSpeechProbability: 0),
                     segment.Start,
                     segment.End > duration ? duration : segment.End));
             }

@@ -532,11 +532,6 @@ public sealed partial class MainWindow
         WithApplyingSettings(() => ApplySettingsToEngineSectionCore());
         RenderSpeechEngineCards();
         UpdateActiveEngineDisplay();
-        if (_hasGraphicsRuntimeSnapshot)
-        {
-            SetGraphicsRuntimeDelivery(_latestGraphicsRuntimeDelivery, _latestGraphicsRuntimeInstalled);
-        }
-
         if (!string.IsNullOrEmpty(_latestSpeechEngineNotice) || _graphicsMemoryNotice.Length > 0)
         {
             ShowSpeechEngineNotice(_latestSpeechEngineNotice ?? string.Empty);

@@ -26,7 +26,6 @@ public sealed class OvernightUatPolishTests
                 .DescendantNodes()
                 .OfType<MethodDeclarationSyntax>())
             .ToArray();
-        var graphicsCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.GraphicsRuntime.cs"));
 
         var appTree = CSharpSyntaxTree.ParseText(appCode).GetRoot();
 
@@ -104,10 +103,6 @@ public sealed class OvernightUatPolishTests
         Assert.Contains("_previewUnavailableReason = null", disabledIf.Statement.ToString(), StringComparison.Ordinal);
         Assert.Contains("_previewEngine = null", previewMethodText, StringComparison.Ordinal);
 
-        // CPU fallback state from ConfigureTranscriptionAsync flows through ConfiguredTranscription.ForcePreviewCpu.
-        Assert.Contains("bool ForcePreviewCpu = false", graphicsCode, StringComparison.Ordinal);
-        Assert.Contains("ForcePreviewCpu = true", transcriptionCode, StringComparison.Ordinal);
-        Assert.Contains("forceCpu: configured.ForcePreviewCpu", previewMethodText, StringComparison.Ordinal);
     }
 
     [Fact]

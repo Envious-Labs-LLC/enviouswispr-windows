@@ -230,25 +230,10 @@ public sealed class Wave4EnginePolishTests
         Assert.NotNull(FindNamedElement(document, "ChangeEngineButton"));
         Assert.NotNull(FindNamedElement(document, "ParakeetModelRow"));
         Assert.NotNull(FindNamedElement(document, "WhisperModelRow"));
-        var graphicsCard = FindNamedElement(document, "GraphicsRuntimeCard");
-        var optionsCard = FindNamedElement(document, "SpeechEngineOptionsCard");
+        Assert.NotNull(FindNamedElement(document, "SpeechEngineOptionsCard"));
         Assert.NotNull(FindNamedElement(document, "WhisperLanguageRow"));
-        var graphicsRow = FindNamedElement(document, "GraphicsRuntimeRow");
-        Assert.True(graphicsCard.Descendants().Contains(graphicsRow), "GraphicsRuntimeRow must live inside standalone GraphicsRuntimeCard.");
-        Assert.False(optionsCard.Descendants().Contains(graphicsRow), "GraphicsRuntimeRow must not live inside SpeechEngineOptionsCard.");
-        var siblings = chooserPanel.Parent!.Elements().ToList();
-        Assert.True(siblings.IndexOf(chooserPanel) < siblings.IndexOf(graphicsCard), "GraphicsRuntimeCard must follow EngineChooserPanel.");
-        Assert.True(siblings.IndexOf(graphicsCard) < siblings.IndexOf(optionsCard), "GraphicsRuntimeCard must precede SpeechEngineOptionsCard.");
-        var optionalBadge = FindNamedElement(document, "GraphicsRuntimeOptionalBadge");
-        Assert.Equal("{StaticResource BrandAccentChipStyle}", (string?)optionalBadge.Attribute("Style"));
-        var removeButton = FindNamedElement(document, "RemoveGraphicsRuntimeButton");
-        Assert.Equal("{StaticResource BrandDestructiveButtonStyle}", (string?)removeButton.Attribute("Style"));
-        var graphicsSource = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.GraphicsRuntime.cs"));
-        Assert.Contains("RemoveGraphicsRuntimeAsync", graphicsSource, StringComparison.Ordinal);
-        Assert.Contains("ModelPackageCleaner.RemoveAsync", graphicsSource, StringComparison.Ordinal);
-        Assert.Contains("HasLocalCudaRuntime", graphicsSource, StringComparison.Ordinal);
-        Assert.Contains("IsRemovableLocalCudaRuntime", graphicsSource, StringComparison.Ordinal);
-        Assert.Contains("LocalCudaRuntimePath()", graphicsSource, StringComparison.Ordinal);
+        // NO NVIDIA DOWNLOAD IS OFFERED: Whisper uses any card without NVIDIA files. Ref: #547.
+        Assert.DoesNotContain("GraphicsRuntime", document.ToString(), StringComparison.Ordinal);
         var transcriptionSource = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.Transcription.cs"));
         var resolveIndex = transcriptionSource.IndexOf("ResolveCudaRuntimeDirectoryAsync()", StringComparison.Ordinal);
         var missingModelIndex = transcriptionSource.IndexOf("if (modelDirectory is null)", StringComparison.Ordinal);

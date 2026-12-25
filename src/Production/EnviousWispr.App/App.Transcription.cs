@@ -157,9 +157,9 @@ public partial class App
             : ResolveModelDirectoryAsync(ParakeetTranscriptionEngine.ModelId);
         var whisperDirectoryTask = engine == FinalAsrEngine.Whisper
             ? modelDirectoryTask
-            : ResolveModelDirectoryAsync(WhisperTranscriptionEngine.ModelId);
+            : ResolveModelDirectoryAsync(WhisperModelIds.Final);
         var previewDirectoryTask = ResolveModelDirectoryAsync(
-            WhisperTranscriptionEngine.PreviewModelId,
+            WhisperModelIds.Preview,
             "ENVIOUSWISPR_PREVIEW_MODEL_DIRECTORY");
         var cudaDirectoryTask = ResolveCudaRuntimeDirectoryAsync();
 
@@ -371,8 +371,7 @@ public partial class App
 
             RecheckModelAfterLoadFailure(modelDirectory);
             RecheckModelAfterLoadFailure(startedOnGraphics ? _cudaRuntimeDirectory : null);
-            _configuredTranscription = _configuredTranscription with { ForcePreviewCpu = true };
-            ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory, forceCpu: true);
+            ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
             // THE MEMBER NO SELECTOR CAN PRODUCE. Getting here means the selection SUCCEEDED and the
             // runtime then refused to start, which the selector cannot see and therefore cannot
             // report. Measured on the development machine: the graphics libraries were missing, the
@@ -459,15 +458,12 @@ public partial class App
         HardwareSnapshot hardware,
         string language,
         string? parakeetModelDirectory,
-        string? modelDirectory,
-        bool forceCpu = false)
+        string? modelDirectory)
     {
         var parakeetInt8Complete = parakeetModelDirectory is not null &&
             new LocalParakeetModelProbe().Probe(parakeetModelDirectory).Int8Complete;
         var whisperPreviewComplete = modelDirectory is not null &&
             new LocalWhisperModelProbe().Probe(modelDirectory).PreviewSmallComplete;
-        // Without NVIDIA's files the preview stays on the processor; only final transcription uses Vulkan (#521).
-        var provider = WhisperPreviewRuntime.Select(hardware, forceCpu);
         var plan = LivePreviewRuntimeResolver.Resolve(
             _settings.Preferences.LivePreviewEngine,
             workerExecutable,
@@ -476,10 +472,8 @@ public partial class App
             parakeetInt8Complete,
             modelDirectory,
             whisperPreviewComplete,
-            provider,
             language,
-            CurrentWhisperLanguage,
-            _cudaRuntimeDirectory);
+            CurrentWhisperLanguage);
         if (!plan.Succeeded || plan.EffectiveEngine is null)
         {
             _previewUnavailableReason = plan.UnavailableReason ?? AppErrorCode.ModelPackUnavailable;
@@ -492,7 +486,8 @@ public partial class App
             ? new RuntimeWorkerTranscriptionOptions(
                 workerExecutable,
                 modelDirectory!,
-                provider,
+                // The processor, as LivePreviewRuntimeResolver says for the same engine.
+                RuntimeProviderKind.Cpu,
                 ParakeetModelPack.Quantized,
                 threads,
                 CpuFallbackThreads: threads,
@@ -501,8 +496,7 @@ public partial class App
                 Engine: FinalAsrEngine.Whisper,
                 WhisperPack: WhisperModelPack.PreviewSmall,
                 Language: language,
-                CurrentLanguage: CurrentWhisperLanguage,
-                CudaRuntimeDirectory: _cudaRuntimeDirectory)
+                CurrentLanguage: CurrentWhisperLanguage)
             : LivePreviewRuntimeResolver.CreateParakeetPreviewOptions(
                 workerExecutable,
                 parakeetModelDirectory!,
@@ -707,7 +701,6 @@ public partial class App
             WhisperPack: selection.ModelPack.Value,
             Language: language,
             CurrentLanguage: CurrentWhisperLanguage,
-            CudaRuntimeDirectory: _cudaRuntimeDirectory,
             ResourceAdmission: _resourceArbiter,
             ResourceProbe: _resourceProbe,
             IsSessionActive: () => _sessionController?.CurrentSession is not null,
@@ -853,7 +846,7 @@ public partial class App
                     CpuWhisperPack: cpu.ModelPack ?? primary.ModelPack.Value,
                     CpuIntraOpThreads: cpu.ThreadCount,
                     CpuInterOpThreads: 1,
-                    CudaRuntimeDirectory: cudaDirectory,
+                    CudaRuntimeDirectory: null,
                     EffectiveLanguageCode: languageCode,
                     ResourceAdmission: _resourceArbiter,
                     ResourceProbe: _resourceProbe,

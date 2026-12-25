@@ -19,6 +19,19 @@ public sealed class WhisperTranscribeEngineTests : IDisposable
     public void Dispose() => File.Delete(_model);
 
     [Fact]
+    public void AMissingModelIsATypedUnavailableErrorBeforeTheLibraryIsLoaded()
+    {
+        var exception = Assert.Throws<TranscriptionEngineException>(() =>
+            new WhisperTranscribeEngine(new WhisperEngineOptions(
+                Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.bin"),
+                RuntimeProviderKind.Cpu,
+                WhisperModelPack.Quantized,
+                ThreadCount: 2)));
+
+        Assert.Equal(AppErrorCode.ModelPackUnavailable, exception.Error.Code);
+    }
+
+    [Fact]
     public async Task TheSessionIsKeptAfterATake()
     {
         var model = new FakeModel(_ => Run("Hello."));

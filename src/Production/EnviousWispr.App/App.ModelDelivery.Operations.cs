@@ -296,7 +296,6 @@ public partial class App
 
             if (!Leaving)
             {
-                PresentGraphicsRuntime();
                 await PresentModelDeliveryAsync().ConfigureAwait(true);
             }
         }
@@ -556,7 +555,6 @@ public partial class App
             return;
         }
 
-        PresentGraphicsRuntime();
         await PresentModelDeliveryAsync().ConfigureAwait(true);
     }
 
@@ -859,8 +857,8 @@ public partial class App
         {
             await ModelPackageCleaner.RemoveAsync(
                 OfflineModelStore,
-                WhisperTranscriptionEngine.PreviewModelId,
-                Path.Combine(ModelStoreRoot, WhisperTranscriptionEngine.PreviewModelId),
+                WhisperModelIds.Preview,
+                Path.Combine(ModelStoreRoot, WhisperModelIds.Preview),
                 async () =>
                 {
                     if (_previewEngine is not null)
@@ -904,7 +902,7 @@ public partial class App
                     Percent: percent,
                     CanCancel: true,
                     Stage: SpeechModelDelivery.Downloading);
-                if (string.Equals(_activeDownloadModelId, WhisperTranscriptionEngine.PreviewModelId, StringComparison.Ordinal))
+                if (string.Equals(_activeDownloadModelId, WhisperModelIds.Preview, StringComparison.Ordinal))
                 {
                     window.SetLivePreviewWhisperDelivery(presentation);
                 }

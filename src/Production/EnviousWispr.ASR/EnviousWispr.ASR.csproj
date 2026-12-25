@@ -17,6 +17,5 @@
     <!-- The GPU package contains the managed API, CPU execution provider, and CUDA provider.
          Referencing the CPU package beside it can select the wrong native onnxruntime.dll. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.29.0" />
-    <PackageReference Include="Whisper.net" Version="1.9.1" />
   </ItemGroup>
 </Project>

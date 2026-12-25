@@ -318,7 +318,7 @@ public static class LivePreviewSettingsPresentation
         const string tagline = "Multilingual live preview";
         const string languagesText = "99+ languages";
         const string downloadSizeText = "190 MB";
-        const string hardwareNote = "Best with NVIDIA GPU";
+        const string hardwareNote = "Best with a graphics card";
 
         if (whisperPreviewInstalled)
         {

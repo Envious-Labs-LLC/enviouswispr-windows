@@ -576,8 +576,7 @@ public sealed partial class MainWindow
             Architecture: profile.Architecture,
             AvailableDiskGb: profile.AvailableDiskGb,
             SelectedLanguageCode: languageCode,
-            SystemLanguageCode: CultureInfo.CurrentUICulture.Name,
-            CudaRuntimeInstalled: _cudaRuntimeAvailable);
+            SystemLanguageCode: CultureInfo.CurrentUICulture.Name);
     }
 
     private SystemMemorySampler EnsureEgOneMemorySampler() =>

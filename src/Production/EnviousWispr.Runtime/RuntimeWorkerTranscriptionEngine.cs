@@ -515,7 +515,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             mapName,
             audio.Samples.Length,
             // READ NOW, AT THE TAKE, not when the worker was built: the setting as it stands.
-            _language());
+            _language(),
+            audio.WantsWordTimes);
 
         // Dictation-first front door: foreground takes acquire FinalAsr (which preempts background
         // work). Pre-admitted background callers (e.g. EnviousMeet final pass) already hold a

@@ -251,7 +251,6 @@ public partial class App
                         return;
                     }
 
-                    PresentGraphicsRuntime();
                     await PresentModelDeliveryAsync().ConfigureAwait(true);
                 }, ct),
                 onPolishInstalledAsync: ct => DispatchOnUiThreadAsync(async () =>
@@ -318,7 +317,6 @@ public partial class App
                 await TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);
                 if (!Leaving)
                 {
-                    PresentGraphicsRuntime();
                     await PresentModelDeliveryAsync().ConfigureAwait(true);
                 }
             }
@@ -759,7 +757,6 @@ public partial class App
                 await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
                 await RefreshEgOneInventoryAsync().ConfigureAwait(true);
                 _cudaRuntimeDirectory = await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(true);
-                PresentGraphicsRuntime();
                 await PresentMissingModelsAsync().ConfigureAwait(true);
             }
             catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
@@ -809,7 +806,7 @@ public partial class App
         }
 
         var whisper = new LocalWhisperModelProbe().Probe(directory);
-        return string.Equals(modelId, WhisperTranscriptionEngine.PreviewModelId, StringComparison.Ordinal)
+        return string.Equals(modelId, WhisperModelIds.Preview, StringComparison.Ordinal)
             ? whisper.PreviewSmallComplete
             : whisper.QuantizedComplete || whisper.FullPrecisionComplete;
     }
@@ -817,10 +814,10 @@ public partial class App
     private static string ModelDisplayName(string modelId) => modelId switch
     {
         ParakeetTranscriptionEngine.ModelId => "the Parakeet speech model",
-        WhisperTranscriptionEngine.ModelId => "the Whisper speech model",
+        WhisperModelIds.Final => "the Whisper speech model",
         CohereModelIds.Large => "the Cohere Large speech model",
         CohereModelIds.Small => "the Cohere Small speech model",
-        WhisperTranscriptionEngine.PreviewModelId => "the Live Preview model",
+        WhisperModelIds.Preview => "the Live Preview model",
         EgOneModelCatalog.FullId or EgOneModelCatalog.MiniId or EgOneModelCatalog.MicroId =>
             CloudModelDisplayNames.Format(modelId, PolishProvider.EgOne),
         _ => modelId,

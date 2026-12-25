@@ -111,24 +111,24 @@ public sealed class WhisperNonSpeechAndSeamTests
     [Fact]
     public void WhisperCleanAndJoinSegmentsDropsBlankAudioAndNormalizesSpacesPreservingQuietSpeech()
     {
-        var assembled = WhisperTranscriptionEngine.CleanAndJoinSegments(
+        var assembled = WhisperSegmentCleanup.CleanAndJoinSegments(
         [
-            new WhisperTranscriptionEngine.WhisperSegmentPiece(" [BLANK_AUDIO]", 0.95f),
-            new WhisperTranscriptionEngine.WhisperSegmentPiece("...", 0.91f),
-            new WhisperTranscriptionEngine.WhisperSegmentPiece("Quiet sentence.", 0.87f),
-            new WhisperTranscriptionEngine.WhisperSegmentPiece("Second sentence.", 0.02f),
-            new WhisperTranscriptionEngine.WhisperSegmentPiece(", attached clause.", 0.03f),
-            new WhisperTranscriptionEngine.WhisperSegmentPiece(" [MUSIC] ", 0.92f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece(" [BLANK_AUDIO]", 0.95f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece("...", 0.91f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece("Quiet sentence.", 0.87f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece("Second sentence.", 0.02f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece(", attached clause.", 0.03f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece(" [MUSIC] ", 0.92f),
         ]);
 
         Assert.Equal("Quiet sentence. Second sentence., attached clause.", assembled);
 
-        var cjk = WhisperTranscriptionEngine.CleanAndJoinSegments(
+        var cjk = WhisperSegmentCleanup.CleanAndJoinSegments(
         [
-            new WhisperTranscriptionEngine.WhisperSegmentPiece("\u4F60\u597D", 0.01f),
-            new WhisperTranscriptionEngine.WhisperSegmentPiece("\u4E16\u754C", 0.01f),
-            new WhisperTranscriptionEngine.WhisperSegmentPiece("\u3002", 0.01f),
-            new WhisperTranscriptionEngine.WhisperSegmentPiece("[BLANK_AUDIO]", 0.94f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece("\u4F60\u597D", 0.01f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece("\u4E16\u754C", 0.01f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece("\u3002", 0.01f),
+            new WhisperSegmentCleanup.WhisperSegmentPiece("[BLANK_AUDIO]", 0.94f),
         ]);
         Assert.Equal("\u4F60\u597D\u4E16\u754C\u3002", cjk);
     }

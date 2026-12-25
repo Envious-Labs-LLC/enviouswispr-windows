@@ -368,7 +368,7 @@ public static class EnginePolishPresentation
             : state.BundleSizeText;
         var hardwareNote = engine switch
         {
-            FinalAsrEngine.Whisper => "Best with NVIDIA GPU",
+            FinalAsrEngine.Whisper => "Best with a graphics card",
             FinalAsrEngine.Parakeet => "Runs fast on CPU",
             FinalAsrEngine.CohereLarge => "Uses your graphics card",
             FinalAsrEngine.CohereSmall => "Runs fast on CPU",

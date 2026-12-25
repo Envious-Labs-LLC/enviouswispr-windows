@@ -49,10 +49,8 @@ public static class LivePreviewRuntimeResolver
         bool parakeetInt8Complete,
         string? whisperPreviewModelDirectory,
         bool whisperPreviewComplete,
-        RuntimeProviderKind whisperProvider,
         string whisperLanguage = "auto",
-        Func<string?>? currentWhisperLanguage = null,
-        string? cudaRuntimeDirectory = null)
+        Func<string?>? currentWhisperLanguage = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workerExecutable);
         ArgumentNullException.ThrowIfNull(hardware);
@@ -72,11 +70,9 @@ public static class LivePreviewRuntimeResolver
                     Options: CreateWhisperPreviewOptions(
                         workerExecutable,
                         whisperPreviewModelDirectory!,
-                        whisperProvider,
                         hardware,
                         whisperLanguage,
-                        currentWhisperLanguage,
-                        cudaRuntimeDirectory));
+                        currentWhisperLanguage));
             }
 
             if (parakeetReady)
@@ -125,11 +121,9 @@ public static class LivePreviewRuntimeResolver
                 Options: CreateWhisperPreviewOptions(
                     workerExecutable,
                     whisperPreviewModelDirectory!,
-                    whisperProvider,
                     hardware,
                     whisperLanguage,
-                    currentWhisperLanguage,
-                    cudaRuntimeDirectory));
+                    currentWhisperLanguage));
         }
 
         return new LivePreviewRuntimePlan(
@@ -171,26 +165,25 @@ public static class LivePreviewRuntimeResolver
     public static RuntimeWorkerTranscriptionOptions CreateWhisperPreviewOptions(
         string workerExecutable,
         string modelDirectory,
-        RuntimeProviderKind provider,
         HardwareSnapshot hardware,
         string language = "auto",
-        Func<string?>? currentLanguage = null,
-        string? cudaRuntimeDirectory = null)
+        Func<string?>? currentLanguage = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workerExecutable);
         ArgumentException.ThrowIfNullOrWhiteSpace(modelDirectory);
         ArgumentNullException.ThrowIfNull(hardware);
 
         var threads = ChoosePreviewThreads(hardware);
+        // THE PROCESSOR: a card preview worker is stopped after every take, so each take would pay the card's
+        // first pass again, and on a short take no words showed in time. Ref: #521, #547.
         return new RuntimeWorkerTranscriptionOptions(
             workerExecutable,
             modelDirectory,
-            provider,
+            RuntimeProviderKind.Cpu,
             ParakeetModelPack.Quantized,
             threads,
             InterOpThreads: 1,
             CpuFallbackThreads: threads,
-            CudaRuntimeDirectory: cudaRuntimeDirectory,
             StartupTimeout: TimeSpan.FromSeconds(15),
             TranscriptionTimeout: TimeSpan.FromSeconds(15),
             MaximumWorkerRestarts: 0,
