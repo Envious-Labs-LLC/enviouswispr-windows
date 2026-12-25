@@ -611,7 +611,7 @@ public sealed class FeedbackCoordinator : IDisposable
 
         if (hardware.Cuda.IsDriverAvailable && hardware.Cuda.DeviceCount > 0)
         {
-            return DiagnosticHardwareClass.NvidiaCuda;
+            return DiagnosticHardwareClass.NvidiaGpu;
         }
 
         if (hardware.GraphicsAdapters.Any(adapter => adapter.IsActive))

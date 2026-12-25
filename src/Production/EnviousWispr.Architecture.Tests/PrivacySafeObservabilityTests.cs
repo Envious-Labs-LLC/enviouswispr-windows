@@ -280,6 +280,19 @@ public sealed class PrivacySafeObservabilityTests
         }
     }
 
+    // Pruning rewrites the log and drops what it cannot read, so an earlier release's word must still read.
+    [Fact]
+    public void ALineAnEarlierReleaseWroteAboutAnNvidiaPcStillReadsBack()
+    {
+        const string line =
+            """
+            {"timestamp":"2026-12-24T22:00:00+00:00","event":"RuntimeSelectionObserved","failure":"None","hardwareClass":"NvidiaCuda"}
+            """;
+
+        Assert.True(JsonLineFileLogger.TryParseRecord(line, out var record));
+        Assert.Equal("NvidiaCuda", record!.HardwareClass.ToString());
+    }
+
     /// <summary>
     /// The local log line copies the telemetry record's fields by hand, so a forgotten line there
     /// drops a field with nothing to show for it. This is the check that turns that into a red test.
@@ -327,7 +340,7 @@ public sealed class PrivacySafeObservabilityTests
             Provider: DiagnosticProvider.EgOne,
             ErrorCode: AppErrorCode.ModelPackUnavailable,
             Engine: DiagnosticEngineChoice.Whisper,
-            HardwareClass: DiagnosticHardwareClass.NvidiaCuda,
+            HardwareClass: DiagnosticHardwareClass.NvidiaGpu,
             Stage: DeterministicTextStage.CustomWords,
             StageStatus: DeterministicStageStatus.Completed,
             Changed: true,

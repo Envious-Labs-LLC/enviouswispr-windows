@@ -536,9 +536,11 @@ public partial class App
     {
         var selection = CohereRuntimeSelector.Select(hardware);
         var provider = CohereProvider(engine, selection);
-        reason = provider == RuntimeProviderKind.Cpu
-            ? DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable
-            : DiagnosticRuntimeSelectionReason.GpuSelected;
+        reason = provider != RuntimeProviderKind.Cpu
+            ? DiagnosticRuntimeSelectionReason.GpuSelected
+            : selection.Provider == RuntimeProviderKind.Cpu
+                ? DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable
+                : CardNotUsedReason(engine);
         return CohereWorker(engine, workerExecutable, modelDirectory, provider, selection, language);
     }
 
@@ -666,13 +668,17 @@ public partial class App
             models,
             RuntimeProviderPreference.Cpu);
         // A card that has not passed its check, or lost it, leaves the processor's selection standing.
-        if (selection.Provider == RuntimeProviderKind.Vulkan &&
-            CheckedCardProvider(FinalAsrEngine.Whisper) != RuntimeProviderKind.Vulkan)
+        var cardPassedOver = selection.Provider == RuntimeProviderKind.Vulkan &&
+            CheckedCardProvider(FinalAsrEngine.Whisper) != RuntimeProviderKind.Vulkan;
+        if (cardPassedOver)
         {
             selection = cpuSelection;
         }
 
-        reason = DiagnosticRuntimeSelectionReasons.From(selection);
+        // The processor's selection was made as if asked for; nobody asked, so the card's state is the reason.
+        reason = cardPassedOver && selection.Succeeded
+            ? CardNotUsedReason(FinalAsrEngine.Whisper)
+            : DiagnosticRuntimeSelectionReasons.From(selection);
         if (!selection.Succeeded ||
             selection.Provider is null ||
             selection.ModelPack is null ||

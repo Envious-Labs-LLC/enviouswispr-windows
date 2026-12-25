@@ -65,6 +65,9 @@ public partial class App
     private RuntimeProviderKind CheckedCardProvider(FinalAsrEngine engine) =>
         WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
 
+    private DiagnosticRuntimeSelectionReason CardNotUsedReason(FinalAsrEngine engine) =>
+        DiagnosticRuntimeSelectionReasons.CardNotUsed(WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()));
+
     /// <summary>A card that had passed let this PC down: the processor from here. No error reaches the person.</summary>
     private void RecordCardFailure(FinalAsrEngine engine)
     {

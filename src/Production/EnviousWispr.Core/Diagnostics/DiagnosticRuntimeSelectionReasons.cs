@@ -82,6 +82,16 @@ public static class DiagnosticRuntimeSelectionReasons
         };
     }
 
+    /// <summary>
+    /// Why a card that could be used is not: the app asked for it and its check has not said yes. Nobody
+    /// chose the processor here. Ref: #547.
+    /// </summary>
+    /// <param name="checkedProvider">What the check says for this PC, or null while it has said nothing.</param>
+    public static DiagnosticRuntimeSelectionReason CardNotUsed(RuntimeProviderKind? checkedProvider) =>
+        checkedProvider is null
+            ? DiagnosticRuntimeSelectionReason.ProcessorSelectedCardNotYetChecked
+            : DiagnosticRuntimeSelectionReason.ProcessorSelectedByCardCheck;
+
     private static DiagnosticRuntimeSelectionReason ForManualChoice(RuntimeProviderKind? provider) =>
         provider switch
         {

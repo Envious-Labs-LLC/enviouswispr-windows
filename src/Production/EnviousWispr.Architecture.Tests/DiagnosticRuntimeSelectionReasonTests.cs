@@ -41,6 +41,15 @@ public sealed class DiagnosticRuntimeSelectionReasonTests
         return data;
     }
 
+    // Both were once reported as the person's own choice, or as a PC with no graphics card (#547).
+    [Theory]
+    [InlineData(null, DiagnosticRuntimeSelectionReason.ProcessorSelectedCardNotYetChecked)]
+    [InlineData(RuntimeProviderKind.Cpu, DiagnosticRuntimeSelectionReason.ProcessorSelectedByCardCheck)]
+    public void ACardThatIsNotUsedYetIsNeverReportedAsTheUsersChoice(
+        RuntimeProviderKind? checkedProvider,
+        DiagnosticRuntimeSelectionReason reason) =>
+        Assert.Equal(reason, DiagnosticRuntimeSelectionReasons.CardNotUsed(checkedProvider));
+
     [Theory]
     [MemberData(nameof(ParakeetReasons))]
     public void EveryParakeetSelectionReasonHasADiagnosticReason(
