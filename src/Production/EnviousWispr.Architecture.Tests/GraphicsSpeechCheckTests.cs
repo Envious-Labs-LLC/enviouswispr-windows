@@ -342,7 +342,8 @@ public sealed class GraphicsSpeechCheckTests
 
             if (++_runs > 1)
             {
-                await Task.Delay(secondRunDelay, cancellationToken);            }
+                await Task.Delay(secondRunDelay, cancellationToken);
+            }
 
             return new Transcript(audio.SessionId, text, EngineId, [], UsedFallback: fellBack);
         }
