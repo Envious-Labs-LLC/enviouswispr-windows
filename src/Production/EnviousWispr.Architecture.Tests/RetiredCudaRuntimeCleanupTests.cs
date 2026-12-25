@@ -169,6 +169,21 @@ public sealed class RetiredCudaRuntimeCleanupTests : IDisposable
         Assert.Equal(Libraries.Length, removal.Removed);
     }
 
+    [Fact]
+    public void TheirOwnFolderNamedByItsRealPathInAMovedDataFolderStays()
+    {
+        var moved = Path.Combine(_data, "moved");
+        var theirs = Path.Combine(moved, "runtime", "cuda");
+        Put(theirs, Libraries);
+        var link = Path.Combine(_data, "data-link");
+        Junction(link, moved);
+
+        var removal = RetiredCudaRuntimeCleanup.Run(link, theirs);
+
+        Assert.Equal(0, removal.Removed);
+        Assert.Equal(Libraries.Length, Directory.GetFiles(theirs).Length);
+    }
+
     private void InstallPack()
     {
         Put(Installed, [.. Libraries, ".model-manifest.json", ".license-notice.txt"]);

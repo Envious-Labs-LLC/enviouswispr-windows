@@ -54,7 +54,17 @@ public static class RetiredCudaRuntimeCleanup
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         var data = Path.GetFullPath(dataDirectory);
-        var pass = new Pass(OwnFolders(overrideDirectory));
+
+        // Somebody's own folder is theirs under either spelling of a moved, linked data folder.
+        var dataRoots = OwnFolders(data);
+        var overrideFolders = OwnFolders(overrideDirectory);
+        var overrideAliases =
+            from folder in overrideFolders
+            from root in dataRoots
+            where folder.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+            from alias in dataRoots
+            select alias + folder[root.Length..];
+        var pass = new Pass([.. overrideFolders, .. overrideAliases]);
 
         // The folder earlier releases read when the libraries were copied in by hand.
         var runtime = Path.Combine(data, "runtime");
@@ -146,7 +156,7 @@ public static class RetiredCudaRuntimeCleanup
         }
     }
 
-    // The folder somebody pointed the app at, under both its names when it is itself a link.
+    // A folder under both its names when it is itself a link.
     private static string[] OwnFolders(string? overrideDirectory)
     {
         if (string.IsNullOrWhiteSpace(overrideDirectory))
