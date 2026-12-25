@@ -25,8 +25,9 @@ internal sealed class ParakeetTdtRecipe
     internal static readonly int[] DurationBins = [0, 1, 2, 3, 4];
     internal const double MinGapSeconds = 1.5;
     internal const double MinGapSpeechSeconds = 0.5;
-    // Ceiling on repair decodes per recording, so audio that keeps answering nothing stays bounded:
-    // 32 gaps that each try four slices.
+    // Ceiling on repair decodes per call, for audio with very many gaps that answer nothing: 32 gaps that
+    // each try four slices. It does not bound a long stretch of noise, which is one gap, heard once more
+    // slice by slice and far below this.
     internal const int MaxRepairRuns = 128;
     // A repair is kept when the middle of its token probabilities reaches this (as macOS): the extra
     // tries can get a word or two out of plain noise, and the model is unsure of those.
