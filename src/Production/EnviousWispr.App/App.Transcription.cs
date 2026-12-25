@@ -506,8 +506,13 @@ public partial class App
         };
         var previewModel = options.ModelDirectory;
         var speech = _transcriptionEngine;
-        var onCard = options.Engine == FinalAsrEngine.Whisper &&
-            await PreviewMayUseCardAsync(finalEngine).ConfigureAwait(true);
+        var onCard = false;
+        if (options.Engine == FinalAsrEngine.Whisper && speech?.Provider == RuntimeProviderKind.Vulkan)
+        {
+            // The speech engine is ready by now: reading the card must not hold a first dictation's final text.
+            CompleteColdStartTranscriptionTracking();
+            onCard = await PreviewMayUseCardAsync(finalEngine).ConfigureAwait(true);
+        }
         // Engines rebuilt while the card was being read: that rebuild makes its own preview.
         if (Leaving || _previewEngine is not null || !ReferenceEquals(speech, _transcriptionEngine))
         {
@@ -532,11 +537,6 @@ public partial class App
     private async Task<bool> PreviewMayUseCardAsync(FinalAsrEngine finalEngine)
     {
         var provider = _transcriptionEngine?.Provider;
-        if (provider != RuntimeProviderKind.Vulkan)
-        {
-            return false;
-        }
-
         GraphicsMemoryReading? reading = null;
         try
         {
