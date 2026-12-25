@@ -53,7 +53,7 @@ public sealed class InternationalBehaviorTests
             [],
             new DeterministicTextOptions(false, false, true, true));
 
-        var result = await new DeterministicTextPipeline().ProcessAsync(request);
+        var result = await PatientPipeline.Create().ProcessAsync(request);
 
         Assert.Equal(text, result.Output.Text);
         Assert.Equal(DeterministicStageStatus.Skipped, result.Receipts.Single(receipt =>

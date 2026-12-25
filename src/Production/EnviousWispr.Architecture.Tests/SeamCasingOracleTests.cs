@@ -136,26 +136,36 @@ public sealed class SeamCasingOracleTests
     [Fact]
     public async Task WaitForLanguageReadyAsyncHonorsBudgetWhileDictionaryLoadIsInFlight()
     {
+        // WHAT THE APP PROMISES: the wait ends on its own budget while the load is still going. It does
+        // not promise when the load starts or how soon a busy PC runs the caller again, so the two long
+        // waits below only stop a broken run from hanging. Ref: #561.
         using var loadStarted = new ManualResetEventSlim(false);
         using var allowFinish = new ManualResetEventSlim(false);
+        var hangBreaker = TimeSpan.FromSeconds(30);
+        var loadReturned = false;
         var runtime = new SeamCasingOracleRuntime(
             _ =>
             {
                 loadStarted.Set();
-                allowFinish.Wait(TimeSpan.FromSeconds(5));
+                allowFinish.Wait(hangBreaker);
+                Volatile.Write(ref loadReturned, true);
                 return null;
             },
             static () => ArmBContextVeto.Shared);
 
-        runtime.BeginBackgroundWarmup("pt");
-        Assert.True(loadStarted.Wait(TimeSpan.FromSeconds(2)));
+        try
+        {
+            runtime.BeginBackgroundWarmup("pt");
+            Assert.True(loadStarted.Wait(hangBreaker));
 
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        var ready = await runtime.WaitForLanguageReadyAsync("pt", TimeSpan.FromMilliseconds(40));
-        sw.Stop();
-        allowFinish.Set();
+            var ready = await runtime.WaitForLanguageReadyAsync("pt", TimeSpan.FromMilliseconds(40));
 
-        Assert.False(ready);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"Expected timeout to return promptly, took {sw.ElapsedMilliseconds} ms.");
+            Assert.False(Volatile.Read(ref loadReturned));
+            Assert.False(ready);
+        }
+        finally
+        {
+            allowFinish.Set();
+        }
     }
 }

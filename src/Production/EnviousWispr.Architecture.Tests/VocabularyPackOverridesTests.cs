@@ -512,7 +512,7 @@ public sealed class VocabularyPackOverridesTests
             },
         };
 
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
         var options = new DeterministicTextOptions(
             WordCorrectionEnabled: true,
             FillerRemovalEnabled: false,

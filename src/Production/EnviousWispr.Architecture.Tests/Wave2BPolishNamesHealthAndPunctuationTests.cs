@@ -846,7 +846,7 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
         Assert.False(options.EnglishPeriodWordEnabled);
         Assert.Equal("command", options.SpokenPunctuationStartWords?["en"]);
 
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
         var bareResult = await pipeline.ProcessAsync(new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "the grace period expires full stop", "whisper", DetectedLanguage: "en"),
             CustomWords: [],

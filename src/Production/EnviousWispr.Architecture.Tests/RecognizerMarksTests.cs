@@ -75,7 +75,7 @@ public sealed class RecognizerMarksTests
     [Fact]
     public async Task Step4DeterministicPipelineCasualModeKeepsSingleFullStopOnSpokenPeriodTake()
     {
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
         var request = new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "Sounds good. See you tomorrow period.", "whisper", DetectedLanguage: "en"),
             CustomWords: [],

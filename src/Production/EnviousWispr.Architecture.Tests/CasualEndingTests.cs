@@ -138,7 +138,7 @@ public sealed class CasualEndingTests
     [Fact]
     public async Task PipelineCasualModeOnStripsDeterministicAndPolishedText()
     {
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
         var request = new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "see you at three.", "whisper", DetectedLanguage: "en"),
             CustomWords: [],
@@ -160,7 +160,7 @@ public sealed class CasualEndingTests
     [Fact]
     public async Task PipelinePreservesSpokenFullStopOnBothOutputs()
     {
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
         var request = new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "see you period", "whisper", DetectedLanguage: "en"),
             CustomWords: [],

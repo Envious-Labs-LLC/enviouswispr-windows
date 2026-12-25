@@ -351,14 +351,17 @@ public sealed class Wave9BWebCallingSitesTests
     }
 
     [Fact]
-    public void BrowserWindowSourceProbesAlwaysAsksTitleUrlsAndEnforcesExternalComTimeout()
+    public void BrowserWindowSourceProbesAlwaysAsksTitleUrls()
     {
         if (!OperatingSystem.IsWindows())
         {
             return;
         }
 
-        // Case 1: Title matching AlwaysAsks pattern (e.g. "doxy.me Telemedicine") still probes URL so search/non-call pages get vetoed.
+        // Title matching AlwaysAsks pattern (e.g. "doxy.me Telemedicine") still probes URL so search/non-call pages get vetoed.
+        // The lookups get a limit that cannot run out: on a busy PC the app's own limit can expire before a lookup
+        // starts, which is right for the app and would say nothing here. Ref: #561.
+        const int UnlimitedMs = 600_000;
         var probedForAlwaysAsksTitle = 0;
         var searchVetoSource = new WindowsVisibleWindowSource(
             enumerateWindows: () =>
@@ -370,21 +373,36 @@ public sealed class Wave9BWebCallingSitesTests
             {
                 Interlocked.Increment(ref probedForAlwaysAsksTitle);
                 return "https://www.google.com/search?q=doxy.me";
-            });
+            },
+            totalUrlProbeBudgetMs: UnlimitedMs,
+            perWindowUrlProbeBudgetMs: UnlimitedMs);
         var searchWindows = searchVetoSource.GetVisibleWindows([new ActiveCaptureProcess(1400, "chrome")], CancellationToken.None);
         Assert.Equal(2, probedForAlwaysAsksTitle);
         Assert.Equal(2, searchWindows.Count);
         Assert.All(searchWindows, window => Assert.Null(CallAppCatalog.ClassifyBrowserWindow(window)));
+    }
 
-        // Case 2: Blocked synchronous COM call times out externally without waiting for extractUrl to finish.
-        using var startedGate = new ManualResetEventSlim(false);
-        using var releaseComGate = new ManualResetEventSlim(false);
-        var timedOutSource = new WindowsVisibleWindowSource(
+    [Fact]
+    public void BrowserWindowSourceGivesUpOnABlockedAddressLookupAndKeepsTheTitle()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // WHAT THE APP PROMISES: it does not wait for a browser that does not answer, the window comes back with
+        // no address, and its title is still recognised. Whether the lookup ever began is not promised: on a
+        // busy PC its thread can arrive after the app has given up. Ref: #561.
+        using var releaseLookup = new ManualResetEventSlim(false);
+        var lookupReturned = false;
+        var source = new WindowsVisibleWindowSource(
             enumerateWindows: () => [new(IntPtr.Zero, 1401, "chrome", "Calls - voice.google.com - Google Chrome")],
             extractUrl: (_, _, _) =>
             {
-                startedGate.Set();
-                releaseComGate.Wait(TimeSpan.FromSeconds(5), CancellationToken.None);
+                // The limit here only stops a source that does wait from hanging the run: it then gets an
+                // address, and the assertions below fail.
+                releaseLookup.Wait(TimeSpan.FromSeconds(5), CancellationToken.None);
+                Volatile.Write(ref lookupReturned, true);
                 return "https://voice.google.com/u/0";
             },
             totalUrlProbeBudgetMs: 80,
@@ -392,16 +410,14 @@ public sealed class Wave9BWebCallingSitesTests
 
         try
         {
-            var timedOutWindows = timedOutSource.GetVisibleWindows([new ActiveCaptureProcess(1401, "chrome")], CancellationToken.None);
-            Assert.True(startedGate.Wait(TimeSpan.FromSeconds(5)));
-            Assert.False(releaseComGate.IsSet);
-            var fallbackWindow = Assert.Single(timedOutWindows);
-            Assert.Null(fallbackWindow.Url);
-            Assert.Equal("Google Voice", CallAppCatalog.ClassifyBrowserWindow(fallbackWindow)?.AppName);
+            var window = Assert.Single(source.GetVisibleWindows([new ActiveCaptureProcess(1401, "chrome")], CancellationToken.None));
+            Assert.False(Volatile.Read(ref lookupReturned));
+            Assert.Null(window.Url);
+            Assert.Equal("Google Voice", CallAppCatalog.ClassifyBrowserWindow(window)?.AppName);
         }
         finally
         {
-            releaseComGate.Set();
+            releaseLookup.Set();
         }
     }
 

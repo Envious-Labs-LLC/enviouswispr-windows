@@ -112,7 +112,7 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
     [Fact]
     public async Task PolishAsyncAppliesCustomWordsAndFallsBackSafelyAcrossFailureModes()
     {
-        var deterministic = new DeterministicTextPipeline();
+        var deterministic = PatientPipeline.Create();
         var customWords = new[]
         {
             new CustomWordEntry(["kuber netes"], "Kubernetes"),
