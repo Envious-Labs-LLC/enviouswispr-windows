@@ -41,6 +41,7 @@ public sealed record SessionShell(
     Action DisposeDeliveryRoute,
     Action<bool>? DictationActivityChanged = null,
     Action<bool>? CancelArmed = null,
+    Action<bool>? PasteWaitArmed = null,
     Action<PasteCompletedEvent>? OnPasteCompleted = null,
     Func<bool, bool>? AutoStopUnavailable = null,
     Func<DictationPolishIntent, DictationTranslationTarget?>? CaptureTranslationTarget = null);
@@ -60,7 +61,8 @@ public sealed record SessionCompositionParts(
     IApplicationRunStateStore RunState,
     IAppLogger Logger,
     SessionShell Shell,
-    TimeProvider Clock);
+    TimeProvider Clock,
+    PasteKeyGate? KeyGate = null);
 
 /// <summary>Joins the session's owners into the coordinator the shell submits to.</summary>
 /// <remarks>
@@ -78,6 +80,27 @@ public static class SessionComposition
         var runtime = parts.Runtime;
         var flag = RecordingFlag.Follow(parts.Controller, parts.Shell.RecordingActive, parts.Shell.CancelArmed);
         TakeEndingLog.Follow(parts.Controller, parts.Logger, parts.Clock);
+        if (parts.KeyGate is { } keyGate)
+        {
+            // THE GATE IS OPEN FOR THE TAKE IN DELIVERY AND NO OTHER, so a paste of saved words never waits (#499).
+            parts.Controller.SessionChanged += (_, session) =>
+            {
+                if (session.State == DictationSessionState.Delivering)
+                {
+                    keyGate.Open(session.Id);
+                }
+                else if (session.State is DictationSessionState.Completed or
+                    DictationSessionState.Cancelled or DictationSessionState.Failed)
+                {
+                    keyGate.Close(session.Id);
+                }
+            };
+            if (parts.Shell.PasteWaitArmed is { } armed)
+            {
+                keyGate.WaitingChanged += armed;
+            }
+        }
+
         var runner = new SessionFinalizationRunner(
             parts.Controller,
             runtime.Finalizer,
@@ -123,7 +146,8 @@ public static class SessionComposition
             parts.Controller.CaptureReleaseTarget,
             parts.Controller.CaptureReleaseTarget,
             onDispose: () => parts.Capture.UnexpectedStop -= OnCaptureUnexpectedStop,
-            captureTranslationTarget: parts.Shell.CaptureTranslationTarget);
+            captureTranslationTarget: parts.Shell.CaptureTranslationTarget,
+            keyGate: parts.KeyGate);
         return coordinator;
     }
 }

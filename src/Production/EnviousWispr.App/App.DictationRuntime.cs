@@ -456,11 +456,13 @@ public partial class App
 
         _elsLanguageDetector?.Dispose();
         _elsLanguageDetector = new WindowsElsLanguageDetector();
+        var pasteKeyGate = new PasteKeyGate();
         _textTargetAdapter = new WindowsTextTargetAdapter(
             _logger,
             () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.RetainedPaste())),
             TimeProvider.System,
-            ClipboardBoardOwnership.Shared);
+            ClipboardBoardOwnership.Shared,
+            pasteKeyGate);
         _textDelivery = new ContextAwareTextDelivery(
             _textTargetAdapter,
             osLanguageDetector: _elsLanguageDetector);
@@ -581,6 +583,7 @@ public partial class App
                     OnOtherAudioRecordingChanged(active);
                 },
                 CancelArmed: armed => _pushToTalkHook?.SetCancelArmed(armed),
+                PasteWaitArmed: armed => _pushToTalkHook?.SetPasteWaitArmed(armed),
                 ArchiveAudio: audio => ArchiveDictationAudio(audio),
                 DetachCaptureObservers: DetachCaptureObservers,
                 ReleaseSession: ReleaseSession,
@@ -600,7 +603,8 @@ public partial class App
                     (isHandsFree || _settings.Preferences.Dictation.RecordingMode == DictationRecordingMode.Toggle) &&
                     _audioCapture is not IAudioSnapshotSource,
                 CaptureTranslationTarget: CaptureSessionTranslationTarget),
-            TimeProvider.System));
+            TimeProvider.System,
+            pasteKeyGate));
         _sessionCoordinator.HoldReleased += () =>
             PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
         _sessionCoordinator.BecameIdle += OnSessionBecameIdleForIdleUpdate;

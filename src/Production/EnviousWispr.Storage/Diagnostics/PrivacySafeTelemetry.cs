@@ -157,10 +157,11 @@ public sealed class PrivacySafeObservabilityLogger : IAppLogger, IAsyncDisposabl
         _localLogger.WriteRecord(record);
 
         // THE TAKE'S OWN ENDING AND ITS UNCOUNTED WAIT STAY ON THIS PC (#498), and so do the speech check's
-        // lines, which say how long a recording was (#552): they reach neither the HTTP queue nor the
-        // observer, and leave only in a diagnostic export the person asks for.
+        // lines, which say how long a recording was (#552), and a paste's wait for held keys (#499): they reach
+        // neither the HTTP queue nor the observer, and leave only in a diagnostic export the person asks for.
         if (record.Event is AppEventCode.DictationEnded or AppEventCode.DictationFinalizationWait
-            or AppEventCode.SpeechCheckHeardNothing or AppEventCode.SpeechCheckUnavailable)
+            or AppEventCode.SpeechCheckHeardNothing or AppEventCode.SpeechCheckUnavailable
+            or AppEventCode.TextDeliveryWaitedForKeys)
         {
             return;
         }

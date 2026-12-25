@@ -236,6 +236,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     /// <summary>How long an interruption may wait behind the command that was running when Windows locked.</summary>
     public static readonly TimeSpan InterruptionPatience = TimeSpan.FromSeconds(5);
 
+    private readonly PasteKeyGate? _keyGate;
     private readonly ISessionCommandExecutor _executor;
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
     private readonly TimeProvider _clock;
@@ -301,9 +302,11 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         Func<ReleaseTargetContext?>? captureReleaseTarget = null,
         Func<TextDeliveryOptions?, ReleaseTargetContext?>? captureReleaseTargetWithOptions = null,
         Action? onDispose = null,
-        Func<DictationPolishIntent, DictationTranslationTarget?>? captureTranslationTarget = null)
+        Func<DictationPolishIntent, DictationTranslationTarget?>? captureTranslationTarget = null,
+        PasteKeyGate? keyGate = null)
     {
         ArgumentNullException.ThrowIfNull(executor);
+        _keyGate = keyGate;
         _executor = executor;
         _clock = clock ?? TimeProvider.System;
         _captureStartContext = captureStartContext;
@@ -414,8 +417,13 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     /// it was dictated into, otherwise kept on the clipboard and in History. Only the shell's exit
     /// cancels. Ref #577.
     /// </remarks>
-    public Task<SessionCommandResult> InterruptAsync(SystemLifecycleTransition transition) =>
-        Submit(new SessionCommand(SessionCommandKind.Interruption, PushToTalkSignal.Cancelled, Transition: transition));
+    public Task<SessionCommandResult> InterruptAsync(SystemLifecycleTransition transition)
+    {
+        // A PASTE WAITING FOR KEYS ENDS HERE, not when its turn comes: a lock or a sleep no longer cancels the
+        // take in flight (#577), and the wait must not paste into what is in front afterwards. Ref: #499.
+        _keyGate?.Stop();
+        return Submit(new SessionCommand(SessionCommandKind.Interruption, PushToTalkSignal.Cancelled, Transition: transition));
+    }
 
     /// <summary>Whether a finalisation is in flight: a transcription or a delivery under its deadline.</summary>
     public bool IsProcessing => _executor.IsProcessing;
@@ -463,6 +471,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             _queue.Writer.TryComplete();
         }
 
+        _keyGate?.StopForGood();
         _executor.Close();
         _stopping.Cancel();
     }
@@ -473,6 +482,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     /// </summary>
     public void CloseForExitPreservation()
     {
+        _keyGate?.StopForGood();
         lock (_admission)
         {
             if (_closed)
@@ -730,6 +740,20 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             if (command.Kind == SessionCommandKind.Interruption && _holds > 0)
             {
                 return Task.FromResult(new SessionCommandResult(SessionCommandDisposition.Ignored));
+            }
+
+            // WHILE A PASTE WAITS FOR KEYS (#499), Escape ends the wait and is done: nothing is queued. A record
+            // press ends it too, and is then refused as busy like any press while a take is in flight.
+            if (command.Kind == SessionCommandKind.PushToTalk &&
+                command.Signal == PushToTalkSignal.Cancelled &&
+                _keyGate?.Stop() == true)
+            {
+                return Task.FromResult(new SessionCommandResult(SessionCommandDisposition.Applied));
+            }
+
+            if (command.IsPress)
+            {
+                _keyGate?.Stop();
             }
 
             if (command.Kind == SessionCommandKind.PushToTalk &&

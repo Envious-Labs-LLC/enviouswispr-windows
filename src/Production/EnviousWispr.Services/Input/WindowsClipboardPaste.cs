@@ -105,6 +105,38 @@ internal static partial class WindowsClipboardPaste
                     TextDeliveryRefusalReason.ClipboardUnavailable),
             cancellationToken);
 
+    /// <summary>The clipboard's number once an earlier paste has given it back, so what moves it afterwards is somebody's copy. Ref: #499.</summary>
+    internal static async Task<uint> SettledSequenceAsync(
+        ClipboardBoardOwnership boardOwnership,
+        CancellationToken cancellationToken)
+    {
+        await using var takeover = await boardOwnership.BeginTakeoverAsync(cancellationToken).ConfigureAwait(false);
+        return GetClipboardSequenceNumber();
+    }
+
+    /// <summary>The copy that ends a paste which waited: made only while nobody has copied since <paramref name="noted"/>. Ref: #499.</summary>
+    internal static Task<TextCommitResult> CopyUnlessCopiedSinceAsync(
+        string text,
+        TextDeliveryRefusalReason refusalReason,
+        uint noted,
+        ClipboardBoardOwnership boardOwnership,
+        CancellationToken cancellationToken) =>
+        CopyWithTakeoverAsync(
+            boardOwnership,
+            () =>
+            {
+                using var window = TryCreateClipboardWindow();
+                var write = WriteClipboardText(window?.Handle ?? IntPtr.Zero, text, UnmarkedClipboardWriter, noted);
+                return new TextCommitResult(
+                    write is { Written: true, LeftSomebodyElses: false } ? TextDeliveryRoute.ClipboardOnly : TextDeliveryRoute.None,
+                    Delivered: false,
+                    ClipboardFallback: write is { Written: true, LeftSomebodyElses: false },
+                    ClipboardRestored: false,
+                    write.Written || write.LeftSomebodyElses ? refusalReason : TextDeliveryRefusalReason.ClipboardUnavailable,
+                    PasteStopped: write.LeftSomebodyElses);
+            },
+            cancellationToken);
+
     private static ClipboardBoardOwnership ClipboardBoardOwnershipOrShared(ClipboardBoardOwnership? boardOwnership) =>
         boardOwnership ?? ClipboardBoardOwnership.Shared;
 
@@ -368,7 +400,8 @@ internal static partial class WindowsClipboardPaste
         CancellationToken cancellationToken,
         Action? onPasteDispatched = null,
         ClipboardBoardOwnership? boardOwnership = null,
-        bool excludeFromClipboardHistory = true)
+        bool excludeFromClipboardHistory = true,
+        uint noted = 0)
     {
         ArgumentNullException.ThrowIfNull(preflight);
         await using var takeover = await ClipboardBoardOwnershipOrShared(boardOwnership)
@@ -386,7 +419,8 @@ internal static partial class WindowsClipboardPaste
                 settleDelay: TimeSpan.Zero,
                 onPasteDispatched,
                 deferRestore: true,
-                cancellationToken),
+                cancellationToken,
+                noted: noted),
             onUnexpectedFailure: null,
             cancellationToken).ConfigureAwait(false);
     }
@@ -520,12 +554,15 @@ internal static partial class WindowsClipboardPaste
         bool deferRestore,
         CancellationToken cancellationToken,
         Func<PasteDesktopKind>? readDesktop = null,
-        Action<TimeSpan>? retryWait = null)
+        Action<TimeSpan>? retryWait = null,
+        uint noted = 0)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var window = TryCreateClipboardWindow();
         var handle = window?.Handle ?? IntPtr.Zero;
-        if (BorrowClipboard(handle, text, writeText, restoreClipboard, cancellationToken) is not var (snapshot, insertion))
+        // A COPY MADE WHILE THE PASTE WAITED FOR KEYS (#499) is put back if the paste is then refused.
+        var theirCopy = noted != 0 && GetClipboardSequenceNumber() != noted;
+        if (BorrowClipboard(handle, text, writeText, restoreClipboard || theirCopy, cancellationToken) is not var (snapshot, insertion))
         {
             return new DeferredPasteDispatch(
                 new TextCommitResult(
@@ -574,8 +611,32 @@ internal static partial class WindowsClipboardPaste
             throw;
         }
 
+        // Their copy goes back over our words, or a newer one stays; the words are held.
+        DeferredPasteDispatch KeepTheirCopy(TextDeliveryRefusalReason reason, PasteKeyDiagnostic? keys = null)
+        {
+            var (restored, uncertain) = GiveBack(snapshot, ourSequence);
+            return new DeferredPasteDispatch(
+                new TextCommitResult(
+                    TextDeliveryRoute.None,
+                    Delivered: false,
+                    ClipboardFallback: false,
+                    ClipboardRestored: restored,
+                    reason,
+                    ClipboardUncertain: uncertain,
+                    PasteKeys: keys,
+                    PasteStopped: true),
+                Snapshot: null,
+                OwnedSequence: null,
+                fallbackText);
+        }
+
         if (refusal != TextDeliveryRefusalReason.None)
         {
+            if (theirCopy)
+            {
+                return KeepTheirCopy(refusal);
+            }
+
             // ONLY OVER OUR OWN WORDS (#555): somebody who copied since keeps their copy, and the words are held.
             var fallback = ourSequence is { } inserted
                 ? WriteClipboardText(handle, fallbackText, writeFallbackText, inserted)
@@ -660,6 +721,11 @@ internal static partial class WindowsClipboardPaste
             if (ourSequence is not { } ours || GetClipboardSequenceNumber() != ours)
             {
                 return Stopped();
+            }
+
+            if (theirCopy)
+            {
+                return KeepTheirCopy(TextDeliveryRefusalReason.InputBlocked, pasteKeys);
             }
 
             if (writeFallbackText != writeText)
