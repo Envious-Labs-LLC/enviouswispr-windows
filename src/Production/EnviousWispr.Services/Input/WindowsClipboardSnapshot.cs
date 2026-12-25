@@ -447,23 +447,32 @@ internal static partial class WindowsClipboardPaste
         }
     }
 
-    private static void RestoreSnapshotOnce(ClipboardSnapshot snapshot, IntPtr ownerWindow)
+    /// <summary>Puts the snapshot back while the clipboard is still at <paramref name="expected"/> (0: no condition); false when somebody wrote past it.</summary>
+    private static bool RestoreSnapshotOnce(ClipboardSnapshot snapshot, IntPtr ownerWindow, ref uint expected)
     {
         if (snapshot.IsEmpty)
         {
-            ClearOnce();
-            return;
+            return ReplaceNativeEntriesOnce([], ownerWindow, [], ref expected);
         }
 
         if (snapshot.NativeEntries is { Count: > 0 } nativeEntries)
         {
-            RestoreNativeEntriesOnce(nativeEntries, ownerWindow);
-            return;
+            return ReplaceNativeEntriesOnce(nativeEntries, ownerWindow, TransientMarkerFormats, ref expected);
         }
 
         lock (ProcessClipboardGate)
         {
-            Clipboard.SetDataObject(BuildMarkedRestoreDataObject(snapshot.Data!), copy: true, retryTimes: 0, retryDelay: 0);
+            var data = BuildMarkedRestoreDataObject(snapshot.Data!);
+
+            // AN OBJECT-INTERFACE SNAPSHOT is put back by Windows' own object write, which cannot run inside our
+            // open clipboard: asked immediately before it, which leaves the inside of that one call (#555).
+            if (expected != 0 && GetClipboardSequenceNumber() != expected)
+            {
+                return false;
+            }
+
+            Clipboard.SetDataObject(data, copy: true, retryTimes: 0, retryDelay: 0);
+            return true;
         }
     }
 
@@ -504,11 +513,19 @@ internal static partial class WindowsClipboardPaste
         data.SetData(CanIncludeInClipboardHistoryFormatName, autoConvert: false, new MemoryStream([0, 0, 0, 0]));
     }
 
-    private static void RestoreNativeEntriesOnce(
+    /// <summary>Empties the clipboard and puts these entries and markers on it, inside one open clipboard; false, and nothing touched, when it moved past <paramref name="expected"/> (0: no condition).</summary>
+    /// <remarks>
+    /// ASKED WITH THE CLIPBOARD OPEN (#555): nobody can write between the answer and the empty. A try that fails
+    /// after emptying leaves <paramref name="expected"/> at what it left, so the next try is still conditional.
+    /// </remarks>
+    private static bool ReplaceNativeEntriesOnce(
         IReadOnlyList<NativeClipboardEntry> entries,
-        IntPtr ownerWindow)
+        IntPtr ownerWindow,
+        IReadOnlyCollection<string> markers,
+        ref uint expected)
     {
-        var prepared = PrepareNativeHandles(entries);
+        var prepared = PrepareNativeHandles(entries, markers);
+        var emptied = false;
         try
         {
             lock (ProcessClipboardGate)
@@ -520,11 +537,17 @@ internal static partial class WindowsClipboardPaste
 
                 try
                 {
+                    if (expected != 0 && GetClipboardSequenceNumber() != expected)
+                    {
+                        return false;
+                    }
+
                     if (!EmptyClipboard())
                     {
                         Marshal.ThrowExceptionForHR(ClipboardEmptyErrorHr);
                     }
 
+                    emptied = true;
                     for (var i = 0; i < prepared.Length; i++)
                     {
                         var item = prepared[i];
@@ -542,6 +565,13 @@ internal static partial class WindowsClipboardPaste
                     _ = CloseClipboard();
                 }
             }
+
+            return true;
+        }
+        catch (ExternalException) when (emptied && expected != 0 && GetClipboardOwner() == ownerWindow)
+        {
+            expected = GetClipboardSequenceNumber();
+            throw;
         }
         finally
         {
@@ -549,9 +579,11 @@ internal static partial class WindowsClipboardPaste
         }
     }
 
-    private static PreparedNativeHandle[] PrepareNativeHandles(IReadOnlyList<NativeClipboardEntry> entries)
+    private static PreparedNativeHandle[] PrepareNativeHandles(
+        IReadOnlyList<NativeClipboardEntry> entries,
+        IReadOnlyCollection<string> markers)
     {
-        var prepared = new List<PreparedNativeHandle>(entries.Count + TransientMarkerFormats.Count);
+        var prepared = new List<PreparedNativeHandle>(entries.Count + markers.Count);
         var presentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -573,7 +605,7 @@ internal static partial class WindowsClipboardPaste
                 prepared.Add(new PreparedNativeHandle(formatId, entry.Kind, handle));
             }
 
-            foreach (var markerName in TransientMarkerFormats)
+            foreach (var markerName in markers)
             {
                 if (presentNames.Contains(markerName))
                 {
@@ -1008,17 +1040,14 @@ internal static partial class WindowsClipboardPaste
     {
         try
         {
-            if (snapshot.IsEmpty)
+            using var owner = snapshot.IsEmpty || snapshot.NativeEntries is { Count: > 0 }
+                ? new ClipboardMessageWindow()
+                : null;
+            WithPumpingRetry(() =>
             {
-                WithPumpingRetry(ClearOnce);
-            }
-            else
-            {
-                using var owner = snapshot.NativeEntries is { Count: > 0 }
-                    ? new ClipboardMessageWindow()
-                    : null;
-                WithPumpingRetry(() => RestoreSnapshotOnce(snapshot, owner?.Handle ?? IntPtr.Zero));
-            }
+                var unconditional = 0u;
+                _ = RestoreSnapshotOnce(snapshot, owner?.Handle ?? IntPtr.Zero, ref unconditional);
+            });
 
             return true;
         }

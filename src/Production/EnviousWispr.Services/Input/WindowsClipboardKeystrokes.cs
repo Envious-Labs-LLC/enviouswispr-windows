@@ -248,9 +248,6 @@ internal static partial class WindowsClipboardPaste
     [DllImport("user32.dll")]
     private static extern IntPtr GetClipboardOwner();
 
-    [DllImport("ole32.dll")]
-    private static extern int OleSetClipboard(IntPtr dataObject);
-
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 

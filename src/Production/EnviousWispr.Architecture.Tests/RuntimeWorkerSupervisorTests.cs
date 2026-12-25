@@ -615,8 +615,8 @@ public sealed class RuntimeWorkerSupervisorTests
             return;
         }
 
-        // A process can inherit the setting from whatever runs the tests, so a lowered worker is left
-        // alone when it reads the same as a process our code never touched.
+        // A lowered worker is left alone when it reads like a process our code never touched. scripts/eco-qos.ps1
+        // (validate.ps1) switches throttling off for each new process a moment after it starts: read until they agree.
         using var untouched = Process.Start(new ProcessStartInfo("cmd.exe")
         {
             RedirectStandardInput = true,
@@ -627,9 +627,17 @@ public sealed class RuntimeWorkerSupervisorTests
         try
         {
             untouched.PriorityClass = ProcessPriorityClass.BelowNormal;
-            Assert.Equal(
-                WindowsPowerThrottling.IsKeptAtFullSpeed(untouched),
-                WindowsPowerThrottling.IsKeptAtFullSpeed(worker));
+            var reading = Stopwatch.StartNew();
+            bool? expected, actual;
+            do
+            {
+                await Task.Delay(20);
+                expected = WindowsPowerThrottling.IsKeptAtFullSpeed(untouched);
+                actual = WindowsPowerThrottling.IsKeptAtFullSpeed(worker);
+            }
+            while (expected != actual && reading.Elapsed < RequestTimeout);
+
+            Assert.Equal(expected, actual);
         }
         finally
         {

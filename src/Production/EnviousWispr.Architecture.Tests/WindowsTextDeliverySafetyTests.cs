@@ -849,8 +849,8 @@ public sealed class WindowsTextDeliverySafetyTests
     [ClipboardFact]
     public async Task AnInsertionWriteThatEmptiedTheClipboardAndThenFailedGivesTheClipboardBack()
     {
-        // #242: THE FIRST WRITE FAILS AFTER EMPTYING THE CLIPBOARD, as OleSetClipboard can (it empties before
-        // it offers a format) - here the real clipboard is really emptied on the paste's own thread, then the
+        // #242: THE FIRST WRITE FAILS AFTER EMPTYING THE CLIPBOARD, as a clipboard write can (it empties before
+        // it sets a format) - here the real clipboard is really emptied on the paste's own thread, then the
         // write throws. The empty is our own change, so the person's clipboard is put back.
         const string sentinel = "EnviousWispr sentinel copied before the paste";
         using var guard = ClipboardGuard.Capture();
@@ -912,11 +912,12 @@ public sealed class WindowsTextDeliverySafetyTests
             "dictated words ",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.None,
-            text =>
+            (_, _, _) =>
             {
                 System.Windows.Forms.Clipboard.Clear();
                 holder.Open();
-                Marshal.ThrowExceptionForHR(ClipboardCantClose); // what OleSetClipboard answers when it fails after emptying
+                Marshal.ThrowExceptionForHR(ClipboardCantClose); // a write that fails after emptying
+                return default;
             },
             CancellationToken.None);
         holder.Dispose();
@@ -944,10 +945,11 @@ public sealed class WindowsTextDeliverySafetyTests
             "dictated words ",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.None,
-            text =>
+            (_, _, _) =>
             {
                 ClipboardGuard.SetText(meanwhile);
                 Marshal.ThrowExceptionForHR(ClipboardCantOpen);
+                return default;
             },
             CancellationToken.None);
 
@@ -957,29 +959,29 @@ public sealed class WindowsTextDeliverySafetyTests
         Assert.False(pasted.ClipboardUncertain);
     }
 
-    /// <summary>CLIPBRD_E_CANT_OPEN: OleSetClipboard could not open the clipboard, before changing anything.</summary>
+    /// <summary>CLIPBRD_E_CANT_OPEN: a write that could not open the clipboard, before changing anything.</summary>
     private const int ClipboardCantOpen = unchecked((int)0x800401D0);
 
-    /// <summary>CLIPBRD_E_CANT_CLOSE: OleSetClipboard failed after it had opened and emptied the clipboard.</summary>
+    /// <summary>CLIPBRD_E_CANT_CLOSE: a write that failed after it had opened and emptied the clipboard.</summary>
     private const int ClipboardCantClose = unchecked((int)0x800401D4);
 
     /// <summary>A clipboard writer that, for the named payload only, really empties the clipboard on the calling thread and then fails; every other payload is written for real.</summary>
-    private static Action<string> EmptyThenFailFor(string failingPayload) => text =>
+    private static WindowsClipboardPaste.ClipboardTextWriter EmptyThenFailFor(string failingPayload) => (window, text, expected) =>
     {
         if (text == failingPayload)
         {
             System.Windows.Forms.Clipboard.Clear();
-            Marshal.ThrowExceptionForHR(ClipboardCantClose); // what OleSetClipboard answers when it fails after emptying
+            Marshal.ThrowExceptionForHR(ClipboardCantClose); // a write that fails after emptying
         }
 
-        System.Windows.Forms.Clipboard.SetDataObject(text, copy: true, retryTimes: 10, retryDelay: 50);
+        return WindowsClipboardPaste.UnmarkedClipboardWriter(window, text, expected);
     };
 
     /// <summary>Holds the clipboard open from a thread of its own, as another app would, until disposed.</summary>
     [ClipboardFact]
     public async Task QuickAddsClearingWriteThatEmptiedTheClipboardAndThenFailedGivesTheClipboardBack()
     {
-        // #247: THE CLEARING WRITE BEFORE THE COPY EMPTIES THE CLIPBOARD AND THEN FAILS, as OleSetClipboard can.
+        // #247: THE CLEARING WRITE BEFORE THE COPY EMPTIES THE CLIPBOARD AND THEN FAILS, as a clipboard write can.
         // The empty is our own change, so the person's clipboard is put back, and no Copy is sent.
         const string sentinel = "EnviousWispr sentinel copied before Quick Add";
         using var guard = ClipboardGuard.Capture();
@@ -1059,26 +1061,320 @@ public sealed class WindowsTextDeliverySafetyTests
     {
         // #247: THE APP ANSWERS, AND THE PERSON COPIES IN ANOTHER APP A MOMENT LATER, before Quick Add has read
         // the answer. The person's copy has a different owner, so it is left alone: not read as the selection,
-        // and not restored over. The person's copy is a plain Win32 write (no OLE flush) from a thread already
-        // running, so it lands a few milliseconds after the answer, inside the settle.
+        // and not restored over.
+        //
+        // ORDERED BY AN EVENT, NOT BY A CLOCK (#555). The person's thread sends a message to a window of the
+        // clipboard thread that it can only answer once it waits, and the first wait after the Copy returns is the
+        // settle. Their copy is made while that message is being answered, so it cannot land before the settle.
         const string sentinel = "EnviousWispr sentinel copied before Quick Add";
         const string meanwhile = "EnviousWispr text the person copied meanwhile";
         using var guard = ClipboardGuard.Capture();
         ClipboardGuard.SetText(sentinel);
         using var app = new ClipboardWriters();
-        using var go = new ManualResetEventSlim();
+        using var person = new CopyDuringTheNextWait(meanwhile);
+
+        var selection = await WindowsClipboardPaste.TryReadSelectionAsync(
+            RealWrite,
+            () =>
+            {
+                // THE ANSWER IS ON THE CLIPBOARD BEFORE THE COPY RETURNS, deliberately, unlike the asynchronous answers above:
+                // this test is about the owner check in the settle.
+                var answered = app.StartWrite("selected word") && app.AllLanded();
+                person.Ask();
+                return answered;
+            },
+            CancellationToken.None);
+
+        Assert.True(person.Copied(), "the person's copy landed during the wait");
+        Assert.Equal(meanwhile, ClipboardGuard.GetText());
+        Assert.Null(selection);
+    }
+
+    [ClipboardFact]
+    public async Task ACopyMadeBetweenTheReadingAndTheWriteIsKeptAndPutBack()
+    {
+        // #555: their copy lands after the clipboard was read and before the words are written over it. It is read
+        // again, the words are pasted, and it is THEIR copy that comes back.
+        const string sentinel = "EnviousWispr sentinel copied before the paste";
+        const string meanwhile = "EnviousWispr text the person copied while the clipboard was read";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText(sentinel);
+        var writes = 0;
+        string? atTheKeystroke = null;
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words",
+            "dictated words ",
+            restoreClipboard: true,
+            static () => TextDeliveryRefusalReason.None,
+            (window, text, expected) =>
+            {
+                if (++writes == 1)
+                {
+                    ClipboardGuard.SetText(meanwhile);
+                }
+
+                return RealWrite(window, text, expected);
+            },
+            () =>
+            {
+                atTheKeystroke = ClipboardGuard.GetText();
+                return true;
+            },
+            CancellationToken.None,
+            settleDelay: TimeSpan.Zero);
+
+        Assert.Equal(2, writes);
+        Assert.Equal("dictated words", atTheKeystroke);
+        Assert.True(pasted.Delivered);
+        Assert.True(pasted.ClipboardRestored);
+        Assert.Equal(meanwhile, ClipboardGuard.GetText());
+    }
+
+    [ClipboardFact]
+    public async Task APasteNobodyRacesWritesOnce()
+    {
+        // #555: reading the clipboard must not count as a change, a picture and the formats Windows makes from it
+        // included, or every paste would be made to read again.
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetPicture();
+        var writes = 0;
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words",
+            "dictated words ",
+            restoreClipboard: true,
+            static () => TextDeliveryRefusalReason.None,
+            (window, text, expected) =>
+            {
+                writes++;
+                return RealWrite(window, text, expected);
+            },
+            static () => true,
+            CancellationToken.None,
+            settleDelay: TimeSpan.Zero);
+
+        Assert.Equal(1, writes);
+        Assert.True(pasted.Delivered);
+        Assert.True(pasted.ClipboardRestored);
+    }
+
+    [ClipboardFact]
+    public async Task AProgramThatKeepsWritingNeverCostsThePaste()
+    {
+        // #555: something writes before every write of ours. Two tries give way to it; the third writes as before,
+        // and what comes back is the newest thing read.
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText("EnviousWispr sentinel copied before the paste");
+        var writes = 0;
+        string? atTheKeystroke = null;
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words",
+            "dictated words ",
+            restoreClipboard: true,
+            static () => TextDeliveryRefusalReason.None,
+            (window, text, expected) =>
+            {
+                ClipboardGuard.SetText($"EnviousWispr rewrite {++writes}");
+                return RealWrite(window, text, expected);
+            },
+            () =>
+            {
+                atTheKeystroke = ClipboardGuard.GetText();
+                return true;
+            },
+            CancellationToken.None,
+            settleDelay: TimeSpan.Zero);
+
+        Assert.Equal(3, writes);
+        Assert.True(pasted.Delivered);
+        Assert.Equal("dictated words", atTheKeystroke);
+        Assert.Equal("EnviousWispr rewrite 2", ClipboardGuard.GetText());
+    }
+
+    [ClipboardFact]
+    public async Task ASecondReadingThatFailsWritesNothingAndAnswersAsAFailedFirstReading()
+    {
+        // #555: their newer copy cannot be read whole, so writing over it would destroy it. Nothing is written, the
+        // answer is the one a failed first reading gives, and the words are held.
+        using var guard = ClipboardGuard.Capture();
+        Assert.True(RawClipboard.WriteUnreadable());
+        var first = await WindowsClipboardPaste.PasteAsync(
+            "kept", "kept ", restoreClipboard: true, static () => TextDeliveryRefusalReason.None,
+            RealWrite, static () => throw new InvalidOperationException("nothing was written, so nothing is pasted"), CancellationToken.None);
+
+        ClipboardGuard.SetText("EnviousWispr sentinel copied before the paste");
+        var writes = 0;
+        var delivery = new ContextAwareTextDelivery(new ProductionPastingAdapter(
+            static () => TextDeliveryRefusalReason.None,
+            (window, text, expected) =>
+            {
+                writes++;
+                Assert.True(RawClipboard.WriteUnreadable());
+                return RealWrite(window, text, expected);
+            }));
+        var result = await delivery.DeliverAsync(new TextDeliveryRequest(
+            new ProcessedText(new DictationSessionId(Guid.NewGuid()), "kept"),
+            new TargetWindowId(42, 7, "1.2.3"),
+            "en",
+            TextDeliveryOptions.Default,
+            SnippetExpanded: false));
+
+        Assert.Equal(1, writes);
+        Assert.Equal(TextDeliveryRefusalReason.ClipboardUnavailable, first.RefusalReason);
+        Assert.Equal(first.RefusalReason, result.RefusalReason);
+        Assert.Equal(first.Route, result.Route);
+        Assert.False(result.Delivered);
+        Assert.False(result.ClipboardFallback);
+        Assert.Equal("kept", delivery.RecoveryText?.Text);
+        Assert.True(RawClipboard.HoldsUnreadable(), "their copy is still there");
+    }
+
+    [ClipboardFact]
+    public async Task AWriteIsRefusedPastTheNumberItWasGivenAndMadeWhenWindowsGivesNone()
+    {
+        // #555, THE CONDITION ITSELF, on the production writer: a number the clipboard has moved past writes
+        // nothing; no number (0, which is what Windows answers when it will not say) writes as before.
+        const string sentinel = "EnviousWispr sentinel copied before the paste";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText(sentinel);
+        WindowsClipboardPaste.ClipboardWrite stale = default;
+        string? afterStale = null;
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words",
+            "dictated words ",
+            restoreClipboard: true,
+            static () => TextDeliveryRefusalReason.None,
+            (window, text, expected) =>
+            {
+                stale = RealWrite(window, text, expected - 1);
+                afterStale = ClipboardGuard.GetText();
+                return RealWrite(window, text, 0);
+            },
+            static () => true,
+            CancellationToken.None,
+            settleDelay: TimeSpan.Zero);
+
+        Assert.True(stale.Superseded);
+        Assert.False(stale.Written);
+        Assert.Equal(sentinel, afterStale);
+        Assert.True(pasted.Delivered);
+    }
+
+    [ClipboardFact]
+    public async Task ACopyMadeWhileARefusedPasteWasDecidingIsKeptAndThePasteSaysItStopped()
+    {
+        // #555: nothing is pasted and their copy came after the words, so the words are not put over it.
+        const string meanwhile = "EnviousWispr text the person copied during the refusal";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText("EnviousWispr sentinel copied before the paste");
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words",
+            "dictated words ",
+            restoreClipboard: true,
+            () =>
+            {
+                ClipboardGuard.SetText(meanwhile);
+                return TextDeliveryRefusalReason.TargetChanged;
+            },
+            CancellationToken.None);
+
+        Assert.Equal(meanwhile, ClipboardGuard.GetText());
+        Assert.True(pasted.PasteStopped);
+        Assert.False(pasted.ClipboardFallback);
+        Assert.Equal(TextDeliveryRefusalReason.TargetChanged, pasted.RefusalReason);
+        Assert.False(pasted.ClipboardRestored);
+        Assert.False(pasted.ClipboardUncertain);
+    }
+
+    [ClipboardFact]
+    public async Task ARefusedPastesWordsReplacedAsSoonAsTheyWereWrittenAreNeverReportedAsCopied()
+    {
+        // #555: the write succeeded and somebody replaced it before it could be claimed. The clipboard holds theirs,
+        // so "copied, press Ctrl+V" would paste their copy and drop the words: they are held instead.
+        const string meanwhile = "EnviousWispr text the person copied over the fallback";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText("EnviousWispr sentinel copied before the paste");
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words",
+            "dictated words ",
+            restoreClipboard: true,
+            static () => TextDeliveryRefusalReason.TargetChanged,
+            RealWrite,
+            static () => throw new InvalidOperationException("a refused paste must not send the paste keystroke"),
+            CancellationToken.None,
+            writeFallbackText: (window, text, expected) =>
+            {
+                var written = RealWrite(window, text, expected);
+                ClipboardGuard.SetText(meanwhile);
+                return written with { OwnedSequence = null };
+            });
+
+        Assert.False(pasted.ClipboardFallback);
+        Assert.True(pasted.PasteStopped);
+        Assert.Equal(meanwhile, ClipboardGuard.GetText());
+    }
+
+    [ClipboardTheory]
+    [InlineData("formats")]
+    [InlineData("empty")]
+    [InlineData("object")]
+    public void ARestoreNeverWritesPastTheLastWriteItKnows(string kind)
+    {
+        // #555: the restore is asked with a number somebody has written past since. It declines inside the write,
+        // for each way a clipboard is put back; with the current number it restores.
+        const string sentinel = "EnviousWispr sentinel copied before the paste";
+        const string meanwhile = "EnviousWispr text the person copied after our last look";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText(sentinel);
+        var snapshot = kind switch
+        {
+            "empty" => new WindowsClipboardPaste.ClipboardSnapshot(IsEmpty: true, Data: null),
+            "object" => new WindowsClipboardPaste.ClipboardSnapshot(IsEmpty: false, Data: new System.Windows.Forms.DataObject(
+                System.Windows.Forms.DataFormats.UnicodeText, sentinel)),
+            _ => ClipboardGuard.Snapshot(),
+        };
+        ClipboardGuard.SetText("dictated words");
+        var ours = GetClipboardSequenceNumber();
+        ClipboardGuard.SetText(meanwhile);
+
+        var declined = ClipboardGuard.OnSta(() => WindowsClipboardPaste.RestoreWhileOurs(snapshot, ours));
+
+        Assert.Equal((false, false), declined);
+        Assert.Equal(meanwhile, ClipboardGuard.GetText());
+
+        var restored = ClipboardGuard.OnSta(() => WindowsClipboardPaste.RestoreWhileOurs(snapshot, GetClipboardSequenceNumber()));
+
+        Assert.Equal((true, false), restored);
+        Assert.Equal(kind == "empty" ? null : sentinel, ClipboardGuard.GetText());
+    }
+
+    [ClipboardTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARestoreThatFailsAfterEmptyingIsTriedAgainAndNeverOverACopyMadeMeanwhile(bool theyCopy)
+    {
+        // #555 over #247: Windows refuses the second format, so every try fails after the empty. The tries go on
+        // against what our own half write left, and end uncertain. A copy made between two tries ends them instead.
+        const string meanwhile = "EnviousWispr text the person copied between two tries";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText("dictated words");
+        var snapshot = new WindowsClipboardPaste.ClipboardSnapshot(IsEmpty: false, Data: null, NativeEntries:
+        [
+            new(13, null, WindowsClipboardPaste.NativeClipboardEntryKind.HGlobal, System.Text.Encoding.Unicode.GetBytes("half\0")),
+            new(0, null, WindowsClipboardPaste.NativeClipboardEntryKind.HGlobal, [1, 2]), // no such format
+        ]);
+        var ours = GetClipboardSequenceNumber();
         var personWrote = false;
         var person = new Thread(() =>
         {
-            if (!go.Wait(TimeSpan.FromSeconds(10)))
-            {
-                return;
-            }
-
-            // test-fixture-timer: the person's copy lands 5 ms after the answer, inside the 20 ms settle that starts when
-            // the Copy returns with the answer already on the clipboard.
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (clock.Elapsed < TimeSpan.FromMilliseconds(5))
+            // The event is our first half write; the deadline only bounds a restore that never writes.
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (GetClipboardSequenceNumber() == ours && deadline.Elapsed < TimeSpan.FromSeconds(10))
             {
                 Thread.SpinWait(100);
             }
@@ -1088,24 +1384,95 @@ public sealed class WindowsTextDeliverySafetyTests
         {
             IsBackground = true,
         };
-        person.Start();
+        if (theyCopy)
+        {
+            person.Start();
+        }
+
+        var answer = ClipboardGuard.OnSta(() => WindowsClipboardPaste.RestoreWhileOurs(snapshot, ours));
+
+        if (theyCopy)
+        {
+            Assert.True(person.Join(TimeSpan.FromSeconds(10)));
+            Assert.True(personWrote, "the person's copy landed");
+            Assert.Equal((false, false), answer);
+            Assert.Equal(meanwhile, ClipboardGuard.GetText());
+        }
+        else
+        {
+            Assert.Equal((false, true), answer);
+            Assert.Equal("half", ClipboardGuard.GetText());
+        }
+    }
+
+    [ClipboardFact]
+    public async Task TheKeepTheWordsRewriteNeverWritesOverANewerCopy()
+    {
+        // #555 over #520.
+        const string meanwhile = "EnviousWispr text the person copied after the paste";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText("dictated words");
+        var ours = GetClipboardSequenceNumber();
+        ClipboardGuard.SetText(meanwhile);
+
+        Assert.Equal((false, false), await WindowsClipboardPaste.RewriteUnmarkedWhileOursOnStaAsync("kept words", ours));
+        Assert.Equal(meanwhile, ClipboardGuard.GetText());
+        Assert.Equal((true, true), await WindowsClipboardPaste.RewriteUnmarkedWhileOursOnStaAsync("kept words", GetClipboardSequenceNumber()));
+        Assert.Equal("kept words", ClipboardGuard.GetText());
+    }
+
+    [ClipboardFact]
+    public async Task QuickAddKeepsACopyMadeBeforeItsClearingWrite()
+    {
+        // #555: their copy lands after Quick Add read the clipboard and before it empties it. It is read again, and
+        // it is what comes back once the selection has been read.
+        const string meanwhile = "EnviousWispr text the person copied as Quick Add started";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText("EnviousWispr sentinel copied before Quick Add");
+        using var app = new ClipboardWriters();
+        var writes = 0;
 
         var selection = await WindowsClipboardPaste.TryReadSelectionAsync(
-            RealWrite,
-            () =>
+            (window, text, expected) =>
             {
-                // THE ANSWER IS ON THE CLIPBOARD BEFORE THE COPY RETURNS, deliberately, unlike the asynchronous answers above:
-                // this test is about the owner check in the settle, and an answer Quick Add first sees late (a busy machine)
-                // would put the person's copy before the answer - the declared race - rather than inside the settle.
-                var started = app.StartWrite("selected word", afterWritten: go.Set);
-                return started && app.AllLanded();
-            },
-            CancellationToken.None);
-        Assert.True(person.Join(TimeSpan.FromSeconds(10)));
+                if (++writes == 1)
+                {
+                    ClipboardGuard.SetText(meanwhile);
+                }
 
-        Assert.True(personWrote, "the person's copy landed");
+                return RealWrite(window, text, expected);
+            },
+            () => app.StartWrite("selected word"),
+            CancellationToken.None);
+
+        Assert.Equal(2, writes);
+        Assert.Equal("selected word", selection);
         Assert.Equal(meanwhile, ClipboardGuard.GetText());
+        Assert.True(app.AllLanded(), "the stand-in's answer landed");
+    }
+
+    [ClipboardFact]
+    public async Task QuickAddSendsNoCopyWhenTheirCopyAlreadyReplacedItsClearingWrite()
+    {
+        // #555: the answer the writer gives when somebody wrote before it could claim its own write.
+        const string meanwhile = "EnviousWispr text the person copied right after the clearing write";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText("EnviousWispr sentinel copied before Quick Add");
+        var copySent = false;
+
+        var selection = await WindowsClipboardPaste.TryReadSelectionAsync(
+            (window, text, expected) =>
+            {
+                var written = RealWrite(window, text, expected);
+                ClipboardGuard.SetText(meanwhile);
+                return written with { OwnedSequence = null };
+            },
+            () => copySent = true,
+            CancellationToken.None);
+
         Assert.Null(selection);
+        Assert.False(copySent);
+        Assert.Equal(meanwhile, ClipboardGuard.GetText());
     }
 
     [ClipboardFact]
@@ -1127,7 +1494,7 @@ public sealed class WindowsTextDeliverySafetyTests
             "dictated words ",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.None,
-            WindowsClipboardPaste.SetClipboardTextOrThrow,
+            WindowsClipboardPaste.UnmarkedClipboardWriter,
             () => person.StartWrite(meanwhile),
             CancellationToken.None);
 
@@ -1166,7 +1533,7 @@ public sealed class WindowsTextDeliverySafetyTests
             "dictated words ",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.None,
-            WindowsClipboardPaste.SetClipboardTextOrThrow,
+            WindowsClipboardPaste.UnmarkedClipboardWriter,
             () =>
             {
                 person.Start();
@@ -1219,7 +1586,7 @@ public sealed class WindowsTextDeliverySafetyTests
                     ? TextDeliveryRefusalReason.TargetChanged
                     : throw new TimeoutException("the person's writer never opened the clipboard");
             },
-            WindowsClipboardPaste.SetClipboardTextOrThrow,
+            WindowsClipboardPaste.UnmarkedClipboardWriter,
             static () => throw new InvalidOperationException("a refused paste must not send the paste keystroke"),
             CancellationToken.None);
         Assert.True(person.Join(TimeSpan.FromSeconds(10)));
@@ -1229,7 +1596,8 @@ public sealed class WindowsTextDeliverySafetyTests
         Assert.True(personMilliseconds < 200, $"the person's copy took {personMilliseconds} ms: held behind our retries");
         Assert.Equal(TextDeliveryRoute.None, pasted.Route);
         Assert.False(pasted.ClipboardFallback);
-        Assert.Equal(TextDeliveryRefusalReason.ClipboardUnavailable, pasted.RefusalReason);
+        Assert.Equal(TextDeliveryRefusalReason.TargetChanged, pasted.RefusalReason);
+        Assert.True(pasted.PasteStopped);
         Assert.False(pasted.ClipboardRestored);
         Assert.False(pasted.ClipboardUncertain);
     }
@@ -1341,6 +1709,99 @@ public sealed class WindowsTextDeliverySafetyTests
         Assert.Equal(sentinel, ClipboardGuard.GetText());
     }
 
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    /// <summary>The person copying while the clipboard thread waits: asked from that thread with <see cref="Ask"/>, made only while it answers, which it can only do once it waits.</summary>
+    private sealed class CopyDuringTheNextWait(string text) : IDisposable
+    {
+        private const int Message = 0x0401; // WM_USER + 1
+        private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(10);
+        private readonly ManualResetEventSlim _answering = new();
+        private readonly ManualResetEventSlim _done = new();
+        private Waiter? _window;
+        private Thread? _thread;
+        private bool _copied;
+
+        /// <summary>Called on the clipboard thread. Returns once the message is pending for it, without letting it answer.</summary>
+        public void Ask()
+        {
+            _window = new Waiter(() =>
+            {
+                _answering.Set();
+
+                // deadline-fallback: released by the copy; their write may need this thread to answer it.
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (!_done.IsSet && clock.Elapsed < Deadline)
+                {
+                    Thread.CurrentThread.Join(1);
+                }
+            });
+            var handle = _window.Handle;
+            var sent = false;
+            _thread = new Thread(() =>
+            {
+                Volatile.Write(ref sent, SendNotifyMessage(handle, Message, IntPtr.Zero, IntPtr.Zero));
+                if (_answering.Wait(Deadline))
+                {
+                    _copied = RawClipboard.WriteText(text);
+                }
+
+                _done.Set();
+            })
+            {
+                IsBackground = true,
+            };
+            _thread.Start();
+
+            // SPUN, NOT WAITED: a managed wait on this thread would answer the message here.
+            var until = System.Diagnostics.Stopwatch.StartNew();
+            while (!Volatile.Read(ref sent) && until.Elapsed < Deadline)
+            {
+                Thread.SpinWait(100);
+            }
+        }
+
+        public bool Copied() => _thread is not null && _thread.Join(Deadline) && _answering.IsSet && _copied;
+
+        public void Dispose()
+        {
+            _ = _thread?.Join(Deadline);
+
+            // Destroyed on the thread that made it.
+            WindowsClipboardPaste.RunOnStaForTestingAsync(() =>
+            {
+                _window?.DestroyHandle();
+                return true;
+            }).GetAwaiter().GetResult();
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SendNotifyMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        private sealed class Waiter : System.Windows.Forms.NativeWindow
+        {
+            private readonly Action _onMessage;
+
+            public Waiter(Action onMessage)
+            {
+                _onMessage = onMessage;
+                CreateHandle(new System.Windows.Forms.CreateParams { Parent = new IntPtr(-3) });
+            }
+
+            protected override void WndProc(ref System.Windows.Forms.Message m)
+            {
+                if (m.Msg == Message)
+                {
+                    _onMessage();
+                    return;
+                }
+
+                base.WndProc(ref m);
+            }
+        }
+    }
+
     /// <summary>A plain Win32 clipboard write, as a native app makes one: opened with no window, so it owns the clipboard through none.</summary>
     private static class RawClipboard
     {
@@ -1348,6 +1809,44 @@ public sealed class WindowsTextDeliverySafetyTests
         private const uint MoveableMemory = 0x0002;
 
         public static bool WriteText(string text) => WriteText(text, opened: null, holdBeforeEmpty: TimeSpan.Zero);
+
+        /// <summary>CF_DSPTEXT: a format the snapshot refuses, so the clipboard holding it cannot be read whole.</summary>
+        private const uint Unreadable = 0x0081;
+
+        public static bool HoldsUnreadable() => IsClipboardFormatAvailable(Unreadable);
+
+        public static bool WriteUnreadable()
+        {
+            var memory = GlobalAlloc(MoveableMemory, (UIntPtr)4);
+            var taken = false;
+            try
+            {
+                if (memory == IntPtr.Zero || !OpenClipboard(IntPtr.Zero))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    taken = EmptyClipboard() && SetClipboardData(Unreadable, memory) != IntPtr.Zero;
+                    return taken;
+                }
+                finally
+                {
+                    CloseClipboard();
+                }
+            }
+            finally
+            {
+                if (!taken && memory != IntPtr.Zero)
+                {
+                    _ = GlobalFree(memory);
+                }
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool IsClipboardFormatAvailable(uint format);
 
         /// <param name="opened">Set once the clipboard is open and held, before it is emptied.</param>
         /// <param name="holdBeforeEmpty">How long the clipboard is held open before it is emptied.</param>
@@ -1425,8 +1924,9 @@ public sealed class WindowsTextDeliverySafetyTests
         private static extern bool GlobalUnlock(IntPtr memory);
     }
 
-    /// <summary>The production clipboard writer, so a test that writes through it exercises its retries too.</summary>
-    private static void RealWrite(string text) => WindowsClipboardPaste.SetClipboardTextOrThrow(text);
+    /// <summary>The production clipboard writer, so a test that writes through it exercises its condition and retries too.</summary>
+    private static WindowsClipboardPaste.ClipboardWrite RealWrite(IntPtr window, string text, uint expected) =>
+        WindowsClipboardPaste.UnmarkedClipboardWriter(window, text, expected);
 
     /// <summary>A stand-in for another app: each write runs on a thread of its own that stays alive until disposed, so the clipboard's owner stays that thread's window as it would for a running app.</summary>
     private sealed class ClipboardWriters : IDisposable
@@ -1551,7 +2051,9 @@ public sealed class WindowsTextDeliverySafetyTests
     }
 
     /// <summary>An adapter whose context is a standard field that cannot be written directly and whose commit is the production paste with the given preflight.</summary>
-    private sealed class ProductionPastingAdapter(Func<TextDeliveryRefusalReason> preflight) : ITextTargetAdapter
+    private sealed class ProductionPastingAdapter(
+        Func<TextDeliveryRefusalReason> preflight,
+        WindowsClipboardPaste.ClipboardTextWriter? writeText = null) : ITextTargetAdapter
     {
         public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
@@ -1559,12 +2061,21 @@ public sealed class WindowsTextDeliverySafetyTests
             Task.FromResult(new TargetContextResult(TargetContextStatus.Available, Context(target, "before", string.Empty, "after")));
 
         public Task<TextCommitResult> CommitAsync(TextCommitRequest request, CancellationToken cancellationToken = default) =>
-            WindowsClipboardPaste.PasteAsync(
-                request.Text.Text,
-                request.FallbackText.Text,
-                request.Options.RestoreClipboardAfterPaste,
-                () => WindowsTextTargetAdapter.GuardedPreflight(preflight),
-                cancellationToken);
+            writeText is null
+                ? WindowsClipboardPaste.PasteAsync(
+                    request.Text.Text,
+                    request.FallbackText.Text,
+                    request.Options.RestoreClipboardAfterPaste,
+                    () => WindowsTextTargetAdapter.GuardedPreflight(preflight),
+                    cancellationToken)
+                : WindowsClipboardPaste.PasteAsync(
+                    request.Text.Text,
+                    request.FallbackText.Text,
+                    request.Options.RestoreClipboardAfterPaste,
+                    () => WindowsTextTargetAdapter.GuardedPreflight(preflight),
+                    writeText,
+                    static () => throw new InvalidOperationException("this delivery must not paste"),
+                    cancellationToken);
     }
 
     /// <summary>
@@ -1588,6 +2099,15 @@ public sealed class WindowsTextDeliverySafetyTests
             Assert.True(snapshot is not null, "the desk's clipboard could not be copied whole, so it was not touched");
             return new ClipboardGuard(snapshot!);
         }
+
+        public static WindowsClipboardPaste.ClipboardSnapshot Snapshot() => OnSta(WindowsClipboardPaste.TrySnapshotClipboard)!;
+
+        public static void SetPicture() => OnSta(static () =>
+        {
+            using var picture = new System.Drawing.Bitmap(8, 8);
+            System.Windows.Forms.Clipboard.SetImage(picture);
+            return true;
+        });
 
         public static string? GetText() => OnSta(static () => System.Windows.Forms.Clipboard.ContainsText() ? System.Windows.Forms.Clipboard.GetText() : null);
 
@@ -1624,7 +2144,7 @@ public sealed class WindowsTextDeliverySafetyTests
             }
         }
 
-        private static T OnSta<T>(Func<T> operation)
+        public static T OnSta<T>(Func<T> operation)
         {
             T? result = default;
             Exception? failure = null;

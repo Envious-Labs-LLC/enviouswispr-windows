@@ -174,13 +174,56 @@ public sealed class PasteRefusalRetryTests
         var keys = new Keyboard(down: _ => new KeyEvents(false, 1, AccessDenied));
 
         // Another thread copies while the rewrite waits for the clipboard, and the rewrite gives up as the real one does.
-        var result = await Paste(keys, writeFallback: _ =>
+        var result = await Paste(keys, writeFallback: (_, _, _) =>
         {
             var other = new Thread(() => Clipboard.SetText("their newer copy"));
             other.SetApartmentState(ApartmentState.STA);
             other.Start();
             other.Join();
             throw new ThreadStateException("the clipboard is held");
+        });
+
+        Assert.False(result.ClipboardFallback);
+        Assert.True(result.PasteStopped);
+        Assert.Equal("their newer copy", OnSta(Clipboard.GetText));
+    }
+
+    [ClipboardFact]
+    public async Task ACopyMadeJustBeforeTheRefusedKeysRewriteIsNeverWrittenOver()
+    {
+        // #555: the clipboard still looks like ours when the rewrite is decided, and their copy lands before it writes.
+        using var clipboard = SavedClipboard.Capture();
+        var keys = new Keyboard(down: _ => new KeyEvents(false, 1, AccessDenied));
+
+        var result = await Paste(keys, writeFallback: (window, text, expected) =>
+        {
+            var other = new Thread(() => Clipboard.SetText("their newer copy"));
+            other.SetApartmentState(ApartmentState.STA);
+            other.Start();
+            other.Join();
+            return UnmarkedClipboardWriter(window, text, expected);
+        });
+
+        Assert.False(result.ClipboardFallback);
+        Assert.True(result.PasteStopped);
+        Assert.Equal("their newer copy", OnSta(Clipboard.GetText));
+    }
+
+    [ClipboardFact]
+    public async Task ARewriteReplacedAsSoonAsItWasMadeIsNeverReportedAsCopied()
+    {
+        // #555: the rewrite succeeded and somebody replaced it before it could be claimed.
+        using var clipboard = SavedClipboard.Capture();
+        var keys = new Keyboard(down: _ => new KeyEvents(false, 1, AccessDenied));
+
+        var result = await Paste(keys, writeFallback: (window, text, expected) =>
+        {
+            var written = UnmarkedClipboardWriter(window, text, expected);
+            var other = new Thread(() => Clipboard.SetText("their newer copy"));
+            other.SetApartmentState(ApartmentState.STA);
+            other.Start();
+            other.Join();
+            return written with { OwnedSequence = null };
         });
 
         Assert.False(result.ClipboardFallback);
@@ -261,19 +304,19 @@ public sealed class PasteRefusalRetryTests
         Func<TextDeliveryRefusalReason>? preflight = null,
         Func<PasteDesktopKind>? readDesktop = null,
         Action<TimeSpan>? wait = null,
-        Action<string>? writeFallback = null,
+        ClipboardTextWriter? writeFallback = null,
         CancellationToken cancellationToken = default) =>
         PasteAsync(
             "kept words",
             "kept words ",
             restoreClipboard: true,
             preflight ?? (static () => TextDeliveryRefusalReason.None),
-            SetClipboardTextOrThrow,
+            UnmarkedClipboardWriter,
             keys.Chord,
             cancellationToken,
             settleDelay: TimeSpan.Zero,
             // A second writer, as production has: a refused paste rewrites the words with it for a manual Ctrl+V.
-            writeFallbackText: writeFallback ?? (static text => SetClipboardTextOrThrow(text)),
+            writeFallbackText: writeFallback ?? (static (window, text, expected) => UnmarkedClipboardWriter(window, text, expected)),
             readDesktop: readDesktop ?? (static () => PasteDesktopKind.Other),
             retryWait: wait ?? (static _ => { }));
 

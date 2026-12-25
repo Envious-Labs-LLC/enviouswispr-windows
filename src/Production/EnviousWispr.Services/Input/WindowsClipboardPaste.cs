@@ -145,6 +145,10 @@ internal static partial class WindowsClipboardPaste
     /// the answer and restored over, as macOS accepts (catalog: macos.quickadd.writer-identity-limit);
     /// and two writers that both own the clipboard through no window are indistinguishable.
     ///
+    /// A COPY MADE BEFORE THE CLEARING WRITE IS THE PERSON'S (#555): the clearing write is made only while the
+    /// clipboard is still as it was read, so theirs is read again and becomes what is put back. One that replaced
+    /// the clearing write already ends the read: no Copy is sent and nothing is put over it.
+    ///
     /// A FAILED COPY LEAVES THE CLIPBOARD RESTORED AND RETURNS NOTHING. Every exit below either
     /// restores what is ours, or never wrote, or leaves a newer write alone; a clearing write that
     /// emptied the clipboard and then failed is ours and is put back.
@@ -156,7 +160,7 @@ internal static partial class WindowsClipboardPaste
     public static Task<string?> TryReadSelectionAsync(
         CancellationToken cancellationToken,
         ClipboardBoardOwnership? boardOwnership = null) =>
-        TryReadSelectionAsync(SetTemporaryClipboardTextOrThrow, SendCtrlC, cancellationToken, boardOwnership);
+        TryReadSelectionAsync(TemporaryClipboardWriter(excludeFromClipboardHistory: true), SendCtrlC, cancellationToken, boardOwnership);
 
     /// <summary>The selection read with its clipboard writer and its Copy named: production passes the real ones; a test passes a writer that fails after changing the clipboard, and a Copy answered by a stand-in app.</summary>
     /// <remarks>
@@ -164,7 +168,7 @@ internal static partial class WindowsClipboardPaste
     /// back - the sequence number and the owner - is read here, never passed in.
     /// </remarks>
     internal static async Task<string?> TryReadSelectionAsync(
-        Action<string> writeText,
+        ClipboardTextWriter writeText,
         Func<bool> sendCopy,
         CancellationToken cancellationToken,
         ClipboardBoardOwnership? boardOwnership = null)
@@ -193,7 +197,7 @@ internal static partial class WindowsClipboardPaste
     private static readonly TimeSpan PasteSettle = TimeSpan.FromMilliseconds(200);
 
     private static string? ReadSelectionOnSta(
-        Action<string> writeText,
+        ClipboardTextWriter writeText,
         Func<bool> sendCopy,
         CancellationToken cancellationToken)
     {
@@ -201,32 +205,38 @@ internal static partial class WindowsClipboardPaste
 
         // Snapshot FIRST. A snapshot that fails means we cannot promise to give the clipboard back,
         // and taking it without that promise is the failure this whole method is shaped to avoid.
-        var snapshot = TrySnapshotClipboard(cancellationToken);
-        if (snapshot is null)
-        {
-            return null;
-        }
-
-        // Emptied rather than left as it was, so a Copy that silently does nothing - a focused app
+        //
+        // Then emptied rather than left as it was, so a Copy that silently does nothing - a focused app
         // with no selection at all - cannot hand back whatever the user had copied earlier as if it
         // were their selection. That is the plausible-value trap: the read would succeed and return
         // something entirely unrelated. A clearing write that fails can already have emptied the
         // clipboard; when it did so by our hand it is ours, and the clipboard is put back.
-        var cleared = WriteClipboardText(string.Empty, writeText);
+        using var window = TryCreateClipboardWindow();
+        if (BorrowClipboard(window?.Handle ?? IntPtr.Zero, string.Empty, writeText, keep: true, cancellationToken)
+            is not var (snapshot, cleared))
+        {
+            return null;
+        }
+
         if (!cleared.Written)
         {
             _ = GiveBack(snapshot, cleared.OwnedSequence);
             return null;
         }
 
-        var ourClear = cleared.OwnedSequence;
+        // THEIR COPY ALREADY REPLACED OUR CLEARING WRITE (#555): no Copy is sent, and nothing is read or put back.
+        if (cleared.OwnedSequence is not { } ourClear)
+        {
+            return null;
+        }
+
         if (!sendCopy())
         {
             _ = GiveBack(snapshot, ourClear);
             return null;
         }
 
-        var answer = AwaitCopyAnswer(ourClear!.Value);
+        var answer = AwaitCopyAnswer(ourClear);
         switch (answer.Kind)
         {
             case CopyAnswerKind.None:
@@ -371,7 +381,7 @@ internal static partial class WindowsClipboardPaste
                 restoreClipboard,
                 preflight,
                 TemporaryClipboardWriter(excludeFromClipboardHistory),
-                SetClipboardTextOrThrow,
+                UnmarkedClipboardWriter,
                 keystroke == PasteKeystrokeKind.ShiftInsert ? SendShiftInsert : SendCtrlV,
                 settleDelay: TimeSpan.Zero,
                 onPasteDispatched,
@@ -397,21 +407,14 @@ internal static partial class WindowsClipboardPaste
         RunStaAsync<(bool Rewritten, bool SequenceMatched)>(
             () =>
             {
-                if (GetClipboardSequenceNumber() != ourSequence)
+                using var window = TryCreateClipboardWindow();
+                var write = WriteClipboardText(window?.Handle ?? IntPtr.Zero, text, UnmarkedClipboardWriter, ourSequence);
+                if (write.LeftSomebodyElses)
                 {
                     return (false, false);
                 }
 
-                try
-                {
-                    SetClipboardTextOrThrow(text);
-                    return (true, true);
-                }
-                catch (Exception exception) when (
-                    exception is ExternalException or ThreadStateException or ArgumentException)
-                {
-                    return (false, GetClipboardSequenceNumber() == ourSequence);
-                }
+                return write.Written ? (true, true) : (false, GetClipboardSequenceNumber() == ourSequence);
             },
             onUnexpectedFailure: static _ => (false, false),
             cancellationToken);
@@ -448,21 +451,22 @@ internal static partial class WindowsClipboardPaste
             keystroke == PasteKeystrokeKind.ShiftInsert ? SendShiftInsert : SendCtrlV,
             cancellationToken,
             settleDelay,
-            writeFallbackText: SetClipboardTextOrThrow,
+            writeFallbackText: UnmarkedClipboardWriter,
             onPasteDispatched: onPasteDispatched);
     }
 
-    /// <summary>The paste with its clipboard writer named: production passes <see cref="SetClipboardTextOrThrow"/>; a test passes a writer that fails the way the clipboard can, after changing it.</summary>
+    /// <summary>The paste with its clipboard writer named: production passes <see cref="TemporaryClipboardWriter"/>; a test passes a writer that fails the way the clipboard can, or one that lets somebody else write first.</summary>
     /// <remarks>
     /// THE WRITER, NOT THE GUARD. What decides whether the clipboard is ours to put back - the sequence
-    /// number and the owner read after the write - is not a parameter; only the write that can fail is.
+    /// number asked inside the open clipboard, and the owner read after the write - travels through the writer:
+    /// it is handed the number it must not write past (#555).
     /// </remarks>
     internal static Task<TextCommitResult> PasteAsync(
         string text,
         string fallbackText,
         bool restoreClipboard,
         Func<TextDeliveryRefusalReason> preflight,
-        Action<string> writeText,
+        ClipboardTextWriter writeText,
         CancellationToken cancellationToken) =>
         PasteAsync(text, fallbackText, restoreClipboard, preflight, writeText, SendCtrlV, cancellationToken);
 
@@ -472,11 +476,11 @@ internal static partial class WindowsClipboardPaste
         string fallbackText,
         bool restoreClipboard,
         Func<TextDeliveryRefusalReason> preflight,
-        Action<string> writeText,
+        ClipboardTextWriter writeText,
         Func<PasteKeySend> sendPaste,
         CancellationToken cancellationToken,
         TimeSpan? settleDelay = null,
-        Action<string>? writeFallbackText = null,
+        ClipboardTextWriter? writeFallbackText = null,
         Action? onPasteDispatched = null,
         Func<PasteDesktopKind>? readDesktop = null,
         Action<TimeSpan>? retryWait = null)
@@ -508,8 +512,8 @@ internal static partial class WindowsClipboardPaste
         string fallbackText,
         bool restoreClipboard,
         Func<TextDeliveryRefusalReason> preflight,
-        Action<string> writeText,
-        Action<string> writeFallbackText,
+        ClipboardTextWriter writeText,
+        ClipboardTextWriter writeFallbackText,
         Func<PasteKeySend> sendPaste,
         TimeSpan settleDelay,
         Action? onPasteDispatched,
@@ -519,26 +523,22 @@ internal static partial class WindowsClipboardPaste
         Action<TimeSpan>? retryWait = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ClipboardSnapshot? snapshot = null;
-        if (restoreClipboard)
+        using var window = TryCreateClipboardWindow();
+        var handle = window?.Handle ?? IntPtr.Zero;
+        if (BorrowClipboard(handle, text, writeText, restoreClipboard, cancellationToken) is not var (snapshot, insertion))
         {
-            snapshot = TrySnapshotClipboard(cancellationToken);
-            if (snapshot is null)
-            {
-                return new DeferredPasteDispatch(
-                    new TextCommitResult(
-                        TextDeliveryRoute.None,
-                        Delivered: false,
-                        ClipboardFallback: false,
-                        ClipboardRestored: false,
-                        TextDeliveryRefusalReason.ClipboardUnavailable),
-                    Snapshot: null,
-                    OwnedSequence: null,
-                    fallbackText);
-            }
+            return new DeferredPasteDispatch(
+                new TextCommitResult(
+                    TextDeliveryRoute.None,
+                    Delivered: false,
+                    ClipboardFallback: false,
+                    ClipboardRestored: false,
+                    TextDeliveryRefusalReason.ClipboardUnavailable),
+                Snapshot: null,
+                OwnedSequence: null,
+                fallbackText);
         }
 
-        var insertion = WriteClipboardText(text, writeText);
         if (!insertion.Written)
         {
             // A FAILED WRITE CAN STILL HAVE CHANGED THE CLIPBOARD (#242): the write empties it before it
@@ -576,7 +576,25 @@ internal static partial class WindowsClipboardPaste
 
         if (refusal != TextDeliveryRefusalReason.None)
         {
-            var fallback = WriteClipboardText(fallbackText, writeFallbackText);
+            // ONLY OVER OUR OWN WORDS (#555): somebody who copied since keeps their copy, and the words are held.
+            var fallback = ourSequence is { } inserted
+                ? WriteClipboardText(handle, fallbackText, writeFallbackText, inserted)
+                : new ClipboardWrite(Written: false, OwnedSequence: null, Superseded: true);
+            if (fallback.LeftSomebodyElses)
+            {
+                return new DeferredPasteDispatch(
+                    new TextCommitResult(
+                        TextDeliveryRoute.None,
+                        Delivered: false,
+                        ClipboardFallback: false,
+                        ClipboardRestored: false,
+                        refusal,
+                        PasteStopped: true),
+                    Snapshot: null,
+                    OwnedSequence: null,
+                    fallbackText);
+            }
+
             if (fallback.Written)
             {
                 return new DeferredPasteDispatch(
@@ -639,14 +657,19 @@ internal static partial class WindowsClipboardPaste
                     OwnedSequence: null,
                     fallbackText);
 
-            if (GetClipboardSequenceNumber() != ourSequence)
+            if (ourSequence is not { } ours || GetClipboardSequenceNumber() != ours)
             {
                 return Stopped();
             }
 
             if (writeFallbackText != writeText)
             {
-                var unmarkedFallback = WriteClipboardText(fallbackText, writeFallbackText);
+                var unmarkedFallback = WriteClipboardText(handle, fallbackText, writeFallbackText, ours);
+                if (unmarkedFallback.LeftSomebodyElses)
+                {
+                    return Stopped();
+                }
+
                 if (!unmarkedFallback.Written && unmarkedFallback.OwnedSequence is { } brokenSeq)
                 {
                     var (restored, uncertain) = GiveBack(snapshot, brokenSeq);
@@ -665,7 +688,7 @@ internal static partial class WindowsClipboardPaste
                 }
 
                 // The rewrite gave way to a copy made while it waited for the clipboard.
-                if (!unmarkedFallback.Written && GetClipboardSequenceNumber() != ourSequence)
+                if (!unmarkedFallback.Written && GetClipboardSequenceNumber() != ours)
                 {
                     return Stopped();
                 }
@@ -836,7 +859,7 @@ internal static partial class WindowsClipboardPaste
     /// </remarks>
     internal static (bool Restored, bool Uncertain) RestoreWhileOurs(ClipboardSnapshot snapshot, uint ourSequence)
     {
-        using var owner = snapshot.NativeEntries is { Count: > 0 }
+        using var owner = snapshot.IsEmpty || snapshot.NativeEntries is { Count: > 0 }
             ? new ClipboardMessageWindow()
             : null;
         var expected = ourSequence;
@@ -844,8 +867,10 @@ internal static partial class WindowsClipboardPaste
         {
             try
             {
-                RestoreSnapshotOnce(snapshot, owner?.Handle ?? IntPtr.Zero);
-                return (true, false);
+                // False is a write that landed since the last look (#555): theirs, declined.
+                return RestoreSnapshotOnce(snapshot, owner?.Handle ?? IntPtr.Zero, ref expected)
+                    ? (true, false)
+                    : (false, false);
             }
             catch (Exception exception) when (
                 exception is ExternalException or ThreadStateException or ArgumentException or InvalidOperationException)
@@ -900,58 +925,139 @@ internal static partial class WindowsClipboardPaste
             }
         });
 
-    /// <summary>
-    /// Atomic temporary clipboard write for paste transfers and selection probes: publishes the text
-    /// together with Windows history/monitor/cloud exclusion markers in one <see cref="DataObject"/>.
-    /// </summary>
-    internal static void SetTemporaryClipboardTextOrThrow(string text) =>
-        SetTemporaryClipboardTextOrThrow(text, excludeFromClipboardHistory: true);
+    /// <summary>Puts text on the clipboard only while it is still at <paramref name="expected"/> (0: no condition).</summary>
+    /// <remarks>THE CONDITION IS PART OF THE SEAM, so a test's writer wraps a real one and cannot drop the guard (#555).</remarks>
+    internal delegate ClipboardWrite ClipboardTextWriter(IntPtr window, string text, uint expected);
 
-    internal static void SetTemporaryClipboardTextUnexcludedOrThrow(string text) =>
-        SetTemporaryClipboardTextOrThrow(text, excludeFromClipboardHistory: false);
+    private static readonly string[] CloudOnlyMarkers = [CanUploadToCloudClipboardFormatName];
 
-    internal static Action<string> TemporaryClipboardWriter(bool excludeFromClipboardHistory) =>
-        excludeFromClipboardHistory
-            ? SetTemporaryClipboardTextOrThrow
-            : SetTemporaryClipboardTextUnexcludedOrThrow;
+    /// <summary>The writer for a borrowed clipboard: the text with the markers that keep it out of the cloud and, unless the person allows it, out of clipboard history.</summary>
+    internal static ClipboardTextWriter TemporaryClipboardWriter(bool excludeFromClipboardHistory) =>
+        (window, text, expected) => ReplaceText(
+            window,
+            text,
+            excludeFromClipboardHistory ? TransientMarkerFormats : CloudOnlyMarkers,
+            expected);
 
-    internal static void SetTemporaryClipboardTextOrThrow(string text, bool excludeFromClipboardHistory)
+    /// <summary>The writer for words left for the person to paste: no markers, so history keeps them.</summary>
+    internal static ClipboardWrite UnmarkedClipboardWriter(IntPtr window, string text, uint expected) =>
+        ReplaceText(window, text, [], expected);
+
+    /// <summary>One write of text: emptied and set inside one open clipboard, and only while nobody has written past <paramref name="expected"/>.</summary>
+    /// <remarks>
+    /// NOT <c>SetDataObject</c> (#555). Windows' object write opens the clipboard itself, so a condition asked
+    /// before it can be overtaken before it empties. The number is asked here with the clipboard open in our
+    /// window, where nobody else can write.
+    ///
+    /// OURS ONLY WHILE OUR WINDOW STILL OWNS IT. The number is read after closing; a write that lands in between
+    /// takes the ownership with it, and then nothing of ours is there to restore over.
+    /// </remarks>
+    private static ClipboardWrite ReplaceText(
+        IntPtr window,
+        string text,
+        IReadOnlyCollection<string> markers,
+        uint expected)
     {
         ArgumentNullException.ThrowIfNull(text);
-        WithPumpingRetry(() =>
+        if (window == IntPtr.Zero)
         {
-            var data = new DataObject();
-            data.SetData(DataFormats.UnicodeText, autoConvert: true, text);
-            AttachTransientMarkers(data, excludeFromClipboardHistory);
-            lock (ProcessClipboardGate)
+            // Opened with no window, Windows empties the clipboard and then refuses every format.
+            Marshal.ThrowExceptionForHR(ClipboardOpenErrorHr);
+        }
+
+        NativeClipboardEntry[] entries =
+        [
+            new(CfUnicodeText, null, NativeClipboardEntryKind.HGlobal, System.Text.Encoding.Unicode.GetBytes(text + '\0')),
+        ];
+        var condition = expected;
+        var written = false;
+        var before = GetClipboardSequenceNumber();
+        try
+        {
+            WithPumpingRetry(() => written = ReplaceNativeEntriesOnce(entries, window, markers, ref condition));
+        }
+        catch (ExternalException) when (
+            expected != 0 && GetClipboardSequenceNumber() != before && !ClipboardOwnedByThisThread())
+        {
+            // Somebody else wrote while we waited for the clipboard: the same answer as finding it on opening.
+            written = false;
+        }
+
+        if (!written)
+        {
+            return new ClipboardWrite(Written: false, OwnedSequence: null, Superseded: true);
+        }
+
+        var sequence = GetClipboardSequenceNumber();
+        return new ClipboardWrite(Written: true, OwnedSequence: GetClipboardOwner() == window ? sequence : null);
+    }
+
+    /// <summary>Writes over a clipboard we have not kept, or have kept and not seen change: two tries on that condition, then as before.</summary>
+    private const int GuardedBorrowTries = 2;
+
+    /// <summary>Reads what the person has and writes ours over it only while nothing has changed since the reading (#555); null when it cannot be read.</summary>
+    /// <remarks>
+    /// A CHANGED NUMBER NEVER COSTS A DICTATION. Somebody wrote between the reading and the write: their newer
+    /// clipboard is read and becomes what is put back. A program that keeps writing would win every time, so the
+    /// third write has no condition, as before. A reading that fails drops the earlier one and writes nothing:
+    /// what is there now could not be put back. With nothing to keep, nothing is conditional.
+    /// </remarks>
+    private static (ClipboardSnapshot? Snapshot, ClipboardWrite Write)? BorrowClipboard(
+        IntPtr window,
+        string text,
+        ClipboardTextWriter writeText,
+        bool keep,
+        CancellationToken cancellationToken)
+    {
+        for (var tries = 1; ; tries++)
+        {
+            // THE NUMBER BEFORE THE READING, so a write that lands during the reading fails the condition.
+            var number = GetClipboardSequenceNumber();
+            var snapshot = keep ? TrySnapshotClipboard(cancellationToken) : null;
+            if (keep && snapshot is null)
             {
-                Clipboard.SetDataObject(data, copy: true, retryTimes: 0, retryDelay: 0);
+                return null;
             }
-        });
+
+            var write = WriteClipboardText(window, text, writeText, keep && tries <= GuardedBorrowTries ? number : 0u);
+            if (!write.Superseded)
+            {
+                return (snapshot, write);
+            }
+        }
+    }
+
+    /// <summary>The clipboard window of one operation, or null when Windows will not make one; the writers then fail as any clipboard failure does.</summary>
+    private static ClipboardMessageWindow? TryCreateClipboardWindow()
+    {
+        try
+        {
+            return new ClipboardMessageWindow();
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>One write of a borrowing paste, and the sequence number that is ours after it.</summary>
     /// <remarks>
-    /// A FAILED WRITE IS NOT A WRITE THAT CHANGED NOTHING (#242). <c>SetDataObject</c> refuses a null
-    /// before it touches anything, and otherwise runs <c>OleSetClipboard</c> then <c>OleFlushClipboard</c>,
-    /// each retried. <c>OleSetClipboard</c> opens the clipboard, EMPTIES it, then offers each format and
-    /// closes it: a failure to open changes nothing, but a failure to offer a format or to close comes
-    /// after the empty. A flush that fails comes after a set that succeeded, so the clipboard already
-    /// holds our words. Either way the write reports failure with the person's clipboard already gone.
+    /// A FAILED WRITE IS NOT A WRITE THAT CHANGED NOTHING (#242). The write EMPTIES the clipboard before it
+    /// sets anything: a failure to open changes nothing, but a failure to set a format comes after the empty.
+    /// Then the write reports failure with the person's clipboard already gone.
     ///
     /// SO "OURS" IS DECIDED BY WHO CHANGED IT, NOT BY WHETHER THE CALL SUCCEEDED. After a failure the
-    /// sequence number is ours only when it moved AND the clipboard's owner is this thread - the window
-    /// OLE opens the clipboard with belongs to the thread doing the write. A move made by anybody else
+    /// sequence number is ours only when it moved AND the clipboard's owner is this thread - the window the
+    /// write opens the clipboard with belongs to the thread doing the write. A move made by anybody else
     /// (the person copying, or another app writing while it held the clipboard we were waiting for) is
     /// theirs, and nothing of ours is restored over it.
     /// </remarks>
-    private static ClipboardWrite WriteClipboardText(string text, Action<string> writeText)
+    private static ClipboardWrite WriteClipboardText(IntPtr window, string text, ClipboardTextWriter writeText, uint expected)
     {
         var before = GetClipboardSequenceNumber();
         try
         {
-            writeText(text);
-            return new ClipboardWrite(Written: true, OwnedSequence: GetClipboardSequenceNumber());
+            return writeText(window, text, expected);
         }
         catch (Exception exception) when (
             exception is ExternalException or ThreadStateException or ArgumentException)
@@ -971,7 +1077,12 @@ internal static partial class WindowsClipboardPaste
     }
 
     /// <param name="OwnedSequence">The clipboard's sequence number when what is on it is our own change; null when nothing of ours is on it.</param>
-    private readonly record struct ClipboardWrite(bool Written, uint? OwnedSequence);
+    /// <param name="Superseded">Somebody else wrote first, so nothing of ours was written (#555).</param>
+    internal readonly record struct ClipboardWrite(bool Written, uint? OwnedSequence, bool Superseded = false)
+    {
+        /// <summary>For words left for the person to paste: the clipboard holds somebody else's copy, whether they wrote first or replaced ours.</summary>
+        public bool LeftSomebodyElses => Superseded || (Written && OwnedSequence is null);
+    }
 
     // Win32 OpenClipboard(IntPtr.Zero) can succeed across concurrent threads in the same process and allow
     // CloseClipboard() on one thread to unmap HGLOBAL clipboard handles while another is inside Marshal.Copy.
@@ -980,8 +1091,8 @@ internal static partial class WindowsClipboardPaste
     /// <summary>Waits on the clipboard thread WITHOUT stopping it from answering the messages other writers send it (#247).</summary>
     /// <remarks>
     /// THE CLIPBOARD'S OWNER IS SENT MESSAGES, AND THE SENDER WAITS FOR THE ANSWER. Whoever writes next calls
-    /// EmptyClipboard, which SendMessages WM_DESTROYCLIPBOARD to the owner's window - after any write of ours, the
-    /// OLE window of this thread - and does not return until it is handled. Thread.Sleep handles nothing: measured on
+    /// EmptyClipboard, which SendMessages WM_DESTROYCLIPBOARD to the owner's window - after any write of ours, a
+    /// window of this thread - and does not return until it is handled. Thread.Sleep handles nothing: measured on
     /// the real app, the target's answer to Quick Add's Copy took 1,044 ms, held behind our wait, and landed after
     /// we had given up. Joining the current thread never completes, so it waits the full time, and on an STA thread
     /// the runtime's wait is a COM modal wait (CoWaitForMultipleHandles) that dispatches sent messages and incoming
@@ -999,7 +1110,7 @@ internal static partial class WindowsClipboardPaste
     /// <remarks>
     /// WINFORMS' RETRY SLEEPS WITHOUT PUMPING. The clipboard is most often held by a writer that is itself waiting
     /// for this thread to answer WM_DESTROYCLIPBOARD, and a retry that does not answer can only run out. So each write
-    /// is asked of WinForms once (retryTimes 0: no sleep of its own) and retried here; the last failure is thrown.
+    /// is tried once (a WinForms write with retryTimes 0: no sleep of its own) and retried here; the last failure is thrown.
     ///
     /// A RETRY NEVER WRITES OVER A NEWER WRITE BY SOMEBODY ELSE. The pumping wait is exactly what lets the writer we
     /// were waiting on finish, so by the next try their copy may be on the clipboard; trying again would replace it.
@@ -1031,16 +1142,6 @@ internal static partial class WindowsClipboardPaste
                     expected = current;
                 }
             }
-        }
-    }
-
-    /// <summary>Empties the clipboard once, as <c>Clipboard.Clear</c> does (<c>OleSetClipboard(null)</c>) but without its sleeping retry.</summary>
-    private static void ClearOnce()
-    {
-        Application.OleRequired();
-        lock (ProcessClipboardGate)
-        {
-            Marshal.ThrowExceptionForHR(OleSetClipboard(IntPtr.Zero));
         }
     }
 

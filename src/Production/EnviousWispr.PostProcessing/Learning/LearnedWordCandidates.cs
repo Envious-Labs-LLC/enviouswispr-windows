@@ -15,7 +15,7 @@ public static class LearnedWordCandidates
 {
     public const int DefaultMaxSpots = 16;
     public const int MaxContextUtf16 = 400;
-    public static readonly TimeSpan DefaultSearchBudget = TimeSpan.FromMilliseconds(200);
+    public static readonly TimeSpan DefaultSearchBudget = TimeSpan.FromSeconds(5); // 200 ms ran out on a busy PC (#582); dictation passes its own time
 
     private readonly record struct RawCandidate(
         int RangeStart,
