@@ -100,6 +100,19 @@ internal sealed class ParakeetVocabulary
         return new ParakeetVocabulary(tokens, blankIndex);
     }
 
+    /// <summary>The softmax probability of one entry of <paramref name="logits"/>.</summary>
+    internal static float Probability(ReadOnlySpan<float> logits, int index)
+    {
+        var chosen = logits[index];
+        var sum = 0d;
+        foreach (var logit in logits)
+        {
+            sum += Math.Exp(logit - chosen);
+        }
+
+        return (float)(1d / sum);
+    }
+
     internal static int SelectToken(
         ReadOnlySpan<float> logits,
         int blankIndex,

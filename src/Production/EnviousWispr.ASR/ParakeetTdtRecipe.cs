@@ -25,7 +25,14 @@ internal sealed class ParakeetTdtRecipe
     internal static readonly int[] DurationBins = [0, 1, 2, 3, 4];
     internal const double MinGapSeconds = 1.5;
     internal const double MinGapSpeechSeconds = 0.5;
-    internal const int MaxRepairs = 32;
+    // Ceiling on repair decodes per recording, so audio that keeps answering nothing stays bounded:
+    // 32 gaps that each try four slices.
+    internal const int MaxRepairRuns = 128;
+    // A repair is kept when the middle of its token probabilities reaches this (as macOS): the extra
+    // tries can get a word or two out of plain noise, and the model is unsure of those.
+    internal const float MinRepairConfidence = 0.7f;
+    // Audio kept either side of a gap in the short repair slices (0.8 s, as macOS).
+    internal const int RepairPadSamples = 10 * FrameSamples;
     internal const int EdgeFrames = 6;
     internal const int RepairWindowSamples = ((WindowSamples - 160) / FrameSamples) * FrameSamples;
     internal const float SpeechRmsFloor = 0.0005f;
@@ -43,7 +50,7 @@ internal sealed class ParakeetTdtRecipe
     private readonly int[] _caseVariant;
 
     /// <param name="UnknownFrame">Where the model wrote its unknown piece right after this one, or -1.</param>
-    internal readonly record struct DecodedToken(int Id, int Frame, int Duration, int UnknownFrame = -1);
+    internal readonly record struct DecodedToken(int Id, int Frame, int Duration, int UnknownFrame = -1, float Confidence = 1f);
 
     internal readonly record struct SinglePassRescueResult(
         IReadOnlyList<DecodedToken> Tokens,
@@ -255,20 +262,6 @@ internal sealed class ParakeetTdtRecipe
             merged = CollapseSeamDuplicates(merged, seamRanges);
         }
 
-        var repairs = 0;
-        if (outputs.Count > 1 && merged.Count > 1)
-        {
-            var repaired = RepairSeamGaps(
-                samples,
-                merged,
-                allowedTokenMask,
-                blockedTokenMask,
-                runContext,
-                cancellationToken);
-            repairs = Math.Max(0, repaired.Count - merged.Count);
-            merged = repaired;
-        }
-
         if (merged.Count == 0 && voicedTrimLocator is not null)
         {
             try
@@ -307,6 +300,22 @@ internal sealed class ParakeetTdtRecipe
             {
                 // Preserve empty result when trimmed chunked retry fails.
             }
+        }
+
+        // Every take on this path is longer than one window, even when trailing silence left one to decode.
+        // With every window and the trimmed retry empty, the whole recording is one gap.
+        var repairs = 0;
+        if (outputs.Count > 0)
+        {
+            var repaired = RepairSeamGaps(
+                samples,
+                merged,
+                allowedTokenMask,
+                blockedTokenMask,
+                runContext,
+                cancellationToken);
+            repairs = Math.Max(0, repaired.Count - merged.Count);
+            merged = repaired;
         }
 
         return new RecipeResult(merged, outputs.Count, repairs, StartSampleOffset: 0);
@@ -515,7 +524,7 @@ internal sealed class ParakeetTdtRecipe
             {
                 if (isLast && token != blankIndex && current < frames && CountsWithinLimit(token))
                 {
-                    Emit(decoded, new DecodedToken(token, current + offsetFrame, duration), lastHistoryToken);
+                    Emit(decoded, new DecodedToken(token, current + offsetFrame, duration, Confidence: step.Confidence), lastHistoryToken);
                     lastHistoryToken = token;
                 }
 
@@ -532,7 +541,7 @@ internal sealed class ParakeetTdtRecipe
                 break;
             }
 
-            Emit(decoded, new DecodedToken(token, current + offsetFrame, duration), lastHistoryToken);
+            Emit(decoded, new DecodedToken(token, current + offsetFrame, duration, Confidence: step.Confidence), lastHistoryToken);
             lastHistoryToken = token;
             atFrame = current == lastEmit ? atFrame + 1 : 1;
             lastEmit = current;
@@ -590,7 +599,7 @@ internal sealed class ParakeetTdtRecipe
                 else
                 {
                     blanks = 0;
-                    Emit(decoded, new DecodedToken(step.Token, Math.Min(index, frames - 1) + offsetFrame, 1), lastHistoryToken);
+                    Emit(decoded, new DecodedToken(step.Token, Math.Min(index, frames - 1) + offsetFrame, 1, Confidence: step.Confidence), lastHistoryToken);
                     lastHistoryToken = step.Token;
                     Array.Copy(scratchState1, state1, stateLength);
                     Array.Copy(scratchState2, state2, stateLength);
@@ -1136,6 +1145,7 @@ internal sealed class ParakeetTdtRecipe
             return speechFrames * SecondsPerFrame;
         }
 
+        // The nearest piece at or beside `from` that is not punctuation.
         DecodedToken Neighbour(IReadOnlyList<DecodedToken> stream, int from, int step)
         {
             var idx = from;
@@ -1149,35 +1159,66 @@ internal sealed class ParakeetTdtRecipe
             return stream[idx];
         }
 
-        bool SamePiece(int a, int b) =>
-            a == b ||
+        bool HeardTwice(DecodedToken heard, DecodedToken kept) =>
+            Math.Abs(heard.Frame - kept.Frame) <= EdgeFrames &&
             string.Equals(
-                _vocabulary.Tokens[a].ToLowerInvariant(),
-                _vocabulary.Tokens[b].ToLowerInvariant(),
+                _vocabulary.Tokens[heard.Id].ToLowerInvariant(),
+                _vocabulary.Tokens[kept.Id].ToLowerInvariant(),
                 StringComparison.Ordinal);
 
+        // The whole word at or beside `from`, skipping punctuation in the direction of `step`, reading
+        // no piece from `end` on.
+        (int First, int Last, string Text) Word(IReadOnlyList<DecodedToken> stream, int from, int step, int end)
+        {
+            var idx = from;
+            while (idx + step >= 0 &&
+                   idx + step < end &&
+                   IsTokenPunctuationOrSymbol(stream[idx].Id))
+            {
+                idx += step;
+            }
+
+            var first = idx;
+            while (first > 0 && !IsSpliceSafe(stream[first].Id))
+            {
+                first--;
+            }
+
+            var last = idx;
+            while (last + 1 < end && !IsSpliceSafe(stream[last + 1].Id))
+            {
+                last++;
+            }
+
+            var text = new System.Text.StringBuilder();
+            for (var piece = first; piece <= last; piece++)
+            {
+                text.Append(_vocabulary.Tokens[stream[piece].Id]);
+            }
+
+            return (first, last, text.ToString().ToLowerInvariant());
+        }
+
         var minGapFrames = Math.Max(2, (int)(MinGapSeconds / SecondsPerFrame));
+        var speechEndFrame = CeilDiv(Math.Min(n, FindSpeechEnd(samples, cancellationToken)), FrameSamples);
         var working = tokens.ToList();
-        var probes = 0;
-        var probed = new HashSet<int>();
+        var runs = 0;
+        var probed = new HashSet<(int Start, int End)>();
 
         for (var pass = 0; pass < 3; pass++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var inserts = new List<DecodedToken>();
-            for (var i = 0; i < working.Count - 1; i++)
+            // i is the token left of the gap: -1 is the start of the recording and the last token's gap
+            // runs to where speech ends. With no tokens at all, the one gap is the whole recording.
+            for (var i = -1; i < working.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (probes >= MaxRepairs)
-                {
-                    break;
-                }
-
-                var current = working[i];
-                var next = working[i + 1];
-                var gapStart = current.Frame + Math.Max(1, current.Duration);
-                var gapEnd = next.Frame;
-                if (gapEnd - gapStart < minGapFrames || !probed.Add(gapStart))
+                var hasLead = i >= 0;
+                var hasTrail = i + 1 < working.Count;
+                var gapStart = hasLead ? working[i].Frame + Math.Max(1, working[i].Duration) : 0;
+                var gapEnd = hasTrail ? working[i + 1].Frame : speechEndFrame;
+                if (gapEnd - gapStart < minGapFrames || !probed.Add((gapStart, gapEnd)))
                 {
                     continue;
                 }
@@ -1189,24 +1230,20 @@ internal sealed class ParakeetTdtRecipe
                     continue;
                 }
 
-                probes++;
-                var centre = (startSample + endSample) / 2;
-                var placements = new[] { startSample, centre - (RepairWindowSamples / 2) };
-                foreach (var placement in placements)
+                foreach (var (windowStart, length) in RepairSlices(startSample, endSample, n, hasLead))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var windowStart = Math.Max(0, Math.Min(placement, n - RepairWindowSamples)) / FrameSamples * FrameSamples;
-                    var windowEnd = Math.Min(windowStart + RepairWindowSamples, n);
-                    if (windowEnd <= windowStart)
+                    if (runs >= MaxRepairRuns)
                     {
-                        continue;
+                        break;
                     }
 
+                    runs++;
                     var window = DecodeWindow(
-                        samples.AsSpan(windowStart, windowEnd - windowStart),
+                        samples.AsSpan(windowStart, length),
                         contextSamples: 0,
                         offsetSample: windowStart,
-                        isLast: windowEnd >= n,
+                        isLast: windowStart + length >= n,
                         padToWindow: true,
                         allowedTokenMask,
                         blockedTokenMask,
@@ -1217,9 +1254,22 @@ internal sealed class ParakeetTdtRecipe
                     var candidate = new List<DecodedToken>();
                     foreach (var token in window)
                     {
-                        if (token.Frame > gapStart && token.Frame < gapEnd - 1)
+                        // Strictly after the word before the gap, as macOS: on the first frame a slice re-hears
+                        // that word's end as a word of its own.
+                        if ((!hasLead || token.Frame > gapStart) && (!hasTrail || token.Frame < gapEnd - 1))
                         {
                             candidate.Add(token);
+                        }
+                        else if (candidate.Count > 0)
+                        {
+                            // The gap's end cut through the last word: leave that word out whole. Unless the gap
+                            // is inside a word, whose last pieces are already there to finish it.
+                            if (!IsSpliceSafe(token.Id) && hasTrail && IsSpliceSafe(working[i + 1].Id))
+                            {
+                                RemoveLastWord(candidate);
+                            }
+
+                            break;
                         }
                     }
 
@@ -1228,20 +1278,50 @@ internal sealed class ParakeetTdtRecipe
                         candidate.RemoveAt(0);
                     }
 
-                    var lead = Neighbour(working, i, -1);
-                    var trail = Neighbour(working, i + 1, 1);
-                    while (candidate.Count > 0 &&
-                           SamePiece(candidate[0].Id, lead.Id) &&
-                           Math.Abs(candidate[0].Frame - lead.Frame) <= EdgeFrames)
+                    // A slice can hear what is beside the gap again. First drop the pieces that match the one
+                    // beside it, then the word beside it once, if the whole word is a copy.
+                    if (hasLead && candidate.Count > 0)
                     {
-                        candidate.RemoveAt(0);
+                        var piece = Neighbour(working, i, -1);
+                        var lead = Word(working, i, -1, i + 1);
+                        var head = Word(candidate, 0, 1, candidate.Count);
+                        var copies = 0;
+                        while (copies < candidate.Count && HeardTwice(candidate[copies], piece))
+                        {
+                            copies++;
+                        }
+
+                        if (head.Text == lead.Text &&
+                            Math.Abs(candidate[head.First].Frame - working[lead.Last].Frame) <= EdgeFrames)
+                        {
+                            copies = Math.Max(copies, head.Last + 1);
+                        }
+
+                        candidate.RemoveRange(0, copies);
                     }
 
-                    while (candidate.Count > 0 &&
-                           SamePiece(candidate[^1].Id, trail.Id) &&
-                           Math.Abs(trail.Frame - candidate[^1].Frame) <= EdgeFrames)
+                    if (hasTrail)
                     {
-                        candidate.RemoveAt(candidate.Count - 1);
+                        var next = working[i + 1];
+                        var piece = Neighbour(working, i + 1, 1);
+                        var trail = Word(working, i + 1, 1, working.Count);
+                        // `next` itself may be a closing mark; `piece` is the first word piece after it.
+                        while (candidate.Count > 0 &&
+                               (HeardTwice(candidate[^1], piece) || HeardTwice(candidate[^1], next)))
+                        {
+                            candidate.RemoveAt(candidate.Count - 1);
+                        }
+
+                        // Inside a word, only that word's last piece can be heard twice.
+                        if (candidate.Count > 0 && IsSpliceSafe(next.Id))
+                        {
+                            var tail = Word(candidate, candidate.Count - 1, -1, candidate.Count);
+                            if (tail.Text == trail.Text &&
+                                Math.Abs(working[trail.First].Frame - candidate[tail.Last].Frame) <= EdgeFrames)
+                            {
+                                candidate.RemoveRange(tail.First, candidate.Count - tail.First);
+                            }
+                        }
                     }
 
                     while (candidate.Count > 0 &&
@@ -1250,7 +1330,7 @@ internal sealed class ParakeetTdtRecipe
                         candidate.RemoveAt(0);
                     }
 
-                    if (candidate.Count > 0)
+                    if (candidate.Count > 0 && MedianConfidence(candidate) >= MinRepairConfidence)
                     {
                         inserts.AddRange(candidate);
                         break;
@@ -1268,6 +1348,78 @@ internal sealed class ParakeetTdtRecipe
         }
 
         return working;
+    }
+
+    private static float MedianConfidence(List<DecodedToken> tokens) =>
+        tokens.Select(token => token.Confidence).Order().ElementAt(tokens.Count / 2);
+
+    private void RemoveLastWord(List<DecodedToken> tokens)
+    {
+        while (tokens.Count > 0)
+        {
+            var piece = tokens[^1];
+            tokens.RemoveAt(tokens.Count - 1);
+            if (IsSpliceSafe(piece.Id) && !IsTokenPunctuationOrSymbol(piece.Id))
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>The slices of audio a repair tries for one gap, in order, until one of them answers.</summary>
+    /// <remarks>
+    /// The model can return nothing for a whole slice of clear speech, and whether it does turns on where the
+    /// slice is cut (#545). So the cuts differ: two full-length slices, a short one around the gap, and one
+    /// starting 1.6 seconds into it. At the start of a recording a full-length slice is the very cut that came
+    /// back empty, so that gap gets only the last two, both of which end just after the first surviving word.
+    /// </remarks>
+    internal static IEnumerable<(int Start, int Length)> RepairSlices(
+        int gapStartSample,
+        int gapEndSample,
+        int totalSamples,
+        bool hasWordBefore)
+    {
+        (int Start, int Length) Slice(int from, int to)
+        {
+            from = Math.Max(0, from) / FrameSamples * FrameSamples;
+            return (from, Math.Min(RepairWindowSamples, Math.Min(to, totalSamples) - from));
+        }
+
+        (int Start, int Length) Full(int from)
+        {
+            from = Math.Max(0, Math.Min(from, totalSamples - RepairWindowSamples)) / FrameSamples * FrameSamples;
+            return (from, Math.Min(RepairWindowSamples, totalSamples - from));
+        }
+
+        var candidates = new List<(int Start, int Length)>();
+        if (hasWordBefore)
+        {
+            candidates.Add(Full(gapStartSample));
+            candidates.Add(Full(((gapStartSample + gapEndSample) / 2) - (RepairWindowSamples / 2)));
+        }
+
+        var to = gapEndSample + RepairPadSamples;
+        candidates.Add(Slice(gapStartSample - RepairPadSamples, to));
+        candidates.Add(Slice(gapStartSample + (2 * RepairPadSamples), to));
+
+        // A gap longer than those reach (quiet first, speech later): the rest of it, slice by slice.
+        var covered = gapStartSample;
+        foreach (var (start, length) in candidates.OrderBy(slice => slice.Start))
+        {
+            if (start <= covered)
+            {
+                covered = Math.Max(covered, start + length);
+            }
+        }
+
+        while (covered < gapEndSample)
+        {
+            var (start, length) = Slice(covered - RepairPadSamples, to);
+            candidates.Add((start, length));
+            covered = start + length;
+        }
+
+        return candidates.Where(slice => slice.Length > 0).Distinct();
     }
 
     internal string TokensToText(IReadOnlyList<DecodedToken> tokens)
