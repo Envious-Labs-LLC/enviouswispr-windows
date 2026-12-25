@@ -25,8 +25,9 @@ forwards it). Your text goes to the provider under your own account and terms. E
 
 The provider receives:
 
-- the transcript text, including a History entry you ask the app to polish again, and a dictation recovered
-  after a crash, which is processed at the next start;
+- the transcript text, including a History entry you ask the app to polish again, a dictation recovered after
+  a crash, which is processed at the next start, and the transcript of a file you transcribe with polish
+  turned on (the file's audio stays on your PC);
 - during live dictation, the name of the program you are dictating into (from the program's own name, never a
   window title);
 - your language or translation setting.
@@ -68,14 +69,16 @@ service does. Both pipelines run a dual-stage privacy sanitizer that strips user
 
 ## Send Feedback
 
-Send Feedback sends your message (with keys, email addresses, and the user name in file paths removed), the email
-address if you type one and, while "Include privacy-safe diagnostics" is on, app and system facts and recent event
-codes. It sends no logs, screenshots, or recordings.
+Send Feedback sends what you write to Sentry, with the email address if you type one and, while "Include
+privacy-safe diagnostics" is on, app and system facts and recent event codes. It sends no logs, screenshots, or
+recordings. Before sending, the app removes email addresses, the user name in file paths, and keys it recognizes
+from your message. It cannot recognize every key, so do not paste passwords or keys there.
 
 ## Other connections
 
 The app downloads speech and polish models when you ask, from Envious Labs' model servers or Hugging Face, and
-checks enviouswispr.com at most once a day for updated setup rules, sending nothing about you. An install from the
+checks enviouswispr.com at most once a day for updated setup rules, sending nothing about you. While Ollama is
+running on your PC, the app also asks ollama.com which hosted models exist, sending no text. An install from the
 Microsoft Store uses the Store to check for updates.
 
 ## User control and deletion
