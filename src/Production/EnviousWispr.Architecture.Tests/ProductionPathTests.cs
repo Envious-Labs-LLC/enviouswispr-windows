@@ -71,8 +71,9 @@ public sealed class ProductionPathTests
         // THE SHELL'S EXIT POLICY, THROUGH THE PRODUCTION PATH. The engine is inside a transcription;
         // the shell cancels processing and asks for the shutdown, as its lifetime does. The cancel
         // reaches the engine on the executor's own processing token; the engine honours it; the
-        // finalisation ends as a timed-out dictation recovered safely - nothing is delivered, nothing
-        // is pasted into an app that is leaving - and the shutdown, waiting for that, is clean.
+        // session is reset - nothing is delivered, nothing is pasted into an app that is leaving -
+        // and the shutdown, waiting for that, is clean. This world records nothing to disk, so no
+        // line may claim a recording was kept.
         var world = ComposedSessionWorld.Create("hello world");
         await world.PressAsync();
         world.Engine.Hold = true;
@@ -90,7 +91,7 @@ public sealed class ProductionPathTests
         Assert.Equal(1, world.Engine.Calls);
         Assert.Empty(world.Delivery.Requests);
         Assert.Contains(AppEventCode.DictationSessionRecovered, world.Log.Events);
-        Assert.Contains(world.View.Statuses, status => status.Text.Contains("recovered safely", StringComparison.Ordinal));
+        Assert.Contains(world.View.Statuses, status => status.Text == "Session failed and was reset safely");
         Assert.Null(world.Controller.CurrentSession);
         Assert.Equal(1, world.TearDowns);
         Assert.True(world.Capture.Disposed);
@@ -355,10 +356,9 @@ public sealed class ProductionPathTests
     [Fact]
     public async Task LockDuringPolishPreservesLastGoodText()
     {
-        // THE LOCK ARRIVES WHILE THE POLISH IS RUNNING. The lock's cancel reaches the polish provider
-        // on the production token; the deterministic pass's words - the last good text, written to
-        // the recovery copy before the polish was tried - are what survive: nothing polished is
-        // invented, and the words are on Home for the next launch.
+        // THE LOCK ARRIVES WHILE THE POLISH IS RUNNING. It cancels nothing: the deterministic words
+        // are already on the recovery copy, the polish finishes, and the take ends as it would have
+        // unlocked. Ref #577.
         var world = ComposedSessionWorld.Create("um hello world today now");
         var polish = new HeldPolish();
         world.Polish = new PolishSetup(polish, UsesLocalRuntime: true, RuntimeResourceKind.Cpu);
@@ -369,19 +369,16 @@ public sealed class ProductionPathTests
 
         var locked = world.Coordinator.InterruptAsync(SystemLifecycleTransition.SessionLocked);
 
-        Assert.True(polish.Token!.Value.IsCancellationRequested, "the lock's cancel reached the polish on the production token");
+        Assert.False(polish.Token!.Value.IsCancellationRequested, "a lock must not cut the polish in flight");
+        polish.Release.TrySetResult();
         var released = await release.WaitAsync(Patience);
         var lockResult = await locked.WaitAsync(Patience);
-        // The cut polish ended the release before the lock's turn came; the lock then found no
-        // dictation to interrupt and was ignored - its work was the cancel, already done.
+        // The release ended before the lock's turn came, so the lock found no dictation to interrupt.
         Assert.Equal(SessionCommandDisposition.Ignored, lockResult.Disposition);
-        Assert.Equal(["hello world today now"], world.RecoveryStore.Saved);
-        Assert.True(world.Persistence.HasPendingRecovery, "the last good text waits on Home");
-        Assert.DoesNotContain(world.Delivery.Requests, request => request.Text.Text.Contains("polished", StringComparison.Ordinal));
-        Assert.DoesNotContain(world.HistoryStore.Added, entry => entry.Text.Contains("polished", StringComparison.Ordinal));
+        Assert.Equal(SessionCommandDisposition.Applied, released.Disposition);
+        Assert.Contains("polished", Assert.Single(world.HistoryStore.Added).Text, StringComparison.Ordinal);
         Assert.Equal(1, polish.Calls);
         Assert.Null(world.Controller.CurrentSession);
-        Assert.NotEqual(SessionCommandDisposition.Ignored, released.Disposition);
     }
 
     [Fact]
