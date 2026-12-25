@@ -200,12 +200,6 @@ public partial class App
             need += GraphicsMemoryNeeds.Polish(polish.ModelId);
         }
 
-        if (_settings.Preferences.LivePreviewEnabled &&
-            _previewEngine is { ResourceKind: RuntimeResourceKind.Accelerator })
-        {
-            need += GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall) ?? 0;
-        }
-
         return need;
     }
 

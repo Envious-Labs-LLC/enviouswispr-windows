@@ -87,12 +87,12 @@ public static class GraphicsMemoryNeeds
         FinalAsrEngine.CohereSmall => 948 * MiB,
         FinalAsrEngine.Whisper => whisperPack switch
         {
-            // 50 to 100 dictations. NVIDIA's own path held 930 over 90, so one figure covers both paths.
-            WhisperModelPack.Quantized => 1007 * MiB,
-            // Seen on the other path before the step was turned off; NVIDIA's path, which the preview
-            // uses, held 562 over 40.
-            WhisperModelPack.PreviewSmall => 674 * MiB,
-            WhisperModelPack.FullPrecision => null,
+            // 88 takes: 674 over the first 40 dictations, 883 by the 60th, 894 after 28 more pieces of 30 s
+            // with word times (#547).
+            WhisperModelPack.Quantized => 894 * MiB,
+
+            // The preview runs on the processor (#547), and nothing installs full precision.
+            WhisperModelPack.PreviewSmall or WhisperModelPack.FullPrecision => null,
         },
 
         // The Parakeet the app installs runs on the processor.
