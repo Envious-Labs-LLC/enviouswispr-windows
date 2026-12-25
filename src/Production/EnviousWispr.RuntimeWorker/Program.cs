@@ -166,7 +166,10 @@ try
                             transcription.SessionId,
                             string.Empty,
                             "test-transcribe-stub",
-                            [],
+                            // A REQUEST FOR WORD TIMES COMES BACK AS ONE MEASURED WORD, for the same reason.
+                            transcription.WantsWordTimes
+                                ? [new TranscriptTokenTiming("word", TimeSpan.Zero, TimeSpan.FromSeconds(1), EndMeasured: true)]
+                                : [],
                             UsedFallback: false,
                             // ECHOED, so a test can read which language the request carried.
                             RecognitionLanguage: transcription.Language,

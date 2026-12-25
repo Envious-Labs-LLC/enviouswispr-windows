@@ -42,6 +42,23 @@ public sealed class LanguagePerTakeTests
     }
 
     [Fact]
+    public async Task AWordTimeRequestAndAMeasuredWordEndCrossTheWorkerMessageBothWays()
+    {
+        await using var engine = new RuntimeWorkerTranscriptionEngine(
+            new RuntimeWorkerSupervisor(WorkerPath(), ["--test-transcribe-stub"], maximumRestarts: 1),
+            "test:isolated",
+            RequestTimeout,
+            RequestTimeout);
+        Assert.True((await engine.StartAsync()).Succeeded);
+
+        var asked = await engine.TranscribeAsync(Audio() with { WantsWordTimes = true });
+        var notAsked = await engine.TranscribeAsync(Audio());
+
+        Assert.True(Assert.Single(asked.TokenTimings!).EndMeasured);
+        Assert.Empty(notAsked.TokenTimings!);
+    }
+
+    [Fact]
     public async Task LivePreviewFollowsALanguageChangeBetweenPasses()
     {
         var current = "auto";
