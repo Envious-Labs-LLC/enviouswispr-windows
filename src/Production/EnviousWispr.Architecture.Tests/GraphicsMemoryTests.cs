@@ -171,6 +171,21 @@ public sealed class GraphicsMemoryTests
     }
 
     [Fact]
+    public void ASlowTakeBeforeARecoveryIsNotCountedAfterIt()
+    {
+        var policy = Short();
+        var slow = TimeSpan.FromSeconds(3);
+        var processor = TimeSpan.FromSeconds(1);
+        policy.CardTake(Model, slow, Clip, processor, Clip);
+
+        policy.Reading(Model, Free(0), Need);
+        policy.Reading(Model, Spilled(0), Need);
+        policy.CardTake(Model, slow, Clip, processor, Clip);
+
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+    }
+
+    [Fact]
     public void ASlowerProcessorNeverTakesAModelThatSpilled()
     {
         // Whisper spilled took about 5 seconds; this PC's processor takes 8 (#549).

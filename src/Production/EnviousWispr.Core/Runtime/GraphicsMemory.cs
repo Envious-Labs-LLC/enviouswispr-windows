@@ -174,17 +174,15 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         _lastReading = clock.GetUtcNow();
         switch (GraphicsMemoryNeeds.Fit(reading, needBytes))
         {
-            case GraphicsMemoryFit.Fits:
+            case GraphicsMemoryFit.DoesNotFit when Placement == GraphicsMemoryPlacement.Processor:
+            case GraphicsMemoryFit.Unknown:
+                break;
+            case GraphicsMemoryFit.DoesNotFit when reading!.SpeechSpilled:
+                Placement = GraphicsMemoryPlacement.CardButShort;
+                break;
+            default:
                 Placement = GraphicsMemoryPlacement.Card;
                 _slowTakes = 0;
-                break;
-            case GraphicsMemoryFit.DoesNotFit when Placement != GraphicsMemoryPlacement.Processor:
-                Placement = reading!.SpeechSpilled
-                    ? GraphicsMemoryPlacement.CardButShort
-                    : GraphicsMemoryPlacement.Card;
-                break;
-            case GraphicsMemoryFit.DoesNotFit:
-            case GraphicsMemoryFit.Unknown:
                 break;
         }
     }
