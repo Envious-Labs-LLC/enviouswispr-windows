@@ -46,7 +46,7 @@ EnviousWispr brings fast, private voice-to-text natively to Windows 11 (.NET 10 
 2. **Transcribe on-device:** Choose the local speech model that fits your PC and languages:
    - **Parakeet Ultra** (recommended default, 638 MB, 25 languages): local transcription that does not need a graphics card.
    - **Cohere Large** (1.4 GB) and **Cohere Small** (368 MB, 14 languages): powered by our custom `transcribe.cpp` build for strong accuracy or compact CPU-friendly speed.
-   - **Whisper** (548 MB, 99+ languages): broad multilingual coverage with automatic language detection and Vulkan GPU acceleration (AMD, Intel, NVIDIA) or optional CUDA.
+   - **Whisper** (548 MB, 99+ languages): broad multilingual coverage with automatic language detection and Vulkan GPU acceleration (AMD, Intel, NVIDIA).
 3. **Clean up deterministically:** Applies your custom dictionary, spoken snippets, filler-word cleanup, spoken punctuation and emoji, inverse text normalization, and cursor-aware repair.
 4. **Polish with EG-1 or your chosen provider:**
    - **EG-1** (on-device): Envious Labs' custom dictation-cleanup model family in three sizes (**EG-1**, **EG-1 Mini**, and **EG-1 Micro**), running locally via `llama.cpp` on your graphics card (AMD, Intel, or NVIDIA, through Vulkan) or on the processor.
