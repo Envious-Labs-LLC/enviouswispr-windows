@@ -36,7 +36,7 @@ public static class WhatsNewPresentation
                     "enviousmeet-dual-track",
                     "\uE716",
                     "Dual-track call recording without meeting bots",
-                    "Capture your microphone and system call audio on separate tracks so transcripts stay clear and everything stays on your PC."),
+                    "Capture your microphone and system call audio on separate tracks so transcripts stay clear. Recordings and transcripts stay on your PC."),
                 new(
                     "enviousmeet-call-detection",
                     "\uE774",
@@ -51,7 +51,7 @@ public static class WhatsNewPresentation
                     "enviousmeet-engines-summaries",
                     "\uE945",
                     "Per-meeting speech engines and AI summaries",
-                    "Choose the speech engine and language for each meeting, then write structured summaries with EG-1, Ollama, or your connected cloud AI account."),
+                    "Choose the speech engine and language for each meeting, then write structured summaries with Ollama or your connected cloud AI account."),
             ]),
         new(
             "ranked-search",
@@ -76,7 +76,7 @@ public static class WhatsNewPresentation
                     "chatgpt-sign-in",
                     "\uE77B",
                     "Sign in with ChatGPT",
-                    "Connect your ChatGPT account directly in AI Polish without managing API keys, or bring your own OpenAI, Anthropic, Gemini, OpenRouter, or Groq key."),
+                    "Connect your ChatGPT account directly in AI Polish without managing API keys, or bring your own OpenAI, Anthropic, or Gemini key."),
                 new(
                     "faster-polish-eg1",
                     "\uE945",

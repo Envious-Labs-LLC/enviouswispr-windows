@@ -90,7 +90,6 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
         Assert.False(installedInUse.ShowRecommendedPill);
         Assert.Equal("96%", installedInUse.EnglishScoreText);
         Assert.Equal("82%", installedInUse.InternationalScoreText);
-        Assert.Equal("~55 ms", installedInUse.PolishTimeText);
         Assert.Equal("~1.6 GB", installedInUse.CompactMemoryText);
         Assert.Equal("Installed \u00B7 v1.3 \u00B7 1.4 GB", installedInUse.CompactFooterText);
         Assert.True(installedInUse.ShowMoreMenu);

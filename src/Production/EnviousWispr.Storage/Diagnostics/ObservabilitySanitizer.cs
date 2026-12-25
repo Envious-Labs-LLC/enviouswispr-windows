@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using EnviousWispr.Core.Feedback;
 
 namespace EnviousWispr.Services.Diagnostics;
 
@@ -26,6 +27,8 @@ public static partial class ObservabilitySanitizer
         "phc_",
         "sntrys_",
         "key_",
+        "AIza",
+        "AQ.",
     ];
 
     /// <summary>
@@ -47,7 +50,7 @@ public static partial class ObservabilitySanitizer
     /// <summary>
     /// Redacts a string if either the raw input or its username-scrubbed form matches any PII/secret pattern:
     /// - Strings &gt; 100 chars (unless <c>http://</c> or <c>https://</c>)
-    /// - API key prefixes (<c>sk-</c>, <c>phc_</c>, <c>sntrys_</c>, <c>key_</c> length &gt;= 20)
+    /// - API key prefixes (<c>sk-</c>, <c>phc_</c>, <c>sntrys_</c>, <c>key_</c>, <c>AIza</c>, <c>AQ.</c> length &gt;= 20)
     /// - &gt;= 32 contiguous hex characters
     /// - Email addresses
     /// Otherwise returns the username-scrubbed string.
@@ -197,7 +200,7 @@ public static partial class ObservabilitySanitizer
     [GeneratedRegex(@"/Users/[^/\r\n""']+", RegexOptions.CultureInvariant)]
     private static partial Regex PosixUserPathRegex();
 
-    [GeneratedRegex(@"(?i)\b(?:sk-[A-Za-z0-9_\-]{17,}|phc_[A-Za-z0-9_\-]{16,}|sntrys_[A-Za-z0-9_\-]{13,}|key_[A-Za-z0-9_\-]{16,})", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(FeedbackDiagnosticsSnapshot.ApiKeyPattern, RegexOptions.CultureInvariant)]
     private static partial Regex EmbeddedApiKeyRegex();
 
     [GeneratedRegex(@"[0-9a-fA-F]{32,}", RegexOptions.CultureInvariant)]

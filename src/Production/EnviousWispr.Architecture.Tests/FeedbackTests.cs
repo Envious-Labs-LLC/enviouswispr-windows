@@ -682,6 +682,25 @@ public sealed class FeedbackTests : IDisposable
         Assert.Empty(await outbox.PeekAllAsync());
     }
 
+    // Google has two key forms: the older "AIza" keys and the "AQ." auth keys AI Studio now creates. Both are
+    // built here so that no key-shaped literal sits in the repository.
+    [Theory]
+    [InlineData("AIza", 35)]
+    [InlineData("AQ.Ab", 48)]
+    public void AGoogleKeyIsRemovedFromFeedbackAndTelemetry(string prefix, int restLength)
+    {
+        var key = prefix + string.Concat(Enumerable.Repeat("a1-B_", 10))[..restLength];
+
+        Assert.Equal(
+            $"My key {ObservabilitySanitizer.RedactedPlaceholder} stopped working",
+            SentryFeedbackSender.ScrubFeedbackMessage($"My key {key} stopped working"));
+        Assert.Equal(ObservabilitySanitizer.RedactedPlaceholder, ObservabilitySanitizer.RedactString(key));
+        Assert.Equal(ObservabilitySanitizer.RedactedPlaceholder, ObservabilitySanitizer.RedactString($"bad key: {key}"));
+        var snapshot = new FeedbackDiagnosticsSnapshot(
+            key, "10.0", "Automatic", "None", false, "Parakeet", "PushToTalk", false, "CpuOnly");
+        Assert.Equal(ObservabilitySanitizer.RedactedPlaceholder, snapshot.AppVersion);
+    }
+
     private static string WinUserPath(string user, string suffix)
     {
         const string drive = "C:";

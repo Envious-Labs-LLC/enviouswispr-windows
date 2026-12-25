@@ -222,7 +222,7 @@
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandOnboardingTextSpacing}">
                                         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Free and open source" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="No account. No subscription. Anonymous stats only." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="No account. No subscription. Anonymous usage and crash reports only." TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
@@ -607,7 +607,7 @@
                                             <Border x:Name="OnboardingSeeAllFullStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}"><TextBlock x:Name="OnboardingSeeAllFullStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="3.1 GB" /></Border>
                                         </StackPanel>
                                         <TextBlock x:Name="OnboardingSeeAllFullTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Best quality" />
-                                        <TextBlock x:Name="OnboardingSeeAllFullDescText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="The most accurate offline model for long dictations and multilingual cleanup." TextWrapping="Wrap" />
+                                        <TextBlock x:Name="OnboardingSeeAllFullDescText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="The most accurate of the three EG-1 sizes, for long dictations and multilingual cleanup." TextWrapping="Wrap" />
                                         <TextBlock x:Name="OnboardingSeeAllFullSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Best accuracy · Standard speed · 3.4 GB memory" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </RadioButton>
