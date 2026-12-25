@@ -61,6 +61,7 @@ public static class CorrectionCandidateFilter
         NumberFormatting,
         AliasOwnedElsewhere,
         BlockedByUser,
+        AddedWords,
     }
 
     public abstract record Disposition
@@ -134,6 +135,11 @@ public static class CorrectionCandidateFilter
             return new Disposition.Ineligible(IneligibleReason.UnfinishedEdit);
         }
 
+        if (IsAdditionOnly(run.CoreOriginal, run.CoreReplacement))
+        {
+            return new Disposition.Ineligible(IneligibleReason.AddedWords);
+        }
+
         if (IsNumberFormatting(run))
         {
             return new Disposition.Ineligible(IneligibleReason.NumberFormatting);
@@ -195,6 +201,35 @@ public static class CorrectionCandidateFilter
         }
 
         return !CanRemoveOnlySeparateSingleLetters(o, c);
+    }
+
+    /// <summary>
+    /// True when every old word is still there, in order, among more words: something was added and nothing
+    /// was corrected (#586). A possessive ending added to an old word does not count as changing it, but
+    /// "let's" and "it's" are contractions, so there the word did change. macOS has no such rule.
+    /// </summary>
+    public static bool IsAdditionOnly(string original, string corrected)
+    {
+        var old = EditAlignment.SplitWords(CorrectionPairKey.Normalise(original));
+        var now = EditAlignment.SplitWords(CorrectionPairKey.Normalise(corrected));
+        if (now.Length <= old.Length)
+        {
+            return false;
+        }
+
+        var found = 0;
+        foreach (var word in now)
+        {
+            if (found < old.Length &&
+                (word == old[found] ||
+                    (EditAlignment.PossessiveStem(word) == old[found] &&
+                        !EditAlignment.ContractionHosts.Contains(old[found]))))
+            {
+                found++;
+            }
+        }
+
+        return found == old.Length;
     }
 
     public static bool CanRemoveOnlySeparateSingleLetters(char[] original, char[] corrected)
