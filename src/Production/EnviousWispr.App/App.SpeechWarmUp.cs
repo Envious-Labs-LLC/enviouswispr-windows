@@ -130,10 +130,7 @@ public partial class App
         {
             FinalAsrEngine.Parakeet => cuda && hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
                 hardware.HasActiveAdapter(GraphicsVendor.Nvidia),
-            FinalAsrEngine.Whisper => (cuda && hardware.IsWhisperCudaDependencySetAvailable) ||
-                (WantsVulkan(engine, hardware) &&
-                    WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu),
-            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+            FinalAsrEngine.Whisper or FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
                 WantsVulkan(engine, hardware) &&
                 WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu,
         } && !IsMovedForMemory(engine);

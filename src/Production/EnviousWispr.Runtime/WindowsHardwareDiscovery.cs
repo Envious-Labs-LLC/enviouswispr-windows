@@ -45,7 +45,6 @@ public sealed class WindowsHardwareDiscovery : IHardwareDiscovery
         // when it holds the whole runtime; reading the raw variable here as well let an incomplete override
         // that the resolver had refused decide what this machine could do.
         var onnxRuntimeCudaDependencies = CudaRuntimeDependencyProbe.IsComplete(_cudaRuntimeDirectory);
-        var whisperCudaDependencies = CudaRuntimeDependencyProbe.IsWhisperComplete(_cudaRuntimeDirectory);
 
         try
         {
@@ -77,7 +76,6 @@ public sealed class WindowsHardwareDiscovery : IHardwareDiscovery
             directMlAvailable,
             cuda,
             IsOnnxRuntimeCudaDependencySetAvailable: onnxRuntimeCudaDependencies,
-            IsWhisperCudaDependencySetAvailable: whisperCudaDependencies,
             Error: status == HardwareProbeStatus.Complete
                 ? null
                 : new AppError(

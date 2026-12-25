@@ -20,34 +20,10 @@ public static class WhisperRuntimeSelector
         var threads = Math.Clamp(hardware.PhysicalCoreCount > 0
             ? hardware.PhysicalCoreCount
             : Math.Max(1, hardware.LogicalProcessorCount / 2), 2, 8);
-        // A card without the files whisper.cpp loads (cuBLAS and cuBLASLt; see the probe) cannot run its
-        // CUDA build: the worker would start and fail to load its runtime (#163). Only THOSE files: asking
-        // for onnxruntime's set as well puts a working card on the processor for want of cuDNN (#99).
-        var cudaAvailable = hardware.Cuda.IsDriverAvailable && hardware.Cuda.DeviceCount > 0 &&
-            hardware.IsWhisperCudaDependencySetAvailable;
-
-        if (preference == RuntimeProviderPreference.Cuda)
-        {
-            if (!cudaAvailable)
-            {
-                return Failure(WhisperRuntimeSelectionReason.RequestedProviderUnavailable);
-            }
-
-            return SelectCuda(models, threads, manual: true);
-        }
-
-        if (preference == RuntimeProviderPreference.DirectMl)
+        // THE CARD IS REACHED THROUGH VULKAN, WHATEVER ITS MAKER. CUDA and DirectML are not Whisper's.
+        if (preference is RuntimeProviderPreference.Cuda or RuntimeProviderPreference.DirectMl)
         {
             return Failure(WhisperRuntimeSelectionReason.RequestedProviderUnavailable);
-        }
-
-        if (preference == RuntimeProviderPreference.Automatic && cudaAvailable)
-        {
-            var cuda = SelectCuda(models, threads, manual: false);
-            if (cuda.Succeeded)
-            {
-                return cuda;
-            }
         }
 
         // A CANDIDATE, NOT AN ANSWER: the app runs Vulkan only once this PC's card has passed its check
@@ -87,38 +63,6 @@ public static class WhisperRuntimeSelector
                 preference == RuntimeProviderPreference.Cpu
                     ? WhisperRuntimeSelectionReason.ManualProviderAccepted
                     : WhisperRuntimeSelectionReason.TunedCpuWithFullPrecisionModel);
-        }
-
-        return Failure(WhisperRuntimeSelectionReason.RequiredModelPackMissing);
-    }
-
-    private static WhisperRuntimeSelection SelectCuda(
-        WhisperModelInventory models,
-        int threads,
-        bool manual)
-    {
-        if (models.QuantizedComplete)
-        {
-            return new WhisperRuntimeSelection(
-                true,
-                RuntimeProviderKind.Cuda,
-                WhisperModelPack.Quantized,
-                threads,
-                manual
-                    ? WhisperRuntimeSelectionReason.ManualProviderAccepted
-                    : WhisperRuntimeSelectionReason.NvidiaCudaWithQuantizedModel);
-        }
-
-        if (models.FullPrecisionComplete)
-        {
-            return new WhisperRuntimeSelection(
-                true,
-                RuntimeProviderKind.Cuda,
-                WhisperModelPack.FullPrecision,
-                threads,
-                manual
-                    ? WhisperRuntimeSelectionReason.ManualProviderAccepted
-                    : WhisperRuntimeSelectionReason.NvidiaCudaWithFullPrecisionModel);
         }
 
         return Failure(WhisperRuntimeSelectionReason.RequiredModelPackMissing);

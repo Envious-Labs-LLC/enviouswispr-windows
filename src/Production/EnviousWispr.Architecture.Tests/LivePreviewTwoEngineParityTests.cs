@@ -541,8 +541,7 @@ public sealed class LivePreviewTwoEngineParityTests
         GraphicsAdapters: [],
         IsDirectMlRuntimeAvailable: true,
         new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12_040),
-        IsOnnxRuntimeCudaDependencySetAvailable: true,
-        IsWhisperCudaDependencySetAvailable: true);
+        IsOnnxRuntimeCudaDependencySetAvailable: true);
 
     private sealed class StubTextRuntime(string text) : IWorkerTranscriptionRuntime
     {

@@ -33,14 +33,6 @@ public static class CudaRuntimeLibraries
         "cudnn_ops64_9.dll",
     ];
 
-    /// <summary>The whisper.cpp set.</summary>
-    public static IReadOnlyList<string> Whisper { get; } =
-    [
-        "cublasLt64_13.dll",
-        "cublas64_13.dll",
-        "cudart64_13.dll",
-    ];
-
     /// <summary>Whether one folder holds every file of the full set.</summary>
     public static bool AllPresentIn(string directory, Func<string, bool> fileExists)
     {

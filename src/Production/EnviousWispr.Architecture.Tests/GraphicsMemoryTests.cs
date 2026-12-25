@@ -366,14 +366,12 @@ public sealed class GraphicsMemoryTests
     }
 
     [Theory]
-    [InlineData(GraphicsCardChoice.VulkanOwnMemoryFirst, new uint[] { 1, 2 }, 1)]
-    [InlineData(GraphicsCardChoice.VulkanOwnMemoryFirst, new uint[] { 4, 2, 2 }, 1)]
-    [InlineData(GraphicsCardChoice.VulkanFirstDevice, new uint[] { 2, 1 }, 0)]
-    [InlineData(GraphicsCardChoice.VulkanFirstDevice, new uint[] { 1, 2 }, null)]
-    [InlineData(GraphicsCardChoice.VulkanOwnMemoryFirst, new uint[] { 1 }, null)]
-    public void OnAPcWithTwoGraphicsChipsTheOneTheLibraryOpensIsMeasured(
-        GraphicsCardChoice choice, uint[] deviceTypes, int? expected) =>
-        Assert.Equal(expected, GraphicsCard.Choose(choice, deviceTypes));
+    [InlineData(new uint[] { 1, 2 }, 1)]
+    [InlineData(new uint[] { 4, 2, 2 }, 1)]
+    [InlineData(new uint[] { 2, 1 }, 0)]
+    [InlineData(new uint[] { 1 }, null)]
+    public void OnAPcWithTwoGraphicsChipsTheOneTheLibraryOpensIsMeasured(uint[] deviceTypes, int? expected) =>
+        Assert.Equal(expected, GraphicsCard.Choose(deviceTypes));
 
     [Fact]
     public async Task AReadingThatFailsOrHangsAnswersNothingWithoutBeingWaitedFor()

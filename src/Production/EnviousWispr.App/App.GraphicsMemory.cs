@@ -221,8 +221,8 @@ public partial class App
             return null;
         }
 
-        var card = provider == RuntimeProviderKind.Cuda ? GraphicsCardChoice.Cuda
-            : engine == FinalAsrEngine.Whisper ? GraphicsCardChoice.VulkanFirstDevice
+        var card = provider == RuntimeProviderKind.Cuda
+            ? GraphicsCardChoice.Cuda
             : GraphicsCardChoice.VulkanOwnMemoryFirst;
         var own = new[]
             {

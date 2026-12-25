@@ -9,7 +9,5 @@ public sealed record WhisperEngineOptions(
     WhisperModelPack ModelPack,
     int ThreadCount,
     string? Language = null,
-    int CudaDeviceId = 0,
-    bool UseFlashAttention = true,
     Action<string>? OnInitStage = null,
     string? LibraryDirectory = null);

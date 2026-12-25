@@ -23,13 +23,10 @@ public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long
 /// <summary>How the library that runs a model chooses its card, so the card measured is the card used (#549).</summary>
 public enum GraphicsCardChoice
 {
-    /// <summary>The first card with memory of its own, in Vulkan's order: what the Cohere library does.</summary>
+    /// <summary>The first card with memory of its own, in Vulkan's order: what the speech library does.</summary>
     VulkanOwnMemoryFirst,
 
-    /// <summary>The first graphics device of any kind, in Vulkan's order: what Whisper does.</summary>
-    VulkanFirstDevice,
-
-    /// <summary>The first CUDA device: what Whisper does with NVIDIA's files.</summary>
+    /// <summary>The first CUDA device: what Parakeet uses with NVIDIA's files.</summary>
     Cuda,
 }
 
