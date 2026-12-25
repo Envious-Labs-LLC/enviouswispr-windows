@@ -2,6 +2,7 @@ using EnviousWispr.App.Composition;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -14,8 +15,8 @@ namespace EnviousWispr.App;
 
 /// <summary>
 /// What the app does when the graphics card runs short of memory (#549). The card is read after a load,
-/// after a take and after a dictation, never on the way to one. The chosen model never changes; only
-/// where it runs.
+/// after a take, after a dictation and when the AI polish server changes, never on the way to a dictation.
+/// The chosen model never changes; only where speech runs.
 /// </summary>
 /// <remarks>
 /// Everything here runs on the window's thread; only the reading itself leaves it.
@@ -72,6 +73,12 @@ public partial class App
         }
     }
 
+    /// <summary>
+    /// The AI polish server came up, left memory, ended or was replaced (#562). Its model loads after speech
+    /// and on its own schedule, so no reading tied to speech can be counted on to see it.
+    /// </summary>
+    private void CheckGraphicsMemoryAfterPolishChange() => CheckGraphicsMemoryAfterDictation();
+
     /// <summary>After a dictation: the card may have room again, or may have filled up.</summary>
     private void CheckGraphicsMemoryAfterDictation()
     {
@@ -95,6 +102,8 @@ public partial class App
                     return;
                 }
 
+                var polishBefore = PolishOnTheCard();
+                var polishWasLoaded = polishBefore?.ServerActivity == EgOneServerActivity.Ready;
                 var reading = await ReadGraphicsMemoryAsync(engine, cancellation).ConfigureAwait(true);
 
                 // Another model may have been chosen while the card was read: none of this is about it.
@@ -110,6 +119,15 @@ public partial class App
                     WarmUpLedger.ProviderFor(key, WarmUpStamp()) == RuntimeProviderKind.Cpu;
                 _graphicsMemoryPolicy.Reading(
                     key, reading, GraphicsMemoryNeed(engine), ruledOut, GraphicsMemoryMost(engine));
+
+                // Loaded from before the reading to after it, or the figure may be of a model on its way.
+                var polish = PolishOnTheCard();
+                _graphicsMemoryPolicy.PolishReading(
+                    polish?.ModelId,
+                    polishWasLoaded && ReferenceEquals(polish, polishBefore) &&
+                        polish?.ServerActivity == EgOneServerActivity.Ready,
+                    reading,
+                    polish is null ? null : SpeechOnTheCardNeed(engine) + GraphicsMemoryNeeds.Polish(polish.ModelId));
                 var processorTime = WarmUpLedger.ProcessorTimeFor(key, WarmUpStamp());
                 if (take is { Warm: true })
                 {
@@ -194,14 +212,26 @@ public partial class App
             return null;
         }
 
-        if (_polishResource == RuntimeResourceKind.Accelerator &&
-            _polishProvider is EgOnePolishProvider polish && polish.UsesAccelerator != false)
+        if (PolishOnTheCard() is { } polish)
         {
             need += GraphicsMemoryNeeds.Polish(polish.ModelId);
         }
 
         return need;
     }
+
+    /// <summary>The local AI polish server meant to run on the card, or null when there is none.</summary>
+    private EgOnePolishProvider? PolishOnTheCard() =>
+        _polishResource == RuntimeResourceKind.Accelerator &&
+        _polishProvider is EgOnePolishProvider polish && polish.UsesAccelerator != false
+            ? polish
+            : null;
+
+    // What speech holds beside AI polish: nothing when it runs on the processor, as Parakeet does.
+    private long SpeechOnTheCardNeed(FinalAsrEngine engine) =>
+        _transcriptionEngine is { Provider: not RuntimeProviderKind.Cpu }
+            ? GraphicsMemoryNeeds.SpeechOnceLoaded(engine, _whisperPackOnDisk) ?? 0
+            : 0;
 
     private GraphicsMemoryFit CardFit(FinalAsrEngine engine, GraphicsMemoryReading? reading) =>
         GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine));
@@ -210,7 +240,14 @@ public partial class App
         FinalAsrEngine engine,
         CancellationToken cancellationToken)
     {
-        if (_lastHardwareSnapshot is not { } hardware || CardProviderFor(engine, hardware) is not { } provider)
+        if (_lastHardwareSnapshot is not { } hardware)
+        {
+            return null;
+        }
+
+        // Speech may run on no card while AI polish does.
+        var provider = CardProviderFor(engine, hardware);
+        if (provider is null && PolishOnTheCard() is null)
         {
             return null;
         }
@@ -227,7 +264,12 @@ public partial class App
             .OfType<int>()
             .ToArray();
         var reading = await _graphicsMemory
-            .ReadAsync(card, own, _transcriptionEngine?.WorkerProcessId, cancellationToken)
+            .ReadAsync(
+                card,
+                own,
+                _transcriptionEngine?.WorkerProcessId,
+                PolishOnTheCard()?.OwnedProcessId,
+                cancellationToken)
             .ConfigureAwait(true);
         if (reading is null && !_graphicsMemoryUnreadableLogged)
         {
@@ -288,8 +330,8 @@ public partial class App
             ? DictationStatus.Advisory(notice, StatusActions.OpenTranscription)
             : null;
 
-    private string? GraphicsMemoryNotice(FinalAsrEngine engine) => EnginePolishPresentation.GraphicsMemoryNotice(
-        _graphicsMemoryPolicy.Shown, SpeechModels.For(engine).Name, _graphicsMemoryPolicy.CardTooSmall);
+    private string? GraphicsMemoryNotice(FinalAsrEngine engine) =>
+        EnginePolishPresentation.GraphicsMemoryNotice(_graphicsMemoryPolicy, SpeechModels.For(engine).Name);
 
     /// <summary>The first check of a card with no room waits, and the processor it waits on is said.</summary>
     private void WaitForRoomToCheckTheCard(FinalAsrEngine engine)

@@ -16,6 +16,7 @@ public sealed class GraphicsMemoryTests
     private const long MiB = 1024 * 1024;
     private const string Model = "model";
     private const long Need = 1000 * MiB;
+    private const long PolishNeed = 3000 * MiB;
     private static readonly TimeSpan Clip = TimeSpan.FromSeconds(6);
 
     [Fact]
@@ -377,13 +378,13 @@ public sealed class GraphicsMemoryTests
     public async Task AReadingThatFailsOrHangsAnswersNothingWithoutBeingWaitedFor()
     {
         var broken = new GraphicsMemoryReader(
-            (_, _, _) => throw new InvalidOperationException("no driver"), TimeSpan.FromSeconds(5));
-        Assert.Null(await broken.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
+            (_, _, _, _) => throw new InvalidOperationException("no driver"), TimeSpan.FromSeconds(5));
+        Assert.Null(await broken.ReadAsync(GraphicsCardChoice.Cuda, [], null, null, CancellationToken.None));
 
         using var release = new ManualResetEventSlim();
         var started = 0;
         var stuck = new GraphicsMemoryReader(
-            (_, _, _) =>
+            (_, _, _, _) =>
             {
                 Interlocked.Increment(ref started);
                 release.Wait(TimeSpan.FromSeconds(30));
@@ -391,10 +392,10 @@ public sealed class GraphicsMemoryTests
             },
             TimeSpan.FromMilliseconds(50));
         var clock = Stopwatch.StartNew();
-        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
+        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], null, null, CancellationToken.None));
 
         // While it is stuck no second read is started, and nobody waits past the limit.
-        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
+        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], null, null, CancellationToken.None));
         Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
         Assert.Equal(1, Volatile.Read(ref started));
         release.Set();
@@ -405,20 +406,24 @@ public sealed class GraphicsMemoryTests
     {
         using var release = new ManualResetEventSlim();
         var reader = new GraphicsMemoryReader(
-            (_, pids, _) =>
+            (_, pids, _, polish) =>
             {
                 release.Wait(TimeSpan.FromSeconds(30));
-                return new GraphicsMemoryReading(8000 * MiB, 0, pids.Single() * MiB);
+                return new GraphicsMemoryReading(8000 * MiB, 0, pids.Single() * MiB, PolishInPcMemoryBytes: polish);
             },
             TimeSpan.FromSeconds(30));
 
-        var first = reader.ReadAsync(GraphicsCardChoice.Cuda, [1], null, CancellationToken.None);
-        var second = reader.ReadAsync(GraphicsCardChoice.Cuda, [2], null, CancellationToken.None);
+        var first = reader.ReadAsync(GraphicsCardChoice.Cuda, [1], null, 7, CancellationToken.None);
+        var second = reader.ReadAsync(GraphicsCardChoice.Cuda, [2], null, null, CancellationToken.None);
         Assert.False(second.IsCompleted);
         release.Set();
 
         Assert.Equal(1 * MiB, (await first)?.OwnBytes);
         Assert.Equal(2 * MiB, (await second)?.OwnBytes);
+
+        // The polish server's process is the one asked about, never the speech process's.
+        Assert.Equal(7, (await first)?.PolishInPcMemoryBytes);
+        Assert.Null((await second)?.PolishInPcMemoryBytes);
     }
 
     [Fact]
@@ -429,8 +434,8 @@ public sealed class GraphicsMemoryTests
         var known = 1u;
         var readings = new GraphicsCardReadings(
             _ => cards.Dequeue(),
-            (card, _, _) => card.LuidLow == known ? new GraphicsMemoryReading(card.TotalBytes, 0, 0) : null);
-        GraphicsMemoryReading? Read() => readings.Read(GraphicsCardChoice.Cuda, [], null);
+            (card, _, _, _) => card.LuidLow == known ? new GraphicsMemoryReading(card.TotalBytes, 0, 0) : null);
+        GraphicsMemoryReading? Read() => readings.Read(GraphicsCardChoice.Cuda, [], null, null);
 
         Assert.Null(Read());
         Assert.NotNull(Read());
@@ -472,6 +477,8 @@ public sealed class GraphicsMemoryTests
     {
         Assert.True(GraphicsMemoryReader.TryParseUatReading("total=8000,used=7000,own=500,spilled=600", out var reading));
         Assert.Equal(new GraphicsMemoryReading(8000 * MiB, 7000 * MiB, 500 * MiB, 600 * MiB), reading);
+        Assert.True(GraphicsMemoryReader.TryParseUatReading("total=8000,polish=900", out var polish));
+        Assert.Equal(900 * MiB, polish?.PolishInPcMemoryBytes);
         Assert.False(GraphicsMemoryReader.TryParseUatReading("used=7000", out _));
         Assert.False(GraphicsMemoryReader.TryParseUatReading(null, out _));
     }
@@ -608,6 +615,91 @@ public sealed class GraphicsMemoryTests
             "Your graphics card is full, so Cohere Large is running on your processor until you close games or video apps.",
             EnginePolishPresentation.GraphicsMemoryNotice(GraphicsMemoryPlacement.Processor, "Cohere Large"));
     }
+
+    [Fact]
+    public void APolishModelThatSpilledOnAShortCardIsSaidAndNeverMovesSpeech()
+    {
+        var policy = PolishSpilledBesideSpeechOnTheCard();
+
+        Assert.Equal(
+            "Your graphics card is full, so dictation may be slower until you close games or video apps.",
+            EnginePolishPresentation.GraphicsMemoryNotice(policy, "Cohere Large"));
+        for (var take = 0; take < 3; take++)
+        {
+            policy.CardTake(Model, Clip * 10, Clip, TimeSpan.FromSeconds(1), Clip);
+        }
+
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+    }
+
+    [Fact]
+    public void PolishGoingIdleOnAFullCardNeitherTakesTheWordsAwayNorSaysThemAgain()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+        var said = new List<string?>();
+
+        // The status line's own rule: a sentence is said when it differs from the last one.
+        void Read(bool loaded, GraphicsMemoryReading? reading)
+        {
+            policy.PolishReading("eg-1", loaded, reading, PolishNeed);
+            var sentence = EnginePolishPresentation.GraphicsMemoryNotice(policy, "Cohere Large");
+            if (said.Count == 0 || said[^1] != sentence)
+            {
+                said.Add(sentence);
+            }
+        }
+
+        Read(loaded: true, PolishSpilled(2000 * MiB));
+        Read(loaded: false, Free(2000 * MiB) with { PolishInPcMemoryBytes = 30 * MiB });
+        Read(loaded: false, reading: null);
+        Read(loaded: true, PolishSpilled(2000 * MiB));
+        Assert.NotNull(Assert.Single(said));
+
+        // Asleep, and the card has room again.
+        Read(loaded: false, Free(7000 * MiB));
+        Assert.Null(said[^1]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("eg-1-mini")]
+    public void PolishSwitchedOffOrChangedTakesItsWordsAwayAtOnce(string? next)
+    {
+        var policy = PolishSpilledBesideSpeechOnTheCard();
+
+        policy.PolishReading(next, loaded: false, reading: null, needBytes: null);
+
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
+    }
+
+    [Fact]
+    public void ACardTooSmallForPolishAloneNamesPolishAndNotTheSpeechModel()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+        var reading = new GraphicsMemoryReading(4096 * MiB, 600 * MiB, 0, 20 * MiB, 900 * MiB);
+        policy.Reading(Model, reading, Need);
+
+        policy.PolishReading("eg-1", loaded: true, reading, 4837 * MiB);
+
+        Assert.Equal(
+            "Your graphics card has too little memory for AI polish, so dictation may be slower.",
+            EnginePolishPresentation.GraphicsMemoryNotice(policy, "Cohere Large"));
+    }
+
+    // Speech fits and stays in place; only the polish model is partly off the card.
+    private static GraphicsMemoryPolicy PolishSpilledBesideSpeechOnTheCard()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+        policy.Reading(Model, PolishSpilled(2000 * MiB), Need);
+        policy.PolishReading("eg-1", loaded: true, PolishSpilled(2000 * MiB), PolishNeed);
+        return policy;
+    }
+
+    private static GraphicsMemoryReading PolishSpilled(long bytes) =>
+        Free(bytes) with { PolishInPcMemoryBytes = 900 * MiB };
 
     // A speech process on the card keeps a few MiB of the PC's memory there.
     private static GraphicsMemoryReading Free(long bytes) => new(8000 * MiB, (8000 * MiB) - bytes, 0, 20 * MiB);

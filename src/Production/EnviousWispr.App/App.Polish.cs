@@ -798,8 +798,12 @@ public partial class App
         });
     }
 
-    private void NotifyWindowEgOneActivityChanged() =>
-        PostToLiveWindow(window => window.NotifyEgOneActivityChanged());
+    // Posted to the window's thread, where the reading of the card that follows starts too.
+    private void NotifyWindowEgOneActivityChanged() => PostToLiveWindow(window =>
+    {
+        window.NotifyEgOneActivityChanged();
+        CheckGraphicsMemoryAfterPolishChange();
+    });
 
     private async Task<bool> RunOllamaWarmupAsync(
         OllamaPolishProvider provider,

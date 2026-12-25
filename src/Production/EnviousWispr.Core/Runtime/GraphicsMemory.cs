@@ -5,14 +5,29 @@ namespace EnviousWispr.Core.Runtime;
 
 /// <summary>What the graphics card holds right now, in bytes, for the card a speech library opens.</summary>
 /// <param name="SpeechInPcMemoryBytes">Null when the speech process's figure could not be read.</param>
-public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long OwnBytes, long? SpeechInPcMemoryBytes = null)
+/// <param name="PolishInPcMemoryBytes">The same for the AI polish server.</param>
+public sealed record GraphicsMemoryReading(
+    long TotalBytes,
+    long UsedBytes,
+    long OwnBytes,
+    long? SpeechInPcMemoryBytes = null,
+    long? PolishInPcMemoryBytes = null)
 {
+    // A process on the card keeps less than this in the PC's memory; a model that spilled keeps far more.
+    private const long SpilledBytes = 150 * 1024 * 1024;
+
     /// <summary>
     /// Whether the speech model is in the PC's memory instead of the card's, which is what a load onto a
     /// full card does (#549, measured 2026-12-25). A speech process on the card keeps 12 to 39 MiB of the
     /// PC's memory there; one that spilled kept 380 MiB or more.
     /// </summary>
-    public bool SpeechSpilled => SpeechInPcMemoryBytes > 150 * 1024 * 1024;
+    public bool SpeechSpilled => SpeechInPcMemoryBytes > SpilledBytes;
+
+    /// <summary>
+    /// The same for the AI polish server (#562): on the card it kept 47 to 57 MiB in the PC's memory, on a
+    /// full card 923 MiB and more, and a short sentence then took 3 to 6 s instead of 0.2 s.
+    /// </summary>
+    public bool PolishSpilled => PolishInPcMemoryBytes > SpilledBytes;
 
     public long OtherProgramsBytes => Math.Max(0, UsedBytes - OwnBytes);
 
@@ -40,6 +55,7 @@ public interface IGraphicsMemoryReader
         GraphicsCardChoice card,
         IReadOnlyCollection<int> ownProcessIds,
         int? speechProcessId,
+        int? polishProcessId,
         CancellationToken cancellationToken);
 }
 
@@ -186,6 +202,11 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     private bool _grown;
     private bool _movedGrown;
 
+    // The AI polish model is partly off a short card (#562). Said, and never acted on.
+    private string? _polishModel;
+    private bool _polishShort;
+    private bool _polishCardTooSmall;
+
     public GraphicsMemoryPlacement Placement { get; private set; }
 
     /// <summary>
@@ -204,9 +225,53 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     /// What to say about the card now. A check that waits leaves speech on the processor, and so does a
     /// card too small that was ruled out.
     /// </summary>
-    public GraphicsMemoryPlacement Shown => CheckWaitsForRoom || (CardRuledOut && CardTooSmall)
-        ? GraphicsMemoryPlacement.Processor
+    public GraphicsMemoryPlacement Shown =>
+        SpeechShownOnProcessor ? GraphicsMemoryPlacement.Processor
+        : OnlyPolishShort ? GraphicsMemoryPlacement.CardButShort
         : Placement;
+
+    private bool SpeechShownOnProcessor => CheckWaitsForRoom || (CardRuledOut && CardTooSmall);
+
+    /// <summary>Speech has nothing to say and AI polish is short, so what is said is about AI polish.</summary>
+    public bool OnlyPolishShort =>
+        _polishShort && !SpeechShownOnProcessor && Placement == GraphicsMemoryPlacement.Card;
+
+    /// <summary>Whether it is the card's size that is short, for whichever model is being spoken about.</summary>
+    public bool ShownCardTooSmall => OnlyPolishShort ? _polishCardTooSmall : CardTooSmall;
+
+    /// <summary>
+    /// The AI polish server's side of a reading (#562). Polish is short when its model spilled AND the card
+    /// is short, the rule speech follows. A model that has left memory says nothing about room, so only a
+    /// reading with room clears it then: an idle polish model must not take the words away and bring them
+    /// back at every wake-up. Switching it off, or to another model, clears it at once.
+    /// </summary>
+    /// <param name="model">The local polish model meant for the card, or null when there is none.</param>
+    /// <param name="loaded">Whether that model is in memory now.</param>
+    /// <param name="needBytes">What speech on the card and this model need together.</param>
+    public void PolishReading(string? model, bool loaded, GraphicsMemoryReading? reading, long? needBytes)
+    {
+        if (!string.Equals(_polishModel, model, StringComparison.Ordinal))
+        {
+            _polishModel = model;
+            _polishShort = false;
+        }
+
+        var fit = GraphicsMemoryNeeds.Fit(reading, needBytes);
+        if (model is null || fit == GraphicsMemoryFit.Unknown)
+        {
+            return;
+        }
+
+        if (fit == GraphicsMemoryFit.Fits)
+        {
+            _polishShort = false;
+        }
+        else if (loaded && reading!.PolishInPcMemoryBytes is not null)
+        {
+            _polishShort = reading.PolishSpilled;
+            _polishCardTooSmall = fit == GraphicsMemoryFit.TooSmall;
+        }
+    }
 
     /// <summary>Another model's check is ignored: it says nothing about the one in use.</summary>
     public void WaitForRoom(string model)

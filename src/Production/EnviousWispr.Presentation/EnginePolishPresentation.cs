@@ -220,6 +220,19 @@ public static class EnginePolishPresentation
             : $"Your graphics card is full, so {modelName} is running on your processor until you close games or video apps.",
     };
 
+    /// <summary>
+    /// The sentence for what a policy shows now. When only the AI polish model is short, it is about AI
+    /// polish and not about the speech model (#562).
+    /// </summary>
+    public static string? GraphicsMemoryNotice(GraphicsMemoryPolicy policy, string speechModelName)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        return GraphicsMemoryNotice(
+            policy.Shown,
+            policy.OnlyPolishShort ? "AI polish" : speechModelName,
+            policy.ShownCardTooSmall);
+    }
+
     public const string EgOneFullModelId = EgOneModelCatalog.FullId;
     public const string EgOneMiniModelId = EgOneModelCatalog.MiniId;
     public const string EgOneMicroModelId = EgOneModelCatalog.MicroId;
