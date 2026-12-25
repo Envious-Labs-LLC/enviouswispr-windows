@@ -12,7 +12,8 @@ public sealed record RetiredRuntimeRemoval(int Removed, int LeftBehind, bool Sto
 /// </summary>
 /// <remarks>
 /// ONLY FILES IT CAN NAME, AND ONLY UNDER THE APP'S DATA FOLDER. Not the model cleanup, which deletes whole
-/// folders. A link is skipped at every level and never followed. The folder named by
+/// folders. A link inside the data folder is skipped at every level and never followed; the data folder itself
+/// may be one, when somebody moved it. The folder named by
 /// <c>ENVIOUSWISPR_CUDA_RUNTIME_DIR</c> is somebody's own and is never touched. A folder is removed only once
 /// it is empty.
 /// </remarks>
@@ -106,7 +107,7 @@ public static class RetiredCudaRuntimeCleanup
             var checkedMarkers = Path.Combine(pack, CheckedMarker.DirectoryName);
             if (pass.CanEnter(checkedMarkers))
             {
-                pass.Delete(checkedMarkers, Directory.GetFiles(checkedMarkers, "*.json").Select(Path.GetFileName).ToArray()!);
+                pass.Delete(checkedMarkers, Directory.GetFiles(checkedMarkers).Select(Path.GetFileName).Where(IsMarkerName).ToArray()!);
                 Pass.RemoveIfEmpty(checkedMarkers);
             }
 
@@ -122,6 +123,14 @@ public static class RetiredCudaRuntimeCleanup
         pass.Delete(pack, [ModelStore.LockFileName]);
         Pass.RemoveIfEmpty(pack);
     }
+
+    // The store names a marker "<version>-<manifest digest>.json"; anything else there is not its file.
+    private static bool IsMarkerName(string? name) =>
+        name is not null &&
+        name.EndsWith(".json", StringComparison.Ordinal) &&
+        name[..^5] is { Length: > 65 } stem &&
+        stem[^65] == '-' &&
+        stem[^64..].All(char.IsAsciiHexDigitLower);
 
     private static FileStream? TryHold(string lockPath)
     {

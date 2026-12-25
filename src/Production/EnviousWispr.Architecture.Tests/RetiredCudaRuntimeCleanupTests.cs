@@ -67,11 +67,13 @@ public sealed class RetiredCudaRuntimeCleanupTests : IDisposable
         InstallPack();
         Put(Installed, "notes.txt");
         Put(Copied, "cudnn64_9.dll", "cudnn64_8.dll");
+        Put(Path.Combine(Pack, "checked"), "backup.json", $"{Digest}.json");
 
         RetiredCudaRuntimeCleanup.Run(_data, null);
 
         Assert.Equal(["notes.txt"], Names(Installed));
         Assert.Equal(["cudnn64_8.dll"], Names(Copied));
+        Assert.Equal([$"{Digest}.json", "backup.json"], Names(Path.Combine(Pack, "checked")).Order(StringComparer.Ordinal));
         // No library is left, so the pointer and the lock go; the folder holding the stranger stays.
         Assert.False(File.Exists(Path.Combine(Pack, "active.json")));
         Assert.False(File.Exists(Path.Combine(Pack, ".delivery.lock")));
@@ -152,6 +154,19 @@ public sealed class RetiredCudaRuntimeCleanupTests : IDisposable
         Assert.Equal(0, removal.Removed);
         Assert.Equal(Libraries.Length, Directory.GetFiles(holder).Length);
         Assert.True(Directory.Exists(link));
+    }
+
+    [Fact]
+    public void ADataFolderSomebodyMovedAndLinkedIsCleanedLikeAnyOther()
+    {
+        var moved = Path.Combine(_data, "moved");
+        Put(Path.Combine(moved, "runtime", "cuda"), Libraries);
+        var link = Path.Combine(_data, "data-link");
+        Junction(link, moved);
+
+        var removal = RetiredCudaRuntimeCleanup.Run(link, null);
+
+        Assert.Equal(Libraries.Length, removal.Removed);
     }
 
     private void InstallPack()

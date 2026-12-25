@@ -173,6 +173,12 @@ foreach (var candidate in candidates)
     }
 }
 
+if (results.Count == 0)
+{
+    Console.Error.WriteLine("Nothing was measured: none of the selected engines runs on the selected providers.");
+    return 2;
+}
+
 var markdownReport = PreviewModelBenchEvaluation.FormatMarkdownReport(results, windowSeconds);
 Console.WriteLine();
 Console.WriteLine(markdownReport);
