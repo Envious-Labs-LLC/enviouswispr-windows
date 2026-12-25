@@ -38,7 +38,7 @@ public sealed class GraphicsMemoryTests
     [Fact]
     public void AModelFitsOnlyWithTheMarginToSpare()
     {
-        var need = 1798 * MiB;
+        var need = 1741 * MiB;
         Assert.Equal(GraphicsMemoryFit.Fits, GraphicsMemoryNeeds.Fit(Free(need + GraphicsMemoryNeeds.MarginBytes), need));
         Assert.Equal(
             GraphicsMemoryFit.DoesNotFit,
@@ -58,9 +58,9 @@ public sealed class GraphicsMemoryTests
     [Fact]
     public void OnlyMeasuredModelsHaveAFigure()
     {
-        Assert.Equal(1798 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized));
-        Assert.Equal(810 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereSmall, WhisperModelPack.Quantized));
-        Assert.Equal(842 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.Quantized));
+        Assert.Equal(1741 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized));
+        Assert.Equal(948 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereSmall, WhisperModelPack.Quantized));
+        Assert.Equal(1007 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.Quantized));
         Assert.Null(GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.FullPrecision));
         Assert.Null(GraphicsMemoryNeeds.Speech(FinalAsrEngine.Parakeet, WhisperModelPack.Quantized));
     }

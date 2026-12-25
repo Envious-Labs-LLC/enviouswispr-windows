@@ -59,16 +59,22 @@ public static class GraphicsMemoryNeeds
     public const long DesktopAllowanceBytes = 1024 * MiB;
 
     /// <summary>
-    /// The most a speech process was seen to hold across takes, with the driver's memory step off (#549,
-    /// measured 2026-12-25). Null where nothing was measured.
+    /// The most a speech process was seen to hold, with the driver's memory step off (#549, measured
+    /// 2026-12-25 on an NVIDIA card through the app's own speech process). The step shows only after 30 to 60
+    /// varied dictations, so the figures come from runs of 50 or more. Null where nothing was measured.
     /// </summary>
     public static long? Speech(FinalAsrEngine engine, WhisperModelPack whisperPack) => engine switch
     {
-        FinalAsrEngine.CohereLarge => 1798 * MiB,
-        FinalAsrEngine.CohereSmall => 810 * MiB,
+        // 50 to 91 dictations. Two runs of 16 saw 1913 once; the margin covers it.
+        FinalAsrEngine.CohereLarge => 1741 * MiB,
+        // 50 dictations of up to 27 seconds; 762 over 100 short ones.
+        FinalAsrEngine.CohereSmall => 948 * MiB,
         FinalAsrEngine.Whisper => whisperPack switch
         {
-            WhisperModelPack.Quantized => 842 * MiB,
+            // 50 to 100 dictations. NVIDIA's own path held 930 over 90, so one figure covers both paths.
+            WhisperModelPack.Quantized => 1007 * MiB,
+            // Seen on the other path before the step was turned off; NVIDIA's path, which the preview
+            // uses, held 562 over 40.
             WhisperModelPack.PreviewSmall => 674 * MiB,
             WhisperModelPack.FullPrecision => null,
         },
