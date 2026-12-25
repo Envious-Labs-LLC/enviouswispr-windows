@@ -48,6 +48,11 @@ internal sealed class ComposedSessionWorld
 
     public List<bool> CancelArmed { get; init; } = [];
 
+    /// <summary>The paste-wait switch the shell shares with its text adapter, and each arming it asked the hook for.</summary>
+    public PasteKeyGate KeyGate { get; init; } = new();
+
+    public List<bool> PasteWaitArmed { get; init; } = [];
+
     public required List<CapturedAudio> Archived { get; init; }
 
     public required List<CustomWordEntry> CustomWords { get; init; }
@@ -146,6 +151,8 @@ internal sealed class ComposedSessionWorld
         var archived = new List<CapturedAudio>();
         var words = new List<CustomWordEntry>();
         ComposedSessionWorld? world = null;
+        var keyGate = new PasteKeyGate();
+        var pasteWaitArmed = new List<bool>();
 
         // THE LONG-LIVED OWNERS FIRST, AS THE SHELL BUILDS THEM: the reads reach the world the way
         // the shell's reach its fields, at the call, so a preference set between commands is seen.
@@ -199,8 +206,10 @@ internal sealed class ComposedSessionWorld
                 DetachCaptureObservers: () => { },
                 ReleaseSession: () => world!._attached = null,
                 DisposeDeliveryRoute: () => world!.TearDowns++,
-                CancelArmed: cancelArmed.Add),
-            clock));
+                CancelArmed: cancelArmed.Add,
+                PasteWaitArmed: pasteWaitArmed.Add),
+            clock,
+            keyGate));
 
         world = new ComposedSessionWorld
         {
@@ -212,6 +221,8 @@ internal sealed class ComposedSessionWorld
             RunState = runState as FakeRunState ?? new FakeRunState(),
             RecordingActive = recordingActive,
             CancelArmed = cancelArmed,
+            KeyGate = keyGate,
+            PasteWaitArmed = pasteWaitArmed,
             Archived = archived,
             CustomWords = words,
             Capture = capture,

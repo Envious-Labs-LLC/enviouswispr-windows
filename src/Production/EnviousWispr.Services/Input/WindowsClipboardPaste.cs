@@ -105,6 +105,38 @@ internal static partial class WindowsClipboardPaste
                     TextDeliveryRefusalReason.ClipboardUnavailable),
             cancellationToken);
 
+    /// <summary>The clipboard's number once an earlier paste has given it back, so what moves it afterwards is somebody's copy. Ref: #499.</summary>
+    internal static async Task<uint> SettledSequenceAsync(
+        ClipboardBoardOwnership boardOwnership,
+        CancellationToken cancellationToken)
+    {
+        await using var takeover = await boardOwnership.BeginTakeoverAsync(cancellationToken).ConfigureAwait(false);
+        return GetClipboardSequenceNumber();
+    }
+
+    /// <summary>The copy that ends a paste which waited: made only while nobody has copied since <paramref name="noted"/>. Ref: #499.</summary>
+    internal static Task<TextCommitResult> CopyUnlessCopiedSinceAsync(
+        string text,
+        TextDeliveryRefusalReason refusalReason,
+        uint noted,
+        ClipboardBoardOwnership boardOwnership,
+        CancellationToken cancellationToken) =>
+        CopyWithTakeoverAsync(
+            boardOwnership,
+            () =>
+            {
+                using var window = TryCreateClipboardWindow();
+                var write = WriteClipboardText(window?.Handle ?? IntPtr.Zero, text, UnmarkedClipboardWriter, noted);
+                return new TextCommitResult(
+                    write is { Written: true, LeftSomebodyElses: false } ? TextDeliveryRoute.ClipboardOnly : TextDeliveryRoute.None,
+                    Delivered: false,
+                    ClipboardFallback: write is { Written: true, LeftSomebodyElses: false },
+                    ClipboardRestored: false,
+                    write.Written || write.LeftSomebodyElses ? refusalReason : TextDeliveryRefusalReason.ClipboardUnavailable,
+                    PasteStopped: write.LeftSomebodyElses);
+            },
+            cancellationToken);
+
     private static ClipboardBoardOwnership ClipboardBoardOwnershipOrShared(ClipboardBoardOwnership? boardOwnership) =>
         boardOwnership ?? ClipboardBoardOwnership.Shared;
 

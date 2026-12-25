@@ -526,4 +526,7 @@ public enum AppEventCode
 
     /// <summary>The speech check could not be loaded; recordings go to the engine unchecked. Local only.</summary>
     SpeechCheckUnavailable,
+
+    /// <summary>A paste found keys held and waited for them: how long, in milliseconds (#499). Local only.</summary>
+    TextDeliveryWaitedForKeys,
 }

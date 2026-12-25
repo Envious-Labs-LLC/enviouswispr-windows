@@ -17,6 +17,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
     private static readonly TimeSpan ArrivalPollInterval = TimeSpan.FromMilliseconds(35);
     private static readonly TimeSpan ArrivalSilentPoll = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan ArrivalFastPollWindow = TimeSpan.FromMilliseconds(600);
+    private static readonly TimeSpan HeldKeyPollInterval = TimeSpan.FromMilliseconds(15);
+    internal static readonly TimeSpan HeldKeyLimit = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _automationGate = new(1, 1);
     private readonly PasteRevealPatience _revealPatience = new();
     private readonly IAppLogger? _logger;
@@ -24,10 +26,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
     private readonly ClipboardBoardOwnership _boardOwnership;
     private readonly ClipboardCleanupTracker _cleanupTracker;
     private readonly TimeProvider _clock;
+    private readonly PasteKeyGate? _keyGate;
     private int _arrivalProbeInFlight;
 
     public WindowsTextTargetAdapter()
-        : this(logger: null, notifyRetainedPaste: null, clock: null, boardOwnership: null)
+        : this(logger: null)
     {
     }
 
@@ -35,8 +38,10 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         IAppLogger? logger,
         Action? notifyRetainedPaste = null,
         TimeProvider? clock = null,
-        ClipboardBoardOwnership? boardOwnership = null)
+        ClipboardBoardOwnership? boardOwnership = null,
+        PasteKeyGate? keyGate = null)
     {
+        _keyGate = keyGate;
         _logger = logger;
         _notifyRetainedPaste = notifyRetainedPaste;
         _boardOwnership = boardOwnership ?? ClipboardBoardOwnership.Shared;
@@ -212,6 +217,41 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 _boardOwnership).ConfigureAwait(false);
         }
 
+        // KEYS STILL DOWN (#499): the paste waits for them instead of refusing, and asks about the field again after.
+        if (_keyGate is not null && WindowsTargetWindowNative.AnyInputKeyHeld() &&
+            _keyGate.BeginWait(request.Text.SessionId) is { } keyWait)
+        {
+            using (keyWait)
+            {
+                var started = _clock.GetTimestamp();
+                var noted = await WindowsClipboardPaste.SettledSequenceAsync(_boardOwnership, cancellationToken).ConfigureAwait(false);
+                var ended = await SettleHeldKeysAsync(
+                    keyWait,
+                    WindowsTargetWindowNative.AnyInputKeyHeld,
+                    () => ReadFrontWindow(request.Target),
+                    async () =>
+                    {
+                        var (now, _) = await CaptureContextWithFocusAsync(request.Target, request.Options, cancellationToken).ConfigureAwait(false);
+                        return now.Status == TargetContextStatus.Available && now.Context is not null &&
+                            CaretUnchanged(request.ExpectedContext, now.Context, checkCaretTextUnchanged: verifyCaretText)
+                                ? TextDeliveryRefusalReason.None
+                                : RevalidationRefusal(now);
+                    },
+                    reason => WindowsClipboardPaste.CopyUnlessCopiedSinceAsync(
+                        request.FallbackText.Text, reason, noted, _boardOwnership, cancellationToken),
+                    _clock,
+                    cancellationToken).ConfigureAwait(false);
+                _logger?.Write(new AppLogEntry(
+                    _clock.GetUtcNow(),
+                    AppEventCode.TextDeliveryWaitedForKeys,
+                    ElapsedMilliseconds: (long)_clock.GetElapsedTime(started).TotalMilliseconds));
+                if (ended is not null)
+                {
+                    return ended;
+                }
+            }
+        }
+
         var processName = ResolveProcessName(request.Target);
         var isRemoteDesktopSend = !request.Options.CopyInsteadOfPaste &&
             request.Options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.SendCtrlV &&
@@ -290,6 +330,76 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         });
 
         return dispatch.Result;
+    }
+
+    /// <summary>What is in front, as a wait for held keys reads it.</summary>
+    internal enum FrontWindow
+    {
+        Target,
+        Other,
+        None,
+    }
+
+    private static FrontWindow ReadFrontWindow(TargetWindowId target) =>
+        WindowsTargetWindowNative.CurrentForegroundWindow() == 0 ? FrontWindow.None
+        : WindowsTargetWindowNative.IsSameForegroundWindowAndProcess(target) ? FrontWindow.Target
+        : FrontWindow.Other;
+
+    /// <summary>Waits out held keys for one paste: null to go on and paste, otherwise how the delivery ended. Ref: #499.</summary>
+    /// <remarks>
+    /// EVERY ENDING THAT WRITES CLAIMS THE WRITE FIRST, so a stop (Escape, the record key, lock, sleep, quit) that
+    /// got there first leaves the clipboard untouched. NO FRONT WINDOW is a locked or secure desktop, where keys
+    /// read as up: nothing is pasted or copied on its word.
+    /// </remarks>
+    internal static async Task<TextCommitResult?> SettleHeldKeysAsync(
+        PasteKeyGate.PasteKeyWait wait,
+        Func<bool> keyHeld,
+        Func<FrontWindow> frontWindow,
+        Func<Task<TextDeliveryRefusalReason>> recheckField,
+        Func<TextDeliveryRefusalReason, Task<TextCommitResult>> copyUnlessCopied,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        var started = clock.GetTimestamp();
+        TextDeliveryRefusalReason refusal;
+        while (true)
+        {
+            if (wait.IsStopped)
+            {
+                return Held(TextDeliveryRefusalReason.Cancelled);
+            }
+
+            var held = keyHeld();
+            var front = frontWindow();
+            if (front == FrontWindow.Other)
+            {
+                refusal = TextDeliveryRefusalReason.TargetChanged;
+                break;
+            }
+
+            if (!held || clock.GetElapsedTime(started) >= HeldKeyLimit)
+            {
+                if (front == FrontWindow.None)
+                {
+                    return Held(TextDeliveryRefusalReason.TargetUnavailable);
+                }
+
+                refusal = held ? TextDeliveryRefusalReason.InputStateUnsafe : await recheckField().ConfigureAwait(false);
+                break;
+            }
+
+            await Task.Delay(HeldKeyPollInterval, clock, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!wait.TryClaimWrite())
+        {
+            return Held(TextDeliveryRefusalReason.Cancelled);
+        }
+
+        return refusal == TextDeliveryRefusalReason.None ? null : await copyUnlessCopied(refusal).ConfigureAwait(false);
+
+        static TextCommitResult Held(TextDeliveryRefusalReason reason) =>
+            new(TextDeliveryRoute.None, Delivered: false, ClipboardFallback: false, ClipboardRestored: false, reason, PasteStopped: true);
     }
 
     private async Task<(PasteArrivalStatus Status, int ElapsedMilliseconds)> ObserveArrivalSafelyAsync(

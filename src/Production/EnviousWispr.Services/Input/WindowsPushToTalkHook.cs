@@ -663,6 +663,8 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
 
     public void SetCancelArmed(bool armed) => _edgeTracker.SetCancelArmed(armed);
 
+    public void SetPasteWaitArmed(bool armed) => _edgeTracker.SetPasteWaitArmed(armed);
+
     public void SetCapturingKeybind(bool capturing) => _edgeTracker.SetCapturingKeybind(capturing);
 
     /// <summary>Clears held key and modifier tracking state (for suspend/lock/unlock/capture).</summary>

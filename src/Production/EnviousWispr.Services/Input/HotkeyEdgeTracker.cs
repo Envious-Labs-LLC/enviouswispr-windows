@@ -45,6 +45,7 @@ internal sealed class HotkeyEdgeTracker
     private bool _quickAddHeld;
     private bool _recordingActive;
     private bool _cancelArmed;
+    private bool _pasteWaitArmed;
     private bool _cancelledUntilRecordRelease;
     private bool _capturingKeybind;
     private bool _suppressedSpaceKey;
@@ -222,6 +223,15 @@ internal sealed class HotkeyEdgeTracker
         lock (_sync)
         {
             _cancelArmed = armed;
+        }
+    }
+
+    /// <summary>A paste is waiting for held keys (#499): the cancel key is taken whatever is held with it.</summary>
+    public void SetPasteWaitArmed(bool armed)
+    {
+        lock (_sync)
+        {
+            _pasteWaitArmed = armed;
         }
     }
 
@@ -468,7 +478,8 @@ internal sealed class HotkeyEdgeTracker
                 }
             }
 
-            if (virtualKey == _cancel.VirtualKey && ModifiersMatch(activeModifiers, _cancel.Modifiers) &&
+            if (virtualKey == _cancel.VirtualKey &&
+                (_pasteWaitArmed || ModifiersMatch(activeModifiers, _cancel.Modifiers)) &&
                 !StandsAsideForTyping(virtualKey, activeModifiers, _cancelHeld))
             {
                 return ProcessCancel(isKeyDown: true, activeModifiers: activeModifiers);
@@ -583,7 +594,7 @@ internal sealed class HotkeyEdgeTracker
     /// states in which a key must still reach the tracker so the recording can be ended.
     /// </summary>
     private bool IsAnythingInFlight() =>
-        _cancelHeld || _quickAddHeld || _recordingActive || _cancelArmed ||
+        _cancelHeld || _quickAddHeld || _recordingActive || _cancelArmed || _pasteWaitArmed ||
         _suppressedSpaceKey ||
         _recordTracks.Any(track => track.HasAnyFlightState) ||
         _pasteLast?.Held == true || _copyLast?.Held == true;
@@ -1370,7 +1381,8 @@ internal sealed class HotkeyEdgeTracker
                 return new HotkeyEdgeDecision(Consume: true);
             }
 
-            if ((!_recordingActive && !_cancelArmed) || !ModifiersMatch(activeModifiers, _cancel.Modifiers))
+            if (!_pasteWaitArmed &&
+                ((!_recordingActive && !_cancelArmed) || !ModifiersMatch(activeModifiers, _cancel.Modifiers)))
             {
                 return new HotkeyEdgeDecision(Consume: false);
             }
