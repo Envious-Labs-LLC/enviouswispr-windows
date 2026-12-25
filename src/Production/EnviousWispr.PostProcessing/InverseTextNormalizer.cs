@@ -161,7 +161,13 @@ public static partial class InverseTextNormalizer
     private static readonly string OrdinalAlternation = Alternation(Ordinals.Keys);
     private static readonly string SimpleOrdinalAlternation = Alternation(
         Ordinals.Keys.Where(key => !key.Contains(' ')));
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+    // NO PATTERN GIVES UP BEFORE THE STEP DOES (#556). A pattern limit runs on wall-clock time, so a
+    // thread that a busy PC holds for longer than the limit makes a pattern give up on healthy input,
+    // and that dictation loses its number formatting while the step still has time left. Five seconds
+    // is the longest limit the number step ever sets, so the step alone decides how long a dictation
+    // waits, as on macOS. This limit only ends work that the step has already stopped waiting for.
+    private const int RecognizerRegexTimeoutMilliseconds = 5_000;
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(RecognizerRegexTimeoutMilliseconds);
 
     // A LOOKBEHIND WOULD KEEP THESE PATTERNS ON THE BACKTRACKING ENGINE, and these four are the ones
     // that open with a number run, which is exactly where the quadratic re-scan lived: measured on
@@ -212,8 +218,6 @@ public static partial class InverseTextNormalizer
             "sig.ra", "sig.na", "dott.ssa", "ing", "avv", "arch", "rag", "geom", "ecc", "cfr", "pag", "pagg", "num", "art", "fig", "srl", "spa"
         }
     };
-
-    private const int RecognizerRegexTimeoutMilliseconds = 1000;
 
     [GeneratedRegex(@"^\p{Lu}$", RegexOptions.CultureInvariant, RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex SingleInitialRegex();
