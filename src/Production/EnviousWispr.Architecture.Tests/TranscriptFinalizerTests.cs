@@ -62,6 +62,22 @@ public sealed class TranscriptFinalizerTests
     }
 
     [Fact]
+    public async Task KeptRepeatsThatAPolishAlsoKeepsAreRefusedAndEveryWordStays()
+    {
+        // The clean-up no longer collapses repeats (#566), so a polish can be handed four in a row. The
+        // guard refuses an answer that still has them, and the person gets every word they said.
+        var provider = new FakePolishProvider(said => said);
+        var (finalizer, _, _) = Build();
+
+        var finalized = await finalizer.FinalizeAsync(
+            Spoken("no no no no do not send it"), [], AllOn, SnippetVocabulary.Empty, new PolishSetup(provider, UsesLocalRuntime: false, RuntimeResourceKind.Cpu), CancellationToken.None);
+
+        Assert.Equal(1, provider.Calls);
+        Assert.Equal(PolishOutputVerdict.RefusedRepetition, finalized.PolishVerdict);
+        Assert.Equal("no no no no do not send it", finalized.Processed.Output.Text);
+    }
+
+    [Fact]
     public async Task APolishThatComesOffTheRailsIsRefusedAndTheDeterministicTextSurvives()
     {
         // A confident answer that is not the text: the guard refuses it, the log says so, and the

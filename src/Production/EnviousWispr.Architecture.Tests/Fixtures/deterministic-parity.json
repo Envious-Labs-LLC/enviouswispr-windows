@@ -33,22 +33,21 @@
     "name": "english fillers and repeated start",
     "category": "filler",
     "input": "um I I think this works",
-    "expected": "I think this works",
+    "expected": "I I think this works",
     "language": "en",
     "engineId": "whisper",
     "customWords": [],
     "options": { "wordCorrectionEnabled": false, "fillerRemovalEnabled": true, "emojiFormatterEnabled": false, "spokenPunctuationEnabled": false }
   },
   {
-    "name": "fragment restart cleanup",
+    "name": "fragment restart stays",
     "category": "false-start",
     "input": "we should go- going tomorrow",
-    "expected": "we should going tomorrow",
+    "expected": "we should go- going tomorrow",
     "language": "en",
     "engineId": "whisper",
     "customWords": [],
-    "options": { "wordCorrectionEnabled": false, "fillerRemovalEnabled": true, "emojiFormatterEnabled": false, "spokenPunctuationEnabled": false },
-    "difference": "Windows adds conservative adjacent stutter and prefix-fragment cleanup; macOS leaves semantic false starts to optional polish."
+    "options": { "wordCorrectionEnabled": false, "fillerRemovalEnabled": true, "emojiFormatterEnabled": false, "spokenPunctuationEnabled": false }
   },
   {
     "name": "german protects er and um",
