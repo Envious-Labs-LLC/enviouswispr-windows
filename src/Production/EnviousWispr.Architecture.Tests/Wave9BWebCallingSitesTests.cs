@@ -368,6 +368,9 @@ public sealed class Wave9BWebCallingSitesTests
             [
                 new(IntPtr.Zero, 1400, "chrome", "doxy.me - Google Search"),
                 new(IntPtr.Zero, 1400, "chrome", "doxy.me Telemedicine - Google Chrome"),
+                // The title the blocked-lookup test below uses. That it is looked up at all is shown here,
+                // where no limit can run out; there, a busy PC may give up before the lookup begins.
+                new(IntPtr.Zero, 1400, "chrome", "Calls - voice.google.com - Google Chrome"),
             ],
             extractUrl: (_, _, _) =>
             {
@@ -377,8 +380,8 @@ public sealed class Wave9BWebCallingSitesTests
             totalUrlProbeBudgetMs: UnlimitedMs,
             perWindowUrlProbeBudgetMs: UnlimitedMs);
         var searchWindows = searchVetoSource.GetVisibleWindows([new ActiveCaptureProcess(1400, "chrome")], CancellationToken.None);
-        Assert.Equal(2, probedForAlwaysAsksTitle);
-        Assert.Equal(2, searchWindows.Count);
+        Assert.Equal(3, probedForAlwaysAsksTitle);
+        Assert.Equal(3, searchWindows.Count);
         Assert.All(searchWindows, window => Assert.Null(CallAppCatalog.ClassifyBrowserWindow(window)));
     }
 

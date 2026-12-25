@@ -137,17 +137,19 @@ public sealed class SeamCasingOracleTests
     public async Task WaitForLanguageReadyAsyncHonorsBudgetWhileDictionaryLoadIsInFlight()
     {
         // WHAT THE APP PROMISES: the wait ends on its own budget while the load is still going. It does
-        // not promise when the load starts or how soon a busy PC runs the caller again, so the two long
-        // waits below only stop a broken run from hanging. Ref: #561.
+        // not promise when the load starts, so waiting for the start only stops a broken run from
+        // hanging. The load is then held for ten seconds: a wait that ignored its budget, or stretched
+        // it that far, would see the load return first. Ref: #561.
         using var loadStarted = new ManualResetEventSlim(false);
         using var allowFinish = new ManualResetEventSlim(false);
         var hangBreaker = TimeSpan.FromSeconds(30);
+        var loadHeld = TimeSpan.FromSeconds(10);
         var loadReturned = false;
         var runtime = new SeamCasingOracleRuntime(
             _ =>
             {
                 loadStarted.Set();
-                allowFinish.Wait(hangBreaker);
+                allowFinish.Wait(loadHeld);
                 Volatile.Write(ref loadReturned, true);
                 return null;
             },
