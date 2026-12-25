@@ -40,26 +40,30 @@ public partial class App
     private readonly Lock _coldStartTranscriptionGate = new();
     private TaskCompletionSource? _coldStartTranscriptionReady;
 
-    private void BeginColdStartTranscriptionTracking()
+    private TaskCompletionSource BeginColdStartTranscriptionTracking()
     {
         lock (_coldStartTranscriptionGate)
         {
-            if (_coldStartTranscriptionReady is { Task.IsCompleted: false })
+            if (_coldStartTranscriptionReady is { Task.IsCompleted: false } pending)
             {
-                return;
+                return pending;
             }
 
-            _coldStartTranscriptionReady = new TaskCompletionSource(
+            return _coldStartTranscriptionReady = new TaskCompletionSource(
                 TaskCreationOptions.RunContinuationsAsynchronously);
         }
     }
 
-    private void CompleteColdStartTranscriptionTracking()
+    private void CompleteColdStartTranscriptionTracking(TaskCompletionSource ready)
     {
         lock (_coldStartTranscriptionGate)
         {
-            _coldStartTranscriptionReady?.TrySetResult();
-            _coldStartTranscriptionReady = null;
+            ready.TrySetResult();
+            // Only its own: a configuration may end its wait early, and a newer one may be waiting by now.
+            if (ReferenceEquals(_coldStartTranscriptionReady, ready))
+            {
+                _coldStartTranscriptionReady = null;
+            }
         }
     }
 
@@ -108,18 +112,18 @@ public partial class App
 
     private async Task ConfigureTranscriptionAsync(FinalAsrEngine configuredEngine)
     {
-        BeginColdStartTranscriptionTracking();
+        var speechReady = BeginColdStartTranscriptionTracking();
         try
         {
-            await ConfigureTranscriptionCoreAsync(configuredEngine).ConfigureAwait(true);
+            await ConfigureTranscriptionCoreAsync(configuredEngine, speechReady).ConfigureAwait(true);
         }
         finally
         {
-            CompleteColdStartTranscriptionTracking();
+            CompleteColdStartTranscriptionTracking(speechReady);
         }
     }
 
-    private async Task ConfigureTranscriptionCoreAsync(FinalAsrEngine configuredEngine)
+    private async Task ConfigureTranscriptionCoreAsync(FinalAsrEngine configuredEngine, TaskCompletionSource speechReady)
     {
         EnviousWispr.Audio.AudioInputChannelRegistry.Configure(_settings.Preferences.InputChannelByDeviceId);
         // WHAT THE GRAPHICS RUNTIME OFFER READS, reset first so a configuration that stops early offers nothing.
@@ -365,7 +369,7 @@ public partial class App
             }
 
             RecheckModelAfterLoadFailure(modelDirectory);
-            await ConfigureLivePreviewAsync(engine, workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory).ConfigureAwait(true);
+            await ConfigureLivePreviewAsync(engine, workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory, speechReady).ConfigureAwait(true);
             // THE MEMBER NO SELECTOR CAN PRODUCE. Getting here means the selection SUCCEEDED and the
             // runtime then refused to start, which the selector cannot see and therefore cannot
             // report. Measured on the development machine: the graphics libraries were missing, the
@@ -425,7 +429,7 @@ public partial class App
             });
         }
 
-        await ConfigureLivePreviewAsync(engine, workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory).ConfigureAwait(true);
+        await ConfigureLivePreviewAsync(engine, workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory, speechReady).ConfigureAwait(true);
         SetStartupTranscriptionStatus(
             (missingChoice is { } absent
                 ? StandInStatus(absent, engine)
@@ -453,7 +457,8 @@ public partial class App
         HardwareSnapshot hardware,
         string language,
         string? parakeetModelDirectory,
-        string? modelDirectory)
+        string? modelDirectory,
+        TaskCompletionSource? speechReady)
     {
         var parakeetInt8Complete = parakeetModelDirectory is not null &&
             new LocalParakeetModelProbe().Probe(parakeetModelDirectory).Int8Complete;
@@ -510,7 +515,11 @@ public partial class App
         if (options.Engine == FinalAsrEngine.Whisper && speech?.Provider == RuntimeProviderKind.Vulkan)
         {
             // The speech engine is ready by now: reading the card must not hold a first dictation's final text.
-            CompleteColdStartTranscriptionTracking();
+            if (speechReady is not null)
+            {
+                CompleteColdStartTranscriptionTracking(speechReady);
+            }
+
             onCard = await PreviewMayUseCardAsync(finalEngine).ConfigureAwait(true);
         }
         // Engines rebuilt while the card was being read: that rebuild makes its own preview.

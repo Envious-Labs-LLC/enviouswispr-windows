@@ -827,7 +827,8 @@ public partial class App
                     hardware,
                     CurrentWhisperLanguage(),
                     parakeetPreviewDirectory,
-                    previewModelDirectory).ConfigureAwait(true);
+                    previewModelDirectory,
+                    speechReady: null).ConfigureAwait(true);
                 return PreviewReconfigureOutcome.Applied;
             }
             finally
