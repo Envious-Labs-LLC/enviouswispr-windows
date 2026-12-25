@@ -63,10 +63,11 @@ public partial class App
 
     /// <summary>Vulkan once this PC's check chose it, the processor until then and after a failure.</summary>
     private RuntimeProviderKind CheckedCardProvider(FinalAsrEngine engine) =>
-        WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
+        CardCheck(engine) ?? RuntimeProviderKind.Cpu;
 
-    private DiagnosticRuntimeSelectionReason CardNotUsedReason(FinalAsrEngine engine) =>
-        DiagnosticRuntimeSelectionReasons.CardNotUsed(WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()));
+    /// <summary>What the check says, or null while it has said nothing. Read once per decision.</summary>
+    private RuntimeProviderKind? CardCheck(FinalAsrEngine engine) =>
+        WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp());
 
     /// <summary>A card that had passed let this PC down: the processor from here. No error reaches the person.</summary>
     private void RecordCardFailure(FinalAsrEngine engine)
