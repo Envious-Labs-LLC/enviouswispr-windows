@@ -119,8 +119,10 @@ public static class WindowsSetupRecommender
             Math.Round(snapshot.TotalRamGb) >= CohereLargeMinimumRamGb &&
             GraphicsMemoryNeeds.CardCanHold(
                 snapshot.DedicatedVramGb,
-                GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized).GetValueOrDefault() +
-                GraphicsMemoryNeeds.Polish(recommendation.Polish.PrimaryModelId));
+                GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized)
+                    .GetValueOrDefault() + GraphicsMemoryNeeds.Polish(recommendation.Polish.PrimaryModelId),
+                GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized)
+                    .GetValueOrDefault() + GraphicsMemoryNeeds.Polish(recommendation.Polish.PrimaryModelId));
         var model = large ? SpeechModels.CohereLarge : SpeechModels.CohereSmall;
         var sizeBytes = (large ? 1_434L : 368L) * 1024 * 1024;
         return recommendation with

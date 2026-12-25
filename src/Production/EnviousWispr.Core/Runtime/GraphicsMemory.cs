@@ -49,7 +49,12 @@ public enum GraphicsMemoryFit
 {
     Unknown,
     Fits,
+
+    /// <summary>Short of room that closing other programs would give back.</summary>
     DoesNotFit,
+
+    /// <summary>Short, with nothing to close that would help: the card's size is the limit.</summary>
+    TooSmall,
 }
 
 /// <summary>
@@ -95,20 +100,54 @@ public static class GraphicsMemoryNeeds
         FinalAsrEngine.Parakeet => null,
     };
 
+    /// <summary>
+    /// What a speech model holds once loaded, before its first dictation (#549, same day and card): what a
+    /// load, the card check, the notice and the way back must find room for. Asking for the most it ever
+    /// holds would leave a small card waiting for room it never has.
+    /// </summary>
+    public static long? SpeechOnceLoaded(FinalAsrEngine engine, WhisperModelPack whisperPack) =>
+        (engine, whisperPack) switch
+        {
+            (FinalAsrEngine.CohereLarge, _) => 1355 * MiB,
+            (FinalAsrEngine.CohereSmall, _) => 381 * MiB,
+            (FinalAsrEngine.Whisper, WhisperModelPack.Quantized) => 562 * MiB,
+
+            // Not measured right after a load: the most it was seen to hold stands in.
+            _ => Speech(engine, whisperPack),
+        };
+
     /// <summary>What a polish server with all its layers on the card holds.</summary>
     public static long Polish(string? egOneModelId) => EgOneMemoryFacts.PeakMemoryBytes(egOneModelId);
 
-    public static GraphicsMemoryFit Fit(GraphicsMemoryReading? reading, long? needBytes) =>
-        reading is null || reading.TotalBytes <= 0 || needBytes is not { } need
-            ? GraphicsMemoryFit.Unknown
-            : reading.AvailableToAppBytes >= need + MarginBytes
-                ? GraphicsMemoryFit.Fits
-                : GraphicsMemoryFit.DoesNotFit;
+    /// <remarks>
+    /// Other programs holding no more than the desktop does is nothing to close.
+    /// </remarks>
+    public static GraphicsMemoryFit Fit(GraphicsMemoryReading? reading, long? needBytes)
+    {
+        if (reading is null || reading.TotalBytes <= 0 || needBytes is not { } need)
+        {
+            return GraphicsMemoryFit.Unknown;
+        }
 
-    /// <summary>For Setup: whether a card of this size can hold it beside the desktop. A card of unknown size can.</summary>
-    public static bool CardCanHold(double? dedicatedGiB, long needBytes) =>
+        if (reading.AvailableToAppBytes >= need + MarginBytes)
+        {
+            return GraphicsMemoryFit.Fits;
+        }
+
+        return need + MarginBytes > reading.TotalBytes ||
+            reading.TotalBytes - reading.AvailableToAppBytes <= DesktopAllowanceBytes
+                ? GraphicsMemoryFit.TooSmall
+                : GraphicsMemoryFit.DoesNotFit;
+    }
+
+    /// <summary>
+    /// For Setup: whether a card of this size can load it, with Windows' reserve, and hold the most it
+    /// takes in long use, both beside the desktop. A card of unknown size can.
+    /// </summary>
+    public static bool CardCanHold(double? dedicatedGiB, long onceLoadedBytes, long mostBytes) =>
         dedicatedGiB is not > 0 ||
-        dedicatedGiB.Value * BytesPerGiB - DesktopAllowanceBytes >= needBytes + MarginBytes;
+        dedicatedGiB.Value * BytesPerGiB - DesktopAllowanceBytes >=
+            Math.Max(onceLoadedBytes + MarginBytes, mostBytes);
 }
 
 /// <summary>Where speech runs when the card's memory is taken into account.</summary>
@@ -149,8 +188,19 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     /// </summary>
     public bool CheckWaitsForRoom { get; private set; }
 
-    /// <summary>What to say about the card now: a check that waits leaves speech on the processor.</summary>
-    public GraphicsMemoryPlacement Shown => CheckWaitsForRoom ? GraphicsMemoryPlacement.Processor : Placement;
+    /// <summary>The card's size is what is short, so closing programs would not help.</summary>
+    public bool CardTooSmall { get; private set; }
+
+    /// <summary>The card was tried, or checked, and speech stays on the processor.</summary>
+    public bool CardRuledOut { get; private set; }
+
+    /// <summary>
+    /// What to say about the card now. A check that waits leaves speech on the processor, and so does a
+    /// card too small that was ruled out.
+    /// </summary>
+    public GraphicsMemoryPlacement Shown => CheckWaitsForRoom || (CardRuledOut && CardTooSmall)
+        ? GraphicsMemoryPlacement.Processor
+        : Placement;
 
     /// <summary>Another model's check is ignored: it says nothing about the one in use.</summary>
     public void WaitForRoom(string model)
@@ -158,6 +208,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         if (IsAbout(model))
         {
             CheckWaitsForRoom = true;
+            CardTooSmall = false;
         }
     }
 
@@ -186,7 +237,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     /// PC's memory with room to spare (#549). A spilled model moves back by itself once there is room; one
     /// moved to the processor goes back only with room for a whole load.
     /// </remarks>
-    public void Reading(string model, GraphicsMemoryReading? reading, long? needBytes)
+    public void Reading(string model, GraphicsMemoryReading? reading, long? needBytes, bool cardRuledOut = false)
     {
         if (!IsAbout(model))
         {
@@ -194,19 +245,28 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
 
         _lastReading = clock.GetUtcNow();
-        switch (GraphicsMemoryNeeds.Fit(reading, needBytes))
+        CardRuledOut = cardRuledOut;
+        var fit = GraphicsMemoryNeeds.Fit(reading, needBytes);
+        if (fit == GraphicsMemoryFit.Unknown)
         {
-            case GraphicsMemoryFit.DoesNotFit when Placement == GraphicsMemoryPlacement.Processor:
-            case GraphicsMemoryFit.DoesNotFit when reading!.SpeechInPcMemoryBytes is null:
-            case GraphicsMemoryFit.Unknown:
-                break;
-            case GraphicsMemoryFit.DoesNotFit when reading!.SpeechSpilled:
-                Placement = GraphicsMemoryPlacement.CardButShort;
-                break;
-            default:
-                Placement = GraphicsMemoryPlacement.Card;
-                _slowTakes = 0;
-                break;
+            return;
+        }
+
+        CardTooSmall = fit == GraphicsMemoryFit.TooSmall;
+        var isShort = fit != GraphicsMemoryFit.Fits;
+        if (isShort && (Placement == GraphicsMemoryPlacement.Processor || reading!.SpeechInPcMemoryBytes is null))
+        {
+            return;
+        }
+
+        if (isShort && reading!.SpeechSpilled)
+        {
+            Placement = GraphicsMemoryPlacement.CardButShort;
+        }
+        else
+        {
+            Placement = GraphicsMemoryPlacement.Card;
+            _slowTakes = 0;
         }
     }
 
@@ -255,6 +315,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
 
         Placement = GraphicsMemoryPlacement.Processor;
+        CardTooSmall = false;
         _slowTakes = 0;
         _lastReading = clock.GetUtcNow();
         return true;
@@ -265,6 +326,8 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     {
         Placement = GraphicsMemoryPlacement.Card;
         CheckWaitsForRoom = false;
+        CardTooSmall = false;
+        CardRuledOut = false;
         _slowTakes = 0;
     }
 }

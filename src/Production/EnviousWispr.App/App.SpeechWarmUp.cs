@@ -394,7 +394,8 @@ public partial class App
         var hardware = _lastHardwareSnapshot!;
 
         // A card with no room for the model answers "too slow", or fails, for a reason that is not the
-        // card's, so it is not checked now and is asked again once it has room (#549).
+        // card's, so it is not checked now and is asked again once it has room (#549). A card too small
+        // is checked anyway: it has no room to wait for, and the measured speed decides.
         if (await HasNoRoomForSpeechAsync(engine, cancellationToken).ConfigureAwait(true))
         {
             WaitForRoomToCheckTheCard(engine);
@@ -482,7 +483,7 @@ public partial class App
         // nothing then, so it is given up, not recorded.
         if (!SpeechWarmUp.VerdictStands(
                 verdict,
-                SpeechFits(engine, await ReadGraphicsMemoryAsync(engine, cancellationToken).ConfigureAwait(true))))
+                CardFit(engine, await ReadGraphicsMemoryAsync(engine, cancellationToken).ConfigureAwait(true))))
         {
             WarmUpLedger.Abandon();
             if (alreadyServing)
@@ -511,11 +512,14 @@ public partial class App
         }
 
         WarmUpLedger.Record(key, stamp, verdict.Provider);
+
+        // A card too small and ruled out is said now, not after the next dictation.
+        CheckGraphicsMemory(engine, take: null);
         return GraphicsCheckRun.Ran;
     }
 
     private async Task<bool> HasNoRoomForSpeechAsync(FinalAsrEngine engine, CancellationToken cancellationToken) =>
-        SpeechFits(engine, await ReadGraphicsMemoryAsync(engine, cancellationToken).ConfigureAwait(true)) ==
+        CardFit(engine, await ReadGraphicsMemoryAsync(engine, cancellationToken).ConfigureAwait(true)) ==
         GraphicsMemoryFit.DoesNotFit;
 
     /// <summary>An engine of its own for one check or timing of a Cohere or Whisper model.</summary>

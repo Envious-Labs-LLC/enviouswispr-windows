@@ -63,11 +63,52 @@ public sealed class GraphicsMemoryTests
         Assert.Equal(1007 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.Quantized));
         Assert.Null(GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.FullPrecision));
         Assert.Null(GraphicsMemoryNeeds.Speech(FinalAsrEngine.Parakeet, WhisperModelPack.Quantized));
+
+        Assert.Equal(1355 * MiB, GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized));
+        Assert.Equal(381 * MiB, GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.CohereSmall, WhisperModelPack.Quantized));
+        Assert.Equal(562 * MiB, GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.Quantized));
+        Assert.Equal(674 * MiB, GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall));
+        Assert.Null(GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.FullPrecision));
+        Assert.Null(GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Parakeet, WhisperModelPack.Quantized));
+    }
+
+    // Card sizes in GiB, what other programs hold in MiB, and the cleanup model loaded beside speech.
+    // Only "DoesNotFit" makes a card check wait, or tells a person to close something.
+    [Theory]
+    [InlineData(2, 300, null, FinalAsrEngine.CohereLarge, GraphicsMemoryFit.TooSmall)]
+    [InlineData(2, 300, null, FinalAsrEngine.CohereSmall, GraphicsMemoryFit.Fits)]
+    [InlineData(2, 300, null, FinalAsrEngine.Whisper, GraphicsMemoryFit.Fits)]
+    [InlineData(2, 600, null, FinalAsrEngine.Whisper, GraphicsMemoryFit.TooSmall)]
+    [InlineData(3, 300, null, FinalAsrEngine.CohereLarge, GraphicsMemoryFit.Fits)]
+    [InlineData(3, 300, null, FinalAsrEngine.CohereSmall, GraphicsMemoryFit.Fits)]
+    [InlineData(3, 300, null, FinalAsrEngine.Whisper, GraphicsMemoryFit.Fits)]
+    [InlineData(4, 300, null, FinalAsrEngine.CohereLarge, GraphicsMemoryFit.Fits)]
+    [InlineData(4, 300, null, FinalAsrEngine.CohereSmall, GraphicsMemoryFit.Fits)]
+    [InlineData(4, 300, null, FinalAsrEngine.Whisper, GraphicsMemoryFit.Fits)]
+    [InlineData(4, 300, "eg-1-mini", FinalAsrEngine.CohereLarge, GraphicsMemoryFit.TooSmall)]
+    [InlineData(4, 300, "eg-1-mini", FinalAsrEngine.CohereSmall, GraphicsMemoryFit.Fits)]
+    [InlineData(4, 300, "eg-1-mini", FinalAsrEngine.Whisper, GraphicsMemoryFit.Fits)]
+    [InlineData(4, 300, "eg-1", FinalAsrEngine.CohereSmall, GraphicsMemoryFit.TooSmall)]
+    [InlineData(4, 2000, null, FinalAsrEngine.CohereLarge, GraphicsMemoryFit.DoesNotFit)]
+    [InlineData(4, 2000, null, FinalAsrEngine.CohereSmall, GraphicsMemoryFit.Fits)]
+    [InlineData(8, 6000, null, FinalAsrEngine.Whisper, GraphicsMemoryFit.Fits)]
+    [InlineData(8, 7000, null, FinalAsrEngine.Whisper, GraphicsMemoryFit.DoesNotFit)]
+    public void ASmallCardIsJudgedByWhatALoadNeedsAndNeverWaitsForRoomItCannotHave(
+        int cardGiB, int othersMiB, string? cleanup, FinalAsrEngine engine, GraphicsMemoryFit expected)
+    {
+        var need = GraphicsMemoryNeeds.SpeechOnceLoaded(engine, WhisperModelPack.Quantized)!.Value +
+            (cleanup is null ? 0 : GraphicsMemoryNeeds.Polish(cleanup));
+        var reading = new GraphicsMemoryReading(cardGiB * 1024 * MiB, othersMiB * MiB, 0);
+
+        Assert.Equal(expected, GraphicsMemoryNeeds.Fit(reading, need));
     }
 
     [Theory]
     [InlineData(4d, FinalAsrEngine.CohereSmall)]
     [InlineData(24d, FinalAsrEngine.CohereLarge)]
+    [InlineData(5d, FinalAsrEngine.CohereLarge)]
+    [InlineData(6d, FinalAsrEngine.CohereSmall)]
+    [InlineData(7d, FinalAsrEngine.CohereLarge)]
     [InlineData(null, FinalAsrEngine.CohereLarge)]
     public void SetupSuggestsLargeOnlyOnACardThatCanHoldIt(double? videoMemoryGiB, FinalAsrEngine expected)
     {
@@ -391,6 +432,7 @@ public sealed class GraphicsMemoryTests
     [InlineData(GraphicsCheckResult.TooSlow, RuntimeProviderKind.Cpu, GraphicsMemoryFit.Fits, true)]
     [InlineData(GraphicsCheckResult.TooSlow, RuntimeProviderKind.Cpu, GraphicsMemoryFit.Unknown, true)]
     [InlineData(GraphicsCheckResult.Passed, RuntimeProviderKind.Vulkan, GraphicsMemoryFit.DoesNotFit, true)]
+    [InlineData(GraphicsCheckResult.TooSlow, RuntimeProviderKind.Cpu, GraphicsMemoryFit.TooSmall, true)]
     public void ASlowAnswerFromAFullCardIsNotRecordedAgainstIt(
         GraphicsCheckResult card, RuntimeProviderKind provider, GraphicsMemoryFit memoryAfter, bool stands) =>
         Assert.Equal(stands, SpeechWarmUp.VerdictStands(new SpeechWarmUpVerdict(provider, card), memoryAfter));
@@ -405,6 +447,51 @@ public sealed class GraphicsMemoryTests
             stands,
             SpeechWarmUp.VerdictStands(
                 new SpeechWarmUpVerdict(winner, GraphicsCheckResult.Passed, Raced: true), memoryAfter));
+
+    [Fact]
+    public void ACardTooSmallAndRuledOutIsSaidAsSuch()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+        var small = new GraphicsMemoryReading(2048 * MiB, 300 * MiB, 0);
+        var large = 1355 * MiB;
+
+        // Still on the card, not spilled: nothing to say.
+        policy.Reading(Model, small with { SpeechInPcMemoryBytes = 20 * MiB }, large);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
+
+        // The card was checked and the processor won.
+        policy.Reading(Model, small, large, cardRuledOut: true);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Shown);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+        Assert.True(policy.CardTooSmall);
+
+        // Room found later: nothing to say again.
+        policy.Reading(Model, Free(large + GraphicsMemoryNeeds.MarginBytes), large, cardRuledOut: true);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
+    }
+
+    [Fact]
+    public void AWaitForRoomAsksForSomethingToBeClosedWhateverWasReadBefore()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+        policy.Reading(Model, new GraphicsMemoryReading(2048 * MiB, 0, 0), 1355 * MiB);
+        Assert.True(policy.CardTooSmall);
+
+        policy.WaitForRoom(Model);
+
+        Assert.False(policy.CardTooSmall);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Shown);
+    }
+
+    [Theory]
+    [InlineData(GraphicsMemoryPlacement.CardButShort, "so dictation may be slower.")]
+    [InlineData(GraphicsMemoryPlacement.Processor, "so it is running on your processor.")]
+    public void ACardTooSmallNeverAsksForAnythingToBeClosed(GraphicsMemoryPlacement placement, string end) =>
+        Assert.Equal(
+            "Your graphics card has too little memory for Cohere Large, " + end,
+            EnginePolishPresentation.GraphicsMemoryNotice(placement, "Cohere Large", cardTooSmall: true));
 
     [Fact]
     public void TheProcessorsTimeIsKeptWithoutSayingAnythingAboutTheCard()

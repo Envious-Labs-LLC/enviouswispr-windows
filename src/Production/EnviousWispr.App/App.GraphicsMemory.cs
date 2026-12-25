@@ -104,7 +104,11 @@ public partial class App
                 }
 
                 var before = _graphicsMemoryPolicy.Placement;
-                _graphicsMemoryPolicy.Reading(key, reading, GraphicsMemoryNeed(engine));
+
+                // Speech on the processor because the card was tried or checked and did not serve.
+                var ruledOut = _transcriptionEngine is { Provider: RuntimeProviderKind.Cpu } &&
+                    WarmUpLedger.ProviderFor(key, WarmUpStamp()) == RuntimeProviderKind.Cpu;
+                _graphicsMemoryPolicy.Reading(key, reading, GraphicsMemoryNeed(engine), ruledOut);
                 var processorTime = WarmUpLedger.ProcessorTimeFor(key, WarmUpStamp());
                 if (take is { Warm: true })
                 {
@@ -123,13 +127,15 @@ public partial class App
                     ApplyGraphicsMemoryPlacement(engine, before, after);
                 }
 
-                if (_graphicsMemoryPolicy.CheckWaitsForRoom && SpeechFits(engine, reading) == GraphicsMemoryFit.Fits)
+                if (_graphicsMemoryPolicy.CheckWaitsForRoom &&
+                    CardFit(engine, reading) is GraphicsMemoryFit.Fits or GraphicsMemoryFit.TooSmall)
                 {
                     _graphicsMemoryPolicy.RoomFound();
-                    ShowGraphicsMemory(engine);
                     AskForGraphicsCheckWhenFree(afterInterruption: false);
                 }
 
+                // The sentence can change while speech stays where it is. The same words are not announced twice.
+                ShowGraphicsMemory(engine);
                 SayGraphicsMemory(engine);
                 if (after == GraphicsMemoryPlacement.CardButShort && processorTime is null)
                 {
@@ -172,10 +178,10 @@ public partial class App
         return provider is RuntimeProviderKind.Cuda or RuntimeProviderKind.Vulkan ? provider : null;
     }
 
-    /// <summary>Everything the app means to keep on the card with that model, not only speech.</summary>
+    /// <summary>Everything a load of that model has to find room for on the card, not only speech.</summary>
     private long? GraphicsMemoryNeed(FinalAsrEngine engine)
     {
-        if (GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk) is not { } need)
+        if (GraphicsMemoryNeeds.SpeechOnceLoaded(engine, _whisperPackOnDisk) is not { } need)
         {
             return null;
         }
@@ -195,9 +201,8 @@ public partial class App
         return need;
     }
 
-    /// <summary>Whether the card has room for the speech model alone, which is what a card check asks.</summary>
-    private GraphicsMemoryFit SpeechFits(FinalAsrEngine engine, GraphicsMemoryReading? reading) =>
-        GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk));
+    private GraphicsMemoryFit CardFit(FinalAsrEngine engine, GraphicsMemoryReading? reading) =>
+        GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine));
 
     private async Task<GraphicsMemoryReading?> ReadGraphicsMemoryAsync(
         FinalAsrEngine engine,
@@ -274,14 +279,15 @@ public partial class App
     }
 
     private void ShowGraphicsMemory(FinalAsrEngine engine) =>
-        _window?.ShowGraphicsMemoryNotice(EnginePolishPresentation.GraphicsMemoryNotice(
-            _graphicsMemoryPolicy.Shown, SpeechModels.For(engine).Name));
+        _window?.ShowGraphicsMemoryNotice(GraphicsMemoryNotice(engine));
 
     private DictationStatus? GraphicsMemoryStatus(FinalAsrEngine engine) =>
-        EnginePolishPresentation.GraphicsMemoryNotice(
-            _graphicsMemoryPolicy.Shown, SpeechModels.For(engine).Name) is { } notice
+        GraphicsMemoryNotice(engine) is { } notice
             ? DictationStatus.Advisory(notice, StatusActions.OpenTranscription)
             : null;
+
+    private string? GraphicsMemoryNotice(FinalAsrEngine engine) => EnginePolishPresentation.GraphicsMemoryNotice(
+        _graphicsMemoryPolicy.Shown, SpeechModels.For(engine).Name, _graphicsMemoryPolicy.CardTooSmall);
 
     /// <summary>The first check of a card with no room waits, and the processor it waits on is said.</summary>
     private void WaitForRoomToCheckTheCard(FinalAsrEngine engine)
@@ -316,7 +322,8 @@ public partial class App
     private async Task<bool> MoveOffShortCardAsync(FinalAsrEngine engine)
     {
         var reading = await ReadGraphicsMemoryAsync(engine, _startupCancellation.Token).ConfigureAwait(true);
-        if (GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine)) != GraphicsMemoryFit.DoesNotFit)
+        // A card too small for it is judged as any other: nothing to close would bring it back.
+        if (CardFit(engine, reading) != GraphicsMemoryFit.DoesNotFit)
         {
             return false;
         }

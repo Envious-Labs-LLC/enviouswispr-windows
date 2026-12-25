@@ -209,13 +209,18 @@ public static class EnginePolishPresentation
     /// The one sentence about a card that is short on memory, or null when there is nothing to say
     /// (#549). It names the chosen model only where that model was moved off the card.
     /// </summary>
-    public static string? GraphicsMemoryNotice(GraphicsMemoryPlacement placement, string modelName) => placement switch
+    public static string? GraphicsMemoryNotice(
+        GraphicsMemoryPlacement placement,
+        string modelName,
+        bool cardTooSmall = false) => placement switch
     {
         GraphicsMemoryPlacement.Card => null,
-        GraphicsMemoryPlacement.CardButShort =>
-            "Your graphics card is full, so dictation may be slower until you close games or video apps.",
-        GraphicsMemoryPlacement.Processor =>
-            $"Your graphics card is full, so {modelName} is running on your processor until you close games or video apps.",
+        GraphicsMemoryPlacement.CardButShort => cardTooSmall
+            ? $"Your graphics card has too little memory for {modelName}, so dictation may be slower."
+            : "Your graphics card is full, so dictation may be slower until you close games or video apps.",
+        GraphicsMemoryPlacement.Processor => cardTooSmall
+            ? $"Your graphics card has too little memory for {modelName}, so it is running on your processor."
+            : $"Your graphics card is full, so {modelName} is running on your processor until you close games or video apps.",
     };
 
     public const string EgOneFullModelId = EgOneModelCatalog.FullId;
