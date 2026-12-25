@@ -177,7 +177,7 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
     private const int HeapStride = 16;
 
     public static GraphicsCard? Find(GraphicsCardChoice choice) =>
-        choice == GraphicsCardChoice.Cuda ? FindCuda() : FindVulkan(choice);
+        choice == GraphicsCardChoice.Cuda ? FindCuda() : FindVulkan((kinds, _) => Choose(choice, kinds));
 
     /// <summary>Which of the listed devices the library opens, by their kinds in the order Vulkan gives them.</summary>
     internal static int? Choose(GraphicsCardChoice choice, IReadOnlyList<uint> deviceTypes)
@@ -202,7 +202,7 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
         return firstOfAny is { } first && deviceTypes[first] == DiscreteGpu ? first : null;
     }
 
-    private static GraphicsCard? FindVulkan(GraphicsCardChoice choice)
+    private static GraphicsCard? FindVulkan(Func<uint[], (uint Low, uint High)?[], int?> pick)
     {
         if (!NativeLibrary.TryLoad("vulkan-1.dll", out var library))
         {
@@ -270,7 +270,7 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
                 }
             }
 
-            if (Choose(choice, types) is not { } chosen || luids[chosen] is not { } luid)
+            if (pick(types, luids) is not { } chosen || luids[chosen] is not { } luid)
             {
                 return null;
             }
@@ -347,8 +347,11 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
                 return null;
             }
 
-            return new GraphicsCard(
-                BitConverter.ToUInt32(luid, 0), BitConverter.ToUInt32(luid, 4), checked((long)total));
+            // CUDA's size includes memory the driver keeps for itself, which no program gets (426 MiB of
+            // 24564 on the card this was measured on, #549). Vulkan's heap for the same card leaves it out.
+            (uint Low, uint High) same = (BitConverter.ToUInt32(luid, 0), BitConverter.ToUInt32(luid, 4));
+            return FindVulkan((_, luids) => Array.IndexOf(luids, same) is var at && at >= 0 ? at : null) ??
+                new GraphicsCard(same.Low, same.High, checked((long)total));
         }
         catch (Exception exception) when (exception is EntryPointNotFoundException or ArgumentException or OverflowException)
         {
