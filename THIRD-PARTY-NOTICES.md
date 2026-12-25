@@ -8,7 +8,6 @@ the result. Canonical validation rejects missing license metadata or notice drif
 | --- | --- | --- | --- |
 | Microsoft.Data.Sqlite | 10.0.5 | expression: MIT | not-applicable |
 | Microsoft.Data.Sqlite.Core | 10.0.5 | expression: MIT | not-applicable |
-| Microsoft.Extensions.AI.Abstractions | 10.2.0 | expression: MIT | not-applicable |
 | Microsoft.ML.OnnxRuntime.Gpu | 1.29.0 | file: embedded package file LICENSE | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
 | Microsoft.ML.OnnxRuntime.Gpu.Linux | 1.29.0 | file: embedded package file LICENSE | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
 | Microsoft.ML.OnnxRuntime.Gpu.Windows | 1.29.0 | file: embedded package file LICENSE | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
@@ -39,25 +38,20 @@ the result. Canonical validation rejects missing license metadata or notice drif
 | System.Numerics.Tensors | 9.0.0 | expression: MIT | not-applicable |
 | Velopack | 1.2.161 | expression: MIT | not-applicable |
 | WeCantSpell.Hunspell | 7.0.1 | file: embedded package file license.txt | F25E0F8A8B9D551C3D5EAD234EFB2C89E2F24A0943C4E919173C89E7D4BE9A23 |
-| Whisper.net | 1.9.1 | file: embedded package file LICENSE | D9CA846BBB028D80A87027B886DC7DB63BA22DFC6A5E17C4AACE03F62AB644EC |
-| Whisper.net.Runtime | 1.9.1 | expression: MIT | not-applicable |
-| Whisper.net.Runtime.Cuda.Windows | 1.9.1 | expression: MIT | not-applicable |
-| Whisper.net.Runtime.Metal | 1.9.1 | expression: MIT | not-applicable |
-| Whisper.net.Runtime.Vulkan | 1.9.1 | expression: MIT | not-applicable |
 
-Model packs, CUDA redistributables, and EG-1 are separately delivered artifacts, outside this NuGet
-inventory. The NVIDIA CUDA and cuDNN runtime libraries are not in the Store package: they are the
-`cuda-runtime` delivery manifest, downloaded only on an NVIDIA PC. That manifest names the NVIDIA CUDA
-Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the NVIDIA cuDNN Software License Agreement
-(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html); the founder approves
-those terms in the artifact license inventory. This NuGet inventory approves no separately delivered
+Model packs and EG-1 are separately delivered artifacts, outside this NuGet inventory. No package
+carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier releases offered
+them on NVIDIA PCs under the NVIDIA CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the
+NVIDIA cuDNN Software License Agreement
+(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html); files already on a PC
+are still used by the Parakeet speech engine. This NuGet inventory approves no separately delivered
 artifact. A public release remains blocked until every
 shipped artifact has a reviewed license record. Source evidence and open decisions are tracked in
 `docs/distribution/artifact-license-inventory.md`.
 
 ## Native libraries built outside NuGet
 
-The Cohere speech engine uses transcribe.cpp by handy-computer, built from the fork
+The Whisper and Cohere speech engines use transcribe.cpp by handy-computer, built from the fork
 saurabhav88/transcribe.cpp, which adds a guard against repeated phrases. The build is
 pinned in `scripts/transcribe-runtime.json` and shipped under `runtimes/transcribe`. The license texts,
 the Unicode copyright and permission notice included, ship beside it in `runtimes/transcribe/licenses`.
