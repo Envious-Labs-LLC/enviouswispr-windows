@@ -14,8 +14,10 @@ public sealed record GraphicsMemoryReading(long TotalBytes, long UsedBytes, long
     /// </summary>
     public bool SpeechSpilled => SpeechInPcMemoryBytes > 150 * 1024 * 1024;
 
+    public long OtherProgramsBytes => Math.Max(0, UsedBytes - OwnBytes);
+
     /// <summary>The card less what every other program holds: what this app's own processes hold is free to it.</summary>
-    public long AvailableToAppBytes => Math.Max(0, TotalBytes - Math.Max(0, UsedBytes - OwnBytes));
+    public long AvailableToAppBytes => Math.Max(0, TotalBytes - OtherProgramsBytes);
 }
 
 /// <summary>How the library that runs a model chooses its card, so the card measured is the card used (#549).</summary>
@@ -134,10 +136,9 @@ public static class GraphicsMemoryNeeds
             return GraphicsMemoryFit.Fits;
         }
 
-        return need + MarginBytes > reading.TotalBytes ||
-            reading.TotalBytes - reading.AvailableToAppBytes <= DesktopAllowanceBytes
-                ? GraphicsMemoryFit.TooSmall
-                : GraphicsMemoryFit.DoesNotFit;
+        return need + MarginBytes > reading.TotalBytes || reading.OtherProgramsBytes <= DesktopAllowanceBytes
+            ? GraphicsMemoryFit.TooSmall
+            : GraphicsMemoryFit.DoesNotFit;
     }
 
     /// <summary>
@@ -179,6 +180,10 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     private DateTimeOffset _lastReading;
     private int _slowTakes;
     private string? _model;
+    private long _otherProgramsBytes;
+
+    // Speech left the card while other programs held more of it than a desktop does.
+    private bool _movedBesideOthers;
 
     public GraphicsMemoryPlacement Placement { get; private set; }
 
@@ -234,8 +239,9 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     /// <remarks>
     /// On the card, speech is short only when its model spilled AND the card is short: a model that loaded
     /// and stayed is as fast on a card other programs then filled, and another driver may keep more in the
-    /// PC's memory with room to spare (#549). A spilled model moves back by itself once there is room; one
-    /// moved to the processor goes back only with room for a whole load.
+    /// PC's memory with room to spare (#549). A spilled model moves back by itself once there is room. One
+    /// moved to the processor goes back with room for a whole load, or, if other programs were on the card
+    /// when it moved, once they are gone: it served that card before them, whatever the sum says.
     /// </remarks>
     public void Reading(string model, GraphicsMemoryReading? reading, long? needBytes, bool cardRuledOut = false)
     {
@@ -253,21 +259,33 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
 
         CardTooSmall = fit == GraphicsMemoryFit.TooSmall;
+        _otherProgramsBytes = reading!.OtherProgramsBytes;
         var isShort = fit != GraphicsMemoryFit.Fits;
-        if (isShort && (Placement == GraphicsMemoryPlacement.Processor || reading!.SpeechInPcMemoryBytes is null))
+        if (Placement == GraphicsMemoryPlacement.Processor)
         {
-            return;
+            // Speech is not on the card, so there is no spill figure to wait for.
+            if (isShort &&
+                !(_movedBesideOthers && _otherProgramsBytes <= GraphicsMemoryNeeds.DesktopAllowanceBytes))
+            {
+                return;
+            }
+        }
+        else if (isShort)
+        {
+            if (reading.SpeechInPcMemoryBytes is null)
+            {
+                return;
+            }
+
+            if (reading.SpeechSpilled)
+            {
+                Placement = GraphicsMemoryPlacement.CardButShort;
+                return;
+            }
         }
 
-        if (isShort && reading!.SpeechSpilled)
-        {
-            Placement = GraphicsMemoryPlacement.CardButShort;
-        }
-        else
-        {
-            Placement = GraphicsMemoryPlacement.Card;
-            _slowTakes = 0;
-        }
+        Placement = GraphicsMemoryPlacement.Card;
+        _slowTakes = 0;
     }
 
     /// <summary>
@@ -299,6 +317,7 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         if (_slowTakes >= SlowTakesToMove)
         {
             Placement = GraphicsMemoryPlacement.Processor;
+            _movedBesideOthers = _otherProgramsBytes > GraphicsMemoryNeeds.DesktopAllowanceBytes;
             _slowTakes = 0;
         }
     }
@@ -316,6 +335,9 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
 
         Placement = GraphicsMemoryPlacement.Processor;
         CardTooSmall = false;
+
+        // Short on memory is "DoesNotFit", which only other programs can cause.
+        _movedBesideOthers = true;
         _slowTakes = 0;
         _lastReading = clock.GetUtcNow();
         return true;
@@ -328,6 +350,8 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         CheckWaitsForRoom = false;
         CardTooSmall = false;
         CardRuledOut = false;
+        _movedBesideOthers = false;
+        _otherProgramsBytes = 0;
         _slowTakes = 0;
     }
 }

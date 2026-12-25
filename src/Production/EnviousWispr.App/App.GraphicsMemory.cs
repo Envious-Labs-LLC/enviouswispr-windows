@@ -30,7 +30,8 @@ public partial class App
     private bool _timingProcessor;
 
     // What the status line last said about the card, so the sentence is said once per change.
-    private GraphicsMemoryPlacement _graphicsMemorySaid;
+    // The sentence the status line last heard, so a change of reason is said as well as a change of place.
+    private string? _graphicsMemorySaid;
 
     // Speech has to change device, even if the model that is running is not the one that was chosen.
     private bool _graphicsMemoryMoveDue;
@@ -50,8 +51,8 @@ public partial class App
 
         // The load wrote the status line itself: it has said the processor, and never a short card.
         _graphicsMemorySaid = _graphicsMemoryPolicy.Placement == GraphicsMemoryPlacement.Processor
-            ? GraphicsMemoryPlacement.Processor
-            : GraphicsMemoryPlacement.Card;
+            ? GraphicsMemoryNotice(engine)
+            : null;
         if (_transcriptionEngine is { Provider: not RuntimeProviderKind.Cpu } onCard)
         {
             onCard.GraphicsTakeCompleted += take =>
@@ -68,7 +69,7 @@ public partial class App
         if (!_graphicsMemoryPolicy.IsAbout(key))
         {
             _graphicsMemoryPolicy.Follow(key);
-            _graphicsMemorySaid = GraphicsMemoryPlacement.Card;
+            _graphicsMemorySaid = null;
         }
     }
 
@@ -263,16 +264,16 @@ public partial class App
     /// </summary>
     private void SayGraphicsMemory(FinalAsrEngine engine)
     {
-        var placement = _graphicsMemoryPolicy.Shown;
+        var sentence = GraphicsMemoryNotice(engine);
 
         // A move to the processor is said by the swap that makes it; a check that waits swaps nothing.
         var saidBySwap = _graphicsMemoryPolicy.Placement == GraphicsMemoryPlacement.Processor;
-        if (placement == _graphicsMemorySaid || saidBySwap || HasActiveOrStartingDictation())
+        if (sentence == _graphicsMemorySaid || saidBySwap || HasActiveOrStartingDictation())
         {
             return;
         }
 
-        _graphicsMemorySaid = placement;
+        _graphicsMemorySaid = sentence;
         SetStartupTranscriptionStatus(
             (GraphicsMemoryStatus(engine) ?? DictationStatus.Quiet("Local transcription ready"))
                 .AboutTheTranscriptionEngine());

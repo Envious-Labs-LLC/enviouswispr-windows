@@ -268,6 +268,59 @@ public sealed class GraphicsMemoryTests
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
     }
 
+    // Card sizes in GiB where Cohere Large and its cleanup serve although the sum says too small.
+    [Theory]
+    [InlineData(6, "eg-1", 500)]
+    [InlineData(4, "eg-1-mini", 300)]
+    public void AModelThatServedASmallCardGoesBackToItOnceTheOtherProgramsAreGone(
+        int cardGiB, string cleanup, int desktopMiB)
+    {
+        var need = GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized)!.Value +
+            GraphicsMemoryNeeds.Polish(cleanup);
+        GraphicsMemoryReading Card(int othersMiB, long? inPcMemory) =>
+            new(cardGiB * 1024 * MiB, othersMiB * MiB, 0, inPcMemory);
+        var game = desktopMiB + 3000;
+        var spilled = 1000 * MiB;
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+
+        void SlowTwice()
+        {
+            for (var take = 0; take < 2; take++)
+            {
+                policy.CardTake(Model, TimeSpan.FromSeconds(9), Clip, TimeSpan.FromSeconds(1), Clip);
+            }
+        }
+
+        Assert.Equal(GraphicsMemoryFit.TooSmall, GraphicsMemoryNeeds.Fit(Card(desktopMiB, null), need));
+        policy.Reading(Model, Card(desktopMiB, 20 * MiB), need);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+
+        // A game takes the card, the model spills and two slow takes move speech.
+        policy.Reading(Model, Card(game, spilled), need);
+        SlowTwice();
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
+        policy.Reading(Model, Card(game, null), need);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
+
+        // The game closes.
+        policy.Reading(Model, Card(desktopMiB, null), need);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+
+        // Slow again with nothing else on the card: it stays on the processor.
+        policy.Reading(Model, Card(desktopMiB, spilled), need);
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Placement);
+        SlowTwice();
+        policy.Reading(Model, Card(desktopMiB, null), need);
+        Assert.Equal(GraphicsMemoryPlacement.Processor, policy.Placement);
+
+        // A card that would not start beside a game is tried again once the game is gone.
+        policy.Reset();
+        Assert.True(policy.CardFailed(Model));
+        policy.Reading(Model, Card(desktopMiB, null), need);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Placement);
+    }
+
     [Fact]
     public void AReadingThatCouldNotBeMadeChangesNothing()
     {
