@@ -94,7 +94,7 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
     [Fact]
     public void PossessiveNamePairLearnsBareNameWhileContractionsAndOneSidedEditsStayRejected()
     {
-        var emptyInputs = new CorrectionCandidateFilter.Inputs([], [], new HashSet<string>(StringComparer.Ordinal));
+        var emptyInputs = new CorrectionCandidateFilter.Inputs([], [], new HashSet<string>(StringComparer.Ordinal), "en");
 
         foreach (var (original, corrected, expectedOriginal) in AcceptedPossessivePairs)
         {
@@ -373,9 +373,132 @@ public sealed class Wave14APossessiveLearningParityTests : IDisposable
 
         var filtered = Assert.Single(CorrectionCandidateFilter.Filter(
             [run],
-            new CorrectionCandidateFilter.Inputs(words, [], new HashSet<string>())));
+            new CorrectionCandidateFilter.Inputs(words, [], new HashSet<string>(), "en")));
 
         Assert.Equal(learned, filtered.Disposition is CorrectionCandidateFilter.Disposition.Candidate);
+    }
+
+    [Theory]
+    // Another day, month or number, in figures or words: the person changed their mind (#588).
+    [InlineData("Monday", "Tuesday", "en", false)]
+    [InlineData("Tuesday", "Thursday", "en", false)]
+    [InlineData("May", "March", "en", false)]
+    [InlineData("Montag", "Dienstag", "de", false)]
+    [InlineData("martes", "jueves", null, false)]
+    [InlineData("понедельник", "вторник", "ru", false)]
+    [InlineData("12", "15", "en", false)]
+    [InlineData("thirteen", "thirty", "en", false)]
+    [InlineData("first", "third", "en", false)]
+    [InlineData("3rd", "5th", "en", false)]
+    [InlineData("3:30", "4:30", "en", false)]
+    [InlineData("5pm", "6pm", "en", false)]
+    [InlineData("$15", "$20", "en", false)]
+    [InlineData("15%", "20%", "en", false)]
+    [InlineData("GPT-4", "GPT-5", "en", false)]
+    [InlineData("Q3", "Q4", "en", false)]
+    // Another person or place, both known by name.
+    [InlineData("Jon", "Joan", "en", false)]
+    [InlineData("Boston", "Denver", null, false)]
+    [InlineData("Jon", "Joan", "de", true)] // the English word list says nothing about another language
+    // Given up on purpose: what was heard is itself a known name (Reno is a city), so it is not rewritten.
+    [InlineData("Clyde", "Claude", "en", false)]
+    [InlineData("Jamie", "Gemini", "en", false)]
+    [InlineData("reno", "Renault", null, false)]
+    // A mishearing: one side is no day, number or known name.
+    [InlineData("reno", "Renault", "fr", true)]
+    [InlineData("Lennox", "Linux", "en", true)] // the list does not know Lennox as a name
+    [InlineData("saurab", "Saurabh", "en", true)]
+    [InlineData("cloud code", "Claude Code", "en", true)]
+    [InlineData("be to be", "B2B", "en", true)]
+    [InlineData("M for", "M4", "en", true)]
+    [InlineData("cash", "cache", "en", true)]
+    public void AChangedDayNumberOrNameIsNotAMishearing(string heard, string changed, string? language, bool asked)
+    {
+        Assert.True(SeamCasingOracleRuntime.Shared.WarmLanguage("en"));
+        var alignment = EditAlignment.Align($"Please note {heard} for us.", $"Please note {changed} for us.");
+
+        var filtered = Assert.Single(CorrectionCandidateFilter.Filter(
+            alignment.Runs,
+            new CorrectionCandidateFilter.Inputs([], [], new HashSet<string>(), language)));
+
+        if (asked)
+        {
+            Assert.IsType<CorrectionCandidateFilter.Disposition.Candidate>(filtered.Disposition);
+        }
+        else
+        {
+            Assert.Equal(
+                new CorrectionCandidateFilter.Disposition.Ineligible(
+                    CorrectionCandidateFilter.IneligibleReason.ChangedFact),
+                filtered.Disposition);
+        }
+    }
+
+    [Fact]
+    public void WithoutTheWordListANameIsAskedAboutAndADayStillIsNot()
+    {
+        Assert.Null(new SeamCasingOracleRuntime().LoadedDictionary("en"));
+        Assert.False(ChangedFact.Is("Jon", "Joan", "en", englishWords: null));
+        Assert.True(ChangedFact.Is("Monday", "Tuesday", "en", englishWords: null));
+    }
+
+    [Fact]
+    public async Task WatcherNeverSavesAChangedDayEvenOneItWasRefusedBefore()
+    {
+        var dir = CreateTempDir();
+        var memory = new StoreLearnMemory(Path.Combine(dir, StoreLearnMemory.FileName));
+        var store = new InMemorySettingsStore();
+        var vocabulary = new VocabularyPresenter(new SettingsPresenter(store, AppSettings.Default));
+        var events = new List<AppLogEntry>();
+        var logger = new CapturingLogger(events);
+        var coordinator = new LearnedCorrectionCoordinator(vocabulary, memory, () => [], logger);
+        var presenter = new FakePresenter(coordinator);
+        coordinator.AttachPresenter(presenter);
+
+        // The judge says yes to everything, as the local model does for a changed day. A refusal remembered
+        // from before would have let the same edit save without asking it.
+        memory.RecordJudgeRefusal(CorrectionPairKey.Make("Monday", "Tuesday"));
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<CorrectionCandidate>();
+        var judge = new DelegateJudge(req =>
+        {
+            foreach (var candidate in req.Candidates)
+            {
+                asked.Enqueue(candidate);
+            }
+
+            return new CorrectionJudgeOutcome.Verdict(
+                req.Candidates
+                    .Select(c => new CorrectionJudgeDecision(c.Id, CorrectionJudgeClass.CorrectionAndSafe, Probability: 0.99))
+                    .ToArray(),
+                "test-judge");
+        });
+
+        var observer = new FakePastedRegionObserver();
+        var watcher = new ObservedCorrectionWatcher(
+            () => true,
+            () => judge,
+            observer,
+            () => store.Current.UserData.CustomWords,
+            () => [],
+            coordinator,
+            memory,
+            logger);
+
+        watcher.OnPasteCompleted(new PasteCompletedEvent(
+            "Ship cuber netties on Monday.",
+            new TargetWindowId(1, 4, "notepad"),
+            null,
+            DateTimeOffset.UtcNow));
+        await observer.Started.Task.WaitAsync(Patience);
+
+        // The real fix beside it gives the test a save to wait for.
+        observer.Emit(new PastedRegionEvent.Settled("Ship Kubernetes on Tuesday.", SettleEvidence.Strong));
+        await presenter.ShownQueue.Task.WaitAsync(Patience);
+        observer.Finish(PastedRegionEndReason.Settled);
+        await WaitUntilAsync(() => !watcher.IsWatching);
+
+        Assert.Equal(["Kubernetes"], store.Current.UserData.CustomWords.Select(w => w.Replacement));
+        Assert.Equal(["Kubernetes"], asked.Select(c => c.Replacement));
     }
 
     [Fact]

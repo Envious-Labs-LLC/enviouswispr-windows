@@ -62,6 +62,7 @@ public static class CorrectionCandidateFilter
         AliasOwnedElsewhere,
         BlockedByUser,
         AddedWords,
+        ChangedFact,
     }
 
     public abstract record Disposition
@@ -78,7 +79,8 @@ public static class CorrectionCandidateFilter
     public sealed record Inputs(
         IReadOnlyList<CustomWordEntry> UserWords,
         IReadOnlyList<CustomWordEntry> PackTerms,
-        IReadOnlySet<string> BlockedPairKeys);
+        IReadOnlySet<string> BlockedPairKeys,
+        string? LanguageCode);
 
     public sealed record Filtered(
         EditAlignment.Run Run,
@@ -148,6 +150,15 @@ public static class CorrectionCandidateFilter
         if (inputs.BlockedPairKeys.Contains(pairKey))
         {
             return new Disposition.Ineligible(IneligibleReason.BlockedByUser);
+        }
+
+        if (ChangedFact.Is(
+            run.CoreOriginal,
+            run.CoreReplacement,
+            inputs.LanguageCode,
+            SeamCasingOracleRuntime.Shared.LoadedDictionary("en")))
+        {
+            return new Disposition.Ineligible(IneligibleReason.ChangedFact);
         }
 
         var target = ResolveTarget(run.CoreReplacement, inputs);
@@ -551,6 +562,10 @@ public static class CorrectionCandidateFilter
             _ => "th",
         };
     }
+
+    internal static bool IsNumberWord(string word) =>
+        NumberWordReadings(word).Count > 0 ||
+        word.ToLowerInvariant() is "hundred" or "thousand" or "million" or "billion";
 
     private static HashSet<NumberForm> NumberWordReadings(string word)
     {

@@ -428,7 +428,8 @@ public sealed class ObservedCorrectionWatcher
         var inputs = new CorrectionCandidateFilter.Inputs(
             _userWords(),
             _packTerms(),
-            _memory.BlockedKeys);
+            _memory.BlockedKeys,
+            paste.LanguageCode);
         var filtered = CorrectionCandidateFilter.Filter(alignment.Runs, inputs);
 
         var judgedPool = new List<CorrectionCandidateFilter.Filtered>();
@@ -681,7 +682,7 @@ public sealed class ObservedCorrectionWatcher
         var blockedKeys = _memory.BlockedKeys;
         var filtered = CorrectionCandidateFilter.Filter(
             alignment.Runs,
-            new CorrectionCandidateFilter.Inputs(_userWords(), _packTerms(), blockedKeys));
+            new CorrectionCandidateFilter.Inputs(_userWords(), _packTerms(), blockedKeys, w.Paste.LanguageCode));
 
         // Whole changed runs first, then contiguous run subranges / single-word steps bounded
         // by MaxWordsPerSide so a neighbour edit merging into the same run does not hide a held

@@ -112,7 +112,8 @@ public sealed class SelfLearningDictionaryTests : IDisposable
             new CorrectionCandidateFilter.Inputs(
                 [existingUserWord, ownedElsewhere],
                 [packTerm],
-                new HashSet<string>(StringComparer.Ordinal) { blockedKey }));
+                new HashSet<string>(StringComparer.Ordinal) { blockedKey },
+                "en"));
 
         Assert.IsType<CorrectionCandidateFilter.Disposition.Ineligible>(filtered[0].Disposition);
         Assert.Equal(
@@ -153,7 +154,7 @@ public sealed class SelfLearningDictionaryTests : IDisposable
 
         var filtered = CorrectionCandidateFilter.Filter(
             runs,
-            new CorrectionCandidateFilter.Inputs([], [], new HashSet<string>(StringComparer.Ordinal)));
+            new CorrectionCandidateFilter.Inputs([], [], new HashSet<string>(StringComparer.Ordinal), "en"));
         var prepared = CorrectionCandidateFilter.Prepare(filtered);
 
         Assert.Equal(CorrectionJudgeRequest.MaxCandidates, prepared.Candidates.Count);
