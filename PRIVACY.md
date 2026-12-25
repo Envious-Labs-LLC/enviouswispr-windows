@@ -32,6 +32,8 @@ The provider receives:
   window title);
 - your language or translation setting.
 
+Polishing a saved dictation again sends its saved text, snippets included, to that provider.
+
 It does not receive audio, your custom-word list, or what is on your screen. A provider failure returns the last
 valid deterministic result.
 
