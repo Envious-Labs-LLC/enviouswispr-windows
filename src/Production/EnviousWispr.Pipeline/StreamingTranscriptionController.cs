@@ -45,6 +45,11 @@ public interface IStreamingTranscriptionEffects
 /// transcribes the whole take exactly as it always did. Dictation working is the first rule this
 /// product has, and a speed feature must not be able to break it.
 ///
+/// ONE NARROW EXCEPTION, AND IT IS A KNOWN LIMIT (#578). A loud stretch that comes back with no words is
+/// not a failure: it is read once more together with the speech after it. A stretch with no words in that
+/// second reading either, while the stretch beside it waits its turn, is left without words. A long
+/// noise gives several such stretches in a row, and reading the whole take for it cost many seconds.
+///
 /// SO THERE IS NO SETTING. A change that cannot make things worse does not need one, and every switch
 /// added is a thing a user has to understand before they benefit.
 ///
@@ -816,7 +821,8 @@ public sealed partial class StreamingTranscriptionController
             audio.Samples.Length >= _lastSnapshotSamples &&
             !string.IsNullOrWhiteSpace(headStart);
 
-        if (!usable)
+        // What the release does without a head start, and what it falls back to.
+        async Task<Transcript> ReadWholeTakeAsync()
         {
             try
             {
@@ -839,6 +845,11 @@ public sealed partial class StreamingTranscriptionController
             {
                 return PreserveCommittedHeadStart(audio.SessionId, headStart, engine.EngineId, exception);
             }
+        }
+
+        if (!usable)
+        {
+            return await ReadWholeTakeAsync().ConfigureAwait(false);
         }
 
         var remainingSamples = audio.Samples.Length - _streamedThroughSample;
@@ -963,6 +974,14 @@ public sealed partial class StreamingTranscriptionController
             CanPreserveCommittedHeadStart(audio, headStart, sameSession, engine, singleAttemptForSalvage, exception, cancellationToken))
         {
             return PreserveCommittedHeadStart(audio.SessionId, headStart, engine.EngineId, exception);
+        }
+
+        // A stretch still waiting, and a tail with no words: the tail was mostly that audio again, so it had
+        // no real second reading. Read the whole take rather than lose the last sentence (#578).
+        if (_carriedThroughSample > _streamedThroughSample && string.IsNullOrWhiteSpace(tail.Text))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return await ReadWholeTakeAsync().ConfigureAwait(false);
         }
 
         var tailElapsedMs = (long)_clock.GetElapsedTime(tailStarted).TotalMilliseconds;

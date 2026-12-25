@@ -532,6 +532,62 @@ public sealed class StreamingTranscriptionControllerTests
         Assert.Contains(AppEventCode.StreamingHeadStartUsed, world.Log.Codes);
     }
 
+    // The tail is that audio again, so an empty answer for it is no second reading: the whole take is read.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATakeEndingOnAnEmptyPieceWhoseTailIsEmptyTooIsReadWhole(bool moreAfterThePiece)
+    {
+        var world = World.Build();
+        world.Controller.Start(world.Session);
+        world.Engine.NextText = "one";
+        await PollOnce(world, Pieces(3000));
+        var polled = Build((false, 200), (true, 3000), (false, 1200), (true, 3000), (false, 1200));
+        world.Engine.NextText = "";
+        await PollOnce(world, polled);
+        await world.Controller.StopAsync();
+        var whole = moreAfterThePiece ? Pieces(3000, 3000) : polled;
+        var from = world.Engine.Requests[1].From;
+        world.Engine.EmptySlice = (from, whole.Length - from);
+        world.Engine.NextText = "everything";
+
+        var transcript = await Release(world, whole);
+
+        Assert.Equal("everything", transcript.Text);
+        Assert.Equal((0, whole.Length), world.Engine.Requests.Last());
+        Assert.DoesNotContain(AppEventCode.StreamingHeadStartUsed, world.Log.Codes);
+    }
+
+    // A long noise is many empty pieces in a row. Only the newest waits, so none is sent a third time and the
+    // words read before the noise are kept.
+    [Fact]
+    public async Task FiveEmptyPiecesInARowKeepTheHeadStartAndNoneIsSentMoreThanTwice()
+    {
+        var world = await OnePieceThenAnEmptyOne();
+        for (var pieces = 3; pieces <= 6; pieces++)
+        {
+            await PollOnce(world, Pieces([.. Enumerable.Repeat(3000, pieces)]));
+        }
+
+        world.Engine.NextText = "seven";
+        var whole = Pieces([.. Enumerable.Repeat(3000, 7)]);
+        await PollOnce(world, whole);
+        await world.Controller.StopAsync();
+        world.Engine.NextText = "tail";
+        var sent = world.Engine.Requests.Length;
+
+        var transcript = await Release(world, whole);
+
+        Assert.Equal("one seven tail", transcript.Text);
+        Assert.Equal(sent + 1, world.Engine.Requests.Length);
+        for (var at = 0; at < whole.Length; at += SampleRate / 2)
+        {
+            Assert.True(
+                world.Engine.Requests.Count(request => request.From <= at && at < request.From + request.Length) <= 2,
+                $"sample {at} was sent more than twice");
+        }
+    }
+
     [Fact]
     public async Task ATakeWhoseEveryPieceCameBackEmptyIsReadWhole()
     {
@@ -1247,6 +1303,9 @@ public sealed class StreamingTranscriptionControllerTests
         public string NextText { get; set; } = "";
         public bool NextNobodySpoke { get; set; }
         public AppError? NextDegradedError { get; set; }
+
+        /// <summary>One stretch of the take this engine has no words for, however often it is asked.</summary>
+        public (int From, int Length)? EmptySlice { get; set; }
         public Exception? ThrowOnTranscribe { get; set; }
         public bool HoldTranscriptions { get; set; }
         public CancellationToken Token { get; private set; }
@@ -1319,8 +1378,9 @@ public sealed class StreamingTranscriptionControllerTests
                 throw ThrowOnTranscribe;
             }
 
+            var text = EmptySlice == (Offset(audio.Samples), audio.Samples.Length) ? "" : NextText;
             return new Transcript(
-                audio.SessionId, NextText, EngineId, [], DegradedError: NextDegradedError, DetectedLanguage: "en", NobodySpoke: NextNobodySpoke);
+                audio.SessionId, text, EngineId, [], DegradedError: NextDegradedError, DetectedLanguage: "en", NobodySpoke: NextNobodySpoke);
         }
 
         /// <summary>Where a slice begins in the array it was sliced from; a slice of nothing is at zero.</summary>
