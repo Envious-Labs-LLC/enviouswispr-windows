@@ -17,6 +17,7 @@ public sealed class GraphicsMemoryTests
     private const string Model = "model";
     private const long Need = 1000 * MiB;
     private const long PolishNeed = 3000 * MiB;
+    private const long PolishMost = 3400 * MiB;
     private static readonly TimeSpan Clip = TimeSpan.FromSeconds(6);
 
     [Fact]
@@ -642,7 +643,7 @@ public sealed class GraphicsMemoryTests
         // The status line's own rule: a sentence is said when it differs from the last one.
         void Read(bool loaded, GraphicsMemoryReading? reading)
         {
-            policy.PolishReading("eg-1", loaded, reading, PolishNeed);
+            policy.PolishReading("eg-1", loaded, reading, PolishNeed, PolishNeed);
             var sentence = EnginePolishPresentation.GraphicsMemoryNotice(policy, "Cohere Large");
             if (said.Count == 0 || said[^1] != sentence)
             {
@@ -668,7 +669,7 @@ public sealed class GraphicsMemoryTests
     {
         var policy = PolishSpilledBesideSpeechOnTheCard();
 
-        policy.PolishReading(next, loaded: false, reading: null, needBytes: null);
+        policy.PolishReading(next, loaded: false, reading: null, needBytes: null, mostBytes: null);
 
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
     }
@@ -681,11 +682,27 @@ public sealed class GraphicsMemoryTests
         var reading = new GraphicsMemoryReading(4096 * MiB, 600 * MiB, 0, 20 * MiB, 900 * MiB);
         policy.Reading(Model, reading, Need);
 
-        policy.PolishReading("eg-1", loaded: true, reading, 4837 * MiB);
+        policy.PolishReading("eg-1", loaded: true, reading, 4837 * MiB, 4837 * MiB);
 
         Assert.Equal(
             "Your graphics card has too little memory for AI polish, so dictation may be slower.",
             EnginePolishPresentation.GraphicsMemoryNotice(policy, "Cohere Large"));
+    }
+
+    [Fact]
+    public void APolishSpillWhereOnlyTheLoadedSizesFitIsAskedAboutAgainWithTheMost()
+    {
+        var policy = new GraphicsMemoryPolicy(TimeProvider.System);
+        policy.Follow(Model);
+        void Read(long available) => policy.PolishReading(
+            "eg-1", loaded: true, PolishSpilled(available), PolishNeed, PolishMost);
+
+        Read(PolishNeed + GraphicsMemoryNeeds.MarginBytes);
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Shown);
+
+        // Room for the most, and the model has not moved back yet: nothing is short.
+        Read(PolishMost + GraphicsMemoryNeeds.MarginBytes);
+        Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
     }
 
     // Speech fits and stays in place; only the polish model is partly off the card.
@@ -694,7 +711,7 @@ public sealed class GraphicsMemoryTests
         var policy = new GraphicsMemoryPolicy(TimeProvider.System);
         policy.Follow(Model);
         policy.Reading(Model, PolishSpilled(2000 * MiB), Need);
-        policy.PolishReading("eg-1", loaded: true, PolishSpilled(2000 * MiB), PolishNeed);
+        policy.PolishReading("eg-1", loaded: true, PolishSpilled(2000 * MiB), PolishNeed, PolishNeed);
         return policy;
     }
 

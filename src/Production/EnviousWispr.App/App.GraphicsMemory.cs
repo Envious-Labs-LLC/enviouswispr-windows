@@ -127,7 +127,14 @@ public partial class App
                     polishWasLoaded && ReferenceEquals(polish, polishBefore) &&
                         polish?.ServerActivity == EgOneServerActivity.Ready,
                     reading,
-                    polish is null ? null : SpeechOnTheCardNeed(engine) + GraphicsMemoryNeeds.Polish(polish.ModelId));
+                    polish is null
+                        ? null
+                        : SpeechOnTheCard(GraphicsMemoryNeeds.SpeechOnceLoaded(engine, _whisperPackOnDisk)) +
+                            GraphicsMemoryNeeds.Polish(polish.ModelId),
+                    polish is null
+                        ? null
+                        : SpeechOnTheCard(GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk)) +
+                            GraphicsMemoryNeeds.Polish(polish.ModelId));
                 var processorTime = WarmUpLedger.ProcessorTimeFor(key, WarmUpStamp());
                 if (take is { Warm: true })
                 {
@@ -228,10 +235,8 @@ public partial class App
             : null;
 
     // What speech holds beside AI polish: nothing when it runs on the processor, as Parakeet does.
-    private long SpeechOnTheCardNeed(FinalAsrEngine engine) =>
-        _transcriptionEngine is { Provider: not RuntimeProviderKind.Cpu }
-            ? GraphicsMemoryNeeds.SpeechOnceLoaded(engine, _whisperPackOnDisk) ?? 0
-            : 0;
+    private long SpeechOnTheCard(long? speech) =>
+        _transcriptionEngine is { Provider: not RuntimeProviderKind.Cpu } ? speech ?? 0 : 0;
 
     private GraphicsMemoryFit CardFit(FinalAsrEngine engine, GraphicsMemoryReading? reading) =>
         GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine));

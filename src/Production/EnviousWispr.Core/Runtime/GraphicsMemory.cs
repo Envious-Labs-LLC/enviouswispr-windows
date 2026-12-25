@@ -247,8 +247,10 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
     /// </summary>
     /// <param name="model">The local polish model meant for the card, or null when there is none.</param>
     /// <param name="loaded">Whether that model is in memory now.</param>
-    /// <param name="needBytes">What speech on the card and this model need together.</param>
-    public void PolishReading(string? model, bool loaded, GraphicsMemoryReading? reading, long? needBytes)
+    /// <param name="needBytes">What speech on the card and this model need together, once loaded.</param>
+    /// <param name="mostBytes">The same with the most they hold after long use, asked only when the loaded sizes fit a card that has spilled.</param>
+    public void PolishReading(
+        string? model, bool loaded, GraphicsMemoryReading? reading, long? needBytes, long? mostBytes)
     {
         if (!string.Equals(_polishModel, model, StringComparison.Ordinal))
         {
@@ -257,6 +259,11 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
 
         var fit = GraphicsMemoryNeeds.Fit(reading, needBytes);
+        if (fit == GraphicsMemoryFit.Fits && loaded && reading!.PolishSpilled)
+        {
+            fit = GraphicsMemoryNeeds.Fit(reading, mostBytes);
+        }
+
         if (model is null || fit == GraphicsMemoryFit.Unknown)
         {
             return;
