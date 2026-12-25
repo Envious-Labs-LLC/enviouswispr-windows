@@ -287,7 +287,7 @@ public sealed class WindowsPasteResilienceAndPolicyTests
             "dictated words ",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.None,
-            WindowsClipboardPaste.SetClipboardTextOrThrow,
+            WindowsClipboardPaste.UnmarkedClipboardWriter,
             () =>
             {
                 clipboardDuringPaste = StaClipboardFixture.GetText();
@@ -329,7 +329,7 @@ public sealed class WindowsPasteResilienceAndPolicyTests
             "dictated words ",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.None,
-            WindowsClipboardPaste.SetClipboardTextOrThrow,
+            WindowsClipboardPaste.UnmarkedClipboardWriter,
             () =>
             {
                 clipboardDuringPaste = StaClipboardFixture.GetText();
@@ -575,7 +575,7 @@ public sealed class WindowsPasteResilienceAndPolicyTests
             "dictated words ",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.None,
-            WindowsClipboardPaste.SetClipboardTextOrThrow,
+            WindowsClipboardPaste.UnmarkedClipboardWriter,
             static () => true,
             CancellationToken.None);
 

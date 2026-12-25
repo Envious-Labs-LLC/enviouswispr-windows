@@ -309,7 +309,7 @@ public sealed record TextCommitResult(
     PasteKeyDiagnostic? PasteKeys = null,
     bool PasteStopped = false);
 
-/// <param name="PasteStopped">The clipboard stopped being ours while a paste was being tried again (#499): nothing was sent, written or restored after that.</param>
+/// <param name="PasteStopped">Somebody else wrote to the clipboard, while a paste was being tried again (#499) or before the words could be left on it for the person (#555): nothing was sent, written or restored over theirs.</param>
 /// <param name="Fault">The defect that stopped the delivery, for <see cref="TextDeliveryRefusalReason.DeliveryFaulted"/> and <see cref="TextDeliveryRefusalReason.DeliveryDisposed"/>; null otherwise.</param>
 /// <param name="ClipboardUncertain">Carried from <see cref="TextCommitResult.ClipboardUncertain"/>: the clipboard could not be given back, and the person is told.</param>
 /// <param name="DeliveredText">The actual text delivered into the target (after seam repair), when delivered; never logged.</param>

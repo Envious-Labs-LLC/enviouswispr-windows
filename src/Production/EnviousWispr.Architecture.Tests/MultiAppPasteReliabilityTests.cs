@@ -264,7 +264,7 @@ public sealed class MultiAppPasteReliabilityTests
             "dictated paste text ",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.None,
-            WindowsClipboardPaste.SetTemporaryClipboardTextOrThrow,
+            WindowsClipboardPaste.TemporaryClipboardWriter(excludeFromClipboardHistory: true),
             () =>
             {
                 (textDuringPaste, formatsDuringPaste) = RunOnSta(() =>
@@ -318,11 +318,11 @@ public sealed class MultiAppPasteReliabilityTests
             "retained manual fallback",
             restoreClipboard: true,
             static () => TextDeliveryRefusalReason.TargetChanged,
-            WindowsClipboardPaste.SetTemporaryClipboardTextOrThrow,
+            WindowsClipboardPaste.TemporaryClipboardWriter(excludeFromClipboardHistory: true),
             static () => true,
             CancellationToken.None,
             settleDelay: TimeSpan.FromMilliseconds(20),
-            writeFallbackText: WindowsClipboardPaste.SetClipboardTextOrThrow);
+            writeFallbackText: WindowsClipboardPaste.UnmarkedClipboardWriter);
         Assert.True(refused.ClipboardFallback);
         var refusedFormats = RunOnSta(() => WindowsClipboardPaste.TryGetClipboardFormatNames() ?? []);
         Assert.DoesNotContain(WindowsClipboardPaste.CanIncludeInClipboardHistoryFormatName, refusedFormats, StringComparer.OrdinalIgnoreCase);
