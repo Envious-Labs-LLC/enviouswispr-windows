@@ -26,7 +26,7 @@ public sealed class DeterministicTextPipelineTests
     public async Task SharedParityFixtureMatchesPinnedMacBehaviorAndDocumentedDifferences()
     {
         var cases = await LoadParityCasesAsync();
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
 
         Assert.True(cases.Count >= 35, "The deterministic parity fixture was unexpectedly reduced.");
         Assert.Contains(cases, item => item.Category == "international-filler");
@@ -101,7 +101,8 @@ public sealed class DeterministicTextPipelineTests
     [Fact]
     public async Task DefaultPipelineUsesBindingOrderAndContentFreeReceipts()
     {
-        var pipeline = new DeterministicTextPipeline();
+        // The default steps in their default order; only their deadlines are lifted (#561).
+        var pipeline = PatientPipeline.Create();
         var transcript = new Transcript(
             DictationSessionId.Create(),
             "um send an envy wisper thumbs up emoji period done",
@@ -138,11 +139,11 @@ public sealed class DeterministicTextPipelineTests
     [Fact]
     public async Task PolishRunsAfterDeterministicWorkAndBeforeEmojiRestoration()
     {
-        var pipeline = new DeterministicTextPipeline();
-        // WARMED AS THE APP WARMS IT, with the production deadlines untouched (#239). This test is about
-        // order, and a stage's first call on a loaded hosted runner once crossed its deadline here and
-        // stood down, which is the deadline doing its job, not the order failing. The deadline's own
-        // behaviour is tested below with a stage that overruns it.
+        var pipeline = PatientPipeline.Create();
+        // The default steps with their deadlines lifted (#561): this test is about order, and on a loaded
+        // runner a stage can outlast its production deadline, which is the deadline doing its job, not
+        // the order failing. The deadline's own behaviour is tested below with a stage that overruns it.
+        // The steps are still warmed as the app warms them, and every one of them has to warm (#239).
         Assert.Empty(pipeline.WarmStages());
         var request = new DeterministicTextRequest(
             new Transcript(

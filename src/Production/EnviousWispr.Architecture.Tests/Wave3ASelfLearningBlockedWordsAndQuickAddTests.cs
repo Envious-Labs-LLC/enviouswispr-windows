@@ -311,7 +311,7 @@ public sealed class Wave3ASelfLearningBlockedWordsAndQuickAddTests : IDisposable
             replacement: "BAZ_OVERRIDE",
             learnedAliases: ["baz"],
             learnedAt: DateTimeOffset.UtcNow);
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
         var req = new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "um foo bar here", "whisper", DetectedLanguage: "en"),
             [hardProducesCase, learnedTarget],

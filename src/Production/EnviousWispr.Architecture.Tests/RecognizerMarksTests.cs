@@ -75,7 +75,7 @@ public sealed class RecognizerMarksTests
     [Fact]
     public async Task Step4DeterministicPipelineCasualModeKeepsSingleFullStopOnSpokenPeriodTake()
     {
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
         var request = new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "Sounds good. See you tomorrow period.", "whisper", DetectedLanguage: "en"),
             CustomWords: [],
@@ -93,6 +93,32 @@ public sealed class RecognizerMarksTests
         var casualReceipt = result.Receipts.Single(r => r.Stage == DeterministicTextStage.CasualEnding);
         Assert.Equal(DeterministicStageStatus.Completed, casualReceipt.Status);
         Assert.False(casualReceipt.Changed);
+    }
+
+    // The number step's longest time limit. A pattern limit below it lets a busy PC drop the step's
+    // work while the step still has time left (#556).
+    private static readonly TimeSpan PatternLimit = TimeSpan.FromSeconds(5);
+
+    [Fact]
+    public void NoNumberPatternGivesUpBeforeTheNumberStepDoes()
+    {
+        InverseTextNormalizer.Warm();
+        var numberStep = DeterministicTextPipeline.DefaultSteps()
+            .Single(step => step.Stage == DeterministicTextStage.InverseTextNormalization);
+        var longDictation = new string('a', 1_000_000);
+
+        var longestStepLimit = numberStep.GetTimeout(new DeterministicTextContext(
+            new Transcript(DictationSessionId.Create(), longDictation, "parakeet"),
+            longDictation,
+            [],
+            new DeterministicTextOptions(false, false, false, false)));
+
+        Assert.Equal(PatternLimit, longestStepLimit);
+        var built = (ConcurrentDictionary<(string Pattern, bool IgnoreCase), Regex>)typeof(InverseTextNormalizer)
+            .GetField("Patterns", BindingFlags.NonPublic | BindingFlags.Static)!
+            .GetValue(null)!;
+        Assert.NotEmpty(built);
+        Assert.All(built.Values, pattern => Assert.Equal(PatternLimit, pattern.MatchTimeout));
     }
 
     [Fact]
@@ -131,8 +157,7 @@ public sealed class RecognizerMarksTests
                     if (type == typeof(InverseTextNormalizer))
                     {
                         generatedRecognizerRegexCount++;
-                        Assert.NotEqual(Regex.InfiniteMatchTimeout, regex.MatchTimeout);
-                        Assert.InRange(regex.MatchTimeout, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(2));
+                        Assert.Equal(PatternLimit, regex.MatchTimeout);
                     }
                 }
             }

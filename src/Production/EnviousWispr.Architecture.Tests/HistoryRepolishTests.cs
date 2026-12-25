@@ -324,7 +324,9 @@ public sealed class HistoryRepolishTests
             : new PolishSetup(provider, usesLocalRuntime, RuntimeResourceKind.Cpu, "test-model");
 
         var executor = new PolishExecutor(admission, effects, () => []);
-        var pipeline = new DeterministicTextPipeline();
+        // These tests are about what a re-polish gives back, not about whether a text step makes its
+        // 200 ms limit on a busy PC (#561).
+        var pipeline = PatientPipeline.Create();
         var targetAdapter = new FakeTargetAdapter();
         var opt = options ?? new DeterministicTextOptions(WordCorrectionEnabled: true, FillerRemovalEnabled: true, EmojiFormatterEnabled: true, SpokenPunctuationEnabled: true);
 

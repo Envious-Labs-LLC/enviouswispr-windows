@@ -98,7 +98,7 @@ public sealed class Wave1BHeartHardeningTests
     [Fact]
     public async Task B2PipelineTreatsEnglishAndFrenchWhisperTakesDistinctly()
     {
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
 
         var english = await pipeline.ProcessAsync(new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "um check the color", "whisper", DetectedLanguage: "en"),
