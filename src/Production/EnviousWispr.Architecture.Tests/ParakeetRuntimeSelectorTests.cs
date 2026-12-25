@@ -102,7 +102,12 @@ public sealed class ParakeetRuntimeSelectorTests
     }
 
     [Theory]
-    [InlineData(4, 2)]
+    [InlineData(2, 2)]
+    [InlineData(3, 2)]
+    [InlineData(4, 3)]
+    [InlineData(5, 3)]
+    [InlineData(6, 3)]
+    [InlineData(7, 3)]
     [InlineData(8, 4)]
     [InlineData(16, 8)]
     [InlineData(24, 8)]

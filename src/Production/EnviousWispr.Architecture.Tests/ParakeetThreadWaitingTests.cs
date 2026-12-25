@@ -31,6 +31,21 @@ public sealed partial class ParakeetThreadWaitingTests
         Assert.All(sessions, session => Assert.EndsWith("sessionOptions);", session.Value, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The decoder runs once a token on very small tensors. The encoder is built first, so it keeps every thread.
+    /// </summary>
+    [Fact]
+    public void OnlyTheDecoderSessionIsHeldToOneThread()
+    {
+        var engine = ProductionSources().Single(source => source.Name == "ParakeetTranscriptionEngine.cs").Text;
+        var oneThread = Assert.Single(DecoderOnOneThread().Matches(engine));
+
+        Assert.InRange(engine.IndexOf("encoder = new InferenceSession(", StringComparison.Ordinal), 0, oneThread.Index);
+    }
+
+    [GeneratedRegex(@"sessionOptions\.IntraOpNumThreads = 1;\n\s*decoder = new InferenceSession\(")]
+    private static partial Regex DecoderOnOneThread();
+
     [GeneratedRegex(@"new\s+SessionOptions\b")]
     private static partial Regex NewSessionOptions();
 

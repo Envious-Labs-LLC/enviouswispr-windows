@@ -998,6 +998,8 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
                 options.OnInitStage?.Invoke("WeightsMapped");
                 encoder = new InferenceSession(Path.Combine(modelDirectory, encoderFile), sessionOptions);
                 options.OnInitStage?.Invoke("EncoderReady");
+                // The decoder runs once a token on very small tensors, so it has no use for more threads.
+                sessionOptions.IntraOpNumThreads = 1;
                 decoder = new InferenceSession(Path.Combine(modelDirectory, decoderFile), sessionOptions);
                 var vocabulary = ParakeetVocabulary.Load(Path.Combine(modelDirectory, VocabularyFileName));
                 options.OnInitStage?.Invoke("ExecutionProviderReady");
