@@ -571,6 +571,7 @@ public sealed partial class MainWindow
         var searching = _pendingSettingsSearch is not null;
         CompletePendingSettingsSearchNavigation(route);
         var fromSidebar = _switchFromSidebar;
+        _pendingPageSwitchSettles++;
         // Low priority, so the new page has been laid out and its controls can take focus.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SettleFocusAfterPageSwitch(fromSidebar, searching));
     }
@@ -578,12 +579,16 @@ public sealed partial class MainWindow
     /// <summary>Whether the page now showing was chosen in the sidebar, which then keeps the focus.</summary>
     private bool _switchFromSidebar;
 
+    /// <summary>Page switches that have not settled their focus yet. Each decides for itself.</summary>
+    private int _pendingPageSwitchSettles;
+
     /// <summary>
     /// Keeps a page switch from dropping focus on the sidebar's resize handle. The element that had it leaves with the
     /// old page or with the leave prompt. Programmatic focus keeps the last input's kind, so a box shows only for keys.
     /// </summary>
     private void SettleFocusAfterPageSwitch(bool fromSidebar, bool searching)
     {
+        _pendingPageSwitchSettles--;
         if (_shuttingDownProductWindows || Content?.XamlRoot is not { } root || OnboardingView?.Visibility == Visibility.Visible)
         {
             return;
@@ -616,6 +621,168 @@ public sealed partial class MainWindow
             return;
         }
 
-        (FocusManager.FindFirstFocusableElement(MainContentGrid) as Control)?.Focus(FocusState.Programmatic);
+        FocusFirstControlIn(MainContentGrid);
+    }
+
+    /// <summary>
+    /// The resize handle is the last tab stop, so the window drops focus on it when the control that had it is hidden,
+    /// disabled or removed (#571). Tab and the arrow keys arrive with a direction and are left alone.
+    /// </summary>
+    private void SidebarResizeHandle_GettingFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (args.Direction != FocusNavigationDirection.None || args.OldFocusedElement is not UIElement lost)
+        {
+            return;
+        }
+
+        // A hidden or disabled control already shows it here; a removed one is still attached until later.
+        var alreadyGone = !IsStillOnScreen(lost);
+        var byKeyboard = args.InputDevice == FocusInputDeviceKind.Keyboard;
+        var places = new List<DependencyObject>();
+        for (var place = VisualTreeHelper.GetParent(lost); place is not null; place = VisualTreeHelper.GetParent(place))
+        {
+            places.Add(place);
+        }
+
+        // Low priority, after the code that hid, disabled or removed the control has finished.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (alreadyGone || !IsStillOnScreen(lost))
+            {
+                ReturnStrandedFocus(places, byKeyboard);
+            }
+        });
+    }
+
+    private bool IsStillOnScreen(UIElement element)
+    {
+        if (element is Control { IsEnabled: false })
+        {
+            return false;
+        }
+
+        for (DependencyObject? node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is UIElement { Visibility: Visibility.Collapsed })
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(node, Content))
+            {
+                return true;
+            }
+        }
+
+        // A flyout or dialog has its own tree; while it is open, what is in it is still there.
+        return Content?.XamlRoot is { } root &&
+            VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is { } child && IsInside(element, child));
+    }
+
+    /// <summary>
+    /// Keeps the reader's place: the nearest part of the page that is still shown, else the page's first control.
+    /// A page switch decides for itself.
+    /// </summary>
+    private void ReturnStrandedFocus(List<DependencyObject> places, bool byKeyboard)
+    {
+        if (_pendingPageSwitchSettles > 0 || _shuttingDownProductWindows || Content?.XamlRoot is not { } root ||
+            OnboardingView?.Visibility == Visibility.Visible ||
+            !ReferenceEquals(FocusManager.GetFocusedElement(root), SidebarResizeHandle))
+        {
+            return;
+        }
+
+        MainContentGrid.UpdateLayout();
+        Control? landed = null;
+        foreach (var place in places)
+        {
+            if (IsInside(place, MainContentGrid) && (landed = FocusFirstControlIn(place)) is not null)
+            {
+                break;
+            }
+        }
+
+        landed ??= FocusFirstControlIn(MainContentGrid);
+        if (landed is not null && byKeyboard)
+        {
+            IgnoreOneMorePress(landed);
+        }
+    }
+
+    private static Control? FocusFirstControlIn(DependencyObject scope) =>
+        FocusManager.FindFirstFocusableElement(scope) is Control control && control.Focus(FocusState.Programmatic) ? control : null;
+
+    // The second half of a double press must not reach the control that was just given focus: after Start that is
+    // Stop. One Enter or Space is ignored there for as long as Windows counts two presses as a double one. Any other
+    // key ends it at once, and nothing runs on a timer.
+    private Control? _pressGuarded;
+    private long _pressGuardEnds;
+    private bool _swallowingSpace;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
+    private void IgnoreOneMorePress(Control control)
+    {
+        EndPressGuard();
+        _pressGuarded = control;
+        _pressGuardEnds = Environment.TickCount64 + GetDoubleClickTime();
+        control.PreviewKeyDown += PressGuarded_PreviewKeyDown;
+        control.PreviewKeyUp += PressGuarded_PreviewKeyUp;
+    }
+
+    private void EndPressGuard()
+    {
+        if (_pressGuarded is not { } control)
+        {
+            return;
+        }
+
+        control.PreviewKeyDown -= PressGuarded_PreviewKeyDown;
+        control.PreviewKeyUp -= PressGuarded_PreviewKeyUp;
+        _pressGuarded = null;
+        _swallowingSpace = false;
+    }
+
+    private void PressGuarded_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var space = e.Key == Windows.System.VirtualKey.Space;
+        if (_swallowingSpace && space)
+        {
+            e.Handled = true;
+        }
+        else if (!space && e.Key != Windows.System.VirtualKey.Enter)
+        {
+            EndPressGuard();
+        }
+        else if (!e.KeyStatus.WasKeyDown)
+        {
+            // A repeat of a key still held is not a second press; a button ignores it by itself.
+            if (Environment.TickCount64 >= _pressGuardEnds)
+            {
+                EndPressGuard();
+                return;
+            }
+
+            e.Handled = true;
+            if (space)
+            {
+                // A button clicks on the release of Space, so the release is ignored too.
+                _swallowingSpace = true;
+            }
+            else
+            {
+                EndPressGuard();
+            }
+        }
+    }
+
+    private void PressGuarded_PreviewKeyUp(object sender, KeyRoutedEventArgs e)
+    {
+        if (_swallowingSpace && e.Key == Windows.System.VirtualKey.Space)
+        {
+            e.Handled = true;
+            EndPressGuard();
+        }
     }
 }
