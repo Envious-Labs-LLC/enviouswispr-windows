@@ -120,7 +120,7 @@ public interface ISessionRecoveryState
 
     Task DiscardAudioSpoolAsync(DictationSessionId? sessionId = null) => Task.CompletedTask;
 
-    /// <summary>Whether this take's recording was written to disk and has not been deleted since.</summary>
+    /// <summary>Whether this take's recording is on disk, long enough for the next launch to read.</summary>
     bool HoldsRecordingOf(DictationSessionId sessionId) => false;
 }
 
@@ -600,9 +600,13 @@ public sealed class SessionPersistence : ISessionRecoveryState
             }
 
             await writer.MarkFinalizingAsync(cancellationToken).ConfigureAwait(false);
-            lock (_spoolGate)
+            // Startup replay deletes anything shorter than this unread, so no line may promise it.
+            if (writer.SamplesWritten >= RecoverySpoolConstants.MinimumSpokenSamples)
             {
-                _finalizedSpoolSessionId = sessionId;
+                lock (_spoolGate)
+                {
+                    _finalizedSpoolSessionId = sessionId;
+                }
             }
 
             await UpdateRunStateSpoolAsync(sessionId.Value, RecoverySpoolStatus.Finalizing, CancellationToken.None)

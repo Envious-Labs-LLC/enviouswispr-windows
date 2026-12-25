@@ -30,21 +30,24 @@ public sealed class KeptRecordingTests
         Assert.Equal("the words", Assert.Single(take.World.HistoryStore.Added).Text);
     }
 
-    [Fact]
-    public async Task ATimeLimitKeepsTheRecordingAndSaysSo()
+    [Theory]
+    [InlineData(2_000, "This dictation took too long. Its recording is safe and is transcribed the next time EnviousWispr starts.")]
+    // Shorter than the next launch will read: the line must not promise it.
+    [InlineData(300, "Session failed and was reset safely")]
+    public async Task ATimeLimitPromisesOnlyARecordingTheNextLaunchReads(int milliseconds, string line)
     {
         var clock = new Deterministic.ManualClock();
-        using var take = await RecordedTake.StartAsync(clock);
+        using var take = await RecordedTake.StartAsync(clock, milliseconds);
         var release = take.World.SubmitAsync(PushToTalkSignal.Released);
         await take.World.Engine.Entered.Task.WaitAsync(Patience);
 
         clock.Advance(TimeSpan.FromMinutes(4));
         await release.WaitAsync(Patience);
+        // The release can be answered while its cleanup is still ending; the line comes after that.
+        await (take.World.Coordinator.RetainedSlotCompletion ?? Task.CompletedTask).WaitAsync(Patience);
 
         Assert.Equal(1, take.LeftForTheNextLaunch);
-        Assert.Equal(
-            "This dictation took too long. Its recording is safe and is transcribed the next time EnviousWispr starts.",
-            take.World.View.Statuses[^1].Text);
+        Assert.Equal(line, take.World.View.Statuses[^1].Text);
     }
 
     [Theory]
@@ -94,7 +97,7 @@ public sealed class KeptRecordingTests
         /// <summary>The recordings a fresh start of the app would find.</summary>
         public int LeftForTheNextLaunch => new RecoverySpoolStore(_store.DirectoryPath).ListOrphanSpools().Count;
 
-        public static async Task<RecordedTake> StartAsync(TimeProvider? clock = null)
+        public static async Task<RecordedTake> StartAsync(TimeProvider? clock = null, int milliseconds = 2_000)
         {
             var take = new RecordedTake();
             take._store = new RecoverySpoolStore(Path.Combine(take._temp.Path, "spools"));
@@ -102,7 +105,7 @@ public sealed class KeptRecordingTests
             take.World = ComposedSessionWorld.CreateWithSpool("the words", take._store, () => next => sink = next, clock);
             take.World.Engine.Hold = true;
             await take.World.PressAsync();
-            sink!.Invoke(FakeAudioCapture.Script((true, 2_000)));
+            sink!.Invoke(FakeAudioCapture.Script((true, milliseconds)));
             return take;
         }
 

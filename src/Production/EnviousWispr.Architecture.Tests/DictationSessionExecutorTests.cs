@@ -543,6 +543,24 @@ public sealed class DictationSessionExecutorTests
     }
 
     [Fact]
+    public async Task AnInterruptionThatWaitedBehindATakeStillBeingWorkedOnSaysNothing()
+    {
+        var (executor, _, effects, _, _) = BuildWithFinalization();
+        await executor.ExecuteAsync(Press(), CancellationToken.None);
+        var background = TracingBackgroundWork.Instance!;
+        background.HoldStop = true;
+        var release = executor.ExecuteAsync(new SessionCommand(PushToTalkSignal.Released), CancellationToken.None);
+        await background.StopEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        effects.Trace.Clear();
+
+        await executor.ExpireAsync(Interruption(SystemLifecycleTransition.SessionLocked));
+
+        Assert.DoesNotContain("ShowInterruptionPending", effects.Trace);
+        background.AllowStopExit.SetResult();
+        await release.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task TheTeardownHandsOneDeadlineDownAsWhatIsLeftOfItAndJoinsTheDisposalUnderTheRest()
     {
         // ONE DEADLINE, NOT ONE PER OWNER. The watchdog's stop takes a second, the background's stop
@@ -753,9 +771,9 @@ public sealed class DictationSessionExecutorTests
     [Fact]
     public async Task CancellingProcessingReachesAFinalisationInFlightAndAStopStillRunning()
     {
-        // WINDOWS LOCKING CANCELS THE FINALISATION IN FLIGHT AT ONCE - the coordinator asks the
-        // executor before it queues the interruption - and a stop still running when it does finds
-        // the deadline already armed, so the token the finalisation is then handed is cancelled.
+        // THE SHELL'S EXIT CANCELS THE FINALISATION IN FLIGHT AT ONCE, and a stop still running when
+        // it does finds the deadline already armed, so the token the finalisation is then handed is
+        // cancelled.
         var (executor, _, effects, _, world) = BuildWithFinalization();
         var finalization = world.Finalization;
         await executor.ExecuteAsync(Press(), CancellationToken.None);
@@ -779,7 +797,7 @@ public sealed class DictationSessionExecutorTests
     public async Task TheDeadlineIsHeldThroughARecoveryStillRunningAndReleasedWhenItEnds()
     {
         // A FINALISATION THAT FAILED IS BEING RECOVERED, and the recovery is itself waiting on the
-        // background work. A lock arriving now still finds the deadline to cancel; the deadline is
+        // background work. An exit arriving now still finds the deadline to cancel; the deadline is
         // held for the whole of the recovery and let go only when the command ends.
         var (executor, _, effects, _, world) = BuildWithFinalization();
         var finalization = world.Finalization;

@@ -468,7 +468,6 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         return true;
     }
 
-
     private static void Cancel(CancellationTokenSource? processing)
     {
         try
@@ -485,6 +484,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
     public Task ExpireAsync(SessionCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
+        // A take still being worked on is not waiting to be recovered: its own line stays. Ref #577.
+        if (IsProcessing)
+        {
+            return Task.CompletedTask;
+        }
+
         using var dictation = _controller.CurrentSession is { } interrupted
             ? DictationScope.Begin(interrupted.Id.Value)
             : NoScope.Instance;
