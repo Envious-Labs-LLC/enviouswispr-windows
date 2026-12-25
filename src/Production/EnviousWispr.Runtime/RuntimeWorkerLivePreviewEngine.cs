@@ -79,6 +79,9 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
 
     public string EngineId => _engine.EngineId;
 
+    /// <summary>The preview's worker while one is alive, so its memory counts as the app's own.</summary>
+    public int? WorkerProcessId => _engine.WorkerProcessId;
+
     public async Task<RuntimeWorkerResult> StartAsync(
         CancellationToken cancellationToken = default)
     {

@@ -123,6 +123,9 @@ public enum DiagnosticRuntimeSelectionReason
 
     /// <summary>Nothing was selected: this processor architecture is not supported.</summary>
     SelectionFailedUnsupportedProcessorArchitecture,
+
+    /// <summary>The card is short on memory and the processor is faster here, so the processor was chosen.</summary>
+    ProcessorSelectedCardShortOfMemory,
 }
 
 public sealed record PrivacySafeDiagnosticRecord(

@@ -78,9 +78,28 @@ public partial class App
     /// </summary>
     private void ReportCardFailure(FinalAsrEngine engine)
     {
-        RecordCardFailure(engine);
-        _transcriptionReconfigurePending = true;
-        PostToLiveWindow(_ => TrySchedulePendingModelRefresh());
+        // Reading the card takes the window's thread; without a window there is nothing to move.
+        if (Leaving || _window is null)
+        {
+            RecordCardFailure(engine);
+            return;
+        }
+
+        PostToLiveWindow(_ => HandleCardFailure(engine));
+    }
+
+    private async void HandleCardFailure(FinalAsrEngine engine)
+    {
+        try
+        {
+            await RecordCardFailureUnlessShortAsync(engine).ConfigureAwait(true);
+            _transcriptionReconfigurePending = true;
+            TrySchedulePendingModelRefresh();
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            NoteGraphicsMemoryFailure(exception);
+        }
     }
 
     /// <summary>The same inventory meetings offer to transcribe with, so a removed model leaves both.</summary>
@@ -117,7 +136,7 @@ public partial class App
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
                 WantsVulkan(engine, hardware) &&
                 WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu,
-        };
+        } && !IsMovedForMemory(engine);
     }
 
     /// <summary>The app version and every graphics driver version: a change in either makes a model cold again.</summary>
@@ -218,7 +237,7 @@ public partial class App
         // NEVER WAITED FOR HERE. This runs inside the one delivery task, and while that is open Download,
         // Remove and Retry do nothing. A choice not yet serving goes on to the swap and starts on the
         // processor; the check comes later. Ref: #521.
-        if (check is GraphicsCheckRun.NotFree or GraphicsCheckRun.GivenUp &&
+        if (check is GraphicsCheckRun.NotFree or GraphicsCheckRun.GivenUp or GraphicsCheckRun.NoRoom &&
             !Leaving && wanted == RequestedFinalEngine() && RunsWhereItBelongs(wanted))
         {
             _transcriptionReconfigurePending = false;
@@ -233,7 +252,9 @@ public partial class App
         _configuredTranscription?.Engine == wanted &&
         _transcriptionEngine is { } running &&
         _lastHardwareSnapshot is { } hardware &&
-        running.Provider == (WantsVulkan(wanted, hardware) ? CheckedCardProvider(wanted) : RuntimeProviderKind.Cpu);
+        running.Provider == (WantsVulkan(wanted, hardware) && !IsMovedForMemory(wanted)
+            ? CheckedCardProvider(wanted)
+            : RuntimeProviderKind.Cpu);
 
     /// <summary>The model a start would use: the saved one, unless the environment names another.</summary>
     private FinalAsrEngine RequestedFinalEngine() =>
@@ -246,6 +267,7 @@ public partial class App
     /// running keeps taking dictation.
     /// </summary>
     private async Task<bool> KeepsRunningSpeechModelAsync(FinalAsrEngine wanted) =>
+        !_graphicsMemoryMoveDue &&
         _transcriptionEngine is not null &&
         _configuredTranscription is { Engine: var running } &&
         running != wanted &&
@@ -257,6 +279,9 @@ public partial class App
         Ran,
         NotFree,
         GivenUp,
+
+        /// <summary>The card has no room for the model, so its answer would be about memory, not the card.</summary>
+        NoRoom,
     }
 
     /// <summary>Set only while a check is running, so a click can stop it.</summary>
@@ -367,23 +392,23 @@ public partial class App
         }
 
         var hardware = _lastHardwareSnapshot!;
-        var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+
+        // A card with no room for the model answers "too slow", or fails, for a reason that is not the
+        // card's, so it is not checked now and is asked again once it has room (#549). A card too small
+        // is checked anyway: it has no room to wait for, and the measured speed decides.
+        if (await HasNoRoomForSpeechAsync(engine, cancellationToken).ConfigureAwait(true))
+        {
+            WaitForRoomToCheckTheCard(engine);
+            return GraphicsCheckRun.NoRoom;
+        }
+
+        if (_graphicsMemoryPolicy.IsAbout(WarmUpKey(engine)))
+        {
+            _graphicsMemoryPolicy.RoomFound();
+            ShowGraphicsMemory(engine);
+        }
+
         var whisper = engine == FinalAsrEngine.Whisper;
-        var processorThreads = whisper
-            ? WhisperRuntimeSelector.Select(
-                hardware, new LocalWhisperModelProbe().Probe(modelDirectory), RuntimeProviderPreference.Cpu).ThreadCount
-            : CohereRuntimeSelector.Select(hardware).ProcessorFallbackThreads;
-        var cardThreads = whisper ? processorThreads : CohereRuntimeSelector.Select(hardware).ThreadCount;
-        RuntimeWorkerTranscriptionEngine Create(RuntimeProviderKind provider) => new(new RuntimeWorkerTranscriptionOptions(
-            workerExecutable,
-            modelDirectory,
-            provider,
-            ParakeetModelPack.Quantized,
-            provider == RuntimeProviderKind.Cpu ? processorThreads : cardThreads,
-            CpuFallbackThreads: processorThreads,
-            Engine: engine,
-            WhisperPack: _whisperPackOnDisk,
-            Logger: _logger));
         var stamp = WarmUpStamp();
         var speech = KnownSpeech.Load();
         var limit = whisper ? WhisperCardLimit : CohereCardLimit;
@@ -417,8 +442,8 @@ public partial class App
                     speech,
                     whisper ? WhisperCardQuickEnough : CohereCardQuickEnough,
                     limit,
-                    () => Create(RuntimeProviderKind.Vulkan),
-                    () => Create(RuntimeProviderKind.Cpu),
+                    () => CreateSpeechProbe(engine, modelDirectory, hardware, RuntimeProviderKind.Vulkan),
+                    () => CreateSpeechProbe(engine, modelDirectory, hardware, RuntimeProviderKind.Cpu),
                     check,
                     whisper ? WhisperCardShareOfProcessorTime : 1.0),
                 check);
@@ -454,6 +479,28 @@ public partial class App
             return began ? GraphicsCheckRun.GivenUp : GraphicsCheckRun.NotFree;
         }
 
+        // The card may have filled while it was being checked: an answer other than a quick pass says
+        // nothing then, so it is given up, not recorded.
+        if (!SpeechWarmUp.VerdictStands(
+                verdict,
+                CardFit(engine, await ReadGraphicsMemoryAsync(engine, cancellationToken).ConfigureAwait(true))))
+        {
+            WarmUpLedger.Abandon();
+            if (alreadyServing)
+            {
+                SetStartupTranscriptionStatus(
+                    DictationStatus.Quiet("Local transcription ready").AboutTheTranscriptionEngine());
+            }
+
+            WaitForRoomToCheckTheCard(engine);
+            return GraphicsCheckRun.NoRoom;
+        }
+
+        if (verdict.ProcessorTime is { } processorTook)
+        {
+            WarmUpLedger.RecordProcessorTime(key, stamp, processorTook);
+        }
+
         if (verdict.Card != GraphicsCheckResult.Passed)
         {
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, verdict.Card switch
@@ -465,7 +512,39 @@ public partial class App
         }
 
         WarmUpLedger.Record(key, stamp, verdict.Provider);
+
+        // A card too small and ruled out is said now, not after the next dictation.
+        CheckGraphicsMemory(engine, take: null);
         return GraphicsCheckRun.Ran;
+    }
+
+    private async Task<bool> HasNoRoomForSpeechAsync(FinalAsrEngine engine, CancellationToken cancellationToken) =>
+        CardFit(engine, await ReadGraphicsMemoryAsync(engine, cancellationToken).ConfigureAwait(true)) ==
+        GraphicsMemoryFit.DoesNotFit;
+
+    /// <summary>An engine of its own for one check or timing of a Cohere or Whisper model.</summary>
+    private RuntimeWorkerTranscriptionEngine CreateSpeechProbe(
+        FinalAsrEngine engine,
+        string modelDirectory,
+        HardwareSnapshot hardware,
+        RuntimeProviderKind provider)
+    {
+        var whisper = engine == FinalAsrEngine.Whisper;
+        var processorThreads = whisper
+            ? WhisperRuntimeSelector.Select(
+                hardware, new LocalWhisperModelProbe().Probe(modelDirectory), RuntimeProviderPreference.Cpu).ThreadCount
+            : CohereRuntimeSelector.Select(hardware).ProcessorFallbackThreads;
+        var cardThreads = whisper ? processorThreads : CohereRuntimeSelector.Select(hardware).ThreadCount;
+        return new RuntimeWorkerTranscriptionEngine(new RuntimeWorkerTranscriptionOptions(
+            Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe"),
+            modelDirectory,
+            provider,
+            ParakeetModelPack.Quantized,
+            provider == RuntimeProviderKind.Cpu ? processorThreads : cardThreads,
+            CpuFallbackThreads: processorThreads,
+            Engine: engine,
+            WhisperPack: _whisperPackOnDisk,
+            Logger: _logger));
     }
 
     // The model may already be taking dictation on the processor; only then is it ready meanwhile.

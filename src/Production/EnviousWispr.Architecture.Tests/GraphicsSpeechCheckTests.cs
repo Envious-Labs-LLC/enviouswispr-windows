@@ -99,8 +99,11 @@ public sealed class GraphicsSpeechCheckTests
             },
             CancellationToken.None);
 
-        Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed, raced), verdict);
+        Assert.Equal(new SpeechWarmUpVerdict(used, GraphicsCheckResult.Passed, raced), verdict with { ProcessorTime = null });
         Assert.Equal(raced, processorStarted);
+
+        // A race also answers how long the processor took, which a card short on memory is held against (#549).
+        Assert.Equal(raced, verdict.ProcessorTime is not null);
     }
 
     [Fact]

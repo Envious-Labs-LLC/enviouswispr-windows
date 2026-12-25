@@ -7,11 +7,18 @@ namespace EnviousWispr.Services.Runtime;
 
 public sealed partial class RuntimeWorkerSupervisor
 {
-    private ProcessStartInfo BuildWorkerStartInfo(WorkerGeneration generation)
+    /// <summary>
+    /// Keeps the speech library off NVIDIA's cooperative matrix 2 path, which takes 0.9 GB more of the
+    /// card after a few dozen takes (#549).
+    /// </summary>
+    internal const string NoCooperativeMatrix2 = "GGML_VK_DISABLE_COOPMAT2";
+
+    /// <summary>How a speech worker is started, before anything about one run of it.</summary>
+    internal static ProcessStartInfo WorkerStartInfo(string executable, IEnumerable<string> arguments)
     {
         var startInfo = new ProcessStartInfo
         {
-            FileName = _workerExecutable,
+            FileName = executable,
             UseShellExecute = false,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -21,11 +28,18 @@ public sealed partial class RuntimeWorkerSupervisor
         startInfo.ArgumentList.Add("--parent-pid");
         startInfo.ArgumentList.Add(Environment.ProcessId.ToString(
             System.Globalization.CultureInfo.InvariantCulture));
-        foreach (var argument in _workerArguments)
+        foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
         }
 
+        startInfo.Environment[NoCooperativeMatrix2] = "1";
+        return startInfo;
+    }
+
+    private ProcessStartInfo BuildWorkerStartInfo(WorkerGeneration generation)
+    {
+        var startInfo = WorkerStartInfo(_workerExecutable, _workerArguments);
         if (_phaseJournal is not null)
         {
             generation.DiagnosticId = Guid.NewGuid();

@@ -846,10 +846,21 @@ public sealed partial class MainWindow
             return;
         }
 
-        SetLiveText(SpeechEngineNoticeText, normalized);
-        SpeechEngineNoticeBanner.Visibility = string.IsNullOrWhiteSpace(normalized)
+        // A card short on memory is said whenever nothing more urgent is, until it is not short.
+        var shown = string.IsNullOrWhiteSpace(normalized) ? _graphicsMemoryNotice : normalized;
+        SetLiveText(SpeechEngineNoticeText, shown);
+        SpeechEngineNoticeBanner.Visibility = string.IsNullOrWhiteSpace(shown)
             ? Visibility.Collapsed
             : Visibility.Visible;
+    }
+
+    private string _graphicsMemoryNotice = string.Empty;
+
+    /// <summary>The standing sentence about a card short on memory, or null to take it down (#549).</summary>
+    public void ShowGraphicsMemoryNotice(string? notice)
+    {
+        _graphicsMemoryNotice = notice ?? string.Empty;
+        ShowSpeechEngineNotice(_latestSpeechEngineNotice ?? string.Empty);
     }
 
     private bool _renderingSpeechModels;

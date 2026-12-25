@@ -249,15 +249,25 @@ public partial class App
         // card had nothing anywhere saying whether the card was absent, refused, or chosen and
         // broken. Ref: #102.
         DiagnosticRuntimeSelectionReason selectionReason;
-        _transcriptionEngine = engine switch
+        FollowGraphicsMemoryModel(engine);
+        if (IsMovedForMemory(engine))
         {
-            FinalAsrEngine.Whisper => CreateWhisperEngine(
-                workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
-            FinalAsrEngine.Parakeet => CreateParakeetEngine(
-                workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
-            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => CreateCohereEngine(
-                engine, workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
-        };
+            selectionReason = DiagnosticRuntimeSelectionReason.ProcessorSelectedCardShortOfMemory;
+            _transcriptionEngine = CreateCpuEngine(engine, workerExecutable, modelDirectory, hardware, whisperLanguage);
+        }
+        else
+        {
+            _transcriptionEngine = engine switch
+            {
+                FinalAsrEngine.Whisper => CreateWhisperEngine(
+                    workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
+                FinalAsrEngine.Parakeet => CreateParakeetEngine(
+                    workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
+                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => CreateCohereEngine(
+                    engine, workerExecutable, modelDirectory, hardware, whisperLanguage, out selectionReason),
+            };
+        }
+
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
             AppEventCode.RuntimeSelectionObserved,
@@ -306,21 +316,11 @@ public partial class App
         {
             // A CHECKED CARD THAT WILL NOT START IS NOT AN ERROR TO SHOW: the processor serves. Ref: #521.
             var checkedCardFailed = _transcriptionEngine.Provider == RuntimeProviderKind.Vulkan;
-            if (checkedCardFailed)
-            {
-                RecordCardFailure(engine);
-            }
 
             // Rechecked after the processor has had its turn, so the hash never delays the fallback.
             var startedOnGraphics = !checkedCardFailed && _transcriptionEngine.Provider != RuntimeProviderKind.Cpu;
             await _transcriptionEngine.DisposeAsync().ConfigureAwait(true);
-            _transcriptionEngine = engine switch
-            {
-                FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, whisperLanguage),
-                FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, whisperLanguage),
-                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
-                    CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, whisperLanguage),
-            };
+            _transcriptionEngine = CreateCpuEngine(engine, workerExecutable, modelDirectory, hardware, whisperLanguage);
             started = _transcriptionEngine is null
                 ? new RuntimeWorkerResult(false, RuntimeWorkerState.Faulted)
                 : await _transcriptionEngine.StartAsync().ConfigureAwait(true);
@@ -332,6 +332,15 @@ public partial class App
                 }
 
                 _transcriptionEngine = null;
+                if (checkedCardFailed)
+                {
+                    await RecordCardFailureUnlessShortAsync(engine).ConfigureAwait(true);
+
+                    // Neither device started, so nothing is left on the processor on memory's account.
+                    _graphicsMemoryPolicy.Reset();
+                    ShowGraphicsMemory(engine);
+                }
+
                 RecheckModelAfterLoadFailure(modelDirectory);
                 RecheckModelAfterLoadFailure(startedOnGraphics ? _cudaRuntimeDirectory : null);
                 SetStartupTranscriptionStatus(
@@ -348,6 +357,17 @@ public partial class App
             }
 
             WatchForLoadFailure(_transcriptionEngine!, modelDirectory);
+            // After the processor has started, so the reading never delays it.
+            if (checkedCardFailed)
+            {
+                await RecordCardFailureUnlessShortAsync(engine).ConfigureAwait(true);
+            }
+            else if (startedOnGraphics)
+            {
+                // No check to count against, but a full card still says so and brings speech back later.
+                await MoveOffShortCardAsync(engine).ConfigureAwait(true);
+            }
+
             RecheckModelAfterLoadFailure(modelDirectory);
             RecheckModelAfterLoadFailure(startedOnGraphics ? _cudaRuntimeDirectory : null);
             _configuredTranscription = _configuredTranscription with { ForcePreviewCpu = true };
@@ -367,9 +387,12 @@ public partial class App
             // processor" has been told a fact about our plumbing and nothing they can act on. Where
             // the run was never going to be on a card, there is no consequence to report and the
             // quiet line stands.
+            WatchGraphicsMemory(engine);
             SetStartupTranscriptionStatus(
                 (missingChoice is { } unavailable
                     ? StandInStatus(unavailable, engine)
+                    : IsMovedForMemory(engine) && GraphicsMemoryStatus(engine) is { } shortOfMemory
+                    ? shortOfMemory
                     : degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart && !checkedCardFailed
                     ? DictationStatus.Advisory(
                         "Your graphics card did not start, so dictation is slower", StatusActions.OpenTranscription)
@@ -412,6 +435,8 @@ public partial class App
         SetStartupTranscriptionStatus(
             (missingChoice is { } absent
                 ? StandInStatus(absent, engine)
+                : IsMovedForMemory(engine) && GraphicsMemoryStatus(engine) is { } moved
+                ? moved
                 : announceReadiness && !Leaving
                     ? DictationStatus.EngineReady()
                     : DictationStatus.Quiet("Local transcription ready"))
@@ -419,6 +444,7 @@ public partial class App
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
         SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
         _meetingUiHost?.NotifyStateChanged();
+        WatchGraphicsMemory(engine);
 
         // Serving from the processor until the card is ready: warm up, then start again on the faster.
         if (NeedsWarmUp(engine, hardware))
@@ -498,6 +524,20 @@ public partial class App
         _previewEngine.WorkerStartFailed += () => QueueModelRecheck(previewModel);
         _livePreviewOptions = options;
     }
+
+    /// <summary>The model on the processor: the fallback behind a card, and where a short card sends it.</summary>
+    private RuntimeWorkerTranscriptionEngine? CreateCpuEngine(
+        FinalAsrEngine engine,
+        string workerExecutable,
+        string modelDirectory,
+        HardwareSnapshot hardware,
+        string language) => engine switch
+        {
+            FinalAsrEngine.Whisper => CreateCpuWhisperEngine(workerExecutable, modelDirectory, hardware, language),
+            FinalAsrEngine.Parakeet => CreateCpuParakeetEngine(workerExecutable, modelDirectory, hardware, language),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
+                CreateCpuCohereEngine(engine, workerExecutable, modelDirectory, hardware, language),
+        };
 
     private RuntimeWorkerTranscriptionEngine CreateCohereEngine(
         FinalAsrEngine engine,
@@ -760,7 +800,7 @@ public partial class App
         {
             // The card's check holds for meetings too: a worker of their own runs where dictation would.
             var selection = CohereRuntimeSelector.Select(hardware);
-            var provider = CohereProvider(engine, selection);
+            var provider = IsMovedForMemory(engine) ? RuntimeProviderKind.Cpu : CohereProvider(engine, selection);
             return new MeetingDedicatedWorkerSpec(
                 workerExecutable,
                 modelDirectory,
@@ -789,8 +829,9 @@ public partial class App
             var models = new LocalWhisperModelProbe().Probe(modelDirectory);
             var primary = WhisperRuntimeSelector.Select(hardware, models);
             var cpu = WhisperRuntimeSelector.Select(hardware, models, RuntimeProviderPreference.Cpu);
-            if (primary.Provider == RuntimeProviderKind.Vulkan &&
-                CheckedCardProvider(FinalAsrEngine.Whisper) != RuntimeProviderKind.Vulkan)
+            if ((primary.Provider == RuntimeProviderKind.Vulkan &&
+                    CheckedCardProvider(FinalAsrEngine.Whisper) != RuntimeProviderKind.Vulkan) ||
+                IsMovedForMemory(FinalAsrEngine.Whisper))
             {
                 primary = cpu;
             }

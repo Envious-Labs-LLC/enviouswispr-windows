@@ -113,9 +113,16 @@ public static class WindowsSetupRecommender
         }
 
         // Large as on macOS, for 16 GB and a graphics card of its own. A card we cannot tell gets Small.
-        // Windows reports a little under the installed memory, so the figure is rounded first.
+        // Windows reports a little under the installed memory, so the figure is rounded first. The card
+        // must also hold Large beside the polish model Setup suggests (#549).
         var large = snapshot.GpuKind is GpuAccelerationKind.NvidiaCuda or GpuAccelerationKind.DiscreteVulkan &&
-            Math.Round(snapshot.TotalRamGb) >= CohereLargeMinimumRamGb;
+            Math.Round(snapshot.TotalRamGb) >= CohereLargeMinimumRamGb &&
+            GraphicsMemoryNeeds.CardCanHold(
+                snapshot.DedicatedVramGb,
+                GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized)
+                    .GetValueOrDefault() + GraphicsMemoryNeeds.Polish(recommendation.Polish.PrimaryModelId),
+                GraphicsMemoryNeeds.Speech(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized)
+                    .GetValueOrDefault() + GraphicsMemoryNeeds.Polish(recommendation.Polish.PrimaryModelId));
         var model = large ? SpeechModels.CohereLarge : SpeechModels.CohereSmall;
         var sizeBytes = (large ? 1_434L : 368L) * 1024 * 1024;
         return recommendation with
