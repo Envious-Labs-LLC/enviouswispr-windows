@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using EnviousWispr.Core.Runtime;
@@ -12,8 +13,8 @@ namespace EnviousWispr.Services.Diagnostics;
 /// </summary>
 /// <remarks>
 /// NOTHING WAITS LONG FOR IT. A reading runs off the caller's thread and gives up after
-/// <see cref="DefaultTimeout"/>; while one is stuck no other is started. Every way of not knowing
-/// answers null.
+/// <see cref="DefaultTimeout"/>, the wait for one already running included; while one is stuck no other
+/// is started. Every way of not knowing answers null.
 /// </remarks>
 public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
 {
@@ -27,8 +28,10 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
     private readonly Lock _gate = new();
     private Task<GraphicsMemoryReading?>? _inFlight;
 
+    private static readonly GraphicsCardReadings Windows = new(GraphicsCard.Find, GraphicsMemoryCounters.Read);
+
     public GraphicsMemoryReader()
-        : this(ReadFromWindows, DefaultTimeout)
+        : this(Windows.Read, DefaultTimeout)
     {
     }
 
@@ -51,26 +54,39 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
             return pretend;
         }
 
-        Task<GraphicsMemoryReading?> reading;
-        lock (_gate)
-        {
-            // One at a time: a driver that stopped answering must not collect a thread per take.
-            if (_inFlight is { IsCompleted: false })
-            {
-                return null;
-            }
-
-            var pids = ownProcessIds.ToArray();
-            reading = _inFlight = Task.Run(() => _read(card, pids), CancellationToken.None);
-        }
-
+        var pids = ownProcessIds.ToArray();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(_timeout);
         try
         {
-            return await reading.WaitAsync(_timeout, cancellationToken).ConfigureAwait(false);
+            Task<GraphicsMemoryReading?>? mine;
+            while ((mine = TryStart(card, pids, out var running)) is null)
+            {
+                // The one before may be about another card or other processes, so it is waited out.
+                await Task.WhenAny(running!).WaitAsync(limit.Token).ConfigureAwait(false);
+            }
+
+            return await mine.WaitAsync(limit.Token).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        catch (Exception exception) when (
+            !cancellationToken.IsCancellationRequested && exception is not OutOfMemoryException)
         {
             return null;
+        }
+    }
+
+    // One at a time: a driver that stopped answering must not collect a thread per take.
+    private Task<GraphicsMemoryReading?>? TryStart(
+        GraphicsCardChoice card,
+        int[] pids,
+        out Task<GraphicsMemoryReading?>? running)
+    {
+        lock (_gate)
+        {
+            running = _inFlight;
+            return running is { IsCompleted: false }
+                ? null
+                : _inFlight = Task.Run(() => _read(card, pids), CancellationToken.None);
         }
     }
 
@@ -101,13 +117,37 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
         reading = new GraphicsMemoryReading(total, values.GetValueOrDefault("used"), values.GetValueOrDefault("own"));
         return true;
     }
+}
 
-    private static GraphicsMemoryReading? ReadFromWindows(
-        GraphicsCardChoice choice,
-        IReadOnlyCollection<int> ownProcessIds)
+/// <summary>
+/// A card is looked for once and kept while Windows' counters still know its identifier: a driver
+/// update or restart gives it a new one. Finding nothing is not kept either.
+/// </summary>
+internal sealed class GraphicsCardReadings(
+    Func<GraphicsCardChoice, GraphicsCard?> find,
+    Func<GraphicsCard, IReadOnlyCollection<int>, GraphicsMemoryReading?> count)
+{
+    private readonly ConcurrentDictionary<GraphicsCardChoice, GraphicsCard> _found = new();
+
+    public GraphicsMemoryReading? Read(GraphicsCardChoice choice, IReadOnlyCollection<int> ownProcessIds)
     {
-        var card = GraphicsCard.Find(choice);
-        return card is null ? null : GraphicsMemoryCounters.Read(card, ownProcessIds);
+        if (!_found.TryGetValue(choice, out var card))
+        {
+            if (find(choice) is not { } found)
+            {
+                return null;
+            }
+
+            card = _found[choice] = found;
+        }
+
+        var reading = count(card, ownProcessIds);
+        if (reading is null)
+        {
+            _found.TryRemove(choice, out _);
+        }
+
+        return reading;
     }
 }
 
@@ -136,23 +176,8 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
     private const int HeapsOffset = 264;
     private const int HeapStride = 16;
 
-    private static readonly Lock CacheGate = new();
-    private static readonly Dictionary<GraphicsCardChoice, GraphicsCard?> Found = [];
-
-    /// <summary>Found once per run: neither the card nor its identifier changes while the app runs.</summary>
-    public static GraphicsCard? Find(GraphicsCardChoice choice)
-    {
-        lock (CacheGate)
-        {
-            if (!Found.TryGetValue(choice, out var card))
-            {
-                card = choice == GraphicsCardChoice.Cuda ? FindCuda() : FindVulkan(choice);
-                Found[choice] = card;
-            }
-
-            return card;
-        }
-    }
+    public static GraphicsCard? Find(GraphicsCardChoice choice) =>
+        choice == GraphicsCardChoice.Cuda ? FindCuda() : FindVulkan(choice);
 
     /// <summary>Which of the listed devices the library opens, by their kinds in the order Vulkan gives them.</summary>
     internal static int? Choose(GraphicsCardChoice choice, IReadOnlyList<uint> deviceTypes)

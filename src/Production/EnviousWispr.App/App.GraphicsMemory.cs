@@ -107,7 +107,7 @@ public partial class App
                 }
 
                 var before = _graphicsMemoryPolicy.Placement;
-                _graphicsMemoryPolicy.Reading(key, GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine)));
+                _graphicsMemoryPolicy.Reading(key, reading, GraphicsMemoryNeed(engine));
                 var processorTime = WarmUpLedger.ProcessorTimeFor(key, WarmUpStamp());
                 if (take is { Warm: true })
                 {
@@ -143,8 +143,21 @@ public partial class App
                 _graphicsMemoryGate.Release();
             }
         }
-        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
+            NoteGraphicsMemoryFailure(exception);
+        }
+    }
+
+    /// <summary>
+    /// The checks run after every take on the window's thread, unawaited: one that fails costs a line in
+    /// the log, never the app. Closing cancels them, which is not a failure.
+    /// </summary>
+    private void NoteGraphicsMemoryFailure(Exception exception)
+    {
+        if (exception is not (OperationCanceledException or ObjectDisposedException))
+        {
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.GraphicsMemoryCheckFailed));
         }
     }
 
@@ -376,8 +389,11 @@ public partial class App
                 _speechWarmUpGate.Release();
             }
         }
-        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
+            // A processor that cannot be timed is not tried again after every take.
+            _processorNotTimed.Add(WarmUpKey(engine));
+            NoteGraphicsMemoryFailure(exception);
         }
         finally
         {

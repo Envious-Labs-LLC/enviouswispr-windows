@@ -96,8 +96,9 @@ public partial class App
             _transcriptionReconfigurePending = true;
             TrySchedulePendingModelRefresh();
         }
-        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
+            NoteGraphicsMemoryFailure(exception);
         }
     }
 

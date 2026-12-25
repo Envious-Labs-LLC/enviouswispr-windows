@@ -517,4 +517,7 @@ public enum AppEventCode
 
     /// <summary>The card's free memory could not be read, so nothing is done about it. Local only.</summary>
     GraphicsMemoryUnreadable,
+
+    /// <summary>Acting on the card's memory failed; speech stays where it is. Local only.</summary>
+    GraphicsMemoryCheckFailed,
 }

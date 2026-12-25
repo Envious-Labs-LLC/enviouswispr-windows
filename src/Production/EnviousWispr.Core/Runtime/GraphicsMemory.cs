@@ -141,7 +141,11 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
     }
 
-    public void Reading(string model, GraphicsMemoryFit fit)
+    /// <remarks>
+    /// Coming back to the card asks for one margin more than leaving it did, so a card at the limit does
+    /// not change its mind after every dictation.
+    /// </remarks>
+    public void Reading(string model, GraphicsMemoryReading? reading, long? needBytes)
     {
         if (!IsAbout(model))
         {
@@ -149,7 +153,8 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
 
         _lastReading = clock.GetUtcNow();
-        switch (fit)
+        var need = Placement == GraphicsMemoryPlacement.Card ? needBytes : needBytes + GraphicsMemoryNeeds.MarginBytes;
+        switch (GraphicsMemoryNeeds.Fit(reading, need))
         {
             case GraphicsMemoryFit.Fits:
                 Placement = GraphicsMemoryPlacement.Card;

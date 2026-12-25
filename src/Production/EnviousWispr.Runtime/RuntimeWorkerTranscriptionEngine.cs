@@ -634,7 +634,15 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
 
         if (_provider != RuntimeProviderKind.Cpu)
         {
-            GraphicsTakeCompleted?.Invoke(new GraphicsTake(took, audioDuration, warm));
+            try
+            {
+                GraphicsTakeCompleted?.Invoke(new GraphicsTake(took, audioDuration, warm));
+            }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+            {
+                // The words are on their way back: whatever a listener does, they arrive.
+                _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.GraphicsMemoryCheckFailed));
+            }
         }
 
         return new Transcript(
