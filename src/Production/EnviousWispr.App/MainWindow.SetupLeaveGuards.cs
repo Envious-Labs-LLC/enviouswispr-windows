@@ -626,11 +626,12 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// The resize handle is the last tab stop, so the window drops focus on it when the control that had it is hidden,
-    /// disabled or removed (#571). Tab and the arrow keys arrive with a direction and are left alone.
+    /// disabled or removed (#571). A move away from a control that is still there, such as Tab, is left alone.
     /// </summary>
     private void SidebarResizeHandle_GettingFocus(UIElement sender, GettingFocusEventArgs args)
     {
-        if (args.Direction != FocusNavigationDirection.None || args.OldFocusedElement is not UIElement lost)
+        // Not decided by args.Direction: the framework's own move off a vanished control can carry one.
+        if (args.OldFocusedElement is not UIElement lost)
         {
             return;
         }
@@ -717,7 +718,7 @@ public sealed partial class MainWindow
     // key ends it at once, and nothing runs on a timer.
     private Control? _pressGuarded;
     private long _pressGuardEnds;
-    private bool _swallowingSpace;
+    private Windows.System.VirtualKey? _ignoredKey;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDoubleClickTime();
@@ -741,45 +742,39 @@ public sealed partial class MainWindow
         control.PreviewKeyDown -= PressGuarded_PreviewKeyDown;
         control.PreviewKeyUp -= PressGuarded_PreviewKeyUp;
         _pressGuarded = null;
-        _swallowingSpace = false;
+        _ignoredKey = null;
     }
 
     private void PressGuarded_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        var space = e.Key == Windows.System.VirtualKey.Space;
-        if (_swallowingSpace && space)
+        if (e.Key == _ignoredKey)
         {
             e.Handled = true;
         }
-        else if (!space && e.Key != Windows.System.VirtualKey.Enter)
+        else if (e.Key is not (Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space))
         {
             EndPressGuard();
         }
-        else if (!e.KeyStatus.WasKeyDown)
+        else if (e.KeyStatus.WasKeyDown)
         {
-            // A repeat of a key still held is not a second press; a button ignores it by itself.
-            if (Environment.TickCount64 >= _pressGuardEnds)
-            {
-                EndPressGuard();
-                return;
-            }
-
+            // Still held from the press that removed the old control. A button takes such a repeat for a new press.
             e.Handled = true;
-            if (space)
-            {
-                // A button clicks on the release of Space, so the release is ignored too.
-                _swallowingSpace = true;
-            }
-            else
-            {
-                EndPressGuard();
-            }
+        }
+        else if (_ignoredKey is null && Environment.TickCount64 < _pressGuardEnds)
+        {
+            // A button clicks on the release, so the whole press is ignored: this, its repeats and its release.
+            e.Handled = true;
+            _ignoredKey = e.Key;
+        }
+        else
+        {
+            EndPressGuard();
         }
     }
 
     private void PressGuarded_PreviewKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (_swallowingSpace && e.Key == Windows.System.VirtualKey.Space)
+        if (e.Key == _ignoredKey)
         {
             e.Handled = true;
             EndPressGuard();
