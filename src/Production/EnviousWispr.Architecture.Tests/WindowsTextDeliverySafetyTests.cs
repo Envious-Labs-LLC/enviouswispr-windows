@@ -849,8 +849,8 @@ public sealed class WindowsTextDeliverySafetyTests
     [ClipboardFact]
     public async Task AnInsertionWriteThatEmptiedTheClipboardAndThenFailedGivesTheClipboardBack()
     {
-        // #242: THE FIRST WRITE FAILS AFTER EMPTYING THE CLIPBOARD, as OleSetClipboard can (it empties before
-        // it offers a format) - here the real clipboard is really emptied on the paste's own thread, then the
+        // #242: THE FIRST WRITE FAILS AFTER EMPTYING THE CLIPBOARD, as a clipboard write can (it empties before
+        // it sets a format) - here the real clipboard is really emptied on the paste's own thread, then the
         // write throws. The empty is our own change, so the person's clipboard is put back.
         const string sentinel = "EnviousWispr sentinel copied before the paste";
         using var guard = ClipboardGuard.Capture();
@@ -916,7 +916,7 @@ public sealed class WindowsTextDeliverySafetyTests
             {
                 System.Windows.Forms.Clipboard.Clear();
                 holder.Open();
-                Marshal.ThrowExceptionForHR(ClipboardCantClose); // what OleSetClipboard answers when it fails after emptying
+                Marshal.ThrowExceptionForHR(ClipboardCantClose); // a write that fails after emptying
                 return default;
             },
             CancellationToken.None);
@@ -959,10 +959,10 @@ public sealed class WindowsTextDeliverySafetyTests
         Assert.False(pasted.ClipboardUncertain);
     }
 
-    /// <summary>CLIPBRD_E_CANT_OPEN: OleSetClipboard could not open the clipboard, before changing anything.</summary>
+    /// <summary>CLIPBRD_E_CANT_OPEN: a write that could not open the clipboard, before changing anything.</summary>
     private const int ClipboardCantOpen = unchecked((int)0x800401D0);
 
-    /// <summary>CLIPBRD_E_CANT_CLOSE: OleSetClipboard failed after it had opened and emptied the clipboard.</summary>
+    /// <summary>CLIPBRD_E_CANT_CLOSE: a write that failed after it had opened and emptied the clipboard.</summary>
     private const int ClipboardCantClose = unchecked((int)0x800401D4);
 
     /// <summary>A clipboard writer that, for the named payload only, really empties the clipboard on the calling thread and then fails; every other payload is written for real.</summary>
@@ -971,7 +971,7 @@ public sealed class WindowsTextDeliverySafetyTests
         if (text == failingPayload)
         {
             System.Windows.Forms.Clipboard.Clear();
-            Marshal.ThrowExceptionForHR(ClipboardCantClose); // what OleSetClipboard answers when it fails after emptying
+            Marshal.ThrowExceptionForHR(ClipboardCantClose); // a write that fails after emptying
         }
 
         return WindowsClipboardPaste.UnmarkedClipboardWriter(window, text, expected);
@@ -981,7 +981,7 @@ public sealed class WindowsTextDeliverySafetyTests
     [ClipboardFact]
     public async Task QuickAddsClearingWriteThatEmptiedTheClipboardAndThenFailedGivesTheClipboardBack()
     {
-        // #247: THE CLEARING WRITE BEFORE THE COPY EMPTIES THE CLIPBOARD AND THEN FAILS, as OleSetClipboard can.
+        // #247: THE CLEARING WRITE BEFORE THE COPY EMPTIES THE CLIPBOARD AND THEN FAILS, as a clipboard write can.
         // The empty is our own change, so the person's clipboard is put back, and no Copy is sent.
         const string sentinel = "EnviousWispr sentinel copied before Quick Add";
         using var guard = ClipboardGuard.Capture();

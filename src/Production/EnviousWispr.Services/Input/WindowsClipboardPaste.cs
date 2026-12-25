@@ -1091,8 +1091,8 @@ internal static partial class WindowsClipboardPaste
     /// <summary>Waits on the clipboard thread WITHOUT stopping it from answering the messages other writers send it (#247).</summary>
     /// <remarks>
     /// THE CLIPBOARD'S OWNER IS SENT MESSAGES, AND THE SENDER WAITS FOR THE ANSWER. Whoever writes next calls
-    /// EmptyClipboard, which SendMessages WM_DESTROYCLIPBOARD to the owner's window - after any write of ours, the
-    /// OLE window of this thread - and does not return until it is handled. Thread.Sleep handles nothing: measured on
+    /// EmptyClipboard, which SendMessages WM_DESTROYCLIPBOARD to the owner's window - after any write of ours, a
+    /// window of this thread - and does not return until it is handled. Thread.Sleep handles nothing: measured on
     /// the real app, the target's answer to Quick Add's Copy took 1,044 ms, held behind our wait, and landed after
     /// we had given up. Joining the current thread never completes, so it waits the full time, and on an STA thread
     /// the runtime's wait is a COM modal wait (CoWaitForMultipleHandles) that dispatches sent messages and incoming
@@ -1110,7 +1110,7 @@ internal static partial class WindowsClipboardPaste
     /// <remarks>
     /// WINFORMS' RETRY SLEEPS WITHOUT PUMPING. The clipboard is most often held by a writer that is itself waiting
     /// for this thread to answer WM_DESTROYCLIPBOARD, and a retry that does not answer can only run out. So each write
-    /// is asked of WinForms once (retryTimes 0: no sleep of its own) and retried here; the last failure is thrown.
+    /// is tried once (a WinForms write with retryTimes 0: no sleep of its own) and retried here; the last failure is thrown.
     ///
     /// A RETRY NEVER WRITES OVER A NEWER WRITE BY SOMEBODY ELSE. The pumping wait is exactly what lets the writer we
     /// were waiting on finish, so by the next try their copy may be on the clipboard; trying again would replace it.
