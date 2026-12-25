@@ -837,9 +837,11 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
         int TrimmedStartSample,
         int TrimmedLength);
 
+    /// <summary>One decoder step. <c>Confidence</c> is the model's probability for the token it chose.</summary>
     internal readonly record struct ParakeetDecoderStepResult(
         int Token,
-        int Step);
+        int Step,
+        float Confidence = 1f);
 
     internal interface IParakeetRunContext : IDisposable;
 
@@ -1334,13 +1336,15 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
                     allowedTokenMask,
                     blockedTokenMask);
                 var step = ParakeetVocabulary.IndexOfMaximum(output[vocabularySize..]);
+                var confidence = 1f;
                 if (token != blankIndex)
                 {
+                    confidence = ParakeetVocabulary.Probability(output[..vocabularySize], token);
                     TensorSpan<float>(result[1])[..state1.Length].CopyTo(state1);
                     TensorSpan<float>(result[2])[..state2.Length].CopyTo(state2);
                 }
 
-                return new ParakeetDecoderStepResult(token, step);
+                return new ParakeetDecoderStepResult(token, step, confidence);
             }
             catch (OnnxRuntimeException exception) when (cancellationToken.IsCancellationRequested)
             {

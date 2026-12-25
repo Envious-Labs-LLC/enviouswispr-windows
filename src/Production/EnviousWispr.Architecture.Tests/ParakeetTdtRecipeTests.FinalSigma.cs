@@ -340,10 +340,11 @@ public sealed partial class ParakeetTdtRecipeTests
     [Fact]
     public void TheSigmaOnlyARepairProbeHeardGoesToTheWordBesideTheGap()
     {
-        var backend = new ScriptedRecipeBackend((_, frame, _, _, _) => frame switch
+        // Only the first probe starts on the word. A later cut of real audio would not hold it at all.
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) => (window, frame) switch
         {
-            0 => (1, 1),
-            1 => (Unknown, 1),
+            (0, 0) => (1, 1),
+            (0, 1) => (Unknown, 1),
             _ => (SeamBlank, 1),
         });
         using var runContext = backend.CreateRunContext(CancellationToken.None);

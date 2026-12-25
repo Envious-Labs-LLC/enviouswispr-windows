@@ -117,8 +117,9 @@ public sealed partial class ParakeetTdtRecipeTests
                 (240_000, 238_080 + 1_280),
                 (240_000, 238_080),
             ],
-            backend.PreprocessCalls);
-        Assert.Equal(3, backend.FirstStepStates.Count);
+            backend.PreprocessCalls.Take(3));
+        // Nothing answered, so repair decodes follow the three windows; each decode starts fresh too.
+        Assert.Equal(backend.PreprocessCalls.Count, backend.FirstStepStates.Count);
         Assert.All(backend.FirstStepStates, state =>
         {
             Assert.All(state.State1, v => Assert.Equal(0f, v));
@@ -171,7 +172,8 @@ public sealed partial class ParakeetTdtRecipeTests
         var result = recipe.Transcribe(samples, null, null, runContext, CancellationToken.None);
 
         Assert.Equal(2, result.WindowCount);
-        Assert.Equal([(240_000, 238_080), (240_000, 237_440)], backend.PreprocessCalls);
+        // The calls after the two windows are repair decodes for the speech this script leaves wordless.
+        Assert.Equal([(240_000, 238_080), (240_000, 237_440)], backend.PreprocessCalls.Take(2));
         Assert.True(lastChunkFinalSeen);
         Assert.Equal("cat.", recipe.TokensToText(result.Tokens));
 
@@ -519,6 +521,413 @@ public sealed partial class ParakeetTdtRecipeTests
         Assert.Empty(silentBackend.PreprocessCalls);
     }
 
+    // #545: the model can return nothing for a whole slice of clear speech, and which slice is
+    // empty depends on its exact cut. A repair that only ever cuts at one length can fail twice.
+    [Fact]
+    public void SeamGapRepairRecoversSpeechWhenEveryFullLengthSliceComesBackEmpty()
+    {
+        ScriptedRecipeBackend? backend = null;
+        var heard = false;
+        backend = new ScriptedRecipeBackend((_, frame, _, _, _) =>
+            !heard && frame == 20 && backend!.PreprocessCalls[^1].ValidLength < ParakeetTdtRecipe.RepairWindowSamples && (heard = true)
+                ? (5, 1) // " sat", heard only by a shorter slice
+                : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(15.0),
+            [new(2, 5, 1), new(7, 170, 1)],
+            null,
+            null,
+            runContext,
+            CancellationToken.None);
+
+        Assert.Equal("cat sat mat", recipe.TokensToText(repaired));
+    }
+
+    // #545: the same blank slice at the start of a recording has no word before it, so it is no
+    // "gap between two words" and is never looked at.
+    [Fact]
+    public void SeamGapRepairRecoversSpeechBeforeTheFirstWord()
+    {
+        ScriptedRecipeBackend? backend = null;
+        var heard = false;
+        backend = new ScriptedRecipeBackend((_, frame, _, _, _) =>
+            !heard && frame == 20 && backend!.PreprocessCalls[^1].ValidLength < ParakeetTdtRecipe.RepairWindowSamples && (heard = true)
+                ? (5, 1) // " sat", heard only by a shorter slice
+                : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(15.0),
+            [new(2, 150, 1), new(7, 151, 1)],
+            null,
+            null,
+            runContext,
+            CancellationToken.None);
+
+        Assert.Equal("sat cat mat", recipe.TokensToText(repaired));
+    }
+
+    // #545: and after the last word, where there is no word on the right.
+    [Fact]
+    public void SeamGapRepairRecoversSpeechAfterTheLastWord()
+    {
+        ScriptedRecipeBackend? backend = null;
+        var heard = false;
+        backend = new ScriptedRecipeBackend((_, frame, _, _, _) =>
+            !heard && frame == 20 && backend!.PreprocessCalls[^1].ValidLength < ParakeetTdtRecipe.RepairWindowSamples && (heard = true)
+                ? (5, 1)
+                : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(15.0),
+            [new(2, 2, 1), new(7, 20, 1)],
+            null,
+            null,
+            runContext,
+            CancellationToken.None);
+
+        Assert.Equal("cat mat sat", recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void SeamGapRepairRecoversARecordingThatCameBackWithNoWordsAtAll()
+    {
+        ScriptedRecipeBackend? backend = null;
+        var heard = false;
+        backend = new ScriptedRecipeBackend((_, frame, _, _, _) =>
+            !heard && frame == 20 && backend!.PreprocessCalls[^1].ValidLength < ParakeetTdtRecipe.RepairWindowSamples && (heard = true)
+                ? (5, 1)
+                : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(Loud(15.0), [], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("sat", recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void SeamGapRepairStopsAtItsRunLimitWhenNothingAnswers()
+    {
+        var backend = new ScriptedRecipeBackend();
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        // A word every 20 frames leaves a gap between each pair: far more gaps than the limit allows.
+        var tokens = Enumerable.Range(0, 100)
+            .Select(i => new ParakeetTdtRecipe.DecodedToken(2, i * 20, 1))
+            .ToList();
+
+        var repaired = CreateRecipe(backend).RepairSeamGaps(
+            Loud(160.0),
+            tokens,
+            null,
+            null,
+            runContext,
+            CancellationToken.None);
+
+        Assert.Equal(tokens, repaired);
+        Assert.Equal(ParakeetTdtRecipe.MaxRepairRuns, backend.PreprocessCalls.Count);
+    }
+
+    [Fact]
+    public void ALongTakeWhoseEveryWindowIsEmptyIsStillRetried()
+    {
+        var encodes = 0;
+        var heard = false;
+        var backend = new ScriptedRecipeBackend((_, frame, _, _, _) =>
+            !heard && encodes > 2 && frame == 20 && (heard = true) ? (5, 1) : (BlankIndex, 1));
+        backend.OnEncode += () => encodes++;
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        // 20 s is two windows; both answer nothing, and only the third decode hears the word.
+        var result = recipe.Transcribe(Loud(20.0), null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("sat", recipe.TokensToText(result.Tokens));
+        Assert.Equal(1, result.RepairCount);
+    }
+
+    [Fact]
+    public void SeamGapRepairFillsAGapWhoseWordIsFinishedByThePieceAfterIt()
+    {
+        // The main decode kept only the last piece, "s", of a word; the slice hears all of it.
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) =>
+            window > 0 ? (BlankIndex, 1) : frame == 17 ? (5, 1) : frame == 34 ? (3, 1) : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(3.0), [new(2, 0, 1), new(3, 35, 1)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("cat sats", recipe.TokensToText(repaired));
+    }
+
+    // Each case at a retry's two edges. Words before the gap sit at frames 0 and 1, words after it at 35
+    // and 36; `heard` is what the slice answers, as pairs of token and frame.
+    [Theory]
+    // The edge after the word before the gap.
+    [InlineData(new[] { 2 }, new[] { 7 }, new[] { 2, 0, 3, 3, 5, 17 }, "cat sat mat")] // starts before the gap, ends in it
+    [InlineData(new[] { 2 }, new[] { 7 }, new[] { 2, 2, 5, 17 }, "cat sat mat")] // the same word again
+    [InlineData(new[] { 2 }, new[] { 7 }, new[] { 2, 2, 3, 3, 5, 17 }, "cat sat mat")] // the same word with one more piece
+    [InlineData(new[] { 2, 3 }, new[] { 7 }, new[] { 2, 4, 3, 5, 5, 17 }, "cats sat mat")] // a word of two pieces again
+    [InlineData(new[] { 0 }, new[] { 7 }, new[] { 1, 3, 5, 17 }, "the sat mat")] // only the capital differs
+    [InlineData(new[] { 2, 4 }, new[] { 7 }, new[] { 4, 4, 5, 17 }, "cat. sat mat")] // its full stop again
+    [InlineData(new[] { 2 }, new[] { 7 }, new[] { 2, 12, 5, 17 }, "cat cat sat mat")] // really said twice
+    // The edge before what follows the gap.
+    [InlineData(new[] { 2 }, new[] { 7 }, new[] { 5, 17, 7, 31 }, "cat sat mat")] // the next word already
+    [InlineData(new[] { 7 }, new[] { 2, 3 }, new[] { 5, 17, 2, 31 }, "mat sat cats")] // the next word, one piece short
+    [InlineData(new[] { 2 }, new[] { 7 }, new[] { 5, 17, 7, 30, 4, 31 }, "cat sat mat")] // the next word with a full stop
+    [InlineData(new[] { 2 }, new[] { 4, 7 }, new[] { 5, 17, 4, 31 }, "cat sat. mat")] // the full stop that follows
+    [InlineData(new[] { 2 }, new[] { 4 }, new[] { 5, 17, 4, 33 }, "cat sat.")] // the closing full stop
+    [InlineData(new[] { 2 }, new[] { 3 }, new[] { 5, 17, 3, 33 }, "cat sats")] // the last piece of a split word
+    [InlineData(new[] { 2 }, new[] { 7 }, new[] { 7, 17 }, "cat mat mat")] // really said twice
+    // A word really said twice in quick succession, its first copy heard with one more piece.
+    [InlineData(new[] { 2 }, new[] { 7 }, new[] { 2, 2, 3, 3, 2, 6, 5, 17 }, "cat cat sat mat")]
+    [InlineData(new[] { 7 }, new[] { 2, 3 }, new[] { 5, 17, 2, 29, 2, 31, 3, 32 }, "mat sat cat cats")]
+    // The start and the end of the recording.
+    [InlineData(new int[0], new[] { 7 }, new[] { 5, 10, 7, 31 }, "sat mat")]
+    [InlineData(new[] { 2 }, new int[0], new[] { 2, 3, 5, 17 }, "cat sat")]
+    public void SeamGapRepairWritesEachWordAtARetrysEdgeOnce(int[] before, int[] after, int[] heard, string expected)
+    {
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) =>
+        {
+            for (var k = 0; window == 0 && k < heard.Length; k += 2)
+            {
+                if (heard[k + 1] == frame)
+                {
+                    return (heard[k], 1);
+                }
+            }
+
+            return (BlankIndex, 1);
+        });
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+        ParakeetTdtRecipe.DecodedToken[] tokens =
+        [
+            .. before.Select((id, k) => new ParakeetTdtRecipe.DecodedToken(id, k, 1)),
+            .. after.Select((id, k) => new ParakeetTdtRecipe.DecodedToken(id, 35 + k, 1)),
+        ];
+
+        var repaired = recipe.RepairSeamGaps(Loud(3.0), tokens, null, null, runContext, CancellationToken.None);
+
+        Assert.Equal(expected, recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void SeamGapRepairsBesideEachOtherTakeOnlyTheirOwnWords()
+    {
+        // Both slices hear both gaps: " sat" at frame 17 and " the" at frame 52.
+        var backend = new ScriptedRecipeBackend((_, frame, _, _, _) =>
+            frame == 17 ? (5, 1) : frame == 52 ? (0, 1) : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(6.0), [new(2, 0, 1), new(6, 35, 1), new(7, 70, 1)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("cat sat on the mat", recipe.TokensToText(repaired));
+        Assert.Equal(repaired.Select(token => token.Frame).Order(), repaired.Select(token => token.Frame));
+    }
+
+    [Fact]
+    public void SeamGapRepairDoesNotTakeAWordFromTheFirstFrameOfTheGap()
+    {
+        // " cat" covers frame 0, so the gap starts at frame 1: a " the" there is that word's end heard again.
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) =>
+            window > 0 ? (BlankIndex, 1) : frame == 1 ? (1, 1) : frame == 17 ? (5, 1) : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(3.0), [new(2, 0, 1), new(7, 35, 1)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("cat sat mat", recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void SeamGapRepairLeavesOutAWordTheGapEndCutsThrough()
+    {
+        // The first slice hears " sat" inside the gap, then its continuation "s" at the gap's last frame.
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) =>
+            window > 0 ? (BlankIndex, 1) : frame == 17 ? (5, 1) : frame == 34 ? (3, 1) : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(3.0), [new(2, 0, 1), new(7, 35, 1)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("cat mat", recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void SeamGapRepairLeavesOutASecondCopyOfTheWordsBesideTheGap()
+    {
+        // The slice hears "cats" again just after the first "cats", and again just before the second.
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) => (window, frame) switch
+        {
+            (0, 3) or (0, 30) => (2, 1),
+            (0, 4) or (0, 31) => (3, 1),
+            (0, 10) => (5, 1),
+            _ => (BlankIndex, 1),
+        });
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(3.0), [new(2, 0, 1), new(3, 1, 1), new(2, 35, 1), new(3, 36, 1)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("cats sat cats", recipe.TokensToText(repaired));
+    }
+
+    // A retry can be the only hearing that caught the unknown piece after a word, Greek's final sigma. The
+    // words kept from the main decode sit at frames 0 and 35; `heard` is what the slice answers, as pairs of
+    // token and frame.
+    [Theory]
+    [InlineData(1, 5, new[] { 1, 2, 0, 3, 2, 17, 3, 18 }, "της και the")] // its copy of the word before the gap
+    [InlineData(1, 5, new[] { 1, 0, 0, 1, 2, 17, 3, 18 }, "της και the")] // the same copy, outside the gap
+    [InlineData(5, 1, new[] { 2, 17, 3, 18, 1, 30, 0, 31 }, "the και της")] // its copy of the word after the gap
+    [InlineData(5, 1, new[] { 2, 17, 3, 18, 1, 34, 0, 35 }, "the και της")] // the same copy, outside the gap
+    [InlineData(5, 5, new[] { 1, 17, 0, 18 }, "the της the")] // a word the retry adds
+    public void SeamGapRepairKeepsTheFinalSigmaARetryHeard(int before, int after, int[] heard, string expected)
+    {
+        var vocab = CreateGreekVocab();
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) =>
+        {
+            for (var k = 0; window == 0 && k < heard.Length; k += 2)
+            {
+                if (heard[k + 1] == frame)
+                {
+                    return (heard[k], 1);
+                }
+            }
+
+            return (GreekBlank, 1);
+        });
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend, vocab);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(3.0), [new(before, 0, 1), new(after, 35, 1)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal(expected, recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void SeamGapRepairPassesOverAnAnswerTheModelWasUnsureOf()
+    {
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) => (window, frame) switch
+        {
+            (0, 17) => (6, 1),
+            (1, 2) => (5, 1),
+            _ => (BlankIndex, 1),
+        })
+        {
+            ConfidenceForWindow = window => window == 0 ? 0.6f : 0.9f,
+        };
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Loud(3.0), [new(2, 0, 1), new(7, 35, 1)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("cat sat mat", recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void ALongTakeThatTrimsToOneWindowIsStillRepaired()
+    {
+        var encodes = 0;
+        var heard = false;
+        var backend = new ScriptedRecipeBackend((_, frame, _, _, _) =>
+        {
+            if (encodes == 1 && frame == 10)
+            {
+                return (2, 1);
+            }
+
+            return !heard && encodes > 1 && frame == 40 && (heard = true) ? (5, 1) : (BlankIndex, 1);
+        });
+        backend.OnEncode += () => encodes++;
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        // 16 s take, 10 s of speech: one window, and everything after " cat" came back empty.
+        var result = recipe.Transcribe(
+            Concat(Loud(10.0), Silence(6.0)), null, null, runContext, CancellationToken.None);
+
+        Assert.Equal(1, result.WindowCount);
+        Assert.Equal("cat sat", recipe.TokensToText(result.Tokens));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RepairSlicesReachTheEndOfAGapLongerThanOneSlice(bool hasWordBefore)
+    {
+        const int Window = ParakeetTdtRecipe.RepairWindowSamples;
+        var gapStart = hasWordBefore ? 100 * ParakeetTdtRecipe.FrameSamples : 0;
+        var gapEnd = gapStart + (3 * Window);
+
+        var slices = ParakeetTdtRecipe.RepairSlices(gapStart, gapEnd, gapEnd + Window, hasWordBefore).ToList();
+
+        var covered = gapStart;
+        foreach (var (start, length) in slices.OrderBy(slice => slice.Start))
+        {
+            Assert.InRange(length, 1, Window);
+            if (start <= covered)
+            {
+                covered = Math.Max(covered, start + length);
+            }
+        }
+
+        Assert.True(covered >= gapEnd, $"slices stop at sample {covered}, gap ends at {gapEnd}");
+    }
+
+    [Fact]
+    public void SeamGapRepairReachesSpeechThatFollowsALongQuietStart()
+    {
+        // Only the third cut reads past 18 seconds of quiet.
+        var backend = new ScriptedRecipeBackend((window, frame, _, _, _) =>
+            window == 2 && frame == 50 ? (5, 1) : (BlankIndex, 1));
+        using var runContext = backend.CreateRunContext(CancellationToken.None);
+        var recipe = CreateRecipe(backend);
+
+        var repaired = recipe.RepairSeamGaps(
+            Concat(Silence(18.0), Loud(10.0)), [new(2, 320, 1)], null, null, runContext, CancellationToken.None);
+
+        Assert.Equal("sat cat", recipe.TokensToText(repaired));
+    }
+
+    [Fact]
+    public void RepairSlicesDifferInWhereTheyStartAndStayInsideTheAudio()
+    {
+        const int frame = ParakeetTdtRecipe.FrameSamples;
+        const int full = ParakeetTdtRecipe.RepairWindowSamples;
+
+        // A gap from frame 500 to 600 in a long recording: both full slices, then around and inside the gap.
+        Assert.Equal(
+            new[] { (500, full / frame), (456, full / frame), (490, 120), (520, 90) },
+            ParakeetTdtRecipe.RepairSlices(500 * frame, 600 * frame, 2_000 * frame, hasWordBefore: true)
+                .Select(slice => (slice.Start / frame, slice.Length / frame)));
+
+        // The start of a recording begins with the slice that ends at the first surviving word.
+        Assert.Equal(
+            new[] { (0, 160), (20, 140) },
+            ParakeetTdtRecipe.RepairSlices(0, 150 * frame, 2_000 * frame, hasWordBefore: false)
+                .Select(slice => (slice.Start / frame, slice.Length / frame)));
+
+        // The end of a recording never reads past it.
+        Assert.All(
+            ParakeetTdtRecipe.RepairSlices(900 * frame, 1_000 * frame, 1_000 * frame, hasWordBefore: true),
+            slice => Assert.True(slice.Start + slice.Length <= 1_000 * frame));
+    }
+
     [Fact]
     public async Task ParakeetTranscriptionEngineRunsChunkedRecipeWithMonotonicTimingsAndFrenchBlocklist()
     {
@@ -581,6 +990,9 @@ public sealed partial class ParakeetTdtRecipeTests
         }
 
         public event Action? OnEncode;
+
+        /// <summary>How sure the fake is of the tokens it emits in each decode.</summary>
+        public Func<int, float> ConfidenceForWindow { get; set; } = _ => 1f;
 
         public int FullPrecisionFallbackCalls { get; private set; }
 
@@ -705,7 +1117,7 @@ public sealed partial class ParakeetTdtRecipeTests
                 state2[0] = token + 1;
             }
 
-            return new ParakeetTranscriptionEngine.ParakeetDecoderStepResult(token, step);
+            return new ParakeetTranscriptionEngine.ParakeetDecoderStepResult(token, step, ConfidenceForWindow(_window));
         }
 
         public void Dispose()
