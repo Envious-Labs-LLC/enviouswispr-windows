@@ -6,20 +6,40 @@ operating record before public distribution.
 
 ## Local dictation
 
-Microphone audio stays on the user's PC. Parakeet and Whisper transcription, deterministic processing,
-EG-1, and local Ollama polish run locally. Live preview is display-only and cannot enter final processing,
+Microphone audio stays on the user's PC. Parakeet, Whisper, and Cohere transcription, deterministic
+processing, EG-1, and local Ollama polish run locally. Live preview is display-only and cannot enter final processing,
 history, analytics, or delivery. Audio is not an Envious Labs telemetry field.
 
 Settings, dictionaries, snippets, optional history, model packs, recovery state, and privacy-safe local
 diagnostics are stored outside the replaceable install directory. Provider keys are stored through Windows
 Credential Manager. Import/export excludes credentials and machine-local observability consent.
 
+While history is on, the app keeps your dictation text and a recording of your dictations on your PC, so you can
+play them back (at most 100 recordings and 512 MB). Meetings keep their audio, transcript, and notes on your PC.
+
 ## Optional cloud polish
 
-OpenAI, Anthropic, and Gemini polish are direct bring-your-own-key integrations. When the user explicitly
-selects one, the app sends transcript text directly to that provider under the user's provider account and
-terms. Envious Labs is not a text proxy. Audio is never sent. A provider failure returns the last valid
-deterministic result.
+Cloud polish is off until you choose it. The choices are your own OpenAI, Anthropic, or Google Gemini API
+key, **Sign in with ChatGPT**, or a hosted Ollama model (reached through the Ollama program on your PC, which
+forwards it). Your text goes to the provider under your own account and terms. Envious Labs is not a text proxy.
+
+The provider receives:
+
+- the transcript text, including a History entry you ask the app to polish again, a dictation recovered after
+  a crash, which is processed at the next start, and the transcript of a file you transcribe with polish
+  turned on (the file's audio stays on your PC). In live dictation, and when a recovered dictation is processed,
+  the text of your snippets is hidden from the provider. A file transcript has no snippets filled into it. When
+  you polish a History entry again, the saved text is sent as it reads, snippets included;
+- during live dictation, the name of the program you are dictating into (from the program's own name, never a
+  window title);
+- your language or translation setting.
+
+It does not receive audio, your custom-word list, or what is on your screen. A provider failure returns the last
+valid deterministic result.
+
+A meeting summary from a cloud provider is sent only when you ask for one. The provider receives the transcript
+with its times and speaker labels, your notes, the names of the people on the call that the summary shows, and
+the name and role you entered under "About you".
 
 ## Diagnostics and operational sharing
 
@@ -33,9 +53,35 @@ single bit, so none of the three can carry a word that was said, and the flag sa
 The field-by-field list is the approved data dictionary in `docs/privacy/observability.md`, and that
 document is authoritative. A build gate compares it against the record that crosses the network, so a
 field cannot ship undisclosed. The paragraph above is the plain-language summary of the same promise. Local diagnostics
-default on with a 14-day retention setting that the user can disable or change from 1–90 days.
+default on with a 14-day retention setting that the user can disable or change from 1 to 90 days.
 
-Anonymous usage metrics (PostHog) and crash reports (Sentry) default on for fresh installs (`ShareAnonymousTelemetry = true`, `SendCrashReports = true`), matching macOS `PrivacySettingsView`, and can be turned off anytime in Settings (`Share usage metrics` applies immediately; `Send crash reports` takes effect on the next launch). Both pipelines run a dual-stage privacy sanitizer that strips user profile paths (`C:\Users\<name>\...` and `/Users/<name>/...`), strings over 100 characters, API keys, hex tokens, email addresses, and `server_name`, with IP inference disabled (`sdk.settings.infer_ip = "never"`).
+Anonymous usage counts (sent to PostHog) and crash reports (sent to Sentry) are on for new installs. Turn either
+off in the privacy settings: `Share usage metrics` stops at once, and `Send crash reports` stops after a restart.
+
+Usage counts carry a random ID made on first use and saved on your PC, the app and Windows versions, a broad
+hardware class, which speech engine and polish provider are in use, some setting choices, how long steps took,
+and which errors happened.
+
+Crash reports carry the kind of error and its numeric code, the places in the code it passed through (function
+names, file names without folders, and line numbers), app and system facts, and recent usage events. They do not
+carry the error's own message text. While usage counts are on they carry the same random ID; otherwise a new one.
+
+Neither carries words you said or typed. The services that receive them see your internet address, as any web
+service does. Both pipelines run a dual-stage privacy sanitizer that strips user profile paths (`C:\Users\<name>\...` and `/Users/<name>/...`), strings over 100 characters, API keys, hex tokens, email addresses, and `server_name`, with IP inference disabled (`sdk.settings.infer_ip = "never"`).
+
+## Send Feedback
+
+Send Feedback sends what you write to Sentry, with the email address if you type one and, while "Include
+privacy-safe diagnostics" is on, app and system facts and recent event codes. It sends no logs, screenshots, or
+recordings. Before sending, the app removes email addresses, the user name in file paths, and keys it recognizes
+from your message. It cannot recognize every key, so do not paste passwords or keys there.
+
+## Other connections
+
+The app downloads speech and polish models when you ask, from Envious Labs' model servers or Hugging Face, and
+checks enviouswispr.com at most once a day for updated setup rules, sending nothing about you. While Ollama is
+running on your PC, the app also asks ollama.com which hosted models exist, sending no text. An install from the
+Microsoft Store uses the Store to check for updates.
 
 ## User control and deletion
 

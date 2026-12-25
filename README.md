@@ -6,8 +6,8 @@
 
 <p align="center">
   <strong>Talk naturally. Paste perfectly.</strong><br/>
-  A free, open-source Windows 11 app for offline voice-to-text, on-device AI polish, and bot-free meeting notes.<br/>
-  No subscription, no account required, and your voice stays on your PC.
+  Fast, private, free voice-to-text for Windows. Hold a key, speak, and clean text lands where you type. Your voice never leaves your PC.<br/>
+  Open source, no account, no subscription. On-device AI polish and bot-free meeting notes included.
 </p>
 
 <p align="center">
@@ -35,23 +35,23 @@
 
 EnviousWispr brings fast, private voice-to-text natively to Windows 11 (.NET 10 / WinUI 3). Hold your push-to-talk key, speak naturally, release, and cleaned text lands straight in the window where you were working.
 
-- **Your voice stays on your PC:** Microphone capture, speech recognition, deterministic cleanup, and local **EG-1** AI polish all run offline on your machine.
+- **Your voice stays on your PC:** Microphone capture, speech recognition, deterministic cleanup, and local **EG-1** AI polish all run on your machine, offline once the models are downloaded.
 - **No subscription or account wall:** The app is free and open source under GPLv3, with zero paywalls and no Envious Labs account required.
-- **Built for real Windows workflows:** Delivers text reliably into the window that held focus when you started speaking, with instant clipboard fallback when Windows restricts access.
-- **Your choice of local or cloud AI:** Run our custom **EG-1** cleanup models locally on CPU or GPU, connect local **Ollama**, or opt into cloud polish with your own **OpenAI** (API key or **Sign in with ChatGPT**), **Anthropic**, **Gemini**, **OpenRouter**, **Groq**, or **hosted Ollama** account.
+- **Built for real Windows workflows:** Puts text into the window that held focus when you started speaking, and leaves it on the clipboard when Windows blocks the paste.
+- **Your choice of local or cloud AI:** Run our custom **EG-1** cleanup models locally on CPU or GPU, connect local **Ollama**, or opt into cloud polish with your own **OpenAI** (API key or **Sign in with ChatGPT**), **Anthropic**, **Gemini**, or **hosted Ollama** account.
 
 ## How dictation works
 
 1. **Press and speak:** Trigger recording anywhere with global push-to-talk (or press Hold + Space to lock hands-free mode), backed by low-latency WASAPI audio capture.
 2. **Transcribe on-device:** Choose the local speech model that fits your PC and languages:
-   - **Parakeet Ultra** (recommended default, 638 MB, 25 languages): fast, accurate local transcription that runs smoothly on most PCs without needing a graphics card.
+   - **Parakeet Ultra** (recommended default, 638 MB, 25 languages): local transcription that does not need a graphics card.
    - **Cohere Large** (1.4 GB) and **Cohere Small** (368 MB, 14 languages): powered by our custom `transcribe.cpp` build for strong accuracy or compact CPU-friendly speed.
    - **Whisper** (548 MB, 99+ languages): broad multilingual coverage with automatic language detection and Vulkan GPU acceleration (AMD, Intel, NVIDIA) or optional CUDA.
 3. **Clean up deterministically:** Applies your custom dictionary, spoken snippets, filler-word cleanup, spoken punctuation and emoji, inverse text normalization, and cursor-aware repair.
 4. **Polish with EG-1 or your chosen provider:**
-   - **EG-1** (on-device): Envious Labs' custom dictation-cleanup model family in three sizes (**EG-1**, **EG-1 Mini**, and **EG-1 Micro**), running locally via `llama.cpp` on CPU or optional on-demand NVIDIA CUDA.
+   - **EG-1** (on-device): Envious Labs' custom dictation-cleanup model family in three sizes (**EG-1**, **EG-1 Mini**, and **EG-1 Micro**), running locally via `llama.cpp` on your graphics card (AMD, Intel, or NVIDIA, through Vulkan) or on the processor.
    - **Ollama**: Run your own local Ollama models on your PC, or connect hosted Ollama models.
-   - **Cloud polish (opt-in):** Use your own API key for OpenAI, Anthropic, Gemini, OpenRouter, or Groq, **Sign in with ChatGPT** for OpenAI, or hosted Ollama, with optional **Faster Polish**. Choosing a cloud or hosted option sends text only to the provider or service you select; audio never leaves your PC.
+   - **Cloud polish (opt-in):** Use your own API key for OpenAI, Anthropic, or Gemini, **Sign in with ChatGPT** for OpenAI, or hosted Ollama, with optional **Faster Polish**. Choosing a cloud or hosted option sends text only to the provider or service you select; audio never leaves your PC.
 5. **Deliver to your active app:** Inserts the finished text into the target window that had focus when recording began, preserving clipboard state and falling back cleanly when Windows blocks cross-process input.
 
 ## Features
@@ -75,21 +75,7 @@ Two public distribution routes are planned once release gates pass:
 
 See the [public-release gate](docs/distribution/public-release.md) for the full Store and direct-download admission checklists, capability justifications, and sign-off requirements.
 
-## Current measured evidence
-
-On 2026-08-26, one AC-powered Windows 11 25H2 NVIDIA desktop produced these production-path results:
-
-| Measurement | Observed result |
-| --- | ---: |
-| WinUI shell warm startup p95 | 609 ms |
-| App plus Parakeet worker warm startup p95 | 2,313 ms |
-| Combined ready working set | 973-975 MB |
-| Parakeet CPU, 10 / 20 / 91.5 second public fixtures | 390 / 696 / 3,786 ms |
-| Production WinUI public-fixture journey | 3/3 passed; 8,827-12,206 ms |
-| Reliability lifecycle | 1,000 cycles, handle delta 9 |
-| Portable contract suites | 34 proof + 377 production tests |
-
-Those single-machine numbers do not establish public hardware requirements. Whisper CPU latency, bounded German fixture quality, CUDA runtime delivery, battery and thermal behavior, lower-spec laptops, signed lifecycle testing, and multi-machine private-beta daily use remain open release evidence.
+Hardware requirements are not published yet; they will be stated once a release candidate has been measured on more than one machine.
 
 ## Build and validate
 
@@ -124,9 +110,9 @@ models/                    local model packs (ignored by Git) and tracked model 
 ## Security, privacy, support, and license
 
 - **Security:** Report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/Envious-Labs-LLC/enviouswispr-windows/security/advisories/new), not a public issue. See [SECURITY.md](SECURITY.md) (baseline security policy; cloud polish sends text only to whichever provider the user explicitly selects).
-- **Privacy:** Read the baseline engineering privacy notice in [PRIVACY.md](PRIVACY.md) (covers local processing, diagnostics, and initial OpenAI, Anthropic, and Gemini BYOK; newer cloud options such as ChatGPT sign-in, OpenRouter, Groq, and hosted Ollama follow the same opt-in, text-only rule and are pending formal pre-release privacy notice updates).
+- **Privacy:** Read the engineering privacy notice in [PRIVACY.md](PRIVACY.md): what stays on your PC, what a cloud provider receives when you choose one, and what usage counts and crash reports are sent and how to turn them off.
 - **Support:** Use the bounded private-beta reporting rules in [SUPPORT.md](SUPPORT.md).
-- **App license (open source):** EnviousWispr source code is open source under the GNU General Public License v3 only; see [LICENSE](LICENSE). Production NuGet notices are generated in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and separate model and native runtime evidence is tracked in the [artifact license inventory](docs/distribution/artifact-license-inventory.md).
+- **App license (open source):** EnviousWispr source code is open source under the GNU General Public License v3 only; see [LICENSE](LICENSE). The EnviousWispr name and logo are trademarks of Envious Labs LLC and are not covered by the GPL. Production NuGet notices are generated in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and separate model and native runtime evidence is tracked in the [artifact license inventory](docs/distribution/artifact-license-inventory.md).
 - **EG-1 model license (not open source):** **EG-1, EG-1 Mini, and EG-1 Micro are not open source.** They are Envious Labs LLC's free on-device polish models downloaded separately under the [EG-1 Community Model License v1.0](https://models.enviouswispr.com/eg1/EG-1-MODEL-LICENSE.txt) (fine-tuned from Qwen3.5-4B, Qwen3.5-2B, and Qwen3.5-0.8B, which are Apache-2.0). You may use them inside EnviousWispr and for personal, research, or benchmarking use, but you may not redistribute, mirror, or bundle the weights into other products, or use them to train or distill competing commercial models.
 
 Copyright (C) 2026 Envious Labs LLC.
