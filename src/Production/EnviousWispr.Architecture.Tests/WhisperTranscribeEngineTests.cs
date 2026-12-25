@@ -186,6 +186,44 @@ public sealed class WhisperTranscribeEngineTests : IDisposable
         Assert.Null(transcript.DetectedLanguageConfidence);
     }
 
+    [Theory]
+    [InlineData(WhisperModelPack.PreviewSmall, "zh")]
+    [InlineData(WhisperModelPack.Quantized, "yue")]
+    public async Task OnlyTheSmallModelIsAskedForChineseWhenCantoneseIsSet(WhisperModelPack pack, string asked)
+    {
+        var model = new FakeModel(_ => Run("Hello."));
+        using var engine = Engine(model, pack: pack);
+
+        var transcript = await engine.TranscribeAsync(Take(), "yue");
+
+        Assert.Equal(asked, model.Sessions[0].Language);
+        Assert.Equal("yue", transcript.RecognitionLanguage);
+        Assert.Equal("yue", transcript.DetectedLanguage);
+    }
+
+    [Fact]
+    public async Task ProgressReachesTheCaller()
+    {
+        var model = new FakeModel(_ => Run("Hello."));
+        using var engine = Engine(model);
+        var stages = new List<(string Stage, double? Fraction)>();
+
+        await engine.TranscribeAsync(Take(), "en", (stage, fraction) => stages.Add((stage, fraction)));
+
+        Assert.Equal([("EncoderStarted", null), ("DecodeProgress", 0.5), ("DecodeProgress", 1.0)], stages);
+    }
+
+    [Fact]
+    public async Task WithoutACallerTheSessionIsGivenNothingToReportTo()
+    {
+        var model = new FakeModel(_ => Run("Hello."));
+        using var engine = Engine(model);
+
+        await engine.TranscribeAsync(Take());
+
+        Assert.False(model.Sessions[0].WasGivenProgress);
+    }
+
     [Fact]
     public async Task WordTimesAreAskedForOnlyWhenWantedAndKeptWordByWord()
     {
@@ -295,6 +333,8 @@ public sealed class WhisperTranscribeEngineTests : IDisposable
 
         public bool WordTimes { get; private set; }
 
+        public bool WasGivenProgress { get; private set; }
+
         public bool Disposed { get; private set; }
 
         public WhisperRun Run(
@@ -307,6 +347,9 @@ public sealed class WhisperTranscribeEngineTests : IDisposable
             ObjectDisposedException.ThrowIf(Disposed, this);
             Language = language;
             WordTimes = wordTimes;
+            WasGivenProgress = onProgress is not null;
+            onProgress?.Invoke(0.5);
+            onProgress?.Invoke(1.0);
             return run(cancellationToken);
         }
 

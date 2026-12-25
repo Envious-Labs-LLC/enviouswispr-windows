@@ -136,6 +136,12 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
             var samples = audio.Samples.ToArray();
             var automatic = string.Equals(requestedLanguage, AutomaticLanguage, StringComparison.Ordinal);
+            // The small model has no Cantonese of its own and the library refuses the code for it, so
+            // Chinese, the nearest it has, is what it is asked for.
+            var spoken = ModelPack == WhisperModelPack.PreviewSmall &&
+                string.Equals(requestedLanguage, "yue", StringComparison.Ordinal)
+                    ? "zh"
+                    : requestedLanguage;
             // Only the large model can put a time on a word.
             var wordTimes = audio.WantsWordTimes && ModelPack != WhisperModelPack.PreviewSmall;
             var session = _session ??= _model.OpenSession();
@@ -146,7 +152,7 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
                 var run = await Task.Run(
                         () => session.Run(
                             samples,
-                            automatic ? null : requestedLanguage,
+                            automatic ? null : spoken,
                             wordTimes,
                             onProgress is null ? null : fraction => onProgress("DecodeProgress", fraction),
                             stop.Token),
