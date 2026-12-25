@@ -232,6 +232,17 @@ public sealed class GraphicsMemoryTests
         GraphicsCheckResult card, RuntimeProviderKind provider, GraphicsMemoryFit memoryAfter, bool stands) =>
         Assert.Equal(stands, SpeechWarmUp.VerdictStands(new SpeechWarmUpVerdict(provider, card), memoryAfter));
 
+    [Theory]
+    [InlineData(RuntimeProviderKind.Vulkan, GraphicsMemoryFit.DoesNotFit, false)]
+    [InlineData(RuntimeProviderKind.Cpu, GraphicsMemoryFit.DoesNotFit, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, GraphicsMemoryFit.Fits, true)]
+    public void ARaceRunOnAFullCardIsNotRecordedEitherWay(
+        RuntimeProviderKind winner, GraphicsMemoryFit memoryAfter, bool stands) =>
+        Assert.Equal(
+            stands,
+            SpeechWarmUp.VerdictStands(
+                new SpeechWarmUpVerdict(winner, GraphicsCheckResult.Passed, Raced: true), memoryAfter));
+
     [Fact]
     public void TheProcessorsTimeIsKeptWithoutSayingAnythingAboutTheCard()
     {

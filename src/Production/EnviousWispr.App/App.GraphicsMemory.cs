@@ -269,23 +269,34 @@ public partial class App
             : null;
 
     /// <summary>
-    /// A card that would not start, or failed a take. Short on memory, that is not the card's fault: the
-    /// processor serves until it has room. Otherwise it counts against the card as before.
+    /// A checked card that would not start, or failed a take. Short on memory, that is not its fault;
+    /// otherwise it counts against the card.
     /// </summary>
     private async Task RecordCardFailureUnlessShortAsync(FinalAsrEngine engine)
+    {
+        if (!await MoveOffShortCardAsync(engine).ConfigureAwait(true))
+        {
+            RecordCardFailure(engine);
+        }
+    }
+
+    /// <summary>
+    /// A card that would not start, or failed a take, while short on memory: the processor serves until
+    /// it has room. False when the card had room, or its memory cannot be read.
+    /// </summary>
+    private async Task<bool> MoveOffShortCardAsync(FinalAsrEngine engine)
     {
         var reading = await ReadGraphicsMemoryAsync(engine, _startupCancellation.Token).ConfigureAwait(true);
         if (GraphicsMemoryNeeds.Fit(reading, GraphicsMemoryNeed(engine)) != GraphicsMemoryFit.DoesNotFit)
         {
-            RecordCardFailure(engine);
-            return;
+            return false;
         }
 
         // A meeting's or a file's own model, or one left while the card was read, moves nothing.
         var before = _graphicsMemoryPolicy.Placement;
         if (!_graphicsMemoryPolicy.CardFailed(WarmUpKey(engine)))
         {
-            return;
+            return true;
         }
 
         _graphicsMemoryMoveDue = true;
@@ -295,6 +306,7 @@ public partial class App
         }
 
         ShowGraphicsMemory(engine);
+        return true;
     }
 
     /// <summary>

@@ -357,10 +357,15 @@ public partial class App
             }
 
             WatchForLoadFailure(_transcriptionEngine!, modelDirectory);
+            // After the processor has started, so the reading never delays it.
             if (checkedCardFailed)
             {
-                // After the processor has started, so the reading never delays it.
                 await RecordCardFailureUnlessShortAsync(engine).ConfigureAwait(true);
+            }
+            else if (startedOnGraphics)
+            {
+                // No check to count against, but a full card still says so and brings speech back later.
+                await MoveOffShortCardAsync(engine).ConfigureAwait(true);
             }
 
             RecheckModelAfterLoadFailure(modelDirectory);

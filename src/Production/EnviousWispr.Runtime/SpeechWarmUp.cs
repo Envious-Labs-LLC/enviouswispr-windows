@@ -286,9 +286,12 @@ public static class SpeechWarmUp
     public static bool VerdictStands(SpeechWarmUpVerdict verdict, GraphicsMemoryFit memoryAfter)
     {
         ArgumentNullException.ThrowIfNull(verdict);
-        return verdict is { Card: GraphicsCheckResult.Passed, Provider: not RuntimeProviderKind.Cpu } ||
-            memoryAfter != GraphicsMemoryFit.DoesNotFit;
+        return IsQuickPass(verdict) || memoryAfter != GraphicsMemoryFit.DoesNotFit;
     }
+
+    /// <summary>The card was quick enough that it was never raced, so nothing else on the PC can have decided it.</summary>
+    private static bool IsQuickPass(SpeechWarmUpVerdict? verdict) =>
+        verdict is { Card: GraphicsCheckResult.Passed, Raced: false, Provider: RuntimeProviderKind.Vulkan };
 
     /// <summary>The processor's time on the clip, after one take to settle in. Null when it could not.</summary>
     public static Task<TimeSpan?> TimeProcessorAsync(
@@ -351,9 +354,7 @@ public static class SpeechWarmUp
         }
 
         closing.ThrowIfCancellationRequested();
-        var quickPass = verdict is
-            { Card: GraphicsCheckResult.Passed, Raced: false, Provider: RuntimeProviderKind.Vulkan };
-        return quickPass || (!interrupted && !wanted() && !stop.IsCancellationRequested) ? verdict : null;
+        return IsQuickPass(verdict) || (!interrupted && !wanted() && !stop.IsCancellationRequested) ? verdict : null;
     }
 
     private static async Task<TimeSpan?> TimeAsync(
