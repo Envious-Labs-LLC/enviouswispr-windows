@@ -1194,41 +1194,85 @@ public sealed class WindowsTextDeliverySafetyTests
     }
 
     [ClipboardFact]
-    public async Task ASecondReadingThatFailsWritesNothingAndAnswersAsAFailedFirstReading()
+    public async Task ACopyOfSpreadsheetCellsStillPastesAndComesBack()
     {
-        // #555: their newer copy cannot be read whole, so writing over it would destroy it. Nothing is written, the
-        // answer is the one a failed first reading gives, and the words are held.
+        // #646: cells carry a display-only format (CF_DSPTEXT) beside their text.
         using var guard = ClipboardGuard.Capture();
-        Assert.True(RawClipboard.WriteUnreadable());
-        var first = await WindowsClipboardPaste.PasteAsync(
-            "kept", "kept ", restoreClipboard: true, static () => TextDeliveryRefusalReason.None,
-            RealWrite, static () => throw new InvalidOperationException("nothing was written, so nothing is pasted"), CancellationToken.None);
+        Assert.True(RawClipboard.WriteTextBeside(0x0081, "EnviousWispr sentinel cells"));
 
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words", "dictated words ", restoreClipboard: true, static () => TextDeliveryRefusalReason.None,
+            RealWrite, static () => true, CancellationToken.None, settleDelay: TimeSpan.Zero);
+
+        Assert.True(pasted.Delivered, pasted.RefusalReason.ToString());
+        Assert.Equal("EnviousWispr sentinel cells", ClipboardGuard.GetText());
+    }
+
+    [ClipboardFact]
+    public async Task ACopyThatCannotBeKeptDoesNotStopThePaste()
+    {
+        // #646: an application-private object (CF_GDIOBJFIRST) cannot be copied out. The words go in anyway,
+        // stay on the clipboard, and the result says the old clipboard did not come back.
+        using var guard = ClipboardGuard.Capture();
+        Assert.True(RawClipboard.WriteTextBeside(0x0300, "EnviousWispr sentinel copied before the paste"));
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words", "dictated words ", restoreClipboard: true, static () => TextDeliveryRefusalReason.None,
+            RealWrite, static () => true, CancellationToken.None, settleDelay: TimeSpan.Zero);
+
+        Assert.True(pasted.Delivered, pasted.RefusalReason.ToString());
+        Assert.True(pasted.ClipboardUncertain);
+        Assert.Equal("dictated words", ClipboardGuard.GetText());
+    }
+
+    [ClipboardFact]
+    public async Task ASecondReadingThatCannotBeCopiedIsPastedOverAsAFirstOneIs()
+    {
+        // #555 and #646: their newer copy cannot be copied either, so the words go in and stay.
+        using var guard = ClipboardGuard.Capture();
         ClipboardGuard.SetText("EnviousWispr sentinel copied before the paste");
         var writes = 0;
-        var delivery = new ContextAwareTextDelivery(new ProductionPastingAdapter(
-            static () => TextDeliveryRefusalReason.None,
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words", "dictated words ", restoreClipboard: true, static () => TextDeliveryRefusalReason.None,
             (window, text, expected) =>
             {
-                writes++;
-                Assert.True(RawClipboard.WriteUnreadable());
-                return RealWrite(window, text, expected);
-            }));
-        var result = await delivery.DeliverAsync(new TextDeliveryRequest(
-            new ProcessedText(new DictationSessionId(Guid.NewGuid()), "kept"),
-            new TargetWindowId(42, 7, "1.2.3"),
-            "en",
-            TextDeliveryOptions.Default,
-            SnippetExpanded: false));
+                if (++writes == 1)
+                {
+                    Assert.True(RawClipboard.WriteUnreadable());
+                }
 
-        Assert.Equal(1, writes);
-        Assert.Equal(TextDeliveryRefusalReason.ClipboardUnavailable, first.RefusalReason);
-        Assert.Equal(first.RefusalReason, result.RefusalReason);
-        Assert.Equal(first.Route, result.Route);
-        Assert.False(result.Delivered);
-        Assert.False(result.ClipboardFallback);
-        Assert.Equal("kept", delivery.RecoveryText?.Text);
-        Assert.True(RawClipboard.HoldsUnreadable(), "their copy is still there");
+                return RealWrite(window, text, expected);
+            },
+            static () => true, CancellationToken.None, settleDelay: TimeSpan.Zero);
+
+        Assert.Equal(2, writes);
+        Assert.True(pasted.Delivered, pasted.RefusalReason.ToString());
+        Assert.True(pasted.ClipboardUncertain);
+        Assert.Equal("dictated words", ClipboardGuard.GetText());
+    }
+
+    [ClipboardFact]
+    public async Task ABusyClipboardIsNeverPastedOver()
+    {
+        // #646: only a copy that cannot be made is written over, never a clipboard that cannot be opened.
+        using var guard = ClipboardGuard.Capture();
+        using var holder = new ClipboardHolder();
+        holder.Open(withWindow: true);
+        var wrote = false;
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words", "dictated words ", restoreClipboard: true, static () => TextDeliveryRefusalReason.None,
+            (_, _, _) =>
+            {
+                wrote = true;
+                return default;
+            },
+            static () => true, CancellationToken.None);
+
+        Assert.True(holder.Opened);
+        Assert.False(wrote);
+        Assert.Equal(TextDeliveryRefusalReason.ClipboardUnavailable, pasted.RefusalReason);
     }
 
     [ClipboardFact]
@@ -1810,10 +1854,33 @@ public sealed class WindowsTextDeliverySafetyTests
 
         public static bool WriteText(string text) => WriteText(text, opened: null, holdBeforeEmpty: TimeSpan.Zero);
 
-        /// <summary>CF_DSPTEXT: a format the snapshot refuses, so the clipboard holding it cannot be read whole.</summary>
-        private const uint Unreadable = 0x0081;
+        /// <summary>Text with one more format beside it, as a program that offers both copies them.</summary>
+        public static bool WriteTextBeside(uint format, string text)
+        {
+            var words = System.Text.Encoding.Unicode.GetBytes(text + '\0');
+            var textMemory = GlobalAlloc(MoveableMemory, (UIntPtr)words.Length);
+            var otherMemory = GlobalAlloc(MoveableMemory, (UIntPtr)4);
+            Marshal.Copy(words, 0, GlobalLock(textMemory), words.Length);
+            GlobalUnlock(textMemory);
+            if (!OpenClipboard(IntPtr.Zero))
+            {
+                return false;
+            }
 
-        public static bool HoldsUnreadable() => IsClipboardFormatAvailable(Unreadable);
+            try
+            {
+                return EmptyClipboard() &&
+                    SetClipboardData(UnicodeText, textMemory) != IntPtr.Zero &&
+                    SetClipboardData(format, otherMemory) != IntPtr.Zero;
+            }
+            finally
+            {
+                CloseClipboard();
+            }
+        }
+
+        /// <summary>CF_GDIOBJFIRST: an application-private object the snapshot cannot copy.</summary>
+        private const uint Unreadable = 0x0300;
 
         public static bool WriteUnreadable()
         {
@@ -1844,9 +1911,6 @@ public sealed class WindowsTextDeliverySafetyTests
                 }
             }
         }
-
-        [DllImport("user32.dll")]
-        private static extern bool IsClipboardFormatAvailable(uint format);
 
         /// <param name="opened">Set once the clipboard is open and held, before it is emptied.</param>
         /// <param name="holdBeforeEmpty">How long the clipboard is held open before it is emptied.</param>
@@ -2025,17 +2089,29 @@ public sealed class WindowsTextDeliverySafetyTests
         public bool Opened { get; private set; }
 
         /// <summary>Opens the clipboard on the holder's thread and returns once it is open (or could not be).</summary>
-        public void Open()
+        /// <param name="withWindow">Held as programs hold it. Without a window, another reader that names none gets in.</param>
+        public void Open(bool withWindow = false)
         {
             _thread = new Thread(() =>
             {
-                Opened = OpenClipboard(IntPtr.Zero);
+                var window = new System.Windows.Forms.NativeWindow();
+                if (withWindow)
+                {
+                    window.CreateHandle(new System.Windows.Forms.CreateParams());
+                }
+
+                Opened = OpenClipboard(window.Handle);
                 _opened.Set();
                 if (Opened)
                 {
                     // deadline-fallback: released by Dispose; the deadline only bounds a test that never disposes.
                     _release.Wait(Deadline);
                     CloseClipboard();
+                }
+
+                if (withWindow)
+                {
+                    window.DestroyHandle();
                 }
             })
             {

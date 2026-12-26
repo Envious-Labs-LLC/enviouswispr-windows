@@ -31,7 +31,7 @@ public static class DeliveryStatusReport
         { Delivered: true, ClipboardUncertain: true } =>
             DictationStatus.Warning("Pasted, but your clipboard could not be restored"),
         { ClipboardUncertain: true } =>
-            DictationStatus.Warning("Clipboard unavailable and could not be restored. Text is held safely in memory"),
+            DictationStatus.Warning("Clipboard unavailable and could not be restored. Text is held safely in memory").OfferingHeldText(),
         // THE MAC'S LINE, FOUNDER-LOCKED THERE (`DictationNarrator`, `.polishFailed`). Only where the words
         // went into the app: a copy-only ending has its own sentence, which is the one the person must act on.
         // Not for a remote desktop: the keystroke was sent and whether it arrived is unknown, which its own line says.
@@ -68,23 +68,23 @@ public static class DeliveryStatusReport
         { ClipboardFallback: true } => DictationStatus.Warning("Copied. Press Ctrl+V"),
         // NOT "COPIED" AND NOT CTRL+V (#499): the clipboard holds the person's own newer copy, and pasting would
         // put that down instead of what they said.
-        { PasteStopped: true } => DictationStatus.Warning("Paste stopped. Text is held safely in memory"),
+        { PasteStopped: true } => DictationStatus.Warning("Paste stopped. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.ClipboardUnavailable } =>
-            DictationStatus.Warning("Clipboard unavailable. Text is held safely in memory"),
+            DictationStatus.Warning("Clipboard unavailable. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.DirectWriteUnverified } =>
-            DictationStatus.Warning("Insertion could not be verified. Text is held safely in memory"),
+            DictationStatus.Warning("Insertion could not be verified. Text is held safely in memory").OfferingHeldText(),
         // EACH WAY THE WORDS DID NOT LAND HAS ITS OWN SENTENCE (plan-2 step 13), and every one ends
         // the same way: the text is held. Accessibility that did not answer, a delivery cancelled, a
         // delivery whose Windows link was already closed, a fault - the person reads which, and the
         // log carries the same name.
         { RefusalReason: TextDeliveryRefusalReason.AccessibilityUnavailable } =>
-            DictationStatus.Warning("Windows accessibility did not answer. Text is held safely in memory"),
+            DictationStatus.Warning("Windows accessibility did not answer. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.Cancelled } =>
-            DictationStatus.Warning("Text delivery was cancelled. Text is held safely in memory"),
+            DictationStatus.Warning("Text delivery was cancelled. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.DeliveryDisposed } =>
-            DictationStatus.Warning("Text delivery was no longer available. Text is held safely in memory"),
+            DictationStatus.Warning("Text delivery was no longer available. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.DeliveryFaulted } =>
-            DictationStatus.Error("Text delivery failed unexpectedly. Text is held safely in memory"),
+            DictationStatus.Error("Text delivery failed unexpectedly. Text is held safely in memory").OfferingHeldText(),
         _ => DictationStatus.Error("Text delivery stopped safely"),
     };
 }

@@ -52,7 +52,7 @@ public sealed record EscapeRecoveryUndoOffer(
 /// <summary>What the shell shows when persistence changes what the person should see.</summary>
 public interface ISessionPersistenceEffects
 {
-    /// <summary>Recovered text is waiting: bring the window forward and show it.</summary>
+    /// <summary>Held text is waiting: put it on the window's card, without bringing the window forward.</summary>
     /// <param name="undoOffered">The copy is an Escape Recovery whose one-shot Undo still stands.</param>
     void ShowPendingRecovery(RecoveryTextRecord record, bool undoOffered);
 
@@ -228,7 +228,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
     /// <summary>Puts a cancelled take's words on Home without writing them to disk; History already has them.</summary>
     public void HoldCancelledText(DictationSessionId sessionId, string text)
     {
-        PendingRecord = new RecoveryTextRecord(sessionId, _clock.GetUtcNow(), text);
+        PendingRecord = new RecoveryTextRecord(sessionId, _clock.GetUtcNow(), text, HeldThisRun: true);
         HasPendingRecovery = true;
         Volatile.Write(ref _undoOffer, null);
     }
@@ -274,7 +274,11 @@ public sealed class SessionPersistence : ISessionRecoveryState
         TrySaveRecoveryTextAsync(text, cancellationToken);
 
     /// <summary>Attempts to save the pending recovery copy and returns whether durable disk persistence succeeded.</summary>
-    public async Task<bool> TrySaveRecoveryTextAsync(ProcessedText text, CancellationToken cancellationToken)
+    /// <param name="fromEarlierRun">The words were rescued from a run that ended before them, not said in this one.</param>
+    public async Task<bool> TrySaveRecoveryTextAsync(
+        ProcessedText text,
+        CancellationToken cancellationToken,
+        bool fromEarlierRun = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (string.IsNullOrWhiteSpace(text.Text))
@@ -287,7 +291,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
             Volatile.Write(ref _undoOffer, null);
         }
 
-        var record = new RecoveryTextRecord(text.SessionId, _clock.GetUtcNow(), text.Text);
+        var record = new RecoveryTextRecord(text.SessionId, _clock.GetUtcNow(), text.Text, HeldThisRun: !fromEarlierRun);
         PendingRecord = record;
         HasPendingRecovery = true;
         if (!CanPersistRecovery)

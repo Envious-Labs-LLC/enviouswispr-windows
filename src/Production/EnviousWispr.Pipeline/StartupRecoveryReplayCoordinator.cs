@@ -436,7 +436,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     var persisted = savedEntryId is not null;
                     if (!persisted && !_historyPreferencesAccessor().IsEnabled && !_persistence.HasPendingRecovery)
                     {
-                        if (await _persistence.TrySaveRecoveryTextAsync(finalized.Processed.Output, CancellationToken.None).ConfigureAwait(false))
+                        if (await _persistence.TrySaveRecoveryTextAsync(finalized.Processed.Output, CancellationToken.None, fromEarlierRun: true).ConfigureAwait(false))
                         {
                             _persistence.ShowPendingRecovery();
                             persisted = true;

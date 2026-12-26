@@ -257,14 +257,16 @@ internal static class WindowsWindowIdentity
             focusProcessId,
             () => TryGetClassName(windowHandle),
             TryGetProcessName,
-            TryIsHigherIntegrityProcess);
+            TryIsHigherIntegrityProcess,
+            processId => OwnsWindowInside(windowHandle, processId));
 
     internal static bool IsMatchingFocusProcessCore(
         uint targetProcessId,
         uint focusProcessId,
         Func<string?> getWindowClassName,
         Func<uint, string?> getProcessName,
-        Func<uint, bool?> isHigherIntegrity)
+        Func<uint, bool?> isHigherIntegrity,
+        Func<uint, bool>? ownsWindowInside = null)
     {
         if (targetProcessId == 0 || focusProcessId == 0)
         {
@@ -276,10 +278,35 @@ internal static class WindowsWindowIdentity
             return true;
         }
 
+        // A window drawn by an embedded web view or a store app frame: the field belongs to a second
+        // process, which owns a window inside this one. Never one with higher rights than ours. Ref: #646.
+        if (ownsWindowInside?.Invoke(focusProcessId) == true)
+        {
+            return isHigherIntegrity(focusProcessId) == false;
+        }
+
         var windowClass = getWindowClassName();
         return string.Equals(windowClass, "ConsoleWindowClass", StringComparison.OrdinalIgnoreCase) &&
             IsConsoleHostProcessName(getProcessName(focusProcessId)) &&
             isHigherIntegrity(focusProcessId) == false;
+    }
+
+    private delegate bool ChildWindowVisitor(nint window, nint parameter);
+
+    /// <summary>Whether any window inside <paramref name="windowHandle"/>, at any depth, belongs to <paramref name="processId"/>.</summary>
+    private static bool OwnsWindowInside(nint windowHandle, uint processId)
+    {
+        var found = false;
+        _ = EnumChildWindows(
+            windowHandle,
+            (child, parameter) =>
+            {
+                _ = GetWindowThreadProcessId(child, out var owner);
+                found = owner == processId;
+                return !found;
+            },
+            0);
+        return found;
     }
 
     /// <summary>
@@ -394,6 +421,10 @@ internal static class WindowsWindowIdentity
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumChildWindows(nint window, ChildWindowVisitor visitor, nint parameter);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

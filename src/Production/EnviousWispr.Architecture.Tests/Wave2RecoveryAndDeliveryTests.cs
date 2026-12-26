@@ -852,6 +852,8 @@ public sealed class Wave2RecoveryAndDeliveryTests
         var unpersistedSummary = await unpersistedCoordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
         Assert.Equal(1, unpersistedSummary.FailedCount);
         Assert.Equal(0, unpersistedSummary.SavedCount);
+        // Rescued words keep the card's earlier-run wording (#646).
+        Assert.False(disabledHistoryPersistence.PendingRecord!.HeldThisRun);
         var kept = Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
         Assert.Equal(secondId, kept.SessionId);
     }

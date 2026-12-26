@@ -262,8 +262,8 @@ public sealed class PasteRefusalRetryTests
             RefusalReason: TextDeliveryRefusalReason.InputBlocked);
 
         Assert.Equal(
-            DictationStatus.Warning("Paste stopped. Text is held safely in memory"),
-            DeliveryStatusReport.For(blocked with { PasteStopped = true }));
+            "Paste stopped. Text is held safely in memory",
+            DeliveryStatusReport.For(blocked with { PasteStopped = true }).Text);
         Assert.Equal(DictationStatus.Error("Text delivery stopped safely"), DeliveryStatusReport.For(blocked));
         Assert.Equal(
             DictationStatus.Warning("Copied. Press Ctrl+V"),

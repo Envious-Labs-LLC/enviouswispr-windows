@@ -244,7 +244,7 @@ internal static partial class WindowsClipboardPaste
         // something entirely unrelated. A clearing write that fails can already have emptied the
         // clipboard; when it did so by our hand it is ours, and the clipboard is put back.
         using var window = TryCreateClipboardWindow();
-        if (BorrowClipboard(window?.Handle ?? IntPtr.Zero, string.Empty, writeText, keep: true, cancellationToken)
+        if (BorrowClipboard(window?.Handle ?? IntPtr.Zero, string.Empty, writeText, keep: true, overUnreadable: false, cancellationToken)
             is not var (snapshot, cleared))
         {
             return null;
@@ -562,7 +562,8 @@ internal static partial class WindowsClipboardPaste
         var handle = window?.Handle ?? IntPtr.Zero;
         // A COPY MADE WHILE THE PASTE WAITED FOR KEYS (#499) is put back if the paste is then refused.
         var theirCopy = noted != 0 && GetClipboardSequenceNumber() != noted;
-        if (BorrowClipboard(handle, text, writeText, restoreClipboard || theirCopy, cancellationToken) is not var (snapshot, insertion))
+        // A CLIPBOARD THAT CANNOT BE COPIED DOES NOT STOP THE WORDS (#646), but a copy made while the paste waited does.
+        if (BorrowClipboard(handle, text, writeText, restoreClipboard || theirCopy, !theirCopy, cancellationToken) is not var (snapshot, insertion))
         {
             return new DeferredPasteDispatch(
                 new TextCommitResult(
@@ -774,6 +775,8 @@ internal static partial class WindowsClipboardPaste
         }
 
         onPasteDispatched?.Invoke();
+        // Asked to give the clipboard back and it could not be copied: these words stay there, and the person is told.
+        var notKept = restoreClipboard && snapshot is null;
 
         if (deferRestore)
         {
@@ -784,6 +787,7 @@ internal static partial class WindowsClipboardPaste
                     ClipboardFallback: false,
                     ClipboardRestored: false,
                     ClipboardCleanupPending: true,
+                    ClipboardUncertain: notKept,
                     PasteKeys: pasteKeys),
                 snapshot,
                 ourSequence,
@@ -802,7 +806,7 @@ internal static partial class WindowsClipboardPaste
                 Delivered: true,
                 ClipboardFallback: false,
                 ClipboardRestored: pastedRestored,
-                ClipboardUncertain: pastedUncertain,
+                ClipboardUncertain: pastedUncertain || notKept,
                 PasteKeys: pasteKeys),
             Snapshot: null,
             OwnedSequence: null,
@@ -1092,20 +1096,26 @@ internal static partial class WindowsClipboardPaste
     /// clipboard is read and becomes what is put back. A program that keeps writing would win every time, so the
     /// third write has no condition, as before. A reading that fails drops the earlier one and writes nothing:
     /// what is there now could not be put back. With nothing to keep, nothing is conditional.
+    ///
+    /// ONE FAILURE IS WRITTEN OVER WHEN THE CALLER ASKS (#646): the clipboard was read and something on it
+    /// cannot be copied. No snapshot comes back, and the write keeps the same condition. A clipboard that stays
+    /// busy, or whose owner is not answering, is never written over.
     /// </remarks>
     private static (ClipboardSnapshot? Snapshot, ClipboardWrite Write)? BorrowClipboard(
         IntPtr window,
         string text,
         ClipboardTextWriter writeText,
         bool keep,
+        bool overUnreadable,
         CancellationToken cancellationToken)
     {
         for (var tries = 1; ; tries++)
         {
             // THE NUMBER BEFORE THE READING, so a write that lands during the reading fails the condition.
             var number = GetClipboardSequenceNumber();
-            var snapshot = keep ? TrySnapshotClipboard(cancellationToken) : null;
-            if (keep && snapshot is null)
+            var unreadable = false;
+            var snapshot = keep ? TrySnapshotClipboard(out unreadable, cancellationToken) : null;
+            if (keep && snapshot is null && !(overUnreadable && unreadable))
             {
                 return null;
             }

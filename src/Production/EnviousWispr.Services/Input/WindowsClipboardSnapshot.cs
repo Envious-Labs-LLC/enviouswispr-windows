@@ -27,9 +27,9 @@ internal static partial class WindowsClipboardPaste
     /// <summary>
     /// Captures all user clipboard formats via native Win32 clipboard APIs with bounded STA pumping
     /// retries on transient clipboard lock contention. Preserves custom binary Electron/Chromium
-    /// HGLOBAL blobs byte-for-byte, omits only explicit OLE wrapper artifacts and OS-synthesized
-    /// companions, and fails closed (returns null) if any user format cannot be captured intact
-    /// or exceeds the snapshot memory budget.
+    /// HGLOBAL blobs byte-for-byte, omits only explicit OLE wrapper artifacts, OS-synthesized
+    /// companions and display-only formats, and fails closed (returns null) if any other user format
+    /// cannot be captured intact or exceeds the snapshot memory budget.
     /// </summary>
     internal static ClipboardSnapshot? TrySnapshotClipboard() =>
         TrySnapshotClipboard(CancellationToken.None);
@@ -44,6 +44,42 @@ internal static partial class WindowsClipboardPaste
             () => TrySnapshotClipboardWin32Once(maximumBytes),
             PumpingWait,
             cancellationToken);
+
+    /// <summary>
+    /// The same reading, also saying why nothing came back: <paramref name="unreadable"/> is true when
+    /// the clipboard was read and something on it cannot be copied, false when it stayed busy or the
+    /// program that owns it is not answering. A paste may go over the first, never the second. Ref: #646.
+    /// </summary>
+    private static ClipboardSnapshot? TrySnapshotClipboard(out bool unreadable, CancellationToken cancellationToken)
+    {
+        var read = false;
+        var snapshot = TrySnapshotClipboardWithRetry(
+            () =>
+            {
+                var once = TrySnapshotClipboardWin32Once();
+                read = true;
+                return once;
+            },
+            PumpingWait,
+            cancellationToken);
+        unreadable = read && snapshot is null &&
+            !Meetings.WindowsVisibleWindowSource.IsHungAppWindow(GetClipboardOwner());
+        return snapshot;
+    }
+
+    /// <summary>
+    /// A format that only says how another one is drawn on screen (owner display and the DSP formats).
+    /// What it describes is copied under its own format, so it is left out instead of failing the whole
+    /// copy; copied spreadsheet cells carry one. Ref: #646.
+    /// </summary>
+    private static bool IsDisplayOnlyFormat(uint formatId) =>
+        formatId is CfOwnerDisplay or CfDspText or CfDspBitmap or CfDspMetaFilePict or CfDspEnhMetaFile;
+
+    /// <summary><see cref="IsDisplayOnlyFormat(uint)"/> by the name the managed reading gives it ("Format129").</summary>
+    private static bool IsDisplayOnlyFormat(string format) =>
+        format.StartsWith("Format", StringComparison.Ordinal) &&
+        uint.TryParse(format.AsSpan("Format".Length), out var formatId) &&
+        IsDisplayOnlyFormat(formatId);
 
     internal static string[]? TryGetClipboardFormatNames() =>
         TryClipboardReadWithRetry(
@@ -161,7 +197,7 @@ internal static partial class WindowsClipboardPaste
                             continue;
                         }
                     }
-                    else if (ShouldOmitSynthesizedFormat(formatId, hasDib))
+                    else if (ShouldOmitSynthesizedFormat(formatId, hasDib) || IsDisplayOnlyFormat(formatId))
                     {
                         continue;
                     }
@@ -308,8 +344,7 @@ internal static partial class WindowsClipboardPaste
             return NativeEntryCaptureStatus.Failed;
         }
 
-        if (formatId is CfOwnerDisplay or CfDspText or CfDspBitmap or CfDspMetaFilePict or CfDspEnhMetaFile ||
-            (formatId >= CfGdiObjFirst && formatId <= CfGdiObjLast))
+        if (IsDisplayOnlyFormat(formatId) || (formatId >= CfGdiObjFirst && formatId <= CfGdiObjLast))
         {
             return NativeEntryCaptureStatus.Failed;
         }
@@ -816,7 +851,8 @@ internal static partial class WindowsClipboardPaste
 
         foreach (var format in formats)
         {
-            if (string.IsNullOrWhiteSpace(format) || IsOleWrapperFormat(format) || IsTransientMarkerFormat(format))
+            if (string.IsNullOrWhiteSpace(format) || IsOleWrapperFormat(format) || IsTransientMarkerFormat(format) ||
+                IsDisplayOnlyFormat(format))
             {
                 continue;
             }
