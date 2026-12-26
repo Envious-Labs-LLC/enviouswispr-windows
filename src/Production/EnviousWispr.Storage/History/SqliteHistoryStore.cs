@@ -18,7 +18,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     // What counts towards the limit: everything but meetings. A difference, so it stays on covering indexes.
     private const string CountedEntriesSql =
         "((SELECT COUNT(*) FROM history_entries) - (SELECT COUNT(*) FROM history_entries WHERE meeting_id IS NOT NULL))";
-    private const int CurrentSchemaVersion = 5;
+    private const int CurrentSchemaVersion = 6;
     private const int SqliteErrorCantOpen = 14;
     private const int SqliteErrorCorrupt = 11;
     private const int SqliteErrorNotADb = 26;
@@ -57,6 +57,12 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     /// (<c>meeting_id</c>), outside the SQLite write gate. Nothing removes such a row on its own.
     /// </summary>
     public event Action<IReadOnlyCollection<Guid>>? MeetingIdsRemoved;
+
+    /// <summary>
+    /// Raised when "Delete all history" succeeded, INSIDE the write gate: a write still waiting for the gate can be
+    /// cancelled here before it lands after the clear. A handler must not wait on this store.
+    /// </summary>
+    public event Action? Cleared;
 
     public SqliteHistoryStore(
         string databasePath,
@@ -371,6 +377,10 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             ThrowIfDisposed();
             (result, removedMeetings) = await Task.Run(() => Repairing(() => ClearCore(cancellationToken)), cancellationToken)
                 .ConfigureAwait(false);
+            if (result.Succeeded)
+            {
+                Cleared?.Invoke();
+            }
         }
         finally
         {

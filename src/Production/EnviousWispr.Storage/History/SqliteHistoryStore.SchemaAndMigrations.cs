@@ -304,7 +304,8 @@ public sealed partial class SqliteHistoryStore
                 source_file_path TEXT NULL,
                 meeting_id TEXT NULL,
                 search_keywords TEXT NULL,
-                snippet_mask TEXT NULL
+                snippet_mask TEXT NULL,
+                microphone_removed INTEGER NULL
             );
             CREATE INDEX IF NOT EXISTS ix_history_created
                 ON history_entries (created_at_utc_ticks DESC);
@@ -380,6 +381,14 @@ public sealed partial class SqliteHistoryStore
             using var alter = connection.CreateCommand();
             alter.Transaction = tx;
             alter.CommandText = "ALTER TABLE history_entries ADD COLUMN snippet_mask TEXT NULL;";
+            alter.ExecuteNonQuery();
+        }
+
+        if (!existingColumns.Contains("microphone_removed"))
+        {
+            using var alter = connection.CreateCommand();
+            alter.Transaction = tx;
+            alter.CommandText = "ALTER TABLE history_entries ADD COLUMN microphone_removed INTEGER NULL;";
             alter.ExecuteNonQuery();
         }
 

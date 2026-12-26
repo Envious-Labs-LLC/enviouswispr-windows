@@ -379,6 +379,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         string? sourceFilePath = null,
         TranscriptTimingSidecar? timingSidecar = null,
         Action<AppErrorCode>? notSaved = null,
+        bool microphoneRemoved = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -420,7 +421,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
             AudioDurationMs: archivedAudio?.DurationMs,
             TargetAppName: NormalizeOptionalMetadata(targetAppName, maxLength: 256),
             SourceFilePath: NormalizeOptionalMetadata(sourceFilePath, maxLength: 2048),
-            SnippetMask: snippetMask);
+            SnippetMask: snippetMask,
+            MicrophoneRemoved: microphoneRemoved);
         HistoryOperationResult result;
         try
         {

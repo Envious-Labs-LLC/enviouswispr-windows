@@ -289,6 +289,20 @@ public sealed class HistoryDamageRepairTests : IDisposable
 
     private string KeptPath(DateTimeOffset setAside) => Path.Combine(_folder, $"history-damaged-{Stamp(setAside)}.db");
 
+    [Fact]
+    public async Task ARebuiltHistoryKeepsTheMarkOfACutTake()
+    {
+        var cut = Entry("cut off take") with { MicrophoneRemoved = true };
+        await SeedAsync(cut);
+        Damage("id index");
+
+        using var store = new SqliteHistoryStore(Database);
+        Assert.True((await store.AddAsync(Entry("dictated after the damage"), 0, _now)).Succeeded);
+
+        Assert.Equal(HistoryRepairNotice.Repaired, (await PageAsync(store)).RepairNotice);
+        Assert.True((await store.GetAsync(cut.Id))!.MicrophoneRemoved);
+    }
+
     private List<string> KeptFiles() => [.. Directory.EnumerateFiles(_folder, "history-damaged-*.db")];
 
     private DictationHistoryEntry Entry(string text) =>
