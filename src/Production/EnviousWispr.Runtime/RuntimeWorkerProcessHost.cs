@@ -112,7 +112,10 @@ public sealed partial class RuntimeWorkerSupervisor
 
             generation.Owner = "stop";
             RecordGeneration(UatRuntimePhase.RetirementRequested, generation, process);
-            if (IsAlive(process))
+            // ONLY A WORKER THAT SAID IT WAS READY IS ASKED. One still loading does not read its input, so the
+            // request was waited on for its whole allowance and the worker killed anyway, with a key release
+            // standing behind it (#663). Ready is marked under the gate every caller of this holds.
+            if (generation.IsReady && IsAlive(process))
             {
                 await TryRequestShutdownAsync(process).ConfigureAwait(false);
             }

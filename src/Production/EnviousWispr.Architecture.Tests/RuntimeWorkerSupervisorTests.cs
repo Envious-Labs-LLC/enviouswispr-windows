@@ -106,6 +106,32 @@ public sealed class RuntimeWorkerSupervisorTests
     }
 
     [Fact]
+    public async Task OnlyAWorkerThatSaidItWasReadyIsAskedToShutDown()
+    {
+        // A worker still loading does not read its input, so the polite request was waited on for half a second
+        // and the worker killed anyway: what a key release during the preview's start cost (#663). The exit code
+        // tells the two apart without a clock: a worker that honoured the request ends with 0, a killed one does
+        // not. The loading one is stopped by its start timing out, a moment before it would read a request.
+        await using var loading = new RuntimeWorkerSupervisor(
+            WorkerPath(), ["--health-delay-ms", "1200"], maximumRestarts: 0);
+        var start = loading.StartAsync(TimeSpan.FromSeconds(1));
+        await WaitForAsync(() => loading.WorkerProcessId is not null, TimeSpan.FromSeconds(10));
+        using var stillLoading = Process.GetProcessById(loading.WorkerProcessId!.Value);
+        _ = stillLoading.SafeHandle;
+        Assert.False((await start).Succeeded);
+        await stillLoading.WaitForExitAsync().WaitAsync(RequestTimeout);
+        Assert.NotEqual(0, stillLoading.ExitCode);
+
+        await using var ready = new RuntimeWorkerSupervisor(WorkerPath(), maximumRestarts: 0);
+        Assert.True((await ready.StartAsync(RequestTimeout)).Succeeded);
+        using var loaded = Process.GetProcessById(ready.WorkerProcessId!.Value);
+        _ = loaded.SafeHandle;
+        Assert.True((await ready.StopAsync()).Succeeded);
+        await loaded.WaitForExitAsync().WaitAsync(RequestTimeout);
+        Assert.Equal(0, loaded.ExitCode);
+    }
+
+    [Fact]
     public async Task AbortUnblocksWedgedRequest()
     {
         // A TRANSCRIPTION THE WORKER WILL NOT ANSWER holds the request gate for as long as its timeout.
