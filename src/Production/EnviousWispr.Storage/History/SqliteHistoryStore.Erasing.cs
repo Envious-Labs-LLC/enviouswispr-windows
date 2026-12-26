@@ -96,7 +96,10 @@ public sealed partial class SqliteHistoryStore
                 return false;
             }
 
-            // Never wait for another program while holding History: it is tried again another time.
+            // Do not wait on another program while holding History: it is tried again another time. SQLite's own wait
+            // is off, and the provider's retries, which a new transaction gets too, are cut to a second.
+            var usualTimeout = connection.DefaultTimeout;
+            connection.DefaultTimeout = 1;
             SetBusyTimeout(connection, 0);
             try
             {
@@ -127,6 +130,7 @@ public sealed partial class SqliteHistoryStore
             }
             finally
             {
+                connection.DefaultTimeout = usualTimeout;
                 SetBusyTimeout(connection, BusyTimeoutMilliseconds);
             }
 
@@ -135,9 +139,6 @@ public sealed partial class SqliteHistoryStore
                 stop.ThrowIfCancellationRequested();
                 using var command = connection.CreateCommand();
                 command.CommandText = statement;
-
-                // Not the usual half minute of retries against a locked file.
-                command.CommandTimeout = 1;
                 command.ExecuteNonQuery();
             }
         }
