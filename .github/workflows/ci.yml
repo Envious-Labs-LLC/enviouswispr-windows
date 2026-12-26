@@ -59,6 +59,10 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/audit-public-release.ps1 -SkipNotices
 
+      - name: TRIAL deliberate failure
+        shell: pwsh
+        run: exit 1
+
   # The production WinUI app and RuntimeWorker and the worker launch check. Local-only tool harnesses,
   # the legacy WPF proof, the third-party notices and the model manifests run only when their paths
   # change (or in a local validate.ps1).
@@ -75,7 +79,9 @@ jobs:
       - name: Classify changes
         id: changes
         shell: pwsh
-        run: ./scripts/ci-classify-changes.ps1 -BaseRef 'origin/${{ github.base_ref }}'
+        run: |
+          ./scripts/ci-classify-changes.ps1 -BaseRef 'origin/${{ github.base_ref }}'
+          'needs_build=false', 'decision=needs_build=false TRIAL' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Setup .NET 10
         if: steps.changes.outputs.needs_build == 'true' && steps.changes.outputs.needs_legacy_proof != 'true'
@@ -106,7 +112,7 @@ jobs:
   # acceptance, the model manifest checks and the legacy contract tests when their paths change.
   tests-1:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 1
     outputs:
       decision: ${{ steps.changes.outputs.decision }}
       ran: ${{ steps.tests.outputs.tests_ran }}
@@ -147,6 +153,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   tests-2:
+    if: github.event_name == 'never'
     runs-on: windows-latest
     timeout-minutes: 10
     outputs:
@@ -206,7 +213,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $fixtureDir = Join-Path $env:RUNNER_TEMP 'llama-runtime-fixture'
           ./scripts/ci-llama-fixture.ps1 -Directory $fixtureDir
-          powershell -ExecutionPolicy Bypass -File scripts/package-store.ps1 -LlamaRuntimeDirectory $fixtureDir -OutputDirectory "$env:RUNNER_TEMP\store-package"
+          powershell -ExecutionPolicy Bypass -File scripts/package-store.ps1 -LlamaRuntimeDirectory "$fixtureDir-missing" -OutputDirectory "$env:RUNNER_TEMP\store-package"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   direct-package:
@@ -237,7 +244,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $fixtureDir = Join-Path $env:RUNNER_TEMP 'llama-runtime-fixture'
           ./scripts/ci-llama-fixture.ps1 -Directory $fixtureDir
-          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version 0.0.1-ci.1 -LlamaRuntimeDirectory $fixtureDir -OutputDirectory "$env:RUNNER_TEMP\direct-package"
+          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version 0.0.1-ci.1 -LlamaRuntimeDirectory "$fixtureDir-missing" -OutputDirectory "$env:RUNNER_TEMP\direct-package"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # The required check. `always()` because a skipped required job counts as passed.

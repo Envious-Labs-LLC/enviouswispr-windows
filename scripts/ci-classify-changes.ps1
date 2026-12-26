@@ -36,11 +36,6 @@ else {
     $needsManifests = (@($files | Where-Object { $_ -match $manifestPattern }).Count -gt 0)
 }
 
-# TRIAL ONLY (#638): the answers a change to product code alone gives, to time that run.
-$needsStorePackage = $false
-$needsLegacyProof = $false
-$needsManifests = $false
-
 $values = [ordered]@{
     needs_build         = $needsBuild
     needs_store_package = $needsBuild -and $needsStorePackage
