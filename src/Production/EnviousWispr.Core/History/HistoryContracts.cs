@@ -21,7 +21,9 @@ public sealed record DictationHistoryEntry(
     string? SourceFilePath = null,
     Guid? MeetingId = null,
     string? SearchKeywords = null,
-    HistorySnippetMask? SnippetMask = null)
+    HistorySnippetMask? SnippetMask = null,
+    // The microphone went away while this was recorded, so the words may stop short. Ref: #621.
+    bool MicrophoneRemoved = false)
 {
     public const int MaximumTextLength = 100_000;
 

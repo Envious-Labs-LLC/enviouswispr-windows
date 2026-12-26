@@ -575,7 +575,7 @@ public sealed class HistoryAudioExportAndParityTests
                 checkVersion.Open();
                 using var pragma = checkVersion.CreateCommand();
                 pragma.CommandText = "PRAGMA user_version;";
-                Assert.Equal(5L, (long)pragma.ExecuteScalar()!);
+                Assert.Equal(6L, (long)pragma.ExecuteScalar()!);
             }
         }
         finally
@@ -694,7 +694,7 @@ public sealed class HistoryAudioExportAndParityTests
                 checkVersion.Open();
                 using var pragma = checkVersion.CreateCommand();
                 pragma.CommandText = "PRAGMA user_version;";
-                Assert.Equal(5L, (long)pragma.ExecuteScalar()!);
+                Assert.Equal(6L, (long)pragma.ExecuteScalar()!);
             }
         }
         finally
