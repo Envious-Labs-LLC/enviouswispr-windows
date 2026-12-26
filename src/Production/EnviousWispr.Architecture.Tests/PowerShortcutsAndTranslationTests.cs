@@ -612,10 +612,11 @@ public sealed class PowerShortcutsAndTranslationTests
         await world.Engine.Entered.Task.WaitAsync(Patience);
         world.Engine.Release();
         await cancelTask.WaitAsync(Patience);
+        Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(Patience));
 
         Assert.Equal(1, provider.Calls);
         Assert.Equal("es", provider.LastRequest?.TranslationTarget?.Code);
-        Assert.Contains(world.RecoveryStore.Saved, saved => saved == "Translated(es): hello world today now");
+        Assert.Contains(world.HistoryStore.Added, entry => entry.Text == "Translated(es): hello world today now" && !entry.WasDelivered);
 
         // Take 3: Accepted translation updates delivery & history language to target while keeping source OriginalText.
         world.Dictation = world.Dictation with { TranslationTargetLanguage = "es" };

@@ -211,19 +211,28 @@ public sealed class CancelledTakeFinisher(
 
         stop.ThrowIfCancellationRequested();
         AppErrorCode? notSaved = null;
-        var entryId = await persistence.SaveHistoryAsync(
-                transcript,
-                processed.Output.Text,
-                HistoryWriteIntent.EscapeRecovery(finalized.WasPolished, clock.GetUtcNow().AddHours(24)),
-                finalized.SnippetMask,
-                originalText: processed.DeterministicText,
-                languageCode: finalized.TranslatedLanguageCode ?? DeliveryLanguagePolicy.For(transcript),
-                polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
-                polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
-                targetAppName: TargetAppNameResolver.Resolve(take.Target),
-                notSaved: reason => notSaved = reason,
-                cancellationToken: CancellationToken.None)
-            .ConfigureAwait(false);
+        Guid? entryId = null;
+        try
+        {
+            entryId = await persistence.SaveHistoryAsync(
+                    transcript,
+                    processed.Output.Text,
+                    HistoryWriteIntent.EscapeRecovery(finalized.WasPolished, clock.GetUtcNow().AddHours(24)),
+                    finalized.SnippetMask,
+                    originalText: processed.DeterministicText,
+                    languageCode: finalized.TranslatedLanguageCode ?? DeliveryLanguagePolicy.For(transcript),
+                    polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
+                    polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
+                    targetAppName: TargetAppNameResolver.Resolve(take.Target),
+                    notSaved: reason => notSaved = reason,
+                    cancellationToken: CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException) && notSaved is not null)
+        {
+            // A store that throws has not kept the words either: they go where a refused write's go.
+        }
+
         if (entryId is not null)
         {
             await persistence.DeleteAudioSpoolAfterPersistenceAsync(take.SessionId, entryId).ConfigureAwait(false);

@@ -407,39 +407,26 @@ public sealed class ProductionPathTests
     [Fact]
     public async Task ShutdownDuringRecoveryDoesNotTouchDisposedStores()
     {
-        // AN ESCAPE RECOVERY IS TRANSCRIBING WHEN THE SHUTDOWN COMES. The recovery store is the
-        // production one on a file. The shutdown does not tear anything down beside the recovery and
-        // does not dispose the store under it; when the engine answers, the words land in the store,
-        // and a store opened afresh on the file reads them. Only then is the store disposed.
-        using var temp = new TemporaryDirectory();
-        var path = Path.Combine(temp.Path, "recovery.bin");
-        var store = new WindowsRecoveryTextStore(path);
-        var world = ComposedSessionWorld.Create("hello world", null, new FakeRunState(), Guid.NewGuid(), store);
+        // A CANCELLED TAKE IS BEING WRITTEN UP WHEN THE SHUTDOWN COMES, and the engine does not answer the
+        // cancel. The shutdown tears nothing down beside it, and nothing is saved after it (#635): the take's
+        // recording file is what the next launch reads (CancelledTakeFinisherTests).
+        var world = ComposedSessionWorld.Create("hello world");
         world.Dictation = DictationPreferences.Default with { EscapeRecoveryEnabled = true };
         await world.PressAsync();
-        world.Engine.Hold = true;
-        var cancel = world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled);
+        world.Engine.HoldIgnoringCancel = true;
+        await world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled).WaitAsync(Patience);
         await world.Engine.Entered.Task.WaitAsync(Patience);
 
         var report = await world.Coordinator.ShutdownAsync(TimeSpan.FromMilliseconds(100)).WaitAsync(Patience);
 
-        Assert.Equal(ShutdownOutcome.Unclean, report.Outcome);
-        Assert.True(report.CommandOutstanding);
-        Assert.Null(report.Teardown);
+        Assert.False(report.SessionQuiescent);
+        Assert.Null(report.Teardown?.Disposal);
         Assert.Equal(0, world.TearDowns);
         Assert.False(world.Capture.Disposed);
 
-        world.Engine.Release();
-        Assert.Equal(SessionCommandDisposition.Applied, (await cancel.WaitAsync(Patience)).Disposition);
-        Assert.Empty(world.Delivery.Requests);
-        var loaded = await store.LoadAsync();
-        Assert.Equal(RecoveryTextLoadStatus.Found, loaded.Status);
-        Assert.Equal("hello world", loaded.Record?.Text);
-        Assert.Equal(0, world.TearDowns);
-
-        store.Dispose();
-        using var reopened = new WindowsRecoveryTextStore(path);
-        Assert.Equal("hello world", (await reopened.LoadAsync()).Record?.Text);
+        world.Engine.AllowExit.SetResult();
+        Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(Patience));
+        Assert.Empty(world.HistoryStore.Added);
     }
 
     private static async Task Eventually(Func<bool> condition, string what)
