@@ -455,7 +455,7 @@ public static partial class InverseTextNormalizer
         // A dot that opens a word or a number keeps its space: ".env", ".NET", ".5". Ref: #657.
         working = Replace(
             working,
-            @"\s+([,!?;:]|\.(?![\p{Ll}\p{N}]|\p{Lu}{2}|Net\b))|(?<=\d)\s+(?=\.\d)",
+            @"\s+([,!?;:]|\.(?![\p{L}\p{N}]))|(?<=\d)\s+(?=\.\d)",
             match => match.Groups[1].Value,
             ignoreCase: false);
         working = Replace(working, @"([(\[\u201c\u2018])\s+", match => match.Groups[1].Value, ignoreCase: false);

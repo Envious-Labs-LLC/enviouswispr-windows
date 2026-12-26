@@ -76,6 +76,7 @@ public sealed class TextSeamTests
 
     [Theory]
     [InlineData(" We use .NET for that .", "We use .NET for that.")]
+    [InlineData(" Use the .Json extension .", "Use the .Json extension.")]
     public void ParakeetKeepsTheSpaceBeforeALeadingDot(string raw, string expected) =>
         Assert.Equal(expected, ParakeetTranscriptionEngine.NormalizeDecodedTokenText(raw));
 }
