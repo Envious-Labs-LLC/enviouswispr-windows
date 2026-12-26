@@ -17,6 +17,7 @@ using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.Services.History;
 using EnviousWispr.Services.Input;
 using EnviousWispr.Services.Reliability;
 using EnviousWispr.Storage.Reliability;
@@ -780,6 +781,44 @@ public sealed class Wave2RecoveryAndDeliveryTests
     }
 
     [Fact]
+    public async Task DictationsHeldWhileHistoryWasDamagedArriveOnceAndTheirRecordingsGo()
+    {
+        using var temp = new TempFolder();
+        var database = Path.Combine(temp.Path, "history.db");
+        File.WriteAllText(database, "This is a text file, not a database.");
+        var spoolStore = new RecoverySpoolStore(Path.Combine(temp.Path, "spools"));
+        await WriteOrphanSpoolAsync(spoolStore, sampleCount: 16_000, "en");
+        await WriteOrphanSpoolAsync(spoolStore, sampleCount: 16_000, "en");
+        using var history = new SqliteHistoryStore(database);
+        var logger = new TestLogger();
+        var finalizer = new TranscriptFinalizer(
+            new DeterministicTextPipeline(),
+            new PolishExecutor(new NullAdmission(), new NullFinalizationEffects(), () => []),
+            new NullFinalizationEffects(),
+            new SnippetExpansionStage(new SnippetExpander(), TimeProvider.System, () => System.Globalization.CultureInfo.InvariantCulture, _ => Task.FromResult<string?>(null), TimeSpan.FromSeconds(1)));
+        var coordinator = new StartupRecoveryReplayCoordinator(
+            new CrossProcessSimSpoolStore(spoolStore.DirectoryPath),
+            () => new CountingEngine("held while damaged"),
+            finalizer,
+            CreatePersistence(history, logger, temp.Path, spoolStore),
+            () => new FinalizationOptions([], DeterministicTextOptions.From(DictationPreferences.Default), SnippetVocabulary.Empty, null),
+            () => HistoryPreferences.Default,
+            () => DictationPreferences.Default,
+            logger,
+            TimeProvider.System,
+            RecoveryReplayStatusCallbacks.FromStatusSink(_ => { }),
+            () => false,
+            RecoverySpoolConstants.MinimumSpokenSamples);
+
+        var first = await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+        var second = await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+
+        Assert.Equal((2, 0), (first.SavedCount, second.SavedCount));
+        Assert.Equal(2, (await history.LoadAsync(0, DateTimeOffset.UtcNow)).Entries.Count);
+        Assert.Empty(spoolStore.ListOrphanSpools());
+    }
+
+    [Fact]
     public async Task Round2P1WriteFailureSettlesCompletionsDiscardRevertsHistoryAndHomeCopySurvives()
     {
         // 1. Failing underlying stream settles FlushAsync & MarkFinalizingAsync without hanging AND FlushAndFinalize catches cleanly.
@@ -1208,7 +1247,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
     }
 
     private static SessionPersistence CreatePersistence(
-        GatedFakeHistoryStore history,
+        IHistoryStore history,
         TestLogger logger,
         string folder,
         IRecoverySpoolStore spoolStore) =>

@@ -57,6 +57,10 @@ public sealed record HistoryPageView(
 {
     private static readonly IReadOnlyDictionary<DateOnly, int> EmptyDays = new Dictionary<DateOnly, int>();
 
+    public HistoryRepairNotice RepairNotice { get; init; }
+
+    public bool HasKeptDamagedFile { get; init; }
+
     public static HistoryPageView Closing { get; } = new(
         HistoryLoadStatus.Missing,
         [],
@@ -249,7 +253,11 @@ public sealed class HistoryPresenter
                         pageResult.TotalMatchingCount,
                         pageResult.DayCounts,
                         HasMore: remaining > 0,
-                        RemainingCount: remaining);
+                        RemainingCount: remaining)
+                    {
+                        RepairNotice = pageResult.RepairNotice,
+                        HasKeptDamagedFile = pageResult.HasKeptDamagedFile,
+                    };
                 }
 
                 var loaded = await _history
@@ -271,6 +279,27 @@ public sealed class HistoryPresenter
             catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
             {
                 return HistoryPageView.Closing;
+            }
+        }
+    }
+
+    /// <summary>The person closed the notice about a repaired history file.</summary>
+    public async Task DismissRepairNoticeAsync()
+    {
+        if (_history is not IHistoryQueryStore queryStore || !_admission.TryEnter(out var lease))
+        {
+            return;
+        }
+
+        using (lease)
+        {
+            try
+            {
+                await queryStore.DismissRepairNoticeAsync(lease.Closing).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
+            {
+                // The notice comes back at the next start.
             }
         }
     }

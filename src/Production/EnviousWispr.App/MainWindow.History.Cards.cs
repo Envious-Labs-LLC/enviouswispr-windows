@@ -605,10 +605,12 @@ public sealed partial class MainWindow
                 _subtitleExportWorkflow.IsExporting(item.Id));
         }
 
-        ClearHistoryButton.IsEnabled = _historyTotalStoredCount > 0 && !busy;
+        // A set-aside damaged file still holds what was dictated, so there is something to delete.
+        var canDeleteAll = (_historyTotalStoredCount > 0 || _historyHasKeptDamagedFile) && !busy;
+        ClearHistoryButton.IsEnabled = canDeleteAll;
         if (HistoryMoreDeleteAllItem is not null)
         {
-            HistoryMoreDeleteAllItem.IsEnabled = _historyTotalStoredCount > 0 && !busy;
+            HistoryMoreDeleteAllItem.IsEnabled = canDeleteAll;
         }
         if (DeleteSelectedHistoryButton is not null)
         {

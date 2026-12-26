@@ -1202,6 +1202,36 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             return;
         }
 
+        var entry = BuildHistoryEntry(record);
+        if (!entry.IsValid)
+        {
+            return;
+        }
+
+        var (_, _, sidecar) = record.Turns.Count > 0 && !string.IsNullOrWhiteSpace(record.TranscriptText)
+            ? MeetingTextUtilities.BuildSubtitleInputs(record.Turns, record.EffectiveDurationMs)
+            : (string.Empty, (IReadOnlyList<SubtitleSpeakerSegment>)[], (TranscriptTimingSidecar?)null);
+        var retentionDays = _env.GetHistoryRetentionDays();
+        var timingSidecar = string.Equals(entry.Text, record.TranscriptText, StringComparison.Ordinal)
+            ? sidecar
+            : null;
+        await _env.HistoryStore.AddAsync(entry, retentionDays, _timeProvider.GetUtcNow(), timingSidecar, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>The rows the saved meetings have. One still being recorded writes its own when it stops.</summary>
+    public static List<DictationHistoryEntry> BuildSavedHistoryEntries(IEnumerable<MeetingRecord> records) =>
+        records
+            .Where(record => record.State is not (MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping)
+                && record.HistoryEntryId != Guid.Empty)
+            .Select(BuildHistoryEntry)
+            .Where(entry => entry.IsValid)
+            .ToList();
+
+    /// <summary>The History row a saved meeting has. Check <see cref="DictationHistoryEntry.IsValid"/> before saving it.</summary>
+    public static DictationHistoryEntry BuildHistoryEntry(MeetingRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
         var fullDisplayText = record.State switch
         {
             MeetingLifecycleState.Queued or MeetingLifecycleState.Processing or MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping =>
@@ -1227,10 +1257,6 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             256);
         var searchKeywords = MeetingCallerFormatter.BuildHistorySearchKeywords(record.CallParties);
 
-        var (_, _, sidecar) = record.Turns.Count > 0 && !string.IsNullOrWhiteSpace(record.TranscriptText)
-            ? MeetingTextUtilities.BuildSubtitleInputs(record.Turns, record.EffectiveDurationMs)
-            : (string.Empty, (IReadOnlyList<SubtitleSpeakerSegment>)[], (TranscriptTimingSidecar?)null);
-
         var historyEngineId = record.TranscriptEngineId
             ?? record.EngineId
             ?? FinalAsrEngineChoices.ToPersistedValue(record.Engine);
@@ -1239,7 +1265,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             ? null
             : record.TranscriptLanguageCode;
 
-        var entry = new DictationHistoryEntry(
+        return new DictationHistoryEntry(
             record.HistoryEntryId,
             record.CreatedAtUtc,
             displayText,
@@ -1258,18 +1284,6 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             MeetingId: record.Id,
             SearchKeywords: searchKeywords,
             SnippetMask: HistorySnippetMask.None);
-
-        if (!entry.IsValid)
-        {
-            return;
-        }
-
-        var retentionDays = _env.GetHistoryRetentionDays();
-        var timingSidecar = string.Equals(displayText, record.TranscriptText, StringComparison.Ordinal)
-            ? sidecar
-            : null;
-        await _env.HistoryStore.AddAsync(entry, retentionDays, _timeProvider.GetUtcNow(), timingSidecar, cancellationToken)
-            .ConfigureAwait(false);
     }
 
     private static string TruncateForHistory(string value, int maximumLength)

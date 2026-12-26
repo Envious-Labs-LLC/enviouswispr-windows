@@ -68,6 +68,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            NoteDamage(exception);
             InvalidateQueryStagedRecovery();
             return MapSaveException(exception);
         }
@@ -293,6 +294,12 @@ public sealed partial class SqliteHistoryStore
             var targetMeetingIds = CollectMeetingIdsForIds(connection, targetIdStrings);
             var remainingMeetingIds = CollectRemainingMeetingIdsExcludingIds(connection, targetIdStrings);
             var removedMeetingIds = ParseUnreferencedMeetingIds(targetMeetingIds, remainingMeetingIds);
+            // Before anything goes: a copy that cannot be removed leaves the entries where the person can retry.
+            if (!TryRemoveKeptFilesHolding(connection, targetIdStrings))
+            {
+                return (Failure(AppErrorCode.StorageUnavailable), []);
+            }
+
             var filesToStage = targetAudioFiles
                 .Where(file => !remainingAudioFiles.Contains(file))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -345,6 +352,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            NoteDamage(exception);
             InvalidateQueryStagedRecovery();
             return (MapSaveException(exception), []);
         }
@@ -387,6 +395,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            NoteDamage(exception);
             InvalidateQueryStagedRecovery();
             return MapSaveException(exception);
         }
@@ -400,6 +409,11 @@ public sealed partial class SqliteHistoryStore
             if (openStatus is not null)
             {
                 return (new HistoryOperationResult(false, openStatus.Error), []);
+            }
+
+            if (!RemoveKeptFiles(KeptFiles()))
+            {
+                return (Failure(AppErrorCode.StorageUnavailable), []);
             }
 
             if (connection is not null)
@@ -493,6 +507,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            NoteDamage(exception);
             InvalidateQueryStagedRecovery();
             return (MapSaveException(exception), []);
         }
@@ -674,9 +689,10 @@ public sealed partial class SqliteHistoryStore
     private static void InsertEntryCore(
         SqliteConnection connection,
         SqliteTransaction tx,
-        DictationHistoryEntry entry)
+        DictationHistoryEntry entry,
+        string? keptSearchLabels = null)
     {
-        var searchLabels = BuildSearchLabels(entry);
+        var searchLabels = keptSearchLabels ?? BuildSearchLabels(entry);
         var isFile = HistoryEntryKinds.IsFileTranscription(entry) ? 1 : 0;
 
         using (var cmd = connection.CreateCommand())
