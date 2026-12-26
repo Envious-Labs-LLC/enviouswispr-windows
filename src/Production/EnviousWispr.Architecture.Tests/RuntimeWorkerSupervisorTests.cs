@@ -106,29 +106,41 @@ public sealed class RuntimeWorkerSupervisorTests
     }
 
     [Fact]
-    public async Task OnlyAWorkerThatSaidItWasReadyIsAskedToShutDown()
+    public async Task AWorkerStillLoadingIsNotAskedToShutDown()
     {
-        // A worker still loading does not read its input, so the polite request was waited on for half a second
-        // and the worker killed anyway: what a key release during the preview's start cost (#663). The exit code
-        // tells the two apart without a clock: a worker that honoured the request ends with 0, a killed one does
-        // not. The loading one is stopped by its start timing out, a moment before it would read a request.
-        await using var loading = new RuntimeWorkerSupervisor(
-            WorkerPath(), ["--health-delay-ms", "1200"], maximumRestarts: 0);
-        var start = loading.StartAsync(TimeSpan.FromSeconds(1));
-        await WaitForAsync(() => loading.WorkerProcessId is not null, TimeSpan.FromSeconds(10));
-        using var stillLoading = Process.GetProcessById(loading.WorkerProcessId!.Value);
-        _ = stillLoading.SafeHandle;
-        Assert.False((await start).Succeeded);
-        await stillLoading.WaitForExitAsync().WaitAsync(RequestTimeout);
-        Assert.NotEqual(0, stillLoading.ExitCode);
+        // It does not read its input, so the polite request was waited on for half a second and the worker
+        // killed anyway: what a key release during the preview's start cost (#663). The stand-in here never
+        // says it is ready and writes down what it is sent.
+        var sent = Path.Combine(Path.GetTempPath(), $"ew-worker-input-{Guid.NewGuid():N}.txt");
+        await using var supervisor = new RuntimeWorkerSupervisor(
+            Path.Combine(AppContext.BaseDirectory, "EnviousWispr.ExitProbe.exe"),
+            ["--record-input", sent],
+            maximumRestarts: 0);
+        using var cancellation = new CancellationTokenSource();
+        var start = supervisor.StartAsync(TimeSpan.FromSeconds(30), cancellation.Token);
+        await WaitForAsync(() => ReadShared(sent).Contains("health", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        using var worker = Process.GetProcessById(supervisor.WorkerProcessId!.Value);
+        _ = worker.SafeHandle;
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(RequestTimeout));
 
-        await using var ready = new RuntimeWorkerSupervisor(WorkerPath(), maximumRestarts: 0);
-        Assert.True((await ready.StartAsync(RequestTimeout)).Succeeded);
-        using var loaded = Process.GetProcessById(ready.WorkerProcessId!.Value);
-        _ = loaded.SafeHandle;
-        Assert.True((await ready.StopAsync()).Succeeded);
-        await loaded.WaitForExitAsync().WaitAsync(RequestTimeout);
-        Assert.Equal(0, loaded.ExitCode);
+        Assert.True((await supervisor.StopAsync()).Succeeded);
+
+        await worker.WaitForExitAsync().WaitAsync(RequestTimeout);
+        Assert.DoesNotContain("shutdown", ReadShared(sent), StringComparison.Ordinal);
+        File.Delete(sent);
+    }
+
+    private static string ReadShared(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return string.Empty;
+        }
+
+        using var reader = new StreamReader(
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return reader.ReadToEnd();
     }
 
     [Fact]
