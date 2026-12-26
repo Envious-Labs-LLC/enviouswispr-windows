@@ -90,8 +90,9 @@ public static partial class FillerWordRemover
 
     // Two alternatives (#2728): mm/ah are refused after digits (bare, space, or hyphen) so "10 mm",
     // "10mm", "5-mm", and "200 ah" stay intact while "give me 3 um copies" still strips "um".
+    // A sound after a letter and a hyphen is part of that word, so "Mm-hmm" and "uh-uh" stay (#597).
     [GeneratedRegex(
-        @"(?:^|\s*)(?<filler>\b(?:um|umm|uh|uhh|hmm|mhm|mmm|er)\b|(?<![0-9])(?<![0-9] )(?<![0-9]-)\b(?:mm|ah)\b)[-.,!?\u2026:;\u2014]*(?=\s|$)",
+        @"(?:^|\s*)(?<!\p{L}-)(?<filler>\b(?:um|umm|uh|uhh|hmm|mhm|mmm|er)\b|(?<![0-9])(?<![0-9] )(?<![0-9]-)\b(?:mm|ah)\b)[-.,!?\u2026:;\u2014]*(?=\s|$)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FillerRegex();
 
