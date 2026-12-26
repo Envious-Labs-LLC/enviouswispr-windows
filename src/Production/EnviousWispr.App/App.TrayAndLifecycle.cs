@@ -1190,7 +1190,7 @@ public partial class App
             // the exit has begun.
             new LifetimeStep("startup", () => Join(Interlocked.Exchange(ref _startup, null))),
             new LifetimeStep("recovery replay", () => Join(Interlocked.Exchange(ref _recoveryReplay, null))),
-            new LifetimeStep("history persistence", () => _sessionPersistence.DrainPendingHistoryAsync(TimeSpan.FromSeconds(5))),
+            new LifetimeStep("history persistence", () => _sessionPersistence.DrainForExitAsync(TimeSpan.FromSeconds(5))),
             new LifetimeStep("model delivery", () => Join(Interlocked.Exchange(ref _modelDelivery, null))),
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
             new LifetimeStep("polish warm-up", async () =>

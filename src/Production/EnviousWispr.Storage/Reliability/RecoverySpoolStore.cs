@@ -802,7 +802,8 @@ public sealed class RecoverySpoolStore : IRecoverySpoolStore
                 headerCipher.CopyTo(prelude.AsSpan(offset));
 
                 await stream.WriteAsync(prelude, cancellationToken).ConfigureAwait(false);
-                FlushStream(stream);
+                // TO WINDOWS, NOT FORCED TO DISK: this is the key press, and the first audio write forces both (#663).
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
 
                 var writer = new EncryptedSpoolWriter(owner, header, filePath, aesKey, stream);
                 stream = null;
