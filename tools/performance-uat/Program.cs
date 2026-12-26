@@ -35,16 +35,14 @@ Directory.CreateDirectory(scratch);
 try
 {
     var dataDirectory = Path.Combine(scratch, "app-data");
-    var ultraModelDirectory = Path.Combine(repositoryRoot, "models", EnviousWispr.Core.Runtime.ParakeetModelIds.Final);
-    var legacyModelDirectory = Path.Combine(repositoryRoot, "models", EnviousWispr.Core.Runtime.ParakeetModelIds.LegacyV3);
-    var localModelDirectory = File.Exists(Path.Combine(ultraModelDirectory, "encoder-model.int8.onnx")) ||
-        File.Exists(Path.Combine(ultraModelDirectory, "encoder-model.onnx"))
-        ? ultraModelDirectory
-        : legacyModelDirectory;
-    if (requireLocalRuntime && !Directory.Exists(localModelDirectory))
+    // Only the model the app ships: a report about another one would read as a report about this one.
+    var localModelDirectory = Path.Combine(repositoryRoot, "models", EnviousWispr.Core.Runtime.ParakeetModelIds.Final);
+    if (requireLocalRuntime &&
+        !File.Exists(Path.Combine(localModelDirectory, "encoder-model.int8.onnx")) &&
+        !File.Exists(Path.Combine(localModelDirectory, "encoder-model.onnx")))
     {
         throw new DirectoryNotFoundException(
-            "The local Parakeet model pack is required for full-runtime performance UAT.");
+            $"Full-runtime performance UAT needs the {EnviousWispr.Core.Runtime.ParakeetModelIds.Final} model in {localModelDirectory}.");
     }
 
     var startupResults = new List<StartupIteration>();

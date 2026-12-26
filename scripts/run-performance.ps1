@@ -94,8 +94,12 @@ try {
             -c Release -- --output $shellPath
     }))
     $steps.Add((Invoke-PerformanceStep -Name 'reliability-cycles-1000' -Action {
-        & $dotnet10 run --no-build --project '.\tools\reliability-uat\EnviousWispr.Reliability.Uat.csproj' `
-            -c Release -- --iterations 1000
+        # No earlier step builds this tool. Its build output is shown only when the build fails, so the
+        # report still reads the tool's own JSON.
+        $reliability = '.\tools\reliability-uat\EnviousWispr.Reliability.Uat.csproj'
+        $built = & $dotnet10 build $reliability -c Release --nologo -v quiet 2>&1
+        if ($LASTEXITCODE -ne 0) { $built; return }
+        & $dotnet10 run --no-build --project $reliability -c Release -- --iterations 1000
     } -CaptureSafeJson))
 
     if ($IncludeLocalRuntime) {
@@ -109,7 +113,7 @@ try {
         $steps.Add((Invoke-PerformanceStep -Name 'whisper-cpu-final-latency' -Action {
             & $dotnet10 run --no-build --project '.\tools\whisper-uat\EnviousWispr.Whisper.Uat.csproj' -c Release -- cpu
         } -CaptureSafeJson))
-        $steps.Add((Invoke-PerformanceStep -Name 'preview-cpu-cadence' -Action {
+        $steps.Add((Invoke-PerformanceStep -Name 'preview-cpu-accuracy' -Action {
             & $dotnet10 run --no-build --project '.\tools\whisper-uat\EnviousWispr.Whisper.Uat.csproj' `
                 -c Release -- cpu --preview-small
         } -CaptureSafeJson))
@@ -149,7 +153,8 @@ try {
             'sustained thermal throttling',
             'sleep and resume during a performance run',
             'no-dedicated-GPU laptop classes',
-            'model switching during a live dictation session'
+            'model switching during a live dictation session',
+            'how often the live preview updates (the preview step checks its words only)'
         )
     }
     $report | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $reportPath -Encoding utf8NoBOM

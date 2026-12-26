@@ -6,11 +6,12 @@ using EnviousWispr.ModelDelivery;
 using EnviousWispr.Services.Runtime;
 
 var repositoryRoot = FindRepositoryRoot(AppContext.BaseDirectory);
-var ultraDirectory = Path.Combine(repositoryRoot, "models", ParakeetModelIds.Final);
-var legacyDirectory = Path.Combine(repositoryRoot, "models", ParakeetModelIds.LegacyV3);
-var modelDirectory = ParakeetModelLocator.IsModelComplete(ultraDirectory)
-    ? ultraDirectory
-    : legacyDirectory;
+// Only the model the app ships: a report about another one would read as a report about this one.
+var modelDirectory = Path.Combine(repositoryRoot, "models", ParakeetModelIds.Final);
+if (!ParakeetModelLocator.IsModelComplete(modelDirectory))
+{
+    throw new DirectoryNotFoundException($"The {ParakeetModelIds.Final} model is not complete in {modelDirectory}.");
+}
 var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
 
 var hardware = await new WindowsHardwareDiscovery().ProbeAsync();

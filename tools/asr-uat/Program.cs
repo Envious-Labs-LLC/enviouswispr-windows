@@ -6,12 +6,13 @@ using EnviousWispr.Core.Runtime;
 using EnviousWispr.Services.Runtime;
 
 var repositoryRoot = FindRepositoryRoot(AppContext.BaseDirectory);
-var ultraDirectory = Path.Combine(repositoryRoot, "models", ParakeetModelIds.Final);
-var legacyDirectory = Path.Combine(repositoryRoot, "models", ParakeetModelIds.LegacyV3);
-var modelDirectory = File.Exists(Path.Combine(ultraDirectory, "encoder-model.int8.onnx")) ||
-    File.Exists(Path.Combine(ultraDirectory, "encoder-model.onnx"))
-    ? ultraDirectory
-    : legacyDirectory;
+// Only the model the app ships: a report about another one would read as a report about this one.
+var modelDirectory = Path.Combine(repositoryRoot, "models", ParakeetModelIds.Final);
+if (!File.Exists(Path.Combine(modelDirectory, "encoder-model.int8.onnx")) &&
+    !File.Exists(Path.Combine(modelDirectory, "encoder-model.onnx")))
+{
+    throw new DirectoryNotFoundException($"The {ParakeetModelIds.Final} model is not in {modelDirectory}.");
+}
 var audioDirectory = Path.Combine(repositoryRoot, "spikes", "s1", "audio");
 var clips = new Dictionary<string, float[]>(StringComparer.Ordinal)
 {
