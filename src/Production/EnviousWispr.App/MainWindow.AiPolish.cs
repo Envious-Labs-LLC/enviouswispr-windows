@@ -1512,9 +1512,12 @@ public sealed partial class MainWindow
     /// <summary>A new Ollama address is saved on leaving the box, so a dictation uses what the list was read from (#665).</summary>
     internal void OllamaEndpointTextBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        if (!_isApplyingSettings && _settings is not null)
+        if (!_isApplyingSettings && _settings is { } saved &&
+            !string.Equals(NullIfBlank(OllamaEndpointTextBox.Text), saved.Preferences.Polish.OllamaEndpoint, StringComparison.Ordinal))
         {
             _ = TriggerAutoSaveAsync();
+            // The model chosen at the old address may not be at the new one.
+            _ = RefreshPolishModelChoicesAsync(PolishProvider.Ollama, chooseDefault: true);
         }
     }
 
