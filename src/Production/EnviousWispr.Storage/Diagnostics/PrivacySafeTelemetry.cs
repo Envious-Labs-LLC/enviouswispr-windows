@@ -161,6 +161,7 @@ public sealed class PrivacySafeObservabilityLogger : IAppLogger, IAsyncDisposabl
         // neither the HTTP queue nor the observer, and leave only in a diagnostic export the person asks for.
         if (record.Event is AppEventCode.DictationEnded or AppEventCode.DictationFinalizationWait
             or AppEventCode.SpeechCheckHeardNothing or AppEventCode.SpeechCheckUnavailable
+            or AppEventCode.SpeechCheckLeftOutQuietEnding
             or AppEventCode.TextDeliveryWaitedForKeys)
         {
             return;

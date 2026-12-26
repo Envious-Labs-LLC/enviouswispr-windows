@@ -523,4 +523,7 @@ public enum AppEventCode
 
     /// <summary>Some of the retired add-on's files stayed; the next start tries again. Local only.</summary>
     RetiredRuntimeRemovalIncomplete,
+
+    /// <summary>The quiet last piece of a dictation held no clear voice, so no engine ran on it; the earlier words were typed. Local only.</summary>
+    SpeechCheckLeftOutQuietEnding,
 }

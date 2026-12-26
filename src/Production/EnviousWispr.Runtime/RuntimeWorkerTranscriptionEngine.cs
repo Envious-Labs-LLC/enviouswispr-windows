@@ -516,7 +516,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             // READ NOW, AT THE TAKE, not when the worker was built: the setting as it stands. A second reading of
             // one piece brings its own (#598).
             audio.Language ?? _language(),
-            audio.WantsWordTimes);
+            audio.WantsWordTimes,
+            audio.ClearVoiceOnly);
 
         // Dictation-first front door: foreground takes acquire FinalAsr (which preempts background
         // work). Pre-admitted background callers (e.g. EnviousMeet final pass) already hold a
@@ -636,7 +637,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.TranscriptionCutShort));
         }
 
-        LogSpeechCheck(transcript, audioDuration);
+        LogSpeechCheck(transcript, audioDuration, audio.ClearVoiceOnly);
 
         // A take no engine ran on says nothing about how fast the card is.
         if (_provider != RuntimeProviderKind.Cpu && transcript.NoSpeechScore is null)
@@ -666,9 +667,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             NobodySpoke: transcript.NoSpeechScore is not null);
     }
 
-    // THE APP KEEPS THE LOG, so the worker reports and this writes: each take judged empty, and once when
-    // the check is not there at all (#552).
-    private void LogSpeechCheck(RuntimeWorkerTranscript transcript, TimeSpan audioDuration)
+    // THE APP KEEPS THE LOG, so the worker reports and this writes: each take judged empty, each quiet ending
+    // left out (#609), and once when the check is not there at all (#552).
+    private void LogSpeechCheck(RuntimeWorkerTranscript transcript, TimeSpan audioDuration, bool quietEnding)
     {
         if (transcript.SpeechCheckOff && Interlocked.Exchange(ref _speechCheckOffLogged, 1) == 0)
         {
@@ -679,7 +680,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         {
             _logger?.Write(new AppLogEntry(
                 _clock.GetUtcNow(),
-                AppEventCode.SpeechCheckHeardNothing,
+                quietEnding ? AppEventCode.SpeechCheckLeftOutQuietEnding : AppEventCode.SpeechCheckHeardNothing,
                 SpeechCheck: new SpeechCheckDiagnostic(
                     (int)Math.Min(audioDuration.TotalMilliseconds, SpeechCheckDiagnostic.MaximumAudioMilliseconds),
                     (int)Math.Clamp(Math.Round(score * 100), 0, 100))));

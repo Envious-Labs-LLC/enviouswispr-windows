@@ -173,7 +173,8 @@ try
                             UsedFallback: false,
                             // ECHOED, so a test can read which language the request carried.
                             RecognitionLanguage: transcription.Language,
-                            NoSpeechScore: testHeardNothing ? 0.04 : null))
+                            // The score says whether the request asked for a clear voice only, so a test can read it.
+                            NoSpeechScore: testHeardNothing ? transcription.ClearVoiceOnly ? 0.41 : 0.04 : null))
                     : await TranscribeAsync(
                         request,
                         engineCreation,
@@ -409,7 +410,8 @@ static async Task<RuntimeWorkerResponse> TranscribeAsync(
         }
 
         // NOBODY SPOKE, NO ENGINE: speech models invent words over silence and noise (#552).
-        var presence = speechCheck?.Judge(samples);
+        // The quiet last piece of a dictation that already has words is held to a clear voice (#609).
+        var presence = speechCheck?.Judge(samples, transcription.ClearVoiceOnly);
         if (presence is { HasSpeech: false } silent)
         {
             return new RuntimeWorkerResponse(
