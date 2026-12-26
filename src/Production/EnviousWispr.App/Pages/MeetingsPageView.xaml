@@ -288,12 +288,12 @@
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Pause mic capture cleanly while your call app is muted." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="EnviousMeet reads the mute button in your call app. Brief audio around mute changes may be kept or omitted." TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Stops recording audio from your microphone when you mute yourself in the call app." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Follows the mute button in supported Zoom, Teams and Google Meet calls. If it cannot read the button, your voice is recorded as usual." TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch x:Name="FollowCallMuteSwitch" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind FollowCallMuteLabel, Mode=OneTime}" Toggled="FollowCallMuteSwitch_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
                             </controls:SettingRow>
@@ -575,7 +575,7 @@
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="EnviousMeet watches only known conferencing apps and browser call windows while Call detection is enabled." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Call detection watches for known conferencing apps and browser call windows. With Follow call mute on, a recording also reads window titles and browser addresses to find your call, also when Call detection is off." TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
@@ -703,12 +703,12 @@
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Audio recordings, transcripts, and notes remain stored only on this PC. The transcript and your notes are sent only when you choose a cloud AI provider in Summaries." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Audio recordings, transcripts, and notes remain stored only on this PC. Only when you choose a cloud AI provider in Summaries, a summary sends the transcript, your notes, the names of the people on the call and what you entered in About you." TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Audio tracks stay on your PC. A cloud summary, if you choose one in Summaries, sends the transcript and your notes to that provider." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Audio tracks stay on your PC. A cloud summary, if you choose one in Summaries, sends the transcript, your notes, the names of the people on the call and what you entered in About you to that provider." TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

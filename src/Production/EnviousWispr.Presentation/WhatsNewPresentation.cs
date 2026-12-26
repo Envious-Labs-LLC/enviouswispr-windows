@@ -36,7 +36,7 @@ public static class WhatsNewPresentation
                     "enviousmeet-dual-track",
                     "\uE716",
                     "Dual-track call recording without meeting bots",
-                    "Capture your microphone and system call audio on separate tracks so transcripts stay clear. Recordings stay on your PC; a cloud summary sends the transcript and your notes to the provider you choose."),
+                    "Capture your microphone and system call audio on separate tracks so transcripts stay clear. Recordings stay on your PC; a cloud summary sends the transcript, your notes, the names of the people on the call and what you entered in About you to the provider you choose."),
                 new(
                     "enviousmeet-call-detection",
                     "\uE774",
@@ -46,7 +46,7 @@ public static class WhatsNewPresentation
                     "enviousmeet-live-words-mute",
                     "\uE8BD",
                     "Live Words and Follow call mute",
-                    "Follow live words while a meeting is running and pause your microphone track automatically when you mute in Zoom, Microsoft Teams, or Google Meet."),
+                    "Follow live words while a meeting is running, and let your microphone track follow the mute button in supported Zoom, Teams and Google Meet calls."),
                 new(
                     "enviousmeet-engines-summaries",
                     "\uE945",
