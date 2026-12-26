@@ -557,8 +557,9 @@ public partial class App
             NoteGraphicsMemoryFailure(exception);
         }
 
-        var need = GraphicsMemoryMost(finalEngine) +
-            GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall);
+        // Asked with the preview counted once: an older one that is still standing must not be added again.
+        var need = GraphicsMemoryNeeds.Together(
+            GraphicsMemoryNeeds.Speech(finalEngine, _whisperPackOnDisk), PolishShare(), previewOnCard: true);
         return LivePreviewRuntimeResolver.MayPreviewOnCard(
             provider,
             CheckedCardProvider(finalEngine) == RuntimeProviderKind.Vulkan,

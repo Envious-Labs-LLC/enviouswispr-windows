@@ -18,12 +18,15 @@ namespace EnviousWispr.Services.Diagnostics;
 /// </remarks>
 public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
 {
-    /// <summary>"total=24564,used=23000,own=0,spilled=600" in MiB, for tests and pictures of a full card.</summary>
+    /// <summary>
+    /// "total=24564,used=23000,own=0,spilled=600,polish=900" in MiB, for tests and pictures of a full card:
+    /// what speech and the AI polish server hold in the PC's memory.
+    /// </summary>
     public const string UatReadingEnvVar = "ENVIOUSWISPR_UAT_GRAPHICS_MEMORY";
 
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(2);
 
-    private readonly Func<GraphicsCardChoice, IReadOnlyCollection<int>, int?, GraphicsMemoryReading?> _read;
+    private readonly Func<GraphicsCardChoice, IReadOnlyCollection<int>, int?, int?, GraphicsMemoryReading?> _read;
     private readonly TimeSpan _timeout;
     private readonly Lock _gate = new();
     private Task<GraphicsMemoryReading?>? _inFlight;
@@ -36,7 +39,7 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
     }
 
     internal GraphicsMemoryReader(
-        Func<GraphicsCardChoice, IReadOnlyCollection<int>, int?, GraphicsMemoryReading?> read,
+        Func<GraphicsCardChoice, IReadOnlyCollection<int>, int?, int?, GraphicsMemoryReading?> read,
         TimeSpan timeout)
     {
         _read = read;
@@ -47,6 +50,7 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
         GraphicsCardChoice card,
         IReadOnlyCollection<int> ownProcessIds,
         int? speechProcessId,
+        int? polishProcessId,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ownProcessIds);
@@ -61,7 +65,7 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
         try
         {
             Task<GraphicsMemoryReading?>? mine;
-            while ((mine = TryStart(card, pids, speechProcessId, out var running)) is null)
+            while ((mine = TryStart(card, pids, speechProcessId, polishProcessId, out var running)) is null)
             {
                 // The one before may be about another card or other processes, so it is waited out.
                 await Task.WhenAny(running!).WaitAsync(limit.Token).ConfigureAwait(false);
@@ -81,6 +85,7 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
         GraphicsCardChoice card,
         int[] pids,
         int? speechProcessId,
+        int? polishProcessId,
         out Task<GraphicsMemoryReading?>? running)
     {
         lock (_gate)
@@ -88,7 +93,8 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
             running = _inFlight;
             return running is { IsCompleted: false }
                 ? null
-                : _inFlight = Task.Run(() => _read(card, pids, speechProcessId), CancellationToken.None);
+                : _inFlight = Task.Run(
+                    () => _read(card, pids, speechProcessId, polishProcessId), CancellationToken.None);
         }
     }
 
@@ -120,7 +126,8 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
             total,
             values.GetValueOrDefault("used"),
             values.GetValueOrDefault("own"),
-            values.GetValueOrDefault("spilled"));
+            values.GetValueOrDefault("spilled"),
+            values.TryGetValue("polish", out var polish) ? polish : null);
         return true;
     }
 }
@@ -131,14 +138,15 @@ public sealed class GraphicsMemoryReader : IGraphicsMemoryReader
 /// </summary>
 internal sealed class GraphicsCardReadings(
     Func<GraphicsCardChoice, GraphicsCard?> find,
-    Func<GraphicsCard, IReadOnlyCollection<int>, int?, GraphicsMemoryReading?> count)
+    Func<GraphicsCard, IReadOnlyCollection<int>, int?, int?, GraphicsMemoryReading?> count)
 {
     private readonly ConcurrentDictionary<GraphicsCardChoice, GraphicsCard> _found = new();
 
     public GraphicsMemoryReading? Read(
         GraphicsCardChoice choice,
         IReadOnlyCollection<int> ownProcessIds,
-        int? speechProcessId)
+        int? speechProcessId,
+        int? polishProcessId)
     {
         if (!_found.TryGetValue(choice, out var card))
         {
@@ -150,7 +158,7 @@ internal sealed class GraphicsCardReadings(
             card = _found[choice] = found;
         }
 
-        var reading = count(card, ownProcessIds, speechProcessId);
+        var reading = count(card, ownProcessIds, speechProcessId, polishProcessId);
         if (reading is null)
         {
             _found.TryRemove(choice, out _);
@@ -380,7 +388,8 @@ internal static class GraphicsMemoryCounters
     public static GraphicsMemoryReading? Read(
         GraphicsCard card,
         IReadOnlyCollection<int> ownProcessIds,
-        int? speechProcessId)
+        int? speechProcessId,
+        int? polishProcessId)
     {
         var luid = string.Create(
             CultureInfo.InvariantCulture, $"luid_0x{card.LuidHigh:X8}_0x{card.LuidLow:X8}_phys_*");
@@ -409,12 +418,16 @@ internal static class GraphicsMemoryCounters
                 }
             }
 
-            // What the speech process holds of this card's work in the PC's memory: a model that spilled.
-            var shared = IntPtr.Zero;
-            var watchShared = speechProcessId is { } speech && TryAdd(
+            // What a process holds of this card's work in the PC's memory: a model that spilled.
+            nint? Watch(int? processId) => processId is { } id && TryAdd(
                 query,
-                string.Create(CultureInfo.InvariantCulture, $@"\GPU Process Memory(pid_{speech}_{luid})\Shared Usage"),
-                out shared);
+                string.Create(CultureInfo.InvariantCulture, $@"\GPU Process Memory(pid_{id}_{luid})\Shared Usage"),
+                out var counter)
+                ? counter
+                : null;
+
+            var speech = Watch(speechProcessId);
+            var polish = Watch(polishProcessId);
 
             if (PdhCollectQueryData(query) != 0 || Sum(adapter) is not { } used)
             {
@@ -422,7 +435,12 @@ internal static class GraphicsMemoryCounters
             }
 
             var own = processes.Sum(counter => Sum(counter) ?? 0);
-            return new GraphicsMemoryReading(card.TotalBytes, used, own, watchShared ? Sum(shared) : null);
+            return new GraphicsMemoryReading(
+                card.TotalBytes,
+                used,
+                own,
+                speech is { } speechShared ? Sum(speechShared) : null,
+                polish is { } polishShared ? Sum(polishShared) : null);
         }
         finally
         {
