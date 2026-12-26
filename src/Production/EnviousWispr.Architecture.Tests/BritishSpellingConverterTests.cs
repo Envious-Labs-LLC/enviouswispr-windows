@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -37,6 +38,12 @@ public sealed class BritishSpellingConverterTests
         { "please check the program and practice the license test", "please check the program and practice the license test", 0 },
         { "the meter on the tire and the story of the draft", "the meter on the tire and the story of the draft", 0 },
         { "among the things I learned and spelled", "among the things I learned and spelled", 0 },
+
+        // A word the table had no British form for, and a name after a title, stay as said (#658).
+        { "We cooked penne and performative stele", "We cooked penne and performative stele", 0 },
+        { "Pandora sang. Manila is hot. Dora left", "Pandora sang. Manila is hot. Dora left", 0 },
+        { "Pe class, et al and a gray area", "Pe class, et al and a grey area", 1 },
+        { "Thank you, Mr. Gray. Ask Mrs. Gray, Dr. Gray or Prof. Gray.", "Thank you, Mr. Gray. Ask Mrs. Gray, Dr. Gray or Prof. Gray.", 0 },
 
         // Names in mid-sentence stay; the same word at a sentence start converts.
         { "We met at the Kennedy Center on Labor Day.", "We met at the Kennedy Center on Labor Day.", 0 },
@@ -202,6 +209,52 @@ public sealed class BritishSpellingConverterTests
         }
 
         Assert.True(Converter.EntryCount > 5_000);
+    }
+
+    /// <summary>
+    /// The generated table turned words and names into different ones: "penne" to "pennae", "Pandora" to
+    /// "Pandoura", "prized" to "prised" (#658). A table copied again from the generator must not bring them back.
+    /// </summary>
+    [Fact]
+    public void NoRowTurnsAWordIntoADifferentOne()
+    {
+        const string rejected = """
+            aerographies aerography aerologies aerology aerometer aerometers amorist amorists anserine arbores areole
+            attemper bastinaded bastinades bel bels bicolorrer bicolorrest bor borage borg cacoethes carbonades cardie
+            cer cere ceres cesar cestus cestuses cheerly chelicere clares colorific colorifics colorrest coste costumier
+            cupule cyme deva dora ecus eonism eonisms eq ern ernes erns erogenic eros erose ersh ert escalades et
+            exsiccate fayer feer feers ferity forb forme fosse frize gauffer ger gerenuk gers gey glebe globigerine
+            groined groining imperscriptible incerate indigene jor jors ked labiate leporide lesses levigate levigated
+            levigates levigating ligule lodicule lory lunule macule majuscule manila mantes margarite maters metope
+            micelle mize mucose novene pandora papule paraselene patine patined pe pedogeneses pedogenesis pedological
+            pedologist pedologists penne peracid perambulatory performative pericope perse perv perviousness
+            perviousnesses phenologies phenology pinnule piscine plage plumule popliteal porer porers preemptor
+            preexistent prefectorial premaxilla premial prized prizing questionaries questionary ratite reentrance
+            reshes rigorist seizer seizers seta sher silique snowshed spinule squame stele stere stipule stor strobile
+            subduer synecologies synecology tels terf therap therme turdine valvule vaporific vaporimeter vaporously
+            veery venter venters venule veter vier viers wackes wizen
+            """;
+        Assert.All(
+            rejected.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries),
+            word => Assert.Equal(word, Converter.Convert(word).Text));
+
+        using var stream = typeof(BritishSpellingConverter).Assembly.GetManifestResourceStream(
+            "EnviousWispr.PostProcessing.Resources.british-spelling.json")!;
+        var rows = JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
+
+        // "-ae" for a final "e", and "-oes" or "-aed" for "-es" or "-ed", are plurals and non-words, not spellings.
+        Assert.DoesNotContain(rows, row =>
+            (row.Key.EndsWith('e') && row.Value == row.Key[..^1] + "ae") ||
+            (row.Key[^2..] is "es" or "ed" &&
+             (row.Value == $"{row.Key[..^2]}oe{row.Key[^1]}" || row.Value == $"{row.Key[..^2]}ae{row.Key[^1]}")));
+
+        // A word the English dictionary knows only with a capital is a name, apart from these.
+        using var dictionary = new StreamReader(CasingResources.TryOpenBrotliDecompressedStream("en.dic.br")!);
+        var words = dictionary.ReadToEnd().Split('\n').Select(line => line.Split('/', '\t')[0].Trim()).ToHashSet();
+        Assert.Equal(
+            ["americanization", "anglicization", "breathalyzer", "christianize", "hellenize", "honorable"],
+            rows.Keys.Where(key => key.Length > 1 && !words.Contains(key) && words.Contains(char.ToUpperInvariant(key[0]) + key[1..]))
+                .Order(StringComparer.Ordinal));
     }
 
     /// <summary>The same budget the step gives this input: 50 ms plus 10 ms per 1,000 words.</summary>

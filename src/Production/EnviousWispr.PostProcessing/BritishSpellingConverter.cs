@@ -6,13 +6,15 @@ namespace EnviousWispr.PostProcessing;
 /// <summary>American to British spelling for the English (UK) choice.</summary>
 /// <remarks>
 /// A PORT, NOT A REDESIGN, of the macOS `BritishSpellingConverter` (EnviousWispr #3124), with the same bundled
-/// table, `british-spelling.json` - 5,763 forms generated from VarCon 2020.12.07 by the macOS repository's
-/// `scripts/generate-british-spelling.py`. The table already excludes every word VarCon marks as
+/// table, `british-spelling.json` - forms generated from VarCon 2020.12.07 by the macOS repository's
+/// `scripts/generate-british-spelling.py`, less the rows that changed a word into a different one (#658;
+/// `BritishSpellingConverterTests` holds them out). The generator already excludes every word VarCon marks as
 /// sense-dependent ("program", "check", "practice", "license"...), so this type makes no meaning judgements of
 /// its own: it decides only WHICH tokens in a text are prose words it may touch.
 ///
 /// A token is left alone, and the reason is the failure it prevents, when it is:
 /// <list type="bullet">
+/// <item>Title-case after a title ("Mr. Gray"): a name, though a dot precedes it.</item>
 /// <item>Title-case in mid-sentence: a name ("Kennedy Center", "Labor Day"). Respelling a name changes a fact. A
 /// Title-case word at the start of a sentence or a list item IS converted; nothing in the text tells the two
 /// apart.</item>
@@ -303,7 +305,24 @@ public sealed class BritishSpellingConverter
         }
 
         var character = text[cursor];
+        if (character == '.' && FollowsTitle(text, cursor))
+        {
+            return false;
+        }
+
         return character is '.' or '!' or '?' || IsNewline(character) || IsLineOpeningListMarker(text, cursor);
+    }
+
+    /// <summary>The dot of "Mr." ends no sentence, so the name after it stays as said (#658).</summary>
+    private static bool FollowsTitle(string text, int dot)
+    {
+        var start = dot;
+        while (start > 0 && char.IsAsciiLetter(text[start - 1]))
+        {
+            start--;
+        }
+
+        return text[start..dot] is "Mr" or "Mrs" or "Ms" or "Mx" or "Dr" or "Prof" or "St";
     }
 
     /// <summary>

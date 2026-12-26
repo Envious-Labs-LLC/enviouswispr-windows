@@ -707,7 +707,11 @@ public sealed class DeterministicTextPipeline
             cancellationToken.ThrowIfCancellationRequested();
             return context with
             {
-                Text = FillerWordRemover.Remove(context.Text, context.CleanupLanguage, context.EnglishVeto),
+                // A guess too weak to name the language still says whether the take reads as English.
+                Text = FillerWordRemover.Remove(
+                    context.Text,
+                    context.CleanupLanguage ?? (context.LearnLanguage == "en" ? "en" : null),
+                    context.EnglishVeto),
             };
         }
     }
