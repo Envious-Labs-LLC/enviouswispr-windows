@@ -44,14 +44,16 @@ public sealed partial class MainWindow
     public Func<Task<(bool Succeeded, bool DeletionRan, SessionHoldAttempt? Refusal, string? Error)>>? DeleteAllDictationAudio { get; set; }
 
     /// <summary>What the confirmation lists, exactly: every kind of thing the deletion removes.</summary>
+    /// <remarks>A new file or folder in the data directory needs a name here; DeleteAllDataNamingTests asks for it (#604).</remarks>
     internal const string DeleteAllDataConfirmation =
         "This permanently removes, from this PC:\n\n"
-        + "• Your dictation history and any recovered text\n"
-        + "• Your settings, your words, and your snippets\n"
+        + "• Your dictation history, saved dictation recordings, and any recovered text\n"
+        + "• Your saved meetings: audio, transcripts, notes, and summaries\n"
+        + "• Your settings, words, snippets, and what was learned from your corrections\n"
         + "• Downloaded speech and polish models (models kept by Ollama stay in Ollama)\n"
-        + "• Diagnostic logs\n"
-        + "• API keys stored for AI Polish\n\n"
-        + "EnviousWispr then closes, and starts fresh the next time you open it. Export your data first if you want a copy.";
+        + "• Diagnostic logs, and feedback you have not sent\n"
+        + "• API keys stored for AI Polish, and your ChatGPT sign-in\n\n"
+        + "EnviousWispr then closes, and starts fresh the next time you open it. Export your data first if you want a copy of the text. That file has no audio, no meeting notes or summaries, and only the first 100,000 characters of each meeting. To keep a whole meeting, export its text and its audio from its own page first.";
 
     internal async void ExportMyDataButton_Click(object sender, RoutedEventArgs e)
     {
@@ -83,13 +85,14 @@ public sealed partial class MainWindow
             return;
         }
 
-        var dictations = result.HistoryEntries == 1
-            ? "1 dictation"
-            : $"{result.HistoryEntries.ToString(CultureInfo.CurrentCulture)} dictations";
+        // ENTRIES, NOT DICTATIONS: the number also counts file transcripts and meetings.
+        var entries = result.HistoryEntries == 1
+            ? "1 history entry"
+            : $"{result.HistoryEntries.ToString(CultureInfo.CurrentCulture)} history entries";
         ShowMessage(
             result.Succeeded ? "Your data was exported" : "Your data could not be exported",
             result.Succeeded
-                ? $"Settings, words, snippets, and {dictations} were saved. No API keys, models, diagnostic logs, or recordings are in the file."
+                ? $"Settings, words, snippets, and {entries} were saved. A meeting is saved as its transcript only. No audio, meeting notes or summaries, API keys, models, or diagnostic logs are in the file."
                 : "The export failed. Any file already at the place you chose was left unchanged. Check there is space and that you can save there, then try again.",
             result.Succeeded ? InfoBarSeverity.Success : InfoBarSeverity.Error);
     }
