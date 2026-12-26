@@ -543,11 +543,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(budget, TimeSpan.Zero);
         var started = _clock.GetTimestamp();
-        if ((IsProcessing ||
-                Volatile.Read(ref _pendingOrRunning) != 0 ||
-                Volatile.Read(ref _running) != 0 ||
-                Volatile.Read(ref _inRunAsync) != 0) &&
-            !await OutstandingWorkFinishedAsync(budget, admittedSoFarOnly: true).ConfigureAwait(false))
+        if (!await OutstandingWorkFinishedAsync(budget, admittedSoFarOnly: true).ConfigureAwait(false))
         {
             return false;
         }
@@ -1009,10 +1005,12 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         lock (_admission)
         {
             expiries = [.. _expiries];
+            // ONE LOOK, UNDER THE LOCK: what is counted now and which command is newest now. The exit wait
+            // has nothing to wait for once every command is counted out; a stop also joins the expiries.
             noWorkInFlight = _pendingOrRunning == 0 &&
                 Volatile.Read(ref _running) == 0 &&
                 Volatile.Read(ref _inRunAsync) == 0 &&
-                expiries.All(e => e.IsCompleted);
+                (admittedSoFarOnly || expiries.All(e => e.IsCompleted));
             // THE CONSUMER ENDS ONLY ONCE ADMISSION HAS CLOSED, so waiting for it alone never woke on an
             // open queue, and a command's result is published before it is counted out (#680). The newest
             // command admitted by now is enough: one consumer takes them in order.
@@ -1093,14 +1091,20 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     private async Task<bool> RunAsync(QueuedCommand queued)
     {
         Interlocked.Increment(ref _inRunAsync);
+        var goesOn = false;
         try
         {
-            return await RunCoreAsync(queued).ConfigureAwait(false);
+            goesOn = await RunCoreAsync(queued).ConfigureAwait(false);
+            return goesOn;
         }
         finally
         {
             Interlocked.Decrement(ref _inRunAsync);
-            queued.CountedOut.TrySetResult();
+            // A command whose cleanup failed keeps its slot: a wait for it then ends with the consumer.
+            if (goesOn)
+            {
+                queued.CountedOut.TrySetResult();
+            }
         }
     }
 
@@ -1423,7 +1427,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         public TaskCompletionSource<SessionCommandResult> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        /// <summary>Completes once the consumer has finished with it and it is no longer counted.</summary>
+        /// <summary>Completes once the consumer has finished with it and it is no longer counted; never for a retained slot.</summary>
         public TaskCompletionSource CountedOut { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }
