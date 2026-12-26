@@ -723,7 +723,7 @@ public partial class App : Application, IAsyncDisposable
                 ApplyOnboardingEnginesChoice: ApplyOnboardingSelectedEnginesAsync,
                 ProbeOnboardingModelsInstalled: ProbeOnboardingModelsInstalledAsync,
                 EgOneModelDownloadRequested: OnEgOneModelDownloadRequested,
-                EgOneModelDownloadCancelRequested: OnModelDownloadCancelRequested,
+                EgOneModelDownloadCancelRequested: OnEgOneModelDownloadCancelRequested,
                 EgOneModelRemoveRequested: OnEgOneModelRemoveRequested,
                 EgOneTestLiveRequested: TestLiveEgOneModelAsync,
                 GetEgOneServerActivities: QueryEgOneServerActivities,

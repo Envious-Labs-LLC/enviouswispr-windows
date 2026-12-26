@@ -236,8 +236,13 @@ public sealed partial class MainWindow
     internal void OnboardingOpenPolishSeeAllButton_Click(object sender, RoutedEventArgs e)
     {
         _onboardingUatPinnedStep = null;
-        _onboardingSeeAllCloudTab = TryGetCloudProvider(_onboarding.Choices.PolishChoice, out _);
+        _onboardingSeeAllCloudTab = TryGetCloudProvider(_onboarding.Choices.PolishChoice, out var chosen);
         _onboarding.OpenPolishSeeAll();
+        if (_onboardingSeeAllCloudTab)
+        {
+            SelectOnboardingCloudProvider(chosen);
+        }
+
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
     }
@@ -265,15 +270,6 @@ public sealed partial class MainWindow
         _onboardingCloudCheckGeneration++;
         OnboardingCloudApiKeyBox.Password = string.Empty;
         _onboardingSeeAllCloudTab = false;
-        if (_onboarding.Choices.PolishChoice != OnboardingPolishChoiceKind.EgOne)
-        {
-            var defaultEgOne = _onboardingRecommendation?.Polish.PrimaryModelId ?? EgOneModelCatalog.MiniId;
-            _onboarding.SelectPolish(OnboardingPolishChoiceKind.EgOne, defaultEgOne);
-            ObserveOnboardingPolishSelectionForLips();
-            SyncLiveInventoryToOnboarding();
-            QueueOnboardingCheckpointSave();
-        }
-
         RenderOnboarding();
     }
 
@@ -344,15 +340,12 @@ public sealed partial class MainWindow
         _onboardingCloudCheckGeneration++;
         _onboardingCloudProvider = provider;
         var kind = ToOnboardingPolishKind(provider);
+        // Looking at a service does not choose it: Continue, or a key that checks out, does.
         var defaultModel = _session.Provider.RecommendedModel(provider) ?? GetDefaultCloudModelFallback(provider);
         var currentModel = _onboarding.Choices.PolishChoice == kind &&
             !string.IsNullOrWhiteSpace(_onboarding.Choices.CloudModelId)
             ? _onboarding.Choices.CloudModelId
             : defaultModel;
-        _onboarding.SelectPolish(kind, cloudModelId: currentModel);
-        ObserveOnboardingPolishSelectionForLips();
-        SyncLiveInventoryToOnboarding();
-        QueueOnboardingCheckpointSave();
         PopulateOnboardingCloudModels(provider, new[] { defaultModel }, currentModel);
         RefreshOnboardingCloudKeyStatusText(provider);
         OnboardingCloudCheckKeyButton.IsEnabled = !string.IsNullOrWhiteSpace(OnboardingCloudApiKeyBox.Password) ||
@@ -452,23 +445,10 @@ public sealed partial class MainWindow
     internal async void OnboardingCloudCheckKeyButton_Click(object sender, RoutedEventArgs e)
     {
         var provider = _onboardingCloudProvider;
-        var enteredKey = OnboardingCloudApiKeyBox.Password;
-        if (!string.IsNullOrWhiteSpace(enteredKey))
+        if (!string.IsNullOrWhiteSpace(OnboardingCloudApiKeyBox.Password) &&
+            !await SaveOnboardingCloudKeyAsync(provider).ConfigureAwait(true))
         {
-            var saved = _session.Provider.SaveKey(provider, enteredKey);
-            if (saved == ApiKeySaveOutcome.Saved)
-            {
-                OnboardingCloudApiKeyBox.Password = string.Empty;
-                if (provider == PolishProvider.OpenAI)
-                {
-                    _openAiAuthMode = OpenAiAuthMode.ApiKey;
-                }
-            }
-            else if (saved == ApiKeySaveOutcome.StorageUnavailable)
-            {
-                SetLiveText(OnboardingCloudKeyStatusText, "Windows Credential Manager could not store the key.");
-                return;
-            }
+            return;
         }
 
         if (_session.Provider.KeyStatus(provider) != ApiKeyReadStatus.Found)
@@ -503,8 +483,12 @@ public sealed partial class MainWindow
                     ?? _onboarding.Choices.CloudModelId
                     ?? listing.Models[0];
                 PopulateOnboardingCloudModels(provider, listing.Models, selected);
-                _onboarding.SelectPolish(ToOnboardingPolishKind(provider), cloudModelId: selected);
-                QueueOnboardingCheckpointSave();
+                // The list falls back to a suggested model when the service did not answer, which is no choice.
+                if (listing.Discovery is { Status: PolishModelDiscoveryStatus.Ready })
+                {
+                    _onboarding.SelectPolish(ToOnboardingPolishKind(provider), cloudModelId: selected);
+                    QueueOnboardingCheckpointSave();
+                }
             }
 
             if (listing.Discovery is { } discovery)
@@ -559,7 +543,9 @@ public sealed partial class MainWindow
 
     internal void OnboardingCloudModelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_onboardingIsUpdatingCloudModels || OnboardingCloudModelComboBox.SelectedItem is not string modelId)
+        if (_onboardingIsUpdatingCloudModels ||
+            OnboardingCloudModelComboBox.SelectedItem is not string modelId ||
+            _onboarding.Choices.PolishChoice != ToOnboardingPolishKind(_onboardingCloudProvider))
         {
             return;
         }
@@ -568,6 +554,71 @@ public sealed partial class MainWindow
         ObserveOnboardingPolishSelectionForLips();
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
+    }
+
+    /// <summary>Continue on the cloud tab: keeps a pasted key, then makes the service and model on show the choice.</summary>
+    /// <returns>False when the person has to read why the key was not kept.</returns>
+    private async Task<bool> CommitOnboardingCloudChoiceAsync()
+    {
+        var provider = _onboardingCloudProvider;
+        if (!string.IsNullOrWhiteSpace(OnboardingCloudApiKeyBox.Password))
+        {
+            FinishOnboardingButton.IsEnabled = false;
+            try
+            {
+                if (!await SaveOnboardingCloudKeyAsync(provider).ConfigureAwait(true))
+                {
+                    return false;
+                }
+            }
+            finally
+            {
+                FinishOnboardingButton.IsEnabled = true;
+            }
+        }
+
+        _onboarding.SelectPolish(
+            ToOnboardingPolishKind(provider),
+            cloudModelId: OnboardingCloudModelComboBox.SelectedItem as string);
+        ObserveOnboardingPolishSelectionForLips();
+        SyncLiveInventoryToOnboarding();
+        return true;
+    }
+
+    /// <summary>Keeps the key in the box unless its service refuses it; the box is emptied either way.</summary>
+    private async Task<bool> SaveOnboardingCloudKeyAsync(PolishProvider provider)
+    {
+        var generation = ++_onboardingCloudCheckGeneration;
+        var name = PolishProviderCopy.DisplayName(provider);
+        var hadKey = _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
+        SetLiveText(OnboardingCloudKeyStatusText, $"Checking {name} key...");
+        OnboardingCloudCheckKeyButton.IsEnabled = false;
+        var check = await _session.Provider.CheckThenSaveKeyAsync(provider, OnboardingCloudApiKeyBox.Password)
+            .ConfigureAwait(true);
+        if (check is null || _session.Closing || generation != _onboardingCloudCheckGeneration ||
+            _onboardingCloudProvider != provider)
+        {
+            return false;
+        }
+
+        OnboardingCloudApiKeyBox.Password = string.Empty;
+        OnboardingCloudCheckKeyButton.IsEnabled = _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
+        if (check.Refused || check.Saved != ApiKeySaveOutcome.Saved)
+        {
+            SetLiveText(OnboardingCloudKeyStatusText, check.Refused
+                ? OnboardingCopy.KeyRefused(name, hadKey)
+                : "Windows Credential Manager could not store the key.");
+            OnboardingCloudApiKeyBox.Focus(FocusState.Programmatic);
+            return false;
+        }
+
+        if (provider == PolishProvider.OpenAI)
+        {
+            _openAiAuthMode = OpenAiAuthMode.ApiKey;
+            _onboardingOpenAiKeyEntered = true;
+        }
+
+        return true;
     }
 
     private async Task AdvanceFromPolishChoiceAsync()
@@ -865,7 +916,7 @@ public sealed partial class MainWindow
         }
 
         var canonical = parsedGesture.ToString()!;
-        var mode = DictationRecordingMode.PushToTalk;
+        var mode = _onboarding.RecordingMode;
 
         if (ApplyOnboardingRecordingKey is not null)
         {
@@ -883,7 +934,9 @@ public sealed partial class MainWindow
         _onboardingRehearsalKeyDown = false;
         _onboardingLastTapUpUtc = null;
         _onboarding.ReportRecordingKey(canonical, mode);
-        SetLiveText(OnboardingKeyStatusText, $"Shortcut set to {canonical}. Test holding or double-pressing it below.");
+        SetLiveText(OnboardingKeyStatusText, mode == DictationRecordingMode.Toggle
+            ? $"Shortcut set to {canonical}. Press it to try it below."
+            : $"Shortcut set to {canonical}. Test holding or double-pressing it below.");
         SetLiveVisibility(OnboardingKeyStatusText, Visibility.Visible);
         QueueOnboardingCheckpointSave();
         RenderOnboarding();

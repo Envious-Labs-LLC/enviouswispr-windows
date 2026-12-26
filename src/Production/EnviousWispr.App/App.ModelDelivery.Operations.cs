@@ -156,7 +156,30 @@ public partial class App
         }
     }
 
-    private void OnModelDownloadCancelRequested() => _modelDownload?.Cancel();
+    // A download Setup left running is Setup's to stop: the speech and EG-1 cards offer Cancel for it too.
+    private void OnModelDownloadCancelRequested()
+    {
+        if (_activeOnboardingCoordinator?.Snapshot.Speech.CanCancel == true)
+        {
+            OnOnboardingDualDownloadCancelRequested();
+            return;
+        }
+
+        _modelDownload?.Cancel();
+    }
+
+    private void OnEgOneModelDownloadCancelRequested()
+    {
+        if (_activeOnboardingCoordinator?.Snapshot.Polish is { CanCancel: true })
+        {
+            // Stops EG-1 only; the speech model keeps loading.
+            OnOnboardingDualDownloadSkipPolishRequested();
+            _ = RefreshEgOneInventoryAsync();
+            return;
+        }
+
+        _modelDownload?.Cancel();
+    }
 
     private ModelProvisioner CreateBundledProvisioner()
     {

@@ -72,10 +72,15 @@ public sealed partial class MainWindow
     private int _onboardingCloudCheckGeneration;
     private (string SpeechModelId, string? PolishModelId)? _activeRequestedDownloadPair;
     private bool _onboardingSeeAllCloudTab;
+    private bool _onboardingOpenAiKeyEntered;
+    private bool _windowInFront;
     private bool _onboardingIsUpdatingLanguageUi;
     private bool _onboardingIsUpdatingCards;
     private bool _onboardingIsUpdatingCloudModels;
     private bool _onboardingIsUpdatingPracticeMic;
+
+    /// <summary>Whether an OpenAI key was pasted and saved during this Setup.</summary>
+    internal bool OnboardingEnteredOpenAiKey => _onboardingOpenAiKeyEntered;
 
     private WindowsKeybindCaptureSession? _onboardingKeyCaptureSession;
     private bool _onboardingRehearsalKeyDown;
@@ -283,6 +288,14 @@ public sealed partial class MainWindow
         RenderOnboarding();
     }
 
+    // The shortcut step tries the key only while Setup is in front; in any other program the key dictates.
+    private void ReportOnboardingKeyRehearsal() =>
+        OnboardingKeyRehearsalActiveChanged?.Invoke(
+            _windowInFront &&
+            OnboardingView is { Visibility: Visibility.Visible } &&
+            _onboarding.Step == OnboardingStep.Key &&
+            _onboardingKeyCaptureSession is null);
+
     private void ObserveStatusForOnboarding(DictationStatus status)
     {
         if (OnboardingView is not { Visibility: Visibility.Visible })
@@ -299,7 +312,8 @@ public sealed partial class MainWindow
             else if (status.State is DictationOverlayState.Error or DictationOverlayState.Distress
                 or DictationOverlayState.Advisory)
             {
-                _onboarding.TakeFailed();
+                // A muted or missing microphone is the person's to fix, so the pill's own words go under the box.
+                _onboarding.TakeFailed(status.State == DictationOverlayState.Error ? null : status.Text);
             }
         }
 
@@ -470,7 +484,8 @@ public sealed partial class MainWindow
         RenderOnboarding();
     }
 
-    private void BeginOnboardingVisit()
+    /// <param name="startFrom">The saved settings when Setup runs again; null on a first run.</param>
+    private void BeginOnboardingVisit(AppSettings? startFrom = null)
     {
         EnsureOnboardingChromeBuilt();
         _hardwareProfile ??= HardwareProfileSummary.GetCurrent();
@@ -486,6 +501,7 @@ public sealed partial class MainWindow
         _onboardingRehearsalKeyDown = false;
         _onboardingLastTapUpUtc = null;
         _onboardingSeeAllCloudTab = false;
+        _onboardingOpenAiKeyEntered = false;
         _onboardingSlowPolishCardVisible = false;
         _onboardingSlowDownloadBannerVisible = false;
         _onboardingPolishDeferredInPractice = false;
@@ -494,16 +510,24 @@ public sealed partial class MainWindow
         _drawnPractice = null;
         _drawnGate = null;
 
-        _onboarding.Begin();
+        if (startFrom is null)
+        {
+            _onboarding.Begin();
+        }
+        else
+        {
+            _onboarding.BeginAgain(startFrom);
+        }
+
         _onboarding.ReportMicrophone(_onboardingMicConsent);
         var activeKey = string.IsNullOrWhiteSpace(_settings.Preferences.Dictation.PushToTalkGesture)
             ? DictationPreferences.Default.PushToTalkGesture
             : _settings.Preferences.Dictation.PushToTalkGesture;
         _onboarding.ReportRecordingKey(activeKey, _settings.Preferences.Dictation.RecordingMode);
 
-        var rec = ComputeOnboardingRecommendation(LanguageCatalog.AutomaticCode);
+        var rec = ComputeOnboardingRecommendation(_onboarding.Choices.LanguageCode);
         _onboardingRecommendation = rec;
-        _onboarding.ApplyRecommendation(rec, applyPrimaryChoices: true);
+        _onboarding.ApplyRecommendation(rec, applyPrimaryChoices: startFrom is null);
         SyncOnboardingLipsBaselines();
 
         if (TryGetUatPinnedOnboardingStep() is { } uatStep)
@@ -726,14 +750,11 @@ public sealed partial class MainWindow
 
     internal void OnboardingDownloadPillButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_onboardingDownloadSnapshot is null)
-        {
-            return;
-        }
-
-        var summary = OnboardingDownloadCoordinator.FormatBackgroundPillSummary(_onboardingDownloadSnapshot)
-            ?? "Downloads complete";
-        Announce(summary);
+        _onboardingUatPinnedStep = null;
+        CancelOnboardingKeyCapture();
+        _onboarding.OpenDownloads();
+        QueueOnboardingCheckpointSave();
+        RenderOnboarding();
     }
 
     internal async void FinishOnboardingButton_Click(object sender, RoutedEventArgs e)
@@ -765,6 +786,14 @@ public sealed partial class MainWindow
                 _onboarding.ContinueFromPolishIntro();
                 QueueOnboardingCheckpointSave();
                 RenderOnboarding();
+                break;
+
+            case OnboardingStep.PolishSeeAll when _onboardingSeeAllCloudTab:
+                if (await CommitOnboardingCloudChoiceAsync().ConfigureAwait(true))
+                {
+                    await AdvanceFromPolishChoiceAsync().ConfigureAwait(true);
+                }
+
                 break;
 
             case OnboardingStep.PolishPick:
@@ -897,7 +926,9 @@ public sealed partial class MainWindow
         }
 
         await ClearOnboardingCheckpointAsync().ConfigureAwait(true);
-        ShowOnboarding(show: true);
+        ShowOnboarding(show: true, startFrom: _settings);
+        // Saved now, so closing the app on the first screen still resumes with these choices.
+        QueueOnboardingCheckpointSave();
     }
 
     private async Task FinishOnboardingAsync()
@@ -917,62 +948,14 @@ public sealed partial class MainWindow
             OnboardingPracticeLanguageOverrideChanged?.Invoke(null);
 
             var choices = _onboarding.Choices;
-            var (whisperLanguage, englishSpelling) = LanguageCatalog.ApplyPickerSelection(
-                choices.LanguageCode,
-                _settings.Preferences.Dictation.EnglishSpelling);
-            var polishProvider = choices.PolishChoice switch
-            {
-                OnboardingPolishChoiceKind.EgOne => PolishProvider.EgOne,
-                OnboardingPolishChoiceKind.Ollama => PolishProvider.Ollama,
-                OnboardingPolishChoiceKind.OpenAI => PolishProvider.OpenAI,
-                OnboardingPolishChoiceKind.Claude => PolishProvider.Anthropic,
-                OnboardingPolishChoiceKind.Gemini => PolishProvider.Gemini,
-                _ => PolishProvider.None,
-            };
-            var egOneId = polishProvider == PolishProvider.EgOne
-                ? EgOneModelCatalog.NormalizeOrDefault(choices.EgOneModelId)
-                : _settings.Preferences.Polish.EgOneModelId;
-            var polishModelId = polishProvider switch
-            {
-                PolishProvider.EgOne => egOneId,
-                PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini => string.IsNullOrWhiteSpace(choices.CloudModelId)
-                    ? (_session.Provider.RecommendedModel(polishProvider) ?? GetDefaultCloudModelFallback(polishProvider))
-                    : choices.CloudModelId,
-                _ => null,
-            };
-            var shortcut = !string.IsNullOrWhiteSpace(choices.HotkeyGestureText)
-                ? choices.HotkeyGestureText!
-                : _settings.Preferences.Dictation.PushToTalkGesture;
-
+            var openAiKeyStored = _session.Provider.KeyStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found;
             var saved = await TrySaveAsync(
-                current =>
-                {
-                    var completed = OnboardingFlow.Completed(current);
-                    var recents = string.Equals(choices.LanguageCode, LanguageCatalog.AutomaticCode, StringComparison.OrdinalIgnoreCase)
-                        ? completed.RecentLanguages
-                        : LanguageCatalog.RecordRecentLanguage(completed.RecentLanguages, choices.LanguageCode);
-                    return completed with
-                    {
-                        RecentLanguages = recents,
-                        Preferences = completed.Preferences with
-                        {
-                            Dictation = completed.Preferences.Dictation with
-                            {
-                                FinalEngine = choices.SpeechEngine,
-                                WhisperLanguage = whisperLanguage,
-                                EnglishSpelling = englishSpelling,
-                                PushToTalkGesture = shortcut,
-                                RecordingMode = choices.RecordingMode,
-                            },
-                            Polish = completed.Preferences.Polish with
-                            {
-                                Provider = polishProvider,
-                                EgOneModelId = egOneId,
-                                ModelId = polishModelId,
-                            },
-                        },
-                    };
-                },
+                current => OnboardingFlow.WithChoices(
+                    OnboardingFlow.Completed(current),
+                    choices,
+                    (provider, mode) => _session.Provider.RecommendedModel(provider, mode) ?? GetDefaultCloudModelFallback(provider),
+                    openAiKeyStored,
+                    _onboardingOpenAiKeyEntered),
                 "Setup complete",
                 "Your choices were saved on this PC.").ConfigureAwait(true);
             if (!saved)

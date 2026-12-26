@@ -383,15 +383,20 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         // The window losing activation keeps its focused field, so a chord held while it did is forgotten here: its
         // release goes to another window and would never reach the field. Ref: #66 review.
-        if (args.WindowActivationState == WindowActivationState.Deactivated)
+        _windowInFront = args.WindowActivationState != WindowActivationState.Deactivated;
+        if (!_windowInFront)
         {
             CancelKeybindCapture();
             CancelOnboardingKeyCapture();
             ForgetKeybindChord();
             OnWindowActivationChangedForOllama(active: false);
+            // A key held while the window left is released elsewhere, so the rehearsal forgets it.
+            _onboardingRehearsalKeyDown = false;
+            ReportOnboardingKeyRehearsal();
             return;
         }
 
+        ReportOnboardingKeyRehearsal();
         OnWindowActivationChangedForOllama(active: true);
         CloudKeyActivationRetryRequested?.Invoke();
         if (_initialFocusAssigned)

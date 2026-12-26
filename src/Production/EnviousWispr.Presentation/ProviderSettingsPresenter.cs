@@ -82,6 +82,10 @@ public interface IPolishModelSource
         OpenAiAuthMode openAiAuthMode,
         CancellationToken cancellationToken) =>
         DiscoverAsync(provider, ollamaEndpoint, cancellationToken);
+
+    /// <summary>Lists a cloud provider's models with a key that is not stored anywhere, to try it before keeping it.</summary>
+    Task<PolishModelDiscovery> DiscoverWithKeyAsync(PolishProvider provider, string candidateKey, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>What the model controls should show after a refresh.</summary>
@@ -104,6 +108,11 @@ public sealed record PolishModelListing(
     PolishProvider Provider,
     IReadOnlyList<string> Models,
     PolishModelDiscovery? Discovery);
+
+/// <summary>How a pasted key fared.</summary>
+/// <param name="Refused">The provider refused the key, so it was not stored.</param>
+/// <param name="Saved">What storing it did; meaningless when it was refused.</param>
+public sealed record PolishKeyCheck(bool Refused, ApiKeySaveOutcome Saved);
 
 /// <summary>The decisions the Polish page makes about providers, their keys and their models, without the page.</summary>
 /// <remarks>
@@ -186,6 +195,43 @@ public sealed class ProviderSettingsPresenter
         catch (Exception exception) when (IsCredentialStorageFailure(exception))
         {
             return ApiKeySaveOutcome.StorageUnavailable;
+        }
+    }
+
+    /// <summary>Tries a pasted key against its provider and stores it unless the provider refuses it.</summary>
+    /// <remarks>A check that could not run (no network, provider down) says nothing against the key, so it is stored.</remarks>
+    /// <returns>What happened, or null when the presentation is closing.</returns>
+    public async Task<PolishKeyCheck?> CheckThenSaveKeyAsync(
+        PolishProvider provider,
+        string value,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var trimmed = value.Trim();
+        if (!IsCloudProvider(provider) || trimmed.Length == 0)
+        {
+            return new PolishKeyCheck(Refused: false, SaveKey(provider, value));
+        }
+
+        if (!_admission.TryEnter(out var lease))
+        {
+            return null;
+        }
+
+        using (lease)
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
+            try
+            {
+                var discovery = await _models.DiscoverWithKeyAsync(provider, trimmed, stop.Token).ConfigureAwait(false);
+                return discovery.Status == PolishModelDiscoveryStatus.KeyRejected
+                    ? new PolishKeyCheck(Refused: true, default)
+                    : new PolishKeyCheck(Refused: false, SaveKey(provider, trimmed));
+            }
+            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
+            {
+                return null;
+            }
         }
     }
 

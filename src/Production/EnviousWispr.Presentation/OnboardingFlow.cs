@@ -118,9 +118,11 @@ public sealed class OnboardingFlow
     private readonly List<OnboardingStep> _backStack = [];
     private string _practiceBoxAtStart = string.Empty;
     private bool _takeFailed;
+    private string? _takeFailure;
     private OnboardingTakeDelivery _takeDelivery;
     private bool _startedDownloadThisVisit;
     private bool _legacyChecklistMode;
+    private bool _downloadsOpenedFromPill;
 
     public OnboardingStep Step { get; private set; } = OnboardingStep.Welcome;
 
@@ -169,6 +171,9 @@ public sealed class OnboardingFlow
     public OnboardingPracticeOutcome PracticeOutcome { get; private set; } = OnboardingPracticeOutcome.None;
 
     public OnboardingTakeDelivery MissedTo { get; private set; }
+
+    /// <summary>The pill's own words about the last failed practice take, or null when it named no cause.</summary>
+    public string? PracticeFailure { get; private set; }
 
     public int ClosingBeatIndex { get; private set; }
 
@@ -363,6 +368,143 @@ public sealed class OnboardingFlow
         return current with { HasCompletedOnboarding = false };
     }
 
+    /// <summary>What Setup starts from when it runs again: the choices the person has saved, not a suggestion.</summary>
+    public static OnboardingChoices ChoicesFrom(AppSettings saved)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        var dictation = saved.Preferences.Dictation;
+        var polish = saved.Preferences.Polish;
+        var kind = polish.Provider switch
+        {
+            PolishProvider.EgOne => OnboardingPolishChoiceKind.EgOne,
+            PolishProvider.Ollama => OnboardingPolishChoiceKind.Ollama,
+            PolishProvider.OpenAI => OnboardingPolishChoiceKind.OpenAI,
+            PolishProvider.Anthropic => OnboardingPolishChoiceKind.Claude,
+            PolishProvider.Gemini => OnboardingPolishChoiceKind.Gemini,
+            _ => OnboardingPolishChoiceKind.None,
+        };
+        return new OnboardingChoices(
+            LanguageCode: LanguageCatalog.ResolveSelection(dictation.WhisperLanguage, dictation.EnglishSpelling)?.Code
+                ?? LanguageCatalog.AutomaticCode,
+            SpeechEngine: dictation.FinalEngine,
+            SpeechModelId: SpeechModels.For(dictation.FinalEngine).ModelId,
+            PolishChoice: kind,
+            EgOneModelId: kind == OnboardingPolishChoiceKind.EgOne
+                ? EgOneModelCatalog.NormalizeOrDefault(
+                    EgOneModelCatalog.IsKnown(polish.EgOneModelId) ? polish.EgOneModelId : polish.ModelId)
+                : null,
+            CloudModelId: polish.Provider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini
+                ? polish.ModelId
+                : null,
+            RecordingMode: dictation.RecordingMode,
+            HotkeyGestureText: dictation.PushToTalkGesture);
+    }
+
+    /// <summary>Writes Setup's speech and AI polish choices. What the person did not change stays as it was.</summary>
+    /// <param name="current">The saved settings.</param>
+    /// <param name="choices">What Setup shows.</param>
+    /// <param name="suggestedModel">The model to use for a cloud service that has none yet.</param>
+    /// <param name="openAiKeyStored">Whether Windows holds an OpenAI key.</param>
+    /// <param name="openAiKeyEntered">Whether the person put an OpenAI key in during this Setup.</param>
+    public static AppSettings WithEngineChoices(
+        AppSettings current,
+        OnboardingChoices choices,
+        Func<PolishProvider, OpenAiAuthMode, string?> suggestedModel,
+        bool openAiKeyStored,
+        bool openAiKeyEntered)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(choices);
+        ArgumentNullException.ThrowIfNull(suggestedModel);
+        var polish = current.Preferences.Polish;
+        var provider = choices.PolishChoice switch
+        {
+            OnboardingPolishChoiceKind.EgOne => PolishProvider.EgOne,
+            OnboardingPolishChoiceKind.Ollama => PolishProvider.Ollama,
+            OnboardingPolishChoiceKind.OpenAI => PolishProvider.OpenAI,
+            OnboardingPolishChoiceKind.Claude => PolishProvider.Anthropic,
+            OnboardingPolishChoiceKind.Gemini => PolishProvider.Gemini,
+            _ => PolishProvider.None,
+        };
+        var same = provider == polish.Provider;
+        // A stored key does not move somebody off their ChatGPT plan: only picking OpenAI or giving a key does.
+        var authMode = provider == PolishProvider.OpenAI && openAiKeyStored && (!same || openAiKeyEntered)
+            ? OpenAiAuthMode.ApiKey
+            : polish.OpenAiAuthMode;
+        var egOneId = provider == PolishProvider.EgOne
+            ? EgOneModelCatalog.NormalizeOrDefault(choices.EgOneModelId)
+            : polish.EgOneModelId;
+        var modelId = provider switch
+        {
+            PolishProvider.EgOne => egOneId,
+            PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini =>
+                !string.IsNullOrWhiteSpace(choices.CloudModelId) ? choices.CloudModelId.Trim()
+                : same && !string.IsNullOrWhiteSpace(polish.ModelId) ? polish.ModelId
+                : suggestedModel(provider, authMode),
+            // Setup has no list of Ollama models, so a model the person picked in Settings is kept.
+            _ => same ? polish.ModelId : null,
+        };
+        return current with
+        {
+            Preferences = current.Preferences with
+            {
+                Dictation = current.Preferences.Dictation with { FinalEngine = choices.SpeechEngine },
+                Polish = polish with
+                {
+                    Provider = provider,
+                    EgOneModelId = egOneId,
+                    ModelId = modelId,
+                    OpenAiAuthMode = authMode,
+                },
+            },
+        };
+    }
+
+    /// <summary>Writes every choice Setup shows: the speech and polish choices, the language, the key and how it records.</summary>
+    public static AppSettings WithChoices(
+        AppSettings current,
+        OnboardingChoices choices,
+        Func<PolishProvider, OpenAiAuthMode, string?> suggestedModel,
+        bool openAiKeyStored,
+        bool openAiKeyEntered)
+    {
+        var engines = WithEngineChoices(current, choices, suggestedModel, openAiKeyStored, openAiKeyEntered);
+        var dictation = engines.Preferences.Dictation;
+        var (whisperLanguage, englishSpelling) = LanguageCatalog.ApplyPickerSelection(
+            choices.LanguageCode,
+            dictation.EnglishSpelling);
+        var recents = string.Equals(choices.LanguageCode, ChoicesFrom(current).LanguageCode, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(choices.LanguageCode, LanguageCatalog.AutomaticCode, StringComparison.OrdinalIgnoreCase)
+                ? engines.RecentLanguages
+                : LanguageCatalog.RecordRecentLanguage(engines.RecentLanguages, choices.LanguageCode);
+        return engines with
+        {
+            RecentLanguages = recents,
+            Preferences = engines.Preferences with
+            {
+                Dictation = dictation with
+                {
+                    WhisperLanguage = whisperLanguage,
+                    EnglishSpelling = englishSpelling,
+                    PushToTalkGesture = string.IsNullOrWhiteSpace(choices.HotkeyGestureText)
+                        ? dictation.PushToTalkGesture
+                        : choices.HotkeyGestureText,
+                    RecordingMode = choices.RecordingMode,
+                },
+            },
+        };
+    }
+
+    /// <summary>Begins Setup again for somebody who has choices saved: those are where it starts.</summary>
+    public void BeginAgain(AppSettings saved, DateTimeOffset? nowUtc = null)
+    {
+        var choices = ChoicesFrom(saved);
+        Begin(nowUtc);
+        Choices = choices;
+        RecordingMode = choices.RecordingMode;
+        RecordingKey = choices.HotkeyGestureText;
+    }
+
     public void Begin(DateTimeOffset? nowUtc = null)
     {
         var now = nowUtc ?? DateTimeOffset.UtcNow;
@@ -374,6 +516,7 @@ public sealed class OnboardingFlow
         UpdatedAtUtc = now;
         _startedDownloadThisVisit = false;
         _legacyChecklistMode = false;
+        _downloadsOpenedFromPill = false;
         CancelRequested = false;
         KeyRehearsalCompleted = false;
         ClosingBeatIndex = 0;
@@ -410,7 +553,10 @@ public sealed class OnboardingFlow
         MissedTo = OnboardingTakeDelivery.None;
         _takeDelivery = OnboardingTakeDelivery.None;
         _takeFailed = false;
+        _takeFailure = null;
+        PracticeFailure = null;
         _legacyChecklistMode = false;
+        _downloadsOpenedFromPill = false;
         ClosingBeatIndex = 0;
         StartedAtUtc = checkpoint!.StartedAtUtc;
         UpdatedAtUtc = DateTimeOffset.UtcNow;
@@ -426,10 +572,12 @@ public sealed class OnboardingFlow
             RecordingMode = RecordingMode,
             HotkeyGestureText = RecordingKey ?? Choices.HotkeyGestureText,
         };
+        // A look at the downloads from the "Models" button is not where Setup should resume.
+        var visiting = _downloadsOpenedFromPill && Step == OnboardingStep.Downloads && _backStack.Count > 0;
         return new OnboardingCheckpoint(
             SchemaVersion: OnboardingCheckpoint.CurrentSchemaVersion,
-            Step: Step,
-            BackStack: [.. _backStack],
+            Step: visiting ? _backStack[^1] : Step,
+            BackStack: visiting ? [.. _backStack.SkipLast(1)] : [.. _backStack],
             Choices: safeChoices,
             PracticeSucceeded: PracticeSucceeded,
             PracticeOutcome: PracticeOutcome,
@@ -461,6 +609,11 @@ public sealed class OnboardingFlow
         if (!CanGoBack)
         {
             return false;
+        }
+
+        if (ReturnFromDownloads())
+        {
+            return true;
         }
 
         if (Step == OnboardingStep.SpeechCompare)
@@ -533,10 +686,26 @@ public sealed class OnboardingFlow
                     ? entry.Code
                     : LanguageCatalog.AutomaticCode;
 
+        // A new language picks the speech model again. It picks the polish again only while the polish on show is
+        // still the suggested one: "off", a cloud service or another size is the person's own.
+        var polishIsSuggested = Recommendation is not { } before ||
+            (Choices.PolishChoice == OnboardingPolishChoiceKind.EgOne &&
+                string.Equals(Choices.EgOneModelId, before.Polish.PrimaryModelId, StringComparison.Ordinal));
+        var changed = !string.Equals(normalized, Choices.LanguageCode, StringComparison.Ordinal);
         Choices = Choices with { LanguageCode = normalized };
         if (recommendation is not null)
         {
-            ApplyRecommendation(recommendation, applyPrimaryChoices: true);
+            Recommendation = recommendation;
+            if (changed)
+            {
+                ApplySelectedChoices(
+                    speechEngine: recommendation.Speech.PrimaryEngine,
+                    speechModelId: recommendation.Speech.PrimaryModelId,
+                    polishChoice: OnboardingPolishChoiceKind.EgOne,
+                    egOneModelId: recommendation.Polish.PrimaryModelId,
+                    cloudModelId: Choices.CloudModelId,
+                    updatePolish: polishIsSuggested);
+            }
         }
 
         Touch();
@@ -680,14 +849,40 @@ public sealed class OnboardingFlow
         Touch();
     }
 
+    /// <summary>Shows the downloads from a step that has the "Models" button. Continue or Back returns there.</summary>
+    public void OpenDownloads()
+    {
+        if (Step is OnboardingStep.Welcome or OnboardingStep.Downloads or OnboardingStep.Closing or OnboardingStep.Done)
+        {
+            return;
+        }
+
+        NavigateForwardTo(OnboardingStep.Downloads);
+        _downloadsOpenedFromPill = true;
+    }
+
     public void ContinueFromDownloads()
     {
-        if (Step != OnboardingStep.Downloads)
+        if (Step != OnboardingStep.Downloads || ReturnFromDownloads())
         {
             return;
         }
 
         NavigateForwardTo(OnboardingStep.Permissions);
+    }
+
+    private bool ReturnFromDownloads()
+    {
+        if (!_downloadsOpenedFromPill || Step != OnboardingStep.Downloads || _backStack.Count == 0)
+        {
+            return false;
+        }
+
+        _downloadsOpenedFromPill = false;
+        Step = _backStack[^1];
+        _backStack.RemoveAt(_backStack.Count - 1);
+        Touch();
+        return true;
     }
 
     public bool AdvanceLegacyChecklistToPermissions()
@@ -1020,6 +1215,8 @@ public sealed class OnboardingFlow
 
         _practiceBoxAtStart = boxText ?? string.Empty;
         _takeFailed = false;
+        _takeFailure = null;
+        PracticeFailure = null;
         _takeDelivery = OnboardingTakeDelivery.None;
         PracticeState = OnboardingPracticeState.Listening;
     }
@@ -1032,11 +1229,13 @@ public sealed class OnboardingFlow
         }
     }
 
-    public void TakeFailed()
+    /// <param name="said">What the recording pill said about the failure, when it named a cause the person can act on.</param>
+    public void TakeFailed(string? said = null)
     {
         if (PracticeState == OnboardingPracticeState.Listening)
         {
             _takeFailed = true;
+            _takeFailure = said ?? _takeFailure;
         }
     }
 
@@ -1059,6 +1258,7 @@ public sealed class OnboardingFlow
 
         if (_takeFailed || _takeDelivery == OnboardingTakeDelivery.Failed)
         {
+            PracticeFailure = _takeFailure;
             PracticeState = OnboardingPracticeState.SomethingBroke;
             return;
         }
@@ -1110,6 +1310,8 @@ public sealed class OnboardingFlow
         _practiceBoxAtStart = string.Empty;
         _takeDelivery = OnboardingTakeDelivery.None;
         _takeFailed = false;
+        _takeFailure = null;
+        PracticeFailure = null;
     }
 
     private void ApplySelectedChoices(
