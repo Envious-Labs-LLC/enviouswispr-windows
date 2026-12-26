@@ -39,6 +39,10 @@ public sealed class LanguagePerTakeTests
         }
 
         Assert.Equal(["auto", "fr", "fr", "es", "auto"], told);
+
+        // A second reading of one piece brings its own language, and only that one (#598).
+        Assert.Equal("nl", (await engine.TranscribeAsync(Audio() with { Language = "nl" })).RecognitionLanguage);
+        Assert.Equal("auto", (await engine.TranscribeAsync(Audio())).RecognitionLanguage);
     }
 
     [Fact]

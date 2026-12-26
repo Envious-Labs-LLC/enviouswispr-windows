@@ -1159,6 +1159,39 @@ public sealed class StreamingTranscriptionControllerTests
         Assert.Equal(AppErrorCode.RuntimeWorkerFailed, transcript.DegradedError?.Code);
     }
 
+    [Fact]
+    public async Task TheTailIsHeldToTheLanguageOfThePiecesBeforeIt()
+    {
+        var world = World.Build();
+        var asked = new List<string?>();
+        Transcript Reading(CapturedAudio audio, string text, string heard, double? certainty)
+        {
+            asked.Add(audio.Language);
+            return new Transcript(
+                audio.SessionId, text, "whisper", DetectedLanguage: heard, RecognitionLanguage: audio.Language ?? "auto",
+                DetectedLanguageConfidence: certainty);
+        }
+
+        var engine = new ScriptedChunkEngine(
+            audio => Reading(audio, "erster Satz", "de", 0.99),
+            audio => Reading(audio, "the second", "en", 0.6),
+            audio => Reading(audio, "der zweite", "de", null));
+        world.Effects.Engine = engine;
+        world.Audio.Samples = Build((false, 200), (true, 3000), (false, 1200), (true, 500));
+        world.Controller.Start(world.Session);
+        world.Clock.Advance(Poll);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        await world.Controller.StopAsync();
+
+        var whole = Build((false, 200), (true, 3000), (false, 1200), (true, 2000), (false, 600));
+        var transcript = await world.Controller.TranscribeUsingAnyHeadStartAsync(
+            engine, new CapturedAudio(world.Session, whole, SampleRate, 1), CancellationToken.None);
+
+        Assert.Equal([null, null, "de"], asked);
+        Assert.Equal("erster Satz der zweite", transcript.Text);
+        Assert.Equal(("de", "auto"), (transcript.DetectedLanguage, transcript.RecognitionLanguage));
+    }
+
     private static float[] Build(params (bool IsSpeech, int Milliseconds)[] parts)
     {
         var samples = new float[parts.Sum(part => SampleRate * part.Milliseconds / 1000)];
