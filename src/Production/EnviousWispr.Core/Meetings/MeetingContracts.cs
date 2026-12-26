@@ -127,6 +127,15 @@ public sealed record MeetingSegmentInfo(
     public long EndMs => StartMs + DurationMs;
 }
 
+/// <summary>A stretch of a meeting that one side did not record. No end: from then to the end.</summary>
+public sealed record MeetingMissingPart(MeetingTrackKind Track, long FromMs, long? ToMs);
+
+/// <summary>What a meeting being recorded is not getting just now.</summary>
+public sealed record MeetingCaptureHealth(bool MicrophoneDown, bool CallSoundDown, bool NotSaving)
+{
+    public static MeetingCaptureHealth Fine { get; } = new(false, false, false);
+}
+
 public sealed record MeetingTranscriptTurn(
     Guid Id,
     MeetingTrackKind Track,
@@ -210,7 +219,8 @@ public sealed record MeetingRecord(
     string? EngineFallbackNote = null,
     string? TranscriptLanguageCode = null,
     IReadOnlyList<MeetingCallParty>? CallParties = null,
-    bool HasCustomTitle = false)
+    bool HasCustomTitle = false,
+    IReadOnlyList<MeetingMissingPart>? MissingParts = null)
 {
     public const int CurrentFormatVersion = 1;
 
@@ -305,7 +315,8 @@ public sealed record MeetingRecordingStopResult(
     IReadOnlyList<MeetingSegmentInfo> SystemSegments,
     long TotalDurationMs,
     bool UsedMicOnlyFallback,
-    AppError? CaptureWarning = null);
+    AppError? CaptureWarning = null,
+    IReadOnlyList<MeetingMissingPart>? MissingParts = null);
 
 public interface IMeetingRecordingSession : IAsyncDisposable
 {
@@ -318,6 +329,17 @@ public interface IMeetingRecordingSession : IAsyncDisposable
     MeetingTrackStatus SystemStatus { get; }
 
     bool UsedMicOnlyFallback { get; }
+
+    MeetingCaptureHealth Health => MeetingCaptureHealth.Fine;
+
+    IReadOnlyList<MeetingMissingPart> MissingParts => [];
+
+    /// <summary><see cref="Health"/> or <see cref="MissingParts"/> moved. Raised on the recorder's threads.</summary>
+    event EventHandler? CaptureChanged
+    {
+        add { }
+        remove { }
+    }
 
     Task<MeetingRecordingStopResult> StopAsync(CancellationToken cancellationToken = default);
 }

@@ -317,6 +317,45 @@ public sealed partial class MainWindow
         return true;
     }
 
+    /// <summary>The last warning a meeting put in the pill, so its own next notice may replace it.</summary>
+    private DictationStatus? _meetingWarning;
+
+    /// <summary>Says something about the recording in the pill, unless a dictation or a preview has it.</summary>
+    /// <param name="warning">Something stopped being recorded or saved: the amber sign.</param>
+    public bool TryShowMeetingNotice(string text, bool warning)
+    {
+        if (_overlayWindow.IsPreviewVisible ||
+            (_overlayWindow.IsActiveNonPreview &&
+                !_overlayWindow.IsShowingAdvisory &&
+                !_overlayWindow.IsShowingMeetingCallCard &&
+                !(_meetingWarning is not null && _overlayWindow.ShownStatus == _meetingWarning)))
+        {
+            return false;
+        }
+
+        var notice = warning ? DictationStatus.MeetingWarning(text) : DictationStatus.Advisory(text);
+        _meetingWarning = warning ? notice : null;
+        _overlayWindow.ShowState(notice);
+        return true;
+    }
+
+    /// <summary>The recording page's warning line, and the grey line above it while one is showing.</summary>
+    private static void ApplyMeetingCaptureWarning(Pages.MeetingsPageView view, MeetingRuntimeSnapshot snapshot)
+    {
+        var warning = !snapshot.IsRecording
+            ? null
+            : MeetingCaptureCopy.Warning(snapshot.CaptureHealth ?? MeetingCaptureHealth.Fine, snapshot.CallSoundWanted)
+                ?? (snapshot.UsedMicOnlyFallback
+                    ? "Call audio loopback is unavailable on this device; recording microphone track only."
+                    : null);
+        view.MeetingsWarningText.Visibility = warning is null ? Visibility.Collapsed : Visibility.Visible;
+        view.MeetingsWarningText.Text = warning ?? string.Empty;
+        if (warning is not null)
+        {
+            view.MeetingsStatusSubtitleText.Text = MeetingCaptureCopy.SubtitleWhileWarning;
+        }
+    }
+
     public bool TryShowMeetingCallEndCountdownCard(string? appName, int remainingSeconds)
     {
         if (_overlayWindow.IsPreviewVisible ||

@@ -98,6 +98,30 @@ public static class InputDeviceResolver
     }
 
     /// <summary>
+    /// The microphone to take when a recording loses the one it had: the rule of <see cref="Resolve"/> over the
+    /// devices not passed over, to be opened by name. A software-only last resort records silence, so it is taken
+    /// only when the recording started on it. Null when there is none.
+    /// </summary>
+    public static AudioDeviceId? ResolveReplacement(
+        IReadOnlyList<AudioDeviceInfo> devices,
+        string? preferredDeviceId,
+        AudioDeviceId? startedOn,
+        IReadOnlySet<string> passedOver)
+    {
+        ArgumentNullException.ThrowIfNull(devices);
+        ArgumentNullException.ThrowIfNull(passedOver);
+
+        AudioDeviceInfo[] eligible = [.. devices.Where(device => !passedOver.Contains(device.Id.Value))];
+        var resolution = Resolve(eligible, preferredDeviceId);
+        if (resolution.Source != InputDeviceResolutionSource.VirtualFallback)
+        {
+            return resolution.SelectedDeviceId;
+        }
+
+        return eligible.Any(device => device.IsActive && device.Id == startedOn) ? startedOn : null;
+    }
+
+    /// <summary>
     /// Which device to hand a recorder for this resolution. Null means "follow the Windows default",
     /// which keeps Windows moving the stream when the default changes.
     /// </summary>

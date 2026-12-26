@@ -383,12 +383,7 @@ public sealed partial class MainWindow
         view.MeetingsStatusSubtitleText.Text = snapshot.IsRecording
             ? "Capturing microphone and system playback tracks locally. Stop anytime from History or the tray icon."
             : "Start recording anytime from History or the system tray icon.";
-        view.MeetingsWarningText.Visibility = snapshot.IsRecording && snapshot.UsedMicOnlyFallback
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        view.MeetingsWarningText.Text = snapshot.IsRecording && snapshot.UsedMicOnlyFallback
-            ? "Call audio loopback is unavailable on this device; recording microphone track only."
-            : string.Empty;
+        ApplyMeetingCaptureWarning(view, snapshot);
         UpdateMeetingsActiveBannerVisibility(view, snapshot.IsRecording);
     }
 

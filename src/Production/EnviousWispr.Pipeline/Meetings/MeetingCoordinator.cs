@@ -90,6 +90,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     public event Action<Guid>? MeetingUpdated;
 
+    /// <summary>History would not take a meeting's row; true when it still lists the meeting.</summary>
+    public event Action<Guid, bool>? HistorySaveRefused;
+    private readonly ConcurrentDictionary<Guid, byte> _historyRefusalsSaid = new();
+
     public bool IsRecording => _activeSession is not null;
 
     /// <summary>True while a meeting is actively recording OR inside start/stop finalization.</summary>
@@ -117,6 +121,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     public DateTimeOffset? ActiveStartedAtUtc => _activeRecord?.CreatedAtUtc;
 
     public bool ActiveUsedMicOnlyFallback => _activeSession?.UsedMicOnlyFallback ?? false;
+
+    /// <summary>What the meeting being recorded is not getting just now.</summary>
+    public MeetingCaptureHealth ActiveCaptureHealth => _activeSession?.Health ?? MeetingCaptureHealth.Fine;
+
+    public bool ActiveCallSoundWanted => _activeSession?.SystemStatus == MeetingTrackStatus.Captured;
 
     internal int DictationYieldPollDelayMs
     {
@@ -274,6 +283,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
             _activeSession = session;
             _activeRecord = record;
+            session.CaptureChanged += OnCaptureChanged;
+
+            // A side lost while the other was still opening was reported before anybody listened.
+            if (session.MissingParts.Count > 0)
+            {
+                OnCaptureChanged(session, EventArgs.Empty);
+            }
+
             NotifyStateChanged();
             return new MeetingStartResult(true, record);
         }
@@ -318,6 +335,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             {
                 State = MeetingLifecycleState.Stopping,
                 EndedAtUtc = _timeProvider.GetUtcNow(),
+                MissingParts = OrNone(session.MissingParts) ?? record.MissingParts,
             };
 
             MeetingRecordingStopResult stopResult;
@@ -367,6 +385,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 RequestedEngineId = configuredEngineId,
                 TranscriptLanguageCode = configuredLanguage,
                 EngineFallbackNote = null,
+                MissingParts = OrNone(stopResult.MissingParts) ?? stoppingRecord.MissingParts,
             };
 
             try
@@ -1215,8 +1234,28 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var timingSidecar = string.Equals(entry.Text, record.TranscriptText, StringComparison.Ordinal)
             ? sidecar
             : null;
-        await _env.HistoryStore.AddAsync(entry, retentionDays, _timeProvider.GetUtcNow(), timingSidecar, cancellationToken)
+        var saved = await _env.HistoryStore
+            .AddAsync(entry, retentionDays, _timeProvider.GetUtcNow(), timingSidecar, cancellationToken)
             .ConfigureAwait(false);
+        // SAID ONCE FOR A MEETING: its row is written again after the final pass, and on a rename, and a History
+        // that refused it then will most likely refuse it again.
+        if (!saved.Succeeded && _historyRefusalsSaid.TryAdd(record.Id, 0))
+        {
+            HistorySaveRefused?.Invoke(record.Id, await HistoryListsAsync(entry.Id).ConfigureAwait(false));
+        }
+    }
+
+    private async Task<bool> HistoryListsAsync(Guid entryId)
+    {
+        try
+        {
+            return await _env.HistoryStore.GetAsync(entryId, CancellationToken.None).ConfigureAwait(false) is not null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // A History that cannot be read cannot promise the meeting is there.
+            return false;
+        }
     }
 
     /// <summary>The rows the saved meetings have. One still being recorded writes its own when it stops.</summary>
@@ -1308,6 +1347,51 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     private void NotifyStateChanged() => StateChanged?.Invoke();
 
+    private static IReadOnlyList<MeetingMissingPart>? OrNone(IReadOnlyList<MeetingMissingPart>? parts) =>
+        parts is { Count: > 0 } ? parts : null;
+
+    /// <summary>Tells the views, and saves the missing stretches so that a crash keeps them.</summary>
+    private void OnCaptureChanged(object? sender, EventArgs args)
+    {
+        if (sender is IMeetingRecordingSession session)
+        {
+            _ = SaveMissingPartsAsync(session);
+        }
+
+        NotifyStateChanged();
+    }
+
+    private async Task SaveMissingPartsAsync(IMeetingRecordingSession session)
+    {
+        try
+        {
+            // Under the session gate, as every other write of the active record, so an older copy cannot
+            // come after a newer one.
+            await _sessionGate.WaitAsync(_disposeCts.Token).ConfigureAwait(false);
+            try
+            {
+                if (!ReferenceEquals(_activeSession, session) || _activeRecord is not { } record)
+                {
+                    return;
+                }
+
+                var updated = record with { MissingParts = OrNone(session.MissingParts) };
+                await _env.Store.SaveRecordAsync(updated, CancellationToken.None).ConfigureAwait(false);
+                _activeRecord = updated;
+                MeetingUpdated?.Invoke(updated.Id);
+            }
+            finally
+            {
+                _sessionGate.Release();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            SecurityException or ObjectDisposedException or OperationCanceledException)
+        {
+            // A full disk or a closing app: the stop result carries the stretches again.
+        }
+    }
+
     private static TimeSpan MaxZero(TimeSpan value) =>
         value < TimeSpan.Zero ? TimeSpan.Zero : value;
 
@@ -1371,6 +1455,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 MicSegments = stopResult.MicSegments,
                 SystemSegments = stopResult.SystemSegments,
                 TotalDurationMs = stopResult.TotalDurationMs,
+                MissingParts = OrNone(stopResult.MissingParts) ?? record.MissingParts,
             };
             await _env.Store.SaveRecordAsync(updated, CancellationToken.None).ConfigureAwait(false);
             await UpsertHistoryEntryAsync(updated, CancellationToken.None).ConfigureAwait(false);

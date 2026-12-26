@@ -258,6 +258,14 @@ public readonly record struct DictationStatus(
     public static DictationStatus Warning(string text) =>
         new(text, DictationOverlayState.Warning, DwellSeconds: 2.5);
 
+    /// <summary>A meeting stopped recording something, or History refused it. Ref: #620.</summary>
+    /// <remarks>
+    /// The amber sign, so it cannot pass for "is back", and as long on screen as an advisory: the
+    /// sentence is too long to read in a warning's own time.
+    /// </remarks>
+    public static DictationStatus MeetingWarning(string text) =>
+        Warning(text) with { DwellSeconds = Advisory(text).DwellSeconds };
+
     /// <summary>A press was refused because something else has the session, and the pill says what.</summary>
     public static DictationStatus Busy(string text, PillAction? action = null) =>
         new(text, DictationOverlayState.Busy, action, DwellSeconds: 6.0);
