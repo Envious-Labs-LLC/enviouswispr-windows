@@ -2,7 +2,8 @@
 <UserControl
     x:Class="EnviousWispr.App.Pages.MeetingDetailView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EnviousWispr.App.Controls">
     <ScrollViewer x:Name="MeetingDetailPage" x:FieldModifier="internal" AutomationProperties.Name="Meeting detail page" HorizontalScrollMode="Disabled" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
@@ -92,6 +93,12 @@
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                 <ProgressRing x:Name="MeetingSummaryProgress" x:FieldModifier="internal" Width="18" Height="18" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
+                                <Button x:Name="MeetingSummaryCopyButton" x:FieldModifier="internal" Click="MeetingSummaryCopyButton_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="Copy summary" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                        <FontIcon x:Name="MeetingSummaryCopyGlyph" FontSize="14" Glyph="&#xE8C8;" />
+                                        <TextBlock x:Name="MeetingSummaryCopyText" Text="Copy" />
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="MeetingGenerateSummaryButton" x:FieldModifier="internal" Click="MeetingGenerateSummaryButton_Click" Content="Write summary" IsEnabled="False" Style="{StaticResource BrandPrimaryButtonStyle}" />
                             </StackPanel>
                         </Grid>
@@ -120,11 +127,11 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Current summary" />
-                                        <TextBlock x:Name="MeetingCompareCurrentText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                        <controls:MeetingSummaryView x:Name="MeetingCompareCurrentBody" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="New draft" />
-                                        <TextBlock x:Name="MeetingCompareNewText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                        <controls:MeetingSummaryView x:Name="MeetingCompareNewBody" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" />
                                     </StackPanel>
                                 </Grid>
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
@@ -134,7 +141,7 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock x:Name="MeetingSummaryBodyText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Visibility="Collapsed" />
+                        <controls:MeetingSummaryView x:Name="MeetingSummaryBody" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
 
