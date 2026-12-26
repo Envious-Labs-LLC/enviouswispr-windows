@@ -560,22 +560,13 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Null(MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Unbound));
         Assert.Null(MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Disabled));
 
-        Assert.Contains("Dictation history is off", MeetingStorageCopy.FormatRetentionAndStorageSummary(false, 30), StringComparison.Ordinal);
-        Assert.Contains("30 days retention", MeetingStorageCopy.FormatRetentionAndStorageSummary(false, 30), StringComparison.Ordinal);
-        Assert.Contains("stay until deleted", MeetingStorageCopy.FormatRetentionAndStorageSummary(false, 0), StringComparison.Ordinal);
-        Assert.Contains("kept until deleted", MeetingStorageCopy.FormatRetentionAndStorageSummary(true, 0), StringComparison.Ordinal);
-        Assert.Contains("1 day", MeetingStorageCopy.FormatRetentionAndStorageSummary(true, 1), StringComparison.Ordinal);
-        Assert.Contains("90 days", MeetingStorageCopy.FormatRetentionAndStorageSummary(true, 90), StringComparison.Ordinal);
-        Assert.Contains("1.5 MB (2 saved audio items)", MeetingStorageCopy.FormatRetentionAndStorageSummary(
-            true,
-            30,
-            new DictationAudioStorageSnapshot(2, (long)(1.5 * 1024 * 1024))), StringComparison.Ordinal);
-
         var root = FindRepositoryRoot();
         var xamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "MeetingsPageView.xaml");
         var xamlText = File.ReadAllText(xamlPath);
         Assert.DoesNotContain('\u2014', xamlText);
         Assert.DoesNotContain('\u2013', xamlText);
+        // The History keep time does not apply to meetings, so the settings line is fixed text.
+        Assert.Contains("Text=\"Meetings stay until you delete them.", xamlText, StringComparison.Ordinal);
         Assert.DoesNotContain('\u2014', MeetingMuteCopy.FollowSwitchDescription);
         Assert.DoesNotContain('\u2013', MeetingMuteCopy.FollowSwitchDescription);
         Assert.DoesNotContain('\u2014', MeetingStorageCopy.AboutYouDisabledNote);
@@ -607,6 +598,7 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
         Assert.True(named.TryGetValue("MeetingStorageSummaryText", out _));
         Assert.True(named.TryGetValue("ManageMeetingStorageButton", out var manageBtn));
         Assert.Equal("Manage storage", (string?)manageBtn.Attribute("Content"));
+        Assert.Equal("Manage meeting audio storage in Recordings settings", (string?)manageBtn.Attribute("AutomationProperties.Name"));
 
         Assert.True(named.TryGetValue("MeetingSummaryAboutYouDisabledNote", out var aboutDisabled));
         Assert.Equal("Collapsed", (string?)aboutDisabled.Attribute("Visibility"));
@@ -622,7 +614,8 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
         var meetingCallsUiText = File.ReadAllText(meetingCallsUiPath);
         Assert.Contains("SetLiveText(MeetingMuteStatusText", meetingCallsUiText, StringComparison.Ordinal);
         Assert.Contains("SetLiveVisibility(MeetingMuteStatusText", meetingCallsUiText, StringComparison.Ordinal);
-        Assert.Contains("OpenPage(\"settings-app\", \"privacy\")", meetingCallsUiText, StringComparison.Ordinal);
+        // "Manage storage" opens the tab that holds the storage and keep-time settings.
+        Assert.Contains("OpenPage(\"settings-app\", \"recordings\")", meetingCallsUiText, StringComparison.Ordinal);
         Assert.Contains("PolishProvider.None", meetingCallsUiText, StringComparison.Ordinal);
     }
 

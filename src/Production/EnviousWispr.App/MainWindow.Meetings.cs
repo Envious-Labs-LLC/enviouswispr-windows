@@ -782,9 +782,9 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = "Delete this meeting?",
-            Content = "This permanently removes the meeting audio, transcript, notes, and summary from this PC.",
-            PrimaryButtonText = "Delete meeting",
+            Title = HistoryDeleteCopy.Meeting.Title,
+            Content = HistoryDeleteCopy.Meeting.Body,
+            PrimaryButtonText = HistoryDeleteCopy.Meeting.Confirm,
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,

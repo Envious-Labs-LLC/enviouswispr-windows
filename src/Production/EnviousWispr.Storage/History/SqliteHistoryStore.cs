@@ -12,7 +12,12 @@ namespace EnviousWispr.Services.History;
 /// </summary>
 public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQueryStore, IDisposable
 {
+    /// <summary>Most entries History keeps. Meetings do not count towards it and are never removed by it.</summary>
     public const int MaximumEntries = 50_000;
+
+    // What counts towards the limit: everything but meetings. A difference, so it stays on covering indexes.
+    private const string CountedEntriesSql =
+        "((SELECT COUNT(*) FROM history_entries) - (SELECT COUNT(*) FROM history_entries WHERE meeting_id IS NOT NULL))";
     private const int CurrentSchemaVersion = 5;
     private const int SqliteErrorCantOpen = 14;
     private const int SqliteErrorCorrupt = 11;
@@ -37,14 +42,15 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private long _earliestCreatedUtcTicks = long.MaxValue;
     private long _earliestExpiryUtcTicks = long.MaxValue;
     private int _knownEntryCount;
+    private int _knownCountedEntries;
     private int _prunePassCount;
     private bool _disposed;
 
     internal int PrunePassCountForTesting => Volatile.Read(ref _prunePassCount);
 
     /// <summary>
-    /// Raised after history deletion, clear, or retention/overflow pruning removes rows linked
-    /// to EnviousMeet recordings (<c>meeting_id</c>), outside the SQLite write gate.
+    /// Raised after history deletion or clear removes rows linked to EnviousMeet recordings
+    /// (<c>meeting_id</c>), outside the SQLite write gate. Nothing removes such a row on its own.
     /// </summary>
     public event Action<IReadOnlyCollection<Guid>>? MeetingIdsRemoved;
 
@@ -81,13 +87,11 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(retentionDays);
         ThrowIfDisposed();
 
-        HistoryLoadResult result;
-        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            (result, removedMeetings) = await Task.Run(
+            return await Task.Run(
                     () => LoadCore(retentionDays, now, cancellationToken),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -96,9 +100,6 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             _gate.Release();
         }
-
-        NotifyMeetingsRemoved(removedMeetings);
-        return result;
     }
 
     public async Task<HistoryPageResult> QueryPageAsync(
@@ -109,13 +110,11 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(query.RetentionDays);
         ThrowIfDisposed();
 
-        HistoryPageResult result;
-        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            (result, removedMeetings) = await Task.Run(
+            return await Task.Run(
                     () => QueryPageCore(query, cancellationToken),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -124,9 +123,6 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             _gate.Release();
         }
-
-        NotifyMeetingsRemoved(removedMeetings);
-        return result;
     }
 
     public async Task<IReadOnlyList<Guid>> QueryMatchingIdsAsync(
@@ -137,13 +133,11 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(query.RetentionDays);
         ThrowIfDisposed();
 
-        List<Guid> ids;
-        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            (ids, removedMeetings) = await Task.Run(
+            return await Task.Run(
                     () => QueryMatchingIdsCore(query, cancellationToken),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -152,9 +146,6 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             _gate.Release();
         }
-
-        NotifyMeetingsRemoved(removedMeetings);
-        return ids;
     }
 
     public async Task<IReadOnlyList<string>> QueryDistinctTargetAppsAsync(
@@ -166,13 +157,11 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(retentionDays);
         ThrowIfDisposed();
 
-        List<string> apps;
-        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            (apps, removedMeetings) = await Task.Run(
+            return await Task.Run(
                     () => QueryDistinctTargetAppsCore(kindFilter, retentionDays, now, cancellationToken),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -181,9 +170,6 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             _gate.Release();
         }
-
-        NotifyMeetingsRemoved(removedMeetings);
-        return apps;
     }
 
     public async Task<DictationHistoryEntry?> GetAsync(
@@ -226,13 +212,11 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             return Failure(AppErrorCode.InvalidData, canRetry: false);
         }
 
-        HistoryOperationResult result;
-        List<Guid> removedMeetings;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            (result, removedMeetings) = await Task.Run(
+            return await Task.Run(
                     () => AddCore(entry, retentionDays, now, timingSidecar, cancellationToken),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -241,9 +225,6 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             _gate.Release();
         }
-
-        NotifyMeetingsRemoved(removedMeetings);
-        return result;
     }
 
     public async Task<HistoryRepolishUpdateResult> ReplaceAsync(
@@ -404,7 +385,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         }
     }
 
-    private (HistoryLoadResult Result, List<Guid> RemovedMeetingIds) LoadCore(
+    private HistoryLoadResult LoadCore(
         int retentionDays,
         DateTimeOffset now,
         CancellationToken cancellationToken)
@@ -412,12 +393,12 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         var openStatus = EnsureInitializedForReadCore(out var connection, out var loadError, cancellationToken);
         if (openStatus is not null)
         {
-            return (openStatus, []);
+            return openStatus;
         }
 
         if (connection is null)
         {
-            return (new HistoryLoadResult([], HistoryLoadStatus.Missing), []);
+            return new HistoryLoadResult([], HistoryLoadStatus.Missing);
         }
 
         try
@@ -426,12 +407,12 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             var pruned = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now, forcePruneCheck: true);
             var entries = ReadAllEntriesCore(connection);
             DrainPrunedCompanions(pruned);
-            return (new HistoryLoadResult(entries, HistoryLoadStatus.Loaded), pruned.RemovedMeetingIds);
+            return new HistoryLoadResult(entries, HistoryLoadStatus.Loaded);
         }
         catch (Exception exception)
         {
             InvalidateQueryStagedRecovery();
-            return (MapLoadException(exception), []);
+            return MapLoadException(exception);
         }
     }
 
@@ -446,7 +427,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     }
 
     private void DrainPrunedCompanions(
-        (List<string> RemovedAudio, List<Guid> RemovedEntryIds, List<Guid> RemovedMeetingIds) pruned)
+        (List<string> RemovedAudio, List<Guid> RemovedEntryIds) pruned)
     {
         _audioJournal.DrainPendingAudioDeletes(pruned.RemovedAudio);
         _timingStore.DeleteBatch(pruned.RemovedEntryIds);
@@ -456,7 +437,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
 
     internal void InvalidateQueryStagedRecovery() => Volatile.Write(ref _queryStagedRecoveryDone, 0);
 
-    private (List<string> RemovedAudio, List<Guid> RemovedEntryIds, List<Guid> RemovedMeetingIds) EnsurePrunedAndRefreshWatermark(
+    private (List<string> RemovedAudio, List<Guid> RemovedEntryIds) EnsurePrunedAndRefreshWatermark(
         SqliteConnection connection,
         int retentionDays,
         DateTimeOffset now,
@@ -468,11 +449,11 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             : long.MinValue;
         if (!forcePruneCheck &&
             _pruneWatermarkValid &&
-            _knownEntryCount <= MaximumEntries &&
+            _knownCountedEntries <= MaximumEntries &&
             (retentionDays <= 0 || _earliestCreatedUtcTicks >= cutoffTicks) &&
             _earliestExpiryUtcTicks > nowTicks)
         {
-            return ([], [], []);
+            return ([], []);
         }
 
         Interlocked.Increment(ref _prunePassCount);
@@ -484,24 +465,30 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private void RefreshPruneWatermark(SqliteConnection connection)
     {
         using var cmd = connection.CreateCommand();
+        // Every row is counted (a filtered page reports it). The limit and the two oldest times leave meetings
+        // out, or one old meeting would force a clean-up pass on every read. One subquery each, so each can
+        // use an index.
         cmd.CommandText =
-            """
-            SELECT COUNT(*),
-                   MIN(created_at_utc_ticks),
-                   MIN(expires_at_utc_ticks)
-            FROM history_entries;
+            $"""
+            SELECT (SELECT COUNT(*) FROM history_entries),
+                   {CountedEntriesSql},
+                   (SELECT MIN(created_at_utc_ticks) FROM history_entries WHERE +meeting_id IS NULL),
+                   (SELECT MIN(expires_at_utc_ticks) FROM history_entries
+                    WHERE expires_at_utc_ticks IS NOT NULL AND +meeting_id IS NULL);
             """;
         using var reader = cmd.ExecuteReader();
         if (reader.Read())
         {
             _knownEntryCount = reader.GetInt32(0);
-            _earliestCreatedUtcTicks = reader.IsDBNull(1) ? long.MaxValue : reader.GetInt64(1);
-            _earliestExpiryUtcTicks = reader.IsDBNull(2) ? long.MaxValue : reader.GetInt64(2);
+            _knownCountedEntries = reader.GetInt32(1);
+            _earliestCreatedUtcTicks = reader.IsDBNull(2) ? long.MaxValue : reader.GetInt64(2);
+            _earliestExpiryUtcTicks = reader.IsDBNull(3) ? long.MaxValue : reader.GetInt64(3);
             _pruneWatermarkValid = true;
         }
         else
         {
             _knownEntryCount = 0;
+            _knownCountedEntries = 0;
             _earliestCreatedUtcTicks = long.MaxValue;
             _earliestExpiryUtcTicks = long.MaxValue;
             _pruneWatermarkValid = true;

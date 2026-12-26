@@ -338,6 +338,24 @@ public sealed class HistoryPresenter
         }
     }
 
+    /// <summary>
+    /// How many meetings a delete would take with it: among <paramref name="entryIds"/>, or in all of History
+    /// when none are given.
+    /// </summary>
+    public async Task<int> CountMeetingsAsync(
+        IReadOnlyCollection<Guid>? entryIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        var meetings = await QueryMatchingIdsAsync(
+                string.Empty,
+                HistoryKindFilter.Meeting,
+                HistoryDateRangeFilter.AnyTime,
+                _clock.GetUtcNow(),
+                cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        return entryIds is null ? meetings.Count : meetings.Intersect(entryIds).Count();
+    }
+
     /// <summary>Lists distinct non-empty target application names recorded under the selected History tab.</summary>
     public async Task<IReadOnlyList<string>> QueryDistinctTargetAppsAsync(
         HistoryKindFilter kind,

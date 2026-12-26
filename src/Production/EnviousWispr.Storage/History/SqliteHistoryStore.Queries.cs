@@ -11,34 +11,30 @@ namespace EnviousWispr.Services.History;
 
 public sealed partial class SqliteHistoryStore
 {
-    private (HistoryPageResult Result, List<Guid> RemovedMeetingIds) QueryPageCore(
+    private HistoryPageResult QueryPageCore(
         HistoryPageQuery query,
         CancellationToken cancellationToken)
     {
         var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
         if (openStatus is not null)
         {
-            return (
-                new HistoryPageResult(
-                    [],
-                    openStatus.Status,
-                    0,
-                    0,
-                    EmptyDayCounts,
-                    openStatus.Error),
-                []);
+            return new HistoryPageResult(
+                [],
+                openStatus.Status,
+                0,
+                0,
+                EmptyDayCounts,
+                openStatus.Error);
         }
 
         if (connection is null)
         {
-            return (
-                new HistoryPageResult(
-                    [],
-                    HistoryLoadStatus.Missing,
-                    0,
-                    0,
-                    EmptyDayCounts),
-                []);
+            return new HistoryPageResult(
+                [],
+                HistoryLoadStatus.Missing,
+                0,
+                0,
+                EmptyDayCounts);
         }
 
         try
@@ -110,30 +106,28 @@ public sealed partial class SqliteHistoryStore
                     : ScalarInt(connection, "SELECT COUNT(*) FROM history_entries");
             var dayCounts = CountDaysFromUtcTicks(matchingTicks, query.LocalTimeZone ?? TimeZoneInfo.Local);
 
-            return (
-                new HistoryPageResult(
-                    entries,
-                    HistoryLoadStatus.Loaded,
-                    totalStoredCount,
-                    totalMatchingCount,
-                    dayCounts),
-                pruned.RemovedMeetingIds);
+            return new HistoryPageResult(
+                entries,
+                HistoryLoadStatus.Loaded,
+                totalStoredCount,
+                totalMatchingCount,
+                dayCounts);
         }
         catch (Exception exception)
         {
             var mapped = MapLoadException(exception);
-            return (new HistoryPageResult([], mapped.Status, 0, 0, EmptyDayCounts, mapped.Error), []);
+            return new HistoryPageResult([], mapped.Status, 0, 0, EmptyDayCounts, mapped.Error);
         }
     }
 
-    private (List<Guid> Ids, List<Guid> RemovedMeetingIds) QueryMatchingIdsCore(
+    private List<Guid> QueryMatchingIdsCore(
         HistoryPageQuery query,
         CancellationToken cancellationToken)
     {
         var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
         if (openStatus is not null || connection is null)
         {
-            return ([], []);
+            return [];
         }
 
         try
@@ -161,15 +155,15 @@ public sealed partial class SqliteHistoryStore
                 }
             }
 
-            return (ids, pruned.RemovedMeetingIds);
+            return ids;
         }
         catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException or SecurityException)
         {
-            return ([], []);
+            return [];
         }
     }
 
-    private (List<string> Apps, List<Guid> RemovedMeetingIds) QueryDistinctTargetAppsCore(
+    private List<string> QueryDistinctTargetAppsCore(
         HistoryEntryKindFilter kindFilter,
         int retentionDays,
         DateTimeOffset now,
@@ -178,7 +172,7 @@ public sealed partial class SqliteHistoryStore
         var openStatus = EnsureInitializedForReadCore(out var connection, out _, cancellationToken);
         if (openStatus is not null || connection is null)
         {
-            return ([], []);
+            return [];
         }
 
         try
@@ -218,11 +212,11 @@ public sealed partial class SqliteHistoryStore
                 }
             }
 
-            return (apps, pruned.RemovedMeetingIds);
+            return apps;
         }
         catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException or SecurityException)
         {
-            return ([], []);
+            return [];
         }
     }
 

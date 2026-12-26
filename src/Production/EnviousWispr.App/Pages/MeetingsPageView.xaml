@@ -318,14 +318,14 @@
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Controls local audio retention and cleanup for saved meeting audio files." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Meeting audio stays on this PC until you delete it." TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
-                                    <TextBlock x:Name="MeetingStorageSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Recordings and transcripts are kept until deleted. Delete audio alone anytime in a meeting's detail view." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="MeetingStorageSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Meetings stay until you delete them. Delete audio alone anytime in a meeting's detail view." TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Button x:Name="ManageMeetingStorageButton" x:FieldModifier="internal" Grid.Column="2" Click="ManageMeetingStorageButton_Click" Content="Manage storage" AutomationProperties.Name="Manage meeting audio storage in Privacy settings" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <Button x:Name="ManageMeetingStorageButton" x:FieldModifier="internal" Grid.Column="2" Click="ManageMeetingStorageButton_Click" Content="Manage storage" AutomationProperties.Name="Manage meeting audio storage in Recordings settings" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </controls:SettingRow>
                         </StackPanel>
                     </Border>

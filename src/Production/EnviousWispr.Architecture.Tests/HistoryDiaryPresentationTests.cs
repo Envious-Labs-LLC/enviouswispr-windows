@@ -194,12 +194,15 @@ public sealed class HistoryDiaryPresentationTests
         var oneDay = HistoryDiaryPresentation.HelpItems(1);
         Assert.Contains(oneDay, item =>
             item.Body.Contains("for 1 day", StringComparison.Ordinal) &&
+            item.Body.Contains("Meetings stay until you delete them.", StringComparison.Ordinal) &&
             item.Body.Contains("under your 1-day history retention", StringComparison.Ordinal));
 
         var thirtyDays = HistoryDiaryPresentation.HelpItems(30);
         Assert.Contains(thirtyDays, item =>
             item.Body.Contains("for 30 days", StringComparison.Ordinal) &&
-            item.Body.Contains("under that 30-day retention", StringComparison.Ordinal));
+            item.Body.Contains("Meetings stay until you delete them.", StringComparison.Ordinal) &&
+            item.Body.Contains("under that 30-day retention", StringComparison.Ordinal) &&
+            item.Body.Contains("Settings > App Settings > Recordings.", StringComparison.Ordinal));
         Assert.All(thirtyDays, item => Assert.DoesNotContain("\u2014", item.Body, StringComparison.Ordinal));
     }
 

@@ -8,7 +8,7 @@ namespace EnviousWispr.Services.History;
 
 public sealed partial class SqliteHistoryStore
 {
-    private (HistoryOperationResult Result, List<Guid> RemovedMeetingIds) AddCore(
+    private HistoryOperationResult AddCore(
         DictationHistoryEntry entry,
         int retentionDays,
         DateTimeOffset now,
@@ -20,7 +20,7 @@ public sealed partial class SqliteHistoryStore
             var connection = EnsureOpenedForMutationCore(out var migrationError, cancellationToken);
             if (connection is null)
             {
-                return (new HistoryOperationResult(false, migrationError), []);
+                return new HistoryOperationResult(false, migrationError);
             }
 
             RecoverStagedDeletesIfNeeded(connection);
@@ -61,15 +61,15 @@ public sealed partial class SqliteHistoryStore
                 _timingStore.SaveSynchronously(entry.Id, timingSidecar);
             }
 
-            var (prunedAudio, prunedEntryIds, prunedMeetingIds) = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now, forcePruneCheck: true);
+            var (prunedAudio, prunedEntryIds) = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now, forcePruneCheck: true);
             removedAudio.AddRange(prunedAudio);
-            DrainPrunedCompanions((removedAudio, prunedEntryIds, prunedMeetingIds));
-            return (new HistoryOperationResult(true), prunedMeetingIds);
+            DrainPrunedCompanions((removedAudio, prunedEntryIds));
+            return new HistoryOperationResult(true);
         }
         catch (Exception exception)
         {
             InvalidateQueryStagedRecovery();
-            return (MapSaveException(exception), []);
+            return MapSaveException(exception);
         }
     }
 
@@ -522,7 +522,12 @@ public sealed partial class SqliteHistoryStore
         }
     }
 
-    private static (List<string> RemovedAudio, List<Guid> RemovedEntryIds, List<Guid> RemovedMeetingIds) PruneExpiredAndOverflowCore(
+    /// <summary>
+    /// Every removal History makes on its own: past the keep time, expired, or over
+    /// <see cref="MaximumEntries"/>. A meeting's entry is never a candidate and does not count towards the
+    /// limit: a meeting goes only when the person deletes it.
+    /// </summary>
+    private static (List<string> RemovedAudio, List<Guid> RemovedEntryIds) PruneExpiredAndOverflowCore(
         SqliteConnection connection,
         int retentionDays,
         DateTimeOffset now)
@@ -531,23 +536,21 @@ public sealed partial class SqliteHistoryStore
         var hasCutoff = retentionDays > 0;
         var cutoffTicks = hasCutoff ? (now - TimeSpan.FromDays(retentionDays)).UtcTicks : long.MinValue;
 
+        // The unary plus keeps SQLite on the date indexes. Without it the index on meeting_id wins and every
+        // save walks the whole history.
+        var expired = hasCutoff
+            ? "(expires_at_utc_ticks IS NOT NULL AND expires_at_utc_ticks <= $nowTicks) OR created_at_utc_ticks < $cutoffTicks"
+            : "expires_at_utc_ticks IS NOT NULL AND expires_at_utc_ticks <= $nowTicks";
+        var removableExpired = $"+meeting_id IS NULL AND ({expired})";
+
         var needsPrune = false;
         using (var checkCmd = connection.CreateCommand())
         {
-            checkCmd.CommandText = hasCutoff
-                ? """
-                  SELECT EXISTS(
-                      SELECT 1 FROM history_entries
-                      WHERE (expires_at_utc_ticks IS NOT NULL AND expires_at_utc_ticks <= $nowTicks)
-                         OR created_at_utc_ticks < $cutoffTicks
-                  ) OR (SELECT COUNT(*) FROM history_entries) > $maxEntries;
-                  """
-                : """
-                  SELECT EXISTS(
-                      SELECT 1 FROM history_entries
-                      WHERE expires_at_utc_ticks IS NOT NULL AND expires_at_utc_ticks <= $nowTicks
-                  ) OR (SELECT COUNT(*) FROM history_entries) > $maxEntries;
-                  """;
+            checkCmd.CommandText =
+                $"""
+                SELECT EXISTS(SELECT 1 FROM history_entries WHERE {removableExpired})
+                    OR {CountedEntriesSql} > $maxEntries;
+                """;
             checkCmd.Parameters.AddWithValue("$nowTicks", nowTicks);
             if (hasCutoff)
             {
@@ -560,28 +563,17 @@ public sealed partial class SqliteHistoryStore
 
         if (!needsPrune)
         {
-            return ([], [], []);
+            return ([], []);
         }
 
         var doomedIds = new List<string>();
         var candidateAudio = new List<string>();
-        var candidateMeetings = new List<string>();
         using var tx = connection.BeginTransaction();
 
-        var expiredSql = hasCutoff
-            ? """
-              SELECT id, audio_file_name, meeting_id FROM history_entries
-              WHERE (expires_at_utc_ticks IS NOT NULL AND expires_at_utc_ticks <= $nowTicks)
-                 OR created_at_utc_ticks < $cutoffTicks;
-              """
-            : """
-              SELECT id, audio_file_name, meeting_id FROM history_entries
-              WHERE expires_at_utc_ticks IS NOT NULL AND expires_at_utc_ticks <= $nowTicks;
-              """;
         using (var expiredCmd = connection.CreateCommand())
         {
             expiredCmd.Transaction = tx;
-            expiredCmd.CommandText = expiredSql;
+            expiredCmd.CommandText = $"SELECT id, audio_file_name FROM history_entries WHERE {removableExpired};";
             expiredCmd.Parameters.AddWithValue("$nowTicks", nowTicks);
             if (hasCutoff)
             {
@@ -595,11 +587,6 @@ public sealed partial class SqliteHistoryStore
                 if (!reader.IsDBNull(1))
                 {
                     candidateAudio.Add(reader.GetString(1));
-                }
-
-                if (!reader.IsDBNull(2))
-                {
-                    candidateMeetings.Add(reader.GetString(2));
                 }
             }
         }
@@ -617,7 +604,7 @@ public sealed partial class SqliteHistoryStore
             delCmd.ExecuteNonQuery();
         }
 
-        var countAfterExpiry = ScalarInt(connection, "SELECT COUNT(*) FROM history_entries;", tx);
+        var countAfterExpiry = ScalarInt(connection, $"SELECT {CountedEntriesSql};", tx);
         if (countAfterExpiry > MaximumEntries)
         {
             var excess = countAfterExpiry - MaximumEntries;
@@ -627,7 +614,8 @@ public sealed partial class SqliteHistoryStore
                 overflowCmd.Transaction = tx;
                 overflowCmd.CommandText =
                     """
-                    SELECT id, audio_file_name, meeting_id FROM history_entries
+                    SELECT id, audio_file_name FROM history_entries
+                    WHERE +meeting_id IS NULL
                     ORDER BY created_at_utc_ticks ASC, rowid ASC
                     LIMIT $excess;
                     """;
@@ -639,11 +627,6 @@ public sealed partial class SqliteHistoryStore
                     if (!reader.IsDBNull(1))
                     {
                         candidateAudio.Add(reader.GetString(1));
-                    }
-
-                    if (!reader.IsDBNull(2))
-                    {
-                        candidateMeetings.Add(reader.GetString(2));
                     }
                 }
             }
@@ -675,13 +658,9 @@ public sealed partial class SqliteHistoryStore
             }
         }
 
-        var removedMeetingIds = candidateMeetings.Count > 0
-            ? ParseUnreferencedMeetingIds(candidateMeetings, CollectAllMeetingIds(connection))
-            : [];
-
         if (candidateAudio.Count == 0)
         {
-            return ([], removedEntryIds, removedMeetingIds);
+            return ([], removedEntryIds);
         }
 
         var survivingAudio = CollectAllAudioFiles(connection);
@@ -689,7 +668,7 @@ public sealed partial class SqliteHistoryStore
             .Where(file => !survivingAudio.Contains(file))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return (removedAudioFiles, removedEntryIds, removedMeetingIds);
+        return (removedAudioFiles, removedEntryIds);
     }
 
     private static void InsertEntryCore(

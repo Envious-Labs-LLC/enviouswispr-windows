@@ -100,6 +100,110 @@ public sealed class SqliteHistoryStoreTests
         });
     }
 
+    [Theory]
+    [InlineData(30, 45)] // older than the keep time
+    [InlineData(1, 10)] // the person shortened the keep time
+    public async Task AMeetingStaysWhenTheCleanUpRemovesDictationsByAge(int keepDays, int ageDays)
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new SqliteHistoryStore(Path.Combine(directory, "history.db"));
+            var removedMeetings = new List<Guid>();
+            store.MeetingIdsRemoved += removedMeetings.AddRange;
+
+            var written = Now.AddDays(-ageDays);
+            var dictation = DictationHistoryEntry.Create(written, "Budget dictation", "parakeet", false, true);
+            var meeting = Meeting(written, "Budget meeting");
+            Assert.True((await store.AddAsync(dictation, 60, Now)).Succeeded);
+            Assert.True((await store.AddAsync(meeting, 60, Now)).Succeeded);
+
+            Assert.Equal([meeting.Id], (await store.LoadAsync(keepDays, Now)).Entries.Select(e => e.Id));
+            var search = await store.QueryPageAsync(new HistoryPageQuery(keepDays, Now, 30, "Budget"));
+            Assert.Equal([meeting.Id], search.Entries.Select(e => e.Id));
+            Assert.Equal([meeting.Id], await store.QueryMatchingIdsAsync(new HistoryPageQuery(keepDays, Now, 0)));
+
+            // The History page opens on dictations: its "anything stored at all" count still includes the meeting.
+            var passes = store.PrunePassCountForTesting;
+            var dictations = await store.QueryPageAsync(
+                new HistoryPageQuery(keepDays, Now, 30, "", HistoryEntryKindFilter.Dictation));
+            Assert.Empty(dictations.Entries);
+            Assert.Equal(1, dictations.TotalStoredCount);
+
+            // An old meeting that stays must not make every later read clean up again.
+            Assert.Equal(passes, store.PrunePassCountForTesting);
+            Assert.Empty(removedMeetings);
+        });
+    }
+
+    [Fact]
+    public async Task AnOldMeetingSavedAgainIsNotSweptAway()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new SqliteHistoryStore(Path.Combine(directory, "history.db"));
+            var meeting = Meeting(Now.AddDays(-45), "Old meeting");
+
+            // Renaming a meeting or transcribing it again saves its entry a second time.
+            Assert.True((await store.AddAsync(meeting, 30, Now)).Succeeded);
+            Assert.True((await store.AddAsync(meeting with { Text = "Old meeting, renamed" }, 30, Now)).Succeeded);
+
+            Assert.Equal("Old meeting, renamed", (await store.GetAsync(meeting.Id))?.Text);
+        });
+    }
+
+    // Writes the real 50,000 rows: the limit is a constant of the store and has no test knob.
+    [Fact]
+    public async Task MeetingsNeitherCountTowardsTheEntryLimitNorFallToIt()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var dbPath = Path.Combine(directory, "history.db");
+            var meeting = Meeting(Now.AddDays(-10), "Oldest meeting");
+            var oldest = DictationHistoryEntry.Create(Now.AddDays(-9), "Oldest dictation", "parakeet", false, true);
+            using (var first = new SqliteHistoryStore(dbPath))
+            {
+                Assert.True((await first.AddAsync(meeting, 0, Now)).Succeeded);
+                Assert.True((await first.AddAsync(oldest, 0, Now)).Succeeded);
+            }
+
+            // Newer dictations up to exactly the limit of dictations; the meeting is one row more.
+            var startSeconds = Now.AddDays(-8).ToUnixTimeSeconds();
+            Execute(
+                dbPath,
+                $"""
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {SqliteHistoryStore.MaximumEntries - 1})
+                INSERT INTO history_entries (id, created_at_utc_ticks, created_at_iso, text, engine_id,
+                    was_polished, was_delivered, is_file_transcription, search_labels)
+                SELECT printf('%08x-0000-4000-8000-%012x', i, i),
+                       {DateTimeOffset.UnixEpoch.UtcTicks} + (({startSeconds} + i) * {TimeSpan.TicksPerSecond}),
+                       strftime('%Y-%m-%dT%H:%M:%S.0000000+00:00', {startSeconds} + i, 'unixepoch'),
+                       'Filler ' || i, 'parakeet', 0, 1, 0, ''
+                FROM n;
+                """);
+
+            using var store = new SqliteHistoryStore(dbPath);
+            var removedMeetings = new List<Guid>();
+            store.MeetingIdsRemoved += removedMeetings.AddRange;
+
+            var full = await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1));
+            Assert.Equal(SqliteHistoryStore.MaximumEntries + 1, full.TotalStoredCount);
+            Assert.NotNull(await store.GetAsync(oldest.Id));
+
+            var newest = DictationHistoryEntry.Create(Now, "One dictation too many", "parakeet", false, true);
+            Assert.True((await store.AddAsync(newest, 0, Now)).Succeeded);
+
+            Assert.Null(await store.GetAsync(oldest.Id));
+            Assert.NotNull(await store.GetAsync(meeting.Id));
+            Assert.NotNull(await store.GetAsync(newest.Id));
+            var after = await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1));
+            Assert.Equal(SqliteHistoryStore.MaximumEntries + 1, after.TotalStoredCount);
+            Assert.Empty(removedMeetings);
+        });
+    }
+
+    private static DictationHistoryEntry Meeting(DateTimeOffset at, string text) =>
+        DictationHistoryEntry.Create(at, text, "parakeet", false, false, meetingId: Guid.NewGuid());
+
     private static void Execute(string dbPath, string sql)
     {
         using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False");
