@@ -61,8 +61,20 @@ internal sealed class PolishModelSource : IPolishModelSource, IDisposable
                 discovery.RemoteModelIds);
         }
 
-        var cloud = await _catalog.DiscoverAsync(provider, openAiAuthMode, cancellationToken).ConfigureAwait(false);
-        return new PolishModelDiscovery(
+        return Describe(await _catalog.DiscoverAsync(provider, openAiAuthMode, cancellationToken).ConfigureAwait(false));
+    }
+
+    public async Task<PolishModelDiscovery> DiscoverWithKeyAsync(
+        PolishProvider provider,
+        string candidateKey,
+        CancellationToken cancellationToken)
+    {
+        using var catalog = new CloudPolishModelCatalog(new CandidateKey(candidateKey));
+        return Describe(await catalog.DiscoverAsync(provider, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static PolishModelDiscovery Describe(CloudModelCatalogResult cloud) =>
+        new(
             cloud.Status switch
             {
                 CloudModelCatalogStatus.Ready => PolishModelDiscoveryStatus.Ready,
@@ -71,10 +83,20 @@ internal sealed class PolishModelSource : IPolishModelSource, IDisposable
                 CloudModelCatalogStatus.KeyRejected => PolishModelDiscoveryStatus.KeyRejected,
                 CloudModelCatalogStatus.ProviderUnavailable => PolishModelDiscoveryStatus.ProviderUnavailable,
                 CloudModelCatalogStatus.InvalidResponse => PolishModelDiscoveryStatus.InvalidResponse,
-                _ => throw new ArgumentOutOfRangeException(nameof(provider), cloud.Status, null),
+                CloudModelCatalogStatus.ListingDenied => PolishModelDiscoveryStatus.ListingDenied,
+                _ => throw new ArgumentOutOfRangeException(nameof(cloud), cloud.Status, null),
             },
             cloud.ModelIds);
-    }
 
     public void Dispose() => _catalog.Dispose();
+
+    /// <summary>Hands the catalog a pasted key for one listing; it is never written down.</summary>
+    private sealed class CandidateKey(string key) : IApiKeyStore
+    {
+        public ApiKeyReadResult Read(PolishProvider provider) => ApiKeyReadResult.Found(key);
+
+        public void Store(PolishProvider provider, string value) => throw new NotSupportedException();
+
+        public void Delete(PolishProvider provider) => throw new NotSupportedException();
+    }
 }

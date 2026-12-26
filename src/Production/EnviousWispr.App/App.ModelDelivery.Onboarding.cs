@@ -113,10 +113,32 @@ public partial class App
         _activeOnboardingCoordinator?.SkipPolish();
     }
 
+    private void OnEgOneModelDownloadCancelRequested(string modelId)
+    {
+        if (_activeOnboardingCoordinator?.Snapshot.Polish is { CanCancel: true } polish &&
+            EgOneModelCatalog.NormalizeOrDefault(polish.ModelId) == EgOneModelCatalog.NormalizeOrDefault(modelId))
+        {
+            // Stops EG-1 only; the speech model keeps loading.
+            OnOnboardingDualDownloadSkipPolishRequested();
+            _ = RefreshEgOneInventoryAsync();
+            return;
+        }
+
+        _modelDownload?.Cancel();
+    }
+
     private void OnOnboardingDualDownloadRetryRequested()
     {
-        if (_onboardingDelivery is { IsCompleted: false } || Leaving || _lastOnboardingDownloadRequest is not { } req)
+        if (Leaving || _lastOnboardingDownloadRequest is not { } req)
         {
+            return;
+        }
+
+        if (_onboardingDelivery is { IsCompleted: false })
+        {
+            // The other model is still loading: start the run again, which picks up the failed one.
+            _pendingOnboardingDownloadRequest = req;
+            _onboardingDownloadCancellation?.Cancel();
             return;
         }
 
@@ -472,48 +494,19 @@ public partial class App
             return;
         }
 
-        var polishProvider = polishChoice switch
-        {
-            OnboardingPolishChoiceKind.EgOne => PolishProvider.EgOne,
-            OnboardingPolishChoiceKind.Ollama => PolishProvider.Ollama,
-            OnboardingPolishChoiceKind.OpenAI => PolishProvider.OpenAI,
-            OnboardingPolishChoiceKind.Claude => PolishProvider.Anthropic,
-            OnboardingPolishChoiceKind.Gemini => PolishProvider.Gemini,
-            _ => PolishProvider.None,
-        };
-
-        var normalizedEgOne = polishProvider == PolishProvider.EgOne && !string.IsNullOrWhiteSpace(egOneModelId)
-            ? EgOneModelCatalog.NormalizeOrDefault(egOneModelId)
-            : null;
-        var resolvedOpenAiAuthMode = polishProvider == PolishProvider.OpenAI &&
-            _credentialStore.GetStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found
-                ? OpenAiAuthMode.ApiKey
-                : (OpenAiAuthMode?)null;
-        var resolvedModelId = polishProvider switch
-        {
-            PolishProvider.EgOne => normalizedEgOne ?? EgOneModelCatalog.MiniId,
-            PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini => string.IsNullOrWhiteSpace(cloudModelId)
-                ? _polishModelSource?.RecommendedModel(
-                    polishProvider,
-                    resolvedOpenAiAuthMode ?? _settings.Preferences.Polish.OpenAiAuthMode)
-                : cloudModelId.Trim(),
-            _ => null,
-        };
-
-        var saved = await TrySaveOnboardingSettingsAsync(latest => latest with
-        {
-            Preferences = latest.Preferences with
-            {
-                Dictation = latest.Preferences.Dictation with { FinalEngine = speechEngine },
-                Polish = latest.Preferences.Polish with
-                {
-                    Provider = polishProvider,
-                    EgOneModelId = normalizedEgOne ?? latest.Preferences.Polish.EgOneModelId,
-                    ModelId = resolvedModelId,
-                    OpenAiAuthMode = resolvedOpenAiAuthMode ?? latest.Preferences.Polish.OpenAiAuthMode,
-                },
-            },
-        }).ConfigureAwait(true);
+        var choices = new OnboardingChoices(
+            SpeechEngine: speechEngine,
+            PolishChoice: polishChoice,
+            EgOneModelId: egOneModelId,
+            CloudModelId: cloudModelId);
+        var openAiKeyStored = _credentialStore.GetStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found;
+        var openAiKeyEntered = _window?.OnboardingEnteredOpenAiKey == true;
+        var saved = await TrySaveOnboardingSettingsAsync(latest => OnboardingFlow.WithEngineChoices(
+            latest,
+            choices,
+            (provider, mode) => _polishModelSource?.RecommendedModel(provider, mode),
+            openAiKeyStored,
+            openAiKeyEntered)).ConfigureAwait(true);
         if (!saved || Leaving)
         {
             return;

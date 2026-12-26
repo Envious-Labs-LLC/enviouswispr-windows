@@ -496,7 +496,8 @@ public sealed partial class MainWindow
         if (OnboardingView is { Visibility: Visibility.Visible } &&
             !string.IsNullOrWhiteSpace(text) &&
             OnboardingTitle is not null &&
-            FrameworkElementAutomationPeer.FromElement(OnboardingTitle) is { } peer)
+            (FrameworkElementAutomationPeer.FromElement(OnboardingTitle) ??
+                FrameworkElementAutomationPeer.CreatePeerForElement(OnboardingTitle)) is { } peer)
         {
             peer.RaiseNotificationEvent(
                 AutomationNotificationKind.Other,

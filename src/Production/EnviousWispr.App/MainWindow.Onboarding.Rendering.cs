@@ -49,8 +49,7 @@ public sealed partial class MainWindow
             _onboardingSlowPolishCardVisible = false;
         }
 
-        OnboardingKeyRehearsalActiveChanged?.Invoke(
-            step == OnboardingStep.Key && _onboardingKeyCaptureSession is null);
+        ReportOnboardingKeyRehearsal();
         OnboardingPracticeLanguageOverrideChanged?.Invoke(
             step == OnboardingStep.Practice
                 ? LanguageCatalog.NormalizeOrDefault(_onboarding.Choices.LanguageCode)
@@ -127,6 +126,11 @@ public sealed partial class MainWindow
             OnboardingScroll.ChangeView(null, 0, null, disableAnimation: true);
             PlayOnboardingStageEntrance(previousStep, step);
             FocusOnboardingScreen(step);
+            // Say which step a screen reader has landed on. The first and last screens speak for themselves.
+            if (previousStep is not null && OnboardingStepHeader.Visibility == Visibility.Visible)
+            {
+                Announce($"{OnboardingTitle.Text}. {OnboardingSubtitle.Text}");
+            }
         }
         else if (step == OnboardingStep.Practice && _drawnPractice != _onboarding.PracticeState)
         {
@@ -211,7 +215,7 @@ public sealed partial class MainWindow
                 "Optional AI polish strips filler words, fixes grammar, and formats cleanly."),
             OnboardingStep.PolishPick => (
                 "Meet EG-1",
-                "Our local AI polish model, picked to match your PC memory and graphics."),
+                OnboardingCopy.PolishPickSubtitle(_onboarding.Choices.PolishChoice)),
             OnboardingStep.PolishSeeAll => (
                 "Choose your AI polish option",
                 "Pick any local EG-1 size or connect your own OpenAI, Gemini, or Claude key."),
@@ -237,7 +241,8 @@ public sealed partial class MainWindow
                     polishDeferred,
                     SetupLanguageMetadata.GetPracticeLine(
                         _onboarding.Choices.LanguageCode,
-                        CultureInfo.CurrentUICulture))),
+                        CultureInfo.CurrentUICulture),
+                    _onboarding.PracticeFailure)),
             _ => ("Setup", string.Empty),
         };
         // The title over the downloads changes under the person's eyes; say so once to a screen reader.
@@ -500,12 +505,14 @@ public sealed partial class MainWindow
             rec.Polish.SecondaryModelId ??
             (primaryId == EgOneModelCatalog.MiniId ? EgOneModelCatalog.MicroId : EgOneModelCatalog.MiniId));
 
+        // Only what Continue keeps is ticked: nothing when polish is off or another service does it.
         var selectedEgOne = _onboarding.Choices.PolishChoice == OnboardingPolishChoiceKind.EgOne
             ? EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)
             : null;
-        if (selectedEgOne is null || (selectedEgOne != primaryId && selectedEgOne != secondaryId))
+        var isOwnSize = selectedEgOne is not null && selectedEgOne != primaryId && selectedEgOne != secondaryId;
+        if (isOwnSize)
         {
-            selectedEgOne = primaryId;
+            secondaryId = selectedEgOne!;
         }
 
         _onboardingIsUpdatingCards = true;
@@ -535,8 +542,10 @@ public sealed partial class MainWindow
 
         ApplyOnboardingEgOneSummary(
             secondaryId,
-            string.IsNullOrWhiteSpace(rec.Polish.SecondaryTag) ? "Smaller download" : rec.Polish.SecondaryTag,
-            isAccentTag: rec.Polish.SecondaryPromoted,
+            isOwnSize ? "Your choice"
+                : string.IsNullOrWhiteSpace(rec.Polish.SecondaryTag) ? "Smaller download"
+                : rec.Polish.SecondaryTag,
+            isAccentTag: !isOwnSize && rec.Polish.SecondaryPromoted,
             OnboardingPolishSecondaryTitleText,
             OnboardingPolishSecondaryTagBadge,
             OnboardingPolishSecondaryTagText,
@@ -583,14 +592,16 @@ public sealed partial class MainWindow
         var profile = _hardwareProfile ?? HardwareProfileSummary.GetCurrent();
         OnboardingSeeAllHardwareBadgeText.Text = profile.SummaryText;
 
-        var isCloudTab = _onboardingSeeAllCloudTab || TryGetCloudProvider(_onboarding.Choices.PolishChoice, out _);
+        var isCloudTab = _onboardingSeeAllCloudTab;
         ApplySegmentButtonState(OnboardingPolishTabLocalButton, !isCloudTab);
         ApplySegmentButtonState(OnboardingPolishTabCloudButton, isCloudTab);
         OnboardingSeeAllLocalPanel.Visibility = isCloudTab ? Visibility.Collapsed : Visibility.Visible;
         OnboardingSeeAllCloudPanel.Visibility = isCloudTab ? Visibility.Visible : Visibility.Collapsed;
 
         var recId = EgOneModelCatalog.NormalizeOrDefault(rec.Polish.PrimaryModelId);
-        var selectedEgOne = EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId ?? recId);
+        var selectedEgOne = _onboarding.Choices.PolishChoice == OnboardingPolishChoiceKind.EgOne
+            ? EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId ?? recId)
+            : null;
 
         _onboardingIsUpdatingCards = true;
         try
@@ -709,7 +720,14 @@ public sealed partial class MainWindow
             : dividerBrush;
         ApplyOnboardingStyle(OnboardingRehearsalHoldBadge, _onboardingHoldRehearsed ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(OnboardingRehearsalHoldBadgeText, _onboardingHoldRehearsed ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
-        OnboardingRehearsalHoldBadgeText.Text = _onboardingHoldRehearsed ? "Tried" : "Try holding";
+        var pressToTalk = _onboarding.RecordingMode == DictationRecordingMode.Toggle;
+        OnboardingRehearsalHoldBadgeText.Text = _onboardingHoldRehearsed ? "Tried"
+            : pressToTalk ? "Try pressing" : "Try holding";
+        OnboardingRehearsalHoldTitleText.Text = pressToTalk ? "Press to dictate" : "Hold to dictate";
+        OnboardingRehearsalHoldDescText.Text = pressToTalk ? "Press again to stop." : "Hold while you speak, then let go.";
+        // A press-to-start key has no hold and no double press, so one card says it all.
+        OnboardingRehearsalDoubleTapCard.Visibility = pressToTalk ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumnSpan(OnboardingRehearsalHoldCard, pressToTalk ? 2 : 1);
 
         OnboardingRehearsalDoubleTapCard.BorderBrush = _onboardingDoubleTapRehearsed
             ? activeBrush
@@ -852,6 +870,7 @@ public sealed partial class MainWindow
         OnboardingPracticeKeyChipText.Text = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle
             ? $"Press: {activeKey}"
             : $"Hold: {activeKey}";
+        OnboardingPracticeBox.PlaceholderText = OnboardingCopy.PracticePlaceholderFor(_onboarding.Choices.RecordingMode);
         OnboardingPracticePromptText.Text = SetupLanguageMetadata.GetPracticeLine(
             _onboarding.Choices.LanguageCode,
             CultureInfo.CurrentUICulture);
@@ -893,7 +912,7 @@ public sealed partial class MainWindow
 
         OnboardingPracticeFootnote.Text = _onboarding.TakeInFlight
             ? OnboardingCopy.PracticeBusy
-            : OnboardingCopy.PracticeFootnote;
+            : OnboardingCopy.PracticeFootnoteFor(_onboarding.Choices.RecordingMode);
         OnboardingPracticeMicrophoneButton.Visibility = _onboarding.PracticeState == OnboardingPracticeState.CannotHear
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -923,7 +942,13 @@ public sealed partial class MainWindow
         OnboardingClosingFilm.PolishName = polishName;
         OnboardingClosingFilm.KeyLabel = keyName;
         OnboardingClosingFilm.KeyCap = keyName;
+        OnboardingClosingFilm.PressToTalk = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle;
         OnboardingClosingFilm.ReduceMotion = !ShouldAnimateMotion();
+        // The third dot is the key's scene, and a screen reader reads its name.
+        if (_onboardingClosingDotButtons.Length > 2)
+        {
+            AutomationProperties.SetName(_onboardingClosingDotButtons[2], $"Scene 3 of {_onboardingClosingDotButtons.Length}: {OnboardingClosingFilmEngine.KeyAndTalk(OnboardingClosingFilm.PressToTalk)}");
+        }
 
         if (restartFilm)
         {

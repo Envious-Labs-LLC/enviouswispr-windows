@@ -303,6 +303,29 @@ public static class OnboardingCopy
 
     public const string PracticeFootnote = "Your recording indicator appears while you hold the key.";
 
+    /// <summary>What setup says when a cloud service refuses a pasted key. It never shows the key.</summary>
+    public static string KeyRefused(string service, bool earlierKeyKept) => earlierKeyKept
+        ? $"{service} refused that key, so it was not saved. Your earlier key is still there."
+        : $"{service} refused that key, so it was not saved. Paste it again, or press Continue to go on without it.";
+
+    /// <summary>The line under the practice box, for the way this person's key records.</summary>
+    public static string PracticeFootnoteFor(DictationRecordingMode mode) => mode == DictationRecordingMode.Toggle
+        ? "Your recording indicator appears while you record."
+        : PracticeFootnote;
+
+    /// <summary>The words waiting in the practice box, for the way this person's key records.</summary>
+    public static string PracticePlaceholderFor(DictationRecordingMode mode) => mode == DictationRecordingMode.Toggle
+        ? "Click here, press your key, speak naturally, then press it again..."
+        : "Click here, hold your key, speak naturally, then release...";
+
+    /// <summary>The line under "Meet EG-1". It says what is chosen now when that is not an EG-1 size.</summary>
+    public static string PolishPickSubtitle(OnboardingPolishChoiceKind choice) => choice switch
+    {
+        OnboardingPolishChoiceKind.EgOne => "Our local AI polish model, picked to match your PC memory and graphics.",
+        OnboardingPolishChoiceKind.None => "AI polish is off. Continue keeps it off, or pick EG-1 below.",
+        _ => $"You use {choice} now. Continue keeps it, or pick EG-1 below.",
+    };
+
     public const string PracticeSkip = "Skip practice";
 
     public const string PracticeBusy = "One moment, still working on that";
@@ -443,7 +466,8 @@ public static class OnboardingCopy
         DictationRecordingMode mode,
         OnboardingTakeDelivery missedTo,
         bool polishSkippedOrFailed = false,
-        string? practicePrompt = null)
+        string? practicePrompt = null,
+        string? failure = null)
     {
         const string worked = "Those are your words, typed for you.\nIn any other app, click into a text box first.";
         var workedMessage = polishSkippedOrFailed ? PracticeWorkedWithoutPolishSubhead(shortcut, mode) : worked;
@@ -457,7 +481,7 @@ public static class OnboardingCopy
                 ? $"Go ahead. Press {shortcut} again when you are done."
                 : $"Go ahead. Let go of {shortcut} when you are done.",
             OnboardingPracticeState.SomethingBroke =>
-                "Something went wrong on our side, not yours.\nTry once more, or skip ahead and dictate anywhere.",
+                $"{failure ?? "Something went wrong on our side, not yours."}\nTry once more, or skip ahead and dictate anywhere.",
             OnboardingPracticeState.MissedTheBox => missedTo == OnboardingTakeDelivery.Delivered
                 ? $"We heard you. The box was not selected, so your words went to another window.\nClick inside the box, then {(toggle ? "press" : "hold")} {shortcut} again."
                 : $"We heard you. The box was not selected, so your words went to the clipboard.\nClick inside the box, then {(toggle ? "press" : "hold")} {shortcut} again.",

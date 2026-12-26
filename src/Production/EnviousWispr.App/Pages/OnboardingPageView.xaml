@@ -795,7 +795,7 @@
                                     </Grid.ColumnDefinitions>
                                     <Border x:Name="OnboardingRehearsalHoldCard" x:FieldModifier="internal" Grid.Column="0" Background="{ThemeResource BrandCardBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{StaticResource BrandSectionRadius}" Padding="10,8,10,8">
                                         <StackPanel Spacing="{StaticResource BrandOnboardingTextSpacing}">
-                                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Hold to dictate" />
+                                            <TextBlock x:Name="OnboardingRehearsalHoldTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Hold to dictate" />
                                             <Border x:Name="OnboardingRehearsalHoldBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left">
                                                 <TextBlock x:Name="OnboardingRehearsalHoldBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="Try holding" />
                                             </Border>

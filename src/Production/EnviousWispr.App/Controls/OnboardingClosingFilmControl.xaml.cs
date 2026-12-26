@@ -136,6 +136,9 @@ public sealed partial class OnboardingClosingFilmControl : UserControl
         set => SetValue(ReduceMotionProperty, value);
     }
 
+    /// <summary>Whether the key starts and stops on a press, so the film does not tell the person to hold it.</summary>
+    public bool PressToTalk { get; set; }
+
     public bool ShowBuiltInControls
     {
         get => (bool)GetValue(ShowBuiltInControlsProperty);
@@ -407,7 +410,7 @@ public sealed partial class OnboardingClosingFilmControl : UserControl
     }
 
     private ClosingFilmSummary CurrentSummary() =>
-        new(SpeechModelName, PolishName, KeyLabel, KeyCap);
+        new(SpeechModelName, PolishName, KeyLabel, KeyCap, PressToTalk);
 
     private void SyncSummaryText()
     {

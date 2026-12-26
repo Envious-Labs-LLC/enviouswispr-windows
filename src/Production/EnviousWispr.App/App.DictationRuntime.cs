@@ -738,7 +738,8 @@ public partial class App
 
     private void OnPushToTalkSignalled(object? sender, PushToTalkSignalEvent args)
     {
-        if (_onboardingKeyRehearsalActive)
+        // A take started in another program keeps its key, even if Setup comes back to the front before it ends.
+        if (_onboardingKeyRehearsalActive && _sessionController?.IsStartingOrRecording != true)
         {
             if (args.Signal is PushToTalkSignal.Pressed or PushToTalkSignal.Released or PushToTalkSignal.Cancelled)
             {

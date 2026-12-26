@@ -100,7 +100,7 @@ public sealed class CloudPolishModelCatalogTests
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
-    public async Task RejectedCredentialHasSpecificNonThrowingStatus(HttpStatusCode status)
+    public async Task RefusedCredentialHasSpecificNonThrowingStatus(HttpStatusCode status)
     {
         var handler = new ScriptedHandler(_ => JsonResponse("{}", status));
         using var catalog = new CloudPolishModelCatalog(
@@ -109,7 +109,12 @@ public sealed class CloudPolishModelCatalogTests
 
         var result = await catalog.DiscoverAsync(PolishProvider.OpenAI);
 
-        Assert.Equal(CloudModelCatalogStatus.KeyRejected, result.Status);
+        // A key that only may not list models is not a wrong key, so neither setup nor Settings calls it refused.
+        Assert.Equal(
+            status == HttpStatusCode.Forbidden
+                ? CloudModelCatalogStatus.ListingDenied
+                : CloudModelCatalogStatus.KeyRejected,
+            result.Status);
         Assert.Empty(result.ModelIds);
     }
 

@@ -156,7 +156,17 @@ public partial class App
         }
     }
 
-    private void OnModelDownloadCancelRequested() => _modelDownload?.Cancel();
+    // A download Setup left running is Setup's to stop: the speech and EG-1 cards offer Cancel for it too.
+    private void OnModelDownloadCancelRequested()
+    {
+        if (_modelDownload is null && _activeOnboardingCoordinator?.Snapshot.Speech.CanCancel == true)
+        {
+            OnOnboardingDualDownloadCancelRequested();
+            return;
+        }
+
+        _modelDownload?.Cancel();
+    }
 
     private ModelProvisioner CreateBundledProvisioner()
     {

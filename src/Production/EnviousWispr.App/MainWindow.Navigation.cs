@@ -49,6 +49,11 @@ public sealed partial class MainWindow
     {
         var wasOnboardingVisible = OnboardingView?.Visibility == Visibility.Visible;
         BringToFront();
+        if (HeldForSetup())
+        {
+            return;
+        }
+
         ShowOnboarding(show: false);
         _switchFromSidebar = false;
 
@@ -102,11 +107,7 @@ public sealed partial class MainWindow
     /// the founder's queue as a decision until somebody read the other side.
     /// </remarks>
 
-    public void OpenSettings()
-    {
-        ShowOnboarding(show: false);
-        OpenPage("settings-dictation");
-    }
+    public void OpenSettings() => OpenPage("settings-dictation");
 
     public void OpenQuickAdd(string? selection, string? message) =>
         HandleOpenQuickAdd(selection, message);
@@ -216,7 +217,7 @@ public sealed partial class MainWindow
 
     private bool _isOnboardingWindowGeometryActive;
 
-    private void ShowOnboarding(bool show)
+    private void ShowOnboarding(bool show, AppSettings? startFrom = null)
     {
         if (show)
         {
@@ -240,7 +241,7 @@ public sealed partial class MainWindow
                 OnboardingView.Visibility = Visibility.Visible;
                 ApplyOnboardingWindowGeometry(onboarding: true);
                 // EVERY SHOWING IS A NEW VISIT FROM THE WELCOME: a first run, or "Run setup again" on Diagnostics.
-                BeginOnboardingVisit();
+                BeginOnboardingVisit(startFrom);
             }
         }
         else
@@ -265,6 +266,7 @@ public sealed partial class MainWindow
             }
 
             StopOnboardingTimers();
+            OnboardingKeyRehearsalActiveChanged?.Invoke(false);
             ApplyOnboardingWindowGeometry(onboarding: false);
         }
 
