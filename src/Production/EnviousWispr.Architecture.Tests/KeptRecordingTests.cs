@@ -109,6 +109,11 @@ public sealed class KeptRecordingTests
             return take;
         }
 
-        public void Dispose() => _temp.Dispose();
+        public void Dispose()
+        {
+            // The recording file is finished beside the dictation (#663), and the exit waits for it so.
+            World.Persistence.DrainPendingHistoryAsync(Patience).GetAwaiter().GetResult();
+            _temp.Dispose();
+        }
     }
 }
