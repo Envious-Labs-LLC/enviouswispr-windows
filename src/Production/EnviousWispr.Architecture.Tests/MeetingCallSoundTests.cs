@@ -52,13 +52,15 @@ public sealed class MeetingCallSoundTests : IDisposable
         Assert.Equal([(0L, 1L * Rate), (8_000L, 1L * Rate)], pieces.Select(p => (p.StartMs, p.FrameCount)));
     }
 
-    [Fact]
-    public void APausePutBackNeverMakesAPieceLongerThanAMinute()
+    [Theory]
+    [InlineData(55, 8)]
+    [InlineData(60, 3)] // the pause starts just as a file fills up
+    public void APausePutBackNeverMakesAPieceLongerThanAMinute(int sound, int pause)
     {
         using var writer = CallWriter();
         var clockMs = 0L;
-        Feed(writer, ref clockMs, seconds: 55, level: 0.5f);
-        Feed(writer, ref clockMs, seconds: 8, level: 0f);
+        Feed(writer, ref clockMs, seconds: sound, level: 0.5f);
+        Feed(writer, ref clockMs, seconds: pause, level: 0f);
         Feed(writer, ref clockMs, seconds: 1, level: 0.5f);
 
         var pieces = writer.FinalizeAll();
@@ -67,28 +69,81 @@ public sealed class MeetingCallSoundTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ARefusedCaptureRecordsTheDefaultOutputInstead(bool refusedWhenBuilt)
+    [InlineData(Refusal.WhenBuilt)]
+    [InlineData(Refusal.WhenStarted)]
+    [InlineData(Refusal.JustAfterStart)]
+    public async Task ARefusedCaptureRecordsTheDefaultOutputInstead(Refusal refusal)
     {
-        var refused = new FakeCapture { RefusesToStart = true };
+        var refused = new FakeCapture { RefusesToStart = refusal == Refusal.WhenStarted };
         var fallback = new FakeCapture();
         var factory = new DefaultMeetingTrackCaptureFactory(
-            () => refusedWhenBuilt
+            () => refusal == Refusal.WhenBuilt
                 ? throw new InvalidOperationException("Refused.")
                 : Task.FromResult<IMeetingTrackCapture>(refused),
             () => fallback);
         var heard = 0;
+        var lost = 0;
 
         await using var capture = await factory.CreateLoopbackAsync(CancellationToken.None);
         capture.SamplesAvailable += (_, samples) => heard += samples.Length;
+        capture.Stopped += (_, _) => lost++;
         capture.Start();
+        if (refusal == Refusal.JustAfterStart)
+        {
+            refused.Fail();
+        }
+
         fallback.Emit(160);
         refused.Emit(160);
 
         Assert.True(fallback.Started);
         Assert.Equal(160, heard);
-        Assert.Equal(!refusedWhenBuilt, refused.Disposed);
+        Assert.Equal(0, lost);
+        Assert.Equal(refusal != Refusal.WhenBuilt, refused.Disposed);
+    }
+
+    [Fact]
+    public async Task ACaptureLostAfterItsFirstSoundIsReportedNotReplaced()
+    {
+        var first = new FakeCapture();
+        var fallback = new FakeCapture();
+        var factory = new DefaultMeetingTrackCaptureFactory(
+            () => Task.FromResult<IMeetingTrackCapture>(first),
+            () => fallback);
+        var lost = 0;
+
+        await using var capture = await factory.CreateLoopbackAsync(CancellationToken.None);
+        capture.Stopped += (_, _) => lost++;
+        capture.Start();
+        first.Emit(160);
+        first.Fail();
+
+        Assert.Equal(1, lost);
+        Assert.False(fallback.Started);
+    }
+
+    [Fact]
+    public async Task ACaptureThatNeverOpensIsGivenUpOnAndClosedIfItOpensLate()
+    {
+        var opening = new TaskCompletionSource<IMeetingTrackCapture>();
+        var late = new FakeCapture();
+        var fallback = new FakeCapture();
+        var factory = new DefaultMeetingTrackCaptureFactory(() => opening.Task, () => fallback, TimeSpan.Zero);
+
+        await using var capture = await factory.CreateLoopbackAsync(CancellationToken.None);
+        capture.Start();
+        opening.SetResult(late);
+        await late.WhenDisposed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(fallback.Started);
+        Assert.False(late.Started);
+    }
+
+    public enum Refusal
+    {
+        WhenBuilt,
+        WhenStarted,
+        JustAfterStart,
     }
 
     private MeetingTrackSegmentWriter CallWriter() =>
@@ -119,7 +174,9 @@ public sealed class MeetingCallSoundTests : IDisposable
 
         public bool Started { get; private set; }
 
-        public bool Disposed { get; private set; }
+        public bool Disposed => WhenDisposed.Task.IsCompleted;
+
+        public TaskCompletionSource WhenDisposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
 
@@ -137,11 +194,13 @@ public sealed class MeetingCallSoundTests : IDisposable
 
         public void Stop() => Stopped?.Invoke(this, null);
 
+        public void Fail() => Stopped?.Invoke(this, new InvalidOperationException("Lost."));
+
         public void Emit(int samples) => SamplesAvailable?.Invoke(this, new float[samples]);
 
         public ValueTask DisposeAsync()
         {
-            Disposed = true;
+            WhenDisposed.TrySetResult();
             return ValueTask.CompletedTask;
         }
     }

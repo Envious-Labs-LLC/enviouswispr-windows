@@ -208,6 +208,8 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
             }
             catch (OperationCanceledException)
             {
+                await DisposeLoopbackAsync().ConfigureAwait(false);
+                await DisposeMicAsync().ConfigureAwait(false);
                 throw;
             }
             catch
@@ -499,7 +501,7 @@ internal sealed class MeetingTrackSegmentWriter : IDisposable
 
         // Too long to store, nothing to join it to, or a time with no buffers at all in between: the gap
         // check then starts the next piece at the sound's own time.
-        if (held == 0 || held > _maxHeldFrames || _stream is null ||
+        if (held == 0 || held > _maxHeldFrames || _lastWriteElapsedMs < 0 ||
             incomingMs - (_lastWriteElapsedMs + SamplesToMs(held)) > _gapSplitThresholdMs)
         {
             return;
@@ -968,9 +970,13 @@ internal static class MeetingWaveHeader
 
 internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFactory
 {
+    /// <summary>Opening this capture took 11 to 53 ms in 40 tries; past this, the default output is used.</summary>
+    private static readonly TimeSpan OpenDeadline = TimeSpan.FromSeconds(3);
+
     private readonly WasapiRecorderFactory _micFactory = new();
     private readonly Func<Task<IMeetingTrackCapture>> _openAllButThisApp;
     private readonly Func<IMeetingTrackCapture> _openDefaultOutput;
+    private readonly TimeSpan _openDeadline;
 
     public DefaultMeetingTrackCaptureFactory()
         : this(OpenAllButThisAppAsync, OpenDefaultOutput)
@@ -979,10 +985,12 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
 
     internal DefaultMeetingTrackCaptureFactory(
         Func<Task<IMeetingTrackCapture>> openAllButThisApp,
-        Func<IMeetingTrackCapture> openDefaultOutput)
+        Func<IMeetingTrackCapture> openDefaultOutput,
+        TimeSpan? openDeadline = null)
     {
         _openAllButThisApp = openAllButThisApp;
         _openDefaultOutput = openDefaultOutput;
+        _openDeadline = openDeadline ?? OpenDeadline;
     }
 
     public async Task<IMeetingTrackCapture> CreateMicrophoneAsync(
@@ -1001,13 +1009,22 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
     public async Task<IMeetingTrackCapture> CreateLoopbackAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        Task<IMeetingTrackCapture>? opening = null;
         try
         {
-            var allButThisApp = await _openAllButThisApp().ConfigureAwait(false);
+            opening = _openAllButThisApp();
+            var allButThisApp = await opening.WaitAsync(_openDeadline, cancellationToken).ConfigureAwait(false);
             return new FallbackMeetingTrackCapture(allButThisApp, _openDefaultOutput);
         }
-        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            // Given up on: should it still open later, it is closed again.
+            _ = opening?.ContinueWith(
+                static late => late.Result.DisposeAsync().AsTask(),
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnRanToCompletion,
+                TaskScheduler.Default);
+            cancellationToken.ThrowIfCancellationRequested();
             return _openDefaultOutput();
         }
     }
@@ -1236,14 +1253,18 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
 }
 
 /// <summary>
-/// Windows can refuse a capture when it starts, not only when it is built. The first choice is then
-/// dropped and the fallback started in its place.
+/// Windows can refuse a capture when it starts, not only when it is built: at once, or a moment later on
+/// the capture's own thread, before its first sound. The first choice is then dropped and the fallback
+/// started in its place.
 /// </summary>
 internal sealed class FallbackMeetingTrackCapture : IMeetingTrackCapture
 {
     private readonly Func<IMeetingTrackCapture> _openFallback;
+    private readonly object _gate = new();
     private IMeetingTrackCapture _current;
     private bool _onFallback;
+    private bool _closed;
+    private volatile bool _heard;
 
     public FallbackMeetingTrackCapture(IMeetingTrackCapture first, Func<IMeetingTrackCapture> openFallback)
     {
@@ -1258,30 +1279,53 @@ internal sealed class FallbackMeetingTrackCapture : IMeetingTrackCapture
 
     public void Start()
     {
-        try
+        lock (_gate)
         {
-            _current.Start();
-        }
-        catch (Exception exception) when (!_onFallback && exception is not OutOfMemoryException)
-        {
-            var refused = _current;
-            Detach(refused);
-            _current = _openFallback();
-            _onFallback = true;
-            Attach(_current);
-
-            // Nothing was started, so there is no capture thread for this to wait on.
-            _ = refused.DisposeAsync().AsTask();
-            _current.Start();
+            try
+            {
+                _current.Start();
+            }
+            catch (Exception exception) when (!_onFallback && exception is not OutOfMemoryException)
+            {
+                SwitchToFallbackLocked();
+            }
         }
     }
 
-    public void Stop() => _current.Stop();
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            _closed = true;
+            _current.Stop();
+        }
+    }
 
     public ValueTask DisposeAsync()
     {
-        Detach(_current);
-        return _current.DisposeAsync();
+        IMeetingTrackCapture current;
+        lock (_gate)
+        {
+            _closed = true;
+            current = _current;
+            Detach(current);
+        }
+
+        return current.DisposeAsync();
+    }
+
+    private void SwitchToFallbackLocked()
+    {
+        var fallback = _openFallback();
+        var refused = _current;
+        Detach(refused);
+        _current = fallback;
+        _onFallback = true;
+        Attach(fallback);
+
+        // Not awaited: this can run on the refused capture's own thread, which has to return before it closes.
+        _ = refused.DisposeAsync().AsTask();
+        fallback.Start();
     }
 
     private void Attach(IMeetingTrackCapture capture)
@@ -1296,7 +1340,31 @@ internal sealed class FallbackMeetingTrackCapture : IMeetingTrackCapture
         capture.Stopped -= OnStopped;
     }
 
-    private void OnSamples(object? sender, ReadOnlyMemory<float> samples) => SamplesAvailable?.Invoke(this, samples);
+    private void OnSamples(object? sender, ReadOnlyMemory<float> samples)
+    {
+        _heard = true;
+        SamplesAvailable?.Invoke(this, samples);
+    }
 
-    private void OnStopped(object? sender, Exception? exception) => Stopped?.Invoke(this, exception);
+    private void OnStopped(object? sender, Exception? exception)
+    {
+        // This capture sends packets from the start, so one that fails before the first never ran.
+        lock (_gate)
+        {
+            if (exception is not null && !_heard && !_onFallback && !_closed)
+            {
+                try
+                {
+                    SwitchToFallbackLocked();
+                    return;
+                }
+                catch (Exception failure) when (failure is not OutOfMemoryException)
+                {
+                    // Neither can run: the loss is reported below.
+                }
+            }
+        }
+
+        Stopped?.Invoke(this, exception);
+    }
 }
