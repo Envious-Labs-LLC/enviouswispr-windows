@@ -604,7 +604,7 @@ public sealed class SessionFinalizationRunnerTests
 
         public void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds) => Trace.Add($"RecordTranscriptionFailed:{failure?.Code}");
 
-        public void ShowTranscriptionFailed() => Trace.Add("ShowTranscriptionFailed");
+        public void ShowTranscriptionFailed(bool recordingKept) => Trace.Add("ShowTranscriptionFailed");
 
         public void ShowDelivering() => Trace.Add("ShowDelivering");
 

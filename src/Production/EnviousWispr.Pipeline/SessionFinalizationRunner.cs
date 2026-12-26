@@ -83,7 +83,8 @@ public interface ISessionFinalizationEffects
 
     void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds);
 
-    void ShowTranscriptionFailed();
+    /// <summary>Says the take could not be transcribed, and whether its recording is kept for the next start.</summary>
+    void ShowTranscriptionFailed(bool recordingKept);
 
     void ShowDelivering();
 
@@ -868,7 +869,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             timer.Stop();
             _effects.RecordTranscriptionFailed(exception.Error, timer.ElapsedMilliseconds);
             await CompleteAndResetAsync(sessionId, DictationTakeOutcome.Failed, exception.Error.Code).ConfigureAwait(false);
-            _effects.ShowTranscriptionFailed();
+            _effects.ShowTranscriptionFailed(_persistence.HoldsRecordingOf(sessionId));
             if (salvageAttempted && _persistence.HasPendingRecovery)
             {
                 _persistence.ShowPendingRecovery();
