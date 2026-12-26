@@ -599,7 +599,9 @@ public sealed class SessionFinalizationRunnerTests
 
         public void ReportDelivery(DeliveryResult delivery, string? language) => Trace.Add("ReportDelivery");
 
-        public void ShowEscapeRecoveryFinished(bool undoOffered) => Trace.Add($"ShowEscapeRecoveryFinished:undo={undoOffered}");
+        public void ShowEscapeRecoveryFinished(bool undoOffered, bool saved) => Trace.Add($"ShowEscapeRecoveryFinished:undo={undoOffered}");
+
+        public void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason) { }
 
         public void ShowHeldStatus(FinalizationReport report) => Trace.Add($"ShowHeldStatus:{report.Outcome}");
 

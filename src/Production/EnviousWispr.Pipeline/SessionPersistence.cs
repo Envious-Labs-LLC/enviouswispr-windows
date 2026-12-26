@@ -359,6 +359,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         string? targetAppName = null,
         string? sourceFilePath = null,
         TranscriptTimingSidecar? timingSidecar = null,
+        Action<AppErrorCode>? notSaved = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -422,9 +423,16 @@ public sealed class SessionPersistence : ISessionRecoveryState
             _audioArchive?.DeleteFile(archivedAudio?.FileName);
             throw;
         }
+        catch (Exception) when (notSaved is not null)
+        {
+            // A FAILURE THE STORE DOES NOT NAME is still a dictation History does not have (#627).
+            notSaved(AppErrorCode.StorageUnavailable);
+            throw;
+        }
         if (!result.Succeeded)
         {
             _audioArchive?.DeleteFile(archivedAudio?.FileName);
+            notSaved?.Invoke(result.Error?.Code ?? AppErrorCode.StorageUnavailable);
             return null;
         }
 

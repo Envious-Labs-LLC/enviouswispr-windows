@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Errors;
+
 namespace EnviousWispr.Core.Presentation;
 
 /// <summary>Which recording pill the user sees, and therefore how bad the news is.</summary>
@@ -168,8 +170,22 @@ public readonly record struct DictationStatus(
     RecordingNoticeKind RecordingNotice = RecordingNoticeKind.None,
     RichErrorVariant ErrorVariant = RichErrorVariant.None,
     double? DwellSeconds = null,
-    PillAction? SecondaryAction = null)
+    PillAction? SecondaryAction = null,
+    bool OnlyOntoEmptyPill = false)
 {
+    /// <summary>A dictation History did not keep, in the Mac's words. Ref: #627.</summary>
+    /// <remarks>
+    /// IT ARRIVES LATE, so it never covers what is on the pill: a newer take, a card, or the words
+    /// "paste did not land". The reason is the store's own; one it does not name is "a storage error".
+    /// </remarks>
+    public static DictationStatus HistoryNotSaved(AppErrorCode reason) =>
+        Warning("Couldn't save to history: " + reason switch
+        {
+            AppErrorCode.LowDiskSpace => "disk is full",
+            AppErrorCode.AccessDenied => "permission denied",
+            _ => "a storage error",
+        }) with { OnlyOntoEmptyPill = true };
+
     /// <summary>Marks a status as one the Transcription card should show.</summary>
     public DictationStatus AboutTheTranscriptionEngine() =>
         this with { DescribesTranscriptionEngine = true };

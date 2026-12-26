@@ -101,12 +101,14 @@ public static class SessionComposition
             }
         }
 
+        var effects = new SessionFinalizationEffects(parts, flag);
+        parts.Controller.SessionChanged += effects.ObserveTake;
         var runner = new SessionFinalizationRunner(
             parts.Controller,
             runtime.Finalizer,
             runtime.Persistence,
             runtime.Streaming,
-            new SessionFinalizationEffects(parts, flag),
+            effects,
             parts.Clock,
             salvageBuffer: runtime.SalvageAudio);
         var executor = new DictationSessionExecutor(

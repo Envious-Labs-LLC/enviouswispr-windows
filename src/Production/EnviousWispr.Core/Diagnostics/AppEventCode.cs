@@ -526,4 +526,7 @@ public enum AppEventCode
 
     /// <summary>The quiet last piece of a dictation held no clear voice, so no engine ran on it; the earlier words were typed. Local only.</summary>
     SpeechCheckLeftOutQuietEnding,
+
+    /// <summary>A dictation could not be written to History; the error code says why.</summary>
+    HistorySaveFailed,
 }
