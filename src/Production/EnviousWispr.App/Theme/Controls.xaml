@@ -1185,8 +1185,14 @@
          DisplayMemberPath, which cannot coexist with an ItemTemplate: setting both throws when
          the item containers are REALIZED, so the app starts cleanly and then dies the moment the
          page holding that dropdown is opened. -->
+    <!-- UseFlowDirection: some of these names start right to left ("العربية (Arabic)") and would otherwise be laid
+         out backwards. -->
     <DataTemplate x:Key="BrandTrimmedDisplayNameTemplate">
-        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        <TextBlock Text="{Binding DisplayName}" TextReadingOrder="UseFlowDirection" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+    </DataTemplate>
+    <!-- The same for a list whose items are plain strings naming a language. -->
+    <DataTemplate x:Key="BrandLanguageNameItemTemplate">
+        <TextBlock Text="{Binding}" TextReadingOrder="UseFlowDirection" />
     </DataTemplate>
     <DataTemplate x:Key="BrandControlHeaderTemplate">
         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding}" TextWrapping="Wrap" />

@@ -309,7 +309,7 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="{StaticResource BrandOnboardingTextSpacing}">
-                                                        <TextBlock Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="{Binding DisplayTitle}" TextWrapping="Wrap" />
+                                                        <TextBlock Style="{StaticResource BrandLanguageNameStyle}" Text="{Binding DisplayTitle}" TextWrapping="Wrap" />
                                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding Subtitle}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <Border Grid.Column="1" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">

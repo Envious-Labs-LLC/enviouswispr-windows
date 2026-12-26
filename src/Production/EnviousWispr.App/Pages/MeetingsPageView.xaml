@@ -404,7 +404,7 @@
                                     </Grid>
                                     <TextBlock x:Name="MeetingTranscriptLanguageHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Follows your dictation language." TextWrapping="Wrap" />
                                 </StackPanel>
-                                <ComboBox x:Name="MeetingTranscriptLanguageComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingTranscriptLanguageLabel, Mode=OneTime}" SelectionChanged="MeetingTranscriptLanguageComboBox_SelectionChanged" VerticalAlignment="Center" />
+                                <ComboBox x:Name="MeetingTranscriptLanguageComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingTranscriptLanguageLabel, Mode=OneTime}" SelectionChanged="MeetingTranscriptLanguageComboBox_SelectionChanged" VerticalAlignment="Center" ItemTemplate="{StaticResource BrandLanguageNameItemTemplate}" />
                             </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
