@@ -116,7 +116,9 @@ public sealed partial class MainWindow
     private (string Title, string Subtitle) DescribeDownloadsHeader() =>
         OnboardingCopy.DownloadsHeader(
             DownloadCards(),
-            _onboardingDownloadSnapshot?.Speech.StartFailed == true);
+            _onboardingDownloadSnapshot?.Speech.StartFailed == true,
+            _onboardingDownloadSnapshot?.Speech.DriveFull == true ||
+                _onboardingDownloadSnapshot?.Polish?.DriveFull == true);
 
     // What the last check knows about each download: the speech model, then AI polish when setup asked for it.
     private List<SpeechModelDelivery> GateCards() =>

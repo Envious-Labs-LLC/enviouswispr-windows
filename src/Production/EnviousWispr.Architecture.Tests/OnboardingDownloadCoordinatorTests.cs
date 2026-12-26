@@ -84,6 +84,8 @@ public sealed class OnboardingDownloadCoordinatorTests
         Assert.Equal(
             "Not enough free disk space: about 1000 MB needed (with 500 MB headroom), 2 MB free.",
             ended.Polish!.StatusDetail);
+        Assert.True(ended.Polish.DriveFull);
+        Assert.False(ended.Speech.DriveFull);
     }
 
     [Fact]

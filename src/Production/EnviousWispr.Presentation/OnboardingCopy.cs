@@ -121,6 +121,8 @@ public static class OnboardingCopy
 
     public const string DownloadResumeSubtitle = "Press Resume download to go on where it stopped.";
 
+    public const string DownloadDriveFullSubtitle = "Free up space on this drive, then press Retry download.";
+
     public const string DownloadUnavailableSubtitle = "See what is shown below.";
 
     public const string SpeechWouldNotStartDownloadsSubtitle = "Press Retry download to try again.";
@@ -176,9 +178,11 @@ public static class OnboardingCopy
     /// <summary>The title and line over the download cards, from what the cards show.</summary>
     /// <param name="cards">One per card. A download still waiting its turn counts as downloading.</param>
     /// <param name="speechWouldNotStart">The speech model arrived and would not start.</param>
+    /// <param name="driveFull">A download stopped for want of room on the drive.</param>
     public static (string Title, string Subtitle) DownloadsHeader(
         IReadOnlyList<SpeechModelDelivery> cards,
-        bool speechWouldNotStart)
+        bool speechWouldNotStart,
+        bool driveFull)
     {
         ArgumentNullException.ThrowIfNull(cards);
         if (cards.Any(IsUnderWay))
@@ -200,6 +204,11 @@ public static class OnboardingCopy
         if (stopped.All(card => card == SpeechModelDelivery.Cancelled))
         {
             return (DownloadPausedTitle, DownloadResumeSubtitle);
+        }
+
+        if (driveFull)
+        {
+            return (DownloadStoppedTitle, DownloadDriveFullSubtitle);
         }
 
         return (DownloadStoppedTitle, stopped.Any(card => card is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled)

@@ -20,7 +20,15 @@ public sealed class OnboardingDownloadCopyTests
         SpeechModelDelivery polish,
         string title,
         string subtitle) =>
-        Assert.Equal((title, subtitle), OnboardingCopy.DownloadsHeader([speech, polish], speechWouldNotStart: false));
+        Assert.Equal(
+            (title, subtitle),
+            OnboardingCopy.DownloadsHeader([speech, polish], speechWouldNotStart: false, driveFull: false));
+
+    [Fact]
+    public void AFullDriveAsksForRoomBeforeAnotherTry() =>
+        Assert.Equal(
+            (OnboardingCopy.DownloadStoppedTitle, OnboardingCopy.DownloadDriveFullSubtitle),
+            OnboardingCopy.DownloadsHeader([Failed, Failed], speechWouldNotStart: false, driveFull: true));
 
     [Theory]
     [InlineData(Downloading, Failed, OnboardingCopy.DownloadsContinueNote)]
@@ -40,7 +48,7 @@ public sealed class OnboardingDownloadCopyTests
     {
         Assert.Equal(
             (OnboardingCopy.SpeechNotReadyTitle, OnboardingCopy.SpeechWouldNotStartDownloadsSubtitle),
-            OnboardingCopy.DownloadsHeader([Failed, Installed], speechWouldNotStart: true));
+            OnboardingCopy.DownloadsHeader([Failed, Installed], speechWouldNotStart: true, driveFull: false));
         Assert.Null(OnboardingCopy.DownloadsFooter(Failed, [Failed, Installed], speechWouldNotStart: true));
         Assert.Equal(
             (OnboardingCopy.SpeechNotReadyTitle, OnboardingCopy.SpeechWouldNotStartSubtitle),

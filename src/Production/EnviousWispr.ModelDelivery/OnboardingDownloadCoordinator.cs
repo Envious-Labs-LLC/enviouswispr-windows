@@ -43,7 +43,9 @@ public sealed record OnboardingModelDownloadState(
     // Downloading, and the line dropped: it is being asked for again.
     bool WaitingForLine = false,
     // Failed after every byte arrived: the model would not start.
-    bool StartFailed = false);
+    bool StartFailed = false,
+    // Failed for want of room on the drive: trying again without freeing some fails the same way.
+    bool DriveFull = false);
 
 public sealed record OnboardingDownloadSnapshot(
     OnboardingDownloadPlan Plan,
@@ -275,6 +277,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanCancel = true,
                         StatusDetail = "Waiting to download\u2026",
                         StartFailed = false,
+                        DriveFull = false,
                     };
                 }
 
@@ -287,6 +290,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanCancel = true,
                         StatusDetail = "Waiting to download\u2026",
                         StartFailed = false,
+                        DriveFull = false,
                     };
                 }
             }
@@ -300,6 +304,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
         var preflight = Preflight();
         if (!preflight.Succeeded)
         {
+            var driveFull = preflight.Failure == ModelDeliveryFailure.InsufficientDisk;
             lock (_sync)
             {
                 _isRunning = false;
@@ -312,6 +317,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanRetry = true,
                         CanCancel = false,
                         StatusDetail = preflight.Message,
+                        DriveFull = driveFull,
                     };
                 }
 
@@ -323,6 +329,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanRetry = true,
                         CanCancel = false,
                         StatusDetail = preflight.Message,
+                        DriveFull = driveFull,
                     };
                 }
             }
@@ -524,6 +531,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                     CanRetry = stage is OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled,
                     CanCancel = false,
                     StatusDetail = detail,
+                    DriveFull = result.Failure == ModelDeliveryFailure.InsufficientDisk,
                 });
                 _failureMessage ??= detail;
             }
