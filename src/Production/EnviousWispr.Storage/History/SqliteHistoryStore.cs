@@ -58,6 +58,9 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     /// </summary>
     public event Action<IReadOnlyCollection<Guid>>? MeetingIdsRemoved;
 
+    /// <summary>Raised after "Delete all history" succeeded, outside the SQLite write gate.</summary>
+    public event Action? Cleared;
+
     public SqliteHistoryStore(
         string databasePath,
         string? legacyJsonPath = null,
@@ -378,6 +381,11 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         }
 
         NotifyMeetingsRemoved(removedMeetings);
+        if (result.Succeeded)
+        {
+            Cleared?.Invoke();
+        }
+
         return result;
     }
 
