@@ -478,13 +478,16 @@ try {
     }
 
     # One build for the tools and the tests. The app is not in it: it is x64 only, and was built above.
-    Write-Host "Building tools and tests together ($Configuration, $($projects.Count) named projects)..."
-    $solution = New-BuildSolution -Projects $projects
-    $solutionArguments = @("build", $solution, "-c", $Configuration, "--nologo")
-    if ($runApp) {
-        $solutionArguments += "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime"
+    # The CI app part has none of either.
+    if ($projects.Count -gt 0) {
+        Write-Host "Building tools and tests together ($Configuration, $($projects.Count) named projects)..."
+        $solution = New-BuildSolution -Projects $projects
+        $solutionArguments = @("build", $solution, "-c", $Configuration, "--nologo")
+        if ($runApp) {
+            $solutionArguments += "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime"
+        }
+        Invoke-DotNet -Executable $dotnet10Exe -Arguments $solutionArguments
     }
-    Invoke-DotNet -Executable $dotnet10Exe -Arguments $solutionArguments
 
     if ($runTestExtras) {
         # RUN, NOT MERELY BUILD, AND IN BOTH LANES. This harness proves the hardest promise the product

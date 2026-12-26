@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 
+# Downloaded packages go on the runner's work drive, without their XML documentation, so restore unpacks
+# faster (#638).
+env:
+  NUGET_PACKAGES: D:\.nuget\packages
+  NUGET_XMLDOC_MODE: skip
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
