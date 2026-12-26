@@ -1226,6 +1226,35 @@ public sealed class WindowsTextDeliverySafetyTests
     }
 
     [ClipboardFact]
+    public async Task ACopyThatIsOnlyADrawingHintIsNotReadAsAnEmptyClipboard()
+    {
+        // #646: read as empty, a restore would clear it and report it as given back.
+        using var guard = ClipboardGuard.Capture();
+        Assert.True(RawClipboard.WriteTextBeside(0x0081, text: null));
+        Assert.Null(await WindowsClipboardPaste.RunOnStaForTestingAsync(() => WindowsClipboardPaste.TrySnapshotClipboard()));
+    }
+
+    [ClipboardFact]
+    public async Task AFailedWriteOverACopyThatCannotBeKeptSaysItWasNotRestored()
+    {
+        using var guard = ClipboardGuard.Capture();
+        Assert.True(RawClipboard.WriteUnreadable());
+
+        var pasted = await WindowsClipboardPaste.PasteAsync(
+            "dictated words", "dictated words ", restoreClipboard: true, static () => TextDeliveryRefusalReason.None,
+            static (_, _, _) =>
+            {
+                System.Windows.Forms.Clipboard.Clear();
+                Marshal.ThrowExceptionForHR(ClipboardCantClose); // a write that fails after emptying
+                return default;
+            },
+            CancellationToken.None);
+
+        Assert.Equal(TextDeliveryRefusalReason.ClipboardUnavailable, pasted.RefusalReason);
+        Assert.True(pasted.ClipboardUncertain);
+    }
+
+    [ClipboardFact]
     public async Task ASecondReadingThatCannotBeCopiedIsPastedOverAsAFirstOneIs()
     {
         // #555 and #646: their newer copy cannot be copied either, so the words go in and stay.
@@ -1258,7 +1287,7 @@ public sealed class WindowsTextDeliverySafetyTests
         // #646: only a copy that cannot be made is written over, never a clipboard that cannot be opened.
         using var guard = ClipboardGuard.Capture();
         using var holder = new ClipboardHolder();
-        holder.Open(withWindow: true);
+        holder.Open();
         var wrote = false;
 
         var pasted = await WindowsClipboardPaste.PasteAsync(
@@ -1855,7 +1884,7 @@ public sealed class WindowsTextDeliverySafetyTests
         public static bool WriteText(string text) => WriteText(text, opened: null, holdBeforeEmpty: TimeSpan.Zero);
 
         /// <summary>Text with one more format beside it, as a program that offers both copies them.</summary>
-        public static bool WriteTextBeside(uint format, string text)
+        public static bool WriteTextBeside(uint format, string? text)
         {
             var words = System.Text.Encoding.Unicode.GetBytes(text + '\0');
             var textMemory = GlobalAlloc(MoveableMemory, (UIntPtr)words.Length);
@@ -1870,7 +1899,7 @@ public sealed class WindowsTextDeliverySafetyTests
             try
             {
                 return EmptyClipboard() &&
-                    SetClipboardData(UnicodeText, textMemory) != IntPtr.Zero &&
+                    (text is null || SetClipboardData(UnicodeText, textMemory) != IntPtr.Zero) &&
                     SetClipboardData(format, otherMemory) != IntPtr.Zero;
             }
             finally
@@ -2089,17 +2118,13 @@ public sealed class WindowsTextDeliverySafetyTests
         public bool Opened { get; private set; }
 
         /// <summary>Opens the clipboard on the holder's thread and returns once it is open (or could not be).</summary>
-        /// <param name="withWindow">Held as programs hold it. Without a window, another reader that names none gets in.</param>
-        public void Open(bool withWindow = false)
+        public void Open()
         {
             _thread = new Thread(() =>
             {
+                // With a window, as programs hold it: held with none, a reader that names none still gets in (#646).
                 var window = new System.Windows.Forms.NativeWindow();
-                if (withWindow)
-                {
-                    window.CreateHandle(new System.Windows.Forms.CreateParams());
-                }
-
+                window.CreateHandle(new System.Windows.Forms.CreateParams());
                 Opened = OpenClipboard(window.Handle);
                 _opened.Set();
                 if (Opened)
@@ -2109,10 +2134,7 @@ public sealed class WindowsTextDeliverySafetyTests
                     CloseClipboard();
                 }
 
-                if (withWindow)
-                {
-                    window.DestroyHandle();
-                }
+                window.DestroyHandle();
             })
             {
                 IsBackground = true,

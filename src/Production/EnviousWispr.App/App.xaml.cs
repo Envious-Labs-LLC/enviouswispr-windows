@@ -221,10 +221,7 @@ public partial class App : Application, IAsyncDisposable
             TimeProvider.System,
             new RecoveryReplayStatusCallbacks(
                 ShowRecovering: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Recovering())),
-                ShowRecovered: count => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Success(
-                    count == 1
-                        ? "Recovered last recording to History"
-                        : $"Recovered {count} recordings to History"))),
+                ShowRecovered: (count, onTheCardOnly) => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Recovered(count, onTheCardOnly))),
                 ShowDiscarded: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Quiet("Last recording recovery discarded"))),
                 ShowReady: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Quiet("Ready")))),
             () => Leaving,

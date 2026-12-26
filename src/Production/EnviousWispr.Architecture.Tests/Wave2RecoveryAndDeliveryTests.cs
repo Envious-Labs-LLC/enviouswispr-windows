@@ -856,6 +856,20 @@ public sealed class Wave2RecoveryAndDeliveryTests
         Assert.False(disabledHistoryPersistence.PendingRecord!.HeldThisRun);
         var kept = Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
         Assert.Equal(secondId, kept.SessionId);
+
+        // 4. Once the copy can be saved, the card is the only place the words are, so the notice offers them (#646).
+        var shown = new List<DictationStatus>();
+        var cardPersistence = new SessionPersistence(
+            recoveryStore, history, logger, TimeProvider.System, () => HistoryPreferences.Default with { IsEnabled = false },
+            new NullPersistenceEffects(), audioArchive: null, recoverySpoolStore: spoolStore);
+        var cardCoordinator = new StartupRecoveryReplayCoordinator(
+            new CrossProcessSimSpoolStore(spoolStore.DirectoryPath), () => engine, finalizer, cardPersistence,
+            () => new FinalizationOptions([], DeterministicTextOptions.From(DictationPreferences.Default), SnippetVocabulary.Empty, null),
+            () => HistoryPreferences.Default with { IsEnabled = false }, () => DictationPreferences.Default, logger,
+            TimeProvider.System, RecoveryReplayStatusCallbacks.FromStatusSink(shown.Add), () => false,
+            RecoverySpoolConstants.MinimumSpokenSamples);
+        await cardCoordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+        Assert.Equal(PillActionKind.OpenHistory, shown[^1].Action?.Kind);
     }
 
     [Fact]

@@ -10,7 +10,7 @@ namespace EnviousWispr.Pipeline;
 
 public sealed record RecoveryReplayStatusCallbacks(
     Action ShowRecovering,
-    Action<int> ShowRecovered,
+    Action<int, bool> ShowRecovered,
     Action ShowDiscarded,
     Action ShowReady)
 {
@@ -19,10 +19,7 @@ public sealed record RecoveryReplayStatusCallbacks(
         ArgumentNullException.ThrowIfNull(sink);
         return new(
             ShowRecovering: () => sink(DictationStatus.Recovering()),
-            ShowRecovered: count => sink(DictationStatus.Success(
-                count == 1
-                    ? "Recovered last recording to History"
-                    : $"Recovered {count} recordings to History")),
+            ShowRecovered: (count, onTheCardOnly) => sink(DictationStatus.Recovered(count, onTheCardOnly)),
             ShowDiscarded: () => sink(DictationStatus.Quiet("Last recording recovery discarded")),
             ShowReady: () => sink(DictationStatus.Quiet("Ready")));
     }
@@ -254,6 +251,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
         _isRunning = true;
         var replayed = 0;
         var saved = 0;
+        var onTheCardOnly = false;
         var discarded = 0;
         var failed = 0;
         var yielded = false;
@@ -477,6 +475,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
 
                         _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.DictationSessionRecovered));
                         saved++;
+                        onTheCardOnly |= savedEntryId is null;
                     }
                     else
                     {
@@ -525,7 +524,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
             {
                 if (saved > 0)
                 {
-                    _statusCallbacks.ShowRecovered(saved);
+                    _statusCallbacks.ShowRecovered(saved, onTheCardOnly);
                 }
                 else
                 {

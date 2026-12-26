@@ -222,6 +222,12 @@ internal static partial class WindowsClipboardPaste
                     entries.Add(entry);
                 }
 
+                // Nothing kept because all there was is a drawing hint is not an empty clipboard (#646).
+                if (entries.Count == 0 && formatIds.Exists(IsDisplayOnlyFormat))
+                {
+                    return new NativeCaptureAttempt(Snapshot: null, RequiresManagedFallback: false);
+                }
+
                 return new NativeCaptureAttempt(
                     entries.Count == 0
                         ? new ClipboardSnapshot(IsEmpty: true, Data: null)
@@ -888,9 +894,13 @@ internal static partial class WindowsClipboardPaste
             }
         }
 
-        return copiedFormats == 0
-            ? new ClipboardSnapshot(IsEmpty: true, Data: null)
-            : new ClipboardSnapshot(IsEmpty: false, Data: copy);
+        if (copiedFormats > 0)
+        {
+            return new ClipboardSnapshot(IsEmpty: false, Data: copy);
+        }
+
+        // As in the native reading: only drawing hints is not an empty clipboard (#646).
+        return Array.Exists(formats, IsDisplayOnlyFormat) ? null : new ClipboardSnapshot(IsEmpty: true, Data: null);
     }
 
     private static bool IsClipboardFormatReadFailure(Exception exception) =>

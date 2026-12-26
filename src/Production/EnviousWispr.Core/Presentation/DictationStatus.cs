@@ -241,6 +241,15 @@ public readonly record struct DictationStatus(
     public static DictationStatus Success(string text) =>
         new(text, DictationOverlayState.Success, DwellSeconds: 2.5);
 
+    /// <summary>Recordings rescued at start-up.</summary>
+    /// <remarks>
+    /// WHEN HISTORY KEPT NOTHING the words are only on the card, and held words never bring the window
+    /// forward, so the notice offers them. Ref: #646.
+    /// </remarks>
+    public static DictationStatus Recovered(int count, bool onTheCardOnly) => onTheCardOnly
+        ? Warning("Recovered last recording").OfferingHeldText()
+        : Success(count == 1 ? "Recovered last recording to History" : $"Recovered {count} recordings to History");
+
     /// <summary>The user's setup needs attention, and the app is not what broke.</summary>
     public static DictationStatus Advisory(string text, PillAction? action = null) =>
         new(text, DictationOverlayState.Advisory, action, DwellSeconds: 8.0);

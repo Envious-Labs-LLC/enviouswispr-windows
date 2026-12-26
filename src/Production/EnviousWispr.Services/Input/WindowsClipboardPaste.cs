@@ -577,6 +577,10 @@ internal static partial class WindowsClipboardPaste
                 fallbackText);
         }
 
+        // Asked to give the clipboard back and it could not be copied: once we have changed it, what was
+        // there is gone, and every answer that leaves it so says it was not restored (#646).
+        var notKept = restoreClipboard && snapshot is null;
+
         if (!insertion.Written)
         {
             // A FAILED WRITE CAN STILL HAVE CHANGED THE CLIPBOARD (#242): the write empties it before it
@@ -590,7 +594,7 @@ internal static partial class WindowsClipboardPaste
                     ClipboardFallback: false,
                     ClipboardRestored: writeRestored,
                     TextDeliveryRefusalReason.ClipboardUnavailable,
-                    ClipboardUncertain: writeUncertain),
+                    ClipboardUncertain: writeUncertain || (notKept && insertion.OwnedSequence is not null)),
                 Snapshot: null,
                 OwnedSequence: null,
                 fallbackText);
@@ -687,7 +691,7 @@ internal static partial class WindowsClipboardPaste
                     ClipboardFallback: false,
                     ClipboardRestored: restored,
                     TextDeliveryRefusalReason.ClipboardUnavailable,
-                    ClipboardUncertain: uncertain),
+                    ClipboardUncertain: uncertain || notKept),
                 Snapshot: null,
                 OwnedSequence: null,
                 fallbackText);
@@ -747,7 +751,7 @@ internal static partial class WindowsClipboardPaste
                             ClipboardFallback: false,
                             ClipboardRestored: restored,
                             TextDeliveryRefusalReason.ClipboardUnavailable,
-                            ClipboardUncertain: uncertain,
+                            ClipboardUncertain: uncertain || notKept,
                             PasteKeys: pasteKeys),
                         Snapshot: null,
                         OwnedSequence: null,
@@ -775,8 +779,6 @@ internal static partial class WindowsClipboardPaste
         }
 
         onPasteDispatched?.Invoke();
-        // Asked to give the clipboard back and it could not be copied: these words stay there, and the person is told.
-        var notKept = restoreClipboard && snapshot is null;
 
         if (deferRestore)
         {
