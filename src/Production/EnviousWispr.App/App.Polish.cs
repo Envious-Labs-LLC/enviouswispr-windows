@@ -24,6 +24,9 @@ public partial class App
     private RuntimeResourceKind _polishResource = RuntimeResourceKind.Cpu;
     private bool _polishUsesLocalRuntime;
     private CloudPolishConsent? _cloudPolishConsent;
+
+    // Set for a provider whose words can leave this PC; false once the saved choice names another place (#652).
+    private Func<bool>? _polishStillChosen;
     private string? _localPolishNotice;
     private readonly CancellationTokenSource _polishLifetime = new();
     private readonly Lock _polishWarmupLock = new();
@@ -455,9 +458,32 @@ public partial class App
         return provider;
     }
 
+    /// <summary>The Ollama address and model a choice names, the environment's overrides included.</summary>
+    private static (string? Endpoint, string Model) ConfiguredOllama(PolishPreferences preferences)
+    {
+        var endpoint = Environment.GetEnvironmentVariable("ENVIOUSWISPR_OLLAMA_ENDPOINT");
+        var model = Environment.GetEnvironmentVariable("ENVIOUSWISPR_OLLAMA_MODEL");
+        return (
+            string.IsNullOrWhiteSpace(endpoint) ? preferences.OllamaEndpoint : endpoint,
+            string.IsNullOrWhiteSpace(model) ? preferences.ModelId ?? string.Empty : model);
+    }
+
+    /// <summary>Where a choice can send the words off this PC, read as <see cref="ConfigurePolish"/> reads it.</summary>
+    private static string? PolishDestinationOf(PolishPreferences preferences)
+    {
+        var provider = EffectivePolishProvider(preferences);
+        var ollama = provider == PolishProvider.Ollama ? ConfiguredOllama(preferences) : default;
+        return PolishDestination.Of(
+            provider,
+            provider == PolishProvider.Ollama ? ollama.Model : ProviderConfiguredCloudModelId(preferences, provider),
+            preferences.OpenAiAuthMode,
+            ollama.Endpoint);
+    }
+
     private void ConfigurePolish(PolishPreferences preferences)
     {
         _cloudPolishConsent = null;
+        _polishStillChosen = null;
         _localPolishNotice = null;
         _ollamaActiveModel = null;
         _polishUsesLocalRuntime = false;
@@ -465,6 +491,12 @@ public partial class App
         _egOneModelResolution = null;
 
         var provider = EffectivePolishProvider(preferences);
+        var destination = PolishDestinationOf(preferences);
+        Func<bool> stillChosen = () => PolishDestinationOf(_settings.Preferences.Polish) == destination;
+        if (destination is not null)
+        {
+            _polishStillChosen = stillChosen;
+        }
 
         if (provider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini)
         {
@@ -479,15 +511,19 @@ public partial class App
                         PolishProvider.OpenAI,
                         configuredModel,
                         FasterPolish: fasterPolish,
-                        OpenAiAuthMode: preferences.OpenAiAuthMode),
+                        OpenAiAuthMode: preferences.OpenAiAuthMode,
+                        StillChosen: stillChosen),
                     EnsureChatGptSessionStore()),
                 PolishProvider.Anthropic => new AnthropicPolishProvider(
                     _credentialStore,
                     new CloudPolishOptions(
                         PolishProvider.Anthropic,
                         configuredModel,
-                        FasterPolish: fasterPolish)),
-                PolishProvider.Gemini => new GeminiPolishProvider(_credentialStore, configuredModel),
+                        FasterPolish: fasterPolish,
+                        StillChosen: stillChosen)),
+                PolishProvider.Gemini => new GeminiPolishProvider(
+                    _credentialStore,
+                    new CloudPolishOptions(PolishProvider.Gemini, configuredModel, StillChosen: stillChosen)),
                 _ => null,
             };
             _cloudPolishConsent = CloudPolishConsent.For(provider, preferences.OpenAiAuthMode);
@@ -496,21 +532,10 @@ public partial class App
 
         if (provider == PolishProvider.Ollama)
         {
-            var endpoint = Environment.GetEnvironmentVariable("ENVIOUSWISPR_OLLAMA_ENDPOINT");
-            if (string.IsNullOrWhiteSpace(endpoint))
-            {
-                endpoint = preferences.OllamaEndpoint;
-            }
-
-            var model = Environment.GetEnvironmentVariable("ENVIOUSWISPR_OLLAMA_MODEL");
-            if (string.IsNullOrWhiteSpace(model))
-            {
-                model = preferences.ModelId ?? string.Empty;
-            }
-
+            var (endpoint, model) = ConfiguredOllama(preferences);
             var isHostedModel = EnviousWispr.Core.Polish.OllamaModelCatalog.LooksLikeHostedCloudModel(model);
             _ollamaActiveModel = string.IsNullOrWhiteSpace(model) ? null : model;
-            _polishProvider = new OllamaPolishProvider(new OllamaPolishOptions(endpoint, model));
+            _polishProvider = new OllamaPolishProvider(new OllamaPolishOptions(endpoint, model, StillChosen: _polishStillChosen));
             _polishUsesLocalRuntime = !isHostedModel;
             _cloudPolishConsent = isHostedModel ? CloudPolishConsent.ForOllamaHosted(model) : null;
             _localPolishNotice = OllamaEndpointPolicy.TryNormalize(endpoint, out var normalized)
@@ -1012,7 +1037,9 @@ public partial class App
     /// <summary>The polish provider in force, and how it is hosted, or null when there is none.</summary>
     private PolishSetup? CurrentPolishSetup()
     {
-        if (_polishProvider is not { } provider)
+        // NOTHING FOR A CHOICE THAT HAS MOVED (#652): until the new one is built, the old provider is
+        // still here, and a take, a file or "Polish again" asking now must not use it.
+        if (_polishProvider is not { } provider || _polishStillChosen?.Invoke() == false)
         {
             return null;
         }

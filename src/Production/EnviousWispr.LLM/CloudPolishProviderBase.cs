@@ -40,7 +40,9 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
         Options = options;
         _requestTimeout = options.EffectiveRequestTimeout;
         _httpClient = SharedHttpClients.CreateClient(
-            messageHandler,
+            options.StillChosen is { } stillChosen
+                ? new OnlyWhileChosenHandler(stillChosen, messageHandler ?? SharedHttpClients.GetHandler())
+                : messageHandler,
             HttpClientProfile.Default,
             Timeout.InfiniteTimeSpan);
         _delay = delay ?? Task.Delay;
@@ -491,6 +493,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
             AppErrorCode.PolishCredentialUnreadable or
             AppErrorCode.PolishChatGptPlanSessionExpired => PromptCompletionStatus.CredentialMissing,
         AppErrorCode.PolishProviderUnavailable => PromptCompletionStatus.Unavailable,
+        AppErrorCode.Cancelled => PromptCompletionStatus.Cancelled,
         AppErrorCode.PolishApiKeyRejected or
             AppErrorCode.PolishAccessDenied or
             AppErrorCode.PolishQuotaExceeded or
@@ -629,6 +632,19 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
         GC.SuppressFinalize(this);
         return ValueTask.CompletedTask;
     }
+}
+
+/// <summary>
+/// The last step before the person's words leave this PC: once the choice that built the provider has
+/// moved, nothing more is sent. A retry, the next piece of a long text and the next part of a meeting
+/// summary all pass here. Ref: #652.
+/// </summary>
+internal sealed class OnlyWhileChosenHandler(Func<bool> stillChosen, HttpMessageHandler inner) : DelegatingHandler(inner)
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        stillChosen()
+            ? base.SendAsync(request, cancellationToken)
+            : throw new CloudPolishException(AppErrorCode.Cancelled, canRetry: false);
 }
 
 internal sealed class CloudPolishException(AppErrorCode errorCode, bool canRetry) : Exception
