@@ -1,6 +1,8 @@
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.Input;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -10,6 +12,13 @@ const byte Escape = 0x1B;
 const byte Control = 0x11;
 const byte Alt = 0x12;
 const byte W = 0x57;
+const byte Shift = 0x10;
+const byte F22 = 0x85;
+// Unrelated typing: one letter while idle, one while the record key is held, one just before teardown, one after.
+const byte IdleLetter = 0x4A; // J
+const byte HeldLetter = 0x4B; // K
+const byte LastLetter = 0x51; // Q
+const byte AfterLetter = 0x4C; // L
 const int ConflictRegistrationId = 0x6204;
 const uint ControlAltShift = 0x0001 | 0x0002 | 0x0004;
 
@@ -49,7 +58,19 @@ if (conflictRegistered)
     NativeMethods.UnregisterHotKey(0, ConflictRegistrationId);
 }
 
-if (!WindowsPushToTalkHook.TryCreate("F24", out var hook, out var installationError) || hook is null)
+// INSTALLED BEFORE THE HOOK UNDER TEST, so Windows calls it after: what it sees is what the app let through. It
+// swallows the tool's own letters and record key, so nothing this run types reaches any window. A key without the
+// tool's tag, a person's own included, is handed on unread.
+using var watcher = KeyWatcher.Start(F24, F22, Escape, IdleLetter, HeldLetter, LastLetter, AfterLetter);
+
+// Quick add is bound away from its Ctrl+Alt+W default, so this run sends no Ctrl or Alt.
+if (!WindowsPushToTalkHook.TryCreate(
+        "F24",
+        DictationRecordingMode.PushToTalk,
+        "Escape",
+        "Shift+F22",
+        out var hook,
+        out var installationError) || hook is null)
 {
     Console.WriteLine(JsonSerializer.Serialize(new
     {
@@ -65,8 +86,10 @@ if (!WindowsPushToTalkHook.TryCreate("F24", out var hook, out var installationEr
 var signals = Channel.CreateUnbounded<PushToTalkSignal>();
 hook.Signalled += (_, args) => signals.Writer.TryWrite(args.Signal);
 
+Type(IdleLetter);
 SendKey(F24, keyDown: true);
 SendKey(F24, keyDown: true);
+Type(HeldLetter);
 SendKey(F24, keyDown: false);
 var holdReleaseSignals = await ReadSignalsAsync(signals.Reader, count: 2);
 
@@ -78,15 +101,26 @@ SendKey(F24, keyDown: false);
 hook.SetRecordingActive(active: false);
 var cancellationSignals = await ReadSignalsAsync(signals.Reader, count: 2);
 
-SendKey(Control, keyDown: true);
-SendKey(Alt, keyDown: true);
-SendKey(W, keyDown: true);
-SendKey(W, keyDown: false);
-SendKey(Alt, keyDown: false);
-SendKey(Control, keyDown: false);
+SendKey(Shift, keyDown: true);
+Type(F22);
+SendKey(Shift, keyDown: false);
 var quickAddSignals = await ReadSignalsAsync(signals.Reader, count: 1);
 
+// Keys arrive in the order they were sent, so once the last letter is here nothing sent before it can still come.
+Type(LastLetter);
+var typingPassedWhileInstalled = watcher.WaitFor(LastLetter, keyDown: false) &&
+    watcher.Saw(IdleLetter, keyDown: true) && watcher.Saw(IdleLetter, keyDown: false) &&
+    watcher.Saw(HeldLetter, keyDown: true) && watcher.Saw(HeldLetter, keyDown: false);
+var recordKeyWithheld = !watcher.Saw(F24, keyDown: true) && !watcher.Saw(F24, keyDown: false);
+
 await hook.DisposeAsync();
+
+// Once the hook is gone its record key is an ordinary key again, and typing still arrives.
+Type(F24);
+Type(AfterLetter);
+var keyboardNormalAfterTeardown = watcher.WaitFor(AfterLetter, keyDown: false) &&
+    watcher.Saw(F24, keyDown: true) && watcher.Saw(F24, keyDown: false) &&
+    watcher.Saw(AfterLetter, keyDown: true);
 var summary = new
 {
     inputKind = "SyntheticSendInput",
@@ -99,6 +133,9 @@ var summary = new
         [PushToTalkSignal.Pressed, PushToTalkSignal.Cancelled],
     quickAdd = quickAddSignals is [PushToTalkSignal.QuickAdd],
     teardownReleasedHook = !hook.IsInstalled,
+    typingPassedWhileInstalled,
+    recordKeyWithheld,
+    keyboardNormalAfterTeardown,
 };
 Console.WriteLine(JsonSerializer.Serialize(summary));
 
@@ -107,7 +144,10 @@ return summary.targetFrozen &&
     summary.pressRelease &&
     summary.cancellation &&
     summary.quickAdd &&
-    summary.teardownReleasedHook
+    summary.teardownReleasedHook &&
+    summary.typingPassedWhileInstalled &&
+    summary.recordKeyWithheld &&
+    summary.keyboardNormalAfterTeardown
     ? 0
     : 4;
 
@@ -125,6 +165,12 @@ static async Task<IReadOnlyList<PushToTalkSignal>> ReadSignalsAsync(
     return result;
 }
 
+static void Type(byte virtualKey)
+{
+    SendKey(virtualKey, keyDown: true);
+    SendKey(virtualKey, keyDown: false);
+}
+
 static void SendKey(byte virtualKey, bool keyDown)
 {
     var input = new Input
@@ -136,6 +182,7 @@ static void SendKey(byte virtualKey, bool keyDown)
             {
                 VirtualKey = virtualKey,
                 Flags = keyDown ? 0u : 0x0002u,
+                ExtraInfo = NativeMethods.ToolTag,
             },
         },
     };
@@ -183,8 +230,127 @@ internal struct MouseInput
     public nuint ExtraInfo;
 }
 
+/// <summary>A low-level keyboard hook that records the keys carrying the tool's tag and swallows the listed ones.</summary>
+internal sealed class KeyWatcher : IDisposable
+{
+    private readonly uint[] _swallowed;
+    private readonly ConcurrentQueue<(uint Key, bool Down)> _seen = new();
+    private readonly NativeMethods.HookProcedure _procedure;
+    private readonly Thread _thread;
+    private nint _hook;
+    private uint _threadId;
+
+    private KeyWatcher(uint[] swallowed)
+    {
+        _swallowed = swallowed;
+        _procedure = OnKey;
+        _thread = new Thread(Pump) { IsBackground = true };
+    }
+
+    public static KeyWatcher Start(params uint[] swallowed)
+    {
+        var watcher = new KeyWatcher(swallowed);
+        watcher._thread.Start();
+
+        // Nothing may be typed without it: the letters would land in whatever window is in front.
+        return SpinWait.SpinUntil(() => Volatile.Read(ref watcher._hook) != 0, 2_000)
+            ? watcher
+            : throw new InvalidOperationException("The watcher hook was not installed.");
+    }
+
+    public bool WaitFor(uint key, bool keyDown) => SpinWait.SpinUntil(() => Saw(key, keyDown), 2_000);
+
+    public bool Saw(uint key, bool keyDown) => _seen.Contains((key, keyDown));
+
+    public void Dispose()
+    {
+        NativeMethods.PostThreadMessage(_threadId, 0x0012 /* WM_QUIT */, 0, 0);
+        _thread.Join(TimeSpan.FromSeconds(2));
+    }
+
+    private void Pump()
+    {
+        _threadId = NativeMethods.GetCurrentThreadId();
+        Volatile.Write(ref _hook, NativeMethods.SetWindowsHookEx(
+            13 /* WH_KEYBOARD_LL */, _procedure, NativeMethods.GetModuleHandle(null), 0));
+        while (NativeMethods.GetMessage(out _, 0, 0, 0) > 0)
+        {
+        }
+
+        NativeMethods.UnhookWindowsHookEx(_hook);
+    }
+
+    private nint OnKey(int code, nint message, nint data)
+    {
+        if (code >= 0)
+        {
+            var key = Marshal.PtrToStructure<HookedKey>(data);
+            if (key.ExtraInfo == NativeMethods.ToolTag)
+            {
+                _seen.Enqueue((key.VirtualKey, message is 0x0100 or 0x0104));
+                if (_swallowed.Contains(key.VirtualKey))
+                {
+                    return 1;
+                }
+            }
+        }
+
+        return NativeMethods.CallNextHookEx(_hook, code, message, data);
+    }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct HookedKey
+{
+    public uint VirtualKey;
+    public uint ScanCode;
+    public uint Flags;
+    public uint Time;
+    public nuint ExtraInfo;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ThreadMessage
+{
+    public nint Window;
+    public uint Id;
+    public nuint WParam;
+    public nint LParam;
+    public uint Time;
+    public int X;
+    public int Y;
+}
+
 internal static class NativeMethods
 {
+    /// <summary>Carried by every key this tool sends. Not the app's own tag, which the hook under test passes unread.</summary>
+    internal const nuint ToolTag = 0x45575541;
+
+    internal delegate nint HookProcedure(int code, nint message, nint data);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern nint SetWindowsHookEx(int hookId, HookProcedure procedure, nint module, uint threadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool UnhookWindowsHookEx(nint hook);
+
+    [DllImport("user32.dll")]
+    internal static extern nint CallNextHookEx(nint hook, int code, nint message, nint data);
+
+    [DllImport("user32.dll")]
+    internal static extern int GetMessage(out ThreadMessage message, nint window, uint minimum, uint maximum);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool PostThreadMessage(uint threadId, uint message, nint wParam, nint lParam);
+
+    [DllImport("kernel32.dll")]
+    internal static extern uint GetCurrentThreadId();
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    internal static extern nint GetModuleHandle(string? moduleName);
+
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern uint SendInput(uint inputCount, Input[] inputs, int inputSize);
 

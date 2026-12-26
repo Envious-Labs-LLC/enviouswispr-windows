@@ -429,6 +429,20 @@ public sealed class HotkeyEdgeTrackerTests
     }
 
     [Fact]
+    public void AnExtraModifierOnAnOrdinaryRecordKeyPassesThrough()
+    {
+        var tracker = new HotkeyEdgeTracker(F8, HotkeyModifiers.None);
+
+        var down = tracker.Process(F8, isKeyDown: true, HotkeyModifiers.Shift);
+        var up = tracker.Process(F8, isKeyDown: false, HotkeyModifiers.Shift);
+
+        Assert.False(down.Consume);
+        Assert.False(up.Consume);
+        Assert.Null(down.Signal);
+        Assert.Null(up.Signal);
+    }
+
+    [Fact]
     public void UnrelatedTypingAlwaysPassesThrough()
     {
         var tracker = new HotkeyEdgeTracker(F8, HotkeyModifiers.None);
@@ -469,6 +483,24 @@ public sealed class HotkeyEdgeTrackerTests
         Assert.True(escapeUp.Consume);
         Assert.Null(triggerUp.Signal);
         Assert.True(triggerUp.Consume);
+    }
+
+    [Fact]
+    public void AHeldKeysRepeatDoesNotStopAToggleRecording()
+    {
+        var tracker = new HotkeyEdgeTracker(
+            new HotkeyBinding(F8, HotkeyModifiers.None),
+            new HotkeyBinding(HotkeyEdgeTracker.EscapeVirtualKey, HotkeyModifiers.None),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            DictationRecordingMode.Toggle);
+
+        var start = tracker.Process(F8, isKeyDown: true, HotkeyModifiers.None);
+        tracker.SetRecordingActive(active: true);
+        var repeat = tracker.Process(F8, isKeyDown: true, HotkeyModifiers.None);
+
+        Assert.Equal(PushToTalkSignal.Pressed, start.Signal);
+        Assert.Null(repeat.Signal);
+        Assert.True(repeat.Consume);
     }
 
     [Fact]
