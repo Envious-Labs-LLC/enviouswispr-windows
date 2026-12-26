@@ -134,6 +134,7 @@ public partial class App
     private async Task RunHeartbeatAsync(Guid runId, CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        var volumesPutBack = Task.CompletedTask;
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
@@ -148,6 +149,13 @@ public partial class App
                         AppEventCode.ApplicationHeartbeatFailed,
                         AppFailureCategory.StorageUnavailable));
                     break;
+                }
+
+                // A program that closed during a dictation gets its volume back once it is running again.
+                // Beside the beat, not in it: a stalled audio call must not stop the beat.
+                if (volumesPutBack.IsCompleted)
+                {
+                    volumesPutBack = _otherAudioHoldCoordinator.ReplayOrphanHoldsAsync(cancellationToken);
                 }
             }
         }
@@ -925,9 +933,10 @@ public partial class App
             await TearDownWarmAudioCaptureAsync().ConfigureAwait(false);
         }
 
-        PostToLiveWindow(_ =>
+        PostToLiveWindow(window =>
         {
             _settings = updated;
+            window.SyncExternalSettingsUpdate();
             RefreshTrayMicrophones();
         });
     }
@@ -994,6 +1003,7 @@ public partial class App
         PostToLiveWindow(window =>
         {
             _settings = updated;
+            window.SyncExternalSettingsUpdate();
             window.ApplyThemeFromExternal(theme);
 
             try
@@ -1198,7 +1208,7 @@ public partial class App
             // the exit has begun.
             new LifetimeStep("startup", () => Join(Interlocked.Exchange(ref _startup, null))),
             new LifetimeStep("recovery replay", () => Join(Interlocked.Exchange(ref _recoveryReplay, null))),
-            new LifetimeStep("history persistence", () => _sessionPersistence.DrainPendingHistoryAsync(TimeSpan.FromSeconds(5))),
+            new LifetimeStep("history persistence", () => _sessionPersistence.DrainForExitAsync(TimeSpan.FromSeconds(5))),
             new LifetimeStep("model delivery", () => Join(Interlocked.Exchange(ref _modelDelivery, null))),
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
             new LifetimeStep("polish warm-up", async () =>

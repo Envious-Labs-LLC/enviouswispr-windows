@@ -163,7 +163,6 @@ public sealed class MainWindowModularityAndLifecycleTests
         Assert.Contains("var hasPillCards =", settingsCs, StringComparison.Ordinal);
         Assert.Contains("PillDesignWithoutWordsFromControls()", settingsCs, StringComparison.Ordinal);
         Assert.Contains("hasLivePreviewEngineCards ?", settingsCs, StringComparison.Ordinal);
-        Assert.Contains("MicrophoneComboBox is not null", settingsCs, StringComparison.Ordinal);
         Assert.Contains("RetentionDaysComboBox is not null", settingsCs, StringComparison.Ordinal);
     }
 

@@ -134,7 +134,6 @@ public sealed record GeneralSettingsInput(
     double DiagnosticRetentionDays,
     bool ShareTelemetry,
     bool TelemetryAvailable,
-    string? MicrophoneId,
     string PasteLastShortcut,
     string CopyLastShortcut,
     bool CasualMode = false,
@@ -182,10 +181,10 @@ public enum GeneralSaveStatus
     /// <summary>Every value was stored; the theme returned is the one now in force.</summary>
     Saved,
 
-    /// <summary>A shortcut could not be read; the field named needs attention and nothing was stored.</summary>
+    /// <summary>A shortcut could not be read; the field named keeps what was stored, the rest was saved.</summary>
     InvalidShortcut,
 
-    /// <summary>Two or more shortcuts are the same gesture; nothing was stored.</summary>
+    /// <summary>Two shortcuts are the same gesture, or Windows owns one; those keep what was stored.</summary>
     OverlappingShortcuts,
 
     /// <summary>The values were sound and the store refused or failed; the previous settings remain active.</summary>
@@ -196,8 +195,8 @@ public enum GeneralSaveStatus
 /// <param name="Status">Saved, or why not.</param>
 /// <param name="InvalidField">The shortcut field to focus, when a shortcut could not be read.</param>
 /// <param name="Overlap">The clashes, described, when shortcuts overlap.</param>
-/// <param name="Theme">The theme to apply now, when saved.</param>
-/// <param name="Save">The store's answer, when the values were sound.</param>
+/// <param name="Theme">The theme to apply now, when the store kept the values.</param>
+/// <param name="Save">The store's answer.</param>
 public sealed record GeneralSaveOutcome(
     GeneralSaveStatus Status,
     GeneralShortcutField InvalidField = GeneralShortcutField.None,
@@ -319,11 +318,12 @@ public sealed class SettingsPresenter : IDisposable
 
     /// <summary>The General page's Save: every value the page holds, checked, normalised and stored as one change.</summary>
     /// <remarks>
-    /// THE REPLACEMENT SCOPE IS EXACTLY THREE FIELDS OF THE STORED SETTINGS: the preferred microphone,
-    /// the preferences, and the observability choices. Everything else - the vocabulary and the rest of
-    /// the reusable data, the launch count, onboarding, the release notes seen, the language offers - is
-    /// whatever is stored when the gate opens, so a save that waited behind an import or a pinned
-    /// language keeps what they wrote. Within the preferences, the pill design with words is always
+    /// THE REPLACEMENT SCOPE IS EXACTLY TWO FIELDS OF THE STORED SETTINGS: the preferences and the
+    /// observability choices. Everything else - the microphone (chosen from the tray, setup or its own
+    /// picker, each of which writes it alone), the vocabulary and the rest of the reusable data, the
+    /// launch count, onboarding, the release notes seen, the language offers - is whatever is stored
+    /// when the gate opens, so a save that waited behind an import or a pinned language keeps what they
+    /// wrote. Within the preferences, the pill design with words is always
     /// Reading Well: the page offers no other, and a save must not lose the one it has.
     ///
     /// AN EMPTY NUMBER MEANS THE DEFAULT, NOT ZERO. The auto-stop threshold and the two retentions come
@@ -334,9 +334,9 @@ public sealed class SettingsPresenter : IDisposable
     /// different setting. Telemetry is shared only when the build can share it at all, whatever the
     /// toggle says.
     ///
-    /// THE SHORTCUTS ARE CHECKED BEFORE ANYTHING IS STORED: a shortcut that cannot be read names its
-    /// field and stores nothing; two that are the same gesture are described and store nothing - the
-    /// same detector the page's live warning asks, so the warning and the refusal never disagree.
+    /// A SHORTCUT THAT CANNOT BE USED KEEPS WHAT IS STORED, AND HOLDS NOTHING ELSE BACK: one that cannot
+    /// be read is named; two that are the same gesture are described - by the same detector the page's
+    /// live warning asks, so the warning and the refusal never disagree.
     /// </remarks>
     public async Task<GeneralSaveOutcome> SaveGeneralAsync(GeneralSettingsInput input)
     {
@@ -344,67 +344,44 @@ public sealed class SettingsPresenter : IDisposable
         var recording = HotkeyGestureParser.Parse(input.RecordingShortcut);
         var cancel = HotkeyGestureParser.ParseKeyed(input.CancelShortcut);
         var quickAdd = HotkeyGestureParser.ParseKeyed(input.QuickAddShortcut);
-        if (!recording.Succeeded || !cancel.Succeeded || !quickAdd.Succeeded)
-        {
-            return new GeneralSaveOutcome(
-                GeneralSaveStatus.InvalidShortcut,
-                InvalidField: !recording.Succeeded
-                    ? GeneralShortcutField.Recording
-                    : !cancel.Succeeded
-                        ? GeneralShortcutField.Cancel
-                        : GeneralShortcutField.QuickAdd);
-        }
 
         // THE LAST-DICTATION SHORTCUTS MAY BE LEFT EMPTY, and otherwise need an ordinary key (#206).
         var pasteLast = HotkeyGestureParser.ParseOneShot(input.PasteLastShortcut);
         var copyLast = HotkeyGestureParser.ParseOneShot(input.CopyLastShortcut);
-        if (!pasteLast.Succeeded || !copyLast.Succeeded)
-        {
-            return new GeneralSaveOutcome(
-                GeneralSaveStatus.InvalidShortcut,
-                InvalidField: !pasteLast.Succeeded ? GeneralShortcutField.PasteLast : GeneralShortcutField.CopyLast);
-        }
-
         var recordUnpolished = HotkeyGestureParser.ParseOptional(input.RecordUnpolishedShortcut);
         var recordTranslate = HotkeyGestureParser.ParseOptional(input.RecordTranslateShortcut);
-        if (!recordUnpolished.Succeeded || !recordTranslate.Succeeded)
-        {
-            return new GeneralSaveOutcome(
-                GeneralSaveStatus.InvalidShortcut,
-                InvalidField: !recordUnpolished.Succeeded
-                    ? GeneralShortcutField.RecordUnpolished
-                    : GeneralShortcutField.RecordTranslate);
-        }
+        var unreadable =
+            !recording.Succeeded ? GeneralShortcutField.Recording
+            : !cancel.Succeeded ? GeneralShortcutField.Cancel
+            : !quickAdd.Succeeded ? GeneralShortcutField.QuickAdd
+            : !pasteLast.Succeeded ? GeneralShortcutField.PasteLast
+            : !copyLast.Succeeded ? GeneralShortcutField.CopyLast
+            : !recordUnpolished.Succeeded ? GeneralShortcutField.RecordUnpolished
+            : !recordTranslate.Succeeded ? GeneralShortcutField.RecordTranslate
+            : GeneralShortcutField.None;
 
         var clashes = HotkeyConflictDetector.Find(ShortcutRoles(input));
-        if (clashes.Count > 0)
-        {
-            return new GeneralSaveOutcome(GeneralSaveStatus.OverlappingShortcuts, Overlap: HotkeyConflictDetector.Describe(clashes));
-        }
-
-        var blockedSystem = HotkeyConflictDetector
-            .FindSystemConflicts(ShortcutRoles(input))
-            .Where(conflict => conflict.Severity == SystemShortcutConflictSeverity.Blocked)
-            .ToArray();
-        if (blockedSystem.Length > 0)
-        {
-            return new GeneralSaveOutcome(
-                GeneralSaveStatus.OverlappingShortcuts,
-                Overlap: HotkeyConflictDetector.DescribeSystemConflicts(blockedSystem));
-        }
+        var blockedSystem = BlockedBySystem(ShortcutRoles(input));
+        var putBack = new List<HotkeyConflictDetector.Clash>();
+        var status = unreadable != GeneralShortcutField.None ? GeneralSaveStatus.InvalidShortcut
+            : clashes.Count > 0 || blockedSystem.Length > 0 ? GeneralSaveStatus.OverlappingShortcuts
+            : GeneralSaveStatus.Saved;
+        var overlap = status != GeneralSaveStatus.OverlappingShortcuts ? null
+            : clashes.Count > 0 ? HotkeyConflictDetector.Describe(clashes)
+            : HotkeyConflictDetector.DescribeSystemConflicts(blockedSystem);
 
         var dictation = new DictationPreferences(
             SpeechModels.All[Math.Clamp(Chosen(input.FinalEngineIndex), 0, SpeechModels.All.Count - 1)].Engine,
-            recording.Gesture!.Value.ToString(),
+            recording.Gesture?.ToString() ?? string.Empty,
             input.WordCorrection,
             input.FillerRemoval,
             input.EmojiFormatter,
             input.SpokenPunctuation,
             LanguageCatalog.NormalizeOrDefault(input.WhisperLanguage),
             (DictationRecordingMode)Math.Clamp(Chosen(input.RecordingModeIndex), 0, 1),
-            cancel.Gesture!.Value.ToString(),
+            cancel.Gesture?.ToString() ?? string.Empty,
             input.EscapeRecovery,
-            quickAdd.Gesture!.Value.ToString(),
+            quickAdd.Gesture?.ToString() ?? string.Empty,
             input.AutoStop,
             double.IsNaN(input.AutoStopSeconds) ? DictationPreferences.Default.AutoStopSilenceSeconds : input.AutoStopSeconds,
             (EnglishSpelling)Math.Clamp(Chosen(input.EnglishSpellingIndex), 0, 1),
@@ -478,25 +455,105 @@ public sealed class SettingsPresenter : IDisposable
             InstallUpdatesAutomatically: input.InstallUpdatesAutomatically);
 
         // THE VALUES WERE READ ON THE UI THREAD AND ARE APPLIED INSIDE THE GATE: the record above is
-        // built now, from what was read; the transform below touches the three fields it replaces and
+        // built now, from what was read; the transform below touches the two fields it replaces and
         // nothing else, so whatever else moved while this waited is kept.
-        var save = await SaveAsync(current => current with
+        var save = await SaveAsync(current =>
         {
-            PreferredMicrophoneId = input.MicrophoneId,
-            Preferences = preferences with
+            var stored = current.Preferences.Dictation;
+            var readable = preferences.Dictation with
             {
-                Polish = preferences.Polish with
+                PushToTalkGesture = recording.Succeeded ? dictation.PushToTalkGesture : stored.PushToTalkGesture,
+                CancelGesture = cancel.Succeeded ? dictation.CancelGesture : stored.CancelGesture,
+                QuickAddGesture = quickAdd.Succeeded ? dictation.QuickAddGesture : stored.QuickAddGesture,
+                PasteLastGesture = pasteLast.Succeeded ? dictation.PasteLastGesture : stored.PasteLastGesture,
+                CopyLastGesture = copyLast.Succeeded ? dictation.CopyLastGesture : stored.CopyLastGesture,
+                RecordUnpolishedGesture = recordUnpolished.Succeeded
+                    ? dictation.RecordUnpolishedGesture
+                    : stored.RecordUnpolishedGesture,
+                RecordTranslateGesture = recordTranslate.Succeeded
+                    ? dictation.RecordTranslateGesture
+                    : stored.RecordTranslateGesture,
+            };
+            return current with
+            {
+                Preferences = preferences with
                 {
-                    OpenAiAuthMode = input.OpenAiAuthMode ?? current.Preferences.Polish.OpenAiAuthMode,
+                    Dictation = WithoutClashes(readable, stored, putBack),
+                    Polish = preferences.Polish with
+                    {
+                        OpenAiAuthMode = input.OpenAiAuthMode ?? current.Preferences.Polish.OpenAiAuthMode,
+                    },
+                    InputChannelByDeviceId = current.Preferences.InputChannelByDeviceId,
+                    Meetings = current.Preferences.Meetings,
                 },
-                InputChannelByDeviceId = current.Preferences.InputChannelByDeviceId,
-                Meetings = current.Preferences.Meetings,
-            },
-            Observability = observability,
+                Observability = observability,
+            };
         }).ConfigureAwait(false);
+        // Putting one back can collide with another typed one, and the sentence names that one too.
+        if (status == GeneralSaveStatus.OverlappingShortcuts && putBack.Except(clashes).Any())
+        {
+            // A shortcut Windows keeps for itself is still explained beside them.
+            overlap = string.Join(
+                " ",
+                HotkeyConflictDetector.DescribeSystemConflicts(blockedSystem),
+                HotkeyConflictDetector.Describe(clashes.Union(putBack).ToArray())).Trim();
+        }
+
         return save.Saved
-            ? new GeneralSaveOutcome(GeneralSaveStatus.Saved, Theme: theme, Save: save)
+            ? new GeneralSaveOutcome(status, unreadable, overlap, theme, save)
             : new GeneralSaveOutcome(GeneralSaveStatus.NotSaved, Save: save);
+    }
+
+    private static SystemConflict[] BlockedBySystem((string Role, string Text)[] roles) =>
+        HotkeyConflictDetector.FindSystemConflicts(roles)
+            .Where(conflict => conflict.Severity == SystemShortcutConflictSeverity.Blocked)
+            .ToArray();
+
+    /// <summary>The typed shortcuts, with each one that clashes put back to what is stored.</summary>
+    /// <remarks>
+    /// PUTTING ONE BACK CAN COLLIDE WITH A FRESHLY TYPED ONE, so the check repeats until nothing more
+    /// goes back; it ends because each shortcut can go back only once.
+    /// </remarks>
+    private static DictationPreferences WithoutClashes(
+        DictationPreferences typed,
+        DictationPreferences stored,
+        List<HotkeyConflictDetector.Clash> found)
+    {
+        while (true)
+        {
+            var roles = ShortcutRoles(
+                typed.PushToTalkGesture,
+                typed.CancelGesture,
+                typed.QuickAddGesture,
+                typed.PasteLastGesture,
+                typed.CopyLastGesture,
+                typed.RecordUnpolishedGesture,
+                typed.RecordTranslateGesture);
+            var clashes = HotkeyConflictDetector.Find(roles);
+            found.AddRange(clashes);
+            var refused = clashes
+                .SelectMany(clash => new[] { clash.FirstRole, clash.SecondRole })
+                .Concat(BlockedBySystem(roles).Select(conflict => conflict.Role))
+                .ToHashSet(StringComparer.Ordinal);
+            var next = typed with
+            {
+                PushToTalkGesture = Back("Recording", typed.PushToTalkGesture, stored.PushToTalkGesture),
+                RecordUnpolishedGesture = Back("Record without AI Polish", typed.RecordUnpolishedGesture, stored.RecordUnpolishedGesture),
+                RecordTranslateGesture = Back("Record and translate", typed.RecordTranslateGesture, stored.RecordTranslateGesture),
+                CancelGesture = Back("Cancel", typed.CancelGesture, stored.CancelGesture),
+                QuickAddGesture = Back("Add-a-word", typed.QuickAddGesture, stored.QuickAddGesture),
+                PasteLastGesture = Back("Paste last dictation", typed.PasteLastGesture, stored.PasteLastGesture),
+                CopyLastGesture = Back("Copy last dictation", typed.CopyLastGesture, stored.CopyLastGesture),
+            };
+            if (next.Equals(typed))
+            {
+                return typed;
+            }
+
+            typed = next;
+
+            string Back(string role, string now, string before) => refused.Contains(role) ? before : now;
+        }
     }
 
     /// <summary>Persists a remembered 0-based input channel index for a specific multi-channel microphone.</summary>

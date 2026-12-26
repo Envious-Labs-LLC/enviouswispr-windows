@@ -294,6 +294,15 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
                 RichErrorVariant.PermissionDenied),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceLost =>
             DictationStatus.Distress("Microphone disconnected."),
+        SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceNotFound =>
+            DictationStatus.RichError(
+                "No microphone found",
+                "Please connect one.",
+                new PillAction(
+                    "How to fix",
+                    PillActionKind.OpenMicrophoneSettings,
+                    "Open microphone settings to troubleshoot"),
+                RichErrorVariant.MicNotResponding),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceUnavailable =>
             DictationStatus.RichError(
                 "Microphone not responding",
