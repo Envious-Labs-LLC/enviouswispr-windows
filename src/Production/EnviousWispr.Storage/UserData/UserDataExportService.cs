@@ -64,11 +64,12 @@ public static class UserDataExportService
         "EnviousWispr data export\r\n"
         + "\r\n"
         + "profile.json: your settings, your words and your snippets. Import it on the Backup page with Import profile.\r\n"
-        + "history.json: your saved dictations, as readable text.\r\n"
+        + "history.json: your history as readable text: dictations, file transcripts, and meeting transcripts "
+        + "(up to 100,000 characters each).\r\n"
         + "recovered-dictation.json: an unfinished dictation EnviousWispr was holding for you, when there was one.\r\n"
         + "\r\n"
         + "Not included: API keys, downloaded speech and polish models, diagnostic logs, saved recordings, "
-        + "and this PC's microphone choice.\r\n";
+        + "meeting audio, notes and summaries, and this PC's microphone choice.\r\n";
 
     private static readonly JsonSerializerOptions ReadableJson = new()
     {
