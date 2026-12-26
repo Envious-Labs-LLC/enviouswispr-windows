@@ -143,7 +143,7 @@ public static partial class InverseTextNormalizer
             "commercial", "timer", "countdown", "break", "intro", "introduction", "delay",
             "pause", "window", "interval", "mark", "segment", "spot", "trailer", "teaser",
             "rule", "gap", "lead", "burst", "sprint", "rest", "head",
-            "track", "nap", "warning", "wait", "walk", "song",
+            "warning",
         ],
         StringComparer.OrdinalIgnoreCase);
 
@@ -516,7 +516,8 @@ public static partial class InverseTextNormalizer
                 }
 
                 current += digits;
-                last = kind;
+                // "45" is already whole: nothing smaller joins it, so "45 5" stays two numbers.
+                last = kind == "ten" && digits % 10 != 0 ? "unit" : kind;
                 seen = true;
             }
             else if (Units.TryGetValue(word, out var unit))
@@ -857,8 +858,8 @@ public static partial class InverseTextNormalizer
                 ? numericDay
                 : ParseOrdinal(dayText);
             var year = ParseYear(SplitWords(match.Groups["year"].Value));
-            // "March third twenty five people came" counts people: a year here is 1000 to 2099.
-            if (day is < 1 or > 31 || year is null or < 1000 or > 2099)
+            // "March third twenty five people came" counts people: a year here is 1000 to 2999.
+            if (day is < 1 or > 31 || year is null or < 1000 or > 2999)
             {
                 return match.Value;
             }
@@ -869,15 +870,20 @@ public static partial class InverseTextNormalizer
     private static string NormalizeYears(string input)
     {
         var century = Alternation(["fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]);
-        // "the nineteen eighties" is the 1980s. A bare "twenty fifties" may be fifty dollar notes.
+        // "the nineteen eighties" is the 1980s. "I deposited nineteen fifties" counts bank notes, so a decade
+        // needs a word a date follows, or the start of a sentence; "twenty" needs one of the narrower four.
         var result = Replace(
             input,
             $@"\b(?<century>{century})\s+(?<decade>twenties|thirties|forties|fifties|sixties|seventies|eighties|nineties)\b",
-            match => match.Groups["century"].Value.Equals("twenty", StringComparison.OrdinalIgnoreCase) &&
-                    !Regex.IsMatch(
+            match => !(match.Groups["century"].Value.Equals("twenty", StringComparison.OrdinalIgnoreCase)
+                    ? Regex.IsMatch(
                         input.AsSpan(0, match.Index),
                         @"\b(?:the|early|late|mid)[\s-]+$",
                         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                    : StartsSentence(input, match.Index) || Regex.IsMatch(
+                        input.AsSpan(0, match.Index),
+                        @"\b(?:the|early|late|mid|in|of|a|an|from|since|during|until|and|or|to|through)[\s-]+$",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 ? match.Value
                 : (Units.TryGetValue(match.Groups["century"].Value, out var hundreds)
                         ? hundreds * 100 + Tens[match.Groups["decade"].Value[..^3] + "y"]

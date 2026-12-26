@@ -551,8 +551,10 @@ public static partial class InverseTextNormalizer
             return SlashReading.Word;
         }
 
-        // "Slash prices before Friday." and "Please slash costs." are the verb.
-        if (l is "" or "please" && SlashVerbObjects.Contains(r))
+        // "Slash prices before Friday." and "Please slash costs." are the verb. "slash costs command" and a
+        // second "slash" after the word say otherwise.
+        if (l is "" or "please" && SlashVerbObjects.Contains(r) &&
+            c.AfterRight != "slash" && !SlashCommandNouns.Contains(c.AfterRight))
         {
             return SlashReading.Word;
         }
