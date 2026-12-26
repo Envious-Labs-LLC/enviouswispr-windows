@@ -219,16 +219,12 @@ public partial class App : Application, IAsyncDisposable
             () => _settings.Preferences.Dictation,
             _logger,
             TimeProvider.System,
-            new RecoveryReplayStatusCallbacks(
-                ShowRecovering: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Recovering())),
-                ShowRecovered: count => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Success(
-                    count == 1
-                        ? "Recovered last recording to History"
-                        : $"Recovered {count} recordings to History"))),
-                ShowDiscarded: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Quiet("Last recording recovery discarded"))),
-                ShowReady: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Quiet("Ready")))),
+            RecoveryReplayStatusCallbacks.FromStatusSink(
+                status => PostToLiveWindow(window => window.SetRescueStatus(status))),
             () => Leaving,
-            applyLanguageSnapshot: prefs => Volatile.Write(ref _recoveryReplayLanguageOverride, prefs?.WhisperLanguage));
+            applyLanguageSnapshot: prefs => Volatile.Write(ref _recoveryReplayLanguageOverride, prefs?.WhisperLanguage),
+            isBusy: () => IsSpeechEngineBusy || _sessionCoordinator?.IsStartingOrRecording == true,
+            speechSetup: () => $"{CurrentAppVersion()}|{_settings.Preferences.Dictation.FinalEngine}");
         _livePreview = _runtime.Preview;
         _streaming = _runtime.Streaming;
         _watchdog = _runtime.Watchdog;
@@ -438,7 +434,7 @@ public partial class App : Application, IAsyncDisposable
             _diagnosticExportService,
             _ollamaModelHost,
             historyRepolishService);
-        _presentation.History.EntriesDeleted += deleted => _ = _sessionPersistence.ForgetCancelledAsync(deleted);
+        _presentation.History.EntriesDeleted += deleted => _ = OnHistoryEntriesDeletedAsync(deleted);
         _presentation.DeviceCatalog().DevicesChanged += OnCatalogAudioDevicesChanged;
         var mishearingAdvisor = new AdmittedMishearingAdvisor(
             CurrentPolishSetup,

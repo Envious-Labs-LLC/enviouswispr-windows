@@ -245,12 +245,7 @@ public partial class App
                 _pushToTalkHook?.ReinstallIfNeeded();
             }
 
-            // A take still being transcribed keeps its own line: "ready" would hide it. Ref #577.
-            if (_sessionCoordinator?.IsProcessing != true)
-            {
-                PostToLiveWindow(window =>
-                    window.SetSessionStatus(DictationStatus.Quiet("Windows resumed. EnviousWispr is ready")));
-            }
+            // NOTHING IS SAID HERE: "ready" may not be true, and it hid where the interrupted words went. Ref: #650.
         }
     }
 
