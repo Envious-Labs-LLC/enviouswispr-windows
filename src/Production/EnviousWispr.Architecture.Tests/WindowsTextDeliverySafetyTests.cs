@@ -1862,7 +1862,7 @@ public sealed class WindowsTextDeliverySafetyTests
             var otherMemory = GlobalAlloc(MoveableMemory, (UIntPtr)4);
             Marshal.Copy(words, 0, GlobalLock(textMemory), words.Length);
             GlobalUnlock(textMemory);
-            if (!OpenClipboard(IntPtr.Zero))
+            if (!TryOpenClipboard())
             {
                 return false;
             }
