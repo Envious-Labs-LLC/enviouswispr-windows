@@ -361,7 +361,8 @@ public static class EnginePolishPresentation
         // 0.22, 0.29 and 0.37 s (#633).
         (FinalAsrEngine.Parakeet, _) => "0.3 s",
         (FinalAsrEngine.CohereLarge, true) => "0.6 s",
-        (FinalAsrEngine.CohereLarge, false) => "1.9 s",
+        // Cohere Large on the processor, measured the same way as Parakeet: 0.58, 0.64 and 1.10 s (#633).
+        (FinalAsrEngine.CohereLarge, false) => "0.6 s",
         (FinalAsrEngine.CohereSmall, true) => "0.6 s",
         (FinalAsrEngine.CohereSmall, false) => "0.6 s",
     };
