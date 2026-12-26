@@ -29,7 +29,7 @@ JSONL writer, exporter, or HTTP transport.
 | `provider` | optional `DiagnosticProvider` enum | EG-1, Ollama, OpenAI, Anthropic, or Gemini only. No endpoint/model string. |
 | `errorCode` | optional `AppErrorCode` enum | Typed product failure, never exception text. |
 | `engine` | optional `DiagnosticEngineChoice` enum | Parakeet, Whisper, Cohere Large, or Cohere Small only. |
-| `hardwareClass` | optional `DiagnosticHardwareClass` enum | Unknown, CPU-only, GPU-present, or NVIDIA-GPU (earlier releases wrote NVIDIA-CUDA). No device name, vendor/product ID, memory size, driver version, or fingerprint. |
+| `hardwareClass` | optional `DiagnosticHardwareClass` enum | Unknown, CPU-only, GPU-present, or NVIDIA-GPU (earlier test builds wrote NVIDIA-CUDA). No device name, vendor/product ID, memory size, driver version, or fingerprint. |
 | `stage` | optional `DeterministicTextStage` enum | Which deterministic cleanup step a record is about: snippet expansion, custom words, filler words, spoken emoji, inverse text normalization, English spelling, or emoji restoration. For snippet expansion, `changed` says only that a snippet fired: never which one, its trigger, or its text. |
 | `stageStatus` | optional `DeterministicStageStatus` enum | Completed, Skipped, TimedOut, or Failed. A skipped step is the answer to most questions asked of this pipeline, so it is reported rather than omitted. |
 | `changed` | optional boolean | Whether that step altered the text. One bit, never what changed. |

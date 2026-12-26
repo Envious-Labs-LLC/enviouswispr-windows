@@ -148,7 +148,7 @@ try {
     }
     $lines.Add('')
     $lines.Add('Model packs and EG-1 are separately delivered artifacts, outside this NuGet inventory. No package')
-    $lines.Add('carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier releases offered')
+    $lines.Add('carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier test builds offered')
     $lines.Add('them on NVIDIA PCs under the NVIDIA CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the')
     $lines.Add('NVIDIA cuDNN Software License Agreement')
     $lines.Add('(https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html). This version does not')

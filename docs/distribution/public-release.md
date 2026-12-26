@@ -9,7 +9,7 @@ evidence class below.
 | Evidence class | Required proof | Current state |
 | --- | --- | --- |
 | Product parity | Agreed feature matrix and native end-to-end UAT across the final pipeline | Incomplete |
-| Legal | GPL source notice plus reviewed notices for every NuGet, native runtime, model, and CUDA artifact | NuGet inventory automated; model/native source inventory recorded; approval open |
+| Legal | GPL source notice plus reviewed notices for every NuGet, native runtime, and model artifact | NuGet inventory automated; model/native source inventory recorded; approval open |
 | Privacy | Approved user notice, telemetry server record, schema/redaction review, and deletion procedure | Engineering boundary implemented; approval open |
 | Security | Private reporting, secret scanning, dependency review, threat review, and signed artifact scan | Repository protections enabled; candidate review open |
 | Accessibility | Keyboard, screen reader, contrast, DPI, multi-monitor, locale, RTL, and IME evidence | Partial matrix only |
@@ -46,9 +46,9 @@ Build the self-contained Microsoft Store MSIX package for submission:
 powershell -ExecutionPolicy Bypass -File .\scripts\package-store.ps1 -ForStoreUpload -OutputDirectory dist\windows\store
 ```
 
-The script publishes the self-contained app, verifies the pinned Store packaging toolchain (`.NET 10 SDK 10.0.4xx`,
+The script publishes the self-contained app, verifies the pinned Store packaging toolchain (`.NET 10 SDK`,
 `net10.0-windows10.0.26100.0`, `Microsoft.WindowsAppSDK 2.4.0`, `Microsoft.Windows.SDK.BuildTools 10.0.28000.2526`,
-`Microsoft.Windows.SDK.BuildTools.MSIX 1.7.251221100`, `msstore` CLI `0.4.4.3+`), verifies that `Package.appxmanifest`
+`Microsoft.Windows.SDK.BuildTools.MSIX 1.7.251221100`, `msstore` CLI `0.4.2` or newer, checked only for a Store upload), verifies that `Package.appxmanifest`
 carries the assigned Partner Center identity (rejecting placeholder identities), stages and verifies
 `runtime\llama-server.exe` plus its native dependencies inside the MSIX archive under Microsoft Store policy 10.2.2,
 rejects bundled CUDA/cuDNN libraries,
@@ -106,7 +106,7 @@ Use the submission-ready text below in Partner Center (**Application -> Packages
 > EnviousWispr is a system-wide push-to-talk desktop dictation utility for Windows 11 (`EntryPoint="Windows.FullTrustApplication"`). It requires medium-integrity desktop execution (`runFullTrust`) for three core product functions that cannot execute inside an AppContainer sandbox:
 > 1. **System-wide push-to-talk keyboard hook (`WH_KEYBOARD_LL`):** The app listens for both key-down and key-up transitions of the user's configured push-to-talk shortcut (plus optional cancel, Quick Add, and Paste/Copy Last Dictation shortcuts) while any desktop application is focused. Win32 `RegisterHotKey` delivers only key-down events and cannot detect the key-release edge required to stop recording.
 > 2. **Cross-process text delivery (`UIAutomation` and `SendInput` / clipboard restoration):** When the user releases the push-to-talk key, EnviousWispr delivers the completed transcript into the target application window that held focus when recording started, using direct UI Automation `ValuePattern` writes for standard edit controls or clipboard-backed `SendInput` paste with automatic clipboard snapshot and restoration.
-> 3. **Out-of-process local AI runtime workers (`EnviousWispr.RuntimeWorker.exe` and `runtime\llama-server.exe`) and local loopback integrations:** All speech recognition (NVIDIA Parakeet via ONNX Runtime, OpenAI Whisper via `whisper.cpp`, and Cohere Transcribe via `transcribe.cpp` in `EnviousWispr.RuntimeWorker.exe`) and bundled EG-1 local text polishing (`runtime\llama-server.exe`) run in supervised child processes on the user's PC, while optional local Ollama polishing connects over loopback HTTP to an independently running, user-managed Ollama service (which EnviousWispr never starts), ensuring dictated audio never leaves the device.
+> 3. **Out-of-process local AI runtime workers (`EnviousWispr.RuntimeWorker.exe` and `runtime\llama-server.exe`) and local loopback integrations:** All speech recognition (NVIDIA Parakeet via ONNX Runtime, and OpenAI Whisper and Cohere Transcribe via `transcribe.cpp`, in `EnviousWispr.RuntimeWorker.exe`) and bundled EG-1 local text polishing (`runtime\llama-server.exe`) run in supervised child processes on the user's PC, while optional local Ollama polishing connects over loopback HTTP to an independently running, user-managed Ollama service (which EnviousWispr never starts), ensuring dictated audio never leaves the device.
 >
 > The application runs at standard user (`mediumIL`) integrity, never requests administrator elevation, never injects input into elevated windows (falling back cleanly to clipboard copy), and honours the user-controlled `windows.startupTask` declaration (`EnviousWisprStartup`, disabled by default) in Windows Settings and Task Manager.
 
@@ -116,9 +116,9 @@ Use the submission-ready text below in Partner Center (**Application -> Packages
 > EnviousWispr declares `<rescap:Capability Name="unvirtualizedResources" />` paired with a single Windows 11 directory exclusion in `Package.appxmanifest`:
 > `<virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\Envious Labs\EnviousWispr</virtualization:ExcludedDirectory>`.
 >
-> Without this exclusion, MSIX redirects writes under `%LocalAppData%` into package-private `LocalCache` storage and deletes that directory when the package is uninstalled. Excluding `%LocalAppData%\Envious Labs\EnviousWispr` from file-system write virtualization preserves the user's multi-gigabyte downloaded on-device speech and polish model packs (`models\`, up to ~3 GB across Parakeet, Whisper, EG-1, and NVIDIA runtime libraries an earlier version may have added), dictation history (`history.json`), custom dictionary and snippets, and preferences (`settings.json`) across MSIX repairs, updates, and uninstall/reinstall cycles.
+> Without this exclusion, MSIX redirects writes under `%LocalAppData%` into package-private `LocalCache` storage and deletes that directory when the package is uninstalled. Excluding `%LocalAppData%\Envious Labs\EnviousWispr` from file-system write virtualization preserves the user's multi-gigabyte downloaded on-device speech and polish model packs (`models\`, several gigabytes across the Parakeet, Whisper, Cohere and EG-1 models the person downloads), dictation history (`history.db`), custom dictionary and snippets, and preferences (`settings.json`) across MSIX repairs, updates, and uninstall/reinstall cycles.
 >
-> Virtualization is not disabled globally: the exclusion is scoped strictly to the single product folder `$(KnownFolder:LocalAppData)\Envious Labs\EnviousWispr` (never the parent company folder or the Windows registry). Because MSIX packages do not execute custom uninstaller dialogs during package removal, EnviousWispr discloses data retention during first-run onboarding and provides explicit in-app controls under **Settings -> Backup** (**Export my data** to a `.zip` archive and **Delete all EnviousWispr data**, which removes `%LocalAppData%\Envious Labs\EnviousWispr` and stored Windows Credential Manager API keys upon user confirmation).
+> Virtualization is not disabled globally: the exclusion is scoped strictly to the single product folder `$(KnownFolder:LocalAppData)\Envious Labs\EnviousWispr` (never the parent company folder or the Windows registry). Because MSIX packages do not execute custom uninstaller dialogs during package removal, EnviousWispr discloses data retention during first-run onboarding and provides explicit in-app controls under **Settings -> Backup** (**Export my data** to a `.zip` archive and **Delete all EnviousWispr data**, which empties `%LocalAppData%\Envious Labs\EnviousWispr` and removes the stored API keys and ChatGPT sign-in upon user confirmation).
 
 The final action is an explicit founder decision. The gate never merges, signs, uploads, publishes, enables
 paid infrastructure, or converts an unobserved cell into a pass.
