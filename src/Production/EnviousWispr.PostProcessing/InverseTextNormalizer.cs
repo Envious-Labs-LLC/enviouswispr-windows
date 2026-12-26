@@ -1120,8 +1120,8 @@ public static partial class InverseTextNormalizer
             {
                 (AfterSentenceEnd + @"new paragraph\b[.,]?[ \t]*", "\n\n"),
                 (AfterSentenceEnd + @"new line\b[.,]?[ \t]*", "\n"),
-                (@"[ \t]*\bnew paragraph\b[ \t]*", "\n\n"),
-                (@"[ \t]*\bnew line\b[ \t]*", "\n"),
+                (@"\bnew paragraph\b", "\n\n"),
+                (@"\bnew line\b", "\n"),
                 (@"\s+comma\b", ","),
             };
             if (englishPeriodWord)
