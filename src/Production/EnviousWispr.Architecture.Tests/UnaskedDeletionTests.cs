@@ -121,6 +121,14 @@ public sealed class UnaskedDeletionTests
         Assert.Equal(2, batch.Validated().Candidates.Count);
     }
 
+    [Fact]
+    public void CleaningASnippetKeepsItsLinesAndItsFlag()
+    {
+        const string flag = "\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F";
+
+        Assert.Equal($"one\ntwo {flag}", SnippetImportTextPolicy.WithoutRefused($"one\u2028tw\u00ADo {flag}"));
+    }
+
     [Theory]
     [InlineData("smith", "Smith, John")]
     [InlineData("sum", "a=b")]
@@ -142,6 +150,7 @@ public sealed class UnaskedDeletionTests
     [Theory]
     [InlineData("jose;José\nsmith;Smith, John")]
     [InlineData("sep=;\njose;José\nsmith;Smith, John")]
+    [InlineData("sep=,\njose,José\nsmith,\"Smith, John\"")]
     [InlineData("when I say;write;how closely\njose;José;default\nsmith;Smith, John;default")]
     public void AWordListSavedWithSemicolonsIsRead(string text) =>
         Assert.Equal(["José", "Smith, John"], CustomWordImport.Read(text, []).Additions.Select(word => word.Replacement));
@@ -163,13 +172,14 @@ public sealed class UnaskedDeletionTests
     [Fact]
     public void TheWindowAsksAndKeepsACopyBeforeAnythingIsReplaced()
     {
-        var import = Source("MainWindow.DiagnosticsAndUpdates.cs");
+        var import = Source("MainWindow.YourData.cs");
         var handler = import[import.IndexOf("private async Task ImportProfileAsync", StringComparison.Ordinal)..];
         var asked = handler.IndexOf("ConfirmAsync(", StringComparison.Ordinal);
+        var askedAgain = handler.IndexOf("ConfirmShorterKeepTimeAsync(", StringComparison.Ordinal);
         var copied = handler.IndexOf("ProfileImportBackups", StringComparison.Ordinal);
         var saved = handler.IndexOf("TrySaveAsync(", StringComparison.Ordinal);
 
-        Assert.True(asked >= 0 && asked < copied && copied < saved, "an import must ask, then copy, then save");
+        Assert.True(asked >= 0 && asked < askedAgain && askedAgain < copied && copied < saved, "an import must ask everything, then copy, then save");
         Assert.Contains("RetentionDaysComboBox.SelectionChanged += (_, _) => _ = ChangeHistoryKeepTimeAsync();", Source("MainWindow.Settings.cs"), StringComparison.Ordinal);
         Assert.Contains("SnippetFileImport.Decode(bytes)", Source("MainWindow.Dictionary.cs"), StringComparison.Ordinal);
     }

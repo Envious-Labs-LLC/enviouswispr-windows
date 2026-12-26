@@ -178,11 +178,17 @@ public static class SnippetImportTextPolicy
         return HasVisibleContent(value) && value.EnumerateRunes().All(IsAcceptable);
     }
 
-    /// <summary>The value without the characters an import refuses, such as a soft hyphen nobody can see. Ref: #651.</summary>
+    /// <summary>
+    /// The value without the characters an import refuses, such as a soft hyphen nobody can see. A Unicode line or
+    /// paragraph separator becomes an ordinary line break, so no line is joined to the next. Ref: #651.
+    /// </summary>
     public static string WithoutRefused(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return string.Concat(value.EnumerateRunes().Where(IsAcceptable).Select(rune => rune.ToString()));
+        return string.Concat(value.EnumerateRunes()
+            .Select(rune => rune.Value is 0x0085 or 0x2028 or 0x2029 ? new Rune('\n') : rune)
+            .Where(IsAcceptable)
+            .Select(rune => rune.ToString()));
     }
 
     /// <summary>Whether a value contains anything a person could see: not only spaces, joiners and variation selectors.</summary>
@@ -215,7 +221,8 @@ public static class SnippetImportTextPolicy
 
     private static bool IsAcceptable(Rune rune)
     {
-        if (rune.Value is '\n' or '\r' or '\t' or ZeroWidthNonJoiner or ZeroWidthJoiner)
+        // The tag characters spell the region in a flag emoji such as England's, so they are part of what is seen.
+        if (rune.Value is '\n' or '\r' or '\t' or ZeroWidthNonJoiner or ZeroWidthJoiner or (>= 0xE0020 and <= 0xE007F))
         {
             return true;
         }

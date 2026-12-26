@@ -80,6 +80,8 @@ public static class CustomWordImport
 
     private static readonly char[] Semicolon = [';'];
 
+    private static readonly char[] Comma = [','];
+
     private static readonly char[] NeedsQuotes = [',', '\t', '=', '"'];
 
     private static readonly char[] LineBreaks = ['\r', '\n'];
@@ -217,7 +219,7 @@ public static class CustomWordImport
             return null;
         }
 
-        var separators = lines[index].Trim()[^1] == ';' ? Semicolon : Separators;
+        var separators = lines[index].Trim()[^1] == ';' ? Semicolon : Comma;
         lines[index] = string.Empty;
         return separators;
     }

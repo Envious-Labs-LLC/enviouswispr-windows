@@ -9,7 +9,6 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Distribution;
-using EnviousWispr.Services.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -725,61 +724,6 @@ public sealed partial class MainWindow
                 "Windows startup settings did not open",
                 "Open Windows Settings, then choose Apps > Startup.",
                 InfoBarSeverity.Warning);
-        }
-    }
-
-    internal async void ImportProfileButton_Click(object sender, RoutedEventArgs e)
-    {
-        var picker = new FileOpenPicker();
-        picker.FileTypeFilter.Add(".json");
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        var file = await picker.PickSingleFileAsync();
-        if (file is null)
-        {
-            return;
-        }
-
-        await ImportProfileAsync(file.Path).ConfigureAwait(true);
-    }
-
-    /// <summary>Asks, keeps a copy of what is about to be replaced, then applies the profile. Ref: #651.</summary>
-    private async Task ImportProfileAsync(string path)
-    {
-        var imported = await _session.Profiles.ImportAsync(path).ConfigureAwait(true);
-        if (imported.Status != PortableProfileImportStatus.Imported || imported.Profile is not { } profile)
-        {
-            ShowMessage("Profile not imported", ImportFailureMessage(imported.Status), InfoBarSeverity.Error);
-            return;
-        }
-
-        var question = ProfileImportCopy.Question(profile.UserData, _settings.UserData);
-        if (!await ConfirmAsync(ProfileImportCopy.QuestionTitle, question, "Replace", "Cancel").ConfigureAwait(true))
-        {
-            return;
-        }
-
-        var copy = await ProfileImportBackups
-            .WriteAsync(_session.Profiles, BuildExportablePortableProfile(), _dataDirectory, DateTimeOffset.UtcNow)
-            .ConfigureAwait(true);
-        if (copy is null)
-        {
-            ShowMessage("Profile not imported", ProfileImportCopy.NoCopy, InfoBarSeverity.Error);
-            return;
-        }
-
-        var incomingDays = profile.Preferences.History.RetentionDays;
-        var shorter = RetentionDays.Shortens(_settings.Preferences.History.RetentionDays, incomingDays);
-        var accepted = shorter && await ConfirmShorterKeepTimeAsync(incomingDays).ConfigureAwait(true);
-        var done = ProfileImportCopy.Done(ProfileImportBackups.DirectoryIn(_dataDirectory), keepTimeHeld: shorter && !accepted);
-
-        if (await TrySaveAsync(current => current.Apply(profile, accepted), "Profile imported", done).ConfigureAwait(true))
-        {
-            if (profile.LearnMemory is { Count: > 0 } memoryEntries)
-            {
-                ImportLearnMemory?.Invoke(memoryEntries);
-            }
-
-            ApplySettingsToControls();
         }
     }
 
