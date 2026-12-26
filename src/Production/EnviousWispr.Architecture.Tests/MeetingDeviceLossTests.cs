@@ -281,15 +281,17 @@ public sealed class MeetingDeviceLossTests : IDisposable
         // A change to a meeting History lists is refused.
         history.Reject = true;
         await coordinator.RenameMeetingAsync(start.Record.Id, "Renamed");
+        await coordinator.RenameMeetingAsync(start.Record.Id, "Renamed again");
         Assert.Equal([true], stillListed);
 
         // A whole meeting is refused: History has no row of it.
         stillListed.Clear();
         await coordinator.StartMeetingAsync("Next call");
+        factory.Captures[^1].Emit(1_600);
         await coordinator.StopMeetingAsync();
         await coordinator.WaitForIdleAsync().WaitAsync(Patience);
-        Assert.NotEmpty(stillListed);
-        Assert.DoesNotContain(true, stillListed);
+        // Written at the stop and again after the final pass, and said once.
+        Assert.Equal([false], stillListed);
     }
 
     [Fact]

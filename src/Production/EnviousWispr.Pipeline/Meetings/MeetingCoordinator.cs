@@ -92,6 +92,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     /// <summary>History would not take a meeting's row; true when it still lists the meeting.</summary>
     public event Action<Guid, bool>? HistorySaveRefused;
+    private readonly ConcurrentDictionary<Guid, byte> _historyRefusalsSaid = new();
 
     public bool IsRecording => _activeSession is not null;
 
@@ -1236,7 +1237,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var saved = await _env.HistoryStore
             .AddAsync(entry, retentionDays, _timeProvider.GetUtcNow(), timingSidecar, cancellationToken)
             .ConfigureAwait(false);
-        if (!saved.Succeeded)
+        // SAID ONCE FOR A MEETING: its row is written again after the final pass, and on a rename, and a History
+        // that refused it then will most likely refuse it again.
+        if (!saved.Succeeded && _historyRefusalsSaid.TryAdd(record.Id, 0))
         {
             HistorySaveRefused?.Invoke(record.Id, await HistoryListsAsync(entry.Id).ConfigureAwait(false));
         }

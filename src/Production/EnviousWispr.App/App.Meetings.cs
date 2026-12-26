@@ -271,16 +271,13 @@ public partial class App
         });
     }
 
-    private readonly HashSet<Guid> _meetingsShownUnlisted = [];
-
     private void OnMeetingHistorySaveRefused(Guid meetingId, bool stillListed) => PostToLiveWindow(window =>
     {
         var text = stillListed ? MeetingCaptureCopy.NotSaved : MeetingCaptureCopy.NotInHistory;
         window.TryShowMeetingNotice(text);
         ShowTrayWarning("Meeting not saved to History", text);
-        // Its page is now the only way to it, and a stop from the tray icon opens and shows none. Once only: a
-        // later refusal must not take the screen again.
-        if (!stillListed && _meetingsShownUnlisted.Add(meetingId))
+        // Its page is now the only way to it, and a stop from the tray icon opens and shows none.
+        if (!stillListed)
         {
             window.BringToFront();
             _ = window.OpenMeetingDetailAsync(meetingId);
