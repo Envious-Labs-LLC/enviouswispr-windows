@@ -106,6 +106,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
+    /// <summary>The saved notes, or empty when there are none. Notes that are there and cannot be read throw.</summary>
     public async Task<string> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -117,7 +118,12 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return ReadTextIfPresent(Path.Combine(GetMeetingDirectory(meetingId), NotesFileName));
+            // ONLY NOT FOUND IS EMPTY (#644): notes shown as empty would be replaced by the next typed letter.
+            return File.ReadAllText(Path.Combine(GetMeetingDirectory(meetingId), NotesFileName), Encoding.UTF8);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return string.Empty;
         }
         finally
         {
