@@ -527,7 +527,7 @@
                         </Border>
                         <TextBlock x:Name="ChatGptPrimaryTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Sign in with ChatGPT" TextWrapping="Wrap" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock x:Name="ChatGptSubtitleText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Connect your ChatGPT Plus or Pro account in your browser." TextWrapping="Wrap" />
+                    <TextBlock x:Name="ChatGptSubtitleText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Text="Connect your ChatGPT Plus or Pro account in your browser." TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                         <Button x:Name="ChatGptContinueButton" x:FieldModifier="internal" Click="ChatGptContinueButton_Click" Content="Continue with ChatGPT" Style="{StaticResource BrandPrimaryButtonStyle}" />
                         <Button x:Name="ChatGptSignInAgainButton" x:FieldModifier="internal" Click="ChatGptContinueButton_Click" Content="Sign in again" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />

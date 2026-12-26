@@ -38,7 +38,7 @@ public sealed class JsonSettingsStoreTests
             var result = await store.LoadAsync();
 
             Assert.Equal(SettingsLoadStatus.Invalid, result.Status);
-            Assert.Equal(AppSettings.Default, result.Settings);
+            Assert.Equal(SettingsFailedReadTests.UnreadDefaults, result.Settings);
             Assert.Equal(AppErrorCode.InvalidData, result.Error?.Code);
             Assert.Equal(corruptJson, await File.ReadAllTextAsync(path));
         });
@@ -58,7 +58,7 @@ public sealed class JsonSettingsStoreTests
             var result = await store.LoadAsync();
 
             Assert.Equal(SettingsLoadStatus.Invalid, result.Status);
-            Assert.Equal(AppSettings.Default, result.Settings);
+            Assert.Equal(SettingsFailedReadTests.UnreadDefaults, result.Settings);
         });
     }
 

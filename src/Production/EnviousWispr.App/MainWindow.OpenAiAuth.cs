@@ -133,7 +133,7 @@ public sealed partial class MainWindow
 
         if (ChatGptSubtitleText is not null)
         {
-            ChatGptSubtitleText.Text = model.SubtitleText;
+            SetLiveText(ChatGptSubtitleText, model.SubtitleText);
         }
 
         SetControlVisibility(ChatGptContinueButton, model.ShowContinueButton);
@@ -374,10 +374,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        await _session.Settings.SaveAsync(current => current with
+        var result = await _session.Settings.SaveAsync(current => current with
         {
             ChatGptPlanNoticeAcknowledged = true,
         }).ConfigureAwait(true);
+        ExplainedNotSaved(result.Refusal);
     }
 
     internal void ChatGptPrivacyDetailsButton_Click(object sender, RoutedEventArgs e)

@@ -20,6 +20,8 @@ internal static class TranscribeNative
     public const string ExpectedVersion = "0.6.0";
     public const int BackendCpu = 1;
     public const int BackendVulkan = 3;
+    /// <summary>No time marks: one segment for the whole run.</summary>
+    public const int TimestampsNone = 0;
     public const int TimestampsSegment = 2;
     public const int TimestampsWord = 3;
 

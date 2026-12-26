@@ -52,7 +52,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
     public ITranscriptionFallback? TranscriptionFallback => parts.Shell.Engine() as ITranscriptionFallback;
 
     public void ShowRecoveringSpeech() =>
-        _view.ShowStatus(DictationStatus.Recovering("Recovering speech..."));
+        // No Discard: that button removes a recording being rescued after a crash, never this take. Ref: #650.
+        _view.ShowStatus(DictationStatus.RecoveringSpeech());
 
     public void RecordSalvageEvent(
         AppEventCode eventCode,
@@ -342,8 +343,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _view.ShowNotice(
             "Escape Recovery finished",
             saved
-                ? "The dictation is ready to copy on Home and stays in History for 24 hours unless you Keep it."
-                : "The dictation is ready to copy on Home.");
+                ? "The dictation is ready to copy in History and stays there for 24 hours unless you Keep it."
+                : "The dictation is ready to copy in History.");
     }
 
     /// <remarks>

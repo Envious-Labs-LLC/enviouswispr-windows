@@ -292,8 +292,9 @@ public sealed class SavedDictationPaste
                 aimed,
                 LanguageCode: entry.LanguageCode,
                 options,
-                // A History entry does not record whether a snippet fired, so its words take the ordinary route.
-                SnippetExpanded: false,
+                // SNIPPET WORDS GO BACK AS THEY ARE: the entry keeps which of them came from a snippet, and a live
+                // take never repairs those. An entry saved before that was kept takes the ordinary route (#653).
+                SnippetExpanded: entry.SnippetMask is { Slots.Count: > 0 },
                 ProtectedWords: _environment.ProtectedWords?.Invoke(),
                 EngineDetectsLanguage: !string.IsNullOrWhiteSpace(entry.LanguageCode) ? true : null),
             cancellationToken).ConfigureAwait(false);

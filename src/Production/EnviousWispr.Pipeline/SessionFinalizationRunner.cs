@@ -743,7 +743,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                                         historyRefused = true;
                                         _effects.ReportHistoryNotSaved(sessionId, reason);
                                     },
-                                    microphoneRemoved: microphoneRemoved)
+                                    microphoneRemoved: microphoneRemoved,
+                                    keepForPasteLast: true)
                                 .ConfigureAwait(false);
                             if (cutShort is { } cut && !historyRefused)
                             {
@@ -786,6 +787,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     targetAppName: targetAppName ?? TargetAppNameResolver.Resolve(frozenTarget),
                     notSaved: reason => notSavedReason = reason,
                     microphoneRemoved: microphoneRemoved,
+                    keepForPasteLast: true,
                     cancellationToken: CancellationToken.None)
                 .ConfigureAwait(false);
             _salvageBuffer?.Clear(sessionId);

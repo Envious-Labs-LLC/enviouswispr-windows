@@ -55,7 +55,8 @@ public static class LivePreviewTextFormatter
                     bounded,
                     activeCustomWords,
                     activePackWords,
-                    excludeLearnedAliases: excludeLearnedAliases).Text);
+                    excludeLearnedAliases: excludeLearnedAliases,
+                    languageCode: detectedLanguage).Text);
         }
 
         if (englishSpelling == EnglishSpelling.British &&

@@ -54,10 +54,18 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
     private static readonly string[] EncoderOutputs = ["outputs", "encoded_lengths"];
     private static readonly string[] DecoderOutputs = ["outputs", "output_states_1", "output_states_2"];
     [GeneratedRegex(
-        @"[ \t]+([.,!?;:\)\]\}\u2019\u201D]|'(?:s|t|re|ve|ll|d|m)\b)",
+        @"[ \t]+([,!?;:\)\]\}\u2019\u201D]|\.(?![\p{L}\p{N}])|'(?:s|t|re|ve|ll|d|m)\b)|(?<=\d)[ \t]+(?=\.\d)",
         RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: 5_000)]
     private static partial Regex SpaceBeforeClosingPunctuationPattern();
+
+    // A full stop left standing before a capitalised word. It closes the sentence before it only when
+    // that word starts sentences: ".Json" and ".Net" are names, and keep their space.
+    [GeneratedRegex(
+        @"[ \t]+\.(\p{Lu}[\p{Ll}'\u2019]*)(?![\p{L}\p{N}])",
+        RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 5_000)]
+    private static partial Regex DetachedStopPattern();
 
     [GeneratedRegex(@"[ \t]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 5_000)]
     private static partial Regex HorizontalWhitespacePattern();
@@ -546,7 +554,11 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
         try
         {
             var strippedBeforeClosing = SpaceBeforeClosingPunctuationPattern().Replace(rawText, "$1");
-            var collapsed = HorizontalWhitespacePattern().Replace(strippedBeforeClosing, " ").Trim();
+            var stopsJoined = DetachedStopPattern().Replace(strippedBeforeClosing, static match =>
+                SentenceStarterRightWords.Contains(match.Groups[1].Value)
+                    ? "." + match.Groups[1].Value
+                    : match.Value);
+            var collapsed = HorizontalWhitespacePattern().Replace(stopsJoined, " ").Trim();
             return RepairPostPeriodBoundarySpacing(collapsed);
         }
         catch (RegexMatchTimeoutException)

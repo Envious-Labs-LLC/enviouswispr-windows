@@ -53,6 +53,35 @@ public sealed class SlowDiskTests
         Assert.Equal(0, take.Files);
     }
 
+    /// <summary>Everything said before "Delete all history" goes; the take in hand keeps its file. Ref: #650.</summary>
+    [Fact]
+    public async Task DeletingAllHistoryKeepsOnlyTheRecordingOfTheTakeInHand()
+    {
+        using var take = await HeldTake.StartAsync();
+        take.World.HistoryStore.Reject = true;
+        await take.World.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
+        Assert.True(await take.World.Persistence.DrainPendingHistoryAsync(Patience));
+
+        // The next take is being transcribed, its file not yet on disk, when History is emptied.
+        await take.World.PressAsync();
+        take.Say();
+        var inHand = take.World.Controller.CurrentSession!.Id;
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        take.World.Engine.OnEntered = () => reached.TrySetResult();
+        take.World.Engine.Hold = true;
+        take.HoldDisk();
+        var releasing = take.World.SubmitAsync(PushToTalkSignal.Released);
+        await reached.Task.WaitAsync(Patience);
+        await take.World.Persistence.ForgetCancelledAsync(deletedEntries: null, inHand).WaitAsync(Patience);
+        take.LetDiskGo();
+        Assert.True(await take.World.Persistence.DrainPendingHistoryAsync(Patience));
+        await new RecoverySpoolStore(take.Folder).DeleteAllAsync(inHand);
+
+        Assert.Contains(inHand.Value.ToString("N"), Assert.Single(Directory.GetFiles(take.Folder)), StringComparison.OrdinalIgnoreCase);
+        take.World.Engine.Release();
+        await releasing.WaitAsync(Patience);
+    }
+
     [Fact]
     public async Task TheNextRecordingDoesNotWaitForAKeptCancelsFile()
     {
@@ -146,9 +175,13 @@ public sealed class SlowDiskTests
         {
             var take = Create(keepCancelled, clock);
             await take.World.PressAsync();
-            take._sink!.Invoke(FakeAudioCapture.Script((true, 2_000)));
+            take.Say();
             return take;
         }
+
+        public string Folder => Path.Combine(_temp.Path, "spools");
+
+        public void Say() => _sink!.Invoke(FakeAudioCapture.Script((true, 2_000)));
 
         public void HoldDisk() => _disk.Reset();
 

@@ -36,7 +36,7 @@
                     </Grid>
                     <Border Style="{StaticResource BrandTabStripContainerStyle}">
                         <Grid x:Name="DictionaryTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged">
-                            <Button x:Name="DictTabYourWords" x:FieldModifier="internal" AutomationProperties.Name="Your Words tab" Click="DictionaryTab_Click" Tag="your-words" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                            <Button x:Name="DictTabYourWords" x:FieldModifier="internal" AutomationProperties.Name="Your Words tab" Click="DictionaryTab_Click" Tag="your-words" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8F1;" FontSize="14" />
                                     <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Your Words" />
@@ -131,7 +131,7 @@
                                     </Grid>
                                     <StackPanel x:Name="WordFilterChipsContainer" x:FieldModifier="internal" SizeChanged="WordFilterChipsContainer_SizeChanged" Spacing="{StaticResource BrandSpacingXs}">
                                         <StackPanel x:Name="WordFilterChipsPrimaryRow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                            <Button x:Name="WordFilterAllChip" x:FieldModifier="internal" Content="All categories" Click="WordFilterChip_Click" Tag="all" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="WordFilterAllChip" x:FieldModifier="internal" Content="All categories" Click="WordFilterChip_Click" Tag="all" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
                                             <Button x:Name="WordFilterGeneralChip" x:FieldModifier="internal" Content="General" Click="WordFilterChip_Click" Tag="general" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
                                             <Button x:Name="WordFilterPersonChip" x:FieldModifier="internal" Content="Person" Click="WordFilterChip_Click" Tag="person" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
                                             <Button x:Name="WordFilterBrandChip" x:FieldModifier="internal" Content="Brand" Click="WordFilterChip_Click" Tag="brand" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
@@ -183,7 +183,7 @@
                                                         </Border>
                                                     </StackPanel>
                                                 </StackPanel>
-                                                <Button Grid.Column="1" Click="EditWordRowButton_Click" Content="Edit" Tag="{Binding Entry}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.HelpText="Edit this word" />
+                                                <Button Grid.Column="1" Click="EditWordRowButton_Click" Content="Edit" Tag="{Binding Entry}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.Name="{Binding EditName}" AutomationProperties.HelpText="Edit this word" />
                                             </Grid>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
@@ -325,7 +325,7 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel x:Name="PackFilterChipsPanel" Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
-                                            <Button x:Name="PackFilterAllChip" Content="All" Click="PackFilterChip_Click" Tag="all" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="PackFilterAllChip" Content="All" Click="PackFilterChip_Click" Tag="all" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
                                             <Button x:Name="PackFilterEditedChip" Content="Edited" Click="PackFilterChip_Click" Tag="edited" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
                                         </StackPanel>
                                         <TextBlock x:Name="PackWordsCountText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />

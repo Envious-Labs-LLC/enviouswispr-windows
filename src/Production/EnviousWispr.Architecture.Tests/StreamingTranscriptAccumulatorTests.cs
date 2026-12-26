@@ -1,4 +1,6 @@
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -12,7 +14,7 @@ public sealed class StreamingTranscriptAccumulatorTests
         var accumulator = new StreamingTranscriptAccumulator();
         foreach (var piece in pieces)
         {
-            accumulator.Append(piece);
+            accumulator.Append(piece, PieceSeamCasing.For(new Transcript(default, "", "test", DetectedLanguage: "en")));
         }
 
         return accumulator.ToString();

@@ -507,7 +507,12 @@ public sealed partial class MainWindow
         try
         {
             DrawMeetingBoxes(view, detail);
-            view.MeetingDetailStatusText.Text = MeetingFormatters.FormatStatusLabel(record);
+            var status = MeetingFormatters.FormatStatusLabel(record);
+            if (view.MeetingDetailStatusText.Text != status)
+            {
+                view.MeetingDetailStatusText.Text = status;
+                Speak(view.MeetingDetailStatusText, status);
+            }
 
             var durationText = MeetingFormatters.FormatElapsed(TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
             RenderMeetingDetailMetadataAndWarnings(view, record);
@@ -794,6 +799,7 @@ public sealed partial class MainWindow
             // No summary of the notes as they were before: the page shows words the disk does not have.
             _meetingDetailView.MeetingSummaryStatusText.Text = NotesRefused;
             _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Visible;
+            Speak(_meetingDetailView.MeetingSummaryStatusText, NotesRefused);
             return;
         }
 
@@ -815,6 +821,7 @@ public sealed partial class MainWindow
             {
                 _meetingDetailView.MeetingSummaryStatusText.Text = MeetingSummaryCopy.FailureMessage(outcome);
                 _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Visible;
+                Speak(_meetingDetailView.MeetingSummaryStatusText, MeetingSummaryCopy.FailureMessage(outcome));
             }
 
             await LoadMeetingDetailAsync(id).ConfigureAwait(true);

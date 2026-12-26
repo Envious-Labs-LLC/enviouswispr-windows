@@ -1,6 +1,7 @@
 using System.Text;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline;
 
@@ -431,7 +432,8 @@ public sealed class LivePreviewAgreementStabilizer
 
         var acc = new StreamingTranscriptAccumulator();
         acc.Append(anchored);
-        acc.Append(tail);
+        // Display only, so a word list that is not loaded yet is not waited for.
+        acc.Append(tail, PieceSeamCasing.For(reading: null, SeamCasingOracleRuntime.Shared.NonBlockingOracle));
         return acc.ToString();
     }
 }

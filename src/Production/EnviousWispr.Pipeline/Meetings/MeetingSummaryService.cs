@@ -47,16 +47,19 @@ public sealed class MeetingSummaryService
     private readonly Func<MeetingPreferences> _getPreferences;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createProvider;
     private readonly TimeProvider _timeProvider;
+    private readonly Func<Guid, string, CancellationToken, Task> _applySuggestedTitle;
 
     public MeetingSummaryService(
         IMeetingStore store,
         Func<MeetingPreferences> getPreferences,
         Func<MeetingPreferences, IPromptCompletionProvider?> createProvider,
+        Func<Guid, string, CancellationToken, Task> applySuggestedTitle,
         TimeProvider? timeProvider = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getPreferences = getPreferences ?? throw new ArgumentNullException(nameof(getPreferences));
         _createProvider = createProvider ?? throw new ArgumentNullException(nameof(createProvider));
+        _applySuggestedTitle = applySuggestedTitle ?? throw new ArgumentNullException(nameof(applySuggestedTitle));
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -136,7 +139,7 @@ public sealed class MeetingSummaryService
             {
                 await _store.SaveSummaryAsync(meetingId, body, cancellationToken).ConfigureAwait(false);
                 await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
-                await ApplyTitleIfUntitledAsync(latestRecord, title, cancellationToken).ConfigureAwait(false);
+                await ApplyTitleAsync(meetingId, title, cancellationToken).ConfigureAwait(false);
                 return MeetingSummaryOutcome.SavedDirectly(body, title);
             }
 
@@ -163,10 +166,7 @@ public sealed class MeetingSummaryService
         await _store.SaveSummaryAsync(meetingId, candidate.ProposedSummary, cancellationToken).ConfigureAwait(false);
         await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
 
-        if (await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false) is { } record)
-        {
-            await ApplyTitleIfUntitledAsync(record, candidate.ProposedTitle, cancellationToken).ConfigureAwait(false);
-        }
+        await ApplyTitleAsync(meetingId, candidate.ProposedTitle, cancellationToken).ConfigureAwait(false);
 
         return true;
     }
@@ -176,24 +176,11 @@ public sealed class MeetingSummaryService
         CancellationToken cancellationToken = default) =>
         _store.ClearSummaryCandidateAsync(meetingId, cancellationToken);
 
-    private async Task ApplyTitleIfUntitledAsync(
-        MeetingRecord record,
-        string? suggestedTitle,
-        CancellationToken cancellationToken)
-    {
-        if (!string.IsNullOrWhiteSpace(record.Title) || string.IsNullOrWhiteSpace(suggestedTitle))
-        {
-            return;
-        }
-
-        var latest = await _store.TryGetAsync(record.Id, cancellationToken).ConfigureAwait(false);
-        if (latest is null || latest.DeletionRequested || !string.IsNullOrWhiteSpace(latest.Title))
-        {
-            return;
-        }
-
-        await _store.SaveRecordAsync(latest with { Title = suggestedTitle }, cancellationToken).ConfigureAwait(false);
-    }
+    // Whether the meeting still has no title is decided by whoever writes it, so History is written with it.
+    private Task ApplyTitleAsync(Guid meetingId, string? suggestedTitle, CancellationToken cancellationToken) =>
+        string.IsNullOrWhiteSpace(suggestedTitle)
+            ? Task.CompletedTask
+            : _applySuggestedTitle(meetingId, suggestedTitle, cancellationToken);
 
     private static async Task<PromptCompletionResult> RunSummarizeWithChunkFallbackAsync(
         IPromptCompletionProvider provider,

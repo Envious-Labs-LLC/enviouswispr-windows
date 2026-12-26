@@ -427,113 +427,10 @@ public partial class App
             return true;
         }
 
-        var coordinatorClosed = false;
         do
         {
-            while (_livePreviewReconfigurePending || _transcriptionReconfigurePending || _polishReconfigurePending)
+            if (!await ApplyPendingChoicesAsync().ConfigureAwait(true))
             {
-                if (IsSpeechEngineBusy || Leaving)
-                {
-                    break;
-                }
-
-                if (_transcriptionReconfigurePending)
-                {
-                    if (await PrepareSpeechSwapAsync().ConfigureAwait(true))
-                    {
-                        continue;
-                    }
-
-                    var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
-                        ?? new SessionHoldAttempt(NoScope.Instance);
-                    if (attempt.Hold is not { } hold)
-                    {
-                        coordinatorClosed = attempt.Refusal == SessionHoldRefusal.Closed;
-                        break;
-                    }
-
-                    using (hold)
-                    {
-                        try
-                        {
-                            _transcriptionReconfigurePending = false;
-                            _livePreviewReconfigurePending = false;
-                            await ReconfigureTranscriptionAsync().ConfigureAwait(true);
-                            if (Leaving)
-                            {
-                                return false;
-                            }
-
-                        }
-                        finally
-                        {
-                            _pendingSpeechReconfigureCompletion?.TrySetResult();
-                        }
-                    }
-
-                    continue;
-                }
-
-                if (_livePreviewReconfigurePending)
-                {
-                    _livePreviewReconfigurePending = false;
-                    if (_configuredTranscription is not null)
-                    {
-                        var outcome = await ReconfigureLivePreviewOnlyAsync().ConfigureAwait(true);
-                        if (Leaving || outcome == PreviewReconfigureOutcome.Closed)
-                        {
-                            return false;
-                        }
-
-                        if (outcome == PreviewReconfigureOutcome.Busy)
-                        {
-                            _livePreviewReconfigurePending = true;
-                            break;
-                        }
-                    }
-
-                    continue;
-                }
-
-                if (_polishReconfigurePending)
-                {
-                    var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
-                        ?? new SessionHoldAttempt(NoScope.Instance);
-                    if (attempt.Hold is not { } hold)
-                    {
-                        coordinatorClosed = attempt.Refusal == SessionHoldRefusal.Closed;
-                        break;
-                    }
-
-                    using (hold)
-                    {
-                        try
-                        {
-                            _polishReconfigurePending = false;
-                            await ReconfigurePolishRuntimeAsync().ConfigureAwait(true);
-                            if (Leaving)
-                            {
-                                return false;
-                            }
-                        }
-                        finally
-                        {
-                            _pendingPolishReconfigureCompletion?.TrySetResult();
-                        }
-                    }
-                }
-            }
-
-            if (coordinatorClosed || Leaving)
-            {
-                if (coordinatorClosed)
-                {
-                    _transcriptionReconfigurePending = false;
-                    _polishReconfigurePending = false;
-                }
-
-                _pendingSpeechReconfigureCompletion?.TrySetResult();
-                _pendingPolishReconfigureCompletion?.TrySetResult();
                 return false;
             }
 
@@ -560,6 +457,128 @@ public partial class App
         return true;
     }
 
+    // The pass in progress: a second caller joins it instead of asking for the session hold it has.
+    private Task<bool>? _choiceApply;
+
+    /// <summary>
+    /// Applies the speech, preview and polish choices made since the last pass. False once the app is closing.
+    /// </summary>
+    private Task<bool> ApplyPendingChoicesAsync() =>
+        _choiceApply is { IsCompleted: false } running ? running : _choiceApply = ApplyPendingChoicesOnceAsync();
+
+    private async Task<bool> ApplyPendingChoicesOnceAsync()
+    {
+        var coordinatorClosed = false;
+        while (_livePreviewReconfigurePending || _transcriptionReconfigurePending || _polishReconfigurePending)
+        {
+            if (IsSpeechEngineBusy || Leaving)
+            {
+                break;
+            }
+
+            if (_transcriptionReconfigurePending)
+            {
+                if (await PrepareSpeechSwapAsync().ConfigureAwait(true))
+                {
+                    continue;
+                }
+
+                var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
+                    ?? new SessionHoldAttempt(NoScope.Instance);
+                if (attempt.Hold is not { } hold)
+                {
+                    coordinatorClosed = attempt.Refusal == SessionHoldRefusal.Closed;
+                    break;
+                }
+
+                using (hold)
+                {
+                    try
+                    {
+                        _transcriptionReconfigurePending = false;
+                        _livePreviewReconfigurePending = false;
+                        await ReconfigureTranscriptionAsync().ConfigureAwait(true);
+                        if (Leaving)
+                        {
+                            return false;
+                        }
+
+                    }
+                    finally
+                    {
+                        _pendingSpeechReconfigureCompletion?.TrySetResult();
+                    }
+                }
+
+                continue;
+            }
+
+            if (_livePreviewReconfigurePending)
+            {
+                _livePreviewReconfigurePending = false;
+                if (_configuredTranscription is not null)
+                {
+                    var outcome = await ReconfigureLivePreviewOnlyAsync().ConfigureAwait(true);
+                    if (Leaving || outcome == PreviewReconfigureOutcome.Closed)
+                    {
+                        return false;
+                    }
+
+                    if (outcome == PreviewReconfigureOutcome.Busy)
+                    {
+                        _livePreviewReconfigurePending = true;
+                        break;
+                    }
+                }
+
+                continue;
+            }
+
+            if (_polishReconfigurePending)
+            {
+                var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
+                    ?? new SessionHoldAttempt(NoScope.Instance);
+                if (attempt.Hold is not { } hold)
+                {
+                    coordinatorClosed = attempt.Refusal == SessionHoldRefusal.Closed;
+                    break;
+                }
+
+                using (hold)
+                {
+                    try
+                    {
+                        _polishReconfigurePending = false;
+                        await ReconfigurePolishRuntimeAsync().ConfigureAwait(true);
+                        if (Leaving)
+                        {
+                            return false;
+                        }
+                    }
+                    finally
+                    {
+                        _pendingPolishReconfigureCompletion?.TrySetResult();
+                    }
+                }
+            }
+        }
+
+        if (coordinatorClosed || Leaving)
+        {
+            if (coordinatorClosed)
+            {
+                _transcriptionReconfigurePending = false;
+                _polishReconfigurePending = false;
+            }
+
+            _pendingSpeechReconfigureCompletion?.TrySetResult();
+            _pendingPolishReconfigureCompletion?.TrySetResult();
+            return false;
+        }
+
+        return true;
+    }
+
     private void OnDictationEnded()
     {
         CheckGraphicsMemoryAfterDictation();
@@ -570,14 +589,22 @@ public partial class App
     private void TrySchedulePendingModelRefresh()
     {
         if ((!_livePreviewReconfigurePending && !_transcriptionReconfigurePending && !_polishReconfigurePending && !_retireLegacyParakeetPending) ||
-            _modelDelivery is { IsCompleted: false } ||
             IsSpeechEngineBusy ||
             Leaving)
         {
             return;
         }
 
-        _modelDelivery = RefreshAfterSettingsChangeAsync();
+        if (_modelDownload is not null)
+        {
+            // A DOWNLOAD DOES NOT HOLD A CHOICE BACK (#652): a model can take minutes to arrive, and what
+            // was picked meanwhile counts from the next dictation. Exit and later deliveries wait for both.
+            _modelDelivery = Task.WhenAll(_modelDelivery ?? Task.CompletedTask, ApplyPendingChoicesAsync());
+        }
+        else if (_modelDelivery is not { IsCompleted: false })
+        {
+            _modelDelivery = RefreshAfterSettingsChangeAsync();
+        }
     }
 
     private async Task RefreshAfterSettingsChangeAsync()

@@ -52,7 +52,7 @@ public sealed record EscapeRecoveryUndoOffer(
 /// <summary>What the shell shows when persistence changes what the person should see.</summary>
 public interface ISessionPersistenceEffects
 {
-    /// <summary>Recovered text is waiting: bring the window forward and show it.</summary>
+    /// <summary>Held text is waiting: put it on the window's card, without bringing the window forward.</summary>
     /// <param name="undoOffered">The copy is an Escape Recovery whose one-shot Undo still stands.</param>
     void ShowPendingRecovery(RecoveryTextRecord record, bool undoOffered);
 
@@ -237,24 +237,44 @@ public sealed class SessionPersistence : ISessionRecoveryState
     /// <summary>Puts a cancelled take's words on Home without writing them to disk; History already has them.</summary>
     public void HoldCancelledText(DictationSessionId sessionId, string text)
     {
-        PendingRecord = new RecoveryTextRecord(sessionId, _clock.GetUtcNow(), text);
+        PendingRecord = new RecoveryTextRecord(sessionId, _clock.GetUtcNow(), text, HeldThisRun: true);
         HasPendingRecovery = true;
         Volatile.Write(ref _undoOffer, null);
     }
 
+    /// <summary>The take whose recording the run record names now: the newest one that got a file.</summary>
+    public DictationSessionId? NotedRecording
+    {
+        get
+        {
+            lock (_spoolGate)
+            {
+                return _notedSpoolSessionId is { } id ? new DictationSessionId(id) : null;
+            }
+        }
+    }
+
     /// <summary>
     /// A cancelled dictation deleted from History leaves Home too; null means all of History was deleted,
-    /// and then no recording file still being finished stays behind.
+    /// and then no recording file still being finished stays behind, except the take in hand's (#650). The copy of
+    /// the last dictation held in memory goes when its entry does.
     /// </summary>
-    public Task ForgetCancelledAsync(IReadOnlyCollection<Guid>? deletedEntries)
+    public Task ForgetCancelledAsync(IReadOnlyCollection<Guid>? deletedEntries, DictationSessionId? takeInHand = null)
     {
+        if (Volatile.Read(ref _lastDictation) is { } last &&
+            (deletedEntries is null || deletedEntries.Contains(last.Entry.Id)))
+        {
+            // Only the copy that was matched: a take finishing at this moment keeps its own.
+            Interlocked.CompareExchange(ref _lastDictation, null, last);
+        }
+
         if (deletedEntries is null)
         {
             // A file still being finished cannot be deleted yet, so it goes as soon as it is closed (#663).
             Guid[] unfinished;
             lock (_spoolGate)
             {
-                unfinished = [.. _copiesBeingFinished.Keys];
+                unfinished = [.. _copiesBeingFinished.Keys.Where(id => id != takeInHand?.Value)];
             }
 
             foreach (var id in unfinished)
@@ -268,6 +288,34 @@ public sealed class SessionPersistence : ISessionRecoveryState
             (deletedEntries is null || deletedEntries.Contains(offer.EntryId))
                 ? ClearRecoveryTextAsync()
                 : Task.CompletedTask;
+    }
+
+    // The last dictation, held for Paste Last. EVERY live take replaces it, History on or off, so switching
+    // History never brings an older one back. Never written from here; gone when the app closes.
+    private LastSpoken? _lastDictation;
+
+    // OUTSIDE HISTORY: said while History was off, so no saved entry stands for it.
+    private sealed record LastSpoken(DictationHistoryEntry Entry, bool OutsideHistory);
+
+    /// <summary>What "Paste last dictation" and "Copy last dictation" choose from, after every queued save.</summary>
+    /// <remarks>
+    /// WITH HISTORY ON the saved entries are the truth, with their edits and deletes, joined by a dictation said
+    /// while it was off. WITH HISTORY OFF they are older than what was last said, so only the dictation held in
+    /// memory counts (#653).
+    /// </remarks>
+    public async Task<IReadOnlyList<DictationHistoryEntry>> LoadReusableAsync(CancellationToken cancellationToken)
+    {
+        await WaitForPendingHistoryAsync(cancellationToken).ConfigureAwait(false);
+        var preferences = _historyPreferences();
+        var last = Volatile.Read(ref _lastDictation);
+        if (!preferences.IsEnabled)
+        {
+            return last is null ? [] : [last.Entry];
+        }
+
+        var saved = (await _history.LoadAsync(preferences.RetentionDays, _clock.GetUtcNow(), cancellationToken)
+            .ConfigureAwait(false)).Entries;
+        return last is { OutsideHistory: true } ? [.. saved, last.Entry] : saved;
     }
 
     /// <summary>Takes the Undo, once: a second caller, or one after the copy moved on, gets null.</summary>
@@ -303,7 +351,11 @@ public sealed class SessionPersistence : ISessionRecoveryState
         TrySaveRecoveryTextAsync(text, cancellationToken);
 
     /// <summary>Attempts to save the pending recovery copy and returns whether durable disk persistence succeeded.</summary>
-    public async Task<bool> TrySaveRecoveryTextAsync(ProcessedText text, CancellationToken cancellationToken)
+    /// <param name="fromEarlierRun">The words were rescued from a run that ended before them, not said in this one.</param>
+    public async Task<bool> TrySaveRecoveryTextAsync(
+        ProcessedText text,
+        CancellationToken cancellationToken,
+        bool fromEarlierRun = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (string.IsNullOrWhiteSpace(text.Text))
@@ -316,7 +368,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
             Volatile.Write(ref _undoOffer, null);
         }
 
-        var record = new RecoveryTextRecord(text.SessionId, _clock.GetUtcNow(), text.Text);
+        var record = new RecoveryTextRecord(text.SessionId, _clock.GetUtcNow(), text.Text, HeldThisRun: !fromEarlierRun);
         PendingRecord = record;
         HasPendingRecovery = true;
         if (!CanPersistRecovery)
@@ -409,6 +461,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         TranscriptTimingSidecar? timingSidecar = null,
         Action<AppErrorCode>? notSaved = null,
         bool microphoneRemoved = false,
+        bool keepForPasteLast = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -416,6 +469,24 @@ public sealed class SessionPersistence : ISessionRecoveryState
         ArgumentNullException.ThrowIfNull(snippetMask);
         cancellationToken.ThrowIfCancellationRequested();
         var preferences = _historyPreferences();
+        var entryId = Guid.NewGuid();
+        if (keepForPasteLast && !string.IsNullOrWhiteSpace(text))
+        {
+            // Under the id the saved entry gets, so deleting it from History forgets this copy too.
+            var spoken = new DictationHistoryEntry(
+                entryId,
+                _clock.GetUtcNow(),
+                text,
+                transcript.EngineId,
+                intent.WasPolished,
+                intent.WasDelivered,
+                intent.ExpiresAt,
+                LanguageCode: languageCode ?? DeliveryLanguagePolicy.For(transcript),
+                SnippetMask: snippetMask,
+                MicrophoneRemoved: microphoneRemoved);
+            Volatile.Write(ref _lastDictation, new LastSpoken(spoken, OutsideHistory: !preferences.IsEnabled));
+        }
+
         if ((!preferences.IsEnabled && !intent.Force) || string.IsNullOrWhiteSpace(text))
         {
             return null;
@@ -424,7 +495,6 @@ public sealed class SessionPersistence : ISessionRecoveryState
         // TWO READS OF THE CLOCK, AS THE SHELL MADE THEM. The entry's own timestamp and the moment the
         // store prunes against are separate samples; collapsing them moves a retention decision that
         // lands exactly on an expiry boundary, and equivalence here means the same decisions.
-        var entryId = Guid.NewGuid();
         ArchivedDictationAudio? archivedAudio = null;
         if (audio is not null && intent.ArchiveAudio && _audioArchive is not null)
         {

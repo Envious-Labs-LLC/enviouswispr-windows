@@ -1171,8 +1171,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             actionHeight = InlineActionRow.DesiredSize.Height;
         }
 
-        // The advisory's button is added beside its text column, never taken out of it.
-        if (state == DictationOverlayState.Advisory)
+        // The button of an advisory or a held-text notice is added beside its text column, never taken out of it.
+        if (state == DictationOverlayState.Advisory ||
+            (!isRichError && !isSaveError && state is DictationOverlayState.Warning or DictationOverlayState.Error))
         {
             maxOuterWidth += (int)Math.Ceiling(actionReserved);
         }

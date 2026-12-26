@@ -28,6 +28,14 @@ public sealed class GeminiPolishProvider : CloudPolishProviderBase
     {
     }
 
+    public GeminiPolishProvider(
+        IApiKeyStore apiKeyStore,
+        CloudPolishOptions options,
+        HttpMessageHandler? messageHandler = null)
+        : this(apiKeyStore, options, messageHandler, delay: null)
+    {
+    }
+
     internal GeminiPolishProvider(
         IApiKeyStore apiKeyStore,
         CloudPolishOptions options,

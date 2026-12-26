@@ -1094,6 +1094,26 @@ public static class SubtitleExporter
             return SubtitleOutcome.Ok<List<SubtitleCue>>([]);
         }
 
+        // TWO PEOPLE MAY SPEAK AT ONCE, so each speaker's cues are timed alone and may share the screen with the
+        // other's. Timed in one line they push each other later and later, until a cue lasts a millisecond.
+        var bySpeaker = units.GroupBy(unit => unit.SpeakerKey, StringComparer.Ordinal).ToList();
+        if (bySpeaker.Count > 1)
+        {
+            var all = new List<SubtitleCue>();
+            foreach (var speaker in bySpeaker)
+            {
+                var own = BuildCues([.. speaker], includeSpeakerNames, mediaEndMs);
+                if (!own.Succeeded || own.Value is null)
+                {
+                    return own;
+                }
+
+                all.AddRange(own.Value);
+            }
+
+            return SubtitleOutcome.Ok<List<SubtitleCue>>([.. all.OrderBy(cue => cue.StartMs)]);
+        }
+
         var prefixTable = BuildSpeakerPrefixes(includeSpeakerNames ? units : []);
         var planned = new List<PlannedCue>();
         var cursor = 0;

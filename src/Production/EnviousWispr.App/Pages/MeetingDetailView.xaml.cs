@@ -88,6 +88,7 @@ public sealed partial class MeetingDetailView : UserControl
         }
 
         ShowSummaryCopied(true);
+        MainWindow.AnnounceCopied(MeetingSummaryCopyButton);
         var version = ++_summaryCopyVersion;
         await Task.Delay(2000).ConfigureAwait(true);
         if (version == _summaryCopyVersion)

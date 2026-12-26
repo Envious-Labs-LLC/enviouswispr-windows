@@ -397,7 +397,6 @@ public sealed partial class MainWindow
         {
             box.GotFocus += (_, _) =>
             {
-                ForgetKeybindChord();
                 if (_suppressFocusKeybindCapture)
                 {
                     _suppressFocusKeybindCapture = false;
@@ -407,7 +406,6 @@ public sealed partial class MainWindow
             };
             box.LostFocus += (_, _) =>
             {
-                ForgetKeybindChord();
                 if (_keybindCaptureSession is not null && ReferenceEquals(box, _capturingBox))
                 {
                     DispatcherQueue.TryEnqueue(() =>
@@ -424,6 +422,8 @@ public sealed partial class MainWindow
                 KeybindCaptureActiveChanged?.Invoke(false);
                 _ = TriggerAutoSaveAsync();
             };
+            // The box marks a tap handled, so a handler written in the markup never hears a click. Ref: #660.
+            box.AddHandler(UIElement.TappedEvent, new TappedEventHandler(HotkeyBoxTapped), handledEventsToo: true);
         }
     }
 
@@ -1015,7 +1015,7 @@ public sealed partial class MainWindow
         {
             PublishSettings();
         }
-        else if (result.Refusal != SettingsSaveRefusal.Closing)
+        else if (result.Refusal != SettingsSaveRefusal.Closing && !ExplainedNotSaved(result.Refusal))
         {
             ShowMessage(
                 "That choice was not kept",
@@ -1065,6 +1065,12 @@ public sealed partial class MainWindow
     /// </remarks>
     private void ShowSettingsRefusal(SettingsSaveRefusal refusal)
     {
+        // A start that could not read the saved files says why the first time a change is refused (#647).
+        if (ExplainedNotSaved(refusal))
+        {
+            return;
+        }
+
         switch (refusal)
         {
             case SettingsSaveRefusal.Closing:
@@ -1611,7 +1617,7 @@ public sealed partial class MainWindow
         ChangeRecordTranslateHotkeyButton.IsEnabled = available || canClearUnavailableBinding;
         if (_capturingSlot != KeybindCaptureSlot.RecordTranslate)
         {
-            ChangeRecordTranslateHotkeyButton.Content = canClearUnavailableBinding ? "Clear" : "Change";
+            SetShortcutButtonText(ChangeRecordTranslateHotkeyButton, canClearUnavailableBinding ? "Clear" : "Change");
         }
 
         RecordTranslateLanguageComboBox.IsEnabled = available;
