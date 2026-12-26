@@ -1090,7 +1090,7 @@ internal sealed class HotkeyEdgeTracker
             case HotkeyGestureOutcome.HoldStarted:
                 _cancelledUntilRecordRelease = false;
                 track.OwnsActiveRecording = true;
-                _activeRecordTrack = track;
+                Claim(track);
                 return new HotkeyEdgeDecision(
                     Consume: false,
                     PushToTalkSignal.Pressed,
@@ -1107,7 +1107,7 @@ internal sealed class HotkeyEdgeTracker
 
                 _cancelledUntilRecordRelease = false;
                 track.OwnsActiveRecording = true;
-                _activeRecordTrack = track;
+                Claim(track);
                 return new HotkeyEdgeDecision(
                     Consume: false,
                     PushToTalkSignal.Pressed,
@@ -1258,15 +1258,41 @@ internal sealed class HotkeyEdgeTracker
         }
     }
 
+    private int _pressNumber;
+
+    /// <summary>Which press the key is on, for a refusal to name.</summary>
+    public int PressNumber
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _pressNumber;
+            }
+        }
+    }
+
+    private void Claim(RecordTrack track)
+    {
+        // A second signal of the same press (a tap that locks hands-free) is not a new one.
+        if (!ReferenceEquals(_activeRecordTrack, track))
+        {
+            _pressNumber++;
+        }
+
+        _activeRecordTrack = track;
+    }
+
     /// <summary>
-    /// The app refused the press that was just signalled. The shortcut behaves as if it had not happened: the next
-    /// press starts, and a key still down sends nothing when it is let go. Nothing while a recording is under way.
+    /// The app refused press <paramref name="press"/>. The shortcut behaves as if it had not happened: the next press
+    /// starts, and a key still down sends nothing when it is let go. Nothing while a recording is under way, or once a
+    /// newer press has arrived: the key is holding that one, and its release must still end it.
     /// </summary>
-    public void RefusePress()
+    public void RefusePress(int press)
     {
         lock (_sync)
         {
-            if (_recordingActive || _activeRecordTrack is not { } track)
+            if (press != _pressNumber || _recordingActive || _activeRecordTrack is not { } track)
             {
                 return;
             }
@@ -1389,7 +1415,7 @@ internal sealed class HotkeyEdgeTracker
                     RecordRole: stoppedRole);
             }
 
-            _activeRecordTrack = track;
+            Claim(track);
             return new HotkeyEdgeDecision(
                 Consume: true,
                 PushToTalkSignal.Pressed,

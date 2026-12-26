@@ -195,7 +195,7 @@ public partial class App : Application, IAsyncDisposable
                 Dictation: () => _settings.Preferences.Dictation,
                 WaitForColdStartEngineAsync: WaitForColdStartTranscriptionAsync,
                 IsColdStartEngineInitializing: () => IsColdStartTranscriptionPending,
-                PressRefused: () => _pushToTalkHook?.RefusePress()),
+                CapturePressRefusal: () => _pushToTalkHook?.CapturePressRefusal()),
             TimeProvider.System,
             _dictationAudioArchive,
             EnsureLearnedWordCheckStep(),

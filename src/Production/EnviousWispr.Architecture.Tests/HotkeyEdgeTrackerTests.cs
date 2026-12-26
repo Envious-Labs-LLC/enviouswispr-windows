@@ -37,11 +37,30 @@ public sealed class HotkeyEdgeTrackerTests
         Assert.Equal(PushToTalkSignal.Pressed, PressControlAndWindows(tracker));
         HoldPastThreshold();
         tracker.Tick();
-        tracker.RefusePress();
+        tracker.RefusePress(tracker.PressNumber);
 
         Assert.Null(tracker.Process(LeftWindows, isKeyDown: false, HotkeyModifiers.Control).Signal);
         Assert.Null(tracker.Process(LeftControl, isKeyDown: false, HotkeyModifiers.None).Signal);
         Assert.Equal(PushToTalkSignal.Pressed, PressControlAndWindows(tracker));
+    }
+
+    /// <summary>A refusal that came back late forgot the retry, whose release then ended nothing (#645).</summary>
+    [Fact]
+    public void ALateRefusalDoesNotForgetTheNextPress()
+    {
+        var tracker = new HotkeyEdgeTracker(
+            new HotkeyBinding(F8, HotkeyModifiers.None),
+            new HotkeyBinding(0x1B, HotkeyModifiers.None),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            DictationRecordingMode.PushToTalk);
+        tracker.Process(F8, isKeyDown: true, HotkeyModifiers.None);
+        var refused = tracker.PressNumber;
+        tracker.Process(F8, isKeyDown: false, HotkeyModifiers.None);
+        tracker.Process(F8, isKeyDown: true, HotkeyModifiers.None);
+
+        tracker.RefusePress(refused);
+
+        Assert.Equal(PushToTalkSignal.Released, tracker.Process(F8, isKeyDown: false, HotkeyModifiers.None).Signal);
     }
 
     [Fact]

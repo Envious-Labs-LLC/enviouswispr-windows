@@ -25,7 +25,7 @@ public partial class App
     private WindowsPushToTalkHook? _pushToTalkHook;
     private bool _keybindCaptureActive;
     private volatile bool _pendingPushToTalkHookReconfiguration;
-    private bool _shortcutsNotRegistered;
+    private IReadOnlyCollection<string>? _takenShortcutKeys = [];
     private volatile bool _onboardingKeyRehearsalActive;
     private IAudioCapture? _audioCapture;
     private WindowsTextTargetAdapter? _textTargetAdapter;
@@ -723,7 +723,7 @@ public partial class App
 
         if (PushToTalkSignal.Pressed == args.Signal && TryRefuseDictationDuringMeeting(args.Signal))
         {
-            _pushToTalkHook?.RefusePress();
+            _pushToTalkHook?.CapturePressRefusal().Invoke();
             return;
         }
 
@@ -743,7 +743,7 @@ public partial class App
 
         if (_runtime is null)
         {
-            _pushToTalkHook?.RefusePress();
+            _pushToTalkHook?.CapturePressRefusal().Invoke();
             return;
         }
 
@@ -827,8 +827,10 @@ public partial class App
             !string.Equals(previousDictation.RecordUnpolishedGesture, nextDictation.RecordUnpolishedGesture, StringComparison.Ordinal) ||
             !string.Equals(previousDictation.RecordTranslateGesture, nextDictation.RecordTranslateGesture, StringComparison.Ordinal);
 
-        // A KEY WINDOWS REFUSED IS TRIED AGAIN AT EVERY SAVE: the other program may have let go of it.
-        if (shortcutsChanged || _pendingPushToTalkHookReconfiguration || _shortcutsNotRegistered)
+        // A KEY WINDOWS REFUSED IS TRIED AGAIN AT THE NEXT SAVE, once it has come free. While it is still held the
+        // working hook is left as it is, so a save does not swap it for an identical one.
+        if (shortcutsChanged || _pendingPushToTalkHookReconfiguration ||
+            _takenShortcutKeys?.Any(keys => !WindowsPushToTalkHook.IsStillTaken(keys)) != false)
         {
             _ = ReconfigurePushToTalkHookFromSettingsAsync();
         }
@@ -952,7 +954,8 @@ public partial class App
             }
             .Where(shortcut => shortcut.IsTaken)
             .ToDictionary(shortcut => shortcut.Field, shortcut => shortcut.Keys ?? string.Empty);
-        _shortcutsNotRegistered = hook is null || taken.Count > 0;
+        // NULL: the hook failed and no taken key explains it, so the next save simply tries again.
+        _takenShortcutKeys = hook is null && taken.Count == 0 ? null : taken.Values.ToArray();
         _window?.SetTakenShortcuts(taken);
     }
 

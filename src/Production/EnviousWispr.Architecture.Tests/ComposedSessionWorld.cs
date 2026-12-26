@@ -182,7 +182,7 @@ internal sealed class ComposedSessionWorld
                     world!.ClipboardReads++;
                     return Task.FromResult(world.ClipboardHolds);
                 },
-                PressRefused: () => world!.RefusedPresses++),
+                CapturePressRefusal: () => () => world!.RefusedPresses++),
             clock,
             RecoverySpoolStore: spoolStore,
             AttachCaptureSpoolSink: spoolSink));

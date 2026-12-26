@@ -664,8 +664,20 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
 
     public void SetRecordingActive(bool active) => _edgeTracker.SetRecordingActive(active);
 
-    /// <summary>The app refused the press just signalled; see <see cref="HotkeyEdgeTracker.RefusePress"/>.</summary>
-    public void RefusePress() => _edgeTracker.RefusePress();
+    /// <summary>
+    /// Taken as a press is handed on: what to call if the app refuses it. See <see cref="HotkeyEdgeTracker.RefusePress"/>.
+    /// </summary>
+    public Action CapturePressRefusal()
+    {
+        var press = _edgeTracker.PressNumber;
+        return () => _edgeTracker.RefusePress(press);
+    }
+
+    /// <summary>Whether Windows still refuses this saved key: asked before a retry, so a working hook is left alone.</summary>
+    public static bool IsStillTaken(string configuredGesture) =>
+        HotkeyGestureParser.Parse(configuredGesture).Gesture is { } gesture &&
+        WindowsVirtualKeyMap.TryMap(gesture.Key, out var virtualKey) &&
+        ProbeConflict(gesture, virtualKey) is not null;
 
     public void SetCancelArmed(bool armed) => _edgeTracker.SetCancelArmed(armed);
 
