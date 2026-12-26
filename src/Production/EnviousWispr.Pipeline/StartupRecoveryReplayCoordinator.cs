@@ -58,7 +58,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     private readonly Func<bool> _isBusy;
     private readonly Func<string> _speechSetup;
     // Words that are only on the Home card, so a new press that clears it loses nothing. Ref: #650.
-    private readonly ConcurrentDictionary<string, ProcessedText> _onCard = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<DictationSessionId, ProcessedText> _onCard = new();
     private readonly SemaphoreSlim _runGate = new(1, 1);
     private readonly SemaphoreSlim _discardDeleteGate = new(1, 1);
 
@@ -73,6 +73,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     private volatile bool _waiting;
     private bool _owesKeptNotice;
     private bool _loggedRecoveredRun;
+    private int _heldOff;
     private Task? _activeReplayTask;
 
     public StartupRecoveryReplayCoordinator(
@@ -236,6 +237,35 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
         return true;
     }
 
+    /// <summary>Stops the pass, the recording in hand included, and holds the rescue off while <paramref name="clear"/> runs.</summary>
+    /// <remarks>So nothing is rescued into a History that is being emptied, and no words stay cached. Ref: #650.</remarks>
+    public async Task WhileStoppedAsync(Func<Task> clear)
+    {
+        ArgumentNullException.ThrowIfNull(clear);
+        Interlocked.Increment(ref _heldOff);
+        try
+        {
+            await DiscardActiveAsync().ConfigureAwait(false);
+            await _runGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await clear().ConfigureAwait(false);
+                _onCard.Clear();
+            }
+            finally
+            {
+                _runGate.Release();
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _heldOff);
+        }
+    }
+
+    /// <summary>The person has dealt with the words of this take, so they are not kept in memory either.</summary>
+    public void Forget(DictationSessionId sessionId) => _onCard.TryRemove(sessionId, out _);
+
     private void NoteFailed(string path, string setup) =>
         _owesKeptNotice |= _spoolStore.NoteFailedReplay(path, setup) == RecoverySpoolConstants.MaximumFailedReplays;
 
@@ -270,7 +300,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
 
             foreach (var orphan in orphans)
             {
-                if (_isLeaving() || cancellationToken.IsCancellationRequested || IsYielded)
+                if (_isLeaving() || cancellationToken.IsCancellationRequested || IsYielded || Volatile.Read(ref _heldOff) > 0)
                 {
                     yielded = IsYielded;
                     _waiting = yielded;
@@ -292,7 +322,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     break;
                 }
 
-                if (!historyOn && _onCard.TryGetValue(orphan.FilePath, out var held))
+                if (!historyOn && _onCard.TryGetValue(orphan.SessionId, out var held))
                 {
                     if (await _persistence.TrySaveRecoveryTextAsync(held, CancellationToken.None).ConfigureAwait(false))
                     {
@@ -503,7 +533,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                             else
                             {
                                 // WORDS THAT ARE ONLY ON THE CARD KEEP THEIR RECORDING until the person copies or deletes them. Ref: #650.
-                                _onCard[orphan.FilePath] = finalized.Processed.Output;
+                                _onCard[orphan.SessionId] = finalized.Processed.Output;
                                 putOnCard = true;
                                 _waiting = true;
                             }

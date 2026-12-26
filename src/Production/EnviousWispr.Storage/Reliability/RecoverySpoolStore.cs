@@ -269,14 +269,18 @@ public sealed class RecoverySpoolStore : IRecoverySpoolStore
         return count;
     }
 
-    public Task DeleteAllAsync()
+    public Task DeleteAllAsync(bool keepThisRuns)
     {
         try
         {
             foreach (var path in Directory.GetFiles(_directoryPath, $"*{RecoverySpoolConstants.FileExtension}", SearchOption.TopDirectoryOnly))
             {
                 // A recording still being written is open without delete sharing, so it refuses and stays.
-                DeletePathInternal(Path.GetFullPath(path));
+                var fullPath = Path.GetFullPath(path);
+                if (!keepThisRuns || !_inProcessOwnedFiles.ContainsKey(fullPath))
+                {
+                    DeletePathInternal(fullPath);
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)

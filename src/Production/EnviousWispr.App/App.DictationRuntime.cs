@@ -303,20 +303,29 @@ public partial class App
     private async Task DropKeptRecordingAsync(DictationSessionId sessionId)
     {
         using var dictation = DictationScope.Begin(sessionId.Value);
+        _recoveryReplayCoordinator?.Forget(sessionId);
         await _recoverySpoolStore.DeleteSessionAsync(sessionId).ConfigureAwait(false);
         ResumeRecoveryReplay();
     }
 
-    /// <summary>"Delete all history" takes the recordings still waiting to be rescued, and their counts. Ref: #650.</summary>
-    private async Task DeleteKeptRecordingsAsync()
+    private async Task OnHistoryEntriesDeletedAsync(IReadOnlyCollection<Guid>? deleted)
     {
-        if (_recoveryReplayCoordinator is { } replay)
+        if (deleted is null)
         {
-            // The one being rescued first, so its words do not arrive in History after it was emptied.
-            await replay.DiscardActiveAsync().ConfigureAwait(false);
+            await DeleteKeptRecordingsAsync().ConfigureAwait(false);
         }
 
-        await _recoverySpoolStore.DeleteAllAsync().ConfigureAwait(false);
+        await _sessionPersistence.ForgetCancelledAsync(deleted).ConfigureAwait(false);
+        ResumeRecoveryReplay(); // A deleted cancelled take frees the card a waiting rescue may need.
+    }
+
+    /// <summary>"Delete all history" takes the recordings still waiting to be rescued, and their counts. Ref: #650.</summary>
+    private Task DeleteKeptRecordingsAsync()
+    {
+        // A take still being transcribed keeps its recording: it is not history yet, and it is the only copy.
+        Task Delete() => _recoverySpoolStore.DeleteAllAsync(
+            keepThisRuns: IsSpeechEngineBusy || _sessionCoordinator?.IsStartingOrRecording == true);
+        return _recoveryReplayCoordinator is { } replay ? replay.WhileStoppedAsync(Delete) : Delete();
     }
 
     /// <summary>Runs a rescue that had to wait, now that what it waited for may be over. Ref: #650.</summary>

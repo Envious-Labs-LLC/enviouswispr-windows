@@ -555,7 +555,8 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
         Assert.Contains("_sessionCoordinator.BecameIdle += ResumeRecoveryReplay;", runtimeCs, StringComparison.Ordinal);
         Assert.Contains("_recoverySpoolStore.DeleteSessionAsync(sessionId)", runtimeCs, StringComparison.Ordinal);
         var appCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.xaml.cs"));
-        Assert.Contains("deleted is null ? DeleteKeptRecordingsAsync()", appCs, StringComparison.Ordinal);
+        Assert.Contains("_ = OnHistoryEntriesDeletedAsync(deleted)", appCs, StringComparison.Ordinal);
+        Assert.Contains("await DeleteKeptRecordingsAsync()", runtimeCs, StringComparison.Ordinal);
         var engineCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.EngineReconfiguration.cs"));
         Assert.Contains("StartStartupRecoveryReplay()", engineCs, StringComparison.Ordinal);
         Assert.Contains("CopyInsteadOfPaste = true", runtimeCs, StringComparison.Ordinal);

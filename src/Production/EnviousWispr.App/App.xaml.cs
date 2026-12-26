@@ -434,8 +434,7 @@ public partial class App : Application, IAsyncDisposable
             _diagnosticExportService,
             _ollamaModelHost,
             historyRepolishService);
-        _presentation.History.EntriesDeleted += deleted => _ = _sessionPersistence.ForgetCancelledAsync(deleted);
-        _presentation.History.EntriesDeleted += deleted => _ = deleted is null ? DeleteKeptRecordingsAsync() : Task.CompletedTask;
+        _presentation.History.EntriesDeleted += deleted => _ = OnHistoryEntriesDeletedAsync(deleted);
         _presentation.DeviceCatalog().DevicesChanged += OnCatalogAudioDevicesChanged;
         var mishearingAdvisor = new AdmittedMishearingAdvisor(
             CurrentPolishSetup,

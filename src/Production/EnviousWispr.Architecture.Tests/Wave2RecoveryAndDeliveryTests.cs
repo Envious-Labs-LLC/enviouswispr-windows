@@ -1430,10 +1430,39 @@ public sealed class Wave2RecoveryAndDeliveryTests
         var writer = await store.OpenSessionAsync(
             new RecoverySpoolHeader(DictationSessionId.Create(), 16_000, 1, "en", false, DateTimeOffset.UtcNow), canPersistRecovery: true);
 
-        await store.DeleteAllAsync();
-
+        await store.DeleteAllAsync(keepThisRuns: false);
         Assert.Equal(writer!.FilePath, Assert.Single(Directory.GetFiles(temp.Path)));
+
+        // Closed, as while its take is transcribed: kept while the app is busy.
+        await writer.MarkFinalizingAsync();
         await writer.DisposeAsync();
+        await store.DeleteAllAsync(keepThisRuns: true);
+        Assert.Single(Directory.GetFiles(temp.Path));
+        await store.DeleteAllAsync(keepThisRuns: false);
+        Assert.Empty(Directory.GetFiles(temp.Path));
+    }
+
+    [Fact]
+    public async Task EmptyingHistoryStopsTheWholeRescueFirst()
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        var store = new RecoverySpoolStore(temp.Path);
+        var history = new GatedFakeHistoryStore();
+        var logger = new TestLogger();
+        var engine = new HeldEngine();
+        using var coordinator = CreateReplayCoordinator(
+            (IRecoverySpoolStore)store, () => engine, CreatePersistence(history, logger, temp.Path, store), logger, _ => { },
+            RecoverySpoolConstants.MinimumSpokenSamples);
+
+        var pass = coordinator.ReplayPendingSpoolsAsync();
+        await engine.Entered.Task.WaitAsync(TestTimeout);
+        await coordinator.WhileStoppedAsync(() => store.DeleteAllAsync(keepThisRuns: false)).WaitAsync(TestTimeout);
+        await pass.WaitAsync(TestTimeout);
+
+        Assert.Empty(history.Added);
+        Assert.Empty(Directory.GetFiles(temp.Path));
     }
 
     /// <summary>The first press after a crash records at once, and a cancelled take written up behind it is not a second crash. Ref: #650, #635.</summary>

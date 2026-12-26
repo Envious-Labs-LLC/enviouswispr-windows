@@ -129,6 +129,7 @@ public interface IRecoverySpoolStore
     /// <summary>Counts one more failed replay beside the recording and returns the count. Ref: #650.</summary>
     int NoteFailedReplay(string filePath, string speechSetup) => 0;
 
-    /// <summary>Deletes every kept recording and its count. A recording still being written stays.</summary>
-    Task DeleteAllAsync() => Task.CompletedTask;
+    /// <summary>Deletes every kept recording and its count. A recording still being written stays, and with
+    /// <paramref name="keepThisRuns"/> so does every recording this run made: one may still be being transcribed.</summary>
+    Task DeleteAllAsync(bool keepThisRuns) => Task.CompletedTask;
 }
