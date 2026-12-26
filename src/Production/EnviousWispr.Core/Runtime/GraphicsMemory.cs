@@ -25,7 +25,7 @@ public sealed record GraphicsMemoryReading(
 
     /// <summary>
     /// The same for the AI polish server (#562): on the card it kept 47 to 57 MiB in the PC's memory, on a
-    /// full card 923 MiB and more, and a short sentence then took 3 to 6 s instead of 0.2 s.
+    /// full card 923 MiB and more, and a short sentence then took 3 to 9 s instead of 0.2 s.
     /// </summary>
     public bool PolishSpilled => PolishInPcMemoryBytes > SpilledBytes;
 
