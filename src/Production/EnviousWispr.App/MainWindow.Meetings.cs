@@ -287,9 +287,17 @@ public sealed partial class MainWindow
             return;
         }
 
+        var anotherMeeting = _activeDetailMeetingId != meetingId;
         _activeDetailMeetingId = meetingId;
         RefreshActiveMeetingDetailSummaryCard();
         ShowPage("meeting-detail");
+        if (anotherMeeting && _meetingDetailView is { } view)
+        {
+            // The page is reused: until this meeting has loaded, the last one's summary must not be read or copied.
+            view.ShowSummary(null);
+            view.MeetingSummaryComparePanel.Visibility = Visibility.Collapsed;
+        }
+
         await LoadMeetingDetailAsync(meetingId).ConfigureAwait(true);
     }
 

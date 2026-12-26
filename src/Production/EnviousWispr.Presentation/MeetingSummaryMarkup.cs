@@ -23,8 +23,16 @@ public sealed record MeetingSummaryMarkup(IReadOnlyList<MeetingSummarySection> S
         var lines = new List<MeetingSummaryLine>();
         string? heading = null;
         var gap = false;
+        var inCode = false;
+        var typed = (summary ?? string.Empty).ReplaceLineEndings("\n").Split('\n');
+        // A fence around the whole answer is the model's wrapping, not code: what is inside is read as usual.
+        var written = typed.Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+        var wrapped = written.Count(IsFence) == 2 && IsFence(written[0]) && IsFence(written[^1]);
+        // Only a fence with a partner holds code: an answer cut off before its closing fence is still read.
+        var paired = typed.Count(IsFence) / 2 * 2;
+        var fences = 0;
 
-        foreach (var line in (summary ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
+        foreach (var line in typed)
         {
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -32,7 +40,14 @@ public sealed record MeetingSummaryMarkup(IReadOnlyList<MeetingSummarySection> S
                 continue;
             }
 
-            if (ReadHeading(line) is { } next)
+            var fence = !wrapped && IsFence(line) && ++fences <= paired;
+            if (fence || inCode)
+            {
+                // Code stays as typed: its "#" and "-" are not headings or bullets.
+                inCode ^= fence;
+                lines.Add(new MeetingSummaryLine(false, 0, gap && lines.Count > 0, [new MeetingSummaryRun(line, false)]));
+            }
+            else if (ReadHeading(line) is { } next)
             {
                 CloseSection();
                 heading = next;
@@ -68,6 +83,8 @@ public sealed record MeetingSummaryMarkup(IReadOnlyList<MeetingSummarySection> S
         ArgumentNullException.ThrowIfNull(heading);
         return heading.EnumerateRunes().All(rune => rune.IsAscii || !Rune.IsLetter(rune));
     }
+
+    private static bool IsFence(string line) => line.AsSpan().TrimStart().StartsWith("```");
 
     private static string? ReadHeading(string line)
     {

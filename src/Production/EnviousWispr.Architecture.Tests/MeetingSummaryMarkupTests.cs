@@ -46,8 +46,8 @@ public sealed class MeetingSummaryMarkupTests
     {
         string[] typed =
         [
-            "```", "1. First numbered item", "| Owner | Task |", "|---|---|", "* * *", "- - -", "##", "#hashtag",
-            "A line with an unmatched ** pair", "a ** b ** c", "Use `**kwargs**` here", "*italic* and [a link](https://example.com)",
+            "1. First numbered item", "| Owner | Task |", "|---|---|", "* * *", "- - -", "##", "#hashtag",
+            "A line with an unmatched ** pair", "a ** b ** c", "Use `**kwargs**` here", "*italic* and [a link](https://example.com)", "```",
         ];
 
         var markup = MeetingSummaryMarkup.Read(string.Join('\n', typed));
@@ -94,6 +94,27 @@ public sealed class MeetingSummaryMarkupTests
 
         var shown = string.Join(' ', markup.Sections.SelectMany(section => section.Lines.Select(Text).Prepend(section.Heading)));
         Assert.All(Regex.Matches(typed, @"\w+").Select(match => match.Value), word => Assert.Contains(word, shown));
+    }
+
+    [Fact]
+    public void CodeInsideTheSummaryStaysAsTyped()
+    {
+        var markup = MeetingSummaryMarkup.Read("## Key points\n```bash\n# restart the worker\n- **not** a bullet\n```\n- a bullet");
+
+        var section = Assert.Single(markup.Sections);
+        Assert.Equal(["```bash", "# restart the worker", "- **not** a bullet", "```", "a bullet"], section.Lines.Select(Text));
+        Assert.Equal([false, false, false, false, true], section.Lines.Select(line => line.IsBullet));
+    }
+
+    [Theory]
+    [InlineData("```markdown\n## Overview\n- done\n```")]
+    [InlineData("```markdown\n## Overview\n- done")]
+    public void AFenceAroundTheWholeAnswerDoesNotStopItBeingRead(string typed)
+    {
+        var markup = MeetingSummaryMarkup.Read(typed);
+
+        Assert.Equal([null, "Overview"], markup.Sections.Select(section => section.Heading));
+        Assert.True(markup.Sections[1].Lines[0].IsBullet);
     }
 
     [Fact]
