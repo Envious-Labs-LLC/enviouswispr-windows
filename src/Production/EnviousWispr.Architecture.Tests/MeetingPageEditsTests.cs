@@ -53,23 +53,26 @@ public sealed class MeetingPageEditsTests : IDisposable
     [Fact]
     public async Task ARenameTakenBackWhileItIsStillBeingWrittenIsWrittenBack()
     {
-        var disk = new TaskCompletionSource<bool>();
+        TaskCompletionSource<bool>[] disk = [new(), new(), new()];
         var edits = new MeetingPageEdits(
             (id, title) =>
             {
                 _written.Add((id, title));
-                return disk.Task;
+                return disk[_written.Count - 1].Task;
             },
-            (_, _) => disk.Task);
+            (_, _) => Task.FromResult(true));
         edits.Show(_a, "A", "alpha");
 
         var first = edits.SaveTitleAsync("B");
         Assert.Null(edits.TakeSavedTitle("A", "A")); // taken back in the box
         var second = edits.SaveTitleAsync("A");
-        disk.SetResult(true);
-        await Task.WhenAll(first, second);
+        disk[0].SetResult(true);
+        disk[1].SetResult(false);
+        disk[2].SetResult(true);
+        Assert.Equal([MeetingPageSave.Saved, MeetingPageSave.Refused], await Task.WhenAll(first, second));
 
-        Assert.Equal(["B", "A"], _written.Select(write => write.Text));
+        await edits.SaveTitleAsync("A"); // the disk has B, so this is written again
+        Assert.Equal(["B", "A", "A"], _written.Select(write => write.Text));
     }
 
     [Fact]
@@ -97,6 +100,7 @@ public sealed class MeetingPageEditsTests : IDisposable
         File.SetAttributes(recordFile, FileAttributes.Normal);
         edits.Show(_b, "B", "bravo");
         edits.Show(_a, string.Empty, notes: null); // still unreadable
+        Assert.Equal(MeetingPageSave.Refused, await edits.SaveNotesAsync(string.Empty)); // no summary or export yet
         Assert.Equal("typed", edits.TakeSavedNotes(string.Empty, "old"));
         edits.Show(_b, "B", "bravo");
         Assert.Equal(("Named", "typed"), edits.Show(_a, string.Empty, "old"));

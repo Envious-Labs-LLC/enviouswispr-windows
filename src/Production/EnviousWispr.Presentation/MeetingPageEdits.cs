@@ -73,7 +73,18 @@ public sealed class MeetingPageEdits(Func<Guid, string, Task<bool>> saveTitle, F
 
     public Task<MeetingPageSave> SaveTitleAsync(string boxText) => SaveAsync(_title, ShownId, boxText);
 
-    public Task<MeetingPageSave> SaveNotesAsync(string boxText) => SaveAsync(_notes, NotesReadable ? ShownId : null, boxText);
+    public async Task<MeetingPageSave> SaveNotesAsync(string boxText)
+    {
+        if (NotesReadable || ShownId is not { } id)
+        {
+            return await SaveAsync(_notes, ShownId, boxText).ConfigureAwait(true);
+        }
+
+        // Nothing is written from a locked box, but words kept for this meeting are still not on the disk.
+        return _notes.Latest.TryGetValue(id, out var kept) && !await kept.Written.ConfigureAwait(true)
+            ? MeetingPageSave.Refused
+            : MeetingPageSave.Nothing;
+    }
 
     /// <summary>The last attempt before the app leaves: what the boxes hold, and every write that has not succeeded.</summary>
     public async Task SaveEverythingAsync(string titleBox, string notesBox)
@@ -127,9 +138,9 @@ public sealed class MeetingPageEdits(Func<Guid, string, Task<bool>> saveTitle, F
             return MeetingPageSave.Refused;
         }
 
-        if (ShownId == id && box.Latest.GetValueOrDefault(id) == attempt)
+        if (ShownId == id)
         {
-            box.Drawn = text;
+            box.Drawn = text; // on the disk now, also when a later write is still out
         }
 
         return MeetingPageSave.Saved;

@@ -212,7 +212,7 @@ public sealed partial class MainWindow
             return result;
         }
 
-        if (result != MeetingPageSave.Nothing)
+        if (result != MeetingPageSave.Nothing && edits.NotesReadable)
         {
             view.MeetingNotesSavedText.Text = result == MeetingPageSave.Saved ? "Saved" : NotesRefused;
         }
