@@ -99,12 +99,14 @@ public sealed class HistoryDamageRepairTests : IDisposable
         Assert.Single(KeptFiles());
     }
 
+    // With the table itself gone, every entry comes back from the search copy.
     [Fact]
-    public async Task ACancelledTakeOnlyTheSearchCopyHoldsKeepsItsExpiryAndAnExpiredOneStaysGone()
+    public async Task EntriesFromTheSearchCopyKeepTheirExpiryAndSendNothingWhenPolishedAgain()
     {
         var ids = await SeedAsync();
         Execute($"UPDATE history_entries SET expires_at_utc_ticks = {_now.AddHours(-1).UtcTicks} WHERE id = '{ids[10]:D}';");
         Execute($"UPDATE history_entries SET expires_at_utc_ticks = {_now.AddHours(20).UtcTicks} WHERE id = '{ids[11]:D}';");
+        Execute($"UPDATE history_entries SET created_at_utc_ticks = {long.MaxValue} WHERE id = '{ids[12]:D}';");
         Damage("entry table root");
 
         using var store = new SqliteHistoryStore(Database);
@@ -112,7 +114,9 @@ public sealed class HistoryDamageRepairTests : IDisposable
 
         Assert.DoesNotContain(load.Entries, entry => entry.Id == ids[10]);
         Assert.Equal(_now.AddHours(20), Assert.Single(load.Entries, entry => entry.Id == ids[11]).ExpiresAt);
-        Assert.Equal(Entries - 1, load.Entries.Count);
+        // The expired one and the one whose date number is damaged stay out; the rest all come back.
+        Assert.Equal(Entries - 2, load.Entries.Count);
+        Assert.All(load.Entries, entry => Assert.Equal(HistorySnippetMask.Unreadable, entry.SnippetMask));
     }
 
     [Fact]

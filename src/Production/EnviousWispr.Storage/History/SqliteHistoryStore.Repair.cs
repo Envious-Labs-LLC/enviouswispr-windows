@@ -461,12 +461,9 @@ public sealed partial class SqliteHistoryStore
                 continue;
             }
 
-            if (values[18] is DBNull)
-            {
-                values[18] = entry.CreatedAt.UtcTicks;
-            }
-
-            if (values[19] is DBNull && entry.ExpiresAt is { } expires)
+            // The numbers follow the written dates, so a damaged number does not travel to the new file.
+            values[18] = entry.CreatedAt.UtcTicks;
+            if (entry.ExpiresAt is { } expires)
             {
                 values[19] = expires.UtcTicks;
             }
@@ -529,15 +526,22 @@ public sealed partial class SqliteHistoryStore
         foreach (var (key, copy) in copies)
         {
             if (ids.Contains(key) || copy[1].Length == 0 || !Guid.TryParse(key, out var id) ||
-                !rowidOfId.TryGetValue(key, out var number) || !createdOfRowid.TryGetValue(number, out var created))
+                !rowidOfId.TryGetValue(key, out var number) || !createdOfRowid.TryGetValue(number, out var created) ||
+                !IsDate(created))
             {
                 continue;
             }
 
-            DateTimeOffset? expires = expiryOfRowid.TryGetValue(number, out var ticks) ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
-            if (expires <= now)
+            DateTimeOffset? expires = null;
+            if (expiryOfRowid.TryGetValue(number, out var ticks))
             {
-                continue;
+                // A damaged expiry never becomes "no expiry".
+                if (!IsDate(ticks) || ticks <= now.UtcTicks)
+                {
+                    continue;
+                }
+
+                expires = new DateTimeOffset(ticks, TimeSpan.Zero);
             }
 
             var recording = $"{id:D}.wav";
@@ -556,7 +560,9 @@ public sealed partial class SqliteHistoryStore
                     OriginalText: copy[2].Length > 0 ? copy[2] : null,
                     PolishProviderId: provider,
                     PolishModelId: copy[4].Length > 0 ? copy[4] : null,
-                    AudioFileName: File.Exists(Path.Combine(_recordingsDirectory, recording)) ? recording : null),
+                    AudioFileName: File.Exists(Path.Combine(_recordingsDirectory, recording)) ? recording : null,
+                    // Which words came from a snippet is only in the table. Unknown means Polish again sends nothing.
+                    SnippetMask: HistorySnippetMask.Unreadable),
                 copy[6]);
             ids.Add(key);
         }
@@ -622,6 +628,8 @@ public sealed partial class SqliteHistoryStore
         connection.Open();
         return connection;
     }
+
+    private static bool IsDate(long ticks) => ticks >= 0 && ticks <= DateTimeOffset.MaxValue.UtcTicks;
 
     private static bool IsUnreadableRow(Exception exception) =>
         exception is SqliteException or FormatException or InvalidCastException or InvalidOperationException
