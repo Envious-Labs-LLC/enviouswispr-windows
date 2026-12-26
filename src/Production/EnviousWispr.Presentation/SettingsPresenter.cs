@@ -492,7 +492,11 @@ public sealed class SettingsPresenter : IDisposable
         // Putting one back can collide with another typed one, and the sentence names that one too.
         if (status == GeneralSaveStatus.OverlappingShortcuts && putBack.Except(clashes).Any())
         {
-            overlap = HotkeyConflictDetector.Describe(clashes.Union(putBack).ToArray());
+            // A shortcut Windows keeps for itself is still explained beside them.
+            overlap = string.Join(
+                " ",
+                HotkeyConflictDetector.DescribeSystemConflicts(blockedSystem),
+                HotkeyConflictDetector.Describe(clashes.Union(putBack).ToArray())).Trim();
         }
 
         return save.Saved
