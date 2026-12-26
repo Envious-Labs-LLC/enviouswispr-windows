@@ -149,6 +149,8 @@ public sealed class SetupShowsWhatItSavesTests
     [InlineData("MainWindow.Onboarding.cs", "private void ReportOnboardingKeyRehearsal", "_windowInFront", true)]
     [InlineData("MainWindow.xaml.cs", "private void OnWindowActivated", "ReportOnboardingKeyRehearsal", true)]
     [InlineData("MainWindow.Navigation.cs", "public void OpenPage(string tag, string? tabKey)", "HeldForSetup", true)]
+    [InlineData("MainWindow.Onboarding.Rendering.cs", "private void DrawOnboardingClosing", "KeyAndTalk(OnboardingClosingFilm.PressToTalk)", true)]
+    [InlineData("MainWindow.Onboarding.cs", "public void SetDictationActive", "!active && (ended || _onboarding.TakeInFlight)", true)]
     [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task ApplyOnboardingHotkeySelectionAsync", "DictationRecordingMode.PushToTalk;", false)]
     [InlineData("App.ModelDelivery.Onboarding.cs", "private void OnOnboardingDualDownloadRetryRequested", "_pendingOnboardingDownloadRequest = req", true)]
     [InlineData("App.ModelDelivery.Operations.cs", "private void OnModelDownloadCancelRequested", "OnOnboardingDualDownloadCancelRequested", true)]

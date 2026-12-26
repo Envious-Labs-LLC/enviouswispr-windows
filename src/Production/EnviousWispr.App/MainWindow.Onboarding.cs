@@ -270,6 +270,11 @@ public sealed partial class MainWindow
         if (ended)
         {
             DictationEnded?.Invoke();
+        }
+
+        // A press whose microphone would not start was never active; the practice take it showed ends here too.
+        if (!active && (ended || _onboarding.TakeInFlight))
+        {
             _onboarding.TakeEnded(practiceText);
 
             if (_onboarding.PracticeState == OnboardingPracticeState.MissedTheBox

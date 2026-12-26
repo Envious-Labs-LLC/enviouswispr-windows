@@ -944,6 +944,11 @@ public sealed partial class MainWindow
         OnboardingClosingFilm.KeyCap = keyName;
         OnboardingClosingFilm.PressToTalk = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle;
         OnboardingClosingFilm.ReduceMotion = !ShouldAnimateMotion();
+        // The third dot is the key's scene, and a screen reader reads its name.
+        if (_onboardingClosingDotButtons.Length > 2)
+        {
+            AutomationProperties.SetName(_onboardingClosingDotButtons[2], $"Scene 3 of {_onboardingClosingDotButtons.Length}: {OnboardingClosingFilmEngine.KeyAndTalk(OnboardingClosingFilm.PressToTalk)}");
+        }
 
         if (restartFilm)
         {
