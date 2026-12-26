@@ -981,7 +981,8 @@ public sealed partial class MainWindow
                 current => OnboardingFlow.WithChoices(
                     OnboardingFlow.Completed(current),
                     choices,
-                    (provider, mode) => _session.Provider.RecommendedModel(provider, mode) ?? GetDefaultCloudModelFallback(provider),
+                    (provider, mode) => _session.Provider.SuggestedModel(provider, mode, current.Preferences.Polish) ??
+                        (ProviderSettingsPresenter.IsCloudProvider(provider) ? GetDefaultCloudModelFallback(provider) : null),
                     openAiKeyStored,
                     _onboardingOpenAiKeyEntered),
                 "Setup complete",

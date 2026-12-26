@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.Presentation;
@@ -42,6 +43,27 @@ public sealed class PolishModelChoiceTests
         Assert.Equal((string.Empty, "gpt-gone", -1), (choices.ModelToApply, choices.GoneModelId, choices.SelectedIndex));
     }
 
+    [Fact]
+    public void SetupOffersTheModelUsedBeforeThenTheRecommendedOne()
+    {
+        var saved = new PolishPreferences(
+            PolishProvider.None, ModelId: null, AnthropicModelId: "claude-opus-5-6", OllamaModelId: "llama3",
+            OpenAiModelId: "gpt-6-luna", OpenAiAuthMode: OpenAiAuthMode.ChatGptPlan);
+        string? Suggested(PolishProvider provider) => Presenter().SuggestedModel(provider, OpenAiAuthMode.ApiKey, saved);
+
+        // The OpenAI one was chosen under the ChatGPT plan, so it is not offered for a key.
+        Assert.Equal("claude-opus-5-6", Suggested(PolishProvider.Anthropic));
+        Assert.Equal(CloudPolishOptions.DefaultModel(PolishProvider.Gemini), Suggested(PolishProvider.Gemini));
+        Assert.Equal(CloudPolishOptions.DefaultModel(PolishProvider.OpenAI), Suggested(PolishProvider.OpenAI));
+        var setup = OnboardingFlow.WithEngineChoices(
+            AppSettings.Default with { Preferences = AppSettings.Default.Preferences with { Polish = saved } },
+            new OnboardingChoices(PolishChoice: OnboardingPolishChoiceKind.Ollama),
+            (provider, mode) => Presenter().SuggestedModel(provider, mode, saved),
+            openAiKeyStored: false,
+            openAiKeyEntered: false);
+        Assert.Equal("llama3", setup.Preferences.Polish.ModelId);
+    }
+
     [Theory]
     [InlineData("gpt-4o-mini", false)]
     [InlineData("eg-1", false)]
@@ -58,7 +80,8 @@ public sealed class PolishModelChoiceTests
     /// <summary>The app's own recommended names and naming rule, without its network clients.</summary>
     private sealed class RealNames : IPolishModelSource
     {
-        public string? RecommendedModel(PolishProvider provider) => CloudPolishOptions.DefaultModel(provider);
+        public string? RecommendedModel(PolishProvider provider) =>
+            ProviderSettingsPresenter.IsCloudProvider(provider) ? CloudPolishOptions.DefaultModel(provider) : null;
 
         public bool ModelIdBelongsTo(string? modelId, PolishProvider provider) =>
             ProviderSettingsPresenter.IsCloudProvider(provider) && CloudPolishOptions.ModelIdLooksLikeProvider(modelId, provider);

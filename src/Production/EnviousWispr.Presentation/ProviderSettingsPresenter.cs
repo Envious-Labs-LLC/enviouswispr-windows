@@ -429,6 +429,17 @@ public sealed class ProviderSettingsPresenter
         return CanBeModelOf(provider, remembered) ? remembered!.Trim() : string.Empty;
     }
 
+    /// <summary>The model Setup suggests for a service: the one used with it before, else the recommended one (#665).</summary>
+    /// <remarks>An OpenAI model is remembered for the sign-in it was chosen under; a plan's model may not work with a key.</remarks>
+    public string? SuggestedModel(PolishProvider provider, OpenAiAuthMode openAiAuthMode, PolishPreferences saved)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        var remembered = provider != PolishProvider.OpenAI || openAiAuthMode == saved.OpenAiAuthMode
+            ? RememberedSelection(provider, saved)
+            : string.Empty;
+        return remembered.Length > 0 ? remembered : _models.RecommendedModel(provider, openAiAuthMode);
+    }
+
     /// <summary>Works out what the model picker should show, from a listing and the active selection.</summary>
     /// <param name="currentModelId">The selected model id at the moment of applying - not when the listing was asked for.</param>
     /// <param name="chooseDefault">Whether an unset or unlisted selection should fall back to an available choice.</param>

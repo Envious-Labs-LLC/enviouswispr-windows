@@ -644,7 +644,7 @@ public sealed partial class MainWindow
             OnboardingCloudCheckKeyButton.IsEnabled = canCheck;
             if (OnboardingCloudModelComboBox.ItemsSource is null)
             {
-                var defaultModel = _session.Provider.RecommendedModel(_onboardingCloudProvider)
+                var defaultModel = _session.Provider.SuggestedModel(_onboardingCloudProvider, OpenAiAuthMode.ApiKey, _settings.Preferences.Polish)
                     ?? GetDefaultCloudModelFallback(_onboardingCloudProvider);
                 PopulateOnboardingCloudModels(_onboardingCloudProvider, new[] { defaultModel }, _onboarding.Choices.CloudModelId ?? defaultModel);
                 RefreshOnboardingCloudKeyStatusText(_onboardingCloudProvider);

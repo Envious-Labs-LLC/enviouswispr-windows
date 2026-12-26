@@ -515,7 +515,7 @@ public partial class App
             latest,
             // Read inside the save: a speech model that lands meanwhile is not written back over.
             choices with { SpeechEngine = speechEngine ?? latest.Preferences.Dictation.FinalEngine },
-            (provider, mode) => _polishModelSource?.RecommendedModel(provider, mode),
+            (provider, mode) => _presentation?.Provider.SuggestedModel(provider, mode, latest.Preferences.Polish),
             openAiKeyStored,
             openAiKeyEntered)).ConfigureAwait(true);
         if (!saved || Leaving)
