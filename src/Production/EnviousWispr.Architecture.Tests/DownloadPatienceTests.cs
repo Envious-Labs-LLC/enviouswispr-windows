@@ -86,6 +86,20 @@ public sealed class DownloadPatienceTests : IDisposable
     }
 
     [Fact]
+    public async Task ASourceThatStartsOverAndIsCutStillRunsOutOfItsMinute()
+    {
+        // A source that ignores where it was asked to start: each try fetches the same eight bytes of the
+        // whole file, slowly, so it lasts longer than a silent try ever could.
+        var downloader = Downloader(_ => Answer(0, new StreamContent(
+            new SlowCutStream(_bytes, cutAt: 8, _clock, TimeSpan.FromSeconds(9)))));
+
+        var result = await Download(downloader).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, result.Failure);
+        Assert.InRange(_asked, 2, 6);
+    }
+
+    [Fact]
     public async Task ARunThatNeverReceivedAByteEndsAfterItsOrdinaryTries()
     {
         var downloader = Downloader(_ => throw new HttpRequestException("No connection."));
@@ -208,6 +222,22 @@ public sealed class DownloadPatienceTests : IDisposable
             Position < Length
                 ? base.ReadAsync(buffer, cancellationToken)
                 : throw new IOException("Unable to read data from the transport connection.");
+    }
+
+    /// <summary>Delivers two bytes at a time, each taking a while, and then is cut.</summary>
+    private sealed class SlowCutStream(byte[] bytes, int cutAt, SteppingClock clock, TimeSpan perRead)
+        : MemoryStream(bytes)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position >= cutAt)
+            {
+                throw new IOException("Unable to read data from the transport connection.");
+            }
+
+            clock.Advance(perRead);
+            return base.ReadAsync(buffer.Length > 2 ? buffer[..2] : buffer, cancellationToken);
+        }
     }
 
     /// <summary>Delivers its bytes and then says nothing until it is given up on.</summary>

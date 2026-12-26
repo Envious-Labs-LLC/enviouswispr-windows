@@ -87,6 +87,27 @@ public sealed class OnboardingDownloadCoordinatorTests
     }
 
     [Fact]
+    public async Task ADriveThatFillsDoesNotAskAgainForWhatAlreadyArrived()
+    {
+        const long Mb = 1024 * 1024;
+        var plan = new OnboardingDownloadPlan(
+            ParakeetModelIds.Final, 600 * Mb, null, 0, ParallelDownloads: false, SpeechDiskBytes: 600 * Mb);
+        using var coordinator = new OnboardingDownloadCoordinator(
+            plan,
+            provisionAsync: (_, _, _) => Task.FromResult(new ModelDeliveryResult(
+                false, ModelDeliveryFailure.InsufficientDisk, RequiredBytes: 200 * Mb, AvailableBytes: 2 * Mb)),
+            diskSpaceProbe: new AmpleDisk(),
+            diskBytesNow: _ => 200 * Mb);
+
+        var ended = await coordinator.RunAsync();
+
+        // 400 MB of the 600 are on disk by then.
+        Assert.Equal(
+            "Not enough free disk space: about 700 MB needed (with 500 MB headroom), 2 MB free.",
+            ended.Speech.StatusDetail);
+    }
+
+    [Fact]
     public async Task AModelThatArrivedAndWouldNotStartIsMarkedUntilItIsTriedAgain()
     {
         var plan = new OnboardingDownloadPlan(ParakeetModelIds.Final, 100, null, 0, ParallelDownloads: true);

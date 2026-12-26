@@ -134,6 +134,12 @@ public sealed class ArtifactDownloader
                         {
                             patience.NewBytes();
                         }
+                        else
+                        {
+                            // Bytes it had before are time spent all the same. Counted piece by piece, so
+                            // a long retransfer adds up and only a computer that slept is over the limit.
+                            patience.Spend((2 * _options.SilenceLimit) + ClockSlack);
+                        }
                     },
                 };
                 patience.Begin();

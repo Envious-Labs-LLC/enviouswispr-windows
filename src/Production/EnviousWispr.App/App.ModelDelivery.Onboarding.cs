@@ -280,7 +280,11 @@ public partial class App
                 }, ct),
                 onSnapshotChanged: snapshot => PostToLiveWindow(window => ApplyOnboardingDownloadSnapshot(window, snapshot)),
                 diskProbePath: ModelStoreRoot,
-                failureFormatter: FailureSentence);
+                failureFormatter: FailureSentence,
+                diskBytesNow: id => MeasureBundledDownloadAndDiskBytes(
+                    id,
+                    verifier,
+                    id == speechModelId ? speechFallbackBytes : polishFallbackBytes).DiskBytes);
 
             _activeOnboardingCoordinator = coordinator;
             await coordinator.RunAsync(cancellation.Token).ConfigureAwait(true);

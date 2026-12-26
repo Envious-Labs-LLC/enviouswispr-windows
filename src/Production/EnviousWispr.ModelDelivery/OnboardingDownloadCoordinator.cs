@@ -73,6 +73,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
     private readonly IDiskSpaceProbe _diskSpaceProbe;
     private readonly string _diskProbePath;
     private readonly Func<ModelDeliveryResult, string> _failureFormatter;
+    private readonly Func<string, long>? _diskBytesNow;
 
     private readonly Lock _sync = new();
     private CancellationTokenSource? _activeCts;
@@ -91,7 +92,8 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
         Action<OnboardingDownloadSnapshot>? onSnapshotChanged = null,
         IDiskSpaceProbe? diskSpaceProbe = null,
         string? diskProbePath = null,
-        Func<ModelDeliveryResult, string>? failureFormatter = null)
+        Func<ModelDeliveryResult, string>? failureFormatter = null,
+        Func<string, long>? diskBytesNow = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(plan.SpeechModelId);
@@ -107,6 +109,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
             ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
             : diskProbePath;
         _failureFormatter = failureFormatter ?? DefaultFailureSentence;
+        _diskBytesNow = diskBytesNow;
 
         _speechState = new OnboardingModelDownloadState(
             ModelId: plan.SpeechModelId,
@@ -635,6 +638,18 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
             {
                 SpeechAlreadyInstalled = _speechState.Stage == OnboardingDownloadStage.Installed,
                 PolishAlreadyInstalled = _polishState?.Stage == OnboardingDownloadStage.Installed,
+            };
+        }
+
+        // Measured again, as the retry will: what arrived before the drive filled is not asked for twice.
+        if (_diskBytesNow is { } now)
+        {
+            remaining = remaining with
+            {
+                SpeechDiskBytes = remaining.SpeechAlreadyInstalled ? 0L : now(remaining.SpeechModelId),
+                PolishDiskBytes = remaining.PolishAlreadyInstalled || string.IsNullOrWhiteSpace(remaining.PolishModelId)
+                    ? 0L
+                    : now(remaining.PolishModelId),
             };
         }
 
