@@ -64,16 +64,18 @@ public sealed class DictationLanguageTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("Mm-hmm.")] // whatever the second reading typed, whole (#597)
-    [InlineData(null)] // the engine refuses the piece
-    public async Task ASecondReadingTypesWhatItFindsAndNothingFoundTypesTheFirst(string? second)
+    [InlineData("Mm-hmm.", false, "Mm-hmm.")] // whatever the second reading typed, whole (#597)
+    [InlineData("", false, "words")]
+    [InlineData("half of", true, "words")] // the engine stopped early
+    [InlineData(null, false, "words")] // the engine refuses the piece
+    public async Task ASecondReadingTypesWhatItFindsAndOtherwiseTheFirstStands(string? second, bool cutShort, string expected)
     {
         await PieceAsync("de", 0.99);
 
-        var typed = await PieceAsync("en", 0.6, second: () => second ?? throw Failure(AppErrorStage.FinalAsr));
+        var typed = await PieceAsync(
+            "en", 0.6, second: () => second ?? throw Failure(AppErrorCode.TranscriptionFailed), cutShort: cutShort);
 
-        Assert.Equal(string.IsNullOrEmpty(second) ? "words" : second, typed.Text);
+        Assert.Equal(expected, typed.Text);
     }
 
     [Fact]
@@ -81,7 +83,7 @@ public sealed class DictationLanguageTests
     {
         await PieceAsync("de", 0.99);
         await Assert.ThrowsAsync<TranscriptionEngineException>(
-            () => PieceAsync("en", 0.6, second: () => throw Failure(AppErrorStage.RuntimeWorker)));
+            () => PieceAsync("en", 0.6, second: () => throw Failure(AppErrorCode.RuntimeWorkerFailed)));
 
         using var cancelled = new CancellationTokenSource();
         await Assert.ThrowsAsync<OperationCanceledException>(() => _language.ReadAsync(
@@ -143,7 +145,7 @@ public sealed class DictationLanguageTests
             });
         }
 
-        Assert.Equal(3, _readAgainIn.Count);
+        Assert.Equal(2, _readAgainIn.Count); // a third could run past the minute
     }
 
     private Task<Transcript> PieceAsync(
@@ -152,7 +154,8 @@ public sealed class DictationLanguageTests
         int seconds = 5,
         string text = "words",
         Func<string>? second = null,
-        TimeSpan firstTakes = default) =>
+        TimeSpan firstTakes = default,
+        bool cutShort = false) =>
         _language.ReadAsync(
             Audio(seconds),
             (audio, _) =>
@@ -161,7 +164,7 @@ public sealed class DictationLanguageTests
                 {
                     _readAgainIn.Add(forced);
                     var again = second is null ? "noch einmal" : second();
-                    return Task.FromResult(Reading(again, forced, null, forced));
+                    return Task.FromResult(Reading(again, forced, null, forced) with { CutShort = cutShort });
                 }
 
                 _clock.Advance(firstTakes);
@@ -181,6 +184,7 @@ public sealed class DictationLanguageTests
             RecognitionLanguage: asked,
             DetectedLanguageConfidence: certainty);
 
-    private static TranscriptionEngineException Failure(AppErrorStage stage) =>
-        new(new AppError(AppErrorCode.TranscriptionFailed, stage, CanRetry: true));
+    // The stage the worker engine gives every failure of its own, a dead process included.
+    private static TranscriptionEngineException Failure(AppErrorCode code) =>
+        new(new AppError(code, AppErrorStage.FinalAsr, CanRetry: true));
 }

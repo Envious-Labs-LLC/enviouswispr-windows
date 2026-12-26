@@ -11,8 +11,8 @@ namespace EnviousWispr.Core.Dictation;
 /// </summary>
 /// <remarks>
 /// Only a reading that carries a certainty counts, which is automatic language on an engine that reports one: a locked
-/// language and the other engines pass through untouched. The second reading is a limb: with no words, a refusal or no
-/// time left, the first one is typed.
+/// language and the other engines pass through untouched. The second reading is a limb: with no words, words cut short,
+/// a refusal or no time left, the first one is typed.
 /// </remarks>
 public sealed class DictationLanguage
 {
@@ -25,8 +25,8 @@ public sealed class DictationLanguage
     // or when the piece before was heard in the same language and both were at least this sure.
     private const double SureEnoughTwiceInARow = 0.5;
 
-    // A second reading gets twice what the first took, at least the floor. One that would need more than the longest
-    // is not started, and all of one dictation's together stop at the allowance: the release limit starts at 3 minutes.
+    // A second reading gets twice what the first took, at least the floor. It is not started when that is more than the
+    // longest, or than what is left of the allowance all of one dictation's share: the release limit starts at 3 minutes.
     private static readonly TimeSpan ShortestLimit = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LongestSecondReading = TimeSpan.FromSeconds(40);
     private static readonly TimeSpan SecondReadingsAllowance = TimeSpan.FromSeconds(60);
@@ -114,7 +114,7 @@ public sealed class DictationLanguage
         using var dictation = DictationScope.Begin(piece.SessionId.Value);
         cancellationToken.ThrowIfCancellationRequested();
         var limit = took + took > ShortestLimit ? took + took : ShortestLimit;
-        if (limit > LongestSecondReading || _secondReadings >= SecondReadingsAllowance)
+        if (limit > LongestSecondReading || _secondReadings + limit > SecondReadingsAllowance)
         {
             return first;
         }
@@ -126,7 +126,7 @@ public sealed class DictationLanguage
         {
             var second = await read(piece, either.Token).ConfigureAwait(false);
             // RecognitionLanguage says what the person chose, and that is still automatic.
-            return string.IsNullOrWhiteSpace(second.Text)
+            return string.IsNullOrWhiteSpace(second.Text) || second.CutShort
                 ? first
                 : second with { RecognitionLanguage = first.RecognitionLanguage };
         }
@@ -134,7 +134,9 @@ public sealed class DictationLanguage
         {
             return first;
         }
-        catch (TranscriptionEngineException exception) when (exception.Error.Stage != AppErrorStage.RuntimeWorker)
+        catch (TranscriptionEngineException exception) when (
+            exception.Error.Code != AppErrorCode.RuntimeWorkerFailed &&
+            exception.Error.Stage != AppErrorStage.RuntimeWorker)
         {
             // A speech process that died is passed on, so the usual recovery reads the take again.
             return first;
