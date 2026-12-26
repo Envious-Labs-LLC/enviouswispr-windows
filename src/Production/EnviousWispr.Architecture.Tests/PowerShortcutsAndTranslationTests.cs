@@ -566,6 +566,31 @@ public sealed class PowerShortcutsAndTranslationTests
         Assert.Equal(2, provider.Calls);
         Assert.Equal("yes okay", shortTake.Processed.Output.Text);
         Assert.NotEmpty(effects.Saved);
+
+        // 5. A translated take from an engine that reports no language: History is told what the words say.
+        var spokenGerman = new Transcript(
+            DictationSessionId.Create(),
+            "guten morgen zusammen wir treffen uns heute um drei uhr im grossen raum",
+            ParakeetModelIds.Final,
+            DetectedLanguage: "en",
+            RecognitionLanguage: "auto");
+        var germanTake = await finalizer.FinalizeAsync(
+            spokenGerman,
+            [],
+            allOn,
+            SnippetVocabulary.Empty,
+            setup,
+            targetAppName: null,
+            enabledVocabularyPackIds: [],
+            vocabularyPackOverrides: new Dictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>(),
+            persistRecoveryText: true,
+            DictationPolishIntent.Translate,
+            translationTarget: spanish,
+            CancellationToken.None);
+
+        Assert.Equal("es", germanTake.TranslatedLanguageCode);
+        Assert.Equal("de", DeliveryLanguagePolicy.SpokenLanguageIfTranslated(germanTake, spokenGerman));
+        Assert.Null(DeliveryLanguagePolicy.SpokenLanguageIfTranslated(shortTake, spokenGerman));
     }
 
     [Fact]

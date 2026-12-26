@@ -353,7 +353,7 @@ public sealed partial class SqliteHistoryStore
                 throw;
             }
 
-            TruncateWalQuietly(connection);
+            TryEmptyWriteAheadFile(connection);
             LocalDictationAudioArchive.CommitStagedDeletes(
                 _recordingsDirectory,
                 stagedDeletes,
@@ -503,7 +503,7 @@ public sealed partial class SqliteHistoryStore
 
             if (connection is not null)
             {
-                TruncateWalQuietly(connection);
+                TryEmptyWriteAheadFile(connection);
             }
 
             if (timingCommitError is { } commitErr)
@@ -550,7 +550,7 @@ public sealed partial class SqliteHistoryStore
     /// <see cref="MaximumEntries"/>. A meeting's entry is never a candidate and does not count towards the
     /// limit: a meeting goes only when the person deletes it.
     /// </summary>
-    private static (List<string> RemovedAudio, List<Guid> RemovedEntryIds) PruneExpiredAndOverflowCore(
+    private (List<string> RemovedAudio, List<Guid> RemovedEntryIds) PruneExpiredAndOverflowCore(
         SqliteConnection connection,
         int retentionDays,
         DateTimeOffset now)
@@ -671,7 +671,7 @@ public sealed partial class SqliteHistoryStore
         }
 
         tx.Commit();
-        TruncateWalQuietly(connection);
+        TryEmptyWriteAheadFile(connection);
 
         var removedEntryIds = new List<Guid>(doomedIds.Count);
         foreach (var idText in doomedIds)

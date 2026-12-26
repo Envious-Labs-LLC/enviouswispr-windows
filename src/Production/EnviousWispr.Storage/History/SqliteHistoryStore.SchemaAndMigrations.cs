@@ -246,10 +246,10 @@ public sealed partial class SqliteHistoryStore
             using (var pragma = connection.CreateCommand())
             {
                 pragma.CommandText =
-                    """
+                    $"""
                     PRAGMA journal_mode=WAL;
                     PRAGMA synchronous=NORMAL;
-                    PRAGMA busy_timeout=5000;
+                    PRAGMA busy_timeout={BusyTimeoutMilliseconds};
                     PRAGMA temp_store=MEMORY;
                     PRAGMA secure_delete=ON;
                     """;

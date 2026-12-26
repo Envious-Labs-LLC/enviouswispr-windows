@@ -56,6 +56,9 @@ public sealed record FinalizedTranscript(
 
     /// <summary>Target language code when AI translation produced the delivered text; otherwise null.</summary>
     public string? TranslatedLanguageCode { get; init; }
+
+    /// <summary>For a translated take, the language worked out from the words that were spoken, when one was.</summary>
+    public string? SpokenLanguageFromWords { get; init; }
 }
 
 /// <summary>
@@ -373,7 +376,8 @@ public sealed class TranscriptFinalizer
         // keyword and the trigger as spoken, so a snippet may have been meant - and without a mask, a
         // polish would send those words to the model and could rewrite them. The cleaned spoken text
         // is delivered instead, the stage's own floor.
-        var resolvedLanguage = processed.CleanupLanguage ?? processed.TextLanguage ?? transcript.DetectedLanguage;
+        var languageFromWords = processed.CleanupLanguage ?? processed.TextLanguage;
+        var resolvedLanguage = languageFromWords ?? transcript.DetectedLanguage;
         var isSkipPolish = polishIntent == DictationPolishIntent.SkipPolish;
         var effectiveSpokenLanguage = resolvedLanguage ?? transcript.RecognitionLanguage;
         var effectiveTranslationTarget =
@@ -512,6 +516,7 @@ public sealed class TranscriptFinalizer
             SnippetsExpanded = records.Count,
             SnippetMask = snippetMask,
             TranslatedLanguageCode = translatedLanguageCode,
+            SpokenLanguageFromWords = translatedLanguageCode is null ? null : languageFromWords,
         };
     }
 

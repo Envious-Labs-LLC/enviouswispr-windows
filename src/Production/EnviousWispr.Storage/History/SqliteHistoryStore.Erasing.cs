@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -15,11 +16,16 @@ public sealed partial class SqliteHistoryStore
     private CancellationTokenSource? _cleaning;
     private int _waitingForGate;
 
+    // The write-ahead file may still hold pages as they were before a delete: another program was reading as it was to
+    // be emptied, or the app stopped between the two. True at start, so it is emptied once. Read under the gate.
+    private bool _writeAheadMayHoldDeletedText = true;
+
     /// <summary>
     /// Takes out of the file the words that were deleted before History erased as it went: the search index is
-    /// built again and the file is rewritten. Once per file. Anything else that wants History stops it, so it
-    /// never holds up a save; a stop, a full disk or a locked file leaves History as it was and it can run
-    /// again. True when the file has no more cleaning to do.
+    /// built again and the file is rewritten. Once per file. Anything else that wants History stops it, and it
+    /// never waits for another program, so it does not hold up a save; a stop, a full disk or a locked file
+    /// leaves History as it was and it can run again. It also empties a write-ahead file that could not be emptied
+    /// after a delete. True when nothing is left to do.
     /// </summary>
     public async Task<bool> RemoveDeletedTextAsync(CancellationToken cancellationToken = default)
     {
@@ -90,41 +96,49 @@ public sealed partial class SqliteHistoryStore
                 return false;
             }
 
-            using (var read = connection.CreateCommand())
+            // Never wait for another program while holding History: it is tried again another time.
+            SetBusyTimeout(connection, 0);
+            try
             {
-                read.CommandText = "SELECT value FROM history_meta WHERE key = $key;";
-                read.Parameters.AddWithValue("$key", DeletedTextRemovedKey);
-                if (read.ExecuteScalar() is not null)
+                using (var read = connection.CreateCommand())
                 {
-                    return true;
+                    read.CommandText = "SELECT value FROM history_meta WHERE key = $key;";
+                    read.Parameters.AddWithValue("$key", DeletedTextRemovedKey);
+                    if (read.ExecuteScalar() is not null)
+                    {
+                        return !_writeAheadMayHoldDeletedText || TryEmptyWriteAheadFile(connection);
+                    }
                 }
+
+                // Stops a statement that is already running; the check before each one covers the time between them.
+                using var interrupt = stop.Register(() => raw.sqlite3_interrupt(connection.Handle));
+                Run("INSERT INTO history_fts (history_fts) VALUES ('rebuild');");
+                Run("VACUUM;");
+                stop.ThrowIfCancellationRequested();
+                if (!TryEmptyWriteAheadFile(connection))
+                {
+                    return false;
+                }
+
+                using var tx = connection.BeginTransaction();
+                WriteMeta(connection, tx, DeletedTextRemovedKey, "1");
+                tx.Commit();
+                return true;
             }
-
-            // Stops a statement that is already running; the check before each one covers the time between them.
-            using var interrupt = stop.Register(() => raw.sqlite3_interrupt(connection.Handle));
-            Run("INSERT INTO history_fts (history_fts) VALUES ('rebuild');");
-            Run("VACUUM;");
-
-            // Anything but 0 first: another program is reading, and the pages as they were are still there.
-            if (Run("PRAGMA wal_checkpoint(TRUNCATE);") is not 0L)
+            finally
             {
-                return false;
+                SetBusyTimeout(connection, BusyTimeoutMilliseconds);
             }
 
-            using var tx = connection.BeginTransaction();
-            WriteMeta(connection, tx, DeletedTextRemovedKey, "1");
-            tx.Commit();
-            return true;
-
-            object? Run(string statement)
+            void Run(string statement)
             {
                 stop.ThrowIfCancellationRequested();
                 using var command = connection.CreateCommand();
                 command.CommandText = statement;
 
-                // Not the usual half minute of retries against a locked file: it is tried again another time.
+                // Not the usual half minute of retries against a locked file.
                 command.CommandTimeout = 1;
-                return command.ExecuteScalar();
+                command.ExecuteNonQuery();
             }
         }
         catch (Exception exception) when (exception is SqliteException or OperationCanceledException)
@@ -134,17 +148,33 @@ public sealed partial class SqliteHistoryStore
         }
     }
 
-    private static void TruncateWalQuietly(SqliteConnection connection)
+    /// <summary>
+    /// Empties the write-ahead file, which still holds the pages as they were before a delete. False when another
+    /// program is reading it: it is tried again while the app is idle.
+    /// </summary>
+    private bool TryEmptyWriteAheadFile(SqliteConnection connection)
     {
+        var emptied = false;
         try
         {
-            // The write-ahead file still holds the pages as they were before the delete.
             using var checkpoint = connection.CreateCommand();
             checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            checkpoint.ExecuteNonQuery();
+
+            // The first column is 0 when it was emptied; a reader makes it 1, not an error.
+            emptied = checkpoint.ExecuteScalar() is 0L;
         }
         catch (SqliteException)
         {
         }
+
+        _writeAheadMayHoldDeletedText = !emptied;
+        return emptied;
+    }
+
+    private static void SetBusyTimeout(SqliteConnection connection, int milliseconds)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = string.Create(CultureInfo.InvariantCulture, $"PRAGMA busy_timeout={milliseconds};");
+        command.ExecuteNonQuery();
     }
 }

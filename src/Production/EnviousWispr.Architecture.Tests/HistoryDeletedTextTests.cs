@@ -70,7 +70,7 @@ public sealed class HistoryDeletedTextTests
         });
     }
 
-    // Takes the five seconds SQLite waits for a locked file before it gives up.
+    // Takes the second the cleaning allows a locked file before it gives up.
     [Fact]
     public async Task ALockedFileIsLeftAsItWasAndCleanedAnotherTime()
     {
@@ -94,7 +94,6 @@ public sealed class HistoryDeletedTextTests
         });
     }
 
-    // Takes the five seconds SQLite waits for the reader before it gives up.
     [Fact]
     public async Task AFileAnotherProgramIsReadingIsNotTakenForClean()
     {
@@ -108,6 +107,31 @@ public sealed class HistoryDeletedTextTests
             using (var reader = Open(path))
             {
                 Execute(reader, "BEGIN; SELECT COUNT(*) FROM history_entries;");
+                Assert.False(await store.RemoveDeletedTextAsync());
+                Execute(reader, "ROLLBACK;");
+            }
+
+            Assert.True(await store.RemoveDeletedTextAsync());
+            Assert.False(FileHolds(path, SecretTrigram));
+        });
+    }
+
+    // Takes the five seconds the delete waits for the reader before it goes on.
+    [Fact]
+    public async Task AWordDeletedWhileAnotherProgramReadsIsErasedOnceItStops()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "history.db");
+            using var store = new SqliteHistoryStore(path);
+            var secret = Entry($"the {Secret} word", Now);
+            Assert.True((await store.AddAsync(secret, 30, Now)).Succeeded);
+            Assert.True(await store.RemoveDeletedTextAsync());
+
+            using (var reader = Open(path))
+            {
+                Execute(reader, "BEGIN; SELECT COUNT(*) FROM history_entries;");
+                Assert.True((await store.DeleteAsync(secret.Id)).Succeeded);
                 Assert.False(await store.RemoveDeletedTextAsync());
                 Execute(reader, "ROLLBACK;");
             }

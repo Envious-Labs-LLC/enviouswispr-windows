@@ -235,7 +235,7 @@ public sealed class CancelledTakeFinisher(
                     finalized.SnippetMask,
                     originalText: processed.DeterministicText,
                     languageCode: finalized.TranslatedLanguageCode ?? DeliveryLanguagePolicy.For(transcript),
-                    spokenLanguageCode: DeliveryLanguagePolicy.SpokenLanguageIfTranslated(transcript, finalized.TranslatedLanguageCode),
+                    spokenLanguageCode: DeliveryLanguagePolicy.SpokenLanguageIfTranslated(finalized, transcript),
                     polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
                     polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
                     targetAppName: TargetAppNameResolver.Resolve(take.Target),

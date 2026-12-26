@@ -19,6 +19,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private const string CountedEntriesSql =
         "((SELECT COUNT(*) FROM history_entries) - (SELECT COUNT(*) FROM history_entries WHERE meeting_id IS NOT NULL))";
     private const int CurrentSchemaVersion = 7;
+    private const int BusyTimeoutMilliseconds = 5000;
     private const int SqliteErrorCantOpen = 14;
     private const int SqliteErrorCorrupt = 11;
     private const int SqliteErrorNotADb = 26;

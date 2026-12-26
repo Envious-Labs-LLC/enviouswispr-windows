@@ -1,3 +1,4 @@
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -62,11 +63,14 @@ public static class HistoryRetranscriptionPresentation
         (isFileEntry ? "Your original file isn't changed." : "Your recording isn't changed.");
 
     /// <summary>Said before the run when the model does not know the entry's language; null otherwise.</summary>
-    public static string? LanguageWarning(string? entryLanguageCode, FinalAsrEngine model)
+    /// <summary>Asked about the language the words were spoken in, which the run hears them in.</summary>
+    public static string? LanguageWarning(DictationHistoryEntry entry, FinalAsrEngine model)
     {
-        var language = LanguageCatalog.NormalizeOrDefault(entryLanguageCode);
+        ArgumentNullException.ThrowIfNull(entry);
+        var language = LanguageCatalog.NormalizeOrDefault(entry.SpokenWordsLanguageCode);
+        var saved = entry.SpokenLanguageCode is null ? "This entry is saved as" : "This was spoken in";
         return language != LanguageCatalog.AutomaticCode && !LanguageCatalog.IsSupported(model, language)
-            ? $"This entry is saved as {LanguageCatalog.EnglishNameFor(language)}, which {SpeechModels.For(model).Name} doesn't know. " +
+            ? $"{saved} {LanguageCatalog.EnglishNameFor(language)}, which {SpeechModels.For(model).Name} doesn't know. " +
                 "If that's right, the new text will be wrong."
             : null;
     }
