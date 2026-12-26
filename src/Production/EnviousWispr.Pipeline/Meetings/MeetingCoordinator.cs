@@ -521,10 +521,24 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         return true;
     }
 
-    public async Task<bool> RenameMeetingAsync(
+    public Task<bool> RenameMeetingAsync(
         Guid meetingId,
         string? newTitle,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SetTitleAsync(meetingId, newTitle, typedByPerson: true, cancellationToken);
+
+    /// <summary>The title the summary suggests. Taken only where the meeting has none, so a typed title stays.</summary>
+    public Task<bool> ApplySuggestedTitleAsync(
+        Guid meetingId,
+        string suggestedTitle,
+        CancellationToken cancellationToken = default) =>
+        SetTitleAsync(meetingId, suggestedTitle, typedByPerson: false, cancellationToken);
+
+    private async Task<bool> SetTitleAsync(
+        Guid meetingId,
+        string? newTitle,
+        bool typedByPerson,
+        CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var enteredGate = false;
@@ -540,11 +554,16 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 return false;
             }
 
+            if (!typedByPerson && !string.IsNullOrWhiteSpace(record.Title))
+            {
+                return false;
+            }
+
             var normalized = string.IsNullOrWhiteSpace(newTitle) ? null : newTitle.Trim();
             var updated = record with
             {
                 Title = normalized,
-                HasCustomTitle = normalized is not null,
+                HasCustomTitle = typedByPerson && normalized is not null,
             };
             await _env.Store.SaveRecordAsync(updated, cancellationToken).ConfigureAwait(false);
             if (_activeRecord?.Id == meetingId)
@@ -1205,23 +1224,19 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     var key = $"{segment.FileName}:{offsetSamples}:{pieceLen}";
                     if (!pass.Pieces.TryGetValue(key, out var heard))
                     {
-                        var text = await TranscribePieceYieldingToDictationAsync(
+                        var transcript = await TranscribePieceYieldingToDictationAsync(
                             samples.AsMemory(offsetSamples, pieceLen),
                             pass,
                             reportEngineId,
                             cancellationToken).ConfigureAwait(false);
-                        heard = string.IsNullOrWhiteSpace(text)
+                        heard = string.IsNullOrWhiteSpace(transcript.Text)
                             ? []
-                            :
-                            [
-                                new MeetingTranscriptTurn(
-                                    Guid.NewGuid(),
-                                    track,
-                                    pieceStartMs,
-                                    Math.Max(pieceEndMs, pieceStartMs + 1),
-                                    text.Trim(),
-                                    text.Trim()),
-                            ];
+                            : MeetingTextUtilities.SplitAtPauses(
+                                track,
+                                transcript.Text.Trim(),
+                                transcript.TokenTimings,
+                                pieceStartMs,
+                                pieceEndMs);
                         pass.Pieces[key] = heard;
                         await KeepFinishedPiecesAsync(pass).ConfigureAwait(false);
                     }
@@ -1234,7 +1249,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
     }
 
-    private async Task<string?> TranscribePieceYieldingToDictationAsync(
+    private async Task<Transcript> TranscribePieceYieldingToDictationAsync(
         ReadOnlyMemory<float> pieceSamples,
         MeetingPass pass,
         Action<string> reportEngineId,
@@ -1302,7 +1317,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                             DictationSessionId.Create(),
                             pieceSamples,
                             MeetingAudioFormat.SampleRate,
-                            MeetingAudioFormat.Channels);
+                            MeetingAudioFormat.Channels,
+                            WantsWordTimes: true);
                         var transcript = engine is IBackgroundTranscriptionEngine backgroundEngine
                             ? await backgroundEngine.TranscribePreAdmittedBackgroundAsync(requestAudio, linkedCts.Token).ConfigureAwait(false)
                             : await engine.TranscribeAsync(requestAudio, linkedCts.Token).ConfigureAwait(false);
@@ -1311,7 +1327,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                             reportEngineId(transcript.EngineId);
                         }
 
-                        return transcript.Text;
+                        return transcript;
                     }
                     finally
                     {

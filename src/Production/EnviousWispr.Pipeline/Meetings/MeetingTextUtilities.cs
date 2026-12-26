@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
@@ -53,6 +54,72 @@ public static class MeetingTextUtilities
         return updated;
     }
 
+    /// <summary>A pause longer than this inside one side's words is where the other side's words can go (the Mac's rule).</summary>
+    public const int TurnSplitPauseMs = 1_500;
+
+    /// <summary>
+    /// The turns of one piece of one side's audio: one for each stretch of speech, so that both sides can be put in
+    /// the order people spoke. Without word times the piece stays one turn.
+    /// </summary>
+    public static IReadOnlyList<MeetingTranscriptTurn> SplitAtPauses(
+        MeetingTrackKind track,
+        string text,
+        IReadOnlyList<TranscriptTokenTiming>? times,
+        long pieceStartMs,
+        long pieceEndMs)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        pieceEndMs = Math.Max(pieceEndMs, pieceStartMs + 1);
+        // A punctuation mark alone is not a word: an engine can time a "?" well after the speech it ends.
+        var spoken = times?.Where(time => time.Text.Any(char.IsLetterOrDigit)).ToArray();
+        var sidecar = spoken is { Length: > 0 }
+            ? TranscriptTimingSidecarBuilder.BuildFromTokenTimings(text, spoken, (int)(pieceEndMs - pieceStartMs))
+            : null;
+        if (sidecar is null)
+        {
+            return [new(Guid.NewGuid(), track, pieceStartMs, pieceEndMs, text, text)];
+        }
+
+        var turns = new List<MeetingTranscriptTurn>();
+        var run = new List<TranscriptTimingSpan>();
+        long? heardUntil = null;
+        foreach (var span in sidecar.Spans)
+        {
+            // A word whose time was only guessed says nothing about a pause.
+            var heard = span.Provenance != TranscriptTimingProvenance.Estimated;
+            if (heard && span.StartMs - heardUntil > TurnSplitPauseMs)
+            {
+                turns.Add(TimedTurn(track, text, run, pieceStartMs));
+                run.Clear();
+            }
+
+            run.Add(span);
+            if (heard)
+            {
+                heardUntil = Math.Max(heardUntil ?? 0, span.EndMs);
+            }
+        }
+
+        turns.Add(TimedTurn(track, text, run, pieceStartMs));
+        return turns;
+    }
+
+    private static MeetingTranscriptTurn TimedTurn(
+        MeetingTrackKind track,
+        string pieceText,
+        List<TranscriptTimingSpan> spans,
+        long pieceStartMs)
+    {
+        var offset = spans[0].Utf16Start;
+        var text = pieceText[offset..spans[^1].Utf16End];
+        long[] timings =
+        [
+            .. spans.SelectMany(span => (long[])
+                [span.Utf16Start - offset, pieceStartMs + span.StartMs, pieceStartMs + span.EndMs]),
+        ];
+        return new(Guid.NewGuid(), track, timings[1], pieceStartMs + spans.Max(span => span.EndMs), text, text, timings);
+    }
+
     public static string ComposePlainTranscript(IReadOnlyList<MeetingTranscriptTurn> turns)
     {
         ArgumentNullException.ThrowIfNull(turns);
@@ -62,10 +129,20 @@ public static class MeetingTextUtilities
         }
 
         var sb = new StringBuilder();
+        MeetingTranscriptTurn? block = null;
         foreach (var turn in turns)
         {
             if (string.IsNullOrWhiteSpace(turn.Text))
             {
+                continue;
+            }
+
+            // One side's neighbouring stretches of speech read as one block. Past a minute it may end, but only at
+            // a sentence's end. Turns without word times were not split at pauses and are printed as they are.
+            if (block is { TextTimings: not null } && turn.TextTimings is not null && turn.Track == block.Track &&
+                (turn.EndMs - block.StartMs <= MeetingAudioFormat.SegmentSeconds * 1000L || !".?!…。？！".Contains(sb[^1])))
+            {
+                sb.Append(' ').Append(turn.Text.Trim());
                 continue;
             }
 
@@ -74,6 +151,7 @@ public static class MeetingTextUtilities
                 sb.AppendLine();
             }
 
+            block = turn;
             sb.Append('[')
                 .Append(FormatClock(turn.StartMs))
                 .Append("] ")
@@ -83,6 +161,35 @@ public static class MeetingTextUtilities
         }
 
         return sb.ToString();
+    }
+
+    // A turn's stored timings, as the engine timings the subtitle timing is built from.
+    private static List<TranscriptTokenTiming>? StoredTimings(MeetingTranscriptTurn turn)
+    {
+        var text = turn.RawText ?? turn.Text;
+        if (turn.TextTimings is not { Count: > 0 } timings || timings.Count % 3 != 0)
+        {
+            return null;
+        }
+
+        var tokens = new List<TranscriptTokenTiming>(timings.Count / 3);
+        for (var i = 0; i < timings.Count; i += 3)
+        {
+            var from = timings[i];
+            var to = i + 3 < timings.Count ? timings[i + 3] : text.Length;
+            if (from < 0 || to <= from || to > text.Length)
+            {
+                return null;
+            }
+
+            tokens.Add(new TranscriptTokenTiming(
+                text[(int)from..(int)to].Trim(),
+                TimeSpan.FromMilliseconds(timings[i + 1]),
+                TimeSpan.FromMilliseconds(timings[i + 2]),
+                EndMeasured: true));
+        }
+
+        return tokens;
     }
 
     public static (string BodyText, IReadOnlyList<SubtitleSpeakerSegment> Speakers, TranscriptTimingSidecar? Sidecar) BuildSubtitleInputs(
@@ -125,7 +232,7 @@ public static class MeetingTextUtilities
                 turn.Track.SpeakerLabel(),
                 startMs,
                 endMs));
-            pieces.Add(new TimedTranscriptPiece(text, startMs, endMs));
+            pieces.Add(new TimedTranscriptPiece(text, startMs, endMs, StoredTimings(turn)));
         }
 
         var bodyText = bodyBuilder.ToString();
