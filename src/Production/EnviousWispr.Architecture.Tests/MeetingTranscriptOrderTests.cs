@@ -20,6 +20,8 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
     private readonly MeetingStore _store;
     private readonly SqliteHistoryStore _history;
     private readonly MeetingCoordinator _coordinator;
+    private ITranscriptionEngine _engine = new TurnEngine();
+    private FinalAsrEngine _kind = FinalAsrEngine.Parakeet;
 
     public MeetingTranscriptOrderTests()
     {
@@ -27,8 +29,33 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
         _history = new(Path.Combine(_root, "history.db"));
         _coordinator = new(new MeetingCoordinatorEnvironment(
             new WasapiMeetingRecorder(_captures, TimeProvider.System), _store, _history, _arbiter,
-            () => new TurnEngine(), () => FinalAsrEngine.Parakeet, _ => Task.FromResult<AudioDeviceId?>(null),
+            () => _engine, () => _kind, _ => Task.FromResult<AudioDeviceId?>(null),
             () => [], MeetingWaveMixer.ReadMono16KhzWav, () => false, () => _arbiter.CurrentBackgroundToken, () => 30));
+    }
+
+    [Fact]
+    public async Task ACohereCallIsSentOneStretchOfSpeechAtATimeSoItReadsInTheOrderSpoken()
+    {
+        var engine = new StretchEngine();
+        (_engine, _kind) = (engine, FinalAsrEngine.CohereSmall);
+        var start = await _coordinator.StartMeetingAsync("Call");
+        // Four seconds each, taking turns: the call, then the microphone, and again.
+        foreach (var (mic, system) in new[] { (0f, 0.1f), (0.4f, 0f), (0f, 0.15f), (0.45f, 0f) })
+        {
+            _captures.Mic!.Emit(4, mic);
+            _captures.System!.Emit(4, system);
+        }
+
+        await _coordinator.StopMeetingAsync();
+        await _coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(
+            string.Join(Environment.NewLine, "[00:00] Call audio: First question?", "[00:04] You: First answer.",
+                "[00:08] Call audio: Second question?", "[00:12] You: Second answer."),
+            (await _store.TryGetAsync(start.Record!.Id))!.TranscriptText);
+        // The quiet around each stretch is not sent: four seconds of speech and 200 ms either side of it.
+        Assert.Equal(4, engine.Seconds.Count);
+        Assert.All(engine.Seconds, seconds => Assert.InRange(seconds, 4.0, 4.5));
     }
 
     [Fact]
@@ -141,6 +168,27 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
                 : ("First question? Second question?", new[] { 5.0, 5.4, 20.0, 20.4 });
             var words = text.Split(' ').Select((word, i) => Token(" " + word, seconds[i])).ToArray();
             return Task.FromResult(new Transcript(audio.SessionId, text, EngineId, audio.WantsWordTimes ? words : []));
+        }
+    }
+
+    // As Cohere does, gives no word times. What it heard is told by how loud the audio is.
+    private sealed class StretchEngine : ITranscriptionEngine
+    {
+        public List<double> Seconds { get; } = [];
+
+        public string EngineId => $"{CohereModelIds.Small}:cpu:in-process";
+
+        public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
+        {
+            Seconds.Add(audio.Samples.Length / 16_000.0);
+            var text = (int)Math.Round(audio.Samples.Span.ToArray().Max() * 20) switch
+            {
+                2 => "First question?",
+                3 => "Second question?",
+                8 => "First answer.",
+                _ => "Second answer.",
+            };
+            return Task.FromResult(new Transcript(audio.SessionId, text, EngineId, []));
         }
     }
 

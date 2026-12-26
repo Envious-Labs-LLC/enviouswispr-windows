@@ -1218,35 +1218,69 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 var piece = samples.AsSpan(offsetSamples, pieceLen);
                 if (!AudioPieceCutter.IsSilent(piece))
                 {
-                    var pieceStartMs = segment.StartMs + (long)Math.Round(offsetSamples * 1000.0 / MeetingAudioFormat.SampleRate);
-                    var pieceEndMs = segment.StartMs + (long)Math.Round((offsetSamples + pieceLen) * 1000.0 / MeetingAudioFormat.SampleRate);
-
-                    var key = $"{segment.FileName}:{offsetSamples}:{pieceLen}";
-                    if (!pass.Pieces.TryGetValue(key, out var heard))
+                    foreach (var part in PartsToSend(piece, pass.Resolution!.EffectiveEngine))
                     {
-                        var transcript = await TranscribePieceYieldingToDictationAsync(
-                            samples.AsMemory(offsetSamples, pieceLen),
-                            pass,
-                            reportEngineId,
-                            cancellationToken).ConfigureAwait(false);
-                        heard = string.IsNullOrWhiteSpace(transcript.Text)
-                            ? []
-                            : MeetingTextUtilities.SplitAtPauses(
-                                track,
-                                transcript.Text.Trim(),
-                                transcript.TokenTimings,
-                                pieceStartMs,
-                                pieceEndMs);
-                        pass.Pieces[key] = heard;
-                        await KeepFinishedPiecesAsync(pass).ConfigureAwait(false);
-                    }
+                        var from = offsetSamples + part.From;
+                        var startMs = segment.StartMs + (long)Math.Round((offsetSamples + part.SpeechStart) * 1000.0 / MeetingAudioFormat.SampleRate);
+                        var endMs = segment.StartMs + (long)Math.Round((offsetSamples + part.SpeechEnd) * 1000.0 / MeetingAudioFormat.SampleRate);
 
-                    destination.AddRange(heard);
+                        var key = $"{segment.FileName}:{from}:{part.Length}";
+                        if (!pass.Pieces.TryGetValue(key, out var heard))
+                        {
+                            var transcript = await TranscribePieceYieldingToDictationAsync(
+                                samples.AsMemory(from, part.Length),
+                                pass,
+                                reportEngineId,
+                                cancellationToken).ConfigureAwait(false);
+                            heard = string.IsNullOrWhiteSpace(transcript.Text)
+                                ? []
+                                : MeetingTextUtilities.SplitAtPauses(
+                                    track,
+                                    transcript.Text.Trim(),
+                                    transcript.TokenTimings,
+                                    startMs,
+                                    endMs);
+                            pass.Pieces[key] = heard;
+                            await KeepFinishedPiecesAsync(pass).ConfigureAwait(false);
+                        }
+
+                        destination.AddRange(heard);
+                    }
                 }
 
                 offsetSamples += pieceLen;
             }
         }
+    }
+
+    /// <summary>
+    /// What one piece sends to the engine, in samples, and where the speech in it starts and ends. Cohere gives
+    /// no word times, so it is sent each stretch of speech between pauses on its own, with 200 ms kept around it,
+    /// and the stretch's time is its turn's. The other engines get the piece whole. Ref: #661.
+    /// </summary>
+    private static List<(int From, int Length, int SpeechStart, int SpeechEnd)> PartsToSend(
+        ReadOnlySpan<float> piece,
+        FinalAsrEngine engine)
+    {
+        if (engine is not (FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall))
+        {
+            return [(0, piece.Length, 0, piece.Length)];
+        }
+
+        const int Padding = MeetingAudioFormat.SampleRate / 5;
+        var pause = TimeSpan.FromMilliseconds(MeetingTextUtilities.TurnSplitPauseMs);
+        var parts = new List<(int, int, int, int)>();
+        foreach (var stretch in new SpeechSegmenter(MeetingAudioFormat.SampleRate, pause).Segment(piece))
+        {
+            if (stretch.IsSpeech)
+            {
+                var from = Math.Max(0, stretch.StartSample - Padding);
+                var to = Math.Min(piece.Length, stretch.EndSample + Padding);
+                parts.Add((from, to - from, stretch.StartSample, stretch.EndSample));
+            }
+        }
+
+        return parts;
     }
 
     private async Task<Transcript> TranscribePieceYieldingToDictationAsync(
