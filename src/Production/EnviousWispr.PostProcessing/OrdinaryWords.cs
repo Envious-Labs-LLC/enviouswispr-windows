@@ -42,10 +42,12 @@ internal static class OrdinaryWords
             return true;
         }
 
-        return words.All(word => Listed(english, word, namesToo) || (own is not null && Listed(own, word, namesToo)));
+        return words.All(word =>
+            Listed(english, "en", word, namesToo) || (own is not null && Listed(own, code!, word, namesToo)));
     }
 
-    private static bool Listed(WordList list, string token, bool namesToo)
+    // Lower-cased by the list's own language: Turkish "KIRIK" is "kırık", not "kirik".
+    private static bool Listed(WordList list, string listCode, string token, bool namesToo)
     {
         var word = token.Trim('.', ',', '!', '?', ';', ':', '"');
 
@@ -55,9 +57,10 @@ internal static class OrdinaryWords
             return word is "a" or "A" or "i" or "I";
         }
 
-        var lower = word.ToLowerInvariant();
+        var lower = SeamCasingPolicies.ToLowerLocale(word, listCode);
         return list.Check(lower) ||
-            (namesToo && (list.Check(word) || list.Check(char.ToUpperInvariant(lower[0]) + lower[1..])));
+            (namesToo && (list.Check(word) ||
+                          list.Check(char.ToUpper(lower[0], SeamCasingPolicies.CasingCulture(listCode)) + lower[1..])));
     }
 
     private static WordList? List(string baseCode, bool wait)

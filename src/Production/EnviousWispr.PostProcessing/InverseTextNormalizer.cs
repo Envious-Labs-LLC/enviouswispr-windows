@@ -616,8 +616,9 @@ public static partial class InverseTextNormalizer
     // the same shape as an address, so the word before "at" and the site are both checked. Ref: #655.
     private const string EmailPattern =
         @"(?<![\w.@-])(?<name>[a-z][a-z0-9_]*(?:(?:\.|\s+(?:dot|underscore)\s+)[a-z0-9_]+){0,5})\s+at\s+" +
-        @"(?<site>[a-z0-9][a-z0-9-]*(?:(?:\.|\s+dot\s+)[a-z0-9][a-z0-9-]*){0,4}?)\s+dot\s+" +
-        @"(?<tld>com|org|io|co|dev|me|net|edu|gov|de|nl|fr|es|pt|pl|se|dk|fi|hu|cz|sk|ru|ua|ch|gr|ie|uk|eu|si|hr|lt|lv|ee|bg|ro)\b" +
+        @"(?<site>[a-z0-9][a-z0-9-]*(?:(?:\.|\s+dot\s+)[a-z0-9][a-z0-9-]*){0,4}?)(?:\s+dot\s+|\.)" +
+        @"(?<tld>com|org|io|co|dev|me|net|edu|gov|de|nl|fr|es|pt|pl|se|dk|fi|hu|cz|sk|ru|ua|ch|gr|ie|uk|eu|si|hr|lt|lv|ee|bg|ro" +
+        @"|au|nz|za|jp|cn|kr|mx|ar|sg|hk|tw|il|tr|ca)\b" +
         @"(?!\.[a-z0-9]|\s+dot\s+[a-z0-9])";
 
     private static string NormalizeEmails(string input) => Replace(input, EmailPattern, match =>
@@ -625,7 +626,10 @@ public static partial class InverseTextNormalizer
         var name = Replace(match.Groups["name"].Value, @"\s+underscore\s+", _ => "_");
         name = Replace(name, @"\s+dot\s+", _ => ".");
         var site = Replace(match.Groups["site"].Value, @"\s+dot\s+", _ => ".");
-        return IsProseSite(site.Split('.')[0]) || IsNoAddressName(input[..match.Index], name)
+        // An address the engine already wrote ("at gmail.com") stays: somewhere after "at" a dot must be spoken.
+        var afterAt = match.Value[(match.Groups["site"].Index - match.Index)..];
+        return !Regex.IsMatch(afterAt, @"\sdot\s", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)) ||
+               IsProseSite(site.Split('.')[0]) || IsNoAddressName(input[..match.Index], name)
             ? match.Value
             : $"{name}@{site.ToLowerInvariant()}.{match.Groups["tld"].Value.ToLowerInvariant()}";
     });

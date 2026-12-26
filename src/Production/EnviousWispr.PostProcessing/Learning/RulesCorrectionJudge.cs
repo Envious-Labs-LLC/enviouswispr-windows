@@ -325,10 +325,12 @@ public sealed class RulesCorrectionJudge : ICorrectionJudge
             return false;
         }
 
-        // "tail scale" to "Tailscale": a capital and no ordinary word says name as inner capitals do.
+        // "tail scale" to "Tailscale": a capital the person added, on no ordinary word, says name as inner capitals
+        // do. A capital the sentence start gave ("Ice cream" to "Icecream") says nothing.
         var joinedName = r[0].Surface;
         if (!IsStrongName(joinedName, _policy) &&
-            !(char.IsUpper(joinedName[0]) && !OrdinaryWords.AllOrdinary(joinedName, languageCode: null)))
+            !(char.IsUpper(joinedName[0]) && !char.IsUpper(original.TrimStart()[0]) &&
+              !OrdinaryWords.AllOrdinary(joinedName, languageCode: null)))
         {
             return false;
         }

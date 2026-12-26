@@ -16,10 +16,7 @@ public sealed class OrdinaryWordsTests
     [Fact]
     public async Task OrdinarySentencesStayAsSaidWithEveryPackAndNoLocalModel()
     {
-        static CustomWordEntry Learned(string alias, string word) =>
-            new([alias], word, learnedAliases: [alias], learnedAt: DateTimeOffset.UnixEpoch);
-        var words = BuiltinWords.Merge(
-            [Learned("their", "there"), Learned("proceed", "ProSeed"), Learned("cloud code", "Claude Code"), Learned("shiv on", "Siobhan")], []);
+        var words = BuiltinWords.Merge([], []);
         var pipeline = PatientPipeline.Create();
         var checker = new DeterministicLearnedWordChecker();
         var check = new LearnedWordCheckStep(() => checker);
@@ -45,14 +42,21 @@ public sealed class OrdinaryWordsTests
     public void ASavedWordStillCorrectsNamesKeepsPluralsAndLeavesOrdinaryWords(string saved, string said, string written) =>
         Assert.Equal(written, CustomWordCorrector.Correct(said, [new CustomWordEntry([], saved)]).Text);
 
+    [Fact]
+    public void AHeardAsFormThePersonTypedIsAlwaysChanged() =>
+        Assert.Equal("ask Kortex about it", CustomWordCorrector.Correct(
+            "ask cortex about it", [new CustomWordEntry(["cortex"], "Kortex")]).Text);
+
     [Theory]
-    [InlineData("proceed", "ProSeed", false)]
-    [InlineData("cloud code", "Claude Code", false)]
-    [InlineData("key note", "Keynote", false)]
-    [InlineData("prosede", "ProSeed", true)]
+    [InlineData("clawed", "Claude", false)]
+    [InlineData("Clod", "Claude", false)]
+    [InlineData("envious meat", "EnviousMeet", false)]
+    [InlineData("envious, need", "EnviousMeet", false)]
+    [InlineData("EnviousMe", "EnviousMeet", true)]
+    [InlineData("cortex", "Kortex", true)]
+    [InlineData("proceed", "ProSeed", true)]
     [InlineData("post hog", "PostHog", true)]
-    [InlineData("tail scale", "Tailscale", true)]
-    public async Task WithoutALocalModelOnlyWhatIsNotOrdinaryLanguageIsSwapped(string heard, string word, bool swapped)
+    public async Task WithoutALocalModelOnlyAShippedOrdinaryFormStaysAsSaid(string heard, string word, bool swapped)
     {
         var question = new LearnedWordCheckQuestion(1, heard, 0, heard.Length, 0, heard.Length, word);
         var answer = await new DeterministicLearnedWordChecker().DecideAsync([question], "en");
@@ -65,6 +69,7 @@ public sealed class OrdinaryWordsTests
     [InlineData("then", "than", false)]
     [InlineData("Jon", "John", true)]
     [InlineData("tail scale", "Tailscale", true)]
+    [InlineData("Ice cream", "Icecream", false)]
     public void WithoutALocalModelAGrammarSlipIsNotLearnedAndAJoinedNameIs(string before, string after, bool learned)
     {
         var run = Assert.Single(EditAlignment.Align($"I saw {before} today", $"I saw {after} today").Runs);
@@ -79,6 +84,9 @@ public sealed class OrdinaryWordsTests
     [InlineData("my email is john dot smith at gmail dot com", "my email is john.smith@gmail.com")]
     [InlineData("jane underscore doe at outlook dot com", "jane_doe@outlook.com")]
     [InlineData("write to sarah at contoso dot co dot uk today", "write to sarah@contoso.co.uk today")]
+    [InlineData("write to jane at example dot co.uk today", "write to jane@example.co.uk today")]
+    [InlineData("write to jane at example dot com dot au today", "write to jane@example.com.au today")]
+    [InlineData("write to jane at example.co.uk today", "write to jane at example.co.uk today")]
     [InlineData("I was looking at amazon dot com", "I was looking at amazon.com")]
     [InlineData("you can find us at acme dot com", "you can find us at acme.com")]
     [InlineData("john dash smith at acme dot com", "john dash smith at acme.com")]

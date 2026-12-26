@@ -226,11 +226,11 @@ public sealed class LearnedWordCheckTests : IDisposable
     {
         var manual = new CustomWordEntry("account", "AccountManual");
         var learned = new CustomWordEntry(
-            aliases: ["prosede"],
+            aliases: ["proceed"],
             replacement: "ProSeed",
-            learnedAliases: ["prosede"],
+            learnedAliases: ["proceed"],
             learnedAt: DateTimeOffset.UtcNow);
-        var snippet = new SnippetEntry("sig", "prosede without changing me");
+        var snippet = new SnippetEntry("sig", "proceed without changing me");
 
         var pipeline = new DeterministicTextPipeline();
         var effects = new RecordingEffects();
@@ -245,7 +245,7 @@ public sealed class LearnedWordCheckTests : IDisposable
 
         var transcript = new Transcript(
             DictationSessionId.Create(),
-            "open account and prosede then backslash sig",
+            "open account and proceed then backslash sig",
             "parakeet",
             DetectedLanguage: "en");
 
@@ -264,7 +264,7 @@ public sealed class LearnedWordCheckTests : IDisposable
             CancellationToken.None);
         Assert.Contains("AccountManual", enabledResult.Processed.Output.Text, StringComparison.Ordinal);
         Assert.Contains("ProSeed", enabledResult.Processed.Output.Text, StringComparison.Ordinal);
-        Assert.Contains("prosede without changing me", enabledResult.Processed.Output.Text, StringComparison.Ordinal);
+        Assert.Contains("proceed without changing me", enabledResult.Processed.Output.Text, StringComparison.Ordinal);
         Assert.Single(effects.CheckedEvents);
         Assert.True(effects.CheckedEvents[0].Changed);
 
