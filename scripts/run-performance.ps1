@@ -93,13 +93,13 @@ try {
         & $dotnet10 run --no-build --project '.\tools\performance-uat\EnviousWispr.Performance.Uat.csproj' `
             -c Release -- --output $shellPath
     }))
+    # No earlier step builds this tool. Built in a step of its own, so the next one times only the cycles.
+    $steps.Add((Invoke-PerformanceStep -Name 'reliability-build' -Action {
+        & $dotnet10 build '.\tools\reliability-uat\EnviousWispr.Reliability.Uat.csproj' -c Release --nologo -v quiet
+    }))
     $steps.Add((Invoke-PerformanceStep -Name 'reliability-cycles-1000' -Action {
-        # No earlier step builds this tool. Its build output is shown only when the build fails, so the
-        # report still reads the tool's own JSON.
-        $reliability = '.\tools\reliability-uat\EnviousWispr.Reliability.Uat.csproj'
-        $built = & $dotnet10 build $reliability -c Release --nologo -v quiet 2>&1
-        if ($LASTEXITCODE -ne 0) { $built; return }
-        & $dotnet10 run --no-build --project $reliability -c Release -- --iterations 1000
+        & $dotnet10 run --no-build --project '.\tools\reliability-uat\EnviousWispr.Reliability.Uat.csproj' `
+            -c Release -- --iterations 1000
     } -CaptureSafeJson))
 
     if ($IncludeLocalRuntime) {
