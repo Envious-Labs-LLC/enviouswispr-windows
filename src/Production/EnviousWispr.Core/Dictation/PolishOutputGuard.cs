@@ -190,18 +190,36 @@ public static partial class PolishOutputGuard
         ("create a pattern", ["create a pattern"]),
     ];
 
-    /// <summary>First lines a model writes about the text rather than as the text.</summary>
-    private static readonly string[] PreambleOpenings =
-    [
-        "here", "below", "the corrected", "the cleaned", "the polished", "the rewritten",
-        "corrected version", "cleaned", "polished",
-    ];
+    /// <summary>A whole first line a model writes about the text rather than as the text.</summary>
+    /// <remarks>
+    /// A CLOSED SET, NOT A LIST OF OPENINGS. "Here are my priorities for the week:" opens like a model talking
+    /// and is the lead-in somebody spoke, which the prompt tells the model to keep on its own line; judging by
+    /// the opening deleted it (#668). The shape follows macOS #2795, widened by wordings found in saved
+    /// answers: "cleaned-up", "version of your text", "Transcript to clean" (our own message echoed back). A
+    /// wrapper worded any other way stays visible, which is the safer direction.
+    /// </remarks>
+    [GeneratedRegex(
+        "^(?:" +
+        @"(?:here(?: is|['\u2019]s)|below is) (?:the |a |your )?" +
+        @"(?:(?:cleaned|corrected|polished|rewritten|edited|revised|updated|fixed|formatted|improved|final|new|translated)(?:[ -]up)? )?" +
+        "(?:transcript|text|version|translation)(?: with minimal edits)?" +
+        @"|(?:here(?: is|['\u2019]s)|below is) (?:the |a |your )?(?:cleaned|corrected|polished|edited|revised)(?:[ -]up)? version of " +
+        "(?:the |your )?(?:(?:dictated|provided|speech-to-text) )?(?:transcript|text|output|speech|message)(?: with minimal edits)?" +
+        "|this is the (?:cleaned|corrected|polished)(?:[ -]up)? (?:transcript|text|version)" +
+        "|(?:the |your )?(?:cleaned|corrected|polished|rewritten)(?:[ -]up)?(?: (?:transcript|text|version))?" +
+        "|the (?:cleaned|polished) (?:transcript|text) is(?: below)?" +
+        "|transcript(?: to clean)?" +
+        "|here you go" +
+        "):$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        1000)]
+    private static partial Regex AboutTheTextLineRegex();
 
     /// <summary>Pleasantries a model opens with before doing as it was asked.</summary>
     private static readonly string[] Acknowledgements =
     [
-        "Certainly!", "Sure!", "Sure,", "Of course!", "Got it.", "Got it!", "Absolutely!",
-        "Here you go:",
+        "Certainly!", "Certainly.", "Sure!", "Sure,", "Sure thing!", "Okay,", "Of course!", "Got it.", "Got it!",
+        "Absolutely!", "Here you go:",
     ];
 
     /// <summary>Lines that only appear in code.</summary>
@@ -602,7 +620,7 @@ public static partial class PolishOutputGuard
     }
 
     /// <remarks>
-    /// IT IS ONLY A HEADING IF THE PERSON DID NOT SAY ONE. "Here is the plan:" is a sentence people
+    /// IT IS ONLY A HEADING IF THE PERSON DID NOT SAY ONE. "Here is the new version:" is a sentence people
     /// dictate, and deleting their first line because a model also writes lines like it is the same
     /// mistake in the other direction.
     /// </remarks>
@@ -610,22 +628,7 @@ public static partial class PolishOutputGuard
     {
         var newline = wrote.IndexOf('\n', StringComparison.Ordinal);
         var firstLine = (newline < 0 ? wrote : wrote[..newline]).Trim();
-        if (firstLine.Length == 0 || firstLine.Length >= 100 || !firstLine.EndsWith(':'))
-        {
-            return false;
-        }
-
-        var opensLikeAModel = false;
-        foreach (var opening in PreambleOpenings)
-        {
-            if (StartsWithWholeWord(firstLine, opening))
-            {
-                opensLikeAModel = true;
-                break;
-            }
-        }
-
-        if (!opensLikeAModel)
+        if (firstLine.Length >= 100 || !IsAboutTheText(firstLine))
         {
             return false;
         }
@@ -650,40 +653,54 @@ public static partial class PolishOutputGuard
     /// <summary>Whether what the person said begins with this heading, past any spoken lead-in.</summary>
     private static bool OpensWithHeading(string said, string heading)
     {
-        if (heading.Length == 0)
-        {
-            return false;
-        }
-
-        var start = said.TrimStart();
+        var wanted = JoinedWords(heading);
+        var start = JoinedWords(said);
         for (var dropped = true; dropped;)
         {
+            // Asked before each lead-in comes off, because "Okay, here is the text:" may be what was said.
+            if (StartsWithWholeWord(start, wanted))
+            {
+                return true;
+            }
+
             dropped = false;
             foreach (var lead in SpokenLeadIns)
             {
-                if (!StartsWithWholeWord(start, lead))
+                if (StartsWithWholeWord(start, lead))
                 {
-                    continue;
+                    start = start[lead.Length..].TrimStart();
+                    dropped = true;
+                    break;
                 }
-
-                // EVERY BOUNDARY CHARACTER, NOT A CHOSEN FEW. Trimming a listed set left "okay!"
-                // with its exclamation mark in front of the heading, so a real dictated line was
-                // deleted over punctuation. The characters skipped here are exactly the ones that
-                // count as a word boundary one method below, so the two cannot disagree.
-                var rest = start[lead.Length..];
-                var at = 0;
-                while (at < rest.Length && !char.IsLetterOrDigit(rest[at]))
-                {
-                    at++;
-                }
-
-                start = rest[at..];
-                dropped = true;
-                break;
             }
         }
 
-        return StartsWithWholeWord(start, heading);
+        return false;
+    }
+
+    /// <summary>The words alone, one space apart, so a comma or a curly apostrophe changes nothing.</summary>
+    /// <remarks>
+    /// EVERY MARK GOES, NOT A CHOSEN FEW. A listed set left "okay!" with its exclamation mark in front of the
+    /// heading, and "here’s" did not match "here's", so a dictated line was deleted over punctuation.
+    /// </remarks>
+    private static string JoinedWords(string text)
+    {
+        var letters = text.Replace('\u2019', '\'')
+            .Select(character => char.IsLetterOrDigit(character) || character == '\'' ? character : ' ');
+        return string.Join(' ', new string([.. letters]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private static bool IsAboutTheText(string line)
+    {
+        try
+        {
+            return AboutTheTextLineRegex().IsMatch(line);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // NOT JUDGED, SO THE LINE STAYS: an extra line on screen rather than a lost take. Ref: #568.
+            return false;
+        }
     }
 
     /// <summary>Whether the text opens with this word, and not merely with these letters.</summary>
