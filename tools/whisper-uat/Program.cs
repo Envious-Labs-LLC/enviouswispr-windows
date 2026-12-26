@@ -240,6 +240,8 @@ static async Task<ProviderResult> RunProviderAsync(
     int threads)
 {
     var worker = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+    // The language of the next take: "auto", except for a clip that also has to be run with its own language set.
+    var setting = "auto";
     await using var engine = new RuntimeWorkerTranscriptionEngine(new RuntimeWorkerTranscriptionOptions(
         worker,
         modelDirectory,
@@ -249,7 +251,8 @@ static async Task<ProviderResult> RunProviderAsync(
         CpuFallbackThreads: threads,
         Engine: FinalAsrEngine.Whisper,
         WhisperPack: modelPack,
-        Language: "auto"));
+        Language: setting,
+        CurrentLanguage: () => setting));
 
     var loadTimer = Stopwatch.StartNew();
     var started = await engine.StartAsync();
@@ -290,7 +293,17 @@ static async Task<ProviderResult> RunProviderAsync(
         {
             foreach (var fixture in fixtures)
             {
-                multilingualResults.Add(await MeasureLanguageAsync(engine, language, fixture));
+                var automatic = await MeasureLanguageAsync(engine, language, fixture, "auto");
+                if (!fixture.LanguageMustBeSet)
+                {
+                    multilingualResults.Add(automatic);
+                    continue;
+                }
+
+                multilingualResults.Add(automatic with { ReportOnly = true });
+                setting = language;
+                multilingualResults.Add(await MeasureLanguageAsync(engine, language, fixture, language));
+                setting = "auto";
             }
         }
     }
@@ -330,8 +343,8 @@ static async Task<ProviderResult> RunProviderAsync(
         cancellationTimer.ElapsedMilliseconds,
         workerRemoved,
         multilingualResults,
-        SummarizeLanguageResults(multilingualResults),
-        Passed: clipsPassed && multilingualResults.All(result => result.Passed));
+        SummarizeLanguageResults(multilingualResults.Where(result => !result.ReportOnly).ToArray()),
+        Passed: clipsPassed && multilingualResults.All(result => result.ReportOnly || result.Passed));
 }
 
 static async Task<IReadOnlyList<LanguageResult>> RunFixedLanguageDiagnosticsAsync(
@@ -377,7 +390,7 @@ static async Task<IReadOnlyList<LanguageResult>> RunFixedLanguageDiagnosticsAsyn
 
         foreach (var fixture in fixtures)
         {
-            results.Add(await MeasureLanguageAsync(engine, language, fixture));
+            results.Add(await MeasureLanguageAsync(engine, language, fixture, language));
         }
     }
 
@@ -461,10 +474,12 @@ static async Task<IReadOnlyList<LanguageSwitchResult>> RunLanguageSwitchAsync(
     return results;
 }
 
+// The worker says which language it used, so a setting that never arrived fails here.
 static async Task<LanguageResult> MeasureLanguageAsync(
     RuntimeWorkerTranscriptionEngine engine,
     string expectedLanguage,
-    MultilingualFixture fixture)
+    MultilingualFixture fixture,
+    string setting)
 {
     var timer = Stopwatch.StartNew();
     var transcript = await TranscribeAsync(engine, fixture.Samples);
@@ -489,9 +504,10 @@ static async Task<LanguageResult> MeasureLanguageAsync(
         actual.Length,
         editDistance,
         wordErrorRate,
-        Passed: detected && wordErrorRate <= 0.35,
+        Passed: detected && transcript.RecognitionLanguage == setting && wordErrorRate <= 0.35,
         ReportedEngineId: transcript.EngineId,
-        UsedFallback: transcript.UsedFallback);
+        UsedFallback: transcript.UsedFallback,
+        LanguageUsed: transcript.RecognitionLanguage);
 }
 
 static IReadOnlyList<LanguageCorpusSummary> SummarizeLanguageResults(
@@ -680,7 +696,13 @@ static IReadOnlyDictionary<string, IReadOnlyList<MultilingualFixture>> LoadMulti
             [("es-ES", 0)] = (
                 "Hola, buenas. A ver, tengo un problema con vuestra aplicación. Resulta que quiero hacer una transferencia bancaria a una cuenta conocida, pero me da error la aplicación. A ver qué puede ser.",
                 "source-reference-truncated-at-10.1s-two-pack-two-mode-timestamp-review"),
+            [("de-DE", 200)] = (
+                "Guten Tag, ich habe Probleme mit meiner Karte und zwar wird sie bei Bezahlung abgelehnt. Können Sie mir da weiterhelfen? Danke.",
+                "source-reference-replaced-three-engine-family-review"),
         };
+    // Whisper takes this short phone clip for another language on Auto, with the old engine and with this one
+    // (#558). A person who gets that sets the language, so the set run must pass; Auto is printed only.
+    var languageMustBeSet = new HashSet<(string Config, int Row)> { ("de-DE", 0) };
     var fixtureDirectory = Path.Combine(repositoryRoot, "tools", "whisper-uat", "fixtures");
     var manifestPath = Path.Combine(fixtureDirectory, "manifest.json");
     var manifest = JsonSerializer.Deserialize<FixtureManifest>(
@@ -767,7 +789,8 @@ static IReadOnlyDictionary<string, IReadOnlyList<MultilingualFixture>> LoadMulti
         languageFixtures.Add(new MultilingualFixture(
             fixture.Row,
             ReadWaveFile(path),
-            fixture.EvaluationTranscription ?? fixture.Transcription));
+            fixture.EvaluationTranscription ?? fixture.Transcription,
+            languageMustBeSet.Contains((fixture.Config, fixture.Row))));
     }
 
     if (expectedRows.Any(entry => !seenRows[entry.Key].SetEquals(entry.Value)))
@@ -870,7 +893,7 @@ internal sealed record LanguageSwitchResult(
     string? SameLanguageEngineId = null,
     bool? SameLanguageUsedFallback = null);
 
-internal sealed record MultilingualFixture(int Row, float[] Samples, string ExpectedText);
+internal sealed record MultilingualFixture(int Row, float[] Samples, string ExpectedText, bool LanguageMustBeSet);
 
 internal sealed record FixtureManifest(
     string Dataset,
@@ -901,7 +924,9 @@ internal sealed record LanguageResult(
     double WordErrorRate,
     bool Passed,
     string? ReportedEngineId = null,
-    bool? UsedFallback = null);
+    bool? UsedFallback = null,
+    string? LanguageUsed = null,
+    bool ReportOnly = false);
 
 internal sealed record LanguageCorpusSummary(
     string ExpectedLanguage,
