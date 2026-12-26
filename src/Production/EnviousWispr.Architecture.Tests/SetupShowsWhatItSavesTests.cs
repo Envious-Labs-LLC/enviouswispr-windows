@@ -159,6 +159,12 @@ public sealed class SetupShowsWhatItSavesTests
     [InlineData("MainWindow.Onboarding.Rendering.cs", "private void RenderOnboarding", "previousStep is not null", true)]
     [InlineData("MainWindow.Onboarding.cs", "internal void OnboardingDownloadPillButton_Click", "OpenDownloads", true)]
     [InlineData("App.DictationRuntime.cs", "private void OnPushToTalkSignalled", "IsStartingOrRecording", true)]
+    [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task<bool> ApplyOnboardingPolishChoiceAsync", "OnboardingFlow.WithEngineChoices", true)]
+    [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task<bool> ApplyOnboardingPolishChoiceAsync", "Provider = PolishProvider", false)]
+    [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task AdvanceFromPolishChoiceAsync", "applyPolishNow", true)]
+    [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task ApplyOnboardingSelectedEnginesAsync", "engineBefore != speechEngine", true)]
+    [InlineData("MainWindow.xaml.cs", "public MainWindow(", "SetOnboardingReliabilityNotice(savedFiles.Title", true)]
+    [InlineData("MainWindow.Onboarding.cs", "private bool HeldForSetup", "_pendingOnboardingReliabilityNotice is null", true)]
     public void TheHandlerDoesWhatThePersonSees(string file, string method, string text, bool present)
     {
         var body = Body(file, method);

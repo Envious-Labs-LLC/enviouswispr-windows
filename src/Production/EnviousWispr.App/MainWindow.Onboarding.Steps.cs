@@ -578,6 +578,15 @@ public sealed partial class MainWindow
         if (_onboarding.Step == OnboardingStep.Downloads)
         {
             StartOnboardingDownloadsIfNeeded();
+            // A choice that needs no download counts at once; the speech choice waits for its model (#652).
+            if (polishInstalled && ApplyOnboardingEnginesChoice is { } applyPolishNow)
+            {
+                await applyPolishNow(
+                    _settings.Preferences.Dictation.FinalEngine,
+                    _onboarding.Choices.PolishChoice,
+                    _onboarding.Choices.EgOneModelId,
+                    _onboarding.Choices.CloudModelId).ConfigureAwait(true);
+            }
         }
         else if (ApplyOnboardingEnginesChoice is { } applyEngines)
         {

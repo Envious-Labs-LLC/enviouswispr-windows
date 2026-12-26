@@ -499,7 +499,12 @@ public sealed partial class MainWindow
             return false;
         }
 
-        SetOnboardingReliabilityNotice("Finish setting up EnviousWispr", "Finish setting up EnviousWispr, then try again.");
+        // A notice already there says something the person has nowhere else to read, so it stays.
+        if (_pendingOnboardingReliabilityNotice is null)
+        {
+            SetOnboardingReliabilityNotice("Finish setting up EnviousWispr", "You can open that page once setup is done.");
+        }
+
         return true;
     }
 
@@ -993,6 +998,8 @@ public sealed partial class MainWindow
 
             await ClearOnboardingCheckpointAsync().ConfigureAwait(true);
             ApplySettingsToControls();
+            // What Setup said does not come back when Setup is run again.
+            ClearOnboardingReliabilityNotice();
             ShowOnboarding(show: false);
             ProductNavigation.SelectedItem = HistoryNavItem;
             HistoryNavItem.Focus(FocusState.Programmatic);

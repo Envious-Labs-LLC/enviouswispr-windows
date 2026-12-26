@@ -509,6 +509,7 @@ public partial class App
             CloudModelId: cloudModelId);
         var openAiKeyStored = _credentialStore.GetStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found;
         var openAiKeyEntered = _window?.OnboardingEnteredOpenAiKey == true;
+        var engineBefore = (_presentation?.Settings.Current ?? _settings).Preferences.Dictation.FinalEngine;
         var saved = await TrySaveOnboardingSettingsAsync(latest => OnboardingFlow.WithEngineChoices(
             latest,
             choices,
@@ -520,7 +521,12 @@ public partial class App
             return;
         }
 
-        await TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);
+        // An AI polish choice made while a model downloads leaves the speech engine as it is (#652).
+        if (engineBefore != speechEngine || _onboardingDelivery is not { IsCompleted: false })
+        {
+            await TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);
+        }
+
         if (!Leaving)
         {
             await TryReconfigurePolishUnderHoldAsync().ConfigureAwait(true);
@@ -543,17 +549,16 @@ public partial class App
             return false;
         }
 
-        return await TrySaveOnboardingSettingsAsync(latest => latest with
-        {
-            Preferences = latest.Preferences with
-            {
-                Polish = latest.Preferences.Polish with
-                {
-                    Provider = PolishProvider.EgOne,
-                    EgOneModelId = egOneModelId,
-                },
-            },
-        }).ConfigureAwait(true);
+        return await TrySaveOnboardingSettingsAsync(latest => OnboardingFlow.WithEngineChoices(
+            latest,
+            new OnboardingChoices(
+                SpeechEngine: latest.Preferences.Dictation.FinalEngine,
+                PolishChoice: OnboardingPolishChoiceKind.EgOne,
+                EgOneModelId: egOneModelId,
+                CloudModelId: null),
+            (_, _) => null,
+            openAiKeyStored: false,
+            openAiKeyEntered: false)).ConfigureAwait(true);
     }
 
     private async Task<bool> TrySaveOnboardingSettingsAsync(Func<AppSettings, AppSettings> transform)

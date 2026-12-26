@@ -184,6 +184,11 @@ public sealed partial class MainWindow : Window, IDisposable
         if (SavedFilesCopy.AtStart(launch.SettingsLoad) is { } savedFiles)
         {
             ShowMessage(savedFiles.Title, savedFiles.Message, InfoBarSeverity.Warning);
+            // Setup covers the pages, so it says this too.
+            if (!settings.HasCompletedOnboarding)
+            {
+                SetOnboardingReliabilityNotice(savedFiles.Title, savedFiles.Message);
+            }
         }
     }
 
