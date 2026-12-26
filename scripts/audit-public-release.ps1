@@ -99,6 +99,12 @@ try {
             Evaluation = 'Hola, buenas. A ver, tengo un problema con vuestra aplicación. Resulta que quiero hacer una transferencia bancaria a una cuenta conocida, pero me da error la aplicación. A ver qué puede ser.'
             Status = 'source-reference-truncated-at-10.1s-two-pack-two-mode-timestamp-review'
         })
+    $reviewedEvaluationReferences.Add(
+        'de-DE/train/200',
+        [pscustomobject]@{
+            Evaluation = 'Guten Tag, ich habe Probleme mit meiner Karte und zwar wird sie bei Bezahlung abgelehnt. Können Sie mir da weiterhelfen? Danke.'
+            Status = 'source-reference-replaced-three-engine-family-review'
+        })
     $reviewedFixturePaths = [System.Collections.Generic.HashSet[string]]::new(
         [StringComparer]::Ordinal)
     $reviewedFixtureRows = [System.Collections.Generic.HashSet[string]]::new(
