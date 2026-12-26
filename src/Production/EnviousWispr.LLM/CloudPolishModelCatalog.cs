@@ -17,13 +17,13 @@ public enum CloudModelCatalogStatus
     KeyRejected,
     ProviderUnavailable,
     InvalidResponse,
+    /// <summary>The service knows the key and will not let it list models; polishing with it may still work.</summary>
+    ListingDenied,
 }
 
 public sealed record CloudModelCatalogResult(
     CloudModelCatalogStatus Status,
-    IReadOnlyList<string> ModelIds,
-    // The service knows the key and will not let it list models; it may still let it polish.
-    bool ListingDenied = false);
+    IReadOnlyList<string> ModelIds);
 
 /// <summary>
 /// Lists transcript-polish model IDs exposed to the founder's direct provider
@@ -136,6 +136,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
             case CloudModelCatalogStatus.CredentialUnavailable:
             case CloudModelCatalogStatus.ProviderUnavailable:
             case CloudModelCatalogStatus.InvalidResponse:
+            case CloudModelCatalogStatus.ListingDenied:
                 return new CloudKeyHealthResult(CloudKeyHealthStatus.Inconclusive, []);
 
             case CloudModelCatalogStatus.Ready:
@@ -320,7 +321,10 @@ public sealed class CloudPolishModelCatalog : IDisposable
         }
         catch (CatalogHttpException exception)
         {
-            return Empty(exception.Status) with { ListingDenied = exception.ListingDenied };
+            // Under a ChatGPT plan there is no key to limit: a refusal there ends the session, as before.
+            return Empty(exception.Status == CloudModelCatalogStatus.ListingDenied
+                ? CloudModelCatalogStatus.KeyRejected
+                : exception.Status);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -411,7 +415,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
         }
         catch (CatalogHttpException exception)
         {
-            return (Empty(exception.Status) with { ListingDenied = exception.ListingDenied }, credential.Value);
+            return (Empty(exception.Status), credential.Value);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -596,14 +600,13 @@ public sealed class CloudPolishModelCatalog : IDisposable
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var rejected = response.StatusCode == HttpStatusCode.Unauthorized ||
-            providerRejectsForbidden && response.StatusCode == HttpStatusCode.Forbidden ||
             response.StatusCode == HttpStatusCode.BadRequest &&
             body.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase);
         throw new CatalogHttpException(
-            rejected
-                ? CloudModelCatalogStatus.KeyRejected
-                : CloudModelCatalogStatus.ProviderUnavailable,
-            listingDenied: rejected && response.StatusCode == HttpStatusCode.Forbidden);
+            rejected ? CloudModelCatalogStatus.KeyRejected
+            : providerRejectsForbidden && response.StatusCode == HttpStatusCode.Forbidden
+                ? CloudModelCatalogStatus.ListingDenied
+            : CloudModelCatalogStatus.ProviderUnavailable);
     }
 
     internal static bool IsExcludedModelId(string? modelId) =>
@@ -647,10 +650,8 @@ public sealed class CloudPolishModelCatalog : IDisposable
     private static CatalogHttpException InvalidResponse() =>
         new(CloudModelCatalogStatus.InvalidResponse);
 
-    private sealed class CatalogHttpException(CloudModelCatalogStatus status, bool listingDenied = false) : Exception
+    private sealed class CatalogHttpException(CloudModelCatalogStatus status) : Exception
     {
         public CloudModelCatalogStatus Status { get; } = status;
-
-        public bool ListingDenied { get; } = listingDenied;
     }
 }

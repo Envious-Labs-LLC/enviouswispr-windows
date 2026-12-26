@@ -107,6 +107,8 @@ public static class PolishProviderCopy
                 "Windows Credential Manager could not provide the stored key. No provider request was sent.",
             PolishModelDiscoveryStatus.KeyRejected =>
                 $"{DisplayName(provider)} rejected the stored key while listing models. Replace the key and try again.",
+            PolishModelDiscoveryStatus.ListingDenied =>
+                $"{DisplayName(provider)} does not let this key list models. AI polish may still work with it.",
             PolishModelDiscoveryStatus.ProviderUnavailable =>
                 $"{DisplayName(provider)} model discovery is temporarily unavailable. Check your connection and try again.",
             PolishModelDiscoveryStatus.InvalidResponse =>

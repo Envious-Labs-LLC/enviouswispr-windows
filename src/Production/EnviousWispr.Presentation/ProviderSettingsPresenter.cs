@@ -47,6 +47,7 @@ public enum PolishModelDiscoveryStatus
     KeyRejected,
     ProviderUnavailable,
     InvalidResponse,
+    ListingDenied,
 }
 
 public sealed record PolishModelDiscovery(

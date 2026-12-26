@@ -83,7 +83,7 @@ public sealed partial class MainWindow
             {
                 var suggested = _session.Provider.RecommendedModel(provider, OpenAiAuthMode.ApiKey) ??
                     GetDefaultCloudModelFallback(provider);
-                PopulateOnboardingCloudModels(provider, [suggested], suggested);
+                PopulateOnboardingCloudModels(provider, new[] { suggested }, suggested);
             }
 
             _openAiAuthMode = OpenAiAuthMode.ApiKey;

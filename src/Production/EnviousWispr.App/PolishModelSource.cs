@@ -70,11 +70,7 @@ internal sealed class PolishModelSource : IPolishModelSource, IDisposable
         CancellationToken cancellationToken)
     {
         using var catalog = new CloudPolishModelCatalog(new CandidateKey(candidateKey));
-        var cloud = await catalog.DiscoverAsync(provider, cancellationToken).ConfigureAwait(false);
-        // Only a key the service calls wrong counts as refused.
-        return cloud.ListingDenied
-            ? new PolishModelDiscovery(PolishModelDiscoveryStatus.ProviderUnavailable, [])
-            : Describe(cloud);
+        return Describe(await catalog.DiscoverAsync(provider, cancellationToken).ConfigureAwait(false));
     }
 
     private static PolishModelDiscovery Describe(CloudModelCatalogResult cloud) =>
@@ -87,6 +83,7 @@ internal sealed class PolishModelSource : IPolishModelSource, IDisposable
                 CloudModelCatalogStatus.KeyRejected => PolishModelDiscoveryStatus.KeyRejected,
                 CloudModelCatalogStatus.ProviderUnavailable => PolishModelDiscoveryStatus.ProviderUnavailable,
                 CloudModelCatalogStatus.InvalidResponse => PolishModelDiscoveryStatus.InvalidResponse,
+                CloudModelCatalogStatus.ListingDenied => PolishModelDiscoveryStatus.ListingDenied,
                 _ => throw new ArgumentOutOfRangeException(nameof(cloud), cloud.Status, null),
             },
             cloud.ModelIds);
