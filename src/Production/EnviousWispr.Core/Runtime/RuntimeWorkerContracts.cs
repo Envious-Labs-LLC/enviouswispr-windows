@@ -124,7 +124,8 @@ public sealed record RuntimeWorkerTranscriptionRequest(
     string MemoryMapName,
     int SampleCount,
     string? Language = null,
-    bool WantsWordTimes = false);
+    bool WantsWordTimes = false,
+    bool ClearVoiceOnly = false);
 
 public sealed record RuntimeWorkerTranscript(
     Guid SessionId,

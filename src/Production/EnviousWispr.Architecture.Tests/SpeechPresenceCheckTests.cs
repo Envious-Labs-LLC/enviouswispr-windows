@@ -90,6 +90,30 @@ public sealed class SpeechPresenceCheckTests
         Assert.False(check.Judge(new float[1024]).HasSpeech);
     }
 
+    // The quiet last piece of a dictation: what passes the bar for a take must not be enough for it (#609).
+    [Fact]
+    public void AStretchAskedForAClearVoiceRefusesAFaintOneATakeWouldKeep()
+    {
+        using var check = Load();
+        var faint = VowelLike(3 * Rate);
+
+        Assert.True(check.Judge(faint).HasSpeech);
+        var strict = check.Judge(faint, clearVoiceOnly: true);
+        Assert.False(strict.HasSpeech);
+        Assert.InRange(strict.HighestScore, 0.095f, 0.5f);
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0.1f)]
+    [InlineData(0.01f)]
+    public void KnownWordsAreAClearVoiceAsTheyAreAndTurnedFarDown(float gain)
+    {
+        using var check = Load();
+
+        Assert.True(check.Judge(Scaled(Speech.Audio.Samples.Span, gain), clearVoiceOnly: true).HasSpeech);
+    }
+
     [Fact]
     public void TheCheckNeverChangesTheAudio()
     {
@@ -152,6 +176,29 @@ public sealed class SpeechPresenceCheckTests
         Assert.DoesNotContain(log, entry => entry.Event == AppEventCode.SpeechCheckUnavailable);
     }
 
+    // The stub's score says whether the request asked for a clear voice only: 0.41 when it did (#609).
+    [Fact]
+    public async Task AQuietEndingLeftOutIsAskedOfTheWorkerAndLoggedApartFromAnEmptyTake()
+    {
+        var worker = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+        await using var supervisor = new RuntimeWorkerSupervisor(
+            worker, ["--test-transcribe-stub", "--test-heard-nothing"], maximumRestarts: 0);
+        var log = new List<AppLogEntry>();
+        await using var engine = new RuntimeWorkerTranscriptionEngine(
+            supervisor,
+            "test:card",
+            provider: RuntimeProviderKind.Vulkan,
+            logger: new Collected(log));
+
+        var transcript = await engine.TranscribeAsync(
+            new CapturedAudio(DictationSessionId.Create(), new float[Rate], Rate, 1, ClearVoiceOnly: true));
+
+        Assert.True(transcript.NobodySpoke);
+        var line = Assert.Single(log, entry => entry.Event == AppEventCode.SpeechCheckLeftOutQuietEnding);
+        Assert.Equal(new SpeechCheckDiagnostic(1_000, 41), line.SpeechCheck);
+        Assert.DoesNotContain(log, entry => entry.Event == AppEventCode.SpeechCheckHeardNothing);
+    }
+
     [Fact]
     public async Task TheSpeechCheckLinesStayOnThisPcEvenWithUsageMetricsOn()
     {
@@ -168,12 +215,14 @@ public sealed class SpeechPresenceCheckTests
                 logger.Write(new AppLogEntry(
                     now, AppEventCode.SpeechCheckHeardNothing, SpeechCheck: new SpeechCheckDiagnostic(1_200, 4)));
                 logger.Write(new AppLogEntry(now, AppEventCode.SpeechCheckUnavailable));
+                logger.Write(new AppLogEntry(
+                    now, AppEventCode.SpeechCheckLeftOutQuietEnding, SpeechCheck: new SpeechCheckDiagnostic(900, 12)));
             }
 
             Assert.Empty(transport.Events);
             Assert.Empty(observed);
             var lines = await File.ReadAllLinesAsync(path);
-            Assert.Equal(2, lines.Length);
+            Assert.Equal(3, lines.Length);
             Assert.True(JsonLineFileLogger.TryParseRecord(lines[0], out var record));
             Assert.Equal(new SpeechCheckDiagnostic(1_200, 4), record!.SpeechCheck);
         });
@@ -194,6 +243,31 @@ public sealed class SpeechPresenceCheckTests
                 "tone" => level * MathF.Sin(2 * MathF.PI * 1_000 * index / Rate),
                 _ => 0f,
             };
+        }
+
+        return samples;
+    }
+
+    // Harmonics of a low voice with two formants, pulsing four times a second: the model half hears it, scoring
+    // about 0.35, between the bar for a take (0.095) and the bar for a clear voice (0.5).
+    private static float[] VowelLike(int count)
+    {
+        const double Pitch = 100;
+        var samples = new float[count];
+        for (var index = 0; index < count; index++)
+        {
+            var time = index / (double)Rate;
+            var voice = 0d;
+            for (var harmonic = 1; harmonic < 30; harmonic++)
+            {
+                var frequency = Pitch * harmonic;
+                var formants = Math.Exp(-Math.Pow((frequency - 700) / 300, 2)) +
+                    (0.6 * Math.Exp(-Math.Pow((frequency - 1_200) / 300, 2)));
+                voice += Math.Sin(2 * Math.PI * frequency * time) * formants;
+            }
+
+            var pulse = 0.5 - (0.5 * Math.Cos(2 * Math.PI * 4 * time));
+            samples[index] = (float)(0.05 * voice * pulse);
         }
 
         return samples;

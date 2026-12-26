@@ -113,6 +113,58 @@ public static class AudioQuietCut
     /// <summary>Minimum overall speech peak required to consider a recording valid after a degraded lead.</summary>
     public const float MinimumDegradedLeadReferencePeak = 0.005f;
 
+    /// <summary>Under this much (ms) of a stretch as loud as its dictation's words, the stretch counts as quiet (#609).</summary>
+    public const int QuietStretchVoicedMs = 120;
+
+    /// <summary>
+    /// Whether a stretch holds almost nothing as loud as the words around it: under <see cref="QuietStretchVoicedMs"/>
+    /// of it is louder than a line drawn from the whole dictation, the higher of twice its quietest twentieth and 0.12
+    /// of its loud tenth, in 40 ms frames. The measure is the Mac's (<c>WhisperSilentTailFilter</c>). Quiet words are
+    /// quiet by it too, so it never decides alone that nothing was said. Ref: #609.
+    /// </summary>
+    public static bool IsQuietAgainst(ReadOnlySpan<float> stretch, ReadOnlySpan<float> dictation, int sampleRate = DefaultSampleRate)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sampleRate, 0);
+
+        var frameSamples = Math.Max(1, sampleRate * TailPreserveFrameMs / 1000);
+        var levels = FrameLevels(dictation, frameSamples);
+        if (levels.Length == 0)
+        {
+            return false;
+        }
+
+        Array.Sort(levels);
+        var line = Math.Max(Math.Max(2 * levels[levels.Length / 20], 0.12 * levels[(int)(levels.Length * 0.9)]), 0.0003);
+        var voiced = 0;
+        foreach (var level in FrameLevels(stretch, frameSamples))
+        {
+            if (level > line)
+            {
+                voiced++;
+            }
+        }
+
+        return voiced * TailPreserveFrameMs < QuietStretchVoicedMs;
+    }
+
+    // The level of every whole frame; a part frame at the end is left out.
+    private static double[] FrameLevels(ReadOnlySpan<float> audio, int frameSamples)
+    {
+        var levels = new double[audio.Length / frameSamples];
+        for (var frame = 0; frame < levels.Length; frame++)
+        {
+            var energy = 0.0;
+            foreach (var sample in audio.Slice(frame * frameSamples, frameSamples))
+            {
+                energy += sample * (double)sample;
+            }
+
+            levels[frame] = Math.Sqrt(energy / frameSamples);
+        }
+
+        return levels;
+    }
+
     /// <summary>
     /// Extends a candidate cut point past voiced speech by <see cref="QuietTailPaddingMs"/> (#950) so
     /// soft trailing consonants are not hard-clipped.

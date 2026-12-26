@@ -36,6 +36,10 @@ public sealed class SpeechPresenceCheck : IDisposable
 
     private const int ShortestJudged = Frame * FramesInARow;
 
+    // A STRETCH ALREADY QUIET AGAINST ITS DICTATION IS HELD TO A CLEAR VOICE: one frame at 0.5. Room tone and the
+    // end of a breath after the last words pass the bar above, and Whisper writes a line over them (#609).
+    private const float ClearVoiceScore = 0.5f;
+
     // The second look: a copy turned up until its loud frames reach this level, at most this many times.
     private const double LoudFrameTarget = 0.1;
     private const double MaximumGain = 100;
@@ -93,7 +97,9 @@ public sealed class SpeechPresenceCheck : IDisposable
     }
 
     /// <summary>16 kHz mono. Stops at the first speech found.</summary>
-    public SpeechPresence Judge(ReadOnlySpan<float> samples)
+    /// <param name="samples">The audio as it would go to the engine.</param>
+    /// <param name="clearVoiceOnly">Only a clear voice counts: asked of a stretch that is quiet against its dictation.</param>
+    public SpeechPresence Judge(ReadOnlySpan<float> samples, bool clearVoiceOnly = false)
     {
         // Too short to hold two frames: nothing to judge by.
         if (samples.Length < ShortestJudged)
@@ -105,7 +111,7 @@ public sealed class SpeechPresenceCheck : IDisposable
         // words are lost to a check that exists only to leave them out when there are none.
         try
         {
-            return Listen(samples);
+            return Listen(samples, clearVoiceOnly ? (ClearVoiceScore, 1) : (SpeechScore, FramesInARow));
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
@@ -115,11 +121,11 @@ public sealed class SpeechPresenceCheck : IDisposable
 
     public void Dispose() => _session.Dispose();
 
-    private SpeechPresence Listen(ReadOnlySpan<float> samples)
+    private SpeechPresence Listen(ReadOnlySpan<float> samples, (float Score, int Frames) bar)
     {
         var highest = 0f;
         var levels = Measure(samples);
-        if (Hears(samples, levels.Loud, ref highest))
+        if (Hears(samples, levels.Loud, bar, ref highest))
         {
             return new SpeechPresence(HasSpeech: true, highest);
         }
@@ -129,7 +135,7 @@ public sealed class SpeechPresenceCheck : IDisposable
         if (levels.Loud > 0 &&
             levels.Loudest >= KnockOverLoud * levels.Loud &&
             samples.Length - past >= ShortestJudged &&
-            Hears(samples[past..], Measure(samples[past..]).Loud, ref highest))
+            Hears(samples[past..], Measure(samples[past..]).Loud, bar, ref highest))
         {
             return new SpeechPresence(HasSpeech: true, highest);
         }
@@ -139,9 +145,9 @@ public sealed class SpeechPresenceCheck : IDisposable
 
     // As it is, then turned up: a quiet or whispered voice is heard better louder. The copy goes to the
     // model only.
-    private bool Hears(ReadOnlySpan<float> samples, double loud, ref float highest)
+    private bool Hears(ReadOnlySpan<float> samples, double loud, (float Score, int Frames) bar, ref float highest)
     {
-        if (Scan(samples, ref highest))
+        if (Scan(samples, bar, ref highest))
         {
             return true;
         }
@@ -158,7 +164,7 @@ public sealed class SpeechPresenceCheck : IDisposable
             louder[index] = Math.Clamp(samples[index] * gain, -1f, 1f);
         }
 
-        return Scan(louder, ref highest);
+        return Scan(louder, bar, ref highest);
     }
 
     // THE LOUD FRAMES' LEVEL (their 90th percentile), not the loudest sample: one key click before quiet
@@ -192,7 +198,7 @@ public sealed class SpeechPresenceCheck : IDisposable
         return (loud, loudest, loudestFrame);
     }
 
-    private bool Scan(ReadOnlySpan<float> samples, ref float highest)
+    private bool Scan(ReadOnlySpan<float> samples, (float Score, int Frames) bar, ref float highest)
     {
         var input = new float[Context + Frame];
         var state = new float[StateLength];
@@ -219,8 +225,8 @@ public sealed class SpeechPresenceCheck : IDisposable
             var score = result[0].GetTensorDataAsSpan<float>()[0];
             highest = Math.Max(highest, score);
             // Written so that a score that is not a number counts as speech.
-            inARow = score < SpeechScore ? 0 : inARow + 1;
-            if (inARow >= FramesInARow)
+            inARow = score < bar.Score ? 0 : inARow + 1;
+            if (inARow >= bar.Frames)
             {
                 return true;
             }

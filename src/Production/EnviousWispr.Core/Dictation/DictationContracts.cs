@@ -16,6 +16,7 @@ public enum AudioCaptureOutcome
 
 /// <param name="WantsWordTimes">A time for every word is wanted, not only the text. Only file transcription asks: it costs the engine an extra pass. Ref: #547.</param>
 /// <param name="Language">The language to read this audio in, in place of the setting. Only a second reading of a piece sets it (<see cref="DictationLanguage"/>). Ref: #598.</param>
+/// <param name="ClearVoiceOnly">This audio is quiet against the dictation it ends: an engine with a speech check reads it only when a clear voice is in it. Only the last piece of a dictation that already has words sets it. Ref: #609.</param>
 public sealed record CapturedAudio(
     DictationSessionId SessionId,
     ReadOnlyMemory<float> Samples,
@@ -25,7 +26,8 @@ public sealed record CapturedAudio(
     AppError? Error = null,
     int DrainedPreRollSampleCount = 0,
     bool WantsWordTimes = false,
-    string? Language = null);
+    string? Language = null,
+    bool ClearVoiceOnly = false);
 
 /// <param name="EndMeasured">The end was measured in the audio. False where an engine takes it from the next word's start, so subtitle export may shorten it. Ref: #547.</param>
 public sealed record TranscriptTokenTiming(

@@ -911,12 +911,15 @@ public sealed partial class StreamingTranscriptionController
                 silenceSamples: tailCoverage.SilenceSamples,
                 sampleRate: audio.SampleRate > 0 ? audio.SampleRate : null);
             // The tail goes on from the pieces. A copy, so a tail that fails adds nothing to what was typed.
+            // Its end is compared with the whole take (#609), unless a stretch still waits to be read again:
+            // the tail is that stretch's second reading (#578).
             tail = await TranscribePossiblyLongAudioAsync(
                     engine,
                     tailAudio,
                     cancellationToken,
                     singleAttemptForSalvage: singleAttemptForSalvage,
-                    language: _language.Copy())
+                    language: _language.Copy(),
+                    endingOf: _carriedThroughSample > _streamedThroughSample ? null : audio.Samples)
                 .ConfigureAwait(false);
             _phaseJournal?.Record(
                 UatRuntimePhase.FinalTailReturned,
@@ -1011,6 +1014,9 @@ public sealed partial class StreamingTranscriptionController
             NobodySpoke = false,
             UsedFallback = usedFallback,
             DegradedError = degradedError,
+            // A last piece no engine read says nothing about the language: the typed words carry it.
+            DetectedLanguage = tail.DetectedLanguage ?? _lastCommittedTranscript?.DetectedLanguage,
+            RecognitionLanguage = tail.RecognitionLanguage ?? _lastCommittedTranscript?.RecognitionLanguage,
         };
     }
 
@@ -1157,7 +1163,8 @@ public sealed partial class StreamingTranscriptionController
         bool applyShortQuietFloorGate = false,
         bool singleAttemptForSalvage = false,
         Func<CapturedAudio, CancellationToken, Task<Transcript>>? pieceInvoker = null,
-        DictationLanguage? language = null)
+        DictationLanguage? language = null,
+        ReadOnlyMemory<float>? endingOf = null)
     {
         using var dictation = DictationScope.Begin(audio.SessionId.Value);
         // One instance for one reading of one dictation: a reading of the whole take again starts its own.
@@ -1166,6 +1173,12 @@ public sealed partial class StreamingTranscriptionController
             DecodePieceAsync(engine, pieceAudio, singleAttemptForSalvage, pieceInvoker, token);
         var sampleRate = audio.SampleRate > 0 ? audio.SampleRate : AudioQuietCut.DefaultSampleRate;
         var maxPieceSamples = checked(sampleRate * AudioQuietCut.MaximumPieceSeconds);
+        // THE LAST PIECE OF A DICTATION THAT ALREADY HAS WORDS: quiet against the whole of it, it is read only for
+        // a clear voice, so Whisper writes no line over room tone or a breath (#609).
+        CapturedAudio Ending(CapturedAudio last) =>
+            endingOf is { } take && AudioQuietCut.IsQuietAgainst(last.Samples.Span, take.Span, sampleRate)
+                ? last with { ClearVoiceOnly = true }
+                : last;
         if (audio.Samples.Length <= maxPieceSamples)
         {
             if (applyShortQuietFloorGate &&
@@ -1176,7 +1189,7 @@ public sealed partial class StreamingTranscriptionController
                 return new Transcript(audio.SessionId, string.Empty, engine.EngineId);
             }
 
-            return language.Stamp(await language.ReadAsync(audio, ReadPieceAsync, cancellationToken)
+            return language.Stamp(await language.ReadAsync(Ending(audio), ReadPieceAsync, cancellationToken)
                 .ConfigureAwait(false));
         }
 
@@ -1207,7 +1220,9 @@ public sealed partial class StreamingTranscriptionController
             Transcript pieceTranscript;
             try
             {
-                pieceTranscript = await language.ReadAsync(audio with { Samples = piece }, ReadPieceAsync, cancellationToken)
+                var next = audio with { Samples = piece };
+                pieceTranscript = await language.ReadAsync(
+                        offset == audio.Samples.Length ? Ending(next) : next, ReadPieceAsync, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (TranscriptionEngineException exception) when (
