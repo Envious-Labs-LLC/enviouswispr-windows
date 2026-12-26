@@ -364,6 +364,36 @@ public sealed class OllamaPolishProviderTests
         Assert.All(results, r => Assert.Equal(PolishAttemptStatus.Polished, r.Status));
     }
 
+    [Fact]
+    public async Task ALongerJapaneseTakeIsGivenTimeAndRoomForItsLength()
+    {
+        var text = new string('\u4E88', 900);
+        var clock = new RecordingClock();
+        var handler = new ScriptedHandler(request => JsonResponse(
+            request.RequestUri!.AbsolutePath == "/api/tags"
+                ? Tags("""{"name":"qwen3:4b","capabilities":["completion"]}""")
+                : Chat(text)));
+        await using var provider = new OllamaPolishProvider(new OllamaPolishOptions(null, "qwen3:4b"), handler, clock: clock);
+
+        await provider.TryPolishAsync(new PolishRequest(Input with { Text = text }, "ja"));
+
+        using var sent = JsonDocument.Parse(handler.Exchanges.Last(exchange => exchange.Uri.AbsolutePath == "/api/chat").Body);
+        Assert.Equal(1_000, sent.RootElement.GetProperty("options").GetProperty("num_predict").GetInt32());
+        Assert.Equal(TimeSpan.FromSeconds(19.5), clock.Due);
+    }
+
+    /// <summary>Notes how long the whole attempt was allowed, and never ends it.</summary>
+    private sealed class RecordingClock : TimeProvider
+    {
+        public TimeSpan Due { get; private set; }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Due = dueTime;
+            return TimeProvider.System.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, period);
+        }
+    }
+
     private static string Tags(params string[] models) =>
         $"{{\"models\":[{string.Join(',', models)}]}}";
 

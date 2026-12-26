@@ -20,7 +20,7 @@ public sealed record CloudPolishOptions(
             ? ChatGptPlanModels.PreferredModelId
             : "gpt-4o-mini",
         PolishProvider.Anthropic => "claude-haiku-4-5",
-        PolishProvider.Gemini => "gemini-3.7-flash",
+        PolishProvider.Gemini => "gemini-3.8-flash",
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Not a cloud provider."),
     };
 
@@ -34,13 +34,16 @@ public sealed record CloudPolishOptions(
         var id = modelId.ToLowerInvariant();
         return provider switch
         {
+            // "gpt-oss" and any name with a tag ("gpt-oss:20b") run on this PC, not at OpenAI (#665).
             PolishProvider.OpenAI =>
-                id.StartsWith("gpt-", StringComparison.Ordinal) ||
-                id.StartsWith("o-", StringComparison.Ordinal) ||
-                id.StartsWith("o1", StringComparison.Ordinal) ||
-                id.StartsWith("o3", StringComparison.Ordinal) ||
-                id.StartsWith("o4", StringComparison.Ordinal) ||
-                id.StartsWith("chatgpt-", StringComparison.Ordinal),
+                !id.Contains(':', StringComparison.Ordinal) &&
+                !id.StartsWith("gpt-oss", StringComparison.Ordinal) &&
+                (id.StartsWith("gpt-", StringComparison.Ordinal) ||
+                 id.StartsWith("o-", StringComparison.Ordinal) ||
+                 id.StartsWith("o1", StringComparison.Ordinal) ||
+                 id.StartsWith("o3", StringComparison.Ordinal) ||
+                 id.StartsWith("o4", StringComparison.Ordinal) ||
+                 id.StartsWith("chatgpt-", StringComparison.Ordinal)),
             PolishProvider.Anthropic => id.StartsWith("claude-", StringComparison.Ordinal),
             PolishProvider.Gemini => id.StartsWith("gemini-", StringComparison.Ordinal),
             _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Not a cloud provider."),

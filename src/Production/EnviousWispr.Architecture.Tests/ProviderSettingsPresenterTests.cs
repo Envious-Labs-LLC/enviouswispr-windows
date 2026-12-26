@@ -131,10 +131,10 @@ public sealed class ProviderSettingsPresenterTests
         Assert.Null(kept.ModelToApply);
         Assert.Equal(-1, kept.SelectedIndex);
 
-        // An unrecognized model or a model from another provider falls back to the first available model.
+        // A model from another provider is cleared when the list has no recommended model to put in its place.
         var replaced = await RefreshAsync(presenter, PolishProvider.OpenAI, null, "claude-haiku", chooseDefault: true).WaitAsync(Patience);
-        Assert.Equal("gpt-a", replaced!.ModelToApply);
-        Assert.Equal(0, replaced.SelectedIndex);
+        Assert.Equal(string.Empty, replaced!.ModelToApply);
+        Assert.Equal(-1, replaced.SelectedIndex);
 
         // A model in the listing is selected, whatever its case.
         var matched = await RefreshAsync(presenter, PolishProvider.OpenAI, null, " GPT-B ", chooseDefault: true).WaitAsync(Patience);

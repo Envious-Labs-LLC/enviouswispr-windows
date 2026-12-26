@@ -1392,6 +1392,11 @@ public sealed partial class MainWindow
             _selectedEgOneModelId ??= EnginePolishPresentation.EgOneFullModelId;
             _selectedPolishModelId = _polishModelSetByApp = _selectedEgOneModelId;
         }
+        else if (ProviderSettingsPresenter.UsesAModel(provider) && _settings is { } saved)
+        {
+            _selectedPolishModelId = _polishModelSetByApp =
+                _session.Provider.RememberedSelection(provider, saved.Preferences.Polish);
+        }
 
         UpdateActivePolishProviderDisplay();
         SetPolishProviderChooserOpen(false);
@@ -1404,7 +1409,8 @@ public sealed partial class MainWindow
         var chooseDefault = allowDefaultModel && provider != PolishProvider.EgOne;
         await RefreshPolishModelChoicesAsync(
             provider,
-            chooseDefault: chooseDefault).ConfigureAwait(true);
+            chooseDefault: chooseDefault,
+            restored: true).ConfigureAwait(true);
         if (provider == PolishProvider.EgOne)
         {
             UpdateEgOneCards();
@@ -1503,6 +1509,18 @@ public sealed partial class MainWindow
             OllamaModelCatalog.SameModel(row.Id, current)) == true;
     }
 
+    /// <summary>A new Ollama address is saved on leaving the box, so a dictation uses what the list was read from (#665).</summary>
+    internal void OllamaEndpointTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!_isApplyingSettings && _settings is { } saved &&
+            !string.Equals(NullIfBlank(OllamaEndpointTextBox.Text), saved.Preferences.Polish.OllamaEndpoint, StringComparison.Ordinal))
+        {
+            _ = TriggerAutoSaveAsync();
+            // The model chosen at the old address may not be at the new one.
+            _ = RefreshPolishModelChoicesAsync(PolishProvider.Ollama, chooseDefault: true);
+        }
+    }
+
     internal async void SaveApiKeyButton_Click(object sender, RoutedEventArgs e)
     {
         var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
@@ -1524,6 +1542,10 @@ public sealed partial class MainWindow
                 {
                     _openAiAuthMode = OpenAiAuthMode.ApiKey;
                     UpdateOpenAiAuthModeUi();
+                    if (string.Equals(_selectedPolishModelId, ChatGptPlanModels.PreferredModelId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _selectedPolishModelId = _polishModelSetByApp = string.Empty;
+                    }
                 }
 
                 _cloudKeyRejectedProvider = null;
@@ -1640,11 +1662,13 @@ public sealed partial class MainWindow
 
     /// <param name="ollamaChange">A download or removal just made on the Ollama models block, to repair the field against; null otherwise.</param>
     /// <param name="silentPoll">True when triggered by background live polling or startup detection so the Ollama models block is not re-fetched.</param>
+    /// <param name="restored">True after a change of provider, when the selection is that provider's remembered model.</param>
     private async Task RefreshPolishModelChoicesAsync(
         PolishProvider provider,
         bool chooseDefault,
         OllamaModelChange? ollamaChange = null,
-        bool silentPoll = false)
+        bool silentPoll = false,
+        bool restored = false)
     {
         if (!IsSettingsPageLoaded || PolishModelPicker is null || OllamaEndpointTextBox is null)
         {
@@ -1679,6 +1703,12 @@ public sealed partial class MainWindow
             CloudApiKeyPrivacyFootnote.Visibility = isCloudProvider && !isPlanMode
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+        }
+
+        // ANOTHER PROVIDER'S NAME IS NOT AN OLLAMA MODEL (#665): shown, it read as chosen and every dictation failed.
+        if (provider == PolishProvider.Ollama && !_session.Provider.CanBeModelOf(provider, _selectedPolishModelId))
+        {
+            _selectedPolishModelId = _polishModelSetByApp = string.Empty;
         }
 
         var hasSavedModelForProvider = !isPlanMode && HasSavedModelForProvider(provider);
@@ -1788,14 +1818,20 @@ public sealed partial class MainWindow
         }
         else
         {
-            choices = _session.Provider.Choose(listing, _selectedPolishModelId, chooseDefault && !selectedMeanwhile);
+            // An Ollama field with nothing in it takes the first good list, whenever Ollama answers.
+            var mayChoose = chooseDefault || (provider == PolishProvider.Ollama && _selectedPolishModelId.Length == 0);
+            choices = _session.Provider.Choose(
+                listing,
+                _selectedPolishModelId,
+                mayChoose && !selectedMeanwhile,
+                restored && !isPlanMode && !selectedMeanwhile);
         }
 
         var replaceUnsupportedPlanModel = isPlanMode &&
             choices.Discovery is { Status: PolishModelDiscoveryStatus.Ready } &&
             choices.Models.Count > 0 &&
             choices.SelectedIndex < 0 &&
-            choices.ModelToApply is null;
+            string.IsNullOrEmpty(choices.ModelToApply);
         if (replaceUnsupportedPlanModel)
         {
             choices = choices with
@@ -1847,7 +1883,10 @@ public sealed partial class MainWindow
             !isPlanMode && HasSavedModelForProvider(provider),
             isRefreshing: false);
 
-        if (replaceUnsupportedPlanModel && appliedAutoModel)
+        // WHAT THE APP PUT INTO THE OLLAMA FIELD IS SAVED (#665): a downloaded model was shown as chosen and not kept.
+        if ((replaceUnsupportedPlanModel && appliedAutoModel) ||
+            (provider == PolishProvider.Ollama && !selectedMeanwhile &&
+             !string.Equals(_selectedPolishModelId, selectionBefore, StringComparison.Ordinal)))
         {
             _ = TriggerAutoSaveAsync();
         }
@@ -1871,10 +1910,12 @@ public sealed partial class MainWindow
 
             SetLiveText(
                 ApiKeyStatusText,
-                PolishProviderCopy.ModelDiscoveryNotice(
-                    provider,
-                    provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey,
-                    discovery));
+                choices.GoneModelId is { } gone
+                    ? PolishProviderCopy.ModelNoLongerAvailable(CloudModelDisplayNames.Format(gone, provider))
+                    : PolishProviderCopy.ModelDiscoveryNotice(
+                        provider,
+                        provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey,
+                        discovery));
             UpdateActivePolishProviderDisplay();
             UpdateHistoryPolishState();
         }
@@ -1908,7 +1949,7 @@ public sealed partial class MainWindow
                 .ToArray();
             PolishModelPicker.ItemsSource = pickerItems;
             PolishModelPicker.PlaceholderText = pickerItems.Length > 0
-                ? "Choose an available model"
+                ? "Choose a model"
                 : "No models listed";
             PolishModelPicker.SelectedIndex = selectedIndex >= 0 && selectedIndex < pickerItems.Length
                 ? selectedIndex

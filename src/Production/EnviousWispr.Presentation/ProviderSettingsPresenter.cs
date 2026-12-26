@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Security;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Polish;
@@ -89,12 +90,14 @@ public interface IPolishModelSource
 /// <param name="SelectedIndex">Which of them matches the selected model id, or -1.</param>
 /// <param name="ModelToApply">A model id to apply to the selection, or null to keep the current selection.</param>
 /// <param name="Discovery">What discovery reported, or null when the provider has nothing to discover.</param>
+/// <param name="GoneModelId">The remembered model the service no longer lists, when there is one.</param>
 public sealed record PolishModelChoices(
     PolishProvider Provider,
     IReadOnlyList<string> Models,
     int SelectedIndex,
     string? ModelToApply,
-    PolishModelDiscovery? Discovery);
+    PolishModelDiscovery? Discovery,
+    string? GoneModelId = null);
 
 /// <summary>What a provider offers, as listed for one refresh.</summary>
 /// <param name="Ticket">Which refresh asked; the page checks it is still the latest right before applying.</param>
@@ -347,14 +350,40 @@ public sealed class ProviderSettingsPresenter
     /// </remarks>
     public bool IsCurrent(int ticket) => ticket == Volatile.Read(ref _discoveryVersion);
 
+    /// <summary>Whether a saved model name can be this provider's. Another provider's name is not (#665).</summary>
+    public bool CanBeModelOf(PolishProvider provider, string? modelId)
+    {
+        var id = modelId?.Trim() ?? string.Empty;
+        if (id.Length == 0 || provider != PolishProvider.Ollama)
+        {
+            return id.Length > 0 && _models.ModelIdBelongsTo(id, provider);
+        }
+
+        // An Ollama name with a tag may look like anything ("gpt-oss:20b"); a bare cloud or built-in name is not one.
+        return id.Contains(':', StringComparison.Ordinal) ||
+            (!EnginePolishPresentation.IsKnownEgOneModelId(id) &&
+             !_models.ModelIdBelongsTo(id, PolishProvider.OpenAI) &&
+             !_models.ModelIdBelongsTo(id, PolishProvider.Anthropic) &&
+             !_models.ModelIdBelongsTo(id, PolishProvider.Gemini));
+    }
+
+    /// <summary>The model to show on switching to a provider: the one chosen for it before, else none.</summary>
+    public string RememberedSelection(PolishProvider provider, PolishPreferences saved)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        var remembered = saved.Provider == provider ? saved.ModelId : saved.RememberedModel(provider);
+        return CanBeModelOf(provider, remembered) ? remembered!.Trim() : string.Empty;
+    }
+
     /// <summary>Works out what the model picker should show, from a listing and the active selection.</summary>
     /// <param name="currentModelId">The selected model id at the moment of applying - not when the listing was asked for.</param>
     /// <param name="chooseDefault">Whether an unset or unlisted selection should fall back to an available choice.</param>
+    /// <param name="restored">Whether the selection is a remembered model brought back by a change of provider.</param>
     /// <remarks>
     /// PURE, AND READ AT THE MOMENT OF APPLYING. A selection updated while the listing was out is the one
     /// the person wants; deciding against the value as it was when the request left would overwrite it.
     /// </remarks>
-    public PolishModelChoices Choose(PolishModelListing listing, string currentModelId, bool chooseDefault)
+    public PolishModelChoices Choose(PolishModelListing listing, string currentModelId, bool chooseDefault, bool restored = false)
     {
         ArgumentNullException.ThrowIfNull(listing);
         ArgumentNullException.ThrowIfNull(currentModelId);
@@ -362,15 +391,22 @@ public sealed class ProviderSettingsPresenter
         var current = currentModelId.Trim();
         var selectedIndex = IndexOf(models, current, listing.Provider);
         string? modelToApply = null;
+
+        // A REMEMBERED MODEL THE SERVICE NO LONGER LISTS IS NOT BROUGHT BACK (#665): the person chooses again,
+        // and until then a dictation uses the recommended one. Only a list the service sent can say so.
+        if (restored && IsCloudProvider(listing.Provider) && current.Length > 0 && selectedIndex < 0 &&
+            listing.Discovery is { Status: PolishModelDiscoveryStatus.Ready, ModelIds.Count: > 0 } &&
+            IndexOfDated(models, current) < 0)
+        {
+            return new PolishModelChoices(listing.Provider, models, -1, string.Empty, listing.Discovery, current);
+        }
+
         if (chooseDefault && selectedIndex < 0 && models.Count > 0)
         {
             // Keep an existing model that still belongs to the selected cloud provider (for example, when
             // rotating an API key while a custom or deprecated snapshot ID is configured); only pick a
             // default from the list when unset or from a different provider.
-            var shouldChoose = IsCloudProvider(listing.Provider)
-                ? !_models.ModelIdBelongsTo(current, listing.Provider)
-                : current.Length == 0 || selectedIndex < 0;
-            if (shouldChoose)
+            if (!IsCloudProvider(listing.Provider) || !_models.ModelIdBelongsTo(current, listing.Provider))
             {
                 if (listing.Provider == PolishProvider.Ollama)
                 {
@@ -397,10 +433,19 @@ public sealed class ProviderSettingsPresenter
                         selectedIndex = firstLocalIndex;
                     }
                 }
-                else
+                else if (!IsCloudProvider(listing.Provider))
                 {
                     modelToApply = models[0];
                     selectedIndex = 0;
+                }
+                else
+                {
+                    // THE APP NEVER PICKS A MODEL THAT COSTS MORE THAN THE RECOMMENDED ONE (#665): that one or its
+                    // dated name, else none and the person chooses. Another provider's name is cleared.
+                    var recommended = _models.RecommendedModel(listing.Provider) ?? string.Empty;
+                    selectedIndex = IndexOf(models, recommended, listing.Provider);
+                    selectedIndex = selectedIndex >= 0 ? selectedIndex : IndexOfDated(models, recommended);
+                    modelToApply = selectedIndex >= 0 ? models[selectedIndex] : current.Length > 0 ? string.Empty : null;
                 }
             }
         }
@@ -452,6 +497,24 @@ public sealed class ProviderSettingsPresenter
             if (provider == PolishProvider.Ollama
                     ? Core.Polish.OllamaModelCatalog.SameModel(models[i], current)
                     : string.Equals(models[i], current, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Where this model's dated name sits (<c>name-20251001</c> or <c>name-2024-07-18</c>), or -1.</summary>
+    /// <remarks>THE DATE AND NOTHING ELSE, so a sibling such as <c>name-pro</c> never stands in for <c>name</c>.</remarks>
+    private static int IndexOfDated(IReadOnlyList<string> models, string name)
+    {
+        for (var i = 0; i < models.Count && name.Length > 0; i++)
+        {
+            if (models[i].StartsWith(name + "-", StringComparison.OrdinalIgnoreCase) &&
+                models[i][(name.Length + 1)..] is var date &&
+                (date.Length == 8 && date.All(char.IsAsciiDigit) ||
+                 DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)))
             {
                 return i;
             }

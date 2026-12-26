@@ -160,6 +160,7 @@ public sealed class GeminiPolishProvider : CloudPolishProviderBase
             case "gemini-3-flash-preview":
                 config["thinkingConfig"] = new { thinkingLevel = "minimal" };
                 break;
+            case "gemini-3.8-flash":
             case "gemini-3.7-flash":
             case "gemini-3.1-pro-preview":
             case "gemini-3.1-pro-preview-customtools":

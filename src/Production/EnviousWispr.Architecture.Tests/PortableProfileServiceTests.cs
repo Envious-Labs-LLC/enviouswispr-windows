@@ -571,6 +571,25 @@ public sealed class PortableProfileServiceTests
         });
     }
 
+    [Fact]
+    public async Task AProfileWrittenBeforeTheRememberedModelsIsStillRead()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "profile.enviouswispr.json");
+            var service = new JsonPortableProfileService();
+            await service.ExportAsync(AppSettings.Default.ToPortableProfile(), path);
+            var root = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+            root["schemaVersion"] = 36;
+            var polish = root["preferences"]!["polish"]!.AsObject();
+            Assert.True(polish.Remove("openAiModelId") && polish.Remove("anthropicModelId") &&
+                polish.Remove("geminiModelId") && polish.Remove("ollamaModelId"));
+            await File.WriteAllTextAsync(path, root.ToJsonString());
+
+            Assert.Equal(PortableProfileImportStatus.Imported, (await service.ImportAsync(path)).Status);
+        });
+    }
+
     private static IEnumerable<string> DescendantPropertyNames(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)

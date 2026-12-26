@@ -82,6 +82,8 @@ public sealed partial class AiPolishSectionView : UserControl
 
     private void PolishModelPicker_DropDownOpened(object? sender, object e) => Host.PolishModelPicker_DropDownOpened(sender, e);
 
+    private void OllamaEndpointTextBox_LostFocus(object sender, RoutedEventArgs e) => Host.OllamaEndpointTextBox_LostFocus(sender, e);
+
     private void PolishModelPicker_SelectionChanged(object sender, SelectionChangedEventArgs e) => Host.PolishModelPicker_SelectionChanged(sender, e);
 
     private void PolishProviderCardChecked(object sender, RoutedEventArgs e) => Host.PolishProviderCardChecked(sender, e);
