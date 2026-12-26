@@ -158,6 +158,27 @@ public sealed class SettingsPresenterTests
         Assert.Equal(AppSettings.Default.Preferences.Theme, store.LastSaved.Preferences.Theme);
     }
 
+    /// <summary>Two equal shortcuts must not stop the other switches on the page from being kept. Ref: #649.</summary>
+    /// <remarks>The third shortcut takes the recording key that goes back, so it has to go back too.</remarks>
+    [Fact]
+    public async Task AClashingShortcutDoesNotHoldBackTheOtherSettings()
+    {
+        var store = new BlockingStore();
+        store.LetSavesFinish();
+        using var presenter = new SettingsPresenter(store, AppSettings.Default);
+
+        await presenter.SaveGeneralAsync(General()).WaitAsync(Patience);
+        var outcome = await presenter
+            .SaveGeneralAsync(General() with { RecordingShortcut = "F9", CancelShortcut = "F9", QuickAddShortcut = "F8", CopyInsteadOfPaste = false })
+            .WaitAsync(Patience);
+
+        Assert.Equal(GeneralSaveStatus.OverlappingShortcuts, outcome.Status);
+        Assert.Contains("Add-a-word", outcome.Overlap, StringComparison.Ordinal);
+        Assert.False(presenter.Current.Preferences.CopyInsteadOfPaste);
+        var dictation = presenter.Current.Preferences.Dictation;
+        Assert.Equal(("F8", "Escape", "Ctrl+Alt+W"), (dictation.PushToTalkGesture, dictation.CancelGesture, dictation.QuickAddGesture));
+    }
+
     [Fact]
     public async Task TwoPresentersShareNothing()
     {
@@ -236,7 +257,6 @@ public sealed class SettingsPresenterTests
         DiagnosticRetentionDays: 30,
         ShareTelemetry: true,
         TelemetryAvailable: true,
-        MicrophoneId: "mic-2",
         PasteLastShortcut: "Alt+Shift+Z",
         CopyLastShortcut: "Ctrl+Shift+F9");
 
@@ -289,7 +309,6 @@ public sealed class SettingsPresenterTests
             Assert.True(outcome.Saved);
             var expected = before with
             {
-                PreferredMicrophoneId = "mic-2",
                 Preferences = new UserPreferences(
                     new DictationPreferences(
                         FinalAsrEngine.Parakeet,
@@ -387,7 +406,8 @@ public sealed class SettingsPresenterTests
             Assert.Equal(GeneralShortcutField.Cancel, cancelSet.InvalidField);
             var quickAddSet = await presenter.SaveGeneralAsync(General() with { QuickAddShortcut = "Ctrl+Win" });
             Assert.Equal(GeneralShortcutField.QuickAdd, quickAddSet.InvalidField);
-            Assert.False(File.Exists(Path.Combine(directory, "settings.json")), "a keyless cancel or Add-a-word key reached the store");
+            var kept = (await store.LoadAsync()).Settings.Preferences.Dictation;
+            Assert.Equal(("Escape", "Ctrl+Alt+W"), (kept.CancelGesture, kept.QuickAddGesture));
 
             var recordingSet = await presenter.SaveGeneralAsync(General() with { RecordingShortcut = "Ctrl+Win" });
             Assert.True(recordingSet.Saved);
@@ -398,11 +418,10 @@ public sealed class SettingsPresenterTests
     [Fact]
     public async Task GeneralSaveRejectsInvalidOrOverlappingShortcuts()
     {
-        // NOTHING IS STORED UNTIL THE SHORTCUTS ARE SOUND. A shortcut that does not parse names its
-        // own field - the first of the three that fails - and the store is never asked; two fields
-        // sharing a gesture are described and the store is never asked; the same three sound and
-        // distinct, the store is asked once. The production store on a file: the record is what a
-        // launch would read.
+        // AN UNUSABLE SHORTCUT NEVER REACHES THE STORE. A shortcut that does not parse names its own
+        // field - the first that fails - and two fields sharing a gesture are described; each keeps
+        // what was stored, and so does a second unreadable one. The production store on a file: the
+        // record is what a launch would read.
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
             var store = new JsonSettingsStore(Path.Combine(directory, "settings.json"));
@@ -415,14 +434,15 @@ public sealed class SettingsPresenterTests
             Assert.Equal(GeneralShortcutField.Cancel, cancelBad.InvalidField);
             var quickAddBad = await presenter.SaveGeneralAsync(General() with { QuickAddShortcut = "Ctrl+Ctrl+W" });
             Assert.Equal(GeneralShortcutField.QuickAdd, quickAddBad.InvalidField);
-            Assert.False(File.Exists(Path.Combine(directory, "settings.json")), "an unreadable shortcut reached the store");
+            await presenter.SaveGeneralAsync(General() with { PasteLastShortcut = "Ctrl+", CopyLastShortcut = "Ctrl+" });
+            var unread = (await store.LoadAsync()).Settings.Preferences.Dictation;
+            Assert.Equal(("Alt+Shift+Z", "Ctrl+Shift+F9"), (unread.PasteLastGesture, unread.CopyLastGesture));
 
             var overlapping = await presenter.SaveGeneralAsync(General() with { CancelShortcut = "F8" });
             Assert.Equal(GeneralSaveStatus.OverlappingShortcuts, overlapping.Status);
             Assert.Contains("Recording", overlapping.Overlap, StringComparison.Ordinal);
             Assert.Contains("Cancel", overlapping.Overlap, StringComparison.Ordinal);
-            Assert.False(File.Exists(Path.Combine(directory, "settings.json")), "overlapping shortcuts reached the store");
-            Assert.Equal(AppSettings.Default, presenter.Current);
+            Assert.Equal("Escape", presenter.Current.Preferences.Dictation.CancelGesture);
 
             var sound = await presenter.SaveGeneralAsync(General());
             Assert.True(sound.Saved);
@@ -500,7 +520,7 @@ public sealed class SettingsPresenterTests
 
         var import = presenter.SaveAsync(current => current with { UserData = imported });
         await store.SaveStarted.Task.WaitAsync(Patience);
-        var appState = presenter.SaveAsync(current => current with { LaunchCount = 9, LastSeenReleaseNotes = "0.19.0", LanguageOfferHistory = "fr:2" });
+        var appState = presenter.SaveAsync(current => current with { LaunchCount = 9, LastSeenReleaseNotes = "0.19.0", LanguageOfferHistory = "fr:2", PreferredMicrophoneId = "mic-tray" });
         var general = presenter.SaveGeneralAsync(General());
 
         store.LetSavesFinish();
@@ -515,7 +535,7 @@ public sealed class SettingsPresenterTests
         Assert.Equal(9, stored.LaunchCount);
         Assert.Equal("0.19.0", stored.LastSeenReleaseNotes);
         Assert.Equal("fr:2", stored.LanguageOfferHistory);
-        Assert.Equal("mic-2", stored.PreferredMicrophoneId);
+        Assert.Equal("mic-tray", stored.PreferredMicrophoneId); // picked in the tray while the page waited (#649)
         Assert.Equal("llama3", stored.Preferences.Polish.ModelId);
         Assert.Equal(45, stored.Preferences.History.RetentionDays);
         Assert.True(stored.Observability!.ShareAnonymousTelemetry);
