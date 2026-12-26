@@ -883,7 +883,7 @@ public partial class App
             window.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
             if (health.Health != OllamaHealth.Ready)
             {
-                window.SetSessionStatus(OllamaHealthStatus(health.Health));
+                window.SetSessionStatus(OllamaHealthStatus(health.Health).BehindWhatIsOnThePill());
             }
         });
         if (health.Health != OllamaHealth.Ready || _cloudPolishConsent is not null)

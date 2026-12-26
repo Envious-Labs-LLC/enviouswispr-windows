@@ -261,6 +261,20 @@ public static class OverlayPillCatalog
             : $"{title.TrimEnd('.')}. {status.Subtitle}",
     };
 
+    /// <summary>The notice after the live recording pill is drawn again, as locking does. Ref: #699.</summary>
+    /// <remarks>
+    /// ApproachingCap stays until the recording ends. A silent or muted microphone stays until the
+    /// microphone is heard again, which clears it itself.
+    /// </remarks>
+    public static RecordingNoticeKind NoticeAfterRedraw(RecordingNoticeKind onThePill, RecordingNoticeKind incoming) =>
+        incoming == RecordingNoticeKind.ApproachingCap || onThePill == RecordingNoticeKind.ApproachingCap
+            ? RecordingNoticeKind.ApproachingCap
+            : onThePill is RecordingNoticeKind.MicSilentCalm
+                or RecordingNoticeKind.MicSilentStrong
+                or RecordingNoticeKind.MicMuted
+                ? onThePill
+                : incoming;
+
     public static string FormatRecordingNoticeText(RecordingNoticeKind notice) => notice switch
     {
         RecordingNoticeKind.ApproachingCap => "Recording auto-stops in under a minute (60-minute cap)",

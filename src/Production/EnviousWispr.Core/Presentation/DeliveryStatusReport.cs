@@ -62,13 +62,13 @@ public static class DeliveryStatusReport
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.ProtectedField } =>
             DictationStatus.Warning("Protected field: copied only. Paste manually if intended"),
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.ElevatedTarget } =>
-            DictationStatus.Warning("Windows blocked the elevated app, so the text was copied only"),
+            DictationStatus.CopiedOnly("Windows blocked the elevated app, so the text was copied only. Press Ctrl+V"),
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.TargetChanged } =>
-            DictationStatus.Warning("The target changed, so the text was copied only to protect it"),
+            DictationStatus.CopiedOnly("The target changed, so the text was copied only to protect it. Press Ctrl+V"),
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.UnsafeMultilineTarget } =>
-            DictationStatus.Warning("Terminal line break refused, so the text was copied only"),
+            DictationStatus.CopiedOnly("Line breaks can run commands here, so the text was copied only. Paste it yourself"),
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.UnsupportedTarget } =>
-            DictationStatus.Warning("Automatic paste is unsafe here, so the text was copied only"),
+            DictationStatus.CopiedOnly("Automatic paste is unsafe here, so the text was copied only. Press Ctrl+V"),
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.InputStateUnsafe } =>
             DictationStatus.Warning("A key was held, so the text was copied only. Paste manually"),
         { ClipboardFallback: true, RefusalReason: TextDeliveryRefusalReason.RemoteDesktopTarget } =>

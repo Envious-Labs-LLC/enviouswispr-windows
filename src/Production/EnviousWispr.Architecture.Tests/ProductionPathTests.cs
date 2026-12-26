@@ -194,7 +194,7 @@ public sealed class ProductionPathTests
     [InlineData(TextDeliveryRefusalReason.DeliveryDisposed, false, AppEventCode.TextDeliveryFailed, AppErrorCode.DeliveryDisposed, "Text delivery was no longer available. Text is held safely in memory")]
     [InlineData(TextDeliveryRefusalReason.DeliveryFaulted, false, AppEventCode.TextDeliveryFailed, AppErrorCode.DeliveryFaulted, "Text delivery failed unexpectedly. Text is held safely in memory")]
     [InlineData(TextDeliveryRefusalReason.ProtectedField, true, AppEventCode.TextDeliveryRefused, AppErrorCode.DeliveryProtectedField, "Protected field: copied only. Paste manually if intended")]
-    [InlineData(TextDeliveryRefusalReason.UnsupportedTarget, true, AppEventCode.TextDeliveryRefused, AppErrorCode.DeliveryUnsupportedTarget, "Automatic paste is unsafe here, so the text was copied only")]
+    [InlineData(TextDeliveryRefusalReason.UnsupportedTarget, true, AppEventCode.TextDeliveryRefused, AppErrorCode.DeliveryUnsupportedTarget, "Automatic paste is unsafe here, so the text was copied only. Press Ctrl+V")]
     [InlineData(TextDeliveryRefusalReason.ClipboardUnavailable, false, AppEventCode.TextDeliveryFailed, AppErrorCode.DeliveryClipboardUnavailable, "Clipboard unavailable. Text is held safely in memory")]
     public async Task EveryUndeliveredEndingKeepsItsNameInTheLogAndOnThePill(
         TextDeliveryRefusalReason reason,

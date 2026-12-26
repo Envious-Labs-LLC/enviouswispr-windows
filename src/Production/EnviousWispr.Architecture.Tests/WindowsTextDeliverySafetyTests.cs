@@ -662,7 +662,7 @@ public sealed class WindowsTextDeliverySafetyTests
         Assert.True(result.ClipboardFallback);
         Assert.Equal(TextDeliveryRoute.ClipboardOnly, result.Route);
         Assert.Null(result.Fault);
-        Assert.Equal("Automatic paste is unsafe here, so the text was copied only", EnviousWispr.Core.Presentation.DeliveryStatusReport.For(result).Text);
+        Assert.Equal("Automatic paste is unsafe here, so the text was copied only. Press Ctrl+V", EnviousWispr.Core.Presentation.DeliveryStatusReport.For(result).Text);
         Assert.Equal("kept ", ClipboardGuard.GetText());
     }
 
