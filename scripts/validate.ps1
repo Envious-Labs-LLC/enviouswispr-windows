@@ -427,7 +427,7 @@ try {
     if ($IncludeLocalRuntime) {
         Write-Host "Running contract and local model runtime tests..."
         Invoke-DotNetTest -Executable $dotnet8Exe -Project "src/EnviousWispr.Tests/EnviousWispr.Tests.csproj"
-        Write-Host "Running production CPU and CUDA ASR acceptance..."
+        Write-Host "Running production speech acceptance..."
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("run", "--project", "tools/asr-uat/EnviousWispr.Asr.Uat.csproj", "-c", $Configuration, "--no-build")
         Write-Host "Running production CPU and graphics card Whisper acceptance..."
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("run", "--project", "tools/whisper-uat/EnviousWispr.Whisper.Uat.csproj", "-c", $Configuration, "--no-build")

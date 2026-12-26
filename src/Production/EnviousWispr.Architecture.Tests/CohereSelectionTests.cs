@@ -61,8 +61,7 @@ public sealed class CohereSelectionTests
             TotalPhysicalMemoryBytes: 32UL * 1024 * 1024 * 1024,
             GraphicsAdapters: [new GraphicsAdapterCapability(GraphicsVendor.Amd, IsActive: true, IsDirectMlCandidate: true)],
             IsDirectMlRuntimeAvailable: false,
-            Cuda: new CudaDriverCapability(IsDriverAvailable: false, DeviceCount: 0, DriverVersion: null),
-            IsOnnxRuntimeCudaDependencySetAvailable: false);
+            Cuda: new CudaDriverCapability(IsDriverAvailable: false, DeviceCount: 0, DriverVersion: null));
 
         Assert.Equal(
             new CohereRuntimeSelection(RuntimeProviderKind.Vulkan, ThreadCount: 4, ProcessorFallbackThreads: 8),

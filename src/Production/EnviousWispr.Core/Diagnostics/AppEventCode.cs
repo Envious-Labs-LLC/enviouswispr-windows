@@ -517,4 +517,10 @@ public enum AppEventCode
 
     /// <summary>A paste found keys held and waited for them: how long, in milliseconds (#499). Local only.</summary>
     TextDeliveryWaitedForKeys,
+
+    /// <summary>Files of the retired NVIDIA add-on were deleted: how long it took, in milliseconds (#547). Local only.</summary>
+    RetiredRuntimeRemoved,
+
+    /// <summary>Some of the retired add-on's files stayed; the next start tries again. Local only.</summary>
+    RetiredRuntimeRemovalIncomplete,
 }

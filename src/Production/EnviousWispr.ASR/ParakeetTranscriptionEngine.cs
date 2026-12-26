@@ -110,7 +110,6 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
         EngineId = $"{ModelId}:{Provider.ToString().ToLowerInvariant()}";
 
         options.OnInitStage?.Invoke("ModelInitStarted");
-        ConfigureCudaRuntime(options);
         var (backend, vocabulary) = OnnxParakeetBackend.Create(options);
         _backend = backend;
         _vocabulary = vocabulary;
@@ -749,28 +748,7 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
         // seconds after the words were ready (#548) and through a whole recording with live preview (#497).
         sessionOptions.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
 
-        if (options.Provider == RuntimeProviderKind.Cuda)
-        {
-            sessionOptions.AppendExecutionProvider_CUDA(options.CudaDeviceId);
-        }
-
         return sessionOptions;
-    }
-
-    private static void ConfigureCudaRuntime(ParakeetEngineOptions options)
-    {
-        if (options.Provider != RuntimeProviderKind.Cuda ||
-            string.IsNullOrWhiteSpace(options.CudaRuntimeDirectory))
-        {
-            return;
-        }
-
-        // THE SAME MECHANISM THE WORKER USES, NOT ENVIRONMENT VARIABLES, which a packaged process never searches for a DLL.
-        // Kept here as well so a harness that runs this engine in its own process gets the same search.
-        if (NativeRuntimeSearchPath.Configure(options.CudaRuntimeDirectory) != NativeRuntimeSearchPathOutcome.Added)
-        {
-            throw CreateFailure(AppErrorCode.RuntimeProviderUnavailable);
-        }
     }
 
     private static void ValidateOptions(ParakeetEngineOptions options)
@@ -779,14 +757,8 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
         ArgumentOutOfRangeException.ThrowIfLessThan(options.IntraOpThreads, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.InterOpThreads, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaximumTokensPerStep, 1);
-        ArgumentOutOfRangeException.ThrowIfNegative(options.CudaDeviceId);
-        if (options.Provider == RuntimeProviderKind.DirectMl)
-        {
-            throw CreateFailure(AppErrorCode.RuntimeProviderIncompatible);
-        }
-
-        if (options.Provider == RuntimeProviderKind.Cuda &&
-            options.ModelPack != ParakeetModelPack.FullPrecision)
+        // PARAKEET RUNS ON THE PROCESSOR, on every PC.
+        if (options.Provider != RuntimeProviderKind.Cpu)
         {
             throw CreateFailure(AppErrorCode.RuntimeProviderIncompatible);
         }

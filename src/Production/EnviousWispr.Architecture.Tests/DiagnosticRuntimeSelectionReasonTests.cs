@@ -41,6 +41,15 @@ public sealed class DiagnosticRuntimeSelectionReasonTests
         return data;
     }
 
+    // Both were once reported as the person's own choice, or as a PC with no graphics card (#547).
+    [Theory]
+    [InlineData(null, DiagnosticRuntimeSelectionReason.ProcessorSelectedCardNotYetChecked)]
+    [InlineData(RuntimeProviderKind.Cpu, DiagnosticRuntimeSelectionReason.ProcessorSelectedByCardCheck)]
+    public void ACardThatIsNotUsedYetIsNeverReportedAsTheUsersChoice(
+        RuntimeProviderKind? checkedProvider,
+        DiagnosticRuntimeSelectionReason reason) =>
+        Assert.Equal(reason, DiagnosticRuntimeSelectionReasons.CardNotUsed(checkedProvider));
+
     [Theory]
     [MemberData(nameof(ParakeetReasons))]
     public void EveryParakeetSelectionReasonHasADiagnosticReason(
@@ -83,7 +92,7 @@ public sealed class DiagnosticRuntimeSelectionReasonTests
     /// </remarks>
     [Theory]
     [InlineData(RuntimeProviderKind.Cpu, DiagnosticRuntimeSelectionReason.ProcessorSelectedByUserChoice)]
-    [InlineData(RuntimeProviderKind.Cuda, DiagnosticRuntimeSelectionReason.GpuSelected)]
+    [InlineData(RuntimeProviderKind.Vulkan, DiagnosticRuntimeSelectionReason.GpuSelected)]
     [InlineData(RuntimeProviderKind.DirectMl, DiagnosticRuntimeSelectionReason.GpuSelected)]
     public void ManualAcceptanceIsReportedAgainstTheProviderTheUserChose(
         RuntimeProviderKind provider,
@@ -109,7 +118,7 @@ public sealed class DiagnosticRuntimeSelectionReasonTests
     }
 
     [Fact]
-    public void TheAutomaticProcessorFallbackSaysNoCardWasAvailable()
+    public void TheAutomaticProcessorChoiceSaysWhyTheCardIsNotUsed()
     {
         Assert.Equal(
             DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable,
@@ -119,8 +128,9 @@ public sealed class DiagnosticRuntimeSelectionReasonTests
                 WhisperModelPack.Quantized,
                 ThreadCount: 4,
                 WhisperRuntimeSelectionReason.TunedCpuWithQuantizedModel)));
+        // Parakeet's choice: it runs there on a PC with a card too.
         Assert.Equal(
-            DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable,
+            DiagnosticRuntimeSelectionReason.ProcessorSelectedModelRunsThereOnly,
             DiagnosticRuntimeSelectionReasons.From(new RuntimeSelection(
                 true,
                 RuntimeProviderKind.Cpu,

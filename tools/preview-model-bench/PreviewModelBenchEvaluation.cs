@@ -316,7 +316,7 @@ internal static class PreviewModelBenchEvaluation
         string? releaseChannel = null)
     {
         var dataDirectory = configuredDataDirectory
-            ?? Environment.GetEnvironmentVariable(CudaRuntimeDirectory.DataDirectoryVariable);
+            ?? Environment.GetEnvironmentVariable("ENVIOUSWISPR_DATA_DIRECTORY");
         if (!string.IsNullOrWhiteSpace(dataDirectory))
         {
             return Path.GetFullPath(dataDirectory);
@@ -340,29 +340,6 @@ internal static class PreviewModelBenchEvaluation
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Envious Labs",
             identity.DataDirectoryName));
-    }
-
-    /// <summary>
-    /// Resolves the CUDA runtime directory for the selected app data directory using the same verified
-    /// store lookup and <see cref="CudaRuntimeDirectory.ForApplication"/> order as <c>App</c>, without
-    /// crossing into another release channel's data directory.
-    /// </summary>
-    public static string? ResolveCudaRuntimeDirectory(
-        string activeAppDataDirectory,
-        string? configuredCudaDirectory = null,
-        bool useEnvironmentOverride = true)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(activeAppDataDirectory);
-        var modelsRoot = Path.Combine(activeAppDataDirectory, "models");
-        var verifiedPackDirectory = TryReadActiveStoreDirectory(modelsRoot, CudaRuntimeDirectory.PackId);
-        var effectiveConfigured = configuredCudaDirectory
-            ?? (useEnvironmentOverride ? Environment.GetEnvironmentVariable(CudaRuntimeDirectory.EnvironmentVariable) : null);
-        return CudaRuntimeDirectory.Resolve(
-            effectiveConfigured,
-            verifiedPackDirectory,
-            [activeAppDataDirectory],
-            Directory.Exists,
-            CudaRuntimeDirectory.HoldsRuntime);
     }
 
     /// <summary>
@@ -501,8 +478,7 @@ internal static class PreviewModelBenchEvaluation
         string modelDirectory,
         RuntimeProviderKind provider,
         HardwareSnapshot hardware,
-        string? language = "auto",
-        string? cudaRuntimeDirectory = null)
+        string? language = "auto")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workerExecutable);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -521,7 +497,6 @@ internal static class PreviewModelBenchEvaluation
                 IntraOpThreads: previewThreads,
                 InterOpThreads: 1,
                 CpuFallbackThreads: previewThreads,
-                CudaRuntimeDirectory: cudaRuntimeDirectory,
                 StartupTimeout: TimeSpan.FromSeconds(15),
                 TranscriptionTimeout: TimeSpan.FromSeconds(15),
                 MaximumWorkerRestarts: 0,
@@ -537,7 +512,7 @@ internal static class PreviewModelBenchEvaluation
         if (candidate.Engine == FinalAsrEngine.Parakeet)
         {
             cpuFallbackThreads = ParakeetRuntimeSelector.ChooseCpuIntraOpThreads(hardware);
-            intraOpThreads = provider == RuntimeProviderKind.Cuda ? 1 : cpuFallbackThreads;
+            intraOpThreads = cpuFallbackThreads;
         }
         else
         {
@@ -554,7 +529,6 @@ internal static class PreviewModelBenchEvaluation
             IntraOpThreads: intraOpThreads,
             InterOpThreads: 1,
             CpuFallbackThreads: cpuFallbackThreads,
-            CudaRuntimeDirectory: cudaRuntimeDirectory,
             StartupTimeout: TimeSpan.FromSeconds(30),
             TranscriptionTimeout: TimeSpan.FromMinutes(2),
             MaximumWorkerRestarts: 1,
@@ -1926,7 +1900,7 @@ internal static class PreviewModelBenchEvaluation
         int? maxFixturesArg = null;
         List<string>? languagesArg = null;
         var repeats = 3;
-        var providersText = "cpu,cuda";
+        var providersText = "cpu,vulkan";
         string? onlyArg = null;
         string? roleArg = null;
         var requestedLanguage = "auto";
@@ -2061,7 +2035,12 @@ internal static class PreviewModelBenchEvaluation
         var fixturesDirectory = fixturesArg ?? Path.Combine(repositoryRoot, "tools", "whisper-uat", "fixtures");
         var providers = providersText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(name => name.Equals("cuda", StringComparison.OrdinalIgnoreCase) ? RuntimeProviderKind.Cuda : RuntimeProviderKind.Cpu)
+            .Select(name => name.ToUpperInvariant() switch
+            {
+                "CPU" => RuntimeProviderKind.Cpu,
+                "VULKAN" => RuntimeProviderKind.Vulkan,
+                _ => throw new ArgumentException($"Unknown provider '{name}': use cpu or vulkan.", nameof(args)),
+            })
             .Distinct()
             .ToArray();
         var role = ParseRole(roleArg);
@@ -2097,7 +2076,7 @@ internal static class PreviewModelBenchEvaluation
 
         Options:
           --role <preview|final>         Worker role and thread/priority profile (default: preview)
-          --providers <cpu,cuda>         Comma-separated runtime providers to measure (default: cpu,cuda); for Whisper, cuda means the card through Vulkan
+          --providers <cpu,vulkan>       Comma-separated runtime providers to measure (default: cpu,vulkan); vulkan is the graphics card, which Parakeet never uses
           --only <substring>             Filter candidate models by name substring
           --language <lang|auto>         Requested Whisper recognition language (default: auto)
           --corpus-manifest <path>       Manifest file or corpus directory (cases.sealed.jsonl, cases.jsonl, manifest.jsonl, or manifest.json)
@@ -2112,7 +2091,7 @@ internal static class PreviewModelBenchEvaluation
           --models <dir>                 Explicit model store root override
           --extra-models <dir>           Directory containing optional extra Whisper GGML binaries
           --channel <stable|founder>     Release channel for app data and model store lookup
-          --allow-busy-card              Measure CUDA even if GPU utilization is at or above 50%
+          --allow-busy-card              Measure the graphics card even if it is 50% busy or more
           --out <path>                   JSON report output path
           --markdown <path>              Optional Markdown report output path
           --help, -h                     Show this help message

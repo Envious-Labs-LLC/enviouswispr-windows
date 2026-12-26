@@ -370,7 +370,7 @@ public static class ParakeetModelLocator
     /// <summary>
     /// Retires store-managed and INT8-only data-folder <see cref="ParakeetModelIds.LegacyV3"/> files
     /// once <see cref="ParakeetModelIds.Final"/> is verified installed in the store or data folder.
-    /// Preserves hand-copied full-precision FP32 legacy packs so CUDA setups keep their GPU model,
+    /// Preserves hand-copied full-precision FP32 legacy packs, which a person put there,
     /// and never deletes a checkout development directory.
     /// </summary>
     public static async Task<ModelPackageRemovalOutcome> RetireLegacyV3AfterUltraInstalledAsync(

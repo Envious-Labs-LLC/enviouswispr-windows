@@ -111,7 +111,7 @@ public sealed class FeedbackTests : IDisposable
             livePreviewEngine: "Parakeet",
             recordingMode: "PushToTalk",
             autoStopEnabled: true,
-            hardwareClass: "NvidiaCuda",
+            hardwareClass: "NvidiaGpu",
             recentEventCodes:
             [
                 "ApplicationStarting",
@@ -130,7 +130,7 @@ public sealed class FeedbackTests : IDisposable
         Assert.Contains("Live Preview: On (Parakeet)", preview, StringComparison.Ordinal);
         Assert.Contains("Recording Mode: PushToTalk", preview, StringComparison.Ordinal);
         Assert.Contains("Auto-Stop: On", preview, StringComparison.Ordinal);
-        Assert.Contains("Hardware Class: NvidiaCuda", preview, StringComparison.Ordinal);
+        Assert.Contains("Hardware Class: NvidiaGpu", preview, StringComparison.Ordinal);
         Assert.Contains("Recent Event Codes: ApplicationStarting, DictationCompleted", preview, StringComparison.Ordinal);
         Assert.DoesNotContain("alice", preview, StringComparison.OrdinalIgnoreCase);
 
@@ -453,8 +453,7 @@ public sealed class FeedbackTests : IDisposable
             TotalPhysicalMemoryBytes: 32UL * 1024 * 1024 * 1024,
             GraphicsAdapters: [new GraphicsAdapterCapability(GraphicsVendor.Nvidia, IsActive: true, IsDirectMlCandidate: true)],
             IsDirectMlRuntimeAvailable: true,
-            Cuda: new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12040),
-            IsOnnxRuntimeCudaDependencySetAvailable: true);
+            Cuda: new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12040));
 
         var snapshot = coordinator.BuildDiagnosticsSnapshot(settings, cudaHardware);
         Assert.Equal("0.19.0", snapshot.AppVersion);
@@ -464,7 +463,7 @@ public sealed class FeedbackTests : IDisposable
         Assert.Equal("Whisper", snapshot.LivePreviewEngine);
         Assert.Equal("Toggle", snapshot.RecordingMode);
         Assert.True(snapshot.AutoStopEnabled);
-        Assert.Equal("NvidiaCuda", snapshot.HardwareClass);
+        Assert.Equal("NvidiaGpu", snapshot.HardwareClass);
         Assert.Equal(["ApplicationStarting", "DictationCompleted"], snapshot.RecentEventCodes);
     }
 

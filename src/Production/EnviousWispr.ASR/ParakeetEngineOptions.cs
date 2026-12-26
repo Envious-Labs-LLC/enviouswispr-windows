@@ -9,7 +9,5 @@ public sealed record ParakeetEngineOptions(
     int IntraOpThreads,
     int InterOpThreads = 1,
     int MaximumTokensPerStep = 10,
-    int CudaDeviceId = 0,
-    string? CudaRuntimeDirectory = null,
     bool AllowFullPrecisionFallback = true,
     Action<string>? OnInitStage = null);

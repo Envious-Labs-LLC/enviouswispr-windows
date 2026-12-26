@@ -41,7 +41,6 @@ public sealed record WindowsCompatibilitySnapshot(
     IReadOnlyList<GraphicsVendor> ActiveGraphicsVendors,
     bool IsDirectMlRuntimeAvailable,
     bool IsCudaDriverAvailable,
-    bool IsOnnxRuntimeCudaDependencySetAvailable,
     int CudaDeviceCount,
     int? CudaDriverVersion,
     int DisplayCount,

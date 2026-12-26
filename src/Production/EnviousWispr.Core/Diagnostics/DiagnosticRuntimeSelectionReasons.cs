@@ -28,13 +28,10 @@ public static class DiagnosticRuntimeSelectionReasons
         ArgumentNullException.ThrowIfNull(selection);
         return selection.Reason switch
         {
-            RuntimeSelectionReason.NvidiaCudaWithQdqFreeModel =>
-                DiagnosticRuntimeSelectionReason.GpuSelected,
-
-            // THE ONLY AUTOMATIC ROUTE TO THE PROCESSOR. The selector reaches it when no usable
-            // graphics path was found, so the pack it names is not the question a reader has.
+            // PARAKEET HAS NO CARD ROUTE, so its automatic choice says nothing about what the PC has.
+            // Saying "no card available" on a PC with one would send a reader after the wrong thing. Ref: #547.
             RuntimeSelectionReason.TunedCpuUniversalFallback =>
-                DiagnosticRuntimeSelectionReason.ProcessorSelectedNoGpuAvailable,
+                DiagnosticRuntimeSelectionReason.ProcessorSelectedModelRunsThereOnly,
 
             RuntimeSelectionReason.ManualProviderAccepted => ForManualChoice(selection.Provider),
 
@@ -85,6 +82,16 @@ public static class DiagnosticRuntimeSelectionReasons
         };
     }
 
+    /// <summary>
+    /// Why a card that could be used is not: the app asked for it and its check has not said yes. Nobody
+    /// chose the processor here. Ref: #547.
+    /// </summary>
+    /// <param name="checkedProvider">What the check says for this PC, or null while it has said nothing.</param>
+    public static DiagnosticRuntimeSelectionReason CardNotUsed(RuntimeProviderKind? checkedProvider) =>
+        checkedProvider is null
+            ? DiagnosticRuntimeSelectionReason.ProcessorSelectedCardNotYetChecked
+            : DiagnosticRuntimeSelectionReason.ProcessorSelectedByCardCheck;
+
     private static DiagnosticRuntimeSelectionReason ForManualChoice(RuntimeProviderKind? provider) =>
         provider switch
         {
@@ -92,7 +99,7 @@ public static class DiagnosticRuntimeSelectionReasons
 
             // EVERY ACCELERATED PROVIDER READS AS "ON THE CARD". The reader's question is whether the
             // slow path is in use, and none of these is it.
-            RuntimeProviderKind.Cuda or RuntimeProviderKind.DirectMl or RuntimeProviderKind.Vulkan =>
+            RuntimeProviderKind.DirectMl or RuntimeProviderKind.Vulkan =>
                 DiagnosticRuntimeSelectionReason.GpuSelected,
 
             // A SUCCEEDING SELECTION ALWAYS CARRIES A PROVIDER, so null here is a contract break

@@ -131,43 +131,6 @@ public sealed class ModelProvisioningTests
     };
 
     [Fact]
-    public async Task TheCorePointerReadNamesTheDirectoryTheStoreAdmittedThePackTo()
-    {
-        // THE TWIN. Core reads the store's pointer without the store (a harness has none); this installs a
-        // pack through the real store and requires both to name the same folder.
-        var verifier = new ModelManifestVerifier(new Dictionary<string, string>());
-        var manifest = verifier.VerifyBundled(BundledDocument(CudaRuntimeDirectory.PackId, "1.0.0"));
-        Assert.True(manifest.Succeeded);
-        using var handler = new RoutingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(ModelBytes) });
-        var data = Directory.CreateTempSubdirectory("EnviousWispr.CudaPack.").FullName;
-        try
-        {
-            var store = new ModelStore(
-                Path.Combine(data, "models"),
-                new HttpClient(handler, disposeHandler: false),
-                verifier,
-                new Version(1, 0, 0),
-                new FixedDiskSpaceProbe(long.MaxValue),
-                options: new ModelDeliveryOptions(DiskReserveBytes: 0, MaximumAttemptsPerSource: 1, RetryDelay: _ => TimeSpan.Zero));
-            Assert.Null(CudaRuntimeDirectory.ActivePackDirectory(data, path => File.Exists(path) ? File.ReadAllText(path) : null));
-
-            var result = await new ModelProvisioner(store, _ => manifest).ProvisionAsync(CudaRuntimeDirectory.PackId);
-
-            Assert.True(result.Succeeded, result.Failure.ToString());
-            var active = await store.OpenActiveOfflineAsync(CudaRuntimeDirectory.PackId);
-            Assert.True(active.Succeeded);
-            Assert.Equal(
-                Path.GetFullPath(active.Installed!.DirectoryPath),
-                CudaRuntimeDirectory.ActivePackDirectory(data, path => File.Exists(path) ? File.ReadAllText(path) : null));
-            Assert.True(File.Exists(Path.Combine(active.Installed.DirectoryPath, "model.bin")));
-        }
-        finally
-        {
-            Directory.Delete(data, recursive: true);
-        }
-    }
-
-    [Fact]
     public void EveryBundledManifestInTheBuildVerifiesAndNamesItsOwnModel()
     {
         var verifier = new ModelManifestVerifier(new Dictionary<string, string>());

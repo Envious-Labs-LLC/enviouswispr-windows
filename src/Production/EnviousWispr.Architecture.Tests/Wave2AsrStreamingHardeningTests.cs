@@ -207,7 +207,7 @@ public sealed class Wave2AsrStreamingHardeningTests
             TimeSpan.FromSeconds(10),
             TimeSpan.FromSeconds(10),
             engine: FinalAsrEngine.Parakeet,
-            provider: RuntimeProviderKind.Cuda,
+            provider: RuntimeProviderKind.Vulkan,
             resourceProbe: probe,
             isSessionActive: static () => false,
             clock: clock,
@@ -320,7 +320,7 @@ public sealed class Wave2AsrStreamingHardeningTests
             RuntimeWorkerTranscriptionEngine.ComputePieceTimeout(
                 TimeSpan.FromSeconds(300),
                 FinalAsrEngine.Whisper,
-                RuntimeProviderKind.Cuda));
+                RuntimeProviderKind.Vulkan));
     }
 
     [Fact]

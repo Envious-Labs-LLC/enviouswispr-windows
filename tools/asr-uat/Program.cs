@@ -19,39 +19,17 @@ var clips = new Dictionary<string, float[]>(StringComparer.Ordinal)
     ["clip20"] = ReadWaveFile(Path.Combine(audioDirectory, "clip20.wav")),
     ["clip94"] = ReadWaveFile(Path.Combine(audioDirectory, "clip94.wav")),
 };
-var requestedProvider = args.FirstOrDefault()?.ToLowerInvariant() switch
-{
-    null => null,
-    "cpu" => "cpu",
-    "cuda" => "cuda",
-    _ => throw new ArgumentException("Use cpu or cuda, or omit the provider to test both."),
-};
+var cpu = await RunProviderSafelyAsync(
+    new ParakeetEngineOptions(
+        modelDirectory,
+        RuntimeProviderKind.Cpu,
+        ParakeetModelPack.Quantized,
+        IntraOpThreads: 8),
+    clips);
+var isolated = await RunIsolatedAsync(repositoryRoot, modelDirectory, clips);
 
-var cpu = requestedProvider is null or "cpu"
-    ? await RunProviderSafelyAsync(
-        new ParakeetEngineOptions(
-            modelDirectory,
-            RuntimeProviderKind.Cpu,
-            ParakeetModelPack.Quantized,
-            IntraOpThreads: 8),
-        clips)
-    : null;
-var cuda = requestedProvider is null or "cuda"
-    ? await RunProviderSafelyAsync(
-        new ParakeetEngineOptions(
-            modelDirectory,
-            RuntimeProviderKind.Cuda,
-            ParakeetModelPack.FullPrecision,
-            IntraOpThreads: 1,
-            CudaRuntimeDirectory: CudaRuntimeDirectory.ForTooling()),
-        clips)
-    : null;
-var isolated = requestedProvider is null or "cuda"
-    ? await RunIsolatedAsync(repositoryRoot, modelDirectory, clips)
-    : null;
-
-Console.WriteLine(JsonSerializer.Serialize(new { cpu, cuda, isolated }));
-return (cpu?.Passed ?? true) && (cuda?.Passed ?? true) && (isolated?.Passed ?? true) ? 0 : 6;
+Console.WriteLine(JsonSerializer.Serialize(new { cpu, isolated }));
+return cpu.Passed && isolated.Passed ? 0 : 6;
 
 static async Task<IsolatedResult> RunIsolatedAsync(
     string repositoryRoot,
@@ -67,15 +45,12 @@ static async Task<IsolatedResult> RunIsolatedAsync(
         "Release",
         "net10.0-windows10.0.26100.0",
         "EnviousWispr.RuntimeWorker.exe");
-    var cudaRuntimeDirectory = CudaRuntimeDirectory.ForTooling();
     await using var engine = new RuntimeWorkerTranscriptionEngine(new RuntimeWorkerTranscriptionOptions(
         workerExecutable,
         modelDirectory,
-        RuntimeProviderKind.Cuda,
-        ParakeetModelPack.FullPrecision,
-        IntraOpThreads: 1,
-        CpuFallbackThreads: 8,
-        CudaRuntimeDirectory: cudaRuntimeDirectory));
+        RuntimeProviderKind.Cpu,
+        ParakeetModelPack.Quantized,
+        IntraOpThreads: 8));
     var start = await engine.StartAsync();
     var first = await TranscribeIsolatedAsync(engine, clips["clip10"]);
     var firstPassed = first.Text.Contains("telemetry", StringComparison.OrdinalIgnoreCase) &&
@@ -120,20 +95,6 @@ static async Task<IsolatedResult> RunIsolatedAsync(
         !IsProcessRunning(shutdownProcessId.Value) &&
         shutdownTimer.Elapsed < TimeSpan.FromSeconds(2);
 
-    await using var fallbackEngine = new RuntimeWorkerTranscriptionEngine(
-        new RuntimeWorkerTranscriptionOptions(
-            workerExecutable,
-            modelDirectory,
-            RuntimeProviderKind.Cuda,
-            ParakeetModelPack.FullPrecision,
-            IntraOpThreads: 1,
-            CpuFallbackThreads: 8,
-            CudaRuntimeDirectory: Path.Combine(repositoryRoot, "missing-cuda-runtime")));
-    var fallbackTranscript = await TranscribeIsolatedAsync(fallbackEngine, clips["clip10"]);
-    var providerFallbackPassed = fallbackTranscript.UsedFallback &&
-        fallbackTranscript.DegradedError?.Code == EnviousWispr.Core.Errors.AppErrorCode.RuntimeProviderUnavailable &&
-        fallbackTranscript.Text.Contains("telemetry", StringComparison.OrdinalIgnoreCase);
-
     return new IsolatedResult(
         Started: start.Succeeded,
         FirstTranscriptionPassed: firstPassed,
@@ -141,12 +102,10 @@ static async Task<IsolatedResult> RunIsolatedAsync(
         CrashRecoveryMilliseconds: crashRecoveryTimer.ElapsedMilliseconds,
         ShutdownCancellationPassed: shutdownCancellationPassed,
         ShutdownCancellationMilliseconds: shutdownTimer.ElapsedMilliseconds,
-        ProviderFallbackPassed: providerFallbackPassed,
         Passed: start.Succeeded &&
             firstPassed &&
             crashRecoveryPassed &&
-            shutdownCancellationPassed &&
-            providerFallbackPassed);
+            shutdownCancellationPassed);
 }
 
 static bool IsProcessRunning(int processId)
@@ -400,5 +359,4 @@ internal sealed record IsolatedResult(
     long CrashRecoveryMilliseconds,
     bool ShutdownCancellationPassed,
     long ShutdownCancellationMilliseconds,
-    bool ProviderFallbackPassed,
     bool Passed);

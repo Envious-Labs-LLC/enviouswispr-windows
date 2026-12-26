@@ -63,7 +63,11 @@ public partial class App
 
     /// <summary>Vulkan once this PC's check chose it, the processor until then and after a failure.</summary>
     private RuntimeProviderKind CheckedCardProvider(FinalAsrEngine engine) =>
-        WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) ?? RuntimeProviderKind.Cpu;
+        CardCheck(engine) ?? RuntimeProviderKind.Cpu;
+
+    /// <summary>What the check says, or null while it has said nothing. Read once per decision.</summary>
+    private RuntimeProviderKind? CardCheck(FinalAsrEngine engine) =>
+        WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp());
 
     /// <summary>A card that had passed let this PC down: the processor from here. No error reaches the person.</summary>
     private void RecordCardFailure(FinalAsrEngine engine)
@@ -125,11 +129,9 @@ public partial class App
             return false;
         }
 
-        var cuda = hardware.Cuda.IsDriverAvailable && hardware.Cuda.DeviceCount > 0;
         return engine switch
         {
-            FinalAsrEngine.Parakeet => cuda && hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
-                hardware.HasActiveAdapter(GraphicsVendor.Nvidia),
+            FinalAsrEngine.Parakeet => false,
             FinalAsrEngine.Whisper or FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
                 WantsVulkan(engine, hardware) &&
                 WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu,

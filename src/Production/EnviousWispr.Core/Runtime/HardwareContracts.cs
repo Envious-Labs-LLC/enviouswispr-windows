@@ -59,7 +59,6 @@ public sealed record HardwareSnapshot(
     IReadOnlyList<GraphicsAdapterCapability> GraphicsAdapters,
     bool IsDirectMlRuntimeAvailable,
     CudaDriverCapability Cuda,
-    bool IsOnnxRuntimeCudaDependencySetAvailable,
     AppError? Error = null)
 {
     public bool HasActiveAdapter(GraphicsVendor vendor) =>
@@ -103,21 +102,20 @@ public enum RuntimeProviderPreference
 {
     Automatic,
     Cpu,
-    Cuda,
     DirectMl,
 }
 
+// 1 was the NVIDIA runtime's, removed in #547. It stays unused: the card check saves these as numbers.
 public enum RuntimeProviderKind
 {
-    Cpu,
-    Cuda,
-    DirectMl,
+    Cpu = 0,
+    DirectMl = 2,
 
     /// <summary>
     /// A graphics card of any make, through Vulkan. Cohere (#519) and Whisper (#521) use it, and only
     /// once the card has been checked on this PC.
     /// </summary>
-    Vulkan,
+    Vulkan = 3,
 }
 
 public enum ParakeetModelPack
@@ -183,7 +181,6 @@ public static class WhisperModelIds
 
 public enum RuntimeSelectionReason
 {
-    NvidiaCudaWithQdqFreeModel,
     TunedCpuUniversalFallback,
     ManualProviderAccepted,
     RequestedProviderUnavailable,

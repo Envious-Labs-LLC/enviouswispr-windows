@@ -20,8 +20,8 @@ public static class WhisperRuntimeSelector
         var threads = Math.Clamp(hardware.PhysicalCoreCount > 0
             ? hardware.PhysicalCoreCount
             : Math.Max(1, hardware.LogicalProcessorCount / 2), 2, 8);
-        // THE CARD IS REACHED THROUGH VULKAN, WHATEVER ITS MAKER. CUDA and DirectML are not Whisper's.
-        if (preference is RuntimeProviderPreference.Cuda or RuntimeProviderPreference.DirectMl)
+        // THE CARD IS REACHED THROUGH VULKAN, WHATEVER ITS MAKER. DirectML is not Whisper's.
+        if (preference is RuntimeProviderPreference.DirectMl)
         {
             return Failure(WhisperRuntimeSelectionReason.RequestedProviderUnavailable);
         }

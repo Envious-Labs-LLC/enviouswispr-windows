@@ -634,6 +634,7 @@ public partial class App : Application, IAsyncDisposable
         ApplyMeetingCallUatEventIfConfigured();
         StartSyntheticLevelRampIfRequested();
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ShellShown));
+        _ = RemoveRetiredCudaRuntimeAsync();
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);
         _ = CheckForStoreUpdatesAtLaunchAsync();
         SignalPerformanceUatReady();

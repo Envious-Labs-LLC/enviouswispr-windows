@@ -33,7 +33,6 @@ public sealed class MeetingWorkerCancelTests
             CpuWhisperPack: WhisperModelPack.Quantized,
             CpuIntraOpThreads: 2,
             CpuInterOpThreads: 1,
-            CudaRuntimeDirectory: null,
             EffectiveLanguageCode: "en",
             ResourceAdmission: arbiter,
             ResourceProbe: new HealthyMachine(),

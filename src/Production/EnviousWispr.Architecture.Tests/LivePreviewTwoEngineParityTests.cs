@@ -239,7 +239,7 @@ public sealed class LivePreviewTwoEngineParityTests
         var whisperOptions = new RuntimeWorkerTranscriptionOptions(
             "worker.exe",
             "models/whisper-small",
-            RuntimeProviderKind.Cuda,
+            RuntimeProviderKind.Vulkan,
             ParakeetModelPack.Quantized,
             IntraOpThreads: 4,
             Engine: FinalAsrEngine.Whisper,
@@ -256,7 +256,7 @@ public sealed class LivePreviewTwoEngineParityTests
         Assert.Throws<ArgumentException>(() =>
             RuntimeWorkerLivePreviewEngine.NormalizePreviewOptions(parakeetOptions with
             {
-                Provider = RuntimeProviderKind.Cuda,
+                Provider = RuntimeProviderKind.Vulkan,
             }));
         Assert.Throws<ArgumentException>(() =>
             RuntimeWorkerLivePreviewEngine.NormalizePreviewOptions(whisperOptions with
@@ -540,8 +540,7 @@ public sealed class LivePreviewTwoEngineParityTests
         TotalPhysicalMemoryBytes: 32UL * 1024 * 1024 * 1024,
         GraphicsAdapters: [],
         IsDirectMlRuntimeAvailable: true,
-        new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12_040),
-        IsOnnxRuntimeCudaDependencySetAvailable: true);
+        new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12_040));
 
     private sealed class StubTextRuntime(string text) : IWorkerTranscriptionRuntime
     {

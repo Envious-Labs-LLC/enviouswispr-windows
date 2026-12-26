@@ -22,7 +22,6 @@ public sealed record RuntimeWorkerTranscriptionOptions(
     int InterOpThreads = 1,
     int MaximumTokensPerStep = 10,
     int CpuFallbackThreads = 8,
-    string? CudaRuntimeDirectory = null,
     TimeSpan? StartupTimeout = null,
     TimeSpan? TranscriptionTimeout = null,
     int MaximumWorkerRestarts = 1,
@@ -172,7 +171,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         _engine = engine;
         _provider = provider ?? (resourceKind == RuntimeResourceKind.Cpu
             ? RuntimeProviderKind.Cpu
-            : RuntimeProviderKind.Cuda);
+            : RuntimeProviderKind.Vulkan);
         _startupTimeout = startupTimeout ?? TimeSpan.FromSeconds(30);
         _explicitTranscriptionTimeout = transcriptionTimeout;
         _transcriptionTimeout = transcriptionTimeout ?? TimeSpan.FromMinutes(2);
@@ -721,12 +720,6 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         else if (!options.AllowFullPrecisionFallback)
         {
             arguments.Add("--asr-disable-fp32-fallback");
-        }
-
-        if (!string.IsNullOrWhiteSpace(options.CudaRuntimeDirectory))
-        {
-            arguments.Add("--asr-cuda-runtime-directory");
-            arguments.Add(Path.GetFullPath(options.CudaRuntimeDirectory));
         }
 
         return arguments.ToArray();

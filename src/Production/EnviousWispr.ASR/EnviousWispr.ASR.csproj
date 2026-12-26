@@ -16,8 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The GPU package contains the managed API, CPU execution provider, and CUDA provider.
-         Referencing the CPU package beside it can select the wrong native onnxruntime.dll. -->
-    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.29.0" />
+    <!-- Processor only: Parakeet and the speech check never use a graphics card. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.29.0" />
   </ItemGroup>
 </Project>

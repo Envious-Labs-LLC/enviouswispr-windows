@@ -756,7 +756,6 @@ public partial class App
                 await RefreshLivePreviewModelInventoryAsync().ConfigureAwait(true);
                 await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
                 await RefreshEgOneInventoryAsync().ConfigureAwait(true);
-                _cudaRuntimeDirectory = await ResolveCudaRuntimeDirectoryAsync().ConfigureAwait(true);
                 await PresentMissingModelsAsync().ConfigureAwait(true);
             }
             catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
