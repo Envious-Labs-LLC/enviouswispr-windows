@@ -323,6 +323,7 @@ try {
     # from the extracted payload with nothing but what the package carries.
     $extractedDirectory = Join-Path $scratchRoot 'extracted'
     [IO.Compression.ZipFile]::ExtractToDirectory($package.FullName, $extractedDirectory)
+    Assert-ShippedSymbols -Directory $extractedDirectory
     $workerConfig = Get-Content -LiteralPath (Join-Path $extractedDirectory 'EnviousWispr.RuntimeWorker.runtimeconfig.json') -Raw | ConvertFrom-Json
     if ($null -eq $workerConfig.runtimeOptions.includedFrameworks) {
         throw 'The packaged runtime worker is framework-dependent; the Store package must carry its own .NET.'

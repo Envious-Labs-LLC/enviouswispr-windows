@@ -167,3 +167,22 @@ function Assert-NoForeignNatives {
         throw "The package carries native files an x64 Windows PC cannot load: $($foreign -join ', ')"
     }
 }
+
+# EVERY ASSEMBLY OF OURS CARRIES ITS OWN SYMBOLS, AND NOTHING IN THEM NAMES A FOLDER OF THE PC THAT BUILT THEM.
+# Without symbols a crash report names no line. check-shipped-symbols.ps1 opens them; it needs PowerShell 7, and this
+# script may be running in Windows PowerShell. Ref #50.
+function Assert-ShippedSymbols {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Directory
+    )
+
+    $pwsh = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $pwsh) {
+        throw "PowerShell 7 (pwsh) is needed to check the symbols in the package. Install it and package again."
+    }
+    $output = & $pwsh.Source -NoProfile -File (Join-Path $PSScriptRoot 'check-shipped-symbols.ps1') -Directory $Directory
+    if ($LASTEXITCODE -ne 0) {
+        throw "Package refused. $($output -join ' ')"
+    }
+}
