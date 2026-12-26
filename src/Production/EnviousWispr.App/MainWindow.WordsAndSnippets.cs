@@ -564,7 +564,7 @@ public sealed partial class MainWindow
                 {
                     if (saveResult.Refusal != SettingsSaveRefusal.Closing)
                     {
-                        errorText.Text = SettingsSaveRefusalCopy.Describe(saveResult.Refusal);
+                        errorText.Text = DescribeRefusal(saveResult.Refusal);
                         errorText.Visibility = Visibility.Visible;
                         args.Cancel = true;
                     }
@@ -871,7 +871,7 @@ public sealed partial class MainWindow
                 {
                     if (saved.Refusal != SettingsSaveRefusal.Closing)
                     {
-                        errorText.Text = SettingsSaveRefusalCopy.Describe(saved.Refusal);
+                        errorText.Text = DescribeRefusal(saved.Refusal);
                         errorText.Visibility = Visibility.Visible;
                         args.Cancel = true;
                     }
