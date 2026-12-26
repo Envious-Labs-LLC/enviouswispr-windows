@@ -66,10 +66,22 @@ public sealed class UnaskedDeletionTests
             var back = await service.ImportAsync(copy!);
             Assert.Equal("José", Assert.Single(back.Profile!.UserData.CustomWords).Replacement);
 
-            // A copy that cannot be written is said, so the window imports nothing.
+            // The import copies the very settings it is handed to replace, whatever the window last saw.
+            var replaced = AppSettings.Default with { UserData = new ReusableUserData([new CustomWordEntry("late", "Late")], []) };
+            var (next, kept) = await Task.Run(() => Import(directory)(replaced));
+            Assert.Empty(next.UserData.CustomWords);
+            var held = await service.ImportAsync(kept!);
+            Assert.Equal("Late", Assert.Single(held.Profile!.UserData.CustomWords).Replacement);
+
+            // A copy that cannot be written hands the same settings back, which the writer does not save.
             var blocked = Directory.CreateDirectory(Path.Combine(directory, "blocked")).FullName;
             await File.WriteAllTextAsync(ProfileImportBackups.DirectoryIn(blocked), string.Empty);
-            Assert.Null(await ProfileImportBackups.WriteAsync(service, mine, blocked, DateTimeOffset.UnixEpoch));
+            var (same, none) = await Task.Run(() => Import(blocked)(replaced));
+            Assert.Same(replaced, same);
+            Assert.Null(none);
+
+            Func<AppSettings, (AppSettings Settings, string? Value)> Import(string data) => ProfileImportBackups.ReplaceKeepingACopy(
+                service, AppSettings.Default.ToPortableProfile(), false, null, data, DateTimeOffset.UnixEpoch.AddDays(1));
         }
         finally
         {
@@ -176,10 +188,9 @@ public sealed class UnaskedDeletionTests
         var handler = import[import.IndexOf("private async Task ImportProfileAsync", StringComparison.Ordinal)..];
         var asked = handler.IndexOf("ConfirmAsync(", StringComparison.Ordinal);
         var askedAgain = handler.IndexOf("ConfirmShorterKeepTimeAsync(", StringComparison.Ordinal);
-        var copied = handler.IndexOf("ProfileImportBackups", StringComparison.Ordinal);
-        var saved = handler.IndexOf("TrySaveAsync(", StringComparison.Ordinal);
+        var replaced = handler.IndexOf("ProfileImportBackups.ReplaceKeepingACopy(", StringComparison.Ordinal);
 
-        Assert.True(asked >= 0 && asked < askedAgain && askedAgain < copied && copied < saved, "an import must ask everything, then copy, then save");
+        Assert.True(asked >= 0 && asked < askedAgain && askedAgain < replaced, "an import must ask everything before the step that copies and replaces");
         Assert.Contains("RetentionDaysComboBox.SelectionChanged += (_, _) => _ = ChangeHistoryKeepTimeAsync();", Source("MainWindow.Settings.cs"), StringComparison.Ordinal);
         Assert.Contains("SnippetFileImport.Decode(bytes)", Source("MainWindow.Dictionary.cs"), StringComparison.Ordinal);
     }

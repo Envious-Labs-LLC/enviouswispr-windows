@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Services.Settings;
@@ -16,6 +17,25 @@ public static class ProfileImportBackups
     public const int Kept = 5;
 
     public static string DirectoryIn(string dataDirectory) => Path.Combine(dataDirectory, "backups");
+
+    /// <summary>
+    /// The change an import makes, for the settings writer: the copy is taken from the very settings the writer is
+    /// about to replace, inside the same turn, so a word saved meanwhile cannot fall between the two. A copy that
+    /// cannot be written changes nothing. The answer is the copy's path, or null.
+    /// </summary>
+    public static Func<AppSettings, (AppSettings Settings, string? Value)> ReplaceKeepingACopy(
+        IPortableProfileService profiles,
+        PortableProfile incoming,
+        bool shorterKeepTimeAccepted,
+        IReadOnlyDictionary<string, LearnMemoryEntry>? learnMemory,
+        string dataDirectory,
+        DateTimeOffset now) => current =>
+    {
+        // The writer runs this off the window's thread and holds its gate; the copy is a small file.
+        var replaced = current.ToPortableProfile() with { LearnMemory = learnMemory };
+        var copy = WriteAsync(profiles, replaced, dataDirectory, now).GetAwaiter().GetResult();
+        return copy is null ? (current, null) : (current.Apply(incoming, shorterKeepTimeAccepted), copy);
+    };
 
     /// <summary>Writes the copy and returns its path, or null when it could not be written.</summary>
     public static async Task<string?> WriteAsync(

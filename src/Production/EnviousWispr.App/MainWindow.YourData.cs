@@ -369,28 +369,32 @@ public sealed partial class MainWindow
         var shorter = RetentionDays.Shortens(_settings.Preferences.History.RetentionDays, incomingDays);
         var accepted = shorter && await ConfirmShorterKeepTimeAsync(incomingDays).ConfigureAwait(true);
 
-        // The last step before the save, so a word added while a question was open is in the copy too.
-        var copy = await ProfileImportBackups.WriteAsync(_session.Profiles, BuildExportablePortableProfile(), _dataDirectory, DateTimeOffset.UtcNow).ConfigureAwait(true);
-        if (copy is null)
+        // The copy is made inside the turn that replaces, so nothing saved meanwhile can fall between them.
+        var learned = BuildExportablePortableProfile().LearnMemory;
+        var saved = await _session.Settings.SaveAsync(ProfileImportBackups.ReplaceKeepingACopy(_session.Profiles, profile, accepted, learned, _dataDirectory, DateTimeOffset.UtcNow)).ConfigureAwait(true);
+        if (saved.Refusal is { } refusal)
+        {
+            ShowSettingsRefusal(refusal);
+            return;
+        }
+
+        if (saved.Value is null)
         {
             ShowMessage("Profile not imported", ProfileImportCopy.NoCopy, InfoBarSeverity.Error);
             return;
         }
 
-        var done = ProfileImportCopy.Done(ProfileImportBackups.DirectoryIn(_dataDirectory), keepTimeHeld: shorter && !accepted);
-
-        if (await TrySaveAsync(current => current.Apply(profile, accepted), "Profile imported", done).ConfigureAwait(true))
+        PublishSettings();
+        if (profile.LearnMemory is { Count: > 0 } memoryEntries)
         {
-            if (profile.LearnMemory is { Count: > 0 } memoryEntries)
-            {
-                ImportLearnMemory?.Invoke(memoryEntries);
-            }
+            ImportLearnMemory?.Invoke(memoryEntries);
+        }
 
-            ApplySettingsToControls();
-            if (accepted)
-            {
-                await NotifyHistoryChangedAsync().ConfigureAwait(true);
-            }
+        ApplySettingsToControls();
+        ShowMessage("Profile imported", ProfileImportCopy.Done(ProfileImportBackups.DirectoryIn(_dataDirectory), keepTimeHeld: shorter && !accepted), InfoBarSeverity.Success);
+        if (accepted)
+        {
+            await NotifyHistoryChangedAsync().ConfigureAwait(true);
         }
     }
 
