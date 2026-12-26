@@ -69,6 +69,7 @@ internal static class SpokenPunctuationConfigureDialog
             Visibility = Visibility.Collapsed,
         };
         ApplyStyle(rejectionText, "BrandErrorHelperStyle");
+        AutomationProperties.SetLiveSetting(rejectionText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
         var noStartWordWarning = new TextBlock
         {
             Text = SpokenPunctuationEditorPresentation.NoStartWordWarningText,
@@ -128,10 +129,10 @@ internal static class SpokenPunctuationConfigureDialog
                 saveButton.IsEnabled = editor.HasUnsavedDraft;
                 resetButton.IsEnabled = editor.CanReset;
 
-                rejectionText.Text = editor.RejectionMessage ?? string.Empty;
-                rejectionText.Visibility = editor.RejectionMessage is null
-                    ? Visibility.Collapsed
-                    : Visibility.Visible;
+                MainWindow.SetLiveRegion(
+                    rejectionText,
+                    editor.RejectionMessage ?? string.Empty,
+                    editor.RejectionMessage is null ? Visibility.Collapsed : Visibility.Visible);
 
                 noStartWordWarning.Visibility = editor.ShowsNoStartWordWarning
                     ? Visibility.Visible

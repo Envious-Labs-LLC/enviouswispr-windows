@@ -23,7 +23,7 @@
 
                 <Border Style="{StaticResource BrandTabStripContainerStyle}">
                     <Grid x:Name="MeetingsTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged">
-                        <Button x:Name="MeetingsTabGeneral" x:FieldModifier="internal" AutomationProperties.Name="General tab" Click="MeetingsTab_Click" Tag="general" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                        <Button x:Name="MeetingsTabGeneral" x:FieldModifier="internal" AutomationProperties.Name="General tab" Click="MeetingsTab_Click" Tag="general" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                 <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE713;" FontSize="14" />
                                 <TextBlock AutomationProperties.AccessibilityView="Raw" Text="General" />

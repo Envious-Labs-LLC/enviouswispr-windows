@@ -358,6 +358,7 @@ public sealed partial class MainWindow
             {
                 CopyRecoveryLabel.Text = "Copied";
             }
+            AnnounceCopied(RecoveryTextBox);
 
             var recoveryDeleted = await _session.History.DeleteRecoveryAsync().ConfigureAwait(true);
             if (_session.Closing)

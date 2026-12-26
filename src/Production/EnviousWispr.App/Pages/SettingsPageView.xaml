@@ -12,7 +12,7 @@
                 <Border x:Name="SettingsTabStrip" x:FieldModifier="internal" Style="{StaticResource BrandTabStripContainerStyle}" Visibility="Collapsed">
                     <Grid>
                         <Grid x:Name="DictationTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged" Visibility="Collapsed">
-                            <Button x:Name="DictationTabEngine" x:FieldModifier="internal" AutomationProperties.Name="Engine tab" Click="DictationTab_Click" Tag="engine" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                            <Button x:Name="DictationTabEngine" x:FieldModifier="internal" AutomationProperties.Name="Engine tab" Click="DictationTab_Click" Tag="engine" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsTranscriptionNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8BD;" FontSize="14" />
                                     <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Engine" />
@@ -50,7 +50,7 @@
                             </Button>
                         </Grid>
                         <Grid x:Name="AppTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged" Visibility="Collapsed">
-                            <Button x:Name="AppTabAppearance" x:FieldModifier="internal" AutomationProperties.Name="Appearance tab" Click="AppTab_Click" Tag="appearance" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                            <Button x:Name="AppTabAppearance" x:FieldModifier="internal" AutomationProperties.Name="Appearance tab" Click="AppTab_Click" Tag="appearance" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsAppearanceNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE790;" FontSize="14" />
                                     <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Appearance" />

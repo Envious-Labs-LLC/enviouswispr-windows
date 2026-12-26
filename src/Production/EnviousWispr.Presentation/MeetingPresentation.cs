@@ -480,7 +480,7 @@ public static class MeetingTranscriptEngineOptions
         {
             return requestedEngine != dictationEngine
                 ? $"{requestedName} is not installed on this PC yet. Meetings will use {dictationName} until downloaded."
-                : $"{requestedName} is not installed on this PC yet. Download it in Transcription settings to transcribe meetings.";
+                : $"{requestedName} is not installed on this PC yet. Download it in Dictation Settings, Engine, to transcribe meetings.";
         }
 
         return $"Always transcribes finished meetings with {requestedName}. Live dictation keeps priority.";
