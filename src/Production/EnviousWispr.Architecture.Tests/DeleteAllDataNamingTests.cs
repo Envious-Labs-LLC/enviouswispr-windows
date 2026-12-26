@@ -21,18 +21,19 @@ public sealed class DeleteAllDataNamingTests
     {
         ["Path.Combine \"history.db\""] = "dictation history",
         ["Path.Combine \"history.json\""] = "dictation history",
-        ["Path.Combine \"transcripts\""] = "dictation history",
+        ["Path.Combine \"transcripts\" \".timings\""] = "dictation history",
         ["Path.Combine \"recovery.json\""] = "recovered text",
-        ["Path.Combine \"recordings\""] = "saved dictation recordings",
+        ["Path.Combine \"recordings\" \"dictations\""] = "saved dictation recordings",
         ["Path.Combine RecoverySpoolConstants.DirectoryName"] = "saved dictation recordings",
         ["Path.Combine \"Meetings\""] = "saved meetings",
         ["Path.Combine \"settings.json\""] = "settings",
         ["Path.Combine \"user-data.json\""] = "words, snippets",
         ["Path.Combine JsonLearnMemoryStore.FileName"] = "learned from your corrections",
         ["Path.Combine \"models\""] = "speech and polish models",
+        ["Path.Combine \"models\" normalizedId"] = "speech and polish models",
         ["EgOneRuntimeLocator.ResolveModelFile"] = "speech and polish models",
         ["EgOneRuntimeLocator.ResolveServerExecutable"] = "speech and polish models",
-        ["Path.Combine \"diagnostics\""] = "Diagnostic logs",
+        ["Path.Combine \"diagnostics\" \"app.jsonl\""] = "Diagnostic logs",
         ["new FeedbackDraftStore"] = "feedback you have not sent",
         ["new FeedbackOutbox"] = "feedback you have not sent",
         ["Path.Combine ChatGptSessionFileName"] = "ChatGPT sign-in",
@@ -119,7 +120,7 @@ public sealed class DeleteAllDataNamingTests
             _ => list.Parent!.NormalizeWhitespace().ToString(),
         };
         return target == "Path.Combine" && list.Arguments.IndexOf(argument) == 0
-            ? $"Path.Combine {list.Arguments[1].Expression}"
+            ? $"Path.Combine {string.Join(" ", list.Arguments.Skip(1).Select(part => part.Expression.ToString()))}"
             : target;
     }
 
