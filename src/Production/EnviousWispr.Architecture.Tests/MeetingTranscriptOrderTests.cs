@@ -50,6 +50,7 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
     // An engine can time the "?" after the pause, which must not hide it.
     [InlineData("Really? Yes.", "Really?|Yes.", " Really", "?", " Yes.")]
     [InlineData("こんにちは。元気ですか。", "こんにちは。|元気ですか。", "こんにちは", "。", "元気ですか。")]
+    [InlineData("終わった。3人が帰った。", "終わった。|3人が帰った。", "終わった", "。", "3人が帰った。")]
     public void APauseSplitsASideIntoStretchesOfSpeech(string said, string stretches, string first, string mark, string last)
     {
         var turns = MeetingTextUtilities.SplitAtPauses(MeetingTrackKind.System, said,

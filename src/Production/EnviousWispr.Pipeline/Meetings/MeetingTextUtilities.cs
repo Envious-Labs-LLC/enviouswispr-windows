@@ -128,9 +128,12 @@ public static class MeetingTextUtilities
         return new(Guid.NewGuid(), track, pieceStartMs + from, pieceStartMs + to, text, text, timings);
     }
 
-    // Japanese and Chinese put no space between sentences.
-    private static bool WritesWithoutSpaces(char character) =>
-        character is (>= '\u3000' and <= '\u30FF') or (>= '\u3400' and <= '\u9FFF') or (>= '\uFF00' and <= '\uFFEF');
+    // Japanese and Chinese put no space after their own punctuation, nor between their characters.
+    private static bool JoinsWithoutSpace(char before, char after) =>
+        before is '。' or '、' or '！' or '？' or '」' or '』' || (IsKanaOrHan(before) && IsKanaOrHan(after));
+
+    private static bool IsKanaOrHan(char character) =>
+        character is (>= '\u3040' and <= '\u30FF') or (>= '\u3400' and <= '\u9FFF');
 
     public static string ComposePlainTranscript(IReadOnlyList<MeetingTranscriptTurn> turns)
     {
@@ -155,7 +158,7 @@ public static class MeetingTextUtilities
                 (turn.EndMs - block.StartMs <= MeetingAudioFormat.SegmentSeconds * 1000L || !".?!…。？！".Contains(sb[^1])))
             {
                 var next = turn.Text.Trim();
-                if (!(WritesWithoutSpaces(sb[^1]) && WritesWithoutSpaces(next[0])))
+                if (!JoinsWithoutSpace(sb[^1], next[0]))
                 {
                     sb.Append(' ');
                 }
