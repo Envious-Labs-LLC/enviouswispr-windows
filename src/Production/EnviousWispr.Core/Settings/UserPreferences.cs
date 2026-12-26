@@ -443,7 +443,9 @@ public sealed record DictationPreferences(
         // chosen: priority one is that dictation works every time it physically can, and a switch
         // that can end a recording early must not be on for anyone who has not asked for it.
         CancelGesture: "Escape",
-        EscapeRecoveryEnabled: false,
+        // ON for a new install, as the Mac app ships it (#635). A saved profile keeps what it has: the
+        // parameter's own default stays off, and the upgrade steps that build from this one pin it off.
+        EscapeRecoveryEnabled: true,
         QuickAddGesture: "Ctrl+Alt+W");
 }
 

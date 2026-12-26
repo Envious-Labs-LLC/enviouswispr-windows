@@ -180,6 +180,17 @@ public interface ISessionCommandExecutor
     /// </summary>
     bool TryCancelProcessingForEscape() => false;
 
+    /// <summary>Whether a cancelled take, already let go of by the session, is still being written up.</summary>
+    bool IsFinishingCancelledTake => false;
+
+    /// <summary>Waits up to the budget for cancelled takes to be written up; false when some are left.</summary>
+    Task<bool> FinishCancelledTakesAsync(TimeSpan budget) => Task.FromResult(true);
+
+    /// <summary>Nothing more is written up.</summary>
+    void StopCancelledTakes()
+    {
+    }
+
     /// <summary>Admission has closed for good: a delivery not yet issued is not issued from now on.</summary>
     void Close()
     {
@@ -363,7 +374,11 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             // A RECORDING IN FLIGHT IS NOT IDLE, though its press has finished and handed the gate back:
             // capture runs between the press and the release with nothing holding the gate. A hold taken
             // then made the release wait behind it, and the microphone ran on past the key. Ref: #211.
-            if (_recording is not null || _pendingOrRunning > 0 || !_sessionGate.Wait(0))
+            // A CANCELLED TAKE BEING WRITTEN UP IS STILL A DICTATION to whatever wants the speech engine or a
+            // restart; a paste from History does not. Ref: #635.
+            var writingUp = holder is SessionHolder.UpdateApply or SessionHolder.FileTranscription or SessionHolder.SpeechEngineSwitch &&
+                _executor.IsFinishingCancelledTake;
+            if (writingUp || _recording is not null || _pendingOrRunning > 0 || !_sessionGate.Wait(0))
             {
                 return new SessionHoldAttempt(null, SessionHoldRefusal.Dictation);
             }
@@ -516,19 +531,27 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     /// Waits up to <paramref name="budget"/> for an active or exit-flushed dictation command to settle.
     /// Returns immediately when no session command is running or queued.
     /// </summary>
-    public Task<bool> WaitForInFlightOnExitAsync(TimeSpan budget)
+    public async Task<bool> WaitForInFlightOnExitAsync(TimeSpan budget)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(budget, TimeSpan.Zero);
-        if (!IsProcessing &&
-            Volatile.Read(ref _pendingOrRunning) == 0 &&
-            Volatile.Read(ref _running) == 0 &&
-            Volatile.Read(ref _inRunAsync) == 0)
+        if ((IsProcessing ||
+                Volatile.Read(ref _pendingOrRunning) != 0 ||
+                Volatile.Read(ref _running) != 0 ||
+                Volatile.Read(ref _inRunAsync) != 0) &&
+            !await OutstandingWorkFinishedAsync(budget).ConfigureAwait(false))
         {
-            return Task.FromResult(true);
+            return false;
         }
 
-        return OutstandingWorkFinishedAsync(budget);
+        // The command just finished may have handed a cancelled take over.
+        return await _executor.FinishCancelledTakesAsync(budget).ConfigureAwait(false);
     }
+
+    /// <summary>Whether a cancelled take the session has let go of is still being written up.</summary>
+    public bool IsFinishingCancelledTake => _executor.IsFinishingCancelledTake;
+
+    /// <summary>The person is deleting all their data: a cancelled take still being written up saves nothing.</summary>
+    public void StopCancelledTakes() => _executor.StopCancelledTakes();
 
     /// <summary>
     /// Shutdown: admission closes at once (the finalisation in flight is not cancelled here - that is

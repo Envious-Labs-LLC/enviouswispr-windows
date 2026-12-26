@@ -507,6 +507,45 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
         }
     }
 
+    /// <summary>Lets go of a cancelled take that is still being written up, without ending it yet. Ref: #635.</summary>
+    /// <remarks>
+    /// THE ENDING IS MARKED TAKEN HERE AND WRITTEN LATER, so nothing else can name this take, and its one line
+    /// says what the write-up came to: <see cref="EndHandedOff"/>, exactly once.
+    /// </remarks>
+    public async Task<SessionTransitionResult> HandOffAsync(DictationSessionId sessionId)
+    {
+        using var dictation = DictationScope.Begin(sessionId.Value);
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (CurrentSession?.Id != sessionId || CurrentSession.State != DictationSessionState.Finalizing)
+            {
+                return Ignored();
+            }
+
+            lock (_endingSync)
+            {
+                _endedSession = sessionId;
+            }
+
+            CurrentSession = CurrentSession with
+            {
+                State = DictationSessionState.Cancelled,
+                FinishedAt = _timeProvider.GetUtcNow(),
+            };
+            RaiseChanged();
+            return new SessionTransitionResult(SessionTransitionKind.Cancelled, CurrentSession);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Writes the ending of a take <see cref="HandOffAsync"/> let go of.</summary>
+    public void EndHandedOff(DictationTakeEnding ending) => Raise(ending);
+
     public async Task<SessionTransitionResult> CompleteAsync(
         DictationSessionId sessionId,
         DictationTakeOutcome outcome,
@@ -637,9 +676,14 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
             _endedSession = sessionId;
         }
 
+        Raise(new DictationTakeEnding(sessionId, outcome, errorCode));
+    }
+
+    private void Raise(DictationTakeEnding ending)
+    {
         try
         {
-            SessionEnded?.Invoke(this, new DictationTakeEnding(sessionId, outcome, errorCode));
+            SessionEnded?.Invoke(this, ending);
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {

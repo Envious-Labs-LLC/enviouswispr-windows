@@ -219,8 +219,27 @@ public sealed class SessionPersistence : ISessionRecoveryState
         }
 
         Volatile.Write(ref _undoOffer, offer);
+        Volatile.Write(ref _offeredUndo, offer);
         return true;
     }
+
+    private EscapeRecoveryUndoOffer? _offeredUndo;
+
+    /// <summary>Puts a cancelled take's words on Home without writing them to disk; History already has them.</summary>
+    public void HoldCancelledText(DictationSessionId sessionId, string text)
+    {
+        PendingRecord = new RecoveryTextRecord(sessionId, _clock.GetUtcNow(), text);
+        HasPendingRecovery = true;
+        Volatile.Write(ref _undoOffer, null);
+    }
+
+    /// <summary>A cancelled dictation deleted from History leaves Home too; null means all of History was deleted.</summary>
+    public Task ForgetCancelledAsync(IReadOnlyCollection<Guid>? deletedEntries) =>
+        Volatile.Read(ref _offeredUndo) is { } offer &&
+        PendingRecord?.SessionId == offer.SessionId &&
+        (deletedEntries is null || deletedEntries.Contains(offer.EntryId))
+            ? ClearRecoveryTextAsync()
+            : Task.CompletedTask;
 
     /// <summary>Takes the Undo, once: a second caller, or one after the copy moved on, gets null.</summary>
     /// <remarks>
@@ -712,6 +731,9 @@ public sealed class SessionPersistence : ISessionRecoveryState
 
         await DeleteCompletedSpoolFileAsync(sessionId).ConfigureAwait(false);
     }
+
+    /// <summary>Removes one take's finished recording file and no other's: a cancelled take with nothing to keep.</summary>
+    public Task DeleteFinishedSpoolAsync(DictationSessionId sessionId) => DeleteCompletedSpoolFileAsync(sessionId);
 
     /// <summary>
     /// Starts post-delivery History persistence off the critical path while keeping the operation tracked

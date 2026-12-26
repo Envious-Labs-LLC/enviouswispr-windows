@@ -111,6 +111,12 @@ public static class SessionComposition
             effects,
             parts.Clock,
             salvageBuffer: runtime.SalvageAudio);
+        var cancelledTakes = new CancelledTakeFinisher(
+            parts.Controller,
+            runtime.Finalizer,
+            runtime.Persistence,
+            effects,
+            parts.Clock);
         var executor = new DictationSessionExecutor(
             parts.Controller,
             runtime.Background(),
@@ -119,7 +125,8 @@ public static class SessionComposition
             parts.Resources,
             new SessionEffects(parts, flag),
             clock: parts.Clock,
-            salvageBuffer: runtime.SalvageAudio);
+            salvageBuffer: runtime.SalvageAudio,
+            cancelledTakes: cancelledTakes);
         // Built beside the controller so a press captures its target and delivery choice from the
         // same provider the controller would have asked, at the instant of the key, before the
         // queue's first hop.
@@ -150,6 +157,7 @@ public static class SessionComposition
             onDispose: () => parts.Capture.UnexpectedStop -= OnCaptureUnexpectedStop,
             captureTranslationTarget: parts.Shell.CaptureTranslationTarget,
             keyGate: parts.KeyGate);
+        coordinator.BecameIdle += cancelledTakes.NoteIdle;
         return coordinator;
     }
 }

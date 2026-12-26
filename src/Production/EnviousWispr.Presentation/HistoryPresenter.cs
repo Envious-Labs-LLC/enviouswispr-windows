@@ -128,6 +128,9 @@ public sealed class HistoryPresenter
 
     public event Action? HistoryChanged;
 
+    /// <summary>Raised after entries are deleted from this page; null means all of them.</summary>
+    public event Action<IReadOnlyCollection<Guid>?>? EntriesDeleted;
+
     /// <param name="preferences">
     /// The history preferences in force - retention, and whether history is on - read at the moment
     /// of each load, so a preference saved between two loads governs the second.
@@ -517,7 +520,7 @@ public sealed class HistoryPresenter
 
     /// <summary>Removes one dictation without reloading the full catalog.</summary>
     public Task<HistoryMutationResult> DeleteEntryAsync(Guid id, CancellationToken cancellationToken = default) =>
-        ApplyMutationOnlyAsync(token => _history.DeleteAsync(id, token), cancellationToken);
+        ApplyMutationOnlyAsync(token => _history.DeleteAsync(id, token), cancellationToken, () => EntriesDeleted?.Invoke([id]));
 
     /// <summary>Keeps a temporary recovery entry without reloading the full catalog.</summary>
     public Task<HistoryMutationResult> KeepEntryAsync(Guid id, CancellationToken cancellationToken = default) =>
@@ -527,12 +530,12 @@ public sealed class HistoryPresenter
     public Task<HistoryMutationResult> DeleteEntriesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        return ApplyMutationOnlyAsync(token => _history.DeleteManyAsync(ids, token), cancellationToken);
+        return ApplyMutationOnlyAsync(token => _history.DeleteManyAsync(ids, token), cancellationToken, () => EntriesDeleted?.Invoke(ids));
     }
 
     /// <summary>Removes every dictation without reloading the full catalog.</summary>
     public Task<HistoryMutationResult> ClearEntriesAsync(CancellationToken cancellationToken = default) =>
-        ApplyMutationOnlyAsync(token => _history.ClearAsync(token), cancellationToken);
+        ApplyMutationOnlyAsync(token => _history.ClearAsync(token), cancellationToken, () => EntriesDeleted?.Invoke(null));
 
     /// <summary>Re-polishes an existing history entry without reloading the entire catalog.</summary>
     public async Task<HistoryRepolishResult> RepolishEntryAsync(
@@ -575,7 +578,8 @@ public sealed class HistoryPresenter
 
     private async Task<HistoryMutationResult> ApplyMutationOnlyAsync(
         Func<CancellationToken, Task<HistoryOperationResult>> command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action? applied = null)
     {
         if (!_admission.TryEnter(out var lease))
         {
@@ -593,6 +597,7 @@ public sealed class HistoryPresenter
                     return HistoryMutationResult.Failed;
                 }
 
+                applied?.Invoke();
                 _notifyHistoryChanged?.Invoke();
                 HistoryChanged?.Invoke();
                 return HistoryMutationResult.Applied;

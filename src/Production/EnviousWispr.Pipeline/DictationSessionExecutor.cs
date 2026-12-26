@@ -163,6 +163,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
     private readonly TimeSpan _processingDeadline;
     private readonly TimeProvider _clock;
     private readonly InSessionAudioSalvageBuffer _salvageBuffer;
+    private readonly CancelledTakeFinisher? _cancelledTakes;
     private CancellationTokenSource? _processing;
     private CancellationTokenSource? _escapeCancel;
     private bool _escapeRecoveryForSession;
@@ -408,7 +409,8 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         IDictationSessionEffects effects,
         TimeSpan? processingDeadline = null,
         TimeProvider? clock = null,
-        InSessionAudioSalvageBuffer? salvageBuffer = null)
+        InSessionAudioSalvageBuffer? salvageBuffer = null,
+        CancelledTakeFinisher? cancelledTakes = null)
     {
         ArgumentNullException.ThrowIfNull(controller);
         ArgumentNullException.ThrowIfNull(background);
@@ -425,6 +427,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         _processingDeadline = processingDeadline ?? MaximumFinalProcessingDuration;
         _clock = clock ?? TimeProvider.System;
         _salvageBuffer = salvageBuffer ?? new InSessionAudioSalvageBuffer();
+        _cancelledTakes = cancelledTakes;
     }
 
     /// <summary>Whether the recording under way was started with Escape Recovery on.</summary>
@@ -439,7 +442,15 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
     public void CancelProcessing()
     {
         Cancel(Volatile.Read(ref _processing));
+        StopCancelledTakes();
     }
+
+    public bool IsFinishingCancelledTake => _cancelledTakes?.IsBusy == true;
+
+    public Task<bool> FinishCancelledTakesAsync(TimeSpan budget) =>
+        _cancelledTakes?.WaitAsync(budget) ?? Task.FromResult(true);
+
+    public void StopCancelledTakes() => _cancelledTakes?.Stop();
 
     public bool TryCancelProcessingForEscape()
     {
@@ -540,15 +551,18 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         }
 
         var budget = new StopBudget(deadline, _clock);
+        StopCancelledTakes();
         var watchdog = await _background.StopWatchdogAsync(budget.Left).ConfigureAwait(false);
         var background = await _background.StopAsync(budget.Left).ConfigureAwait(false);
-        if (watchdog != StopOutcome.Completed || !background.Completed)
+        var writtenUp = await FinishCancelledTakesAsync(budget.Left).ConfigureAwait(false);
+        if (watchdog != StopOutcome.Completed || !background.Completed || !writtenUp)
         {
-            // AN OWNER STILL RUNNING STILL USES THE CAPTURE AND THE CONTROLLER: the disposal is not run
+            // AN OWNER STILL RUNNING STILL USES THE CAPTURE, THE CONTROLLER OR THE ENGINE: the disposal is not run
             // beside it. The report says which owner, and that the disposal did not run.
             return new SessionTeardownReport(watchdog, background, Disposal: null);
         }
 
+        _cancelledTakes?.Dispose();
         var disposal = DisposeSessionAsync();
         var outcome = await BoundedJoin.JoinAsync(disposal, budget.Left, _clock).ConfigureAwait(false);
         var faulted = disposal.IsCompletedSuccessfully && disposal.Result;
@@ -1123,6 +1137,8 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                 {
                     result = result with { IsHandsFree = command.IsHandsFree };
                     transition = result;
+                    // Before the recovery copy is cleared: an older write-up may no longer claim it.
+                    _cancelledTakes?.NoteRecordingStarted();
                     // The microphone is already open; the load runs beside it (#512).
                     _effects.PreloadSpeechEngine();
                     // A NEW RECORDING SUPERSEDES THE WAITING RECOVERY ONLY ONCE IT HAS STARTED. Clearing
@@ -1161,6 +1177,11 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     result.Audio is not null)
                 {
                     _activeTakeAllowsShortHold = false;
+                    if (recoverCancelledRecording && _cancelledTakes is not null)
+                    {
+                        return await HandOffCancelledTakeAsync(result.Session.Id, result.Audio).ConfigureAwait(false);
+                    }
+
                     // Useful speech work may still be processing after capture ended. Reuse the
                     // existing capture-complete status instead of leaving the recording pill active.
                     if (!recoverCancelledRecording &&
@@ -1316,12 +1337,67 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         }
 
         var none = CancellationToken.None;
+        if (await StopBackgroundForCancelAsync().ConfigureAwait(false) is { } retained)
+        {
+            return retained;
+        }
+
+        if (_persistence.HasPendingRecovery)
+        {
+            await _persistence.ClearRecoveryTextAsync().ConfigureAwait(false);
+        }
+
+        AbandonActiveTakeSalvage(
+            interrupted is { } activeEscapedId ? new DictationSessionId(activeEscapedId) : null);
+        await _persistence.DiscardAudioSpoolAsync(interrupted is { } escapedId ? new DictationSessionId(escapedId) : null)
+            .ConfigureAwait(false);
+
+        var cancelledResult = await _controller.CancelAsync(none).ConfigureAwait(false);
+        RecordTransition(cancelledResult);
+        await _controller.ResetAsync(none).ConfigureAwait(false);
+        _effects.ShowTransitionStatus(cancelledResult);
+        return new SessionCommandResult(SessionCommandDisposition.Applied, cancelledResult.Session);
+    }
+
+    /// <summary>A cancelled take kept for Undo ends here as far as the session goes; it is written up afterwards. Ref: #635.</summary>
+    private async Task<SessionCommandResult> HandOffCancelledTakeAsync(DictationSessionId sessionId, CapturedAudio audio)
+    {
+        using var dictation = DictationScope.Begin(sessionId.Value);
+        var take = new CancelledTake(
+            sessionId,
+            _salvageBuffer.ResolveFinalAudio(sessionId, audio, out _),
+            _controller.CurrentSession?.Target ?? default,
+            _activeTakePolishIntent,
+            _activeTakeTranslationTarget);
+        _activeTakePolishIntent = DictationPolishIntent.Configured;
+        _activeTakeTranslationTarget = null;
+        await _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
+        AbandonActiveTakeSalvage(sessionId);
+        if (await StopBackgroundForCancelAsync().ConfigureAwait(false) is { } retained)
+        {
+            return retained;
+        }
+
+        var ended = await _controller.HandOffAsync(sessionId).ConfigureAwait(false);
+        _escapeRecoveryForSession = false;
+        await _controller.ResetAsync(CancellationToken.None).ConfigureAwait(false);
+        if (ended.Kind == SessionTransitionKind.Cancelled)
+        {
+            _cancelledTakes!.Enqueue(take);
+        }
+
+        return new SessionCommandResult(SessionCommandDisposition.Applied, ended.Session);
+    }
+
+    /// <summary>Stops the take's background work for a cancel; a result means something would not stop and the cleanup is kept.</summary>
+    private async Task<SessionCommandResult?> StopBackgroundForCancelAsync()
+    {
         try
         {
             await ObserveOwnedStopAsync(_background.StopWatchdogAsync).ConfigureAwait(false);
             var stopped = await ObserveBackgroundStopAsync(
                     () => _background.StopAsync(CleanupRemaining),
-                    processingToken: none)
+                    processingToken: CancellationToken.None)
                 .ConfigureAwait(false);
             var previewStillRunning = stopped.Preview == StopOutcome.StillRunning &&
                 await ObservePreviewAbortAsync().ConfigureAwait(false) == StopOutcome.StillRunning &&
@@ -1349,21 +1425,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
             return new SessionCommandResult(SessionCommandDisposition.Failed);
         }
 
-        if (_persistence.HasPendingRecovery)
-        {
-            await _persistence.ClearRecoveryTextAsync().ConfigureAwait(false);
-        }
-
-        AbandonActiveTakeSalvage(
-            interrupted is { } activeEscapedId ? new DictationSessionId(activeEscapedId) : null);
-        await _persistence.DiscardAudioSpoolAsync(interrupted is { } escapedId ? new DictationSessionId(escapedId) : null)
-            .ConfigureAwait(false);
-
-        var cancelledResult = await _controller.CancelAsync(none).ConfigureAwait(false);
-        RecordTransition(cancelledResult);
-        await _controller.ResetAsync(none).ConfigureAwait(false);
-        _effects.ShowTransitionStatus(cancelledResult);
-        return new SessionCommandResult(SessionCommandDisposition.Applied, cancelledResult.Session);
+        return null;
     }
 
     internal TimeSpan ComputeFinalizationDeadline(int sampleCount, int sampleRate)
