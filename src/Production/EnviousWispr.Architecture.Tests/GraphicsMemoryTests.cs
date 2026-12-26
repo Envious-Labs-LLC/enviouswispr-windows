@@ -69,7 +69,8 @@ public sealed class GraphicsMemoryTests
         Assert.Equal(1355 * MiB, GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized));
         Assert.Equal(381 * MiB, GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.CohereSmall, WhisperModelPack.Quantized));
         Assert.Equal(562 * MiB, GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.Quantized));
-        Assert.Null(GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall));
+        // Live Preview's own process, counted beside the final engine before it may take the card (#557).
+        Assert.Equal(534 * MiB, GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall));
         Assert.Null(GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.FullPrecision));
         Assert.Null(GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Parakeet, WhisperModelPack.Quantized));
 

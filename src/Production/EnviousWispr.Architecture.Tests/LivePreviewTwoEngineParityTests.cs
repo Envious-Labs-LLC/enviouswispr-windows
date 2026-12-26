@@ -221,6 +221,24 @@ public sealed class LivePreviewTwoEngineParityTests
         Assert.Equal("fr", whisperReady.Options.Language);
     }
 
+    // The one case that takes the card, then each condition taken away in turn (#557).
+    [Theory]
+    [InlineData(RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Fits, true)]
+    [InlineData(RuntimeProviderKind.Cpu, true, false, GraphicsMemoryFit.Fits, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, false, false, GraphicsMemoryFit.Fits, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, true, true, GraphicsMemoryFit.Fits, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.DoesNotFit, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Unknown, false)]
+    public void ThePreviewTakesTheCardOnlyBesideACheckedVulkanEngineWithRoom(
+        RuntimeProviderKind finalProvider,
+        bool cardPassedCheck,
+        bool cardPreviewFailed,
+        GraphicsMemoryFit fit,
+        bool onCard) =>
+        Assert.Equal(
+            onCard,
+            LivePreviewRuntimeResolver.MayPreviewOnCard(finalProvider, cardPassedCheck, cardPreviewFailed, fit));
+
     [Fact]
     public void RuntimeWorkerLivePreviewEngineAcceptsBothParakeetInt8AndWhisperSmallAndRejectsInvalidPacks()
     {

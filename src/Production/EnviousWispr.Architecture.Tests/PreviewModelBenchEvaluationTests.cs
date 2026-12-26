@@ -108,7 +108,7 @@ public sealed class PreviewModelBenchEvaluationTests
     }
 
     [Fact]
-    public void FrozenMinds14ManifestReconcilesTo247NormalizedReferenceWords()
+    public void FrozenMinds14ManifestReconcilesTo249NormalizedReferenceWords()
     {
         var manifestPath = Path.Combine(
             FindRepositoryRoot(),
@@ -130,7 +130,7 @@ public sealed class PreviewModelBenchEvaluationTests
             totalWords += PreviewModelBenchEvaluation.NormalizeWords(reference).Length;
         }
 
-        Assert.Equal(247, totalWords);
+        Assert.Equal(249, totalWords);
     }
 
     [Fact]

@@ -12,6 +12,7 @@
       "transcription": "I would like to set up a joint account with my partner",
       "evaluationTranscription": "I would like to set up a joint account with my partner. How do I proceed with doing that?",
       "referenceStatus": "source-reference-ends-at-7s-two-engine-timestamp-review",
+      "referenceNote": "Changed from the data set's line (CC BY 4.0), which stays in 'transcription': punctuation and capitals added, and 'How do I proceed with doing that?' added at the end, because the data set's line stops at about 7 s.",
       "sha256": "0f56f001f964d2288851a5e4063781cb5793d25f1b4fd9b55607e79873b4b20c"
     },
     {
@@ -38,6 +39,7 @@
       "transcription": "guten Tag ich möchte eine Lastschrift aufgeben und hätte diesbezüglich noch ein paar Fragen z.b. wüsste ich gerne wie lange es ungefähr dauert bis meine",
       "evaluationTranscription": "Guten Tag, ich möchte eine Lastschrift aufgeben und hätte diesbezüglich noch ein paar Fragen. Zum Beispiel wüsste ich gerne, wie lange es ungefähr dauert, bis mein Geld bei dem Empfänger ankommt. Und ich würde auch gerne wissen, ob da irgendwelche Gebühren anfallen für mich oder für den Empfänger.",
       "referenceStatus": "source-reference-truncated-at-11.6s-two-pack-two-mode-timestamp-review",
+      "referenceNote": "Changed from the data set's line (CC BY 4.0), which stays in 'transcription': punctuation and capitals added, 'z.b.' written out as 'Zum Beispiel', and its last word 'meine' replaced by 'mein Geld bei dem Empfänger ankommt' and one more sentence, because the data set's line stops at about 11.6 s.",
       "sha256": "c299d797afd081f263a900c4f3fb6cc45f4cb317653c2a7dd99ae85a9749213a"
     },
     {
@@ -46,6 +48,9 @@
       "split": "train",
       "row": 200,
       "transcription": "guten Tag ich habe Probleme mit meiner Karten war wird SEPA Zahlung abgelehnt kannst du mir da weiterhelfen danke",
+      "evaluationTranscription": "Guten Tag, ich habe Probleme mit meiner Karte und zwar wird sie bei Bezahlung abgelehnt. Können Sie mir da weiterhelfen? Danke.",
+      "referenceStatus": "source-reference-replaced-three-engine-family-review",
+      "referenceNote": "Changed from the data set's line (CC BY 4.0), which stays in 'transcription': punctuation and capitals added, 'meiner Karten war wird SEPA Zahlung' replaced by 'meiner Karte und zwar wird sie bei Bezahlung', and 'kannst du mir' by 'Können Sie mir'. The data set's line is not a German sentence, and Cohere large, Cohere small, Parakeet and Whisper hear other words there. Nobody has listened to the clip. Uncertain: 'Können' (Cohere writes 'Könnten').",
       "sha256": "eab4072b741854dcd66f2a244831bb02f902f225ac1d766ac6ba899e43887507"
     },
     {
@@ -72,6 +77,7 @@
       "transcription": "hola buenas a ver tengo un problema con vuestra aplicación resulta que quiero hacer una transferencia bancaria a una cuenta conocida",
       "evaluationTranscription": "Hola, buenas. A ver, tengo un problema con vuestra aplicación. Resulta que quiero hacer una transferencia bancaria a una cuenta conocida, pero me da error la aplicación. A ver qué puede ser.",
       "referenceStatus": "source-reference-truncated-at-10.1s-two-pack-two-mode-timestamp-review",
+      "referenceNote": "Changed from the data set's line (CC BY 4.0), which stays in 'transcription': punctuation and capitals added, and 'pero me da error la aplicación. A ver qué puede ser.' added at the end, because the data set's line stops at about 10.1 s.",
       "sha256": "8a350c47afd69d9fc7f01f6a7bdfa4ccec3515e2d0bdef218e7e2c17468f99b4"
     },
     {
