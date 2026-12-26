@@ -74,15 +74,18 @@ public sealed class LastDictationReuseTests
         Assert.True(Assert.Single(delivery.Requests).SnippetExpanded);
     }
 
-    /// <summary>History off keeps nothing on disk, but Paste Last still means what was just said (#653).</summary>
+    /// <summary>Paste Last means the dictation just said, however the History switch stands then and now (#653).</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task WithHistoryOffPasteLastMeansTheDictationJustSaid(bool held)
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    public async Task PasteLastMeansTheDictationJustSaidUntilItIsForgotten(bool onWhenSaid, bool onWhenPasted, bool held)
     {
         var world = ComposedSessionWorld.Create("hello world");
-        world.HistoryStore.Added.Add(Entry("from before History was off", minutesAgo: 60));
-        world.History = HistoryPreferences.Default with { IsEnabled = false };
+        world.HistoryStore.Added.Add(Entry("an older one", minutesAgo: 60));
+        world.History = HistoryPreferences.Default with { IsEnabled = onWhenSaid };
         if (held)
         {
             world.Delivery.Answer = new DeliveryResult(default, Delivered: false, ClipboardFallback: true,
@@ -93,12 +96,17 @@ public sealed class LastDictationReuseTests
         world.Capture.ReturnTake = true;
         await world.PressAsync();
         await world.Coordinator.SubmitAsync(PushToTalkSignal.Released).WaitAsync(TimeSpan.FromSeconds(10));
+        await world.Persistence.WaitForPendingHistoryAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        Guid? savedId = onWhenSaid ? world.HistoryStore.Added[^1].Id : null;
+        Assert.Equal(onWhenSaid ? 2 : 1, world.HistoryStore.Added.Count);
+        world.History = HistoryPreferences.Default with { IsEnabled = onWhenPasted };
 
         var reusable = await world.Persistence.LoadReusableAsync(CancellationToken.None);
 
-        Assert.Equal("Hello world", Assert.Single(reusable).Text, ignoreCase: true);
-        Assert.Single(world.HistoryStore.Added);
-        await world.Persistence.ForgetCancelledAsync(deletedEntries: null);
+        Assert.Equal("Hello world", LastDictation.Pick(reusable, DateTimeOffset.UtcNow)?.Text, ignoreCase: true);
+        // Deleted from History, by itself when it was saved there and with everything when it was not.
+        world.HistoryStore.Added.Clear();
+        await world.Persistence.ForgetCancelledAsync(savedId is { } id ? [id] : null);
         Assert.Empty(await world.Persistence.LoadReusableAsync(CancellationToken.None));
     }
 

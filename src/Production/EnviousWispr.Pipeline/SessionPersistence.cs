@@ -233,13 +233,15 @@ public sealed class SessionPersistence : ISessionRecoveryState
         Volatile.Write(ref _undoOffer, null);
     }
 
-    /// <summary>A cancelled dictation deleted from History leaves Home too; null means all of History was deleted,
-    /// and the dictation held only in memory goes with it.</summary>
+    /// <summary>A cancelled dictation deleted from History leaves Home too; null means all of History was deleted.
+    /// The copy of the last dictation held in memory goes when its entry does.</summary>
     public Task ForgetCancelledAsync(IReadOnlyCollection<Guid>? deletedEntries)
     {
-        if (deletedEntries is null)
+        if (Volatile.Read(ref _lastDictation) is { } last &&
+            (deletedEntries is null || deletedEntries.Contains(last.Entry.Id)))
         {
-            Volatile.Write(ref _unsavedDictation, null);
+            // Only the copy that was matched: a take finishing at this moment keeps its own.
+            Interlocked.CompareExchange(ref _lastDictation, null, last);
         }
 
         return Volatile.Read(ref _offeredUndo) is { } offer &&
@@ -249,23 +251,32 @@ public sealed class SessionPersistence : ISessionRecoveryState
                 : Task.CompletedTask;
     }
 
-    // With History off, the last dictation: held here and never written, so it is gone when the app closes.
-    private DictationHistoryEntry? _unsavedDictation;
+    // The last dictation, held for Paste Last. EVERY live take replaces it, History on or off, so switching
+    // History never brings an older one back. Never written from here; gone when the app closes.
+    private LastSpoken? _lastDictation;
+
+    // OUTSIDE HISTORY: said while History was off, so no saved entry stands for it.
+    private sealed record LastSpoken(DictationHistoryEntry Entry, bool OutsideHistory);
 
     /// <summary>What "Paste last dictation" and "Copy last dictation" choose from, after every queued save.</summary>
     /// <remarks>
-    /// WITH HISTORY OFF the saved entries are older than what was last said, so only the dictation held in
+    /// WITH HISTORY ON the saved entries are the truth, with their edits and deletes, joined by a dictation said
+    /// while it was off. WITH HISTORY OFF they are older than what was last said, so only the dictation held in
     /// memory counts (#653).
     /// </remarks>
     public async Task<IReadOnlyList<DictationHistoryEntry>> LoadReusableAsync(CancellationToken cancellationToken)
     {
         await WaitForPendingHistoryAsync(cancellationToken).ConfigureAwait(false);
         var preferences = _historyPreferences();
-        IReadOnlyList<DictationHistoryEntry> saved = preferences.IsEnabled
-            ? (await _history.LoadAsync(preferences.RetentionDays, _clock.GetUtcNow(), cancellationToken)
-                .ConfigureAwait(false)).Entries
-            : [];
-        return Volatile.Read(ref _unsavedDictation) is { } unsaved ? [.. saved, unsaved] : saved;
+        var last = Volatile.Read(ref _lastDictation);
+        if (!preferences.IsEnabled)
+        {
+            return last is null ? [] : [last.Entry];
+        }
+
+        var saved = (await _history.LoadAsync(preferences.RetentionDays, _clock.GetUtcNow(), cancellationToken)
+            .ConfigureAwait(false)).Entries;
+        return last is { OutsideHistory: true } ? [.. saved, last.Entry] : saved;
     }
 
     /// <summary>Takes the Undo, once: a second caller, or one after the copy moved on, gets null.</summary>
@@ -415,32 +426,32 @@ public sealed class SessionPersistence : ISessionRecoveryState
         ArgumentNullException.ThrowIfNull(snippetMask);
         cancellationToken.ThrowIfCancellationRequested();
         var preferences = _historyPreferences();
+        var entryId = Guid.NewGuid();
+        if (keepForPasteLast && !string.IsNullOrWhiteSpace(text))
+        {
+            // Under the id the saved entry gets, so deleting it from History forgets this copy too.
+            var spoken = new DictationHistoryEntry(
+                entryId,
+                _clock.GetUtcNow(),
+                text,
+                transcript.EngineId,
+                intent.WasPolished,
+                intent.WasDelivered,
+                intent.ExpiresAt,
+                LanguageCode: languageCode ?? DeliveryLanguagePolicy.For(transcript),
+                SnippetMask: snippetMask,
+                MicrophoneRemoved: microphoneRemoved);
+            Volatile.Write(ref _lastDictation, new LastSpoken(spoken, OutsideHistory: !preferences.IsEnabled));
+        }
+
         if ((!preferences.IsEnabled && !intent.Force) || string.IsNullOrWhiteSpace(text))
         {
-            // HISTORY OFF: written nowhere, but a dictation the person just made stays in memory, so Paste
-            // Last still means it (#653).
-            if (keepForPasteLast && !preferences.IsEnabled && !string.IsNullOrWhiteSpace(text))
-            {
-                Volatile.Write(ref _unsavedDictation, new DictationHistoryEntry(
-                    Guid.NewGuid(),
-                    _clock.GetUtcNow(),
-                    text,
-                    transcript.EngineId,
-                    intent.WasPolished,
-                    intent.WasDelivered,
-                    intent.ExpiresAt,
-                    LanguageCode: languageCode ?? DeliveryLanguagePolicy.For(transcript),
-                    SnippetMask: snippetMask,
-                    MicrophoneRemoved: microphoneRemoved));
-            }
-
             return null;
         }
 
         // TWO READS OF THE CLOCK, AS THE SHELL MADE THEM. The entry's own timestamp and the moment the
         // store prunes against are separate samples; collapsing them moves a retention decision that
         // lands exactly on an expiry boundary, and equivalence here means the same decisions.
-        var entryId = Guid.NewGuid();
         ArchivedDictationAudio? archivedAudio = null;
         if (audio is not null && intent.ArchiveAudio && _audioArchive is not null)
         {
