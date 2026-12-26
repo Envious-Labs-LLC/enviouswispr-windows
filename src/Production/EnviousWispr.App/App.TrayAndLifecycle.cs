@@ -134,6 +134,7 @@ public partial class App
     private async Task RunHeartbeatAsync(Guid runId, CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        var volumesPutBack = Task.CompletedTask;
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
@@ -151,7 +152,11 @@ public partial class App
                 }
 
                 // A program that closed during a dictation gets its volume back once it is running again.
-                await _otherAudioHoldCoordinator.ReplayOrphanHoldsAsync(cancellationToken).ConfigureAwait(false);
+                // Beside the beat, not in it: a stalled audio call must not stop the beat.
+                if (volumesPutBack.IsCompleted)
+                {
+                    volumesPutBack = _otherAudioHoldCoordinator.ReplayOrphanHoldsAsync(cancellationToken);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

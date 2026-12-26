@@ -362,6 +362,7 @@ public sealed class SettingsPresenter : IDisposable
 
         var clashes = HotkeyConflictDetector.Find(ShortcutRoles(input));
         var blockedSystem = BlockedBySystem(ShortcutRoles(input));
+        var putBack = new List<HotkeyConflictDetector.Clash>();
         var status = unreadable != GeneralShortcutField.None ? GeneralSaveStatus.InvalidShortcut
             : clashes.Count > 0 || blockedSystem.Length > 0 ? GeneralSaveStatus.OverlappingShortcuts
             : GeneralSaveStatus.Saved;
@@ -477,7 +478,7 @@ public sealed class SettingsPresenter : IDisposable
             {
                 Preferences = preferences with
                 {
-                    Dictation = WithoutClashes(readable, stored),
+                    Dictation = WithoutClashes(readable, stored, putBack),
                     Polish = preferences.Polish with
                     {
                         OpenAiAuthMode = input.OpenAiAuthMode ?? current.Preferences.Polish.OpenAiAuthMode,
@@ -488,6 +489,12 @@ public sealed class SettingsPresenter : IDisposable
                 Observability = observability,
             };
         }).ConfigureAwait(false);
+        // Putting one back can collide with another typed one, and the sentence names that one too.
+        if (status == GeneralSaveStatus.OverlappingShortcuts && putBack.Except(clashes).Any())
+        {
+            overlap = HotkeyConflictDetector.Describe(clashes.Union(putBack).ToArray());
+        }
+
         return save.Saved
             ? new GeneralSaveOutcome(status, unreadable, overlap, theme, save)
             : new GeneralSaveOutcome(GeneralSaveStatus.NotSaved, Save: save);
@@ -503,7 +510,10 @@ public sealed class SettingsPresenter : IDisposable
     /// PUTTING ONE BACK CAN COLLIDE WITH A FRESHLY TYPED ONE, so the check repeats until nothing more
     /// goes back; it ends because each shortcut can go back only once.
     /// </remarks>
-    private static DictationPreferences WithoutClashes(DictationPreferences typed, DictationPreferences stored)
+    private static DictationPreferences WithoutClashes(
+        DictationPreferences typed,
+        DictationPreferences stored,
+        List<HotkeyConflictDetector.Clash> found)
     {
         while (true)
         {
@@ -515,7 +525,9 @@ public sealed class SettingsPresenter : IDisposable
                 typed.CopyLastGesture,
                 typed.RecordUnpolishedGesture,
                 typed.RecordTranslateGesture);
-            var refused = HotkeyConflictDetector.Find(roles)
+            var clashes = HotkeyConflictDetector.Find(roles);
+            found.AddRange(clashes);
+            var refused = clashes
                 .SelectMany(clash => new[] { clash.FirstRole, clash.SecondRole })
                 .Concat(BlockedBySystem(roles).Select(conflict => conflict.Role))
                 .ToHashSet(StringComparer.Ordinal);

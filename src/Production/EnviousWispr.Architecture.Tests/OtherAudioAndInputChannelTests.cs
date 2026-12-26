@@ -324,6 +324,19 @@ public sealed class OtherAudioAndInputChannelTests
     }
 
     /// <summary>A program that closes mid-dictation gets its volume back once it is running again. Ref: #649.</summary>
+    [Fact]
+    public void ASessionIdentifierTwoCopiesShareIsNotKept()
+    {
+        var kept = EnviousWispr.Audio.WindowsCoreAudioSessionController.KeepingOnlyUnsharedIdentifiers(
+            [
+                new("spk-1", "player-1", 10, true, 0.5f, false, "player"),
+                new("spk-1", "game-1", 20, true, 0.5f, false, "game"),
+            ],
+            [("spk-1", "player"), ("spk-1", "player"), ("spk-1", "game"), ("spk-2", "game")]);
+
+        Assert.Equal([null, "game"], kept.Select(session => session.SessionIdentifier));
+    }
+
     [Theory]
     [InlineData(0.4f, 0.8f)] // still at the level the hold gave it
     [InlineData(0.9f, 0.9f)] // changed by the person since, so left alone

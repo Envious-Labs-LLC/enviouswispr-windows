@@ -336,7 +336,11 @@ public sealed class Wave1HotkeyAndAudioHardeningTests
             var blocked = await presenter.SaveGeneralAsync(CreateGeneralInput(recordingShortcut: "Alt+F4"));
             Assert.Equal(GeneralSaveStatus.OverlappingShortcuts, blocked.Status);
             Assert.Contains("Alt+F4", blocked.Overlap, StringComparison.Ordinal);
-            Assert.False(File.Exists(path));
+            // The reserved shortcut is not stored; the rest of the page is.
+            Assert.True(File.Exists(path));
+            Assert.Equal(
+                AppSettings.Default.Preferences.Dictation.PushToTalkGesture,
+                presenter.Current.Preferences.Dictation.PushToTalkGesture);
 
             var allowed = await presenter.SaveGeneralAsync(CreateGeneralInput(recordingShortcut: "Alt+Win"));
             Assert.Equal(GeneralSaveStatus.Saved, allowed.Status);

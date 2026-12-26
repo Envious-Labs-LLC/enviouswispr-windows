@@ -78,11 +78,12 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
             var seenDevices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenSessions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var results = new List<OutputAudioSessionSnapshot>();
+            var identifiers = new List<(string DeviceId, string Identifier)>();
 
-            ReadRoleSessions(enumerator, RoleConsole, excludedProcessId, seenDevices, seenSessions, results);
-            ReadRoleSessions(enumerator, RoleMultimedia, excludedProcessId, seenDevices, seenSessions, results);
+            ReadRoleSessions(enumerator, RoleConsole, excludedProcessId, seenDevices, seenSessions, results, identifiers);
+            ReadRoleSessions(enumerator, RoleMultimedia, excludedProcessId, seenDevices, seenSessions, results, identifiers);
 
-            return results;
+            return KeepingOnlyUnsharedIdentifiers(results, identifiers);
         }
         finally
         {
@@ -90,13 +91,25 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
         }
     }
 
+    /// <summary>Keeps a session identifier only where one session on its device carries it.</summary>
+    /// <remarks>Two copies of a program share it, so it could not say which one to put right (#649).</remarks>
+    internal static List<OutputAudioSessionSnapshot> KeepingOnlyUnsharedIdentifiers(
+        List<OutputAudioSessionSnapshot> listed,
+        IReadOnlyList<(string DeviceId, string Identifier)> everySession) =>
+        listed.ConvertAll(session => everySession.Count(other =>
+                string.Equals(other.DeviceId, session.DeviceId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(other.Identifier, session.SessionIdentifier, StringComparison.OrdinalIgnoreCase)) > 1
+            ? session with { SessionIdentifier = null }
+            : session);
+
     private static void ReadRoleSessions(
         NativeMethods.IMMDeviceEnumerator enumerator,
         int role,
         int excludedProcessId,
         HashSet<string> seenDevices,
         HashSet<string> seenSessions,
-        List<OutputAudioSessionSnapshot> results)
+        List<OutputAudioSessionSnapshot> results,
+        List<(string DeviceId, string Identifier)> identifiers)
     {
         NativeMethods.IMMDevice? device = null;
         try
@@ -117,7 +130,8 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
                 deviceId,
                 excludedProcessId,
                 seenSessions,
-                results);
+                results,
+                identifiers);
         }
         catch (COMException)
         {
@@ -136,7 +150,8 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
         string deviceId,
         int excludedProcessId,
         HashSet<string> seenSessions,
-        List<OutputAudioSessionSnapshot> results)
+        List<OutputAudioSessionSnapshot> results,
+        List<(string DeviceId, string Identifier)> identifiers)
     {
         object? managerObj = null;
         NativeMethods.IAudioSessionEnumerator? sessionEnum = null;
@@ -171,7 +186,17 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
                         continue;
                     }
 
-                    if (control2.GetState(out var state) != SOk || state != AudioSessionStateActive)
+                    if (control2.GetState(out var state) != SOk || state == AudioSessionStateExpired)
+                    {
+                        continue;
+                    }
+
+                    // Counted while idle too: a second copy of a program shares the identifier.
+                    var sessionId = ConsumeCoTaskMemString(
+                        control2.GetSessionIdentifier(out var sessionIdPtr),
+                        sessionIdPtr);
+                    identifiers.Add((deviceId, sessionId ?? string.Empty));
+                    if (state != AudioSessionStateActive)
                     {
                         continue;
                     }
@@ -195,9 +220,6 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
                     var instanceId = ConsumeCoTaskMemString(
                         control2.GetSessionInstanceIdentifier(out var instancePtr),
                         instancePtr);
-                    var sessionId = ConsumeCoTaskMemString(
-                        control2.GetSessionIdentifier(out var sessionIdPtr),
-                        sessionIdPtr);
                     if (string.IsNullOrWhiteSpace(instanceId))
                     {
                         instanceId = string.IsNullOrWhiteSpace(sessionId)
