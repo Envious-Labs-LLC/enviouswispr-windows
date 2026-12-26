@@ -69,6 +69,27 @@ public sealed class FileTranscriptionTests
         Assert.Equal(TimeSpan.FromSeconds(95.5), result.AudioDone);
     }
 
+    [Theory]
+    [InlineData("en", "I think we should", "Ship this week.", "I think we should ship this week.")]
+    // No word list for Polish, so a file keeps the capital: it may open a name.
+    [InlineData("pl", "Wczoraj wieczorem odwiedziliśmy", "Warszawę i wróciliśmy.", "Wczoraj wieczorem odwiedziliśmy Warszawę i wróciliśmy.")]
+    public async Task ThePiecesOfAFileJoinAsThePiecesOfADictationDo(
+        string language, string first, string second, string joined)
+    {
+        var pieces = 0;
+        var result = await FileTranscriptionJob.RunAsync(
+            new ArraySource(Concat(Tone(55), Silence(0.5), Tone(40))),
+            new FileTranscriptionEnvironment(
+                (audio, _) => Task.FromResult(new Transcript(
+                    audio.SessionId, ++pieces == 1 ? first : second, "engine", DetectedLanguage: language)),
+                (transcript, _) => Task.FromResult(transcript.Text)),
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Equal(joined, result.Text);
+        Assert.Equal(result.Text, result.RawText);
+    }
+
     [Fact]
     public async Task APieceReadInTheWrongLanguageIsReadAgainWithItsWordTimes()
     {
