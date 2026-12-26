@@ -34,6 +34,9 @@ public sealed class DownloadAttemptWatch
 
     /// <summary>The furthest byte of the file this attempt wrote.</summary>
     public long Reached { get; set; }
+
+    /// <summary>Whether a later run can start from those bytes: the reply named a version of the file.</summary>
+    public bool Resumable { get; set; }
 }
 
 /// <summary>One transfer attempt of one artifact from one source, into a partial file, resumable.</summary>
@@ -233,6 +236,8 @@ public sealed class ArtifactDownloadTransport
             source.AbsoluteUri,
             response.Headers.ETag?.ToString(),
             response.Content.Headers.LastModified);
+
+        watch.Resumable = !string.IsNullOrWhiteSpace(metadata.ETag) || metadata.LastModified is not null;
 
         await using var input = await response.Content.ReadAsStreamAsync(cancellationToken)
             .ConfigureAwait(false);

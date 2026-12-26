@@ -14,9 +14,9 @@ namespace EnviousWispr.ModelDelivery;
 /// hash is deleted with every part, so a stale concatenation can never be resumed as a whole file.
 ///
 /// A FAILED CONNECTION DELETES NOTHING. What is on disk goes only when its replacement has begun to
-/// arrive or its hash is wrong. An attempt that brought new bytes puts the count of tries back to one,
-/// and a source that was delivering and then lost the network is not left for another one: the
-/// download stops there, and the next run goes on from the same bytes. Ref: #36.
+/// arrive or its hash is wrong. An attempt that brought new bytes puts the count of tries back to one.
+/// A source that delivered bytes a later run can start from, and then failed, is not left for another
+/// one: the download stops there, and the next run goes on from the same bytes. Ref: #36.
 /// </remarks>
 public sealed class ArtifactDownloader
 {
@@ -168,8 +168,9 @@ public sealed class ArtifactDownloader
                 if (newBytes)
                 {
                     furthest = watch.Reached;
-                    delivered = true;
-                    broughtNewBytes = true;
+                    // Bytes the next run would have to fetch again do not hold the download on this source.
+                    delivered |= watch.Resumable;
+                    broughtNewBytes |= watch.Resumable;
                 }
 
                 var failed = newBytes ? 1 : attempt;

@@ -157,6 +157,29 @@ public sealed class ArtifactDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task ASourceWhoseBytesCannotBeResumedIsLeftForTheNextOne()
+    {
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var downloader = Downloader((path, _) =>
+        {
+            if (path == "/two/model.bin")
+            {
+                return Ok(bytes);
+            }
+
+            // No version named, so every try starts over: holding on to this source would never end.
+            var response = Cut(bytes, 0, arrives: 8);
+            response.Headers.ETag = null;
+            return response;
+        });
+
+        var result = await downloader.DownloadArtifactAsync(_staging, TwoServers(bytes), 0, bytes.Length, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["/one/model.bin", "/one/model.bin", "/two/model.bin"], _requests);
+    }
+
+    [Fact]
     public async Task FiveCutsThatEachBroughtNewBytesStillEndComplete()
     {
         var bytes = Enumerable.Range(0, 30).Select(value => (byte)value).ToArray();
