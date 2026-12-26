@@ -180,6 +180,30 @@ public sealed class ArtifactDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task ResumableBytesCountEvenWhenAnUnresumableTryGotFurtherFirst()
+    {
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var replies = 0;
+        var downloader = Downloader((_, _) =>
+        {
+            if (replies++ > 0)
+            {
+                return Cut(bytes, 0, arrives: 4);
+            }
+
+            var unnamed = Cut(bytes, 0, arrives: 8);
+            unnamed.Headers.ETag = null;
+            return unnamed;
+        });
+
+        var result = await downloader.DownloadArtifactAsync(_staging, TwoServers(bytes), 0, bytes.Length, CancellationToken.None);
+
+        Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, result.Failure);
+        Assert.Equal(["/one/model.bin", "/one/model.bin"], _requests);
+        Assert.Equal(4, Length("model.bin.partial"));
+    }
+
+    [Fact]
     public async Task FiveCutsThatEachBroughtNewBytesStillEndComplete()
     {
         var bytes = Enumerable.Range(0, 30).Select(value => (byte)value).ToArray();

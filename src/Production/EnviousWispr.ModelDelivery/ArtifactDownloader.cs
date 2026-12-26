@@ -94,6 +94,7 @@ public sealed class ArtifactDownloader
             // Only bytes past the furthest point so far are new, so a source that starts over and is cut at
             // the same place each time still runs out of tries.
             long furthest = 0;
+            long resumableFurthest = 0;
             var delivered = false;
             var refused = false;
             var attempt = 1;
@@ -168,9 +169,15 @@ public sealed class ArtifactDownloader
                 if (newBytes)
                 {
                     furthest = watch.Reached;
-                    // Bytes the next run would have to fetch again do not hold the download on this source.
-                    delivered |= watch.Resumable;
-                    broughtNewBytes |= watch.Resumable;
+                }
+
+                // Bytes the next run would have to fetch again do not hold the download on this source.
+                resumableFurthest = Math.Max(resumableFurthest, watch.ResumedFrom);
+                if (watch.Resumable && watch.Reached > resumableFurthest)
+                {
+                    resumableFurthest = watch.Reached;
+                    delivered = true;
+                    broughtNewBytes = true;
                 }
 
                 var failed = newBytes ? 1 : attempt;
