@@ -26,8 +26,9 @@ public partial class App
 
         if (_modelDelivery is { IsCompleted: false } existing)
         {
-            // A graphics card check gives way to a click, as the silent upgrade does.
-            if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
+            // A graphics card check gives way to a click, as the silent upgrade does. A download the person
+            // asked for does not, even with a check running beside it (#652).
+            if (!_isSilentParakeetUpgrade && (_modelDownload is not null || !TryStopGraphicsCheck()))
             {
                 return;
             }
@@ -175,7 +176,7 @@ public partial class App
         var existing = _modelDelivery;
         if (existing is { IsCompleted: false })
         {
-            if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
+            if (!_isSilentParakeetUpgrade && (_modelDownload is not null || !TryStopGraphicsCheck()))
             {
                 refused(EnginePolishPresentation.ModelDeliveryBusyNotice);
                 return;

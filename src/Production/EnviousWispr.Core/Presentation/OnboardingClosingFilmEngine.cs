@@ -243,7 +243,7 @@ public static class OnboardingClosingFilmEngine
     public const string BringWordsTitle = "Bring your words with you.";
     public const string BringWordsSubtitle = "Import your custom words from another dictation app.";
     public const string BringWordsAppsLine = "Wispr Flow \u00B7 FluidVoice \u00B7 Superwhisper \u00B7 and more";
-    public const string BringWordsImportPath = "Check out Your Words -> Import";
+    public const string BringWordsImportPath = "Check out Dictionary -> Import";
     public const string ClipboardSavedBadgeText = "Pasted from your clipboard";
     public const string LearnedWordExample = "Tuist";
     public const string MisheardWordExample = "twist";
@@ -472,7 +472,7 @@ public static class OnboardingClosingFilmEngine
             ClosingFilmSceneKind.More =>
                 "And there is a lot more in Settings, including Transcribe a File, Snippets, Your Words, History, and Live preview.",
             ClosingFilmSceneKind.Yours =>
-                "You're all set. Find EnviousWispr in your system tray. Bring your words with you: to import your custom words from another dictation app, open Settings, then Your Words, then Import.",
+                "You're all set. Find EnviousWispr in your system tray. Bring your words with you: to import your custom words from another dictation app, open Dictionary, then Your Words, then Import.",
             _ => "You're all set.",
         };
     }

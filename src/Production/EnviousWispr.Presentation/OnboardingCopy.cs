@@ -361,7 +361,7 @@ public static class OnboardingCopy
             DurationSeconds: OnboardingClosingFilmEngine.Scenes[6].DurationSeconds,
             Title: "You're all set.",
             Subtitle: OnboardingClosingFilmEngine.TrayTeachingText,
-            SpokenSummaryTemplate: "You're all set. Find EnviousWispr in your system tray. Bring your words with you: open Settings, then Your Words, then Import."),
+            SpokenSummaryTemplate: "You're all set. Find EnviousWispr in your system tray. Bring your words with you: open Dictionary, then Your Words, then Import."),
     ];
 
     public static string FormatClosingSummary(

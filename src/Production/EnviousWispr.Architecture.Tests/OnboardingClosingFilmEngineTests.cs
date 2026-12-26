@@ -180,7 +180,7 @@ public sealed class OnboardingClosingFilmEngineTests
         // Scene 7 teaches Windows System Tray and Your Words -> Import.
         Assert.Equal("Find EnviousWispr in your system tray.", OnboardingClosingFilmEngine.TrayTeachingText);
         Assert.Equal("Bring your words with you.", OnboardingClosingFilmEngine.BringWordsTitle);
-        Assert.Equal("Check out Your Words -> Import", OnboardingClosingFilmEngine.BringWordsImportPath);
+        Assert.Equal("Check out Dictionary -> Import", OnboardingClosingFilmEngine.BringWordsImportPath);
         Assert.Contains("system tray", OnboardingClosingFilmEngine.GetSpokenSummary(ClosingFilmSceneKind.Yours, SampleSummary), StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Your Words", OnboardingClosingFilmEngine.GetSpokenSummary(ClosingFilmSceneKind.Yours, SampleSummary), StringComparison.Ordinal);
 

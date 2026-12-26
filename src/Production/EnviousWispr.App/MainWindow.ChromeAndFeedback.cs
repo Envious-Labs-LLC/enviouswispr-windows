@@ -70,12 +70,18 @@ public sealed partial class MainWindow
             return;
         }
 
-        button.Style = selected
-            ? (Style)Application.Current.Resources["BrandSegmentedActiveButtonStyle"]
-            : (Style)Application.Current.Resources["BrandSegmentedButtonStyle"];
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(
+        ApplyChosenState(
             button,
-            selected ? "Selected" : string.Empty);
+            selected,
+            (Style)Application.Current.Resources["BrandSegmentedActiveButtonStyle"],
+            (Style)Application.Current.Resources["BrandSegmentedButtonStyle"]);
+    }
+
+    /// <summary>Draws which button of a row is chosen, and says it: a style is nothing to a screen reader.</summary>
+    internal static void ApplyChosenState(Button button, bool chosen, Style? chosenStyle, Style? otherStyle)
+    {
+        button.Style = chosen ? chosenStyle : otherStyle;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, chosen ? "Selected" : string.Empty);
     }
 
     private bool _isContentDialogOpen;
@@ -417,6 +423,7 @@ public sealed partial class MainWindow
     private void ShowMessage(
         string title, string message, InfoBarSeverity severity, ImportConflictOffer? offer)
     {
+        var changed = OperationInfoBar.Title != title || OperationInfoBar.Message != message;
         OperationInfoBar.Title = title;
         OperationInfoBar.Message = message;
         OperationInfoBar.Severity = severity;
@@ -426,6 +433,11 @@ public sealed partial class MainWindow
         if (!wasAlreadyOpen)
         {
             PlayNotificationEntrance();
+        }
+        else if (changed)
+        {
+            // The bar reads itself out only as it opens, so a second message on an open bar is said here (#660).
+            Speak(OperationInfoBar, $"{title}. {message}");
         }
     }
 

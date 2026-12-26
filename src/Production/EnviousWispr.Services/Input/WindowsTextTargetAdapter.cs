@@ -332,7 +332,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 dispatch.OwnedSequence is { } seq
                     ? WindowsClipboardPaste.RewriteUnmarkedWhileOursOnStaAsync(dispatch.FallbackText, seq, CancellationToken.None)
                     : Task.FromResult((false, false)),
-            OnCompleted = outcome => RecordDeferredCleanupOutcome(request, outcome),
+            OnCompleted = outcome => RecordDeferredCleanupOutcome(request, outcome, snapshotPresent: dispatch.Snapshot is not null),
         });
 
         return dispatch.Result;
@@ -437,7 +437,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         }
     }
 
-    private void RecordDeferredCleanupOutcome(TextCommitRequest request, ClipboardCleanupOutcome outcome)
+    private void RecordDeferredCleanupOutcome(TextCommitRequest request, ClipboardCleanupOutcome outcome, bool snapshotPresent)
     {
         var now = DateTimeOffset.UtcNow;
         var arrivalEvent = outcome.ArrivalStatus switch
@@ -474,7 +474,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             return;
         }
 
-        if (!request.Options.RestoreClipboardAfterPaste || outcome.Preempted)
+        // With nothing kept there is nothing to give back, and the delivery already said so (#646).
+        if (!request.Options.RestoreClipboardAfterPaste || !snapshotPresent || outcome.Preempted)
         {
             return;
         }

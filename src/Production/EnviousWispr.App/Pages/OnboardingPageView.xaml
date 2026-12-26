@@ -5,7 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
-    xmlns:controls="using:EnviousWispr.App.Controls">
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:pages="using:EnviousWispr.App.Pages">
     <Grid
         x:Name="OnboardingView"
         x:FieldModifier="internal"
@@ -535,7 +536,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <RadioButton x:Name="OnboardingPolishPrimaryCard" x:FieldModifier="internal" Grid.Row="0" Grid.Column="0" GroupName="OnboardingPolishPrimary" Checked="OnboardingPolishPrimaryCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}">
+                            <RadioButton x:Name="OnboardingPolishPrimaryCard" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind OnboardingPolishPrimaryTitleText}" Grid.Row="0" Grid.Column="0" GroupName="OnboardingPolishPrimary" Checked="OnboardingPolishPrimaryCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}">
                                 <StackPanel Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingS}">
                                     <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                         <TextBlock x:Name="OnboardingPolishPrimaryTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="EG-1 Mini" />
@@ -550,7 +551,7 @@
                                     <TextBlock x:Name="OnboardingPolishPrimarySpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="High accuracy · Fast · 1.6 GB memory" TextWrapping="Wrap" />
                                 </StackPanel>
                             </RadioButton>
-                            <RadioButton x:Name="OnboardingPolishSecondaryCard" x:FieldModifier="internal" Grid.Row="0" Grid.Column="1" GroupName="OnboardingPolishPrimary" Checked="OnboardingPolishPrimaryCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}">
+                            <RadioButton x:Name="OnboardingPolishSecondaryCard" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind OnboardingPolishSecondaryTitleText}" Grid.Row="0" Grid.Column="1" GroupName="OnboardingPolishPrimary" Checked="OnboardingPolishPrimaryCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="16" Style="{StaticResource BrandSelectableCardStyle}">
                                 <StackPanel Margin="0,0,24,0" Spacing="{StaticResource BrandSpacingS}">
                                     <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                         <TextBlock x:Name="OnboardingPolishSecondaryTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="EG-1 Micro" />
@@ -578,7 +579,7 @@
                         <StackPanel HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                             <Border HorizontalAlignment="Center" CornerRadius="9" Background="{ThemeResource BrandAccentLightBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                    <Button x:Name="OnboardingPolishTabLocalButton" x:FieldModifier="internal" Click="OnboardingPolishTabLocalButton_Click" Content="On this PC" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
+                                    <Button x:Name="OnboardingPolishTabLocalButton" x:FieldModifier="internal" Click="OnboardingPolishTabLocalButton_Click" Content="On this PC" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
                                     <Button x:Name="OnboardingPolishTabCloudButton" x:FieldModifier="internal" Click="OnboardingPolishTabCloudButton_Click" Content="Cloud" Style="{StaticResource BrandSegmentedButtonStyle}" />
                                 </StackPanel>
                             </Border>
@@ -599,7 +600,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <RadioButton x:Name="OnboardingSeeAllEgOneFullCard" x:FieldModifier="internal" Grid.Row="0" Grid.Column="0" Tag="eg-1" GroupName="OnboardingPolishSeeAll" Checked="OnboardingSeeAllEgOneCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="14" Style="{StaticResource BrandSelectableCardStyle}">
+                                <RadioButton x:Name="OnboardingSeeAllEgOneFullCard" x:FieldModifier="internal" AutomationProperties.Name="EG-1" Grid.Row="0" Grid.Column="0" Tag="eg-1" GroupName="OnboardingPolishSeeAll" Checked="OnboardingSeeAllEgOneCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="14" Style="{StaticResource BrandSelectableCardStyle}">
                                     <StackPanel Margin="0,0,28,0" Spacing="{StaticResource BrandOnboardingTextSpacing}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="EG-1" VerticalAlignment="Center" />
@@ -611,7 +612,7 @@
                                         <TextBlock x:Name="OnboardingSeeAllFullSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Best accuracy · Standard speed · 3.4 GB memory" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </RadioButton>
-                                <RadioButton x:Name="OnboardingSeeAllEgOneMiniCard" x:FieldModifier="internal" Grid.Row="0" Grid.Column="1" Tag="eg-1-mini" GroupName="OnboardingPolishSeeAll" Checked="OnboardingSeeAllEgOneCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="14" Style="{StaticResource BrandSelectableCardStyle}">
+                                <RadioButton x:Name="OnboardingSeeAllEgOneMiniCard" x:FieldModifier="internal" AutomationProperties.Name="EG-1 Mini" Grid.Row="0" Grid.Column="1" Tag="eg-1-mini" GroupName="OnboardingPolishSeeAll" Checked="OnboardingSeeAllEgOneCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="14" Style="{StaticResource BrandSelectableCardStyle}">
                                     <StackPanel Margin="0,0,28,0" Spacing="{StaticResource BrandOnboardingTextSpacing}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="EG-1 Mini" VerticalAlignment="Center" />
@@ -623,7 +624,7 @@
                                         <TextBlock x:Name="OnboardingSeeAllMiniSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="High accuracy · Fast · 1.6 GB memory" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </RadioButton>
-                                <RadioButton x:Name="OnboardingSeeAllEgOneMicroCard" x:FieldModifier="internal" Grid.Row="0" Grid.Column="2" Tag="eg-1-micro" GroupName="OnboardingPolishSeeAll" Checked="OnboardingSeeAllEgOneCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="14" Style="{StaticResource BrandSelectableCardStyle}">
+                                <RadioButton x:Name="OnboardingSeeAllEgOneMicroCard" x:FieldModifier="internal" AutomationProperties.Name="EG-1 Micro" Grid.Row="0" Grid.Column="2" Tag="eg-1-micro" GroupName="OnboardingPolishSeeAll" Checked="OnboardingSeeAllEgOneCard_Checked" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Padding="14" Style="{StaticResource BrandSelectableCardStyle}">
                                     <StackPanel Margin="0,0,28,0" Spacing="{StaticResource BrandOnboardingTextSpacing}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="EG-1 Micro" VerticalAlignment="Center" />
@@ -644,7 +645,7 @@
                                     <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Choose your cloud provider" />
                                     <Border CornerRadius="9" Background="{ThemeResource BrandAccentLightBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" HorizontalAlignment="Left">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                            <Button x:Name="OnboardingCloudOpenAiButton" x:FieldModifier="internal" Click="OnboardingCloudProviderButton_Click" Tag="OpenAI" Content="OpenAI" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
+                                            <Button x:Name="OnboardingCloudOpenAiButton" x:FieldModifier="internal" Click="OnboardingCloudProviderButton_Click" Tag="OpenAI" Content="OpenAI" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
                                             <Button x:Name="OnboardingCloudGeminiButton" x:FieldModifier="internal" Click="OnboardingCloudProviderButton_Click" Tag="Gemini" Content="Gemini" Style="{StaticResource BrandSegmentedButtonStyle}" />
                                             <Button x:Name="OnboardingCloudClaudeButton" x:FieldModifier="internal" Click="OnboardingCloudProviderButton_Click" Tag="Claude" Content="Claude" Style="{StaticResource BrandSegmentedButtonStyle}" />
                                         </StackPanel>
@@ -763,7 +764,7 @@
                                     BorderBrush="{ThemeResource BrandOnboardingKeycapBevelBrush}"
                                     BorderThickness="1,1,1,4"
                                     HorizontalAlignment="Center"
-                                    AutomationProperties.Name="Current dictation shortcut. Click to set a custom keybind.">
+                                    AutomationProperties.Name="{x:Bind pages:OnboardingPageView.SpokenKeycapName(OnboardingKeycapText.Text), Mode=OneWay}">
                                     <StackPanel HorizontalAlignment="Center" Spacing="{StaticResource BrandOnboardingTextSpacing}">
                                         <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="CHANGE" TextAlignment="Center" />
                                         <TextBlock x:Name="OnboardingKeycapText" x:FieldModifier="internal" FontSize="{StaticResource BrandOnboardingKeycapFontSize}" FontWeight="SemiBold" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="Ctrl+Win" HorizontalAlignment="Center" VerticalAlignment="Center" />

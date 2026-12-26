@@ -76,6 +76,9 @@ public sealed partial class OnboardingPageView : UserControl
 
     private void OnboardingKeycapButton_Click(object sender, RoutedEventArgs e) => Host.OnboardingKeycapButton_Click(sender, e);
 
+    // The shortcut button's name says the key it shows, so a screen reader hears which one it would change (#660).
+    private static string SpokenKeycapName(string key) => $"Change the dictation shortcut, now {key}";
+
     private void OnboardingLanguageChipsHost_SizeChanged(object sender, SizeChangedEventArgs e) => Host.OnboardingLanguageChipsHost_SizeChanged(sender, e);
 
     private void OnboardingLanguageListView_ItemClick(object sender, ItemClickEventArgs e) => Host.OnboardingLanguageListView_ItemClick(sender, e);

@@ -22,10 +22,6 @@ public sealed partial class KeybindsSectionView : UserControl
 
     private void HotkeyBoxKeyDown(object sender, KeyRoutedEventArgs e) => Host.HotkeyBoxKeyDown(sender, e);
 
-    private void HotkeyBoxKeyUp(object sender, KeyRoutedEventArgs e) => Host.HotkeyBoxKeyUp(sender, e);
-
-    private void HotkeyBoxTapped(object sender, TappedRoutedEventArgs e) => Host.HotkeyBoxTapped(sender, e);
-
     private void HotkeyBoxTextChanged(object sender, TextChangedEventArgs e) => Host.HotkeyBoxTextChanged(sender, e);
 
     private void OpenAiPolishFromKeybindsLink_Click(object sender, RoutedEventArgs e) => Host.OpenAiPolishFromKeybindsLink_Click(sender, e);

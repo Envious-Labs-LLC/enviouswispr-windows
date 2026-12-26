@@ -517,10 +517,10 @@ public sealed partial class MainWindow
 
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
-        DictTabYourWords.Style = normalizedKey == "your-words" ? active : normal;
-        DictTabPacks.Style = normalizedKey == "packs" ? active : normal;
-        DictTabLearnFrom.Style = normalizedKey == "learn-from" ? active : normal;
-        DictTabQuickAdd.Style = normalizedKey == "quick-add" ? active : normal;
+        ApplyChosenState(DictTabYourWords, normalizedKey == "your-words", active, normal);
+        ApplyChosenState(DictTabPacks, normalizedKey == "packs", active, normal);
+        ApplyChosenState(DictTabLearnFrom, normalizedKey == "learn-from", active, normal);
+        ApplyChosenState(DictTabQuickAdd, normalizedKey == "quick-add", active, normal);
 
         DictPanelYourWords.Visibility = normalizedKey == "your-words" ? Visibility.Visible : Visibility.Collapsed;
         DictPanelPacks.Visibility = normalizedKey == "packs" ? Visibility.Visible : Visibility.Collapsed;

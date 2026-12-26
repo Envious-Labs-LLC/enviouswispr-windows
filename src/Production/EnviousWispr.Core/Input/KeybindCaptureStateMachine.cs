@@ -21,6 +21,8 @@ public readonly record struct KeybindCaptureStepResult(
 public sealed class KeybindCaptureStateMachine
 {
     private const uint VirtualKeyBackspace = 0x08;
+    private const uint VirtualKeyTab = 0x09;
+    private const uint VirtualKeySpace = 0x20;
     private const uint VirtualKeyShift = 0x10;
     private const uint VirtualKeyControl = 0x11;
     private const uint VirtualKeyAlt = 0x12;
@@ -79,7 +81,9 @@ public sealed class KeybindCaptureStateMachine
             return new KeybindCaptureStepResult(KeybindCaptureStatus.Listening);
         }
 
-        if (virtualKey == VirtualKeyEscape && !_allowEscapeAsBinding)
+        // Tab is how a keyboard user leaves, so it never becomes the shortcut: it ends the recording as Escape does,
+        // and in the Cancel slot, where Escape can be chosen, it is the only way out by keyboard. Ref: #660.
+        if (virtualKey == VirtualKeyTab || (virtualKey == VirtualKeyEscape && !_allowEscapeAsBinding))
         {
             Reset();
             return new KeybindCaptureStepResult(KeybindCaptureStatus.Cancelled);
@@ -100,10 +104,21 @@ public sealed class KeybindCaptureStateMachine
         {
             return new KeybindCaptureStepResult(
                 KeybindCaptureStatus.InvalidAttempt,
-                HintMessage: "That key is not supported as a shortcut. Press a letter, number, function key, or navigation key.");
+                HintMessage: "That key is not supported as a shortcut. Use a function key, or add Ctrl, Alt or Win to a letter or number.");
         }
 
-        var candidate = new HotkeyGesture(CurrentModifiers(), keyName).ToString();
+        // A global shortcut on a typing key takes that key from every program. Refused here, where a new one is chosen,
+        // and not by the parser, so a shortcut someone already saved keeps working. Ref: #660.
+        var modifiers = CurrentModifiers();
+        if (modifiers is HotkeyModifiers.None or HotkeyModifiers.Shift &&
+            virtualKey is >= 'A' and <= 'Z' or >= '0' and <= '9' or VirtualKeySpace)
+        {
+            return new KeybindCaptureStepResult(
+                KeybindCaptureStatus.InvalidAttempt,
+                HintMessage: "That key types text. Add Ctrl, Alt or Win, or use a function key.");
+        }
+
+        var candidate = new HotkeyGesture(modifiers, keyName).ToString();
         var parsed = _validator(candidate);
         if (parsed.Succeeded && parsed.Gesture is { } gesture)
         {
@@ -181,7 +196,7 @@ public sealed class KeybindCaptureStateMachine
 
         return new KeybindCaptureStepResult(
             KeybindCaptureStatus.InvalidAttempt,
-            HintMessage: "Ctrl+Alt and Alt+Shift conflict with Windows typing or layout shortcuts. Try Alt+Win, Ctrl+Win, LeftAlt or RightAlt alone, or add a key such as Ctrl+Alt+W.");
+            HintMessage: "Windows uses Ctrl+Alt and Alt+Shift for typing and keyboard layouts, and on many keyboards Right Alt sends Ctrl+Alt. Try Ctrl+Win, Alt+Win or RightCtrl, or add a key such as Ctrl+Alt+W.");
     }
 
     private HotkeyModifiers CurrentModifiers() => CombineModifiers(_heldModifiers);

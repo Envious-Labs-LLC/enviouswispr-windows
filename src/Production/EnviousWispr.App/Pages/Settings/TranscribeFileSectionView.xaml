@@ -152,7 +152,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                <Button x:Name="TranscribeFileResultCleanedTab" x:FieldModifier="internal" Click="TranscribeFileResultCleanedTab_Click" Content="Cleaned" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="12,5" AutomationProperties.Name="Show AI cleaned transcript" />
+                                <Button x:Name="TranscribeFileResultCleanedTab" x:FieldModifier="internal" Click="TranscribeFileResultCleanedTab_Click" Content="Cleaned" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="12,5" AutomationProperties.Name="Show AI cleaned transcript" />
                                 <Button x:Name="TranscribeFileResultOriginalTab" x:FieldModifier="internal" Click="TranscribeFileResultOriginalTab_Click" Content="Original" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,5" AutomationProperties.Name="Show original unpolished transcript" />
                             </StackPanel>
                             <Border Grid.Column="2" x:Name="TranscribeFilePolishStatusChip" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipStyle}" VerticalAlignment="Center">

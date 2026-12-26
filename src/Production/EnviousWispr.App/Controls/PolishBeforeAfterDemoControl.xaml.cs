@@ -301,8 +301,8 @@ public sealed partial class PolishBeforeAfterDemoControl : UserControl
         var idleButtonStyle = ThemeResourceLookup.Resolve<Style>(this, "BrandSegmentedButtonStyle");
         if (activeButtonStyle is not null && idleButtonStyle is not null)
         {
-            PolishedToggleButton.Style = polished ? activeButtonStyle : idleButtonStyle;
-            SpokenToggleButton.Style = polished ? idleButtonStyle : activeButtonStyle;
+            MainWindow.ApplyChosenState(PolishedToggleButton, polished, activeButtonStyle, idleButtonStyle);
+            MainWindow.ApplyChosenState(SpokenToggleButton, !polished, activeButtonStyle, idleButtonStyle);
         }
 
         var badgeStyle = ThemeResourceLookup.Resolve<Style>(this, polished ? "BrandAccentChipStyle" : "BrandNeutralChipStyle");

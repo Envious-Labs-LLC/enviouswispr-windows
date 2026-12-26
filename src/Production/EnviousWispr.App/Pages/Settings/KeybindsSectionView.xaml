@@ -76,8 +76,8 @@
                                 </controls:WrapPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                <TextBox x:Name="HotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Ctrl+Win" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
-                                <Button x:Name="ChangeHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="Hotkey" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <TextBox x:Name="HotkeyTextBox" x:FieldModifier="internal" AutomationProperties.Name="Start / stop recording shortcut" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Ctrl+Win" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                <Button x:Name="ChangeHotkeyButton" x:FieldModifier="internal" AutomationProperties.Name="Change: Start / stop recording" Click="ChangeHotkeyButton_Click" Tag="Hotkey" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -94,8 +94,8 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Optional. Skips AI Polish for one dictation." TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                <TextBox x:Name="RecordUnpolishedHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
-                                <Button x:Name="ChangeRecordUnpolishedHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="RecordUnpolished" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <TextBox x:Name="RecordUnpolishedHotkeyTextBox" x:FieldModifier="internal" AutomationProperties.Name="Record without AI Polish shortcut" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                <Button x:Name="ChangeRecordUnpolishedHotkeyButton" x:FieldModifier="internal" AutomationProperties.Name="Change: Record without AI Polish" Click="ChangeHotkeyButton_Click" Tag="RecordUnpolished" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -120,8 +120,8 @@
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                <TextBox x:Name="RecordTranslateHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
-                                <Button x:Name="ChangeRecordTranslateHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="RecordTranslate" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <TextBox x:Name="RecordTranslateHotkeyTextBox" x:FieldModifier="internal" AutomationProperties.Name="Record and translate shortcut" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                <Button x:Name="ChangeRecordTranslateHotkeyButton" x:FieldModifier="internal" AutomationProperties.Name="Change: Record and translate" Click="ChangeHotkeyButton_Click" Tag="RecordTranslate" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -138,8 +138,8 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Cancels the current recording." TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                <TextBox x:Name="CancelHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Escape" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
-                                <Button x:Name="ChangeCancelHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="CancelHotkey" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <TextBox x:Name="CancelHotkeyTextBox" x:FieldModifier="internal" AutomationProperties.Name="Cancel recording shortcut" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Escape" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                <Button x:Name="ChangeCancelHotkeyButton" x:FieldModifier="internal" AutomationProperties.Name="Change: Cancel recording" Click="ChangeHotkeyButton_Click" Tag="CancelHotkey" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -157,6 +157,7 @@
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind EscapeRecoveryToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="EscapeRecoveryToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
                         </controls:SettingRow>
+                        <TextBlock x:Name="RecordingCaptureHintText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource BrandAccentBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                         <!-- Taken shortcuts of this card: the line under the last card is off screen at the opening size. -->
                         <TextBlock x:Name="RecordingCardTakenText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource BrandErrorBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                     </StackPanel>
@@ -177,8 +178,8 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Select a misheard word anywhere, then press these keys." TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                <TextBox x:Name="QuickAddHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Ctrl+Alt+W" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
-                                <Button x:Name="ChangeQuickAddHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="QuickAdd" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <TextBox x:Name="QuickAddHotkeyTextBox" x:FieldModifier="internal" AutomationProperties.Name="Add selected word to Dictionary shortcut" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="Ctrl+Alt+W" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                <Button x:Name="ChangeQuickAddHotkeyButton" x:FieldModifier="internal" AutomationProperties.Name="Change: Add selected word to Dictionary" Click="ChangeHotkeyButton_Click" Tag="QuickAdd" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -195,8 +196,8 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Pastes your last dictation." TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                <TextBox x:Name="PasteLastHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
-                                <Button x:Name="ChangePasteLastHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="PasteLast" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <TextBox x:Name="PasteLastHotkeyTextBox" x:FieldModifier="internal" AutomationProperties.Name="Paste last dictation shortcut" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                <Button x:Name="ChangePasteLastHotkeyButton" x:FieldModifier="internal" AutomationProperties.Name="Change: Paste last dictation" Click="ChangeHotkeyButton_Click" Tag="PasteLast" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -213,8 +214,8 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Copies your last dictation." TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                <TextBox x:Name="CopyLastHotkeyTextBox" x:FieldModifier="internal" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" KeyUp="HotkeyBoxKeyUp" Tapped="HotkeyBoxTapped" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
-                                <Button x:Name="ChangeCopyLastHotkeyButton" x:FieldModifier="internal" Click="ChangeHotkeyButton_Click" Tag="CopyLast" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <TextBox x:Name="CopyLastHotkeyTextBox" x:FieldModifier="internal" AutomationProperties.Name="Copy last dictation shortcut" IsReadOnly="True" KeyDown="HotkeyBoxKeyDown" TextChanged="HotkeyBoxTextChanged" MaxLength="64" PlaceholderText="None" MinWidth="96" TextAlignment="Center" CornerRadius="14" Padding="12,5,12,5" FontSize="14" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandControlBorderBrush}" BorderThickness="1" />
+                                <Button x:Name="ChangeCopyLastHotkeyButton" x:FieldModifier="internal" AutomationProperties.Name="Change: Copy last dictation" Click="ChangeHotkeyButton_Click" Tag="CopyLast" Content="Change" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </StackPanel>
                         </controls:SettingRow>
                     </StackPanel>

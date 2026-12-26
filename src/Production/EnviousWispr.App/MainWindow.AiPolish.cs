@@ -1226,7 +1226,7 @@ public sealed partial class MainWindow
             EgOneTestLiveStatus.Slow => string.Equals(outcome.Reason, "probe_output_unexpected", StringComparison.Ordinal)
                 ? $"{tier.Title} is running, though its self-check output looked unusual."
                 : $"{tier.Title} is running and ready (warm-up responded slowly).",
-            _ => $"Could not reach {tier.Title}. Open Diagnostics for details.",
+            _ => $"Could not reach {tier.Title}. Restart EnviousWispr and try again.",
         };
         ShowEgOneNotice(notice);
         UpdateEgOneCards();

@@ -181,6 +181,7 @@ public sealed partial class MainWindow
         if (_renderedItemsById.TryGetValue(id, out var shown))
         {
             shown.SetCopiedPrimary(true);
+            AnnounceCopied(HistoryList);
         }
 
         _ = ResetPrimaryCopyBadgeAfterDelayAsync(id, version);
