@@ -390,7 +390,7 @@ public static class LivePreviewSettingsPresentation
                 LivePreviewEngineChoice.Whisper,
                 WhisperCardTitle,
                 WhisperCardDescription,
-                StatusText: "Download paused. It resumes where it stopped when you download again.",
+                StatusText: "Download paused. It will pick up where it stopped.",
                 IsSelected: isSelected,
                 CanDownload: true,
                 DownloadButtonText: "Resume download",

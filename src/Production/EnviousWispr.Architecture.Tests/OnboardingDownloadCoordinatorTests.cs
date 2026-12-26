@@ -37,6 +37,106 @@ public sealed class OnboardingDownloadCoordinatorTests
     }
 
     [Fact]
+    public async Task ALostLineIsShownUntilBytesArriveAgainAndNotAfterTheDownloadEnds()
+    {
+        var plan = new OnboardingDownloadPlan(ParakeetModelIds.Final, 100, null, 0, ParallelDownloads: true);
+        var waiting = new List<bool>();
+        using var coordinator = new OnboardingDownloadCoordinator(
+            plan,
+            provisionAsync: (_, observer, _) =>
+            {
+                void Report(ModelDeliveryEventCode code, long? bytes = null) =>
+                    observer.Observe(new(DateTimeOffset.UtcNow, code, CompletedBytes: bytes, TotalBytes: bytes is null ? null : 100));
+
+                Report(ModelDeliveryEventCode.DownloadStarted, 40);
+                Report(ModelDeliveryEventCode.ConnectionLost);
+                // The tries in between report a resume each; the words stay.
+                Report(ModelDeliveryEventCode.DownloadResumed, 40);
+                Report(ModelDeliveryEventCode.ConnectionRestored);
+                Report(ModelDeliveryEventCode.ConnectionLost);
+                return Task.FromResult(new ModelDeliveryResult(false, ModelDeliveryFailure.NetworkUnavailable));
+            },
+            onSnapshotChanged: snapshot => waiting.Add(snapshot.Speech.WaitingForLine),
+            diskSpaceProbe: new AmpleDisk());
+
+        var ended = await coordinator.RunAsync();
+
+        Assert.Equal([false, false, false, true, true, false, true, false, false], waiting);
+        Assert.False(ended.Speech.WaitingForLine);
+    }
+
+    [Fact]
+    public async Task ADriveThatFillsUnderTheDownloadNamesTheRoomStillNeeded()
+    {
+        const long Mb = 1024 * 1024;
+        var plan = new OnboardingDownloadPlan(
+            ParakeetModelIds.Final, 600 * Mb, EgOneModelCatalog.MicroId, 500 * Mb, ParallelDownloads: false);
+        using var coordinator = new OnboardingDownloadCoordinator(
+            plan,
+            provisionAsync: (modelId, _, _) => Task.FromResult(modelId == ParakeetModelIds.Final
+                ? new ModelDeliveryResult(true)
+                : new ModelDeliveryResult(false, ModelDeliveryFailure.InsufficientDisk, RequiredBytes: 100 * Mb, AvailableBytes: 2 * Mb)),
+            diskSpaceProbe: new AmpleDisk());
+
+        var ended = await coordinator.RunAsync();
+
+        // The speech model is installed by then: only polish and the headroom are still needed.
+        Assert.Equal(
+            "Not enough free disk space: about 1000 MB needed (with 500 MB headroom), 2 MB free.",
+            ended.Polish!.StatusDetail);
+        Assert.True(ended.Polish.DriveFull);
+        Assert.False(ended.Speech.DriveFull);
+    }
+
+    [Fact]
+    public async Task ADriveThatFillsDoesNotAskAgainForWhatAlreadyArrived()
+    {
+        const long Mb = 1024 * 1024;
+        var plan = new OnboardingDownloadPlan(
+            ParakeetModelIds.Final, 600 * Mb, null, 0, ParallelDownloads: false, SpeechDiskBytes: 600 * Mb);
+        using var coordinator = new OnboardingDownloadCoordinator(
+            plan,
+            provisionAsync: (_, _, _) => Task.FromResult(new ModelDeliveryResult(
+                false, ModelDeliveryFailure.InsufficientDisk, RequiredBytes: 200 * Mb, AvailableBytes: 2 * Mb)),
+            diskSpaceProbe: new AmpleDisk(),
+            diskBytesNow: _ => 200 * Mb);
+
+        var ended = await coordinator.RunAsync();
+
+        // 400 MB of the 600 are on disk by then.
+        Assert.Equal(
+            "Not enough free disk space: about 700 MB needed (with 500 MB headroom), 2 MB free.",
+            ended.Speech.StatusDetail);
+    }
+
+    [Fact]
+    public async Task AModelThatArrivedAndWouldNotStartIsMarkedUntilItIsTriedAgain()
+    {
+        var plan = new OnboardingDownloadPlan(ParakeetModelIds.Final, 100, null, 0, ParallelDownloads: true);
+        var starts = 0;
+        using var coordinator = new OnboardingDownloadCoordinator(
+            plan,
+            provisionAsync: (_, _, _) => Task.FromResult(new ModelDeliveryResult(true)),
+            onSpeechInstalledAsync: _ => ++starts == 1
+                ? Task.FromException(new InvalidOperationException("engine"))
+                : Task.CompletedTask,
+            diskSpaceProbe: new AmpleDisk());
+
+        var failed = await coordinator.RunAsync();
+        var again = await coordinator.RetryFailedAsync();
+
+        Assert.True(failed.Speech.StartFailed);
+        Assert.Equal(OnboardingDownloadStage.Failed, failed.Speech.Stage);
+        Assert.False(again.Speech.StartFailed);
+        Assert.Equal(OnboardingDownloadStage.Installed, again.Speech.Stage);
+    }
+
+    private sealed class AmpleDisk : IDiskSpaceProbe
+    {
+        public long GetAvailableBytes(string path) => long.MaxValue;
+    }
+
+    [Fact]
     public void BackgroundPillSummaryFormatsCombinedPercentageCleanly()
     {
         var plan = new OnboardingDownloadPlan(

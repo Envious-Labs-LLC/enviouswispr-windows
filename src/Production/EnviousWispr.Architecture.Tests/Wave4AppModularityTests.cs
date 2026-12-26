@@ -9,6 +9,7 @@ public sealed class Wave4AppModularityTests
     private static readonly string[] ExpectedOnboardingPartials =
     [
         "MainWindow.Onboarding.cs",
+        "MainWindow.Onboarding.Downloads.cs",
         "MainWindow.Onboarding.Rendering.cs",
         "MainWindow.Onboarding.SpeechCompare.cs",
         "MainWindow.Onboarding.Steps.cs",
@@ -57,6 +58,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.Meetings.cs",
         "MainWindow.Navigation.cs",
         "MainWindow.OllamaModels.cs",
+        "MainWindow.Onboarding.Downloads.cs",
         "MainWindow.Onboarding.Rendering.cs",
         "MainWindow.Onboarding.SpeechCompare.cs",
         "MainWindow.Onboarding.Steps.cs",

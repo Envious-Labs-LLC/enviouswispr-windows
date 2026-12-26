@@ -19,9 +19,11 @@ public enum DownloadAttemptResult
 }
 
 /// <param name="RetryAfter">The source's own idea of when to try again, bounded; null when it gave none.</param>
+/// <param name="LineLost">The reply broke off: the connection failed, not the source's answer.</param>
 public readonly record struct DownloadAttemptOutcome(
     DownloadAttemptResult Result,
-    TimeSpan? RetryAfter = null);
+    TimeSpan? RetryAfter = null,
+    bool LineLost = false);
 
 /// <summary>What one attempt tells its caller while it runs. It is filled in even when the attempt throws.</summary>
 public sealed class DownloadAttemptWatch
@@ -34,6 +36,9 @@ public sealed class DownloadAttemptWatch
 
     /// <summary>The furthest byte of the file this attempt wrote.</summary>
     public long Reached { get; set; }
+
+    /// <summary>Runs after each piece is written, with <see cref="Reached"/> up to date.</summary>
+    public Action<DownloadAttemptWatch>? Wrote { get; init; }
 
     /// <summary>Whether a later run can start from those bytes: the reply named a version of the file.</summary>
     public bool Resumable { get; set; }
@@ -263,7 +268,7 @@ public sealed class ArtifactDownloadTransport
                     // THE CONNECTION, NOT THE DISK. A reset or an early end surfaces here as an IOException.
                     // Only the read is inside this catch, so a full or locked drive still reads as storage.
                     cancellationToken.ThrowIfCancellationRequested();
-                    return new(DownloadAttemptResult.TransientFailure);
+                    return new(DownloadAttemptResult.TransientFailure, LineLost: true);
                 }
 
                 if (read == 0)
@@ -286,6 +291,7 @@ public sealed class ArtifactDownloadTransport
 
                 await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 watch.Reached = written;
+                watch.Wrote?.Invoke(watch);
                 _observer.Observe(new(
                     DateTimeOffset.UtcNow,
                     ModelDeliveryEventCode.DownloadStarted,
@@ -298,9 +304,10 @@ public sealed class ArtifactDownloadTransport
                 await output.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return new(written == artifact.SizeBytes
-                ? DownloadAttemptResult.Complete
-                : DownloadAttemptResult.TransientFailure);
+            // A reply that ended short of the file is a connection that closed early.
+            return written == artifact.SizeBytes
+                ? new(DownloadAttemptResult.Complete)
+                : new(DownloadAttemptResult.TransientFailure, LineLost: true);
         }
         finally
         {

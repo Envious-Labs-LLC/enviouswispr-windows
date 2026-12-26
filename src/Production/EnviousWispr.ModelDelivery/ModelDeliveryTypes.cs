@@ -29,6 +29,22 @@ public enum ModelDeliveryEventCode
     CleanupCompleted,
     OperationFailed,
     OperationCancelled,
+
+    /// <summary>Bytes were arriving and stopped; the download is asking again.</summary>
+    ConnectionLost,
+
+    /// <summary>Bytes arrive again after <see cref="ConnectionLost"/>.</summary>
+    ConnectionRestored,
+}
+
+/// <summary>Words a download shows wherever it is drawn: first-run setup and Settings.</summary>
+public static class ModelDownloadWords
+{
+    /// <summary>Bytes stopped arriving and are being asked for again.</summary>
+    public const string ConnectionLost = "Connection lost. Trying again\u2026";
+
+    /// <summary>Stopped by the person; what arrived is kept. The macOS sentence.</summary>
+    public const string Paused = "Download paused. It will pick up where it stopped.";
 }
 
 public sealed record ModelDeliveryEvent(
@@ -91,13 +107,29 @@ public sealed class WindowsDiskSpaceProbe : IDiskSpaceProbe
     }
 }
 
+/// <param name="RequestTimeout">
+/// How long a source may stay silent, before its reply or between two pieces of it, before the connection is
+/// dropped and asked for again. A dead connection often never comes back by itself (#36).
+/// </param>
+/// <param name="LostLinePatience">
+/// How long a run keeps asking after bytes stopped arriving, beyond its ordinary tries, counted while it is
+/// trying. Ref: <see cref="DownloadPatience"/>.
+/// </param>
 public sealed record ModelDeliveryOptions(
     long DiskReserveBytes = 256L * 1024 * 1024,
     int MaximumAttemptsPerSource = 4,
     TimeSpan? RequestTimeout = null,
-    Func<int, TimeSpan>? RetryDelay = null)
+    Func<int, TimeSpan>? RetryDelay = null,
+    TimeSpan? LostLinePatience = null,
+    TimeProvider? Time = null)
 {
-    internal TimeSpan EffectiveRequestTimeout => RequestTimeout ?? TimeSpan.FromSeconds(60);
+    /// <summary><see cref="RequestTimeout"/>, or what it is when not given.</summary>
+    public TimeSpan SilenceLimit => RequestTimeout ?? TimeSpan.FromSeconds(15);
+
+    /// <summary><see cref="LostLinePatience"/>, or what it is when not given.</summary>
+    public TimeSpan LostLineLimit => LostLinePatience ?? TimeSpan.FromSeconds(60);
+
+    internal TimeProvider Clock => Time ?? TimeProvider.System;
 
     internal TimeSpan DelayForAttempt(int retryNumber) => RetryDelay?.Invoke(retryNumber) ??
         TimeSpan.FromMilliseconds(Random.Shared.NextDouble() *

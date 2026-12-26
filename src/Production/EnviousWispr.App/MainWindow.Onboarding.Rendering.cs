@@ -215,18 +215,17 @@ public sealed partial class MainWindow
             OnboardingStep.PolishSeeAll => (
                 "Choose your AI polish option",
                 "Pick any local EG-1 size or connect your own OpenAI, Gemini, or Claude key."),
-            OnboardingStep.Downloads => (
-                "Downloading your models",
-                "Downloads keep running in the background while you finish setup."),
+            OnboardingStep.Downloads => DescribeDownloadsHeader(),
             OnboardingStep.Permissions => (
                 OnboardingCopy.PermissionsHeadline(micVerified),
                 OnboardingCopy.PermissionsSubtitle),
             OnboardingStep.Key => (
                 "Meet your dictation key",
                 "Pick the shortcut you will use anywhere on Windows and try it below."),
-            OnboardingStep.GettingReady => (
-                OnboardingCopy.GateTitle,
-                "Waiting for your chosen downloads or microphone check to finish."),
+            OnboardingStep.GettingReady => OnboardingCopy.GateHeader(
+                GateCards(),
+                SpeechWouldNotStart(),
+                _onboarding.EvaluateGate()),
             OnboardingStep.Practice => (
                 OnboardingCopy.PracticeHeadline(_onboarding.PracticeState, _onboarding.PracticeSucceeded, polishDeferred),
                 OnboardingCopy.PracticeSubhead(
@@ -241,8 +240,16 @@ public sealed partial class MainWindow
                         CultureInfo.CurrentUICulture))),
             _ => ("Setup", string.Empty),
         };
+        // The title over the downloads changes under the person's eyes; say so once to a screen reader.
+        var turned = _drawnStep == step &&
+            step is OnboardingStep.Downloads or OnboardingStep.GettingReady &&
+            !string.Equals(OnboardingTitle.Text, title, StringComparison.Ordinal);
         OnboardingTitle.Text = title;
         OnboardingSubtitle.Text = subtitle;
+        if (turned)
+        {
+            Announce($"{title}. {subtitle}");
+        }
     }
 
     private void SetVisibleOnboardingPanels(OnboardingStep step)
@@ -652,94 +659,6 @@ public sealed partial class MainWindow
         ApplyOnboardingStyle(statusText, state.IsInstalled ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
     }
 
-    private void DrawOnboardingDownloads()
-    {
-        var snapshot = _onboardingDownloadSnapshot;
-        var speechName = $"{SpeechModels.For(_onboarding.Choices.SpeechEngine).Name} speech model";
-        OnboardingSpeechDownloadNameText.Text = speechName;
-
-        var speechStage = snapshot?.Speech.Stage ?? (_onboarding.Model == SpeechModelDelivery.Installed
-            ? OnboardingDownloadStage.Installed
-            : OnboardingDownloadStage.Pending);
-        var speechPercent = snapshot?.Speech.Percent ?? (speechStage == OnboardingDownloadStage.Installed ? 100 : 0);
-        OnboardingSpeechDownloadProgress.Value = Math.Clamp(speechPercent, 0, 100);
-        OnboardingSpeechDownloadProgress.IsIndeterminate = speechStage == OnboardingDownloadStage.Activating;
-        OnboardingSpeechDownloadBadgeText.Text = FormatDownloadStageBadge(speechStage, speechPercent);
-        SetLiveText(
-            OnboardingSpeechDownloadDetailText,
-            FormatDownloadDetailText(snapshot?.Speech, speechStage, isPolish: false));
-
-        var showPolishCard = _onboarding.RequiresLocalEgOne;
-        OnboardingPolishDownloadCard.Visibility = showPolishCard ? Visibility.Visible : Visibility.Collapsed;
-        if (showPolishCard)
-        {
-            var polishName = EnginePolishPresentation.DescribeEgOneTier(
-                EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)).Title;
-            OnboardingPolishDownloadNameText.Text = $"{polishName} AI polish";
-
-            var polishSnapshot = snapshot?.Polish;
-            var polishStage = polishSnapshot?.Stage ?? (_onboarding.PolishModel == SpeechModelDelivery.Installed
-                ? OnboardingDownloadStage.Installed
-                : OnboardingDownloadStage.Pending);
-            var polishPercent = polishSnapshot?.Percent ?? (polishStage == OnboardingDownloadStage.Installed ? 100 : 0);
-            OnboardingPolishDownloadProgress.Value = Math.Clamp(polishPercent, 0, 100);
-            OnboardingPolishDownloadProgress.IsIndeterminate = polishStage == OnboardingDownloadStage.Activating;
-            OnboardingPolishDownloadBadgeText.Text = FormatDownloadStageBadge(polishStage, polishPercent);
-            SetLiveText(
-                OnboardingPolishDownloadDetailText,
-                FormatDownloadDetailText(polishSnapshot, polishStage, isPolish: true));
-        }
-
-        OnboardingSlowNetworkBanner.Visibility = _onboardingSlowDownloadBannerVisible &&
-            snapshot?.IsRunning == true
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-        var canCancel = snapshot?.Speech.CanCancel == true || snapshot?.Polish?.CanCancel == true;
-        var canRetry = snapshot?.Speech.CanRetry == true || snapshot?.Polish?.CanRetry == true;
-        var polishFailed = snapshot?.Polish is { Stage: OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled or OnboardingDownloadStage.CannotDownload };
-        OnboardingDownloadCancelButton.Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
-        OnboardingDownloadRetryButton.Visibility = canRetry ? Visibility.Visible : Visibility.Collapsed;
-        OnboardingDownloadSkipPolishButton.Visibility = showPolishCard && polishFailed
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    private static string FormatDownloadDetailText(
-        OnboardingModelDownloadState? state,
-        OnboardingDownloadStage stage,
-        bool isPolish)
-    {
-        if (state is not null && state.Stage == OnboardingDownloadStage.Downloading && state.TotalBytes > 0)
-        {
-            var doneLabel = WindowsSetupRules.FormatDownloadLabel(state.CompletedBytes);
-            var totalLabel = WindowsSetupRules.FormatDownloadLabel(state.TotalBytes);
-            return $"{doneLabel} of {totalLabel} downloaded";
-        }
-
-        if (!string.IsNullOrWhiteSpace(state?.StatusDetail))
-        {
-            return state.StatusDetail!;
-        }
-
-        return stage == OnboardingDownloadStage.Installed
-            ? "Verified and ready on this PC."
-            : isPolish
-                ? "Waiting to download local AI polish..."
-                : "Preparing speech model download...";
-    }
-
-    private static string FormatDownloadStageBadge(OnboardingDownloadStage stage, double percent) => stage switch
-    {
-        OnboardingDownloadStage.Installed => "Ready",
-        OnboardingDownloadStage.Downloading => $"{Math.Round(percent):0}%",
-        OnboardingDownloadStage.Activating => "Starting",
-        OnboardingDownloadStage.Cancelled => "Paused",
-        OnboardingDownloadStage.Failed => "Failed",
-        OnboardingDownloadStage.CannotDownload => "Unavailable",
-        _ => "Queued",
-    };
-
     private void DrawOnboardingPermissions()
     {
         var consent = WindowsMicrophoneConsent.Read();
@@ -818,17 +737,30 @@ public sealed partial class MainWindow
             _onboarding.Model == SpeechModelDelivery.Installed &&
             _onboarding.Engine == SpeechEngineReadiness.Unavailable;
         var speechFailed = couldNotStart || speechStage == OnboardingDownloadStage.Failed;
+        // A download the person paused, or one this app cannot make, is not "Setting up".
+        var speechHeld = !speechReady && !speechFailed
+            ? speechStage switch
+            {
+                OnboardingDownloadStage.Cancelled => "Paused",
+                OnboardingDownloadStage.CannotDownload => "Unavailable",
+                _ => null,
+            }
+            : null;
+        // Arriving is "Downloading" on both rows; "Setting up" is the file being here and being started.
+        var cards = DownloadCards();
         ApplyGateRowStyle(
             OnboardingGateSpeechBadge,
             OnboardingGateSpeechBadgeText,
-            speechReady ? "Ready" : speechFailed ? "Failed" : "Setting up",
-            speechReady ? "BrandSuccessChipStyle" : speechFailed ? "BrandErrorChipStyle" : "BrandAccentChipStyle",
-            speechReady ? "BrandSuccessChipTextStyle" : speechFailed ? "BrandErrorChipTextStyle" : "BrandAccentChipTextStyle");
+            speechReady ? "Ready" : speechFailed ? "Failed" : speechHeld ?? GateWorkingWord(cards[0]),
+            speechReady ? "BrandSuccessChipStyle" : speechFailed ? "BrandErrorChipStyle" : speechHeld is null ? "BrandAccentChipStyle" : "BrandWarningChipStyle",
+            speechReady ? "BrandSuccessChipTextStyle" : speechFailed ? "BrandErrorChipTextStyle" : speechHeld is null ? "BrandAccentChipTextStyle" : "BrandWarningChipTextStyle");
         OnboardingGateSpeechDetailText.Text = speechReady
             ? $"{SpeechModels.For(_onboarding.Choices.SpeechEngine).Name} is ready for dictation."
             : couldNotStart
                 ? "The speech model is downloaded but could not start."
-                : (_onboardingDownloadSnapshot?.Speech.StatusDetail ?? "Preparing speech model...");
+                : _onboardingDownloadSnapshot?.Speech.WaitingForLine == true
+                    ? ModelDownloadWords.ConnectionLost
+                    : (_onboardingDownloadSnapshot?.Speech.StatusDetail ?? "Preparing speech model...");
         OnboardingGateSpeechProgress.Visibility = !speechReady && speechStage == OnboardingDownloadStage.Downloading
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -840,15 +772,25 @@ public sealed partial class MainWindow
             var polishReady = _onboarding.IsPolishReadyForGate;
             var polishStage = _onboardingDownloadSnapshot?.Polish?.Stage;
             var polishPercent = _onboardingDownloadSnapshot?.Polish?.Percent ?? 0;
+            // The same word for a paused download as on the speech row.
+            var polishHeld = polishStage switch
+            {
+                OnboardingDownloadStage.Failed => "Needs attention",
+                OnboardingDownloadStage.Cancelled => "Paused",
+                OnboardingDownloadStage.CannotDownload => "Unavailable",
+                _ => null,
+            };
             ApplyGateRowStyle(
                 OnboardingGatePolishBadge,
                 OnboardingGatePolishBadgeText,
-                polishReady ? "Ready" : polishStage is OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled ? "Needs attention" : "Downloading",
-                polishReady ? "BrandSuccessChipStyle" : polishStage is OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled ? "BrandWarningChipStyle" : "BrandAccentChipStyle",
-                polishReady ? "BrandSuccessChipTextStyle" : polishStage is OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled ? "BrandWarningChipTextStyle" : "BrandAccentChipTextStyle");
+                polishReady ? "Ready" : polishHeld ?? GateWorkingWord(cards[1]),
+                polishReady ? "BrandSuccessChipStyle" : polishHeld is null ? "BrandAccentChipStyle" : "BrandWarningChipStyle",
+                polishReady ? "BrandSuccessChipTextStyle" : polishHeld is null ? "BrandAccentChipTextStyle" : "BrandWarningChipTextStyle");
             OnboardingGatePolishDetailText.Text = polishReady
                 ? "Local AI polish is ready."
-                : (_onboardingDownloadSnapshot?.Polish?.StatusDetail ?? OnboardingCopy.GatePolishDownloadingNotice);
+                : _onboardingDownloadSnapshot?.Polish?.WaitingForLine == true
+                    ? ModelDownloadWords.ConnectionLost
+                    : (_onboardingDownloadSnapshot?.Polish?.StatusDetail ?? OnboardingCopy.GatePolishDownloadingNotice);
             OnboardingGatePolishProgress.Visibility = !polishReady && polishStage == OnboardingDownloadStage.Downloading
                 ? Visibility.Visible
                 : Visibility.Collapsed;
@@ -880,16 +822,17 @@ public sealed partial class MainWindow
             OnboardingGateSlowPolishBodyText.Text = OnboardingCopy.GateSlowPolishBody;
         }
 
+        OnboardingGateRetryButton.Content = OnboardingCopy.GateRetryLabel(
+            OnboardingCopy.OnlyPaused(GateCards(), SpeechWouldNotStart()));
         OnboardingGateRetryButton.Visibility = decision == OnboardingGateDecision.PolishFailedContinueWithout ||
             _onboarding.Model is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled ||
             couldNotStart
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-        OnboardingGateSkipPolishButton.Visibility = !showSlowCard &&
-            decision is OnboardingGateDecision.WaitingWithPolishDownloading or OnboardingGateDecision.PolishFailedContinueWithout
-                ? Visibility.Visible
-                : Visibility.Collapsed;
     }
+
+    private static string GateWorkingWord(SpeechModelDelivery card) =>
+        card == SpeechModelDelivery.Downloading ? "Downloading" : "Setting up";
 
     private void ApplyGateRowStyle(
         Border badge,

@@ -17,9 +17,16 @@ namespace EnviousWispr.ModelDelivery;
 /// arrive or its hash is wrong. An attempt that brought new bytes puts the count of tries back to one.
 /// A source that delivered bytes a later run can start from, and then failed, is not left for another
 /// one: the download stops there, and the next run goes on from the same bytes. Ref: #36.
+///
+/// A LINE THAT DROPS IS ASKED FOR AGAIN BEYOND THOSE TRIES, once bytes have arrived in the run, until it has
+/// been asked for as long as <see cref="DownloadPatience"/> allows. A source that answers with a refusal or a
+/// status gets its ordinary tries and no more. Ref: #36.
 /// </remarks>
 public sealed class ArtifactDownloader
 {
+    // How far a try or a wait may overrun its own limit before it is read as a computer that slept.
+    private static readonly TimeSpan ClockSlack = TimeSpan.FromSeconds(5);
+
     private readonly ArtifactDownloadTransport _transport;
     private readonly IModelDeliveryObserver _observer;
     private readonly ModelDeliveryOptions _options;
@@ -39,14 +46,26 @@ public sealed class ArtifactDownloader
     /// <summary>Gets the artifact into <paramref name="staging"/>, or says why not.</summary>
     /// <param name="completedBeforeArtifact">Bytes of earlier artifacts, for the progress events.</param>
     /// <param name="totalBytes">The whole installation's size, for the progress events.</param>
-    public async Task<ModelDeliveryResult> DownloadArtifactAsync(
+    public Task<ModelDeliveryResult> DownloadArtifactAsync(
         string staging,
         ModelArtifact artifact,
         long completedBeforeArtifact,
         long totalBytes,
         CancellationToken cancellationToken) =>
-        (await FetchAsync(staging, artifact, completedBeforeArtifact, totalBytes, cancellationToken)
+        DownloadArtifactAsync(staging, artifact, completedBeforeArtifact, totalBytes, NewPatience(), cancellationToken);
+
+    /// <summary>The same, for a run of several files that share one <paramref name="patience"/>.</summary>
+    internal async Task<ModelDeliveryResult> DownloadArtifactAsync(
+        string staging,
+        ModelArtifact artifact,
+        long completedBeforeArtifact,
+        long totalBytes,
+        DownloadPatience patience,
+        CancellationToken cancellationToken) =>
+        (await FetchAsync(staging, artifact, completedBeforeArtifact, totalBytes, patience, cancellationToken)
             .ConfigureAwait(false)).Result;
+
+    internal DownloadPatience NewPatience() => new(_options.Clock, _options.LostLineLimit, _observer);
 
     /// <summary>The download, and whether this run put bytes on disk that were not there before.</summary>
     private async Task<(ModelDeliveryResult Result, bool BroughtNewBytes)> FetchAsync(
@@ -54,6 +73,7 @@ public sealed class ArtifactDownloader
         ModelArtifact artifact,
         long completedBeforeArtifact,
         long totalBytes,
+        DownloadPatience patience,
         CancellationToken cancellationToken)
     {
         var finalPath = DeliveryFiles.SafeCombine(staging, artifact.RelativePath);
@@ -74,7 +94,8 @@ public sealed class ArtifactDownloader
         Action? dropParts = null;
         if (artifact.IsSharded)
         {
-            var parts = await TryDownloadPartsAsync(staging, artifact, completedBeforeArtifact, totalBytes, cancellationToken)
+            var parts = await TryDownloadPartsAsync(
+                staging, artifact, completedBeforeArtifact, totalBytes, patience, cancellationToken)
                 .ConfigureAwait(false);
             if (parts.Result.Succeeded ||
                 (parts.Result.Failure == ModelDeliveryFailure.NetworkUnavailable && parts.BroughtNewBytes))
@@ -98,11 +119,30 @@ public sealed class ArtifactDownloader
             var delivered = false;
             var refused = false;
             var attempt = 1;
-            while (attempt <= _options.MaximumAttemptsPerSource)
+            while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 TimeSpan? retryAfter = null;
-                var watch = new DownloadAttemptWatch { BeforeFirstWrite = dropParts };
+                var lineLost = false;
+                var watch = new DownloadAttemptWatch
+                {
+                    BeforeFirstWrite = dropParts,
+                    Wrote = current =>
+                    {
+                        patience.Restored();
+                        if (current.Reached > Math.Max(furthest, current.ResumedFrom))
+                        {
+                            patience.NewBytes();
+                        }
+                        else
+                        {
+                            // Bytes it had before are time spent all the same. Counted piece by piece, so
+                            // a long retransfer adds up and only a computer that slept is over the limit.
+                            patience.Spend((2 * _options.SilenceLimit) + ClockSlack);
+                        }
+                    },
+                };
+                patience.Begin();
                 try
                 {
                     var outcome = await _transport.DownloadAttemptAsync(
@@ -115,6 +155,7 @@ public sealed class ArtifactDownloader
                         watch,
                         cancellationToken).ConfigureAwait(false);
                     retryAfter = outcome.RetryAfter;
+                    lineLost = outcome.LineLost;
                     if (outcome.Result == DownloadAttemptResult.Complete)
                     {
                         if (!await DeliveryFiles.MatchesAsync(partialPath, artifact, cancellationToken).ConfigureAwait(false))
@@ -132,6 +173,7 @@ public sealed class ArtifactDownloader
 
                         File.Move(partialPath, finalPath, overwrite: true);
                         DeliveryFiles.DeleteIfExists(resumePath);
+                        patience.Restored();
                         _observer.Observe(new(
                             DateTimeOffset.UtcNow,
                             ModelDeliveryEventCode.ArtifactVerified,
@@ -153,12 +195,16 @@ public sealed class ArtifactDownloader
                 }
                 catch (OperationCanceledException)
                 {
-                    // A request inactivity timeout is transient.
+                    // The source stayed silent past its limit.
+                    lineLost = true;
                 }
                 catch (HttpRequestException)
                 {
-                    // A transport failure is transient within the bounded source budget.
+                    // The request did not reach the source, or the connection failed under it.
+                    lineLost = true;
                 }
+
+                patience.Spend((2 * _options.SilenceLimit) + ClockSlack);
 
                 _observer.Observe(new(
                     DateTimeOffset.UtcNow,
@@ -182,13 +228,19 @@ public sealed class ArtifactDownloader
 
                 var failed = newBytes ? 1 : attempt;
                 attempt = newBytes ? 1 : attempt + 1;
-                if (attempt <= _options.MaximumAttemptsPerSource)
+                if (attempt > _options.MaximumAttemptsPerSource && !(lineLost && patience.StillTrying))
                 {
-                    await Task.Delay(
-                        retryAfter ?? _options.DelayForAttempt(failed),
-                        cancellationToken)
-                        .ConfigureAwait(false);
+                    break;
                 }
+
+                if (lineLost)
+                {
+                    patience.Lost();
+                }
+
+                var delay = retryAfter ?? _options.DelayForAttempt(failed);
+                await Task.Delay(delay, patience.Clock, cancellationToken).ConfigureAwait(false);
+                patience.Spend(delay + ClockSlack);
             }
 
             if (delivered && !refused)
@@ -220,6 +272,7 @@ public sealed class ArtifactDownloader
         ModelArtifact artifact,
         long completedBeforeArtifact,
         long totalBytes,
+        DownloadPatience patience,
         CancellationToken cancellationToken)
     {
         var finalPath = DeliveryFiles.SafeCombine(staging, artifact.RelativePath);
@@ -241,6 +294,7 @@ public sealed class ArtifactDownloader
                 synthetic,
                 completedBeforeArtifact + offset,
                 totalBytes,
+                patience,
                 cancellationToken).ConfigureAwait(false);
             broughtNewBytes |= downloaded.BroughtNewBytes;
             if (!downloaded.Result.Succeeded)

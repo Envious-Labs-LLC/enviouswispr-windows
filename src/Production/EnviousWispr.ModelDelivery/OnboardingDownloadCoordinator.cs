@@ -39,7 +39,13 @@ public sealed record OnboardingModelDownloadState(
     double Percent,
     string? StatusDetail = null,
     bool CanRetry = false,
-    bool CanCancel = false);
+    bool CanCancel = false,
+    // Downloading, and the line dropped: it is being asked for again.
+    bool WaitingForLine = false,
+    // Failed after every byte arrived: the model would not start.
+    bool StartFailed = false,
+    // Failed for want of room on the drive: trying again without freeing some fails the same way.
+    bool DriveFull = false);
 
 public sealed record OnboardingDownloadSnapshot(
     OnboardingDownloadPlan Plan,
@@ -69,6 +75,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
     private readonly IDiskSpaceProbe _diskSpaceProbe;
     private readonly string _diskProbePath;
     private readonly Func<ModelDeliveryResult, string> _failureFormatter;
+    private readonly Func<string, long>? _diskBytesNow;
 
     private readonly Lock _sync = new();
     private CancellationTokenSource? _activeCts;
@@ -87,7 +94,8 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
         Action<OnboardingDownloadSnapshot>? onSnapshotChanged = null,
         IDiskSpaceProbe? diskSpaceProbe = null,
         string? diskProbePath = null,
-        Func<ModelDeliveryResult, string>? failureFormatter = null)
+        Func<ModelDeliveryResult, string>? failureFormatter = null,
+        Func<string, long>? diskBytesNow = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(plan.SpeechModelId);
@@ -103,6 +111,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
             ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
             : diskProbePath;
         _failureFormatter = failureFormatter ?? DefaultFailureSentence;
+        _diskBytesNow = diskBytesNow;
 
         _speechState = new OnboardingModelDownloadState(
             ModelId: plan.SpeechModelId,
@@ -267,6 +276,8 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanRetry = false,
                         CanCancel = true,
                         StatusDetail = "Waiting to download\u2026",
+                        StartFailed = false,
+                        DriveFull = false,
                     };
                 }
 
@@ -278,6 +289,8 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanRetry = false,
                         CanCancel = true,
                         StatusDetail = "Waiting to download\u2026",
+                        StartFailed = false,
+                        DriveFull = false,
                     };
                 }
             }
@@ -291,6 +304,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
         var preflight = Preflight();
         if (!preflight.Succeeded)
         {
+            var driveFull = preflight.Failure == ModelDeliveryFailure.InsufficientDisk;
             lock (_sync)
             {
                 _isRunning = false;
@@ -303,6 +317,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanRetry = true,
                         CanCancel = false,
                         StatusDetail = preflight.Message,
+                        DriveFull = driveFull,
                     };
                 }
 
@@ -314,6 +329,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanRetry = true,
                         CanCancel = false,
                         StatusDetail = preflight.Message,
+                        DriveFull = driveFull,
                     };
                 }
             }
@@ -499,7 +515,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                     or ModelDeliveryFailure.AppVersionTooOld => OnboardingDownloadStage.CannotDownload,
                 _ => OnboardingDownloadStage.Failed,
             };
-            var detail = _failureFormatter(result);
+            var detail = FullDriveSentence(result) ?? _failureFormatter(result);
 
             lock (_sync)
             {
@@ -515,6 +531,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                     CanRetry = stage is OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled,
                     CanCancel = false,
                     StatusDetail = detail,
+                    DriveFull = result.Failure == ModelDeliveryFailure.InsufficientDisk,
                 });
                 _failureMessage ??= detail;
             }
@@ -576,6 +593,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         CanRetry = true,
                         CanCancel = false,
                         StatusDetail = failureMessage,
+                        StartFailed = true,
                     });
                     _failureMessage ??= failureMessage;
                 }
@@ -610,6 +628,56 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
 
             PublishSnapshot();
         }
+    }
+
+    // A drive that filled up under the download: the sentence the check before a download gives, counting
+    // what is still to be installed, so it names the room that pressing retry will ask for (#36).
+    private string? FullDriveSentence(ModelDeliveryResult result)
+    {
+        if (result.Failure != ModelDeliveryFailure.InsufficientDisk)
+        {
+            return null;
+        }
+
+        OnboardingDownloadPlan remaining;
+        lock (_sync)
+        {
+            remaining = _plan with
+            {
+                SpeechAlreadyInstalled = _speechState.Stage == OnboardingDownloadStage.Installed,
+                PolishAlreadyInstalled = _polishState?.Stage == OnboardingDownloadStage.Installed,
+            };
+        }
+
+        // Measured again, as the retry will: what arrived before the drive filled is not asked for twice.
+        if (_diskBytesNow is { } now)
+        {
+            remaining = remaining with
+            {
+                SpeechDiskBytes = remaining.SpeechAlreadyInstalled ? 0L : now(remaining.SpeechModelId),
+                PolishDiskBytes = remaining.PolishAlreadyInstalled || string.IsNullOrWhiteSpace(remaining.PolishModelId)
+                    ? 0L
+                    : now(remaining.PolishModelId),
+            };
+        }
+
+        return PreflightDiskSpace(remaining, result.AvailableBytes).Message;
+    }
+
+    private void OnSlotLine(bool isSpeech, bool waiting)
+    {
+        lock (_sync)
+        {
+            var current = isSpeech ? _speechState : _polishState;
+            if (current is null || current.Stage is not OnboardingDownloadStage.Downloading)
+            {
+                return;
+            }
+
+            UpdateSlotLocked(isSpeech, current with { WaitingForLine = waiting });
+        }
+
+        PublishSnapshot();
     }
 
     private void OnSlotProgress(bool isSpeech, ModelDeliveryEvent deliveryEvent)
@@ -650,6 +718,11 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
 
     private void UpdateSlotLocked(bool isSpeech, OnboardingModelDownloadState updated)
     {
+        if (updated.Stage != OnboardingDownloadStage.Downloading)
+        {
+            updated = updated with { WaitingForLine = false };
+        }
+
         if (isSpeech)
         {
             _speechState = updated;
@@ -669,7 +742,8 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                 Stage = OnboardingDownloadStage.Cancelled,
                 CanRetry = true,
                 CanCancel = false,
-                StatusDetail = "Download paused. Retry to resume where it stopped.",
+                StatusDetail = ModelDownloadWords.Paused,
+                WaitingForLine = false,
             };
         }
     }
@@ -736,7 +810,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
         ModelDeliveryFailure.AppVersionTooOld =>
             "This model needs a newer EnviousWispr. Check for updates first.",
         ModelDeliveryFailure.Cancelled =>
-            "Download paused. It resumes from where it stopped when you try again.",
+            ModelDownloadWords.Paused,
         _ => "This build's model manifest is not valid. Reinstall EnviousWispr.",
     };
 
@@ -750,6 +824,12 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
 
         public void Observe(ModelDeliveryEvent deliveryEvent)
         {
+            if (deliveryEvent.Code is ModelDeliveryEventCode.ConnectionLost or ModelDeliveryEventCode.ConnectionRestored)
+            {
+                owner.OnSlotLine(isSpeech, deliveryEvent.Code == ModelDeliveryEventCode.ConnectionLost);
+                return;
+            }
+
             var milestone = deliveryEvent.Code is not ModelDeliveryEventCode.DownloadStarted;
             var now = DateTimeOffset.UtcNow;
             if (!milestone && now - _lastUpdate < TimeSpan.FromMilliseconds(200))

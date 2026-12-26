@@ -280,7 +280,11 @@ public partial class App
                 }, ct),
                 onSnapshotChanged: snapshot => PostToLiveWindow(window => ApplyOnboardingDownloadSnapshot(window, snapshot)),
                 diskProbePath: ModelStoreRoot,
-                failureFormatter: FailureSentence);
+                failureFormatter: FailureSentence,
+                diskBytesNow: id => MeasureBundledDownloadAndDiskBytes(
+                    id,
+                    verifier,
+                    id == speechModelId ? speechFallbackBytes : polishFallbackBytes).DiskBytes);
 
             _activeOnboardingCoordinator = coordinator;
             await coordinator.RunAsync(cancellation.Token).ConfigureAwait(true);
@@ -843,16 +847,36 @@ public partial class App
         ModelDeliveryFailure.AppVersionTooOld =>
             "This model needs a newer EnviousWispr. Check for updates first.",
         ModelDeliveryFailure.Cancelled =>
-            "Download cancelled. It resumes from where it stopped when you try again.",
+            ModelDownloadWords.Paused,
         _ => "This build's model manifest is not valid. Reinstall EnviousWispr.",
     };
 
-    private sealed class ModelDeliveryProgressObserver(Action<ModelDeliveryEvent> report) : IModelDeliveryObserver
+    private sealed class ModelDeliveryProgressObserver(Action<ModelDeliveryEvent, bool> report) : IModelDeliveryObserver
     {
         private DateTimeOffset _lastReport = DateTimeOffset.MinValue;
+        private ModelDeliveryEvent? _lastBytes;
+        private bool _lineLost;
 
         public void Observe(ModelDeliveryEvent deliveryEvent)
         {
+            // A LOST LINE HOLDS UNTIL BYTES ARRIVE. The tries in between report a resume each, and drawn as
+            // progress they would take the words away and put them back every few seconds.
+            if (deliveryEvent.Code is ModelDeliveryEventCode.ConnectionLost or ModelDeliveryEventCode.ConnectionRestored)
+            {
+                _lineLost = deliveryEvent.Code == ModelDeliveryEventCode.ConnectionLost;
+                if (_lastBytes is { } last)
+                {
+                    report(last, _lineLost);
+                }
+
+                return;
+            }
+
+            if (deliveryEvent is { TotalBytes: > 0, CompletedBytes: not null })
+            {
+                _lastBytes = deliveryEvent;
+            }
+
             // THE STORE REPORTS EVERY 128 KB CHUNK. A window repainted that often is a window doing
             // nothing else, so progress reaches it about four times a second and on every milestone.
             var milestone = deliveryEvent.Code is not ModelDeliveryEventCode.DownloadStarted;
@@ -863,7 +887,7 @@ public partial class App
             }
 
             _lastReport = now;
-            report(deliveryEvent);
+            report(deliveryEvent, _lineLost);
         }
     }
 }

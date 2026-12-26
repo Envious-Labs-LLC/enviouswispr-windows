@@ -69,7 +69,6 @@ public sealed partial class OnboardingPageView : UserControl
 
     private void OnboardingDownloadRetryButton_Click(object sender, RoutedEventArgs e) => Host.OnboardingDownloadRetryButton_Click(sender, e);
 
-    private void OnboardingGateSkipPolishButton_Click(object sender, RoutedEventArgs e) => Host.OnboardingGateSkipPolishButton_Click(sender, e);
 
     private void OnboardingGateSlowSkipButton_Click(object sender, RoutedEventArgs e) => Host.OnboardingGateSlowSkipButton_Click(sender, e);
 

@@ -389,6 +389,66 @@ public sealed class ModelDeliveryTests
     }
 
     [Fact]
+    public async Task ALineThatDropsBetweenTwoFilesOfOneInstallIsStillWaitedFor()
+    {
+        using var fixture = new ModelFixture();
+        var first = new byte[] { 1, 2, 3 };
+        var second = new byte[] { 4, 5, 6 };
+        var payload = ModelFixture.Payload("speech", "1.0.0", first) with
+        {
+            Files =
+            [
+                ModelFixture.Artifact(first, new Uri("https://example.invalid/first")),
+                ModelFixture.Artifact(second, new Uri("https://example.invalid/second")) with { RelativePath = "second.bin" },
+            ],
+        };
+        var asked = 0;
+        using var handler = new RoutingHandler(request =>
+            request.RequestUri!.AbsolutePath == "/first" ? Ok(first)
+            : ++asked <= 6 ? throw new HttpRequestException("No connection.")
+            : Ok(second));
+        var store = fixture.Store(
+            fixture.CreateStoreDirectory(), handler, maximumAttempts: 2,
+            lostLinePatience: TimeSpan.FromSeconds(60), clock: new SteppingClock());
+
+        var result = await store.InstallAsync(fixture.Envelope(payload));
+
+        Assert.True(result.Succeeded, result.Failure.ToString());
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80070070), ModelDeliveryFailure.InsufficientDisk)]
+    [InlineData(unchecked((int)0x80070027), ModelDeliveryFailure.InsufficientDisk)]
+    [InlineData(unchecked((int)0x80070020), ModelDeliveryFailure.StorageUnavailable)]
+    public async Task ADriveThatFillsUnderTheDownloadIsNotReportedAsAFolderThatCannotBeWritten(
+        int fault,
+        ModelDeliveryFailure reported)
+    {
+        using var fixture = new ModelFixture();
+        var bytes = new byte[] { 1, 2, 3 };
+        using var handler = new RoutingHandler(_ => Ok(bytes));
+        var store = fixture.Store(
+            fixture.CreateStoreDirectory(), handler, availableBytes: 3, observer: new FailingWrite(fault));
+
+        var result = await store.InstallAsync(fixture.Envelope("speech", "1.0.0", bytes));
+
+        Assert.Equal(reported, result.Failure);
+        Assert.Equal(reported == ModelDeliveryFailure.InsufficientDisk ? 3 : 0, result.AvailableBytes);
+    }
+
+    /// <summary>Fails the way a write does, on the report the transport makes after its first one.</summary>
+    private sealed class FailingWrite(int fault) : IModelDeliveryObserver
+    {
+        public void Observe(ModelDeliveryEvent deliveryEvent)
+        {
+            if (deliveryEvent is { Code: ModelDeliveryEventCode.DownloadStarted, CompletedBytes: > 0 })
+            {
+                throw new IOException("The write failed.", fault);
+            }
+        }
+    }
+
+    [Fact]
     public async Task UpgradeDowngradeCleanupAndOfflineReuseRemainPinned()
     {
         using var fixture = new ModelFixture();
@@ -682,16 +742,22 @@ public sealed class ModelDeliveryTests
             string root,
             HttpMessageHandler handler,
             long availableBytes = long.MaxValue,
-            int maximumAttempts = 2) => new(
+            int maximumAttempts = 2,
+            TimeSpan? lostLinePatience = null,
+            TimeProvider? clock = null,
+            IModelDeliveryObserver? observer = null) => new(
                 root,
                 new HttpClient(handler, disposeHandler: false),
                 Verifier,
                 new Version(1, 0, 0),
                 new FixedDiskSpaceProbe(availableBytes),
-                options: new ModelDeliveryOptions(
+                observer,
+                new ModelDeliveryOptions(
                     DiskReserveBytes: 0,
                     MaximumAttemptsPerSource: maximumAttempts,
-                    RetryDelay: _ => TimeSpan.Zero));
+                    RetryDelay: _ => clock is null ? TimeSpan.Zero : TimeSpan.FromSeconds(8),
+                    LostLinePatience: lostLinePatience ?? TimeSpan.Zero,
+                    Time: clock));
 
         public void Dispose()
         {
