@@ -93,6 +93,10 @@ try {
         & $dotnet10 run --no-build --project '.\tools\performance-uat\EnviousWispr.Performance.Uat.csproj' `
             -c Release -- --output $shellPath
     }))
+    # No earlier step builds this tool. Built in a step of its own, so the next one times only the cycles.
+    $steps.Add((Invoke-PerformanceStep -Name 'reliability-build' -Action {
+        & $dotnet10 build '.\tools\reliability-uat\EnviousWispr.Reliability.Uat.csproj' -c Release --nologo -v quiet
+    }))
     $steps.Add((Invoke-PerformanceStep -Name 'reliability-cycles-1000' -Action {
         & $dotnet10 run --no-build --project '.\tools\reliability-uat\EnviousWispr.Reliability.Uat.csproj' `
             -c Release -- --iterations 1000
@@ -109,7 +113,7 @@ try {
         $steps.Add((Invoke-PerformanceStep -Name 'whisper-cpu-final-latency' -Action {
             & $dotnet10 run --no-build --project '.\tools\whisper-uat\EnviousWispr.Whisper.Uat.csproj' -c Release -- cpu
         } -CaptureSafeJson))
-        $steps.Add((Invoke-PerformanceStep -Name 'preview-cpu-cadence' -Action {
+        $steps.Add((Invoke-PerformanceStep -Name 'preview-cpu-accuracy' -Action {
             & $dotnet10 run --no-build --project '.\tools\whisper-uat\EnviousWispr.Whisper.Uat.csproj' `
                 -c Release -- cpu --preview-small
         } -CaptureSafeJson))
@@ -149,7 +153,8 @@ try {
             'sustained thermal throttling',
             'sleep and resume during a performance run',
             'no-dedicated-GPU laptop classes',
-            'model switching during a live dictation session'
+            'model switching during a live dictation session',
+            'how often the live preview updates (the preview step checks its words only)'
         )
     }
     $report | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $reportPath -Encoding utf8NoBOM
