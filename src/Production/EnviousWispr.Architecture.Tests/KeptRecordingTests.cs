@@ -74,6 +74,22 @@ public sealed class KeptRecordingTests
         Assert.Equal(1, take.LeftForTheNextLaunch);
     }
 
+    [Theory]
+    [InlineData(2_000, "This dictation could not be transcribed. Its recording is safe and is transcribed the next time EnviousWispr starts.")]
+    // Shorter than the next launch will read: the line must not promise it.
+    [InlineData(300, "This dictation could not be transcribed. If it happens again, restart EnviousWispr.")]
+    public async Task AFailedTranscriptionSaysWhetherTheRecordingIsKept(int milliseconds, string line)
+    {
+        using var take = await RecordedTake.StartAsync(milliseconds: milliseconds);
+        take.World.Engine.Hold = false;
+        take.World.Engine.BeforeReturning = () => throw new TranscriptionEngineException(
+            new AppError(AppErrorCode.TranscriptionFailed, AppErrorStage.FinalAsr, CanRetry: true));
+
+        await take.World.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
+
+        Assert.Equal(line, take.World.View.Statuses[^1].Text);
+    }
+
     [Fact]
     public async Task TheCancelKeyWhileTranscribingDeletesTheRecording()
     {
