@@ -90,18 +90,6 @@ public sealed record HistoryMutationResult(bool Succeeded, bool Closing = false)
     public static HistoryMutationResult ClosingResult { get; } = new(Succeeded: false, Closing: true);
 }
 
-/// <summary>How a repolish command went, and the page that follows it when it worked.</summary>
-public sealed record HistoryRepolishCommandResult(
-    HistoryRepolishResult Result,
-    HistoryView? View = null)
-{
-    public bool Succeeded => Result.Succeeded;
-    public HistoryRepolishStatus Status => Result.Status;
-    public DictationHistoryEntry? Entry => Result.Entry;
-    public bool CopiedToClipboard => Result.CopiedToClipboard;
-    public bool Closing => Result.Status == HistoryRepolishStatus.Closing;
-}
-
 /// <summary>The history page's decisions about its stores, without the page.</summary>
 /// <remarks>
 /// THE PAGE KEEPS THE CONFIRMATIONS, THE CLIPBOARD, THE LIST AND THE ANNOUNCEMENTS. What moves here
@@ -573,12 +561,36 @@ public sealed class HistoryPresenter
     public Task<HistoryMutationResult> ClearEntriesAsync(CancellationToken cancellationToken = default) =>
         ApplyMutationOnlyAsync(token => _history.ClearAsync(token), cancellationToken, () => EntriesDeleted?.Invoke(null));
 
-    /// <summary>Re-polishes an existing history entry without reloading the entire catalog.</summary>
-    public async Task<HistoryRepolishResult> RepolishEntryAsync(
-        Guid id,
-        bool copyToClipboard = false,
+    /// <summary>Writes a new version of an entry's text with the active polish provider. Nothing is saved.</summary>
+    public async Task<HistoryRepolishResult> PrepareRepolishAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (!_admission.TryEnter(out var lease))
+        {
+            return HistoryRepolishResult.ClosingResult();
+        }
+
+        using (lease)
+        {
+            try
+            {
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
+                return _repolishService is null
+                    ? HistoryRepolishResult.NoProvider()
+                    : await _repolishService.PrepareAsync(id, stop.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
+            {
+                return HistoryRepolishResult.ClosingResult();
+            }
+        }
+    }
+
+    /// <summary>Saves the new version the person chose to keep, without reloading the entire catalog.</summary>
+    public async Task<HistoryRepolishResult> KeepRepolishAsync(
+        HistoryRepolishProposal proposal,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(proposal);
         if (!_admission.TryEnter(out var lease))
         {
             return HistoryRepolishResult.ClosingResult();
@@ -594,16 +606,14 @@ public sealed class HistoryPresenter
                     return HistoryRepolishResult.NoProvider();
                 }
 
-                var repolishResult = await _repolishService
-                    .RepolishAsync(id, copyToClipboard, stop.Token)
-                    .ConfigureAwait(false);
-                if (repolishResult.Succeeded)
+                var result = await _repolishService.KeepAsync(proposal, stop.Token).ConfigureAwait(false);
+                if (result.Succeeded)
                 {
                     _notifyHistoryChanged?.Invoke();
                     HistoryChanged?.Invoke();
                 }
 
-                return repolishResult;
+                return result;
             }
             catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
             {
@@ -660,93 +670,6 @@ public sealed class HistoryPresenter
 
     /// <summary>Removes every dictation. The page has already asked; this does not ask again.</summary>
     public Task<HistoryCommandResult> ClearAsync() => ApplyAsync(token => _history.ClearAsync(token));
-
-    /// <summary>Re-polishes an existing history entry with the active polish provider.</summary>
-    public async Task<HistoryRepolishCommandResult> RepolishAsync(
-        Guid id,
-        bool copyToClipboard = false,
-        CancellationToken cancellationToken = default)
-    {
-        if (!_admission.TryEnter(out var lease))
-        {
-            return new HistoryRepolishCommandResult(HistoryRepolishResult.ClosingResult());
-        }
-
-        using (lease)
-        {
-            try
-            {
-                using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
-                if (_repolishService is null)
-                {
-                    return new HistoryRepolishCommandResult(HistoryRepolishResult.NoProvider());
-                }
-
-                var repolishResult = await _repolishService
-                    .RepolishAsync(id, copyToClipboard, stop.Token)
-                    .ConfigureAwait(false);
-
-                if (!repolishResult.Succeeded)
-                {
-                    return new HistoryRepolishCommandResult(repolishResult);
-                }
-
-                var reloadedView = await LoadInsideAsync(stop.Token).ConfigureAwait(false);
-                _notifyHistoryChanged?.Invoke();
-                HistoryChanged?.Invoke();
-
-                return new HistoryRepolishCommandResult(repolishResult, reloadedView);
-            }
-            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
-            {
-                return new HistoryRepolishCommandResult(HistoryRepolishResult.ClosingResult());
-            }
-        }
-    }
-
-    /// <summary>Re-polishes an existing history entry with the active polish provider.</summary>
-    public async Task<HistoryRepolishCommandResult> RepolishAsync(
-        DictationHistoryEntry entry,
-        bool copyToClipboard = false,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        if (!_admission.TryEnter(out var lease))
-        {
-            return new HistoryRepolishCommandResult(HistoryRepolishResult.ClosingResult());
-        }
-
-        using (lease)
-        {
-            try
-            {
-                using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
-                if (_repolishService is null)
-                {
-                    return new HistoryRepolishCommandResult(HistoryRepolishResult.NoProvider());
-                }
-
-                var repolishResult = await _repolishService
-                    .RepolishAsync(entry, copyToClipboard, stop.Token)
-                    .ConfigureAwait(false);
-
-                if (!repolishResult.Succeeded)
-                {
-                    return new HistoryRepolishCommandResult(repolishResult);
-                }
-
-                var reloadedView = await LoadInsideAsync(stop.Token).ConfigureAwait(false);
-                _notifyHistoryChanged?.Invoke();
-                HistoryChanged?.Invoke();
-
-                return new HistoryRepolishCommandResult(repolishResult, reloadedView);
-            }
-            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
-            {
-                return new HistoryRepolishCommandResult(HistoryRepolishResult.ClosingResult());
-            }
-        }
-    }
 
     /// <summary>Removes the encrypted recovery copy. The page has already asked.</summary>
     /// <returns>True when the copy is gone; false when Windows left the file untouched, or the presentation is closing.</returns>

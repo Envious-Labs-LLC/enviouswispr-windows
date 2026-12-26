@@ -245,12 +245,21 @@ public sealed record MeetingRecord(
     /// <summary>Why a failed meeting has no words, on its page and its History card. The Mac's wording.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string FailedTranscriptText =>
-        !AudioKept ? "The audio was deleted before it was transcribed."
+        !AudioKept ? AudioDeletedText
         : FailureCode == nameof(AppErrorCode.ModelPackUnavailable)
-            ? "No speech engine was downloaded. Download one in Settings, then use Transcribe again."
+            ? NoEngineText
         : FailureCode == nameof(AppErrorCode.InvalidData) || !HasAudioSegments
-            ? "No audio could be read from this recording."
-            : "The transcript could not be made. Transcribe again to try once more.";
+            ? NoAudioText
+            : NotMadeText;
+
+    private const string AudioDeletedText = "The audio was deleted before it was transcribed.";
+    private const string NoEngineText = "No speech engine was downloaded. Download one in Settings, then use Transcribe again.";
+    private const string NoAudioText = "No audio could be read from this recording.";
+    private const string NotMadeText = "The transcript could not be made. Transcribe again to try once more.";
+
+    /// <summary>Whether a History row's words are only the sentence saying why there is no transcript.</summary>
+    public static bool IsFailedTranscriptText(string text) =>
+        text is AudioDeletedText or NoEngineText or NoAudioText or NotMadeText;
 
     public long EffectiveDurationMs
     {

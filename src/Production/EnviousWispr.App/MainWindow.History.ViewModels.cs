@@ -6,6 +6,7 @@ using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
@@ -66,6 +67,7 @@ public sealed partial class MainWindow
         private bool _isShowingEdits;
         private HistoryEditsViewMode _editsViewMode;
         private bool _hasOverflow;
+        private readonly bool _canCompare;
         private bool _isGlobalBusy;
         private bool _isRepolishingThisCard;
         private string? _rerunText;
@@ -113,7 +115,8 @@ public sealed partial class MainWindow
             _isSelectionMode = isSelectionMode;
             _isSelected = isSelected;
             _isTranscriptExpanded = isTranscriptExpanded;
-            _isShowingEdits = isShowingEdits;
+            _canCompare = HistoryDiaryPresentation.CanCompareEdits(entry);
+            _isShowingEdits = isShowingEdits && _canCompare;
             _editsViewMode = editsViewMode;
             _isGlobalBusy = isGlobalBusy;
             _isRepolishingThisCard = isRepolishingThisCard;
@@ -132,6 +135,8 @@ public sealed partial class MainWindow
             Id = entry.Id;
             Text = entry.Text;
             OriginalText = entry.OriginalText ?? string.Empty;
+            CardText = HistoryDiaryPresentation.ShownText(Text);
+            CardOriginalText = HistoryDiaryPresentation.ShownText(OriginalText);
             var localCreated = entry.CreatedAt.ToLocalTime();
             CreatedDisplay = localCreated.ToString("f", CultureInfo.CurrentCulture);
             TimeDisplay = localCreated.ToString("t", CultureInfo.CurrentCulture);
@@ -159,6 +164,20 @@ public sealed partial class MainWindow
         public string Text { get; }
 
         public string OriginalText { get; }
+
+        /// <summary>What the card draws: the start of a very long text. Copy and Paste give all of it.</summary>
+        public string CardText { get; }
+
+        public string CardOriginalText { get; }
+
+        public Visibility CutNoteVisibility =>
+            _isTranscriptExpanded && DisplayedCopyText.Length > HistoryDiaryPresentation.MaximumShownLength
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        /// <summary>A failed meeting with no transcript has nothing of its own to copy.</summary>
+        public bool CanCopy =>
+            CanRunCardActions && !(IsMeeting && MeetingRecord.IsFailedTranscriptText(_entry.Text));
 
         public string CreatedDisplay { get; }
 
@@ -221,7 +240,7 @@ public sealed partial class MainWindow
             (_isSelectionMode && _isSelected) || _isPlaying ? Visibility.Visible : Visibility.Collapsed;
 
         public Visibility ShowEditsInactiveVisibility =>
-            HasPolishEdits && !_isShowingEdits ? Visibility.Visible : Visibility.Collapsed;
+            _canCompare && !_isShowingEdits ? Visibility.Visible : Visibility.Collapsed;
 
         public Visibility ShowEditsActiveVisibility =>
             HasPolishEdits && _isShowingEdits ? Visibility.Visible : Visibility.Collapsed;
@@ -605,7 +624,7 @@ public sealed partial class MainWindow
                 return;
             }
 
-            _isShowingEdits = isShowingEdits;
+            _isShowingEdits = isShowingEdits && _canCompare;
             if (initialMode is { } nextMode)
             {
                 _editsViewMode = nextMode;
@@ -671,7 +690,7 @@ public sealed partial class MainWindow
             }
 
             _isTranscriptExpanded = isExpanded;
-            Notify(nameof(TranscriptMaxLines), nameof(ShowMoreButtonText));
+            Notify(nameof(TranscriptMaxLines), nameof(ShowMoreButtonText), nameof(CutNoteVisibility));
         }
 
         public void MarkHasOverflow()
@@ -710,6 +729,7 @@ public sealed partial class MainWindow
                 nameof(IsRepolishing),
                 nameof(RepolishingVisibility),
                 nameof(CanRunCardActions),
+                nameof(CanCopy),
                 nameof(CanTogglePlayback),
                 nameof(CanTogglePlaybackCollapse),
                 nameof(RepolishButtonVisibility),
@@ -815,42 +835,7 @@ public sealed partial class MainWindow
         /// <summary>
         /// What a screen reader announces for this row.
         /// </summary>
-        public override string ToString() => $"{Text}, {(IsMeeting ? "meeting recorded" : "dictated")} {CreatedDisplay}";
-    }
-
-    private void SetCardInlineNotice(Guid entryId, string message)
-    {
-        _cardInlineNotices[entryId] = message;
-        var version = _inlineNoticeVersions.TryGetValue(entryId, out var prev) ? prev + 1 : 1;
-        _inlineNoticeVersions[entryId] = version;
-        if (_renderedItemsById.TryGetValue(entryId, out var card))
-        {
-            card.SetInlineNotice(message);
-        }
-        _ = ClearInlineNoticeAfterDelayAsync(entryId, version);
-    }
-
-    private void ClearCardInlineNotice(Guid entryId)
-    {
-        _cardInlineNotices.Remove(entryId);
-        _inlineNoticeVersions.Remove(entryId);
-        if (_renderedItemsById.TryGetValue(entryId, out var card))
-        {
-            card.SetInlineNotice(null);
-        }
-    }
-
-    private async Task ClearInlineNoticeAfterDelayAsync(Guid entryId, int expectedVersion)
-    {
-        await Task.Delay(5000).ConfigureAwait(true);
-        if (_shuttingDownProductWindows
-            || !_inlineNoticeVersions.TryGetValue(entryId, out var current)
-            || current != expectedVersion)
-        {
-            return;
-        }
-
-        ClearCardInlineNotice(entryId);
+        public override string ToString() => $"{CardText}, {(IsMeeting ? "meeting recorded" : "dictated")} {CreatedDisplay}";
     }
 
     private void UpdateFilteredEmptyHistoryPresentation(string query, bool hasQuery)

@@ -97,11 +97,14 @@ public sealed class HistoryRetranscriptionService(
         return root is { Length: >= 2 } && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network;
     }
 
-    /// <summary>The language of the run: the entry's own when the model knows it, otherwise Automatic.</summary>
+    /// <summary>
+    /// The language of the run: the one the words were spoken in when the model knows it, otherwise Automatic. A
+    /// translated entry's own language is the translation's, which the recording is not in.
+    /// </summary>
     public static string LanguageFor(DictationHistoryEntry entry, FinalAsrEngine model)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var language = LanguageCatalog.NormalizeOrDefault(entry.LanguageCode);
+        var language = LanguageCatalog.NormalizeOrDefault(entry.SpokenWordsLanguageCode);
         return language != LanguageCatalog.AutomaticCode && LanguageCatalog.IsSupported(model, language)
             ? language
             : LanguageCatalog.AutomaticCode;
@@ -169,7 +172,9 @@ public sealed class HistoryRetranscriptionService(
             Text = result.Text,
             EngineId = string.IsNullOrWhiteSpace(result.EngineId) ? before.EngineId : result.EngineId,
             OriginalText = result.UnpolishedText ?? result.Text,
-            LanguageCode = result.DetectedLanguage ?? before.LanguageCode,
+            // The run writes down what was said; it does not translate it.
+            LanguageCode = result.DetectedLanguage ?? before.SpokenWordsLanguageCode,
+            SpokenLanguageCode = null,
             WasPolished = result.WasPolished,
             PolishProviderId = result.WasPolished ? result.PolishProviderId : null,
             PolishModelId = result.WasPolished ? result.PolishModelId : null,

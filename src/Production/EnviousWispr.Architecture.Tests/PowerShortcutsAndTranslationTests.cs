@@ -566,6 +566,31 @@ public sealed class PowerShortcutsAndTranslationTests
         Assert.Equal(2, provider.Calls);
         Assert.Equal("yes okay", shortTake.Processed.Output.Text);
         Assert.NotEmpty(effects.Saved);
+
+        // 5. A translated take from an engine that reports no language: History is told what the words say.
+        var spokenGerman = new Transcript(
+            DictationSessionId.Create(),
+            "guten morgen zusammen wir treffen uns heute um drei uhr im grossen raum",
+            ParakeetModelIds.Final,
+            DetectedLanguage: "en",
+            RecognitionLanguage: "auto");
+        var germanTake = await finalizer.FinalizeAsync(
+            spokenGerman,
+            [],
+            allOn,
+            SnippetVocabulary.Empty,
+            setup,
+            targetAppName: null,
+            enabledVocabularyPackIds: [],
+            vocabularyPackOverrides: new Dictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>(),
+            persistRecoveryText: true,
+            DictationPolishIntent.Translate,
+            translationTarget: spanish,
+            CancellationToken.None);
+
+        Assert.Equal("es", germanTake.TranslatedLanguageCode);
+        Assert.Equal("de", DeliveryLanguagePolicy.SpokenLanguageIfTranslated(germanTake, spokenGerman));
+        Assert.Null(DeliveryLanguagePolicy.SpokenLanguageIfTranslated(shortTake, spokenGerman));
     }
 
     [Fact]
@@ -640,6 +665,11 @@ public sealed class PowerShortcutsAndTranslationTests
             entry => entry.Text == "Translated(es): hello world today now" && entry.WasDelivered);
         Assert.Equal("es", translatedHistory.LanguageCode);
         Assert.Equal("hello world today now", translatedHistory.OriginalText);
+        Assert.Equal("en", translatedHistory.SpokenLanguageCode);
+
+        // A take that was not translated, and a recovered translation: only the translation says what was spoken.
+        Assert.All(world.HistoryStore.Added, entry =>
+            Assert.Equal(entry.Text.StartsWith("Translated(", StringComparison.Ordinal) ? "en" : null, entry.SpokenLanguageCode));
     }
 
     [Fact]
@@ -726,6 +756,8 @@ public sealed class PowerShortcutsAndTranslationTests
 
         var translateEntry = Assert.Single(historyStore.Added, entry => entry.Text == "Translated(es): hello translate replay today now");
         Assert.Equal("es", translateEntry.LanguageCode);
+        Assert.Equal("en", translateEntry.SpokenLanguageCode);
+        Assert.Null(skipEntry.SpokenLanguageCode);
         Assert.Equal("hello translate replay today now", translateEntry.OriginalText);
         Assert.True(translateEntry.WasPolished);
 

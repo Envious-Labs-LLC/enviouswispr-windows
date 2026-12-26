@@ -19,7 +19,7 @@ public sealed class HistoryRepolishTests
         var entry = CreateEntry("spoken draft");
         world.Store.Entries.Add(entry);
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.Equal(HistoryRepolishStatus.NoProviderConfigured, result.Status);
         Assert.False(result.Succeeded);
@@ -32,7 +32,7 @@ public sealed class HistoryRepolishTests
     {
         var world = CreateWorld();
 
-        var result = await world.Service.RepolishAsync(Guid.NewGuid());
+        var result = await world.Service.RepolishAndKeepAsync(Guid.NewGuid());
 
         Assert.Equal(HistoryRepolishStatus.EntryNotFound, result.Status);
         Assert.False(result.Succeeded);
@@ -48,7 +48,7 @@ public sealed class HistoryRepolishTests
         };
         world.Store.Entries.Add(expired);
 
-        var result = await world.Service.RepolishAsync(expired.Id);
+        var result = await world.Service.RepolishAndKeepAsync(expired.Id);
 
         Assert.Equal(HistoryRepolishStatus.EntryExpired, result.Status);
         Assert.False(result.Succeeded);
@@ -64,7 +64,7 @@ public sealed class HistoryRepolishTests
         };
         world.Store.Entries.Add(activeRecovery);
 
-        var result = await world.Service.RepolishAsync(activeRecovery.Id);
+        var result = await world.Service.RepolishAndKeepAsync(activeRecovery.Id);
 
         Assert.Equal(HistoryRepolishStatus.EscapeRecoveryEntryMustBeKept, result.Status);
         Assert.False(result.Succeeded);
@@ -84,7 +84,7 @@ public sealed class HistoryRepolishTests
         world.Store.Entries.Add(entry);
 
         // First repolish: "raw spoken take" -> "first polish output"
-        var firstResult = await world.Service.RepolishAsync(entry.Id);
+        var firstResult = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.True(firstResult.Succeeded);
         Assert.Equal("first polish output", firstResult.Entry!.Text);
@@ -96,7 +96,7 @@ public sealed class HistoryRepolishTests
         string? passedInputToProvider = null;
         world.PolishProvider!.OnTryPolish = req => passedInputToProvider = req.Input.Text;
 
-        var secondResult = await world.Service.RepolishAsync(entry.Id);
+        var secondResult = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.True(secondResult.Succeeded);
         Assert.Equal("raw spoken take", passedInputToProvider); // PROOF that LLM edits are never compounded!
@@ -114,7 +114,7 @@ public sealed class HistoryRepolishTests
         world.Store.Entries.Add(entry);
         world.PolishProvider!.OnTryPolish = request => sent = request.Input.Text;
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.Equal("send it to EWSNIPAAAA before friday please", sent);
         Assert.True(result.Succeeded);
@@ -130,7 +130,7 @@ public sealed class HistoryRepolishTests
         var entry = CreateSnippetEntry();
         world.Store.Entries.Add(entry);
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.Equal(HistoryRepolishStatus.SnippetPolishRejected, result.Status);
         Assert.Equal(0, world.Store.UpdateCalls);
@@ -161,7 +161,7 @@ public sealed class HistoryRepolishTests
         world.Store.Entries.Add(entry);
         world.PolishProvider!.OnTryPolish = _ => calls++;
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.Equal(expected, result.Status);
         Assert.Equal(0, calls);
@@ -176,12 +176,40 @@ public sealed class HistoryRepolishTests
         var entry = CreateEntry("short spoken words");
         world.Store.Entries.Add(entry);
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.Equal(HistoryRepolishStatus.PolishRefused, result.Status);
         Assert.False(result.Succeeded);
         Assert.Equal(0, world.Store.UpdateCalls);
         Assert.Equal("short spoken words", world.Store.Entries.Single().Text);
+    }
+
+    [Fact]
+    public async Task ANewVersionIsNotSavedUntilItIsKept()
+    {
+        var world = CreateWorld(_ => "Polished words.");
+        var entry = CreateEntry("polished words") with
+        {
+            Text = "the translation",
+            OriginalText = "polished words",
+            LanguageCode = "fr",
+            SpokenLanguageCode = "en",
+        };
+        world.Store.Entries.Add(entry);
+
+        var written = await world.Service.PrepareAsync(entry.Id);
+
+        Assert.Equal(HistoryRepolishStatus.Written, written.Status);
+        Assert.Equal("Polished words.", written.Proposal!.NewText);
+        Assert.True(written.Proposal.LeavesTranslation);
+        Assert.Equal("en", world.PolishProvider!.LastLanguageCode);
+        Assert.Equal(0, world.Store.UpdateCalls);
+        Assert.Equal(entry, world.Store.Entries.Single());
+
+        var kept = await world.Service.KeepAsync(written.Proposal);
+
+        Assert.True(kept.Succeeded);
+        Assert.Equal("Polished words.", world.Store.Entries.Single().Text);
     }
 
     [Fact]
@@ -198,7 +226,7 @@ public sealed class HistoryRepolishTests
             world.Store.Entries[idx] = world.Store.Entries[idx] with { Text = "concurrent edit by another process" };
         };
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.Equal(HistoryRepolishStatus.StaleEntry, result.Status);
         Assert.False(result.Succeeded);
@@ -212,31 +240,11 @@ public sealed class HistoryRepolishTests
         var entry = CreateEntry("local spoken words");
         world.Store.Entries.Add(entry);
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.True(result.Succeeded);
         Assert.True(world.Admission.Acquired);
         Assert.Equal(RuntimeWorkloadKind.LocalPolish, world.Admission.LastWorkload);
-    }
-
-    [Fact]
-    public async Task CopyOnlyAsyncCalledOnlyAfterAtomicCommitSucceedsWhenExplicitlyRequested()
-    {
-        var world = CreateWorld(text => "polished and copied");
-        var entry = CreateEntry("please copy me");
-        world.Store.Entries.Add(entry);
-
-        // Case 1: not requested -> not copied
-        var result1 = await world.Service.RepolishAsync(entry.Id, copyToClipboard: false);
-        Assert.True(result1.Succeeded);
-        Assert.False(result1.CopiedToClipboard);
-        Assert.Null(world.TargetAdapter.CopiedText);
-
-        // Case 2: explicitly requested -> copied
-        var result2 = await world.Service.RepolishAsync(entry.Id, copyToClipboard: true);
-        Assert.True(result2.Succeeded);
-        Assert.True(result2.CopiedToClipboard);
-        Assert.Equal("polished and copied", world.TargetAdapter.CopiedText);
     }
 
     [Fact]
@@ -252,7 +260,7 @@ public sealed class HistoryRepolishTests
         };
         world.Store.Entries.Add(entry);
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.True(result.Succeeded);
         // Emoji restoration should restore 👍
@@ -277,39 +285,10 @@ public sealed class HistoryRepolishTests
         };
         world.Store.Entries.Add(entry);
 
-        var result = await world.Service.RepolishAsync(entry.Id);
+        var result = await world.Service.RepolishAndKeepAsync(entry.Id);
 
         Assert.True(result.Succeeded);
         Assert.Equal("This is a complete sentence.", result.Entry!.Text);
-    }
-
-    [Fact]
-    public async Task RepolishUsesLazyTargetAdapterProviderWhenCopyToClipboardRequested()
-    {
-        var store = new FakeMemoryHistoryStore();
-        var entry = CreateEntry("spoken text");
-        store.Entries.Add(entry);
-        var admission = new FakeRuntimeAdmission();
-        var effects = new FakePolishEffects();
-        var provider = new TestPolishProvider("test-provider", _ => "polished lazily");
-        var executor = new PolishExecutor(admission, effects, () => []);
-        var targetAdapter = new FakeTargetAdapter();
-        ITextTargetAdapter? deferredAdapter = null;
-
-        var service = new HistoryRepolishService(
-            store,
-            executor,
-            new DeterministicTextPipeline(),
-            () => new PolishSetup(provider, UsesLocalRuntime: false, RuntimeResourceKind.Cpu, "test-model"),
-            targetAdapterProvider: () => deferredAdapter,
-            clock: new FrozenClock(Now));
-
-        deferredAdapter = targetAdapter;
-        var result = await service.RepolishAsync(entry.Id, copyToClipboard: true);
-
-        Assert.True(result.Succeeded);
-        Assert.True(result.CopiedToClipboard);
-        Assert.Equal("polished lazily", targetAdapter.CopiedText);
     }
 
     [Fact]
@@ -330,7 +309,7 @@ public sealed class HistoryRepolishTests
             beginExecution: caller => new RepolishExecutionLease(static () => { }, arbiter.CurrentBackgroundToken),
             clock: new FrozenClock(Now));
 
-        var repolishTask = service.RepolishAsync(entry.Id);
+        var repolishTask = service.RepolishAndKeepAsync(entry.Id);
         await polishEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         // Incoming Final ASR preempts the background re-polish and takes the lease cleanly.
@@ -399,7 +378,6 @@ public sealed class HistoryRepolishTests
         // These tests are about what a re-polish gives back, not about whether a text step makes its
         // 200 ms limit on a busy PC (#561).
         var pipeline = PatientPipeline.Create();
-        var targetAdapter = new FakeTargetAdapter();
         var opt = options ?? new DeterministicTextOptions(WordCorrectionEnabled: true, FillerRemovalEnabled: true, EmojiFormatterEnabled: true, SpokenPunctuationEnabled: true);
 
         var service = new HistoryRepolishService(
@@ -409,18 +387,16 @@ public sealed class HistoryRepolishTests
             () => polishSetup,
             () => opt,
             () => [],
-            targetAdapter,
             clock: new FrozenClock(Now));
 
-        return new TestWorld(service, store, provider as TestPolishProvider, admission, targetAdapter);
+        return new TestWorld(service, store, provider as TestPolishProvider, admission);
     }
 
     private sealed record TestWorld(
         HistoryRepolishService Service,
         FakeMemoryHistoryStore Store,
         TestPolishProvider? PolishProvider,
-        FakeRuntimeAdmission Admission,
-        FakeTargetAdapter TargetAdapter);
+        FakeRuntimeAdmission Admission);
 
     private sealed class FrozenClock(DateTimeOffset now) : TimeProvider
     {
@@ -509,10 +485,12 @@ public sealed class HistoryRepolishTests
     {
         public string ProviderId => providerId;
         public Action<PolishRequest>? OnTryPolish { get; set; }
+        public string? LastLanguageCode { get; private set; }
 
         public Task<PolishResult> TryPolishAsync(PolishRequest request, CancellationToken cancellationToken = default)
         {
             OnTryPolish?.Invoke(request);
+            LastLanguageCode = request.DetectedLanguage;
             var output = answer(request.Input.Text);
             return Task.FromResult(new PolishResult(
                 request.Input with { Text = output },
@@ -550,20 +528,4 @@ public sealed class HistoryRepolishTests
         public void RecordPolishFinished(string providerId, PolishResult result, bool usedLocalRuntime, long elapsedMilliseconds) { }
     }
 
-    private sealed class FakeTargetAdapter : ITextTargetAdapter
-    {
-        public string? CopiedText { get; private set; }
-
-        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, CancellationToken cancellationToken = default)
-        {
-            CopiedText = text.Text;
-            return Task.FromResult(new TextCommitResult(TextDeliveryRoute.ClipboardOnly, Delivered: true, ClipboardFallback: false, ClipboardRestored: false, TextDeliveryRefusalReason.None));
-        }
-
-        public Task<TargetContextResult> CaptureContextAsync(TargetWindowId target, TextDeliveryOptions options, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<TextCommitResult> CommitAsync(TextCommitRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
 }

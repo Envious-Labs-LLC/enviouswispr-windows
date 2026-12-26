@@ -306,6 +306,28 @@ public static class HistoryDiaryPresentation
             && !string.Equals(entry.OriginalText, entry.Text, StringComparison.Ordinal);
     }
 
+    /// <summary>The most of one text a History card or dialog draws. Copy, Paste and saving give all of it.</summary>
+    public const int MaximumShownLength = 100_000;
+
+    public static string ShownText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length <= MaximumShownLength)
+        {
+            return text;
+        }
+
+        // Never half of a character that takes two places.
+        var end = char.IsHighSurrogate(text[MaximumShownLength - 1]) ? MaximumShownLength - 1 : MaximumShownLength;
+        return text[..end];
+    }
+
+    /// <summary>The word-by-word comparison is offered only for texts the card draws whole: its cost grows fast.</summary>
+    public static bool CanCompareEdits(DictationHistoryEntry entry) =>
+        HasPolishEdits(entry) &&
+        entry.Text.Length <= MaximumShownLength &&
+        entry.OriginalText!.Length <= MaximumShownLength;
+
     /// <summary>Formats day-section headings matching macOS diary conventions ("Today", "Yesterday", "Monday, November 24").</summary>
     public static HistoryDayHeader FormatDayHeader(
         DateOnly day,

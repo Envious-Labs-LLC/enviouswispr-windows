@@ -612,7 +612,7 @@ public sealed class VocabularyPackOverridesTests
             customWords: () => [],
             enabledVocabularyPackIds: () => ["legal"],
             vocabularyPackOverrides: () => VocabularyPacks.EmptyOverrides);
-        var protectedOutcome = await repolishEnabled.RepolishAsync(protectedEntry.Id);
+        var protectedOutcome = await repolishEnabled.RepolishAndKeepAsync(protectedEntry.Id);
         Assert.True(protectedOutcome.Succeeded);
         Assert.Equal("the colour of the offense", protectedOutcome.Entry!.Text);
 
@@ -636,7 +636,7 @@ public sealed class VocabularyPackOverridesTests
             customWords: () => [],
             enabledVocabularyPackIds: () => ["legal"],
             vocabularyPackOverrides: () => disabledOffenseOverrides);
-        var disabledOutcome = await repolishDisabled.RepolishAsync(disabledEntry.Id);
+        var disabledOutcome = await repolishDisabled.RepolishAndKeepAsync(disabledEntry.Id);
         Assert.True(disabledOutcome.Succeeded);
         Assert.Equal("the colour of the offence", disabledOutcome.Entry!.Text);
     }

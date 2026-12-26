@@ -324,42 +324,46 @@ public sealed class HistoryPresenterTests
     }
 
     [Fact]
-    public async Task ARepolishThatWorkedShowsReloadedRowsAndFiresHistoryChanged()
+    public async Task KeepingANewVersionFiresHistoryChangedAndWritingOneDoesNot()
     {
         var row = Entry("spoken words");
-        var repolishedEntry = row with { Text = "polished words", WasPolished = true, OriginalText = "spoken words" };
-        var repolish = new FakeRepolishService((id, _) => HistoryRepolishResult.Success(repolishedEntry));
+        var proposal = new HistoryRepolishProposal(row, "polished words", "stub", "model");
+        var repolish = new FakeRepolishService(
+            _ => HistoryRepolishResult.Written(proposal),
+            written => HistoryRepolishResult.Success(written.Entry with { Text = written.NewText }));
         var (presenter, history, _, _) = Build(repolish);
         history.Rows.Add(row);
 
-        var changedFired = false;
-        presenter.HistoryChanged += () => changedFired = true;
+        var changedFired = 0;
+        presenter.HistoryChanged += () => changedFired++;
 
-        var result = await presenter.RepolishAsync(row.Id);
+        var written = await presenter.PrepareRepolishAsync(row.Id);
 
-        Assert.True(result.Succeeded);
-        Assert.True(changedFired);
-        Assert.NotNull(result.View);
-        Assert.Equal(HistorySummary.Saved, result.View.Summary);
-        Assert.Equal(1, history.Loads);
+        Assert.Same(proposal, written.Proposal);
+        Assert.Equal(0, changedFired);
+
+        var kept = await presenter.KeepRepolishAsync(proposal);
+
+        Assert.True(kept.Succeeded);
+        Assert.Equal("polished words", kept.Entry?.Text);
+        Assert.Equal(1, changedFired);
     }
 
     [Fact]
-    public async Task ARefusedRepolishLeavesViewNullAndPreservesRows()
+    public async Task ARefusedNewVersionChangesNothing()
     {
         var row = Entry("spoken words");
-        var repolish = new FakeRepolishService((_, _) => HistoryRepolishResult.Refused());
+        var repolish = new FakeRepolishService(_ => HistoryRepolishResult.Refused());
         var (presenter, history, _, _) = Build(repolish);
         history.Rows.Add(row);
 
         var changedFired = false;
         presenter.HistoryChanged += () => changedFired = true;
 
-        var result = await presenter.RepolishAsync(row.Id);
+        var result = await presenter.PrepareRepolishAsync(row.Id);
 
-        Assert.False(result.Succeeded);
+        Assert.Null(result.Proposal);
         Assert.False(changedFired);
-        Assert.Null(result.View);
         Assert.Equal(0, history.Loads);
         Assert.Single(history.Rows);
     }
@@ -368,17 +372,17 @@ public sealed class HistoryPresenterTests
     public async Task RepolishWhileClosingRefusesCleanly()
     {
         var admission = new PresentationAdmission();
-        var repolish = new FakeRepolishService((_, _) => HistoryRepolishResult.Success(Entry("never")));
+        var repolish = new FakeRepolishService(_ => HistoryRepolishResult.Refused());
         var (presenter, history, _, _) = Build(repolish, admission);
         history.Rows.Add(Entry("spoken"));
 
         await admission.CloseAsync();
 
-        var result = await presenter.RepolishAsync(Guid.NewGuid());
+        var result = await presenter.PrepareRepolishAsync(Guid.NewGuid());
+        var kept = await presenter.KeepRepolishAsync(new HistoryRepolishProposal(Entry("spoken"), "new", "stub", null));
 
-        Assert.True(result.Closing);
-        Assert.False(result.Succeeded);
-        Assert.Null(result.View);
+        Assert.Equal(HistoryRepolishStatus.Closing, result.Status);
+        Assert.Equal(HistoryRepolishStatus.Closing, kept.Status);
         Assert.Equal(0, history.Loads);
     }
 
@@ -387,13 +391,15 @@ public sealed class HistoryPresenterTests
         public override DateTimeOffset GetUtcNow() => utcNow;
     }
 
-    private sealed class FakeRepolishService(Func<Guid, bool, HistoryRepolishResult> answer) : IHistoryRepolishService
+    private sealed class FakeRepolishService(
+        Func<Guid, HistoryRepolishResult> write,
+        Func<HistoryRepolishProposal, HistoryRepolishResult>? keep = null) : IHistoryRepolishService
     {
-        public Task<HistoryRepolishResult> RepolishAsync(Guid entryId, bool copyToClipboard = false, CancellationToken cancellationToken = default) =>
-            Task.FromResult(answer(entryId, copyToClipboard));
+        public Task<HistoryRepolishResult> PrepareAsync(Guid entryId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(write(entryId));
 
-        public Task<HistoryRepolishResult> RepolishAsync(DictationHistoryEntry entry, bool copyToClipboard = false, CancellationToken cancellationToken = default) =>
-            Task.FromResult(answer(entry.Id, copyToClipboard));
+        public Task<HistoryRepolishResult> KeepAsync(HistoryRepolishProposal proposal, CancellationToken cancellationToken = default) =>
+            Task.FromResult(keep!(proposal));
     }
 
     private static DictationHistoryEntry Entry(string text) =>

@@ -81,7 +81,8 @@ public sealed partial class SqliteHistoryStore
                            CASE WHEN m.rn <= $limit THEN e.meeting_id ELSE NULL END,
                            CASE WHEN m.rn <= $limit THEN e.search_keywords ELSE NULL END,
                            CASE WHEN m.rn <= $limit THEN e.snippet_mask ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.microphone_removed ELSE NULL END
+                           CASE WHEN m.rn <= $limit THEN e.microphone_removed ELSE NULL END,
+                           CASE WHEN m.rn <= $limit THEN e.spoken_language ELSE NULL END
                     FROM matched m
                     LEFT JOIN history_entries e ON m.rn <= $limit AND e.rowid = m.rid
                     ORDER BY m.rn;
@@ -241,7 +242,7 @@ public sealed partial class SqliteHistoryStore
                 SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                        expires_at_iso, original_text, language_code, polish_provider_id,
                        polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                       source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed
+                       source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed, spoken_language
                 FROM history_entries
                 WHERE id = $id
                 LIMIT 1;
@@ -277,7 +278,7 @@ public sealed partial class SqliteHistoryStore
             SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
                    expires_at_iso, original_text, language_code, polish_provider_id,
                    polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                   source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed
+                   source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed, spoken_language
             FROM history_entries
             ORDER BY created_at_utc_ticks DESC, rowid DESC;
             """;
@@ -401,6 +402,7 @@ public sealed partial class SqliteHistoryStore
         var searchKeywords = reader.IsDBNull(offset + 16) ? null : reader.GetString(offset + 16);
         var snippetMask = reader.IsDBNull(offset + 17) ? null : ReadSnippetMask(reader.GetString(offset + 17));
         var microphoneRemoved = !reader.IsDBNull(offset + 18) && reader.GetInt64(offset + 18) != 0;
+        var spokenLanguage = reader.IsDBNull(offset + 19) ? null : reader.GetString(offset + 19);
 
         return new DictationHistoryEntry(
             id,
@@ -421,7 +423,8 @@ public sealed partial class SqliteHistoryStore
             meetingId,
             searchKeywords,
             snippetMask,
-            microphoneRemoved);
+            microphoneRemoved,
+            spokenLanguage);
     }
 
     /// <summary>A column that cannot be read is not the same as no column: nothing may be sent for it.</summary>

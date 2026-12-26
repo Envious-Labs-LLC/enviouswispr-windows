@@ -68,7 +68,7 @@ public sealed partial class MainWindow
             Text = Words.ConfirmBody(entry.AudioFileName is null),
             TextWrapping = TextWrapping.Wrap,
         });
-        if (Words.LanguageWarning(entry.LanguageCode, row.Engine) is { } warning)
+        if (Words.LanguageWarning(entry, row.Engine) is { } warning)
         {
             content.Children.Add(new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap });
         }

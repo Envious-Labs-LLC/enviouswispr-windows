@@ -292,7 +292,7 @@ public sealed class HistoryDamageRepairTests : IDisposable
     [Fact]
     public async Task ARebuiltHistoryKeepsTheMarkOfACutTake()
     {
-        var cut = Entry("cut off take") with { MicrophoneRemoved = true };
+        var cut = Entry("cut off take") with { MicrophoneRemoved = true, LanguageCode = "en", SpokenLanguageCode = "de" };
         await SeedAsync(cut);
         Damage("id index");
 
@@ -300,7 +300,9 @@ public sealed class HistoryDamageRepairTests : IDisposable
         Assert.True((await store.AddAsync(Entry("dictated after the damage"), 0, _now)).Succeeded);
 
         Assert.Equal(HistoryRepairNotice.Repaired, (await PageAsync(store)).RepairNotice);
-        Assert.True((await store.GetAsync(cut.Id))!.MicrophoneRemoved);
+        var kept = (await store.GetAsync(cut.Id))!;
+        Assert.True(kept.MicrophoneRemoved);
+        Assert.Equal("de", kept.SpokenLanguageCode);
     }
 
     private List<string> KeptFiles() => [.. Directory.EnumerateFiles(_folder, "history-damaged-*.db")];

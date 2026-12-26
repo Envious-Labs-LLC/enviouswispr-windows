@@ -414,11 +414,9 @@ public partial class App : Application, IAsyncDisposable
             CurrentPolishSetup,
             () => _deterministicTextOptions,
             () => _customWords,
-            targetAdapter: null,
             logger: _logger,
             clock: TimeProvider.System,
             enabledVocabularyPackIds: () => _enabledVocabularyPackIds,
-            targetAdapterProvider: () => _textTargetAdapter,
             beginExecution: BeginHistoryRepolishExecution,
             vocabularyPackOverrides: () => _vocabularyPackOverrides);
         _ollamaModelHost = new OllamaModelHost(
@@ -647,6 +645,7 @@ public partial class App : Application, IAsyncDisposable
         StartSyntheticLevelRampIfRequested();
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ShellShown));
         _ = RemoveRetiredCudaRuntimeAsync();
+        _ = RemoveDeletedHistoryTextWhenIdleAsync(_startupCancellation.Token);
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);
         _ = CheckForStoreUpdatesAtLaunchAsync();
         SignalPerformanceUatReady();

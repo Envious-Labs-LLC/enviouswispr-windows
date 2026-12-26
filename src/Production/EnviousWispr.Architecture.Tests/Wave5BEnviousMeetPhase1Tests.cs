@@ -1172,7 +1172,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
             TranscribePreAdmittedBackgroundAsync(audio, cancellationToken);
 
         public Task<Transcript> TranscribePreAdmittedBackgroundAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new Transcript(audio.SessionId, new string('x', 60_000), EngineId));
+            Task.FromResult(new Transcript(audio.SessionId, new string('x', 1_100_000), EngineId));
     }
 
     private sealed class FakeBlockingEngine(TaskCompletionSource inFlight) : IBackgroundTranscriptionEngine

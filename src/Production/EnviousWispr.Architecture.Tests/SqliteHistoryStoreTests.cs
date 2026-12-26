@@ -131,7 +131,7 @@ public sealed class SqliteHistoryStoreTests
 
             Assert.Equal([words, meeting, kept with { ExpiresAt = null }], upgraded);
             var written = Dump(dbPath);
-            Assert.StartsWith("6|", written);
+            Assert.StartsWith("7|", written);
 
             using (var second = new SqliteHistoryStore(dbPath))
             {

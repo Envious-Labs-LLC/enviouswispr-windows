@@ -22,6 +22,41 @@ namespace EnviousWispr.App;
 /// <summary>Dictation history diary, search, filtering, re-polish, playback, and recovery card UI.</summary>
 public sealed partial class MainWindow
 {
+    private void SetCardInlineNotice(Guid entryId, string message)
+    {
+        _cardInlineNotices[entryId] = message;
+        var version = _inlineNoticeVersions.TryGetValue(entryId, out var prev) ? prev + 1 : 1;
+        _inlineNoticeVersions[entryId] = version;
+        if (_renderedItemsById.TryGetValue(entryId, out var card))
+        {
+            card.SetInlineNotice(message);
+        }
+        _ = ClearInlineNoticeAfterDelayAsync(entryId, version);
+    }
+
+    private void ClearCardInlineNotice(Guid entryId)
+    {
+        _cardInlineNotices.Remove(entryId);
+        _inlineNoticeVersions.Remove(entryId);
+        if (_renderedItemsById.TryGetValue(entryId, out var card))
+        {
+            card.SetInlineNotice(null);
+        }
+    }
+
+    private async Task ClearInlineNoticeAfterDelayAsync(Guid entryId, int expectedVersion)
+    {
+        await Task.Delay(5000).ConfigureAwait(true);
+        if (_shuttingDownProductWindows
+            || !_inlineNoticeVersions.TryGetValue(entryId, out var current)
+            || current != expectedVersion)
+        {
+            return;
+        }
+
+        ClearCardInlineNotice(entryId);
+    }
+
     private static HistoryItemViewModel? ResolveCardDataContext(object sender) =>
         sender is FrameworkElement element
             ? element.DataContext as HistoryItemViewModel ?? element.Tag as HistoryItemViewModel
@@ -417,79 +452,6 @@ public sealed partial class MainWindow
     }
 
     private void OnAudioPlaybackFailed(Guid entryId, string message) => SetCardInlineNotice(entryId, message);
-
-    private async void CardRepolishButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_isRepolishing || _isBulkDeletingHistory)
-        {
-            return;
-        }
-
-        if (ResolveCardDataContext(sender) is not { } selected)
-        {
-            return;
-        }
-
-        if (selected.IsTemporary)
-        {
-            SetCardInlineNotice(selected.Id, "Choose Keep first before re-polishing an Escape Recovery dictation.");
-            return;
-        }
-
-        var readiness = GetCurrentPolishReadiness();
-        if (!readiness.IsEnabled || !readiness.IsReady)
-        {
-            SetCardInlineNotice(
-                selected.Id,
-                readiness.IsEnabled
-                    ? $"AI Polish is not ready ({readiness.StatusText}). Finish setup in AI Polish settings."
-                    : "AI Polish is off. Enable an AI Polish provider in settings first.");
-            UpdateHistoryPolishState();
-            return;
-        }
-
-        _activeHistoryCardId = selected.Id;
-        ClearCardInlineNotice(selected.Id);
-        _isRepolishing = true;
-        _repolishingHistoryEntryId = selected.Id;
-        UpdateHistorySelectionDependentButtons();
-
-        try
-        {
-            var result = await _session.History.RepolishEntryAsync(selected.Id).ConfigureAwait(true);
-            if (result.Status == HistoryRepolishStatus.Closing || _session.Closing)
-            {
-                return;
-            }
-
-            if (result.Succeeded)
-            {
-                _editsViewModes.Remove(selected.Id);
-                await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
-            }
-            else
-            {
-                var message = result.Status switch
-                {
-                    HistoryRepolishStatus.NoProviderConfigured => "Enable an AI polish provider in settings first.",
-                    HistoryRepolishStatus.EscapeRecoveryEntryMustBeKept => "Choose Keep before re-polishing this entry.",
-                    HistoryRepolishStatus.PolishRefused => "The active AI polish provider returned no updated transcript.",
-                    HistoryRepolishStatus.SnippetPolishRejected => "AI Polish changed your snippet text, so this dictation was left as it was.",
-                    HistoryRepolishStatus.SnippetOnly => "This dictation is only snippet text, so there is nothing to polish.",
-                    HistoryRepolishStatus.EntryNotFound => "This entry may have already been removed.",
-                    HistoryRepolishStatus.EntryExpired => "This entry is past retention.",
-                    _ => "The AI polish service encountered an error.",
-                };
-                SetCardInlineNotice(selected.Id, message);
-            }
-        }
-        finally
-        {
-            _isRepolishing = false;
-            _repolishingHistoryEntryId = null;
-            UpdateHistorySelectionDependentButtons();
-        }
-    }
 
     private async void CardDeleteButton_Click(object sender, RoutedEventArgs e)
     {

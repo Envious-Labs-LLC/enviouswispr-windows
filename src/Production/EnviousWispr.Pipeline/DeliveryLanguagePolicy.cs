@@ -24,6 +24,19 @@ public static class DeliveryLanguagePolicy
             : null;
     }
 
+    /// <summary>
+    /// For a translated take, the language its words were spoken in ("auto" when nothing knows it); null for one
+    /// that was not translated. History keeps it beside the language of the translation.
+    /// </summary>
+    public static string? SpokenLanguageIfTranslated(FinalizedTranscript finalized, Transcript transcript)
+    {
+        ArgumentNullException.ThrowIfNull(finalized);
+        return finalized.TranslatedLanguageCode is null
+            ? null
+            : LockedLanguageFor(transcript) ?? finalized.SpokenLanguageFromWords ?? For(transcript)
+                ?? LanguageCatalog.AutomaticCode;
+    }
+
     public static bool EngineDetectsLanguage(Transcript transcript)
     {
         ArgumentNullException.ThrowIfNull(transcript);

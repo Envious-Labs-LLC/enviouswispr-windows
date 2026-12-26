@@ -30,6 +30,7 @@ public sealed class RepolishExecutionLease(Action onDispose, CancellationToken t
 /// Re-polishes an existing dictation history entry using the current polish provider,
 /// preserving pre-AI original text and avoiding compound LLM edits. Snippet text stays hidden from the
 /// provider, as in the live take, when the entry carries its <see cref="HistorySnippetMask"/>.
+/// The new version is written first and saved only when the person keeps it, as on the Mac.
 /// </summary>
 public sealed class HistoryRepolishService : IHistoryRepolishService
 {
@@ -41,8 +42,6 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
     private readonly Func<IReadOnlyList<CustomWordEntry>> _customWords;
     private readonly Func<IReadOnlyList<string>> _enabledVocabularyPackIds;
     private readonly Func<IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>> _vocabularyPackOverrides;
-    private readonly ITextTargetAdapter? _targetAdapter;
-    private readonly Func<ITextTargetAdapter?>? _targetAdapterProvider;
     private readonly Func<CancellationToken, RepolishExecutionLease?>? _beginExecution;
     private readonly IAppLogger? _logger;
     private readonly TimeProvider _clock;
@@ -54,11 +53,9 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         Func<PolishSetup?> polishSetup,
         Func<DeterministicTextOptions>? textOptions = null,
         Func<IReadOnlyList<CustomWordEntry>>? customWords = null,
-        ITextTargetAdapter? targetAdapter = null,
         IAppLogger? logger = null,
         TimeProvider? clock = null,
         Func<IReadOnlyList<string>>? enabledVocabularyPackIds = null,
-        Func<ITextTargetAdapter?>? targetAdapterProvider = null,
         Func<CancellationToken, RepolishExecutionLease?>? beginExecution = null,
         Func<IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>>? vocabularyPackOverrides = null)
     {
@@ -74,16 +71,14 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         _customWords = customWords ?? (() => Array.Empty<CustomWordEntry>());
         _enabledVocabularyPackIds = enabledVocabularyPackIds ?? (() => Array.Empty<string>());
         _vocabularyPackOverrides = vocabularyPackOverrides ?? (() => VocabularyPacks.EmptyOverrides);
-        _targetAdapter = targetAdapter;
-        _targetAdapterProvider = targetAdapterProvider;
         _beginExecution = beginExecution;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
     }
 
-    public async Task<HistoryRepolishResult> RepolishAsync(
+    /// <summary>Writes a new version of an entry's text. Nothing is saved.</summary>
+    public async Task<HistoryRepolishResult> PrepareAsync(
         Guid entryId,
-        bool copyToClipboard = false,
         CancellationToken cancellationToken = default)
     {
         using var executionLease = _beginExecution?.Invoke(cancellationToken);
@@ -109,38 +104,43 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return HistoryRepolishResult.NotFound();
         }
 
-        return await RepolishCoreAsync(entry, setup, copyToClipboard, cancellationToken, effectiveToken).ConfigureAwait(false);
+        return await WriteCoreAsync(entry, setup, cancellationToken, effectiveToken).ConfigureAwait(false);
     }
 
-    public async Task<HistoryRepolishResult> RepolishAsync(
-        DictationHistoryEntry entry,
-        bool copyToClipboard = false,
+    /// <summary>Saves a new version over the entry, unless its text changed since it was written.</summary>
+    public async Task<HistoryRepolishResult> KeepAsync(
+        HistoryRepolishProposal proposal,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(entry);
-        using var executionLease = _beginExecution?.Invoke(cancellationToken);
-        if (_beginExecution is not null && executionLease is null)
+        ArgumentNullException.ThrowIfNull(proposal);
+        var updateResult = await _historyStore.UpdateRepolishedAsync(
+            proposal.Entry.Id,
+            expectedCurrentText: proposal.Entry.Text,
+            newText: proposal.NewText,
+            wasPolished: true,
+            providerId: proposal.ProviderId,
+            modelId: proposal.ModelId,
+            cancellationToken).ConfigureAwait(false);
+
+        if (updateResult.Succeeded && updateResult.UpdatedEntry is { } updated)
         {
-            RecordRefusal();
-            return HistoryRepolishResult.Refused();
+            _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.HistoryEntryRepolished));
+            return HistoryRepolishResult.Success(updated);
         }
 
-        var effectiveToken = executionLease?.Token ?? cancellationToken;
-        var setup = _polishSetup();
-        if (setup is null || setup.Provider is null ||
-            string.Equals(setup.Provider.ProviderId, "none", StringComparison.OrdinalIgnoreCase))
+        RecordRefusal();
+        return updateResult.Status switch
         {
-            RecordRefusal();
-            return HistoryRepolishResult.NoProvider();
-        }
-
-        return await RepolishCoreAsync(entry, setup, copyToClipboard, cancellationToken, effectiveToken).ConfigureAwait(false);
+            HistoryRepolishUpdateStatus.Stale => HistoryRepolishResult.Stale(),
+            HistoryRepolishUpdateStatus.NotFound => HistoryRepolishResult.NotFound(),
+            HistoryRepolishUpdateStatus.Expired => HistoryRepolishResult.Expired(),
+            _ => HistoryRepolishResult.FailedResult(),
+        };
     }
 
-    private async Task<HistoryRepolishResult> RepolishCoreAsync(
+    private async Task<HistoryRepolishResult> WriteCoreAsync(
         DictationHistoryEntry entry,
         PolishSetup setup,
-        bool copyToClipboard,
         CancellationToken callerCancellationToken,
         CancellationToken effectiveCancellationToken)
     {
@@ -188,6 +188,8 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             }
         }
 
+        // The words go out as they were spoken, so a translated entry is polished in the spoken language.
+        var language = entry.SpokenWordsLanguageCode;
         var sessionId = DictationSessionId.Create();
         var input = new ProcessedText(sessionId, sendText);
 
@@ -195,7 +197,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         try
         {
             polishExecution = await _polishExecutor
-                .TryPolishGuardedAsync(setup, input, entry.LanguageCode, effectiveCancellationToken)
+                .TryPolishGuardedAsync(setup, input, language, effectiveCancellationToken)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!callerCancellationToken.IsCancellationRequested)
@@ -220,7 +222,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return HistoryRepolishResult.Refused();
         }
 
-        var transcript = new Transcript(sessionId, sendText, entry.EngineId, DetectedLanguage: entry.LanguageCode);
+        var transcript = new Transcript(sessionId, sendText, entry.EngineId, DetectedLanguage: language);
         var deterministicOptions = _textOptions() with { CasualModeEnabled = false };
         var customWords = _customWords();
         var enabledPackIds = _enabledVocabularyPackIds();
@@ -252,53 +254,11 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return HistoryRepolishResult.SnippetPolishRejected();
         }
 
-        var newText = resolution.PolishedText!;
-
-        var updateResult = await _historyStore.UpdateRepolishedAsync(
-            entry.Id,
-            expectedCurrentText: entry.Text,
-            newText: newText,
-            wasPolished: true,
-            providerId: setup.Provider.ProviderId,
-            modelId: setup.ModelId,
-            callerCancellationToken).ConfigureAwait(false);
-
-        if (updateResult.Status == HistoryRepolishUpdateStatus.Stale)
-        {
-            RecordRefusal();
-            return HistoryRepolishResult.Stale();
-        }
-
-        if (!updateResult.Succeeded || updateResult.UpdatedEntry is null)
-        {
-            RecordRefusal();
-            return updateResult.Status switch
-            {
-                HistoryRepolishUpdateStatus.NotFound => HistoryRepolishResult.NotFound(),
-                HistoryRepolishUpdateStatus.Expired => HistoryRepolishResult.Expired(),
-                _ => HistoryRepolishResult.FailedResult(),
-            };
-        }
-
-        var copied = false;
-        var targetAdapter = _targetAdapterProvider?.Invoke() ?? _targetAdapter;
-        if (copyToClipboard && targetAdapter is not null)
-        {
-            try
-            {
-                var commit = await targetAdapter.CopyOnlyAsync(
-                    new ProcessedText(sessionId, newText),
-                    callerCancellationToken).ConfigureAwait(false);
-                copied = commit.Delivered || commit.ClipboardFallback;
-            }
-            catch (Exception)
-            {
-                // Clipboard copy error does not invalidate the committed repolish
-            }
-        }
-
-        _logger?.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.HistoryEntryRepolished));
-        return HistoryRepolishResult.Success(updateResult.UpdatedEntry, copied);
+        return HistoryRepolishResult.Written(new HistoryRepolishProposal(
+            entry,
+            resolution.PolishedText!,
+            setup.Provider.ProviderId,
+            setup.ModelId));
     }
 
     private void RecordRefusal() =>

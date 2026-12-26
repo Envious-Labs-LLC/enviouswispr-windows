@@ -277,8 +277,22 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         Assert.Equal(LanguageCatalog.AutomaticCode, HistoryRetranscriptionService.LanguageFor(FileEntry(), FinalAsrEngine.Whisper));
         Assert.Equal(
             "This entry is saved as Hindi, which Parakeet doesn't know. If that's right, the new text will be wrong.",
-            HistoryRetranscriptionPresentation.LanguageWarning("hi", FinalAsrEngine.Parakeet));
-        Assert.Null(HistoryRetranscriptionPresentation.LanguageWarning("hi", FinalAsrEngine.Whisper));
+            HistoryRetranscriptionPresentation.LanguageWarning(hindi, FinalAsrEngine.Parakeet));
+        Assert.Null(HistoryRetranscriptionPresentation.LanguageWarning(hindi, FinalAsrEngine.Whisper));
+    }
+
+    [Fact]
+    public void ATranslatedEntryIsHeardAgainInTheLanguageThatWasSpoken()
+    {
+        var translated = FileEntry() with { LanguageCode = "fr", SpokenLanguageCode = "hi" };
+        var spokenUnknown = FileEntry() with { LanguageCode = "fr", SpokenLanguageCode = LanguageCatalog.AutomaticCode };
+
+        Assert.Equal("hi", HistoryRetranscriptionService.LanguageFor(translated, FinalAsrEngine.Whisper));
+        Assert.Equal(LanguageCatalog.AutomaticCode, HistoryRetranscriptionService.LanguageFor(spokenUnknown, FinalAsrEngine.Whisper));
+        Assert.Equal(
+            "This was spoken in Hindi, which Parakeet doesn't know. If that's right, the new text will be wrong.",
+            HistoryRetranscriptionPresentation.LanguageWarning(translated, FinalAsrEngine.Parakeet));
+        Assert.Null(HistoryRetranscriptionPresentation.LanguageWarning(spokenUnknown, FinalAsrEngine.Parakeet));
     }
 
     [Fact]

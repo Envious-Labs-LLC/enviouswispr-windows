@@ -305,16 +305,10 @@ public sealed class HistoryDiaryPresentationTests
 
     private sealed class NoopRepolishService : IHistoryRepolishService
     {
-        public Task<HistoryRepolishResult> RepolishAsync(
-            Guid entryId,
-            bool copyToClipboard = false,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new HistoryRepolishResult(HistoryRepolishStatus.NoProviderConfigured, null));
+        public Task<HistoryRepolishResult> PrepareAsync(Guid entryId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(HistoryRepolishResult.NoProvider());
 
-        public Task<HistoryRepolishResult> RepolishAsync(
-            DictationHistoryEntry entry,
-            bool copyToClipboard = false,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new HistoryRepolishResult(HistoryRepolishStatus.NoProviderConfigured, null));
+        public Task<HistoryRepolishResult> KeepAsync(HistoryRepolishProposal proposal, CancellationToken cancellationToken = default) =>
+            Task.FromResult(HistoryRepolishResult.NoProvider());
     }
 }
