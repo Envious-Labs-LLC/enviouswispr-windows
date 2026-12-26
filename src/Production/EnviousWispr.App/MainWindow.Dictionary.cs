@@ -213,16 +213,27 @@ public sealed partial class MainWindow
             return;
         }
 
-        string text;
+        byte[] bytes;
         try
         {
-            text = await File.ReadAllTextAsync(file.Path).ConfigureAwait(true);
+            bytes = await File.ReadAllBytesAsync(file.Path).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             ShowMessage(
                 "That file could not be read",
                 "Windows would not open it. Nothing was changed.",
+                InfoBarSeverity.Error);
+            return;
+        }
+
+        // Read as the snippet import and the Mac read a file. Guessing an older code page would turn accented
+        // letters into other letters and report success. Ref: #651.
+        if (SnippetFileImport.Decode(bytes) is not { } text)
+        {
+            ShowMessage(
+                "That file couldn't be read.",
+                "Save it as CSV UTF-8 and import it again. Nothing was changed.",
                 InfoBarSeverity.Error);
             return;
         }

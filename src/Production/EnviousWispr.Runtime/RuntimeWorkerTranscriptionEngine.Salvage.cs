@@ -33,6 +33,19 @@ public sealed partial class RuntimeWorkerTranscriptionEngine
         return this;
     }
 
+    // A card the processor took over answers from the stand-in, whose own worker may be the dead one (#666).
+    private void AllowRestartForNewDictation()
+    {
+        _supervisor.AllowRestartForNewDictation();
+        ITranscriptionEngine? standIn;
+        lock (_fallbackLock)
+        {
+            standIn = _fallbackEngine;
+        }
+
+        (standIn as RuntimeWorkerTranscriptionEngine)?.AllowRestartForNewDictation();
+    }
+
     private bool CardAlreadyTakenOver
     {
         get
