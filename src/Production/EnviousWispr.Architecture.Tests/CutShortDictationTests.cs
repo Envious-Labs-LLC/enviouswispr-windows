@@ -94,13 +94,22 @@ public sealed class CutShortDictationTests
     }
 
     [Fact]
-    public async Task ACutTakeCancelledWithEscapeIsMarkedAndNothingMoreIsSaid()
+    public async Task ACutTakeEscapedWhileItIsWrittenUpIsMarkedAndNothingMoreIsSaid()
     {
         var world = CutWorld("hello world");
         world.Dictation = DictationPreferences.Default with { EscapeRecoveryEnabled = true };
+        world.Engine.Hold = true;
+        await world.PressAsync();
+        var release = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
+        await world.Engine.Entered.Task.WaitAsync(Patience);
 
-        await Take(world, PushToTalkSignal.Cancelled);
+        var escape = world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled);
+        world.Engine.Release();
+        await release.WaitAsync(Patience);
+        await escape.WaitAsync(Patience);
+        await world.Persistence.WaitForPendingHistoryAsync(CancellationToken.None).WaitAsync(Patience);
 
+        Assert.Empty(world.Delivery.Requests);
         Assert.DoesNotContain(world.View.Statuses, status => status.OnlyOntoEmptyPill);
         Assert.True(Assert.Single(world.HistoryStore.Added).MicrophoneRemoved);
     }
