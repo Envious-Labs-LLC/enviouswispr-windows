@@ -143,7 +143,7 @@ public sealed partial class MainWindow
             RecoveryChipText = entry.ExpiresAt is { } expires
                 ? FormatRecoveryExpiryChip(expires)
                 : string.Empty;
-            HeldSafelyChipVisibility = !entry.WasDelivered ? Visibility.Visible : Visibility.Collapsed;
+            HeldSafelyChipVisibility = HistoryEntryKinds.IsHeld(entry) ? Visibility.Visible : Visibility.Collapsed;
 
             _hasOverflow = ShouldOfferShowMore(DisplayedCopyText);
             ApplySnapshotFields(playbackSnapshot);

@@ -539,7 +539,8 @@ public sealed class SilentMicNoticePolicyTests
         public void RecordDeliveryStarted() { }
         public void RecordDelivery(DeliveryResult deliveryResult, long elapsedMilliseconds) { }
         public void ReportDelivery(DeliveryResult deliveryResult, string? language) { }
-        public void ShowEscapeRecoveryFinished(bool undoOffered) { }
+        public void ShowEscapeRecoveryFinished(bool undoOffered, bool saved) { }
+        public void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason) { }
         public void ShowHeldStatus(FinalizationReport report) => trace.Add($"ShowHeldStatus:{report.Outcome}");
         public void ShowZeroSignalAdvisory() => trace.Add("ShowZeroSignalAdvisory");
         public Task RetireWarmCaptureAsync()

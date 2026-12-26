@@ -418,6 +418,12 @@ public sealed partial class MainWindow : Window, IDisposable
 
     public void SetSessionStatus(DictationStatus status)
     {
+        // ASKED AT THE MOMENT OF DRAWING, on the UI thread, and only of a status that says so (#627).
+        if (status.OnlyOntoEmptyPill && _overlayWindow.IsActiveNonPreview)
+        {
+            return;
+        }
+
         var sentence = status.Text;
         var overlayState = status.State;
         if (!PillPreviewCatalog.ShouldSuppressStatusForPreview(_overlayWindow.IsPreviewVisible, overlayState))

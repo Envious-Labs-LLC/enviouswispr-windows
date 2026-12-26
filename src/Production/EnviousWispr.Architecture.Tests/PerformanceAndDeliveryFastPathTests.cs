@@ -1236,7 +1236,8 @@ public sealed class PerformanceAndDeliveryFastPathTests
         public void RecordDeliveryStarted() { }
         public void RecordDelivery(DeliveryResult delivery, long elapsedMilliseconds) { }
         public void ReportDelivery(DeliveryResult delivery, string? language) { }
-        public void ShowEscapeRecoveryFinished(bool undoOffered) { }
+        public void ShowEscapeRecoveryFinished(bool undoOffered, bool saved) { }
+        public void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason) { }
         public void ShowHeldStatus(FinalizationReport report) { }
         public void RecordDictationCompleted(long waitMilliseconds, DictationTakeOutcome? accepted) { }
         public void RecordDeterministicProcessingStarted() { }

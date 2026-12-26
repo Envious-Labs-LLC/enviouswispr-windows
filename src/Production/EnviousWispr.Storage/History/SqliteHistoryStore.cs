@@ -25,6 +25,9 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private const int SqliteErrorPerm = 3;
     private const int SqliteErrorReadOnly = 8;
     private const int SqliteErrorAuth = 23;
+    private const int SqliteErrorFull = 13;
+    private const int DiskFullResult = unchecked((int)0x80070070);
+    private const int HandleDiskFullResult = unchecked((int)0x80070027);
 
     private static readonly IReadOnlyDictionary<DateOnly, int> EmptyDayCounts =
         new Dictionary<DateOnly, int>();
@@ -560,8 +563,13 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         _ => throw exception,
     };
 
-    private static HistoryOperationResult MapSaveException(Exception exception) => exception switch
+    /// <remarks>A FULL DISK HAS ITS OWN CODE, so the person can be told what to do about it (#627).</remarks>
+    internal static HistoryOperationResult MapSaveException(Exception exception) => exception switch
     {
+        SqliteException sqlite when sqlite.SqliteErrorCode == SqliteErrorFull =>
+            Failure(AppErrorCode.LowDiskSpace),
+        IOException io when io.HResult is DiskFullResult or HandleDiskFullResult =>
+            Failure(AppErrorCode.LowDiskSpace),
         SqliteException sqlite when sqlite.SqliteErrorCode is SqliteErrorCorrupt or SqliteErrorNotADb =>
             Failure(AppErrorCode.InvalidData, canRetry: false),
         SqliteException sqlite when sqlite.SqliteErrorCode is SqliteErrorPerm or SqliteErrorReadOnly or SqliteErrorAuth =>

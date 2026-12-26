@@ -213,12 +213,79 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 
         var matches = observation is not null &&
             string.Equals(language, observation.Language, StringComparison.OrdinalIgnoreCase);
-        _view.ReportDelivery(
-            DeliveryReport.For(
-                delivery,
-                matches ? observation!.Confidence : null,
-                polishFailed),
-            language);
+        var report = DeliveryReport.For(
+            delivery,
+            matches ? observation!.Confidence : null,
+            polishFailed);
+        var pill = report.Status();
+        lock (_takes)
+        {
+            _ownPill = pill.State == DictationOverlayState.Hidden
+                ? null
+                : (delivery.SessionId,
+                    parts.Clock.GetUtcNow() + TimeSpan.FromSeconds(
+                        pill.DwellSeconds ?? OverlayPillCatalog.DefaultDwellSeconds(pill)) + PillClearMargin);
+        }
+
+        _view.ReportDelivery(report, language);
+    }
+
+    private static readonly TimeSpan PillClearMargin = TimeSpan.FromMilliseconds(250);
+    private readonly Lock _takes = new();
+    private DictationSessionId? _latestTake;
+    private (DictationSessionId SessionId, DateTimeOffset Until)? _ownPill;
+
+    /// <summary>Remembers the newest take, so a late notice about an older one is left unsaid.</summary>
+    public void ObserveTake(object? sender, DictationSessionSnapshot session)
+    {
+        lock (_takes)
+        {
+            _latestTake = session.Id;
+        }
+    }
+
+    public void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason)
+    {
+        _logger.Write(new AppLogEntry(
+            DateTimeOffset.UtcNow,
+            AppEventCode.HistorySaveFailed,
+            reason == AppErrorCode.AccessDenied
+                ? AppFailureCategory.AccessDenied
+                : AppFailureCategory.StorageUnavailable,
+            ErrorCode: reason));
+        _ = SayHistoryNotSavedAsync(sessionId, reason);
+    }
+
+    /// <remarks>
+    /// AFTER THE TAKE'S OWN PILL, WHICH SAYS WHERE THE WORDS ARE, AND ONLY WHILE IT IS STILL THE NEWEST
+    /// TAKE: said after the next dictation, it would read as if that one had not been saved (#627).
+    /// </remarks>
+    private async Task SayHistoryNotSavedAsync(DictationSessionId sessionId, AppErrorCode reason)
+    {
+        using var dictation = DictationScope.Begin(sessionId.Value);
+        var wait = TimeSpan.Zero;
+        lock (_takes)
+        {
+            if (_ownPill is { } own && own.SessionId == sessionId)
+            {
+                wait = own.Until - parts.Clock.GetUtcNow();
+            }
+        }
+
+        if (wait > TimeSpan.Zero)
+        {
+            await Task.Delay(wait, parts.Clock).ConfigureAwait(false);
+        }
+
+        lock (_takes)
+        {
+            if (_latestTake is { } latest && latest != sessionId)
+            {
+                return;
+            }
+        }
+
+        _view.ShowStatus(DictationStatus.HistoryNotSaved(reason));
     }
 
     public void NotifyPasteCompleted(PasteCompletedEvent paste) =>
@@ -256,7 +323,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 
     // IN macOS's WORDS WHERE IT OFFERS UNDO: the pill's title and the announcement that names both doors
     // back, Undo and History. Without the offer (the History write failed) Home can only offer Copy.
-    public void ShowEscapeRecoveryFinished(bool undoOffered)
+    public void ShowEscapeRecoveryFinished(bool undoOffered, bool saved)
     {
         Volatile.Write(ref _escapeRecoveryUndoOffered, undoOffered ? 1 : 0);
         if (undoOffered)
@@ -267,7 +334,9 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 
         _view.ShowNotice(
             "Escape Recovery finished",
-            "The dictation is ready to copy on Home and stays in History for 24 hours unless you Keep it.");
+            saved
+                ? "The dictation is ready to copy on Home and stays in History for 24 hours unless you Keep it."
+                : "The dictation is ready to copy on Home.");
     }
 
     /// <remarks>

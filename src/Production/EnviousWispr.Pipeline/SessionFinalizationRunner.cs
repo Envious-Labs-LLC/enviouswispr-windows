@@ -99,6 +99,9 @@ public interface ISessionFinalizationEffects
     /// <summary>The delivered outcome on screen, with the language offer that may follow it.</summary>
     void ReportDelivery(DeliveryResult delivery, string? language);
 
+    /// <summary>History did not keep this take's words; the person is told after their own status. Ref: #627.</summary>
+    void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason);
+
     /// <summary>A delivery whose text a local polish engine was asked for and did not produce.</summary>
     void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language) => ReportDelivery(delivery, language);
 
@@ -108,7 +111,7 @@ public interface ISessionFinalizationEffects
     }
 
     /// <summary>An Escape Recovery kept the words; <paramref name="undoOffered"/> says whether Home offers its one-shot Undo.</summary>
-    void ShowEscapeRecoveryFinished(bool undoOffered);
+    void ShowEscapeRecoveryFinished(bool undoOffered, bool saved);
 
     /// <summary>The final status line for a dictation that was not delivered.</summary>
     void ShowHeldStatus(FinalizationReport report);
@@ -716,7 +719,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                             polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
                             polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
                             audio: audioForTranscription,
-                            targetAppName: targetAppName),
+                            targetAppName: targetAppName,
+                            notSaved: reason => _effects.ReportHistoryNotSaved(sessionId, reason)),
                         deleteSpoolWhenHistoryDisabled: true);
                     _salvageBuffer?.Clear(sessionId);
 
@@ -734,6 +738,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             // THE TARGET THE TAKE WAS AIMED AT, read before the reset lets go of the session: an Escape
             // Recovery's Undo puts the words back there, as the macOS pill returns to the frozen app and field.
             var frozenTarget = _controller.CurrentSession?.Target ?? default;
+            // SAID AFTER THE TAKE'S OWN STATUS, not at the moment of the write, or that status would replace it.
+            AppErrorCode? notSavedReason = null;
             var entryId = await _persistence.SaveHistoryAsync(
                     transcript,
                     processed.Output.Text,
@@ -747,6 +753,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
                     audio: recoveryOnly ? null : audio,
                     targetAppName: targetAppName ?? TargetAppNameResolver.Resolve(frozenTarget),
+                    notSaved: reason => notSavedReason = reason,
                     cancellationToken: CancellationToken.None)
                 .ConfigureAwait(false);
             _salvageBuffer?.Clear(sessionId);
@@ -775,7 +782,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _persistence.ShowPendingRecovery();
             if (recoveryOnly && !string.IsNullOrWhiteSpace(processed.Output.Text))
             {
-                _effects.ShowEscapeRecoveryFinished(undoOffered);
+                _effects.ShowEscapeRecoveryFinished(undoOffered, saved: notSavedReason is null);
             }
 
             var report = new FinalizationReport(
@@ -785,6 +792,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                 TranscriptionMilliseconds: timer.ElapsedMilliseconds,
                 PolishProviderId: options.Polish?.Provider.ProviderId);
             _effects.ShowHeldStatus(report);
+            if (notSavedReason is { } unsaved)
+            {
+                _effects.ReportHistoryNotSaved(sessionId, unsaved);
+            }
+
             return report;
         }
         catch (OperationCanceledException) when (_persistence.IsExitPreservationActive)

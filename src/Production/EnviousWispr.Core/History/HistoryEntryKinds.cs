@@ -12,4 +12,12 @@ public static class HistoryEntryKinds
         ArgumentNullException.ThrowIfNull(entry);
         return entry.MeetingId is null && !string.IsNullOrWhiteSpace(entry.SourceFilePath);
     }
+
+    /// <summary>A dictation that was kept without being pasted: the "Held safely" mark.</summary>
+    /// <remarks>A MEETING IS NEVER PASTED, so it is saved as not delivered and holds nothing back (#628).</remarks>
+    public static bool IsHeld(DictationHistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return !entry.WasDelivered && entry.MeetingId is null;
+    }
 }
