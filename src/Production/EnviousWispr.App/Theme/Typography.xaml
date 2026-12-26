@@ -130,6 +130,14 @@
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Foreground" Value="{ThemeResource BrandTextBodyBrush}" />
     </Style>
+    <!-- BrandBodyStyle for rich text, which a TextBlock style cannot apply to: the meeting summary (#611). -->
+    <Style x:Key="BrandBodyRichTextStyle" TargetType="RichTextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandTextBodyBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <!-- A label that starts with a language's own name, as in "العربية (Arabic)". A text block otherwise takes its
          direction from the first letter and lays a right-to-left one out backwards: "(Arabic) العربية". -->
     <Style x:Key="BrandLanguageNameStyle" TargetType="TextBlock" BasedOn="{StaticResource BrandBodyStyle}">

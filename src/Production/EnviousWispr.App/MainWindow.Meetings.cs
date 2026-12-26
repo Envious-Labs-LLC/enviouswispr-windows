@@ -287,9 +287,17 @@ public sealed partial class MainWindow
             return;
         }
 
+        var anotherMeeting = _activeDetailMeetingId != meetingId;
         _activeDetailMeetingId = meetingId;
         RefreshActiveMeetingDetailSummaryCard();
         ShowPage("meeting-detail");
+        if (anotherMeeting && _meetingDetailView is { } view)
+        {
+            // The page is reused: until this meeting has loaded, the last one's summary must not be read or copied.
+            view.ShowSummary(null);
+            view.MeetingSummaryComparePanel.Visibility = Visibility.Collapsed;
+        }
+
         await LoadMeetingDetailAsync(meetingId).ConfigureAwait(true);
     }
 
@@ -538,14 +546,12 @@ public sealed partial class MainWindow
         }
 
         RenderMeetingDetailSummaryReadiness(view, detail);
-        var hasSummary = !string.IsNullOrWhiteSpace(detail.Summary);
-        view.MeetingSummaryBodyText.Text = detail.Summary;
-        view.MeetingSummaryBodyText.Visibility = hasSummary ? Visibility.Visible : Visibility.Collapsed;
+        view.ShowSummary(detail.Summary);
 
         if (detail.PendingCandidate is { } candidate)
         {
-            view.MeetingCompareCurrentText.Text = candidate.CurrentSummary;
-            view.MeetingCompareNewText.Text = candidate.ProposedSummary;
+            view.MeetingCompareCurrentBody.Show(candidate.CurrentSummary);
+            view.MeetingCompareNewBody.Show(candidate.ProposedSummary);
             view.MeetingSummaryComparePanel.Visibility = Visibility.Visible;
         }
         else

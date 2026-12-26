@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace EnviousWispr.App.Pages;
 
@@ -9,6 +11,10 @@ namespace EnviousWispr.App.Pages;
 public sealed partial class MeetingDetailView : UserControl
 {
     private long _visibilityCallbackToken;
+
+    /// <summary>The saved summary as written, which is what "Copy" puts on the clipboard.</summary>
+    private string _summary = string.Empty;
+    private int _summaryCopyVersion;
 
     public MeetingDetailView(MainWindow host)
     {
@@ -37,6 +43,51 @@ public sealed partial class MeetingDetailView : UserControl
             MeetingDetailPage.UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityCallbackToken);
             _visibilityCallbackToken = 0;
         }
+    }
+
+    internal void ShowSummary(string? summary)
+    {
+        summary ??= string.Empty;
+        if (!string.Equals(summary, _summary, StringComparison.Ordinal))
+        {
+            _summary = summary;
+            ShowSummaryCopied(false);
+        }
+
+        var visibility = string.IsNullOrWhiteSpace(summary) ? Visibility.Collapsed : Visibility.Visible;
+        MeetingSummaryBody.Show(summary);
+        MeetingSummaryBody.Visibility = visibility;
+        MeetingSummaryCopyButton.Visibility = visibility;
+    }
+
+    private async void MeetingSummaryCopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(_summary);
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+        }
+        catch (COMException)
+        {
+            // Another app holds the clipboard: no "Copied", so the person can press again.
+            return;
+        }
+
+        ShowSummaryCopied(true);
+        var version = ++_summaryCopyVersion;
+        await Task.Delay(2000).ConfigureAwait(true);
+        if (version == _summaryCopyVersion)
+        {
+            ShowSummaryCopied(false);
+        }
+    }
+
+    private void ShowSummaryCopied(bool copied)
+    {
+        MeetingSummaryCopyGlyph.Glyph = copied ? "\uE73E" : "\uE8C8";
+        MeetingSummaryCopyText.Text = copied ? "Copied" : "Copy";
     }
 
     private void MeetingDetailBackButton_Click(object sender, RoutedEventArgs e) =>
