@@ -14,11 +14,12 @@ const byte Alt = 0x12;
 const byte W = 0x57;
 const byte Shift = 0x10;
 const byte F22 = 0x85;
-// Unrelated typing: one letter while idle, one while the record key is held, one just before teardown, one after.
-const byte IdleLetter = 0x4A; // J
-const byte HeldLetter = 0x4B; // K
-const byte LastLetter = 0x51; // Q
-const byte AfterLetter = 0x4C; // L
+// Unrelated keys: idle, while the record key is held, just before teardown, and after it. Unassigned key codes, so
+// they type nothing into any window even if the watcher below is lost.
+const byte IdleKey = 0x97;
+const byte HeldKey = 0x98;
+const byte LastKey = 0x99;
+const byte AfterKey = 0x9A;
 const int ConflictRegistrationId = 0x6204;
 const uint ControlAltShift = 0x0001 | 0x0002 | 0x0004;
 
@@ -59,9 +60,9 @@ if (conflictRegistered)
 }
 
 // INSTALLED BEFORE THE HOOK UNDER TEST, so Windows calls it after: what it sees is what the app let through. It
-// swallows the tool's own letters and record key, so nothing this run types reaches any window. A key without the
-// tool's tag, a person's own included, is handed on unread.
-using var watcher = KeyWatcher.Start(F24, F22, Escape, IdleLetter, HeldLetter, LastLetter, AfterLetter);
+// swallows the keys this run sends, so they reach no window. A key without the tool's tag, a person's own included,
+// is handed on unread.
+using var watcher = KeyWatcher.Start(F24, F22, Escape, IdleKey, HeldKey, LastKey, AfterKey);
 
 // Quick add is bound away from its Ctrl+Alt+W default, so this run sends no Ctrl or Alt.
 if (!WindowsPushToTalkHook.TryCreate(
@@ -86,10 +87,10 @@ if (!WindowsPushToTalkHook.TryCreate(
 var signals = Channel.CreateUnbounded<PushToTalkSignal>();
 hook.Signalled += (_, args) => signals.Writer.TryWrite(args.Signal);
 
-Type(IdleLetter);
+Type(IdleKey);
 SendKey(F24, keyDown: true);
 SendKey(F24, keyDown: true);
-Type(HeldLetter);
+Type(HeldKey);
 SendKey(F24, keyDown: false);
 var holdReleaseSignals = await ReadSignalsAsync(signals.Reader, count: 2);
 
@@ -106,21 +107,23 @@ Type(F22);
 SendKey(Shift, keyDown: false);
 var quickAddSignals = await ReadSignalsAsync(signals.Reader, count: 1);
 
-// Keys arrive in the order they were sent, so once the last letter is here nothing sent before it can still come.
-Type(LastLetter);
-var typingPassedWhileInstalled = watcher.WaitFor(LastLetter, keyDown: false) &&
-    watcher.Saw(IdleLetter, keyDown: true) && watcher.Saw(IdleLetter, keyDown: false) &&
-    watcher.Saw(HeldLetter, keyDown: true) && watcher.Saw(HeldLetter, keyDown: false);
-var recordKeyWithheld = !watcher.Saw(F24, keyDown: true) && !watcher.Saw(F24, keyDown: false);
+// Keys arrive in the order they were sent, so once the last one is here nothing sent before it can still come. Without
+// it neither answer below is known, and both read as not proven.
+Type(LastKey);
+var sawLastKey = watcher.WaitFor(LastKey, keyDown: false);
+var otherKeysPassedWhileInstalled = sawLastKey &&
+    watcher.Saw(IdleKey, keyDown: true) && watcher.Saw(IdleKey, keyDown: false) &&
+    watcher.Saw(HeldKey, keyDown: true) && watcher.Saw(HeldKey, keyDown: false);
+var recordKeyWithheld = sawLastKey && !watcher.Saw(F24, keyDown: true) && !watcher.Saw(F24, keyDown: false);
 
 await hook.DisposeAsync();
 
-// Once the hook is gone its record key is an ordinary key again, and typing still arrives.
+// Once the hook is gone its record key is an ordinary key again, and other keys still arrive.
 Type(F24);
-Type(AfterLetter);
-var keyboardNormalAfterTeardown = watcher.WaitFor(AfterLetter, keyDown: false) &&
+Type(AfterKey);
+var keyboardNormalAfterTeardown = watcher.WaitFor(AfterKey, keyDown: false) &&
     watcher.Saw(F24, keyDown: true) && watcher.Saw(F24, keyDown: false) &&
-    watcher.Saw(AfterLetter, keyDown: true);
+    watcher.Saw(AfterKey, keyDown: true);
 var summary = new
 {
     inputKind = "SyntheticSendInput",
@@ -133,7 +136,7 @@ var summary = new
         [PushToTalkSignal.Pressed, PushToTalkSignal.Cancelled],
     quickAdd = quickAddSignals is [PushToTalkSignal.QuickAdd],
     teardownReleasedHook = !hook.IsInstalled,
-    typingPassedWhileInstalled,
+    otherKeysPassedWhileInstalled,
     recordKeyWithheld,
     keyboardNormalAfterTeardown,
 };
@@ -145,7 +148,7 @@ return summary.targetFrozen &&
     summary.cancellation &&
     summary.quickAdd &&
     summary.teardownReleasedHook &&
-    summary.typingPassedWhileInstalled &&
+    summary.otherKeysPassedWhileInstalled &&
     summary.recordKeyWithheld &&
     summary.keyboardNormalAfterTeardown
     ? 0
