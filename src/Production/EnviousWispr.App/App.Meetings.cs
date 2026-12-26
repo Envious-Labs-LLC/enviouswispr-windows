@@ -1,3 +1,4 @@
+using EnviousWispr.App.Composition;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.History;
@@ -79,7 +80,8 @@ public partial class App
                 _settings.Preferences.Polish.OpenAiAuthMode,
                 _credentialStore,
                 EnsureChatGptSessionStore(),
-                _settings.Preferences.Polish.OllamaEndpoint),
+                _settings.Preferences.Polish.OllamaEndpoint,
+                SummaryStillChosen(prefs)),
             TimeProvider.System);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
@@ -92,6 +94,26 @@ public partial class App
             sqliteHistory.Cleared += OnHistoryCleared;
         }
     }
+
+    /// <summary>
+    /// A summary's transcript and notes are sent part by part, so each part asks whether the saved choice
+    /// still names the place the first one went to. Null when nothing leaves this PC. Ref: #652.
+    /// </summary>
+    private Func<bool>? SummaryStillChosen(MeetingPreferences built)
+    {
+        var destination = SummaryDestinationOf(built);
+        return destination is null
+            ? null
+            : () => SummaryDestinationOf(_settings.Preferences.EffectiveMeetings) == destination;
+    }
+
+    private string? SummaryDestinationOf(MeetingPreferences meetings) => PolishDestination.Of(
+        meetings.SummaryProvider,
+        meetings.SummaryModelId,
+        _settings.Preferences.Polish.OpenAiAuthMode,
+        string.IsNullOrWhiteSpace(meetings.SummaryOllamaEndpoint)
+            ? _settings.Preferences.Polish.OllamaEndpoint
+            : meetings.SummaryOllamaEndpoint);
 
     private void OnHistoryMeetingIdsRemoved(IReadOnlyCollection<Guid> meetingIds)
     {

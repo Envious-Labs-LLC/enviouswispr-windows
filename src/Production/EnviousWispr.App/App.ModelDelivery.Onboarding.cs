@@ -260,12 +260,14 @@ public partial class App
                         return;
                     }
 
-                    if (!await ApplyOnboardingPolishChoiceAsync(normalizedPolishId).ConfigureAwait(true) || Leaving)
+                    var wanted = await ApplyOnboardingPolishChoiceAsync(normalizedPolishId).ConfigureAwait(true);
+                    if (Leaving)
                     {
                         return;
                     }
 
-                    if (!await EnsureOnboardingActivationAsync(
+                    // A choice made since leaves the files installed and nothing else; the page still shows them.
+                    if (wanted && !await EnsureOnboardingActivationAsync(
                         TryReconfigurePolishUnderHoldAsync,
                         () => _polishReconfigurePending,
                         completion => _pendingPolishReconfigureCompletion = completion,
@@ -452,6 +454,12 @@ public partial class App
             return !Leaving;
         }
 
+        // AFTER SETUP A DOWNLOAD NEVER CHANGES A CHOICE (#652): setup saved it, and what was picked since wins.
+        if (current.HasCompletedOnboarding)
+        {
+            return false;
+        }
+
         return await TrySaveOnboardingSettingsAsync(latest => latest with
         {
             Preferences = latest.Preferences with
@@ -535,6 +543,11 @@ public partial class App
             string.Equals(ConfiguredEgOneModelId(currentPolish), egOneModelId, StringComparison.Ordinal))
         {
             return !Leaving;
+        }
+
+        if (current.HasCompletedOnboarding)
+        {
+            return false;
         }
 
         return await TrySaveOnboardingSettingsAsync(latest => latest with

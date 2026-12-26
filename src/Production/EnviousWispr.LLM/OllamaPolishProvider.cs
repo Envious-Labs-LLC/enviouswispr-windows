@@ -11,7 +11,10 @@ namespace EnviousWispr.LLM;
 public sealed record OllamaPolishOptions(
     string? Endpoint,
     string ModelId,
-    TimeSpan? RequestTimeout = null)
+    TimeSpan? RequestTimeout = null,
+
+    // Asked before each request is sent; false once the saved choice names another place. Ref: #652.
+    Func<bool>? StillChosen = null)
 {
     public TimeSpan EffectiveRequestTimeout => RequestTimeout ?? TimeSpan.FromSeconds(15);
 }
@@ -454,6 +457,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
                         AppErrorCode.PolishOutputTruncated => PromptCompletionStatus.OutputTruncated,
                         AppErrorCode.PolishEmptyResponse => PromptCompletionStatus.Empty,
                         AppErrorCode.PolishTimedOut => PromptCompletionStatus.TimedOut,
+                        AppErrorCode.Cancelled => PromptCompletionStatus.Cancelled,
                         AppErrorCode.PolishEndpointInvalid or
                             AppErrorCode.PolishProviderUnavailable or
                             AppErrorCode.PolishModelUnavailable or
@@ -619,6 +623,11 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
         OllamaModelInfo model,
         CancellationToken cancellationToken)
     {
+        if (_options.StillChosen?.Invoke() == false)
+        {
+            throw new OllamaPolishException(AppErrorCode.Cancelled, canRetry: false);
+        }
+
         var endpoint = _apiClient.Endpoint ??
             throw new OllamaPolishException(AppErrorCode.PolishEndpointInvalid, canRetry: false);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "api/chat"));

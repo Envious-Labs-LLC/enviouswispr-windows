@@ -55,7 +55,9 @@ public sealed class OvernightUatPolishTests
         Assert.Contains("_livePreviewReconfigurePending", doLoop.Condition.ToString(), StringComparison.Ordinal);
         Assert.Contains("!IsSpeechEngineBusy", doLoop.Condition.ToString(), StringComparison.Ordinal);
 
-        var whileLoop = presentMethod.DescendantNodes()
+        var whileLoop = deliveryMethods
+            .Single(m => m.Identifier.ValueText == "ApplyPendingChoicesOnceAsync")
+            .DescendantNodes()
             .OfType<WhileStatementSyntax>()
             .Single();
         var previewBranch = whileLoop.DescendantNodes()
@@ -69,6 +71,14 @@ public sealed class OvernightUatPolishTests
         var refreshMethod = deliveryMethods
             .Single(m => m.Identifier.ValueText == "RefreshAfterSettingsChangeAsync");
         Assert.Contains("PostToLiveWindow(_ => TrySchedulePendingModelRefresh());", refreshMethod.ToString(), StringComparison.Ordinal);
+
+        // A running download does not hold a choice back (#652).
+        var duringDownload = deliveryMethods
+            .Single(m => m.Identifier.ValueText == "TrySchedulePendingModelRefresh")
+            .DescendantNodes()
+            .OfType<IfStatementSyntax>()
+            .Single(statement => statement.Condition.ToString() == "_modelDownload is not null");
+        Assert.Contains("ApplyPendingChoicesAsync()", duringDownload.Statement.ToString(), StringComparison.Ordinal);
 
         // Full ReconfigureTranscriptionAsync only lives inside the _transcriptionReconfigurePending branch.
         var transcriptionBranch = whileLoop.DescendantNodes()
