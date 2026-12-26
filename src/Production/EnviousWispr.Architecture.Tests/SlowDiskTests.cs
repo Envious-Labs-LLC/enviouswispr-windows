@@ -1,6 +1,7 @@
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
 using EnviousWispr.Storage.Reliability;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -8,7 +9,7 @@ namespace EnviousWispr.Architecture.Tests;
 /// <summary>A disk that does not answer holds up the recording's safety copy, never the dictation. Ref #663.</summary>
 public sealed class SlowDiskTests
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
     [Fact]
     public async Task TheWordsAreDeliveredWhileTheRecordingFileIsStillBeingWritten()
@@ -24,8 +25,11 @@ public sealed class SlowDiskTests
         Assert.Equal(1, take.Files);
         Assert.NotNull(Assert.Single(
             take.World.Log.Entries, entry => entry.Event == AppEventCode.DictationTranscriptionStarted).ElapsedMilliseconds);
-        // The exit, and so "Delete all data", waits for this file too.
-        Assert.False(await take.World.Persistence.DrainPendingHistoryAsync(TimeSpan.FromMilliseconds(50)));
+        // Paste Last has its words at once. The bound is under the five seconds a removal would wait.
+        await take.World.Persistence.WaitForPendingHistoryAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        // A quit, and so "Delete all data", waits for this file, and one it cannot get is not a clean exit.
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => take.World.Persistence.DrainForExitAsync(TimeSpan.FromMilliseconds(50)));
         take.LetDiskGo();
         Assert.True(await take.World.Persistence.DrainPendingHistoryAsync(Patience));
         Assert.Equal(0, take.Files);
@@ -55,6 +59,10 @@ public sealed class SlowDiskTests
 
         await take.World.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled).WaitAsync(Patience);
         await take.World.Engine.Entered.Task.WaitAsync(Patience);
+        var next = await take.World.Coordinator.SubmitAsync(PushToTalkSignal.Pressed).WaitAsync(Patience);
+        Assert.Equal(SessionCommandDisposition.Applied, next.Disposition);
+        take.LetDiskGo();
+        await take.World.Coordinator.SubmitAsync(PushToTalkSignal.Discarded).WaitAsync(Patience);
     }
 
     [Fact]

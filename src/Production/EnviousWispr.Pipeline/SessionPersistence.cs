@@ -769,7 +769,19 @@ public sealed class SessionPersistence : ISessionRecoveryState
         async Task RemoveAsync()
         {
             await finishing.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            await DeleteCompletedSpoolFileAsync(sessionId).ConfigureAwait(false);
+            try
+            {
+                await DeleteCompletedSpoolFileAsync(sessionId).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+            {
+                using var dictation = DictationScope.Begin(sessionId.Value);
+                _logger.Write(new AppLogEntry(
+                    _clock.GetUtcNow(),
+                    AppEventCode.RecoveryTextUnavailable,
+                    AppFailureCategory.Recovery,
+                    ErrorCode: AppErrorCode.StorageUnavailable));
+            }
         }
     }
 
@@ -905,30 +917,51 @@ public sealed class SessionPersistence : ISessionRecoveryState
     /// <summary>Drains the queued History saves and the unfinished recording files within the bounded exit budget.</summary>
     public async Task<bool> DrainPendingHistoryAsync(TimeSpan timeout)
     {
-        Task[] snapshot;
-        lock (_pendingHistorySaves)
+        var started = _clock.GetTimestamp();
+        while (true)
         {
-            snapshot = [.. _pendingHistorySaves];
-        }
+            // Read again after each wait: a save that ends can queue a removal behind it.
+            Task[] waiting;
+            lock (_pendingHistorySaves)
+            {
+                waiting = [.. _pendingHistorySaves];
+            }
 
+            lock (_spoolGate)
+            {
+                waiting = [.. waiting, .. _copiesBeingFinished.Values, .. _queuedRemovals];
+            }
+
+            waiting = [.. waiting.Where(static task => !task.IsCompleted)];
+            if (waiting.Length == 0)
+            {
+                return true;
+            }
+
+            var left = timeout - _clock.GetElapsedTime(started);
+            try
+            {
+                await Task.WhenAll(waiting)
+                    .WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, _clock)
+                    .ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>The exit's step: the same bounded drain, and a recording file still unwritten is not a clean exit.</summary>
+    public async Task DrainForExitAsync(TimeSpan timeout)
+    {
+        await DrainPendingHistoryAsync(timeout).ConfigureAwait(false);
         lock (_spoolGate)
         {
-            snapshot = [.. snapshot, .. _copiesBeingFinished.Values, .. _queuedRemovals];
-        }
-
-        if (snapshot.Length == 0)
-        {
-            return true;
-        }
-
-        try
-        {
-            await Task.WhenAll(snapshot).WaitAsync(timeout, _clock).ConfigureAwait(false);
-            return true;
-        }
-        catch (TimeoutException)
-        {
-            return false;
+            if (_copiesBeingFinished.Values.Concat(_queuedRemovals).Any(static task => !task.IsCompleted))
+            {
+                throw new TimeoutException("A recording file is still being written.");
+            }
         }
     }
 
@@ -943,7 +976,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
             var entryId = await saveHistoryOperation().ConfigureAwait(false);
             if (entryId is not null || (deleteSpoolWhenHistoryDisabled && !_historyPreferences().IsEnabled))
             {
-                await DeleteCompletedSpoolFileAsync(sessionId).ConfigureAwait(false);
+                // NOT AWAITED: Paste Last waits on this task for the words, never for the file (#663).
+                RemoveWhenFinished(sessionId);
             }
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))

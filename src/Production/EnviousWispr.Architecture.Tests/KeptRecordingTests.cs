@@ -40,6 +40,8 @@ public sealed class KeptRecordingTests
         using var take = await RecordedTake.StartAsync(clock, milliseconds);
         var release = take.World.SubmitAsync(PushToTalkSignal.Released);
         await take.World.Engine.Entered.Task.WaitAsync(Patience);
+        // The file is finished beside the transcription (#663). The fake clock must not outrun the real disk.
+        await take.World.Persistence.WaitForRecordingCopyAsync(take.World.SessionId).WaitAsync(Patience);
 
         clock.Advance(TimeSpan.FromMinutes(4));
         await release.WaitAsync(Patience);
