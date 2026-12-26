@@ -725,6 +725,7 @@ public sealed partial class MainWindow
         ApplyOnboardingStyle(
             button,
             isMatch ? "BrandOnboardingPresetKeyActiveStyle" : "BrandOnboardingPresetKeyStyle");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, isMatch ? "Selected" : string.Empty);
     }
 
     private void DrawOnboardingGettingReady()

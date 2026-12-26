@@ -381,13 +381,10 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
     {
-        // The window losing activation keeps its focused field, so a chord held while it did is forgotten here: its
-        // release goes to another window and would never reach the field. Ref: #66 review.
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
             CancelKeybindCapture();
             CancelOnboardingKeyCapture();
-            ForgetKeybindChord();
             OnWindowActivationChangedForOllama(active: false);
             return;
         }

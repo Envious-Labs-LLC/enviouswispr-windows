@@ -133,7 +133,7 @@ public sealed partial class MainWindow
 
         if (ChatGptSubtitleText is not null)
         {
-            ChatGptSubtitleText.Text = model.SubtitleText;
+            SetLiveText(ChatGptSubtitleText, model.SubtitleText);
         }
 
         SetControlVisibility(ChatGptContinueButton, model.ShowContinueButton);

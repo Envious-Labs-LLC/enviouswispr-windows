@@ -492,7 +492,13 @@ public sealed partial class MainWindow
         try
         {
             view.MeetingDetailTitleBox.Text = record.Title ?? string.Empty;
-            view.MeetingDetailStatusText.Text = MeetingFormatters.FormatStatusLabel(record);
+            var status = MeetingFormatters.FormatStatusLabel(record);
+            if (view.MeetingDetailStatusText.Text != status)
+            {
+                view.MeetingDetailStatusText.Text = status;
+                Speak(view.MeetingDetailStatusText, status);
+            }
+
 
             var durationText = MeetingFormatters.FormatElapsed(TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
             RenderMeetingDetailMetadataAndWarnings(view, record);
@@ -842,6 +848,7 @@ public sealed partial class MainWindow
             {
                 _meetingDetailView.MeetingSummaryStatusText.Text = MeetingSummaryCopy.FailureMessage(outcome);
                 _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Visible;
+                Speak(_meetingDetailView.MeetingSummaryStatusText, MeetingSummaryCopy.FailureMessage(outcome));
             }
 
             await LoadMeetingDetailAsync(id).ConfigureAwait(true);

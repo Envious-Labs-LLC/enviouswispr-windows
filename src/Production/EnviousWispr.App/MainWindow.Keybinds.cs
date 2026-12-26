@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Presentation;
@@ -8,6 +7,7 @@ using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -18,13 +18,6 @@ namespace EnviousWispr.App;
 /// <summary>Keybind capture, conflict detection, recording mode toggles, and auto-stop settings.</summary>
 public sealed partial class MainWindow
 {
-    // The lone modifier a keybind field has seen go down with nothing else after it. Null the
-    // moment any ordinary key arrives, because from then on the modifier is qualifying that key.
-    private string? _keybindModifierCandidate;
-
-    // Every modifier held together since the candidate began, so two held at once can be offered as a set
-    // (Ctrl+Win). Cleared with the candidate. Ref: #66.
-    private HotkeyModifiers _keybindModifierSet;
     private WindowsKeybindCaptureSession? _keybindCaptureSession;
     private KeybindCaptureSlot? _capturingSlot;
     private TextBox? _capturingBox;
@@ -291,7 +284,7 @@ public sealed partial class MainWindow
 
         if (slot == KeybindCaptureSlot.RecordTranslate && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable)
         {
-            ShowKeybindCaptureHint("Choose a cloud model in AI Polish first, or press Backspace to clear.");
+            ShowKeybindCaptureHint("Choose a cloud model in AI Polish first, or press Clear to remove this shortcut.");
             return;
         }
 
@@ -322,7 +315,7 @@ public sealed partial class MainWindow
 
         box.BorderBrush = KeybindListeningProbe.Background;
         box.Background = KeybindListeningProbe.BorderBrush;
-        button.Content = "Cancel";
+        SetShortcutButtonText(button, "Cancel");
         SetLiveRegion(KeybindCaptureHintText, string.Empty, Visibility.Collapsed);
         box.Focus(FocusState.Programmatic);
 
@@ -356,11 +349,13 @@ public sealed partial class MainWindow
             return;
         }
 
+        var button = _capturingButton;
         StopKeybindCaptureSession();
         box.Text = gestureText;
         box.SelectionStart = box.Text.Length;
         RefreshKeybindConflicts();
         KeybindCaptureActiveChanged?.Invoke(false);
+        HandFocusBack(box, button);
         _ = TriggerAutoSaveAsync();
     }
 
@@ -371,6 +366,7 @@ public sealed partial class MainWindow
         if (hasSession)
         {
             var previous = _capturingPreviousValue;
+            var button = _capturingButton;
             StopKeybindCaptureSession();
 
             if (box is not null)
@@ -388,13 +384,19 @@ public sealed partial class MainWindow
             }
 
             RefreshKeybindConflicts();
-        }
-        else
-        {
-            ForgetKeybindChord();
+            HandFocusBack(box, button);
         }
 
         KeybindCaptureActiveChanged?.Invoke(false);
+    }
+
+    /// <summary>A recording puts the focus in the box. It goes back to the button, so Tab carries on from there.</summary>
+    private static void HandFocusBack(TextBox? box, Button? button)
+    {
+        if (box is { FocusState: not FocusState.Unfocused })
+        {
+            button?.Focus(FocusState.Programmatic);
+        }
     }
 
     private void StopKeybindCaptureSession()
@@ -410,7 +412,7 @@ public sealed partial class MainWindow
 
         if (_capturingButton is { } button)
         {
-            button.Content = "Change";
+            SetShortcutButtonText(button, "Change");
         }
 
         _capturingSlot = null;
@@ -420,24 +422,18 @@ public sealed partial class MainWindow
         SetLiveRegion(KeybindCaptureHintText, string.Empty, Visibility.Collapsed);
     }
 
+    /// <summary>The word on a shortcut button, and the same word before its row for a screen reader.</summary>
+    /// <remarks>The markup names each button "Change: its row", so only the word changes here. Ref: #660.</remarks>
+    private static void SetShortcutButtonText(Button button, string word)
+    {
+        var spoken = AutomationProperties.GetName(button);
+        button.Content = word;
+        AutomationProperties.SetName(button, word + spoken[spoken.IndexOf(':', StringComparison.Ordinal)..]);
+    }
+
     private void ShowKeybindCaptureHint(string hint) =>
         SetLiveRegion(KeybindCaptureHintText, hint, Visibility.Visible);
 
-    /// <summary>
-    /// Captures a pressed key combination into a keybind field.
-    /// </summary>
-    /// <remarks>
-    /// These were plain text boxes. A field labelled "Recording keybind" showing "F8" reads
-    /// unmistakably as a capture control, so the overwhelmingly likely user action is to click it
-    /// and press the key they want. Measured on the running app: pressing F9 did nothing at all -
-    /// no value change, no feedback - and pressing Q produced "qF8", because the character was
-    /// inserted at a caret sitting at position 0. Silent in both directions, and the corrupted
-    /// value still LOOKS like a keybind.
-    ///
-    /// Only the combinations HotkeyGestureParser can express are accepted, so anything captured
-    /// here round-trips: letters, digits, F1-F24 and the named keys it normalises. An unsupported
-    /// key leaves the field untouched rather than writing something that cannot be parsed.
-    /// </remarks>
     /// <summary>
     /// The threshold field is only useful when the switch above it is on, and only in Toggle mode.
     /// </summary>
@@ -644,187 +640,12 @@ public sealed partial class MainWindow
         return (fields, clashes, systemConflicts, guilty);
     }
 
-    internal void HotkeyBoxKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (sender is not TextBox box)
-        {
-            return;
-        }
-
-        if (_keybindCaptureSession is not null)
-        {
-            e.Handled = true;
-            return;
-        }
-
-        // A MODIFIER IS NOT A GESTURE YET, WHICH IS NOT THE SAME AS NOT BEING ONE. On the way down
-        // it is indistinguishable from the start of a combination, so it is still swallowed here -
-        // it must neither edit the field nor move focus while the user is mid-chord. What decides
-        // it is the RELEASE: coming back up with nothing else pressed is a deliberate tap, and that
-        // is handled in HotkeyBoxKeyUp.
-        if (e.Key is VirtualKey.Control or VirtualKey.Menu or VirtualKey.Shift
-            or VirtualKey.LeftWindows or VirtualKey.RightWindows)
-        {
-            _keybindModifierCandidate ??= SidedModifierName();
-            _keybindModifierSet |= HeldModifierSet() | ModifierFlagOf(e.Key);
-            e.Handled = true;
-            return;
-        }
-
-        // THE LAST-DICTATION SHORTCUTS CAN BE REMOVED, the others cannot: Backspace with nothing held empties one of
-        // those two fields (Delete stays a key that can be bound), which Save stores as "no shortcut". Every other field captures the key as before.
-        // Ref: #206.
-        if (e.Key == VirtualKey.Back &&
-            AllowsClearKeybindBox(box) &&
-            !IsHeld(VirtualKey.Control) && !IsHeld(VirtualKey.Menu) && !IsHeld(VirtualKey.Shift) &&
-            !IsHeld(VirtualKey.LeftWindows) && !IsHeld(VirtualKey.RightWindows))
-        {
-            _keybindModifierCandidate = null;
-            _keybindModifierSet = HotkeyModifiers.None;
-            e.Handled = true;
-            box.Text = string.Empty;
-            _ = TriggerAutoSaveAsync();
-            if (ReferenceEquals(box, RecordTranslateHotkeyTextBox))
-            {
-                UpdateRecordTranslateAvailabilityUi();
-            }
-
-            return;
-        }
-
-        if (ReferenceEquals(box, RecordTranslateHotkeyTextBox) && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable)
-        {
-            ForgetKeybindChord();
-            e.Handled = true;
-            ShowKeybindCaptureHint("Choose a cloud model in AI Polish first, or press Backspace to clear.");
-            return;
-        }
-
-        // Any ordinary key means the modifier was qualifying it. The candidate is dropped here
-        // rather than on the modifier's release, because by then the field already holds the
-        // combination and overwriting it would undo what the user just chose.
-        _keybindModifierCandidate = null;
-        _keybindModifierSet = HotkeyModifiers.None;
-
-        // Handled regardless of whether the key is usable: the field is capture-driven, so a
-        // keystroke must never fall through and be inserted as text. That fall-through is the
-        // defect being fixed.
-        e.Handled = true;
-
-        if (!TryDescribeKey(e.Key, out var key))
-        {
-            return;
-        }
-
-        var modifiers = HotkeyModifiers.None;
-        if (IsHeld(VirtualKey.Control))
-        {
-            modifiers |= HotkeyModifiers.Control;
-        }
-
-        if (IsHeld(VirtualKey.Menu))
-        {
-            modifiers |= HotkeyModifiers.Alt;
-        }
-
-        if (IsHeld(VirtualKey.Shift))
-        {
-            modifiers |= HotkeyModifiers.Shift;
-        }
-
-        if (IsHeld(VirtualKey.LeftWindows) || IsHeld(VirtualKey.RightWindows))
-        {
-            modifiers |= HotkeyModifiers.Windows;
-        }
-
-        box.Text = new HotkeyGesture(modifiers, key).ToString();
-        box.SelectionStart = box.Text.Length;
-        _ = TriggerAutoSaveAsync();
-    }
-
-    /// <summary>Offers a lone modifier as a binding, once it comes back up untouched.</summary>
+    /// <summary>While a recording runs the hook has the keys, and the box only keeps them from itself.</summary>
     /// <remarks>
-    /// THE RELEASE IS WHERE A TAP BECOMES DISTINGUISHABLE from the start of a shortcut, which is the
-    /// same reason the running app decides it there. Deciding on the way down would put a binding in
-    /// the field the moment a user reached for Control, before they had pressed the letter they were
-    /// aiming at.
-    ///
-    /// ALT IS NOT OFFERED, matching the engine and the parser. A lone Alt tap already opens a
-    /// window's menu bar, so a user who set it would have a binding that reads correctly, saves
-    /// correctly, and loses every race with the shell.
-    ///
-    /// WITHOUT THIS THE WHOLE MODIFIER BINDING IS UNREACHABLE. The engine accepts one and the
-    /// settings file can carry one; if nothing on screen can produce one, that is a working feature
-    /// wired to nothing - which had already happened once on this project and was caught by reading
-    /// rather than by shipping.
+    /// OTHERWISE THEY PASS: a box that merely has the focus records nothing, so Tab moves on and the next key never
+    /// becomes a global shortcut. A recording starts with Change, or a click on the box. Ref: #660.
     /// </remarks>
-    internal void HotkeyBoxKeyUp(object sender, KeyRoutedEventArgs e)
-    {
-        if (sender is not TextBox box)
-        {
-            return;
-        }
-
-        var candidate = _keybindModifierCandidate;
-        var set = _keybindModifierSet | ModifierFlagOf(e.Key);
-        _keybindModifierCandidate = null;
-        _keybindModifierSet = HotkeyModifiers.None;
-
-        if (candidate is null ||
-            e.Key is not (VirtualKey.Control or VirtualKey.Shift or VirtualKey.Menu
-                or VirtualKey.LeftWindows or VirtualKey.RightWindows))
-        {
-            return;
-        }
-
-        // TWO OR MORE MODIFIERS HELD TOGETHER ARE A SET, AND THE SET IS THE BINDING - Ctrl+Win, the default. This field
-        // only ever offered the first modifier down, so pressing Ctrl+Win here produced "LeftCtrl": the engine could
-        // run the set and nobody could choose it. Offered on the first release, while the set is still whole. Alt is
-        // refused in a set as it is alone, matching the parser. Ref: #66.
-        var isSet = System.Numerics.BitOperations.PopCount((uint)set) >= 2;
-        if (isSet && !HotkeyGestureParser.IsSupportedModifierSet(set))
-        {
-            e.Handled = true;
-            return;
-        }
-
-        // A LONE MODIFIER IS A RECORDING KEY'S SHAPE, not a last-dictation shortcut's: those fire once per press and
-        // need an ordinary key, so the tap is not offered to their fields (Save would refuse it). Ref: #206.
-        // ONLY THE RECORDING KEY MAY BE A SET: the cancel and Add-a-word keys need a key of their own, and one without
-        // leaves the whole hook refused (HotkeyGestureParser.ParseKeyed). Ref: #66 review.
-        if (ReferenceEquals(box, PasteLastHotkeyTextBox) ||
-            ReferenceEquals(box, CopyLastHotkeyTextBox) ||
-            (ReferenceEquals(box, RecordTranslateHotkeyTextBox) && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable) ||
-            (isSet && !AllowsModifierBindingBox(box)))
-        {
-            e.Handled = true;
-            return;
-        }
-
-        e.Handled = true;
-        box.Text = isSet
-            ? new HotkeyGesture(set, string.Empty).ToString()
-            : new HotkeyGesture(HotkeyModifiers.None, candidate).ToString();
-        box.SelectionStart = box.Text.Length;
-        _ = TriggerAutoSaveAsync();
-    }
-
-    private bool AllowsClearKeybindBox(TextBox box) =>
-        ReferenceEquals(box, PasteLastHotkeyTextBox) ||
-        ReferenceEquals(box, CopyLastHotkeyTextBox) ||
-        ReferenceEquals(box, RecordUnpolishedHotkeyTextBox) ||
-        ReferenceEquals(box, RecordTranslateHotkeyTextBox);
-
-    private bool AllowsModifierBindingBox(TextBox box) =>
-        ReferenceEquals(box, HotkeyTextBox) ||
-        ReferenceEquals(box, RecordUnpolishedHotkeyTextBox) ||
-        ReferenceEquals(box, RecordTranslateHotkeyTextBox);
-
-    private void ForgetKeybindChord()
-    {
-        _keybindModifierCandidate = null;
-        _keybindModifierSet = HotkeyModifiers.None;
-    }
+    internal void HotkeyBoxKeyDown(object sender, KeyRoutedEventArgs e) => e.Handled = _keybindCaptureSession is not null;
 
     /// <summary>The modifiers the keyboard state says are down right now, sides folded together.</summary>
     private static HotkeyModifiers HeldModifierSet()
@@ -863,100 +684,7 @@ public sealed partial class MainWindow
         _ => HotkeyModifiers.None,
     };
 
-    /// <summary>Which physical modifier is down, by side.</summary>
-    /// <remarks>
-    /// A key event reports "Control", not "the right one". A binding has to name ONE PHYSICAL KEY,
-    /// so the side is read from the keyboard state instead. Left is checked first only to make the
-    /// answer deterministic when someone is holding both; either answer would be defensible and an
-    /// undefined one would not.
-    /// </remarks>
-    private static string? SidedModifierName()
-    {
-        if (IsHeld(VirtualKey.LeftControl))
-        {
-            return "LeftCtrl";
-        }
-
-        if (IsHeld(VirtualKey.RightControl))
-        {
-            return "RightCtrl";
-        }
-
-        if (IsHeld(VirtualKey.LeftMenu))
-        {
-            return "LeftAlt";
-        }
-
-        if (IsHeld(VirtualKey.RightMenu))
-        {
-            return "RightAlt";
-        }
-
-        if (IsHeld(VirtualKey.LeftShift))
-        {
-            return "LeftShift";
-        }
-
-        if (IsHeld(VirtualKey.RightShift))
-        {
-            return "RightShift";
-        }
-
-        if (IsHeld(VirtualKey.LeftWindows))
-        {
-            return "LeftWin";
-        }
-
-        return IsHeld(VirtualKey.RightWindows) ? "RightWin" : null;
-    }
-
     private static bool IsHeld(VirtualKey key) =>
         InputKeyboardSource.GetKeyStateForCurrentThread(key)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-
-    /// <summary>
-    /// The parser's own vocabulary, and nothing outside it.
-    /// </summary>
-    /// <remarks>
-    /// Deliberately mirrors HotkeyGestureParser.TryNormalizeKey rather than accepting every key
-    /// Windows can report. Capturing something the parser cannot read back would put a value in
-    /// the field that looks valid and fails at save - which is the failure this whole change
-    /// exists to remove.
-    /// </remarks>
-    private static bool TryDescribeKey(VirtualKey key, out string described)
-    {
-        if (key is >= VirtualKey.A and <= VirtualKey.Z)
-        {
-            described = key.ToString();
-            return true;
-        }
-
-        if (key is >= VirtualKey.Number0 and <= VirtualKey.Number9)
-        {
-            described = ((int)key - (int)VirtualKey.Number0).ToString(CultureInfo.InvariantCulture);
-            return true;
-        }
-
-        if (key is >= VirtualKey.F1 and <= VirtualKey.F24)
-        {
-            described = $"F{(int)key - (int)VirtualKey.F1 + 1}";
-            return true;
-        }
-
-        described = key switch
-        {
-            VirtualKey.Space => "Space",
-            VirtualKey.Insert => "Insert",
-            VirtualKey.Delete => "Delete",
-            VirtualKey.Home => "Home",
-            VirtualKey.End => "End",
-            VirtualKey.PageUp => "PageUp",
-            VirtualKey.PageDown => "PageDown",
-            VirtualKey.Pause => "Pause",
-            VirtualKey.Scroll => "ScrollLock",
-            VirtualKey.Escape => "Escape",
-            _ => string.Empty,
-        };
-        return described.Length > 0;
-    }
 }

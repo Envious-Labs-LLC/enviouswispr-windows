@@ -30,6 +30,9 @@ public sealed class DictionaryWordRow
 
     public string Replacement => Entry.Replacement;
 
+    /// <summary>The row's button says "Edit" on screen; its spoken name says which word (#660).</summary>
+    public string EditName => $"Edit {Entry.Replacement}";
+
     public string CategoryLabel { get; }
 
     public string AliasesText { get; }
@@ -138,7 +141,7 @@ public sealed partial class MainWindow
             foreach (var (value, button, caption) in strictnessButtons)
             {
                 var isSelected = value == selectedStrictness;
-                button.Style = isSelected ? activeStyle : normalStyle;
+                ApplyChosenState(button, isSelected, activeStyle, normalStyle);
                 if (isSelected)
                 {
                     strictnessCaption.Text = caption;
@@ -494,6 +497,15 @@ public sealed partial class MainWindow
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(
+            errorText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+
+        // Hidden first, so the same refusal is said again at the next press.
+        void Refuse(string words)
+        {
+            errorText.Visibility = Visibility.Collapsed;
+            SetLiveRegion(errorText, words, Visibility.Visible);
+        }
 
         var body = Stack(
             replacementBox,
@@ -540,8 +552,7 @@ public sealed partial class MainWindow
 
             if (string.IsNullOrWhiteSpace(replacementBox.Text))
             {
-                errorText.Text = "Enter the canonical word you want written.";
-                errorText.Visibility = Visibility.Visible;
+                Refuse("Enter the canonical word you want written.");
                 args.Cancel = true;
                 return;
             }
@@ -563,8 +574,7 @@ public sealed partial class MainWindow
                 {
                     if (saveResult.Refusal != SettingsSaveRefusal.Closing)
                     {
-                        errorText.Text = SettingsSaveRefusalCopy.Describe(saveResult.Refusal);
-                        errorText.Visibility = Visibility.Visible;
+                        Refuse(SettingsSaveRefusalCopy.Describe(saveResult.Refusal));
                         args.Cancel = true;
                     }
 
@@ -573,15 +583,14 @@ public sealed partial class MainWindow
 
                 if (saveResult.Value.Refusal is { } wordRefusal)
                 {
-                    errorText.Text = wordRefusal switch
+                    Refuse(wordRefusal switch
                     {
                         WordEditRefusal.DuplicateSpokenForm =>
                             $"You already have a word using \u201C{saveResult.Value.Clash?.SpokenForm}\u201D (\u2192 {saveResult.Value.Clash?.Replacement}). Remove the duplicate alias or edit that entry.",
                         WordEditRefusal.DuplicateReplacement =>
                             $"You already have an entry for \u201C{saveResult.Value.Clash?.Replacement}\u201D. Edit that entry to combine its mishearings.",
                         _ => "That word changed or was removed while you were editing it. Cancel and try again.",
-                    };
-                    errorText.Visibility = Visibility.Visible;
+                    });
                     args.Cancel = true;
                     return;
                 }
@@ -804,6 +813,15 @@ public sealed partial class MainWindow
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(
+            errorText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+
+        // Hidden first, so the same refusal is said again at the next press.
+        void Refuse(string words)
+        {
+            errorText.Visibility = Visibility.Collapsed;
+            SetLiveRegion(errorText, words, Visibility.Visible);
+        }
 
         var dialogBody = new StackPanel
         {
@@ -851,8 +869,7 @@ public sealed partial class MainWindow
                 : VocabularyPresenter.ValidateSnippetEdit(existing, trigger, body, snippets, out preflightClash);
             if (preflightRefusal is not null)
             {
-                errorText.Text = SnippetRefusalCopy.Describe(preflightRefusal.Value, preflightClash);
-                errorText.Visibility = Visibility.Visible;
+                Refuse(SnippetRefusalCopy.Describe(preflightRefusal.Value, preflightClash));
                 args.Cancel = true;
                 return;
             }
@@ -870,8 +887,7 @@ public sealed partial class MainWindow
                 {
                     if (saved.Refusal != SettingsSaveRefusal.Closing)
                     {
-                        errorText.Text = SettingsSaveRefusalCopy.Describe(saved.Refusal);
-                        errorText.Visibility = Visibility.Visible;
+                        Refuse(SettingsSaveRefusalCopy.Describe(saved.Refusal));
                         args.Cancel = true;
                     }
                     return;
@@ -879,16 +895,14 @@ public sealed partial class MainWindow
 
                 if (saved.Value.TargetMissing)
                 {
-                    errorText.Text = "That snippet changed or was removed while you were editing it. Cancel and try again.";
-                    errorText.Visibility = Visibility.Visible;
+                    Refuse("That snippet changed or was removed while you were editing it. Cancel and try again.");
                     args.Cancel = true;
                     return;
                 }
 
                 if (saved.Value.Refusal is { } refusal)
                 {
-                    errorText.Text = SnippetRefusalCopy.Describe(refusal, saved.Value.Clash);
-                    errorText.Visibility = Visibility.Visible;
+                    Refuse(SnippetRefusalCopy.Describe(refusal, saved.Value.Clash));
                     args.Cancel = true;
                     return;
                 }

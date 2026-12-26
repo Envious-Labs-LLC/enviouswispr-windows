@@ -738,11 +738,11 @@ public sealed partial class MainWindow
         var normalTab = Application.Current.Resources["BrandTabStripButtonStyle"] as Style;
         if (activeTab is not null && normalTab is not null)
         {
-            HistoryFilterDictationButton.Style = _historyKindFilter == HistoryKindFilter.Dictation ? activeTab : normalTab;
-            HistoryFilterTranscribeButton.Style = _historyKindFilter == HistoryKindFilter.TranscribeFile ? activeTab : normalTab;
+            ApplyChosenState(HistoryFilterDictationButton, _historyKindFilter == HistoryKindFilter.Dictation, activeTab, normalTab);
+            ApplyChosenState(HistoryFilterTranscribeButton, _historyKindFilter == HistoryKindFilter.TranscribeFile, activeTab, normalTab);
             if (HistoryFilterMeetingButton is not null)
             {
-                HistoryFilterMeetingButton.Style = _historyKindFilter == HistoryKindFilter.Meeting ? activeTab : normalTab;
+                ApplyChosenState(HistoryFilterMeetingButton, _historyKindFilter == HistoryKindFilter.Meeting, activeTab, normalTab);
             }
         }
 
@@ -760,6 +760,16 @@ public sealed partial class MainWindow
             HistoryAppFilterButton.Visibility = _historyKindFilter != HistoryKindFilter.TranscribeFile
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+        }
+
+        // A filter button says what it is set to, not only that it is one. Every change of either runs this (#660).
+        if (HistoryDateFilterButton is not null && HistoryDateFilterText is not null)
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryDateFilterButton, $"Filter by date: {HistoryDateFilterText.Text}");
+        }
+        if (HistoryAppFilterButton is not null && HistoryAppFilterText is not null)
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryAppFilterButton, $"Filter by app: {HistoryAppFilterText.Text}");
         }
 
         var activeQuiet = Application.Current.Resources["BrandQuietActiveButtonStyle"] as Style;

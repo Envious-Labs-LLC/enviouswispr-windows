@@ -183,7 +183,7 @@
                                                         </Border>
                                                     </StackPanel>
                                                 </StackPanel>
-                                                <Button Grid.Column="1" Click="EditWordRowButton_Click" Content="Edit" Tag="{Binding Entry}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.HelpText="Edit this word" />
+                                                <Button Grid.Column="1" Click="EditWordRowButton_Click" Content="Edit" Tag="{Binding Entry}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.Name="{Binding EditName}" AutomationProperties.HelpText="Edit this word" />
                                             </Grid>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>

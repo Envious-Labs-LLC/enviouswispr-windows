@@ -515,12 +515,12 @@ public sealed partial class MainWindow
         CommitNavigationRouteState(SettingsRoute.Normalize("settings-dictation", normalizedTab));
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
-        DictationTabEngine.Style = normalizedTab == "engine" ? active : normal;
-        DictationTabMicrophone.Style = normalizedTab == "microphone" ? active : normal;
-        DictationTabLivePreview.Style = normalizedTab == "live-preview" ? active : normal;
-        DictationTabPill.Style = normalizedTab == "pill" ? active : normal;
-        DictationTabChimes.Style = normalizedTab == "chimes" ? active : normal;
-        DictationTabClipboard.Style = normalizedTab == "clipboard" ? active : normal;
+        ApplyChosenState(DictationTabEngine, normalizedTab == "engine", active, normal);
+        ApplyChosenState(DictationTabMicrophone, normalizedTab == "microphone", active, normal);
+        ApplyChosenState(DictationTabLivePreview, normalizedTab == "live-preview", active, normal);
+        ApplyChosenState(DictationTabPill, normalizedTab == "pill", active, normal);
+        ApplyChosenState(DictationTabChimes, normalizedTab == "chimes", active, normal);
+        ApplyChosenState(DictationTabClipboard, normalizedTab == "clipboard", active, normal);
         ShowSettingsSectionForDictationTab(normalizedTab);
     }
 
@@ -560,12 +560,12 @@ public sealed partial class MainWindow
         CommitNavigationRouteState(SettingsRoute.Normalize("settings-app", tabKey));
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
-        AppTabAppearance.Style = tabKey == "appearance" ? active : normal;
-        AppTabPermissions.Style = tabKey == "permissions" ? active : normal;
-        AppTabPrivacy.Style = tabKey == "privacy" ? active : normal;
-        AppTabRecordings.Style = tabKey == "recordings" ? active : normal;
-        AppTabBackup.Style = tabKey == "backup" ? active : normal;
-        AppTabUpdatesLicenses.Style = tabKey == "updates-licenses" ? active : normal;
+        ApplyChosenState(AppTabAppearance, tabKey == "appearance", active, normal);
+        ApplyChosenState(AppTabPermissions, tabKey == "permissions", active, normal);
+        ApplyChosenState(AppTabPrivacy, tabKey == "privacy", active, normal);
+        ApplyChosenState(AppTabRecordings, tabKey == "recordings", active, normal);
+        ApplyChosenState(AppTabBackup, tabKey == "backup", active, normal);
+        ApplyChosenState(AppTabUpdatesLicenses, tabKey == "updates-licenses", active, normal);
         ShowSettingsSectionForAppTab(tabKey);
     }
 

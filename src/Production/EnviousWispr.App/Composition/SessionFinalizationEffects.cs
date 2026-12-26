@@ -338,8 +338,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _view.ShowNotice(
             "Escape Recovery finished",
             saved
-                ? "The dictation is ready to copy on Home and stays in History for 24 hours unless you Keep it."
-                : "The dictation is ready to copy on Home.");
+                ? "The dictation is ready to copy in History and stays there for 24 hours unless you Keep it."
+                : "The dictation is ready to copy in History.");
     }
 
     /// <remarks>

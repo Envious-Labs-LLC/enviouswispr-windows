@@ -219,7 +219,7 @@ public sealed partial class MainWindow
         view.MeetingsLiveWordsText.Text = string.IsNullOrWhiteSpace(liveText)
             ? (current.IsLiveWordsAvailable
                 ? "Listening for speech from your mic and call audio..."
-                : "Live words require a local Live Preview model in Speech Engine settings. Audio is still saved and transcribed when you stop.")
+                : "Live words require a local Live Preview model in Dictation Settings, Live Preview. Audio is still saved and transcribed when you stop.")
             : liveText;
         if (view.MeetingsLiveWordsScroll.XamlRoot is not null)
         {
@@ -408,11 +408,11 @@ public sealed partial class MainWindow
 
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
-        view.MeetingsTabGeneral.Style = normalized == "general" ? active : normal;
-        view.MeetingsTabModels.Style = normalized == "models" ? active : normal;
-        view.MeetingsTabSummaries.Style = normalized == "summaries" ? active : normal;
-        view.MeetingsTabCallApps.Style = normalized == "call-apps" ? active : normal;
-        view.MeetingsTabPermissions.Style = normalized == "permissions" ? active : normal;
+        ApplyChosenState(view.MeetingsTabGeneral, normalized == "general", active, normal);
+        ApplyChosenState(view.MeetingsTabModels, normalized == "models", active, normal);
+        ApplyChosenState(view.MeetingsTabSummaries, normalized == "summaries", active, normal);
+        ApplyChosenState(view.MeetingsTabCallApps, normalized == "call-apps", active, normal);
+        ApplyChosenState(view.MeetingsTabPermissions, normalized == "permissions", active, normal);
 
         view.MeetingsPanelGeneral.Visibility = normalized == "general" ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsPanelModels.Visibility = normalized == "models" ? Visibility.Visible : Visibility.Collapsed;

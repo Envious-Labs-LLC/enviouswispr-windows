@@ -396,7 +396,6 @@ public sealed partial class MainWindow
         {
             box.GotFocus += (_, _) =>
             {
-                ForgetKeybindChord();
                 if (_suppressFocusKeybindCapture)
                 {
                     _suppressFocusKeybindCapture = false;
@@ -406,7 +405,6 @@ public sealed partial class MainWindow
             };
             box.LostFocus += (_, _) =>
             {
-                ForgetKeybindChord();
                 if (_keybindCaptureSession is not null && ReferenceEquals(box, _capturingBox))
                 {
                     DispatcherQueue.TryEnqueue(() =>
@@ -1532,7 +1530,7 @@ public sealed partial class MainWindow
         ChangeRecordTranslateHotkeyButton.IsEnabled = available || canClearUnavailableBinding;
         if (_capturingSlot != KeybindCaptureSlot.RecordTranslate)
         {
-            ChangeRecordTranslateHotkeyButton.Content = canClearUnavailableBinding ? "Clear" : "Change";
+            SetShortcutButtonText(ChangeRecordTranslateHotkeyButton, canClearUnavailableBinding ? "Clear" : "Change");
         }
 
         RecordTranslateLanguageComboBox.IsEnabled = available;
