@@ -397,6 +397,9 @@ public sealed class Wave1BHeartHardeningTests
             "Actually, API requests succeed.",
             LeadingMarkerRepair.Repair("Actually API requests succeed.", "API requests succeed.", "en"));
         Assert.Equal(
+            "Actually, Sarah will send it.",
+            LeadingMarkerRepair.Repair("Actually, Sarah will send it.", "Sarah will send it.", "en"));
+        Assert.Equal(
             "We should actually ship it.",
             LeadingMarkerRepair.Repair("Actually we should ship it.", "We should actually ship it.", "en"));
         Assert.Equal(

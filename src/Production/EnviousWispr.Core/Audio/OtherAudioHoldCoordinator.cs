@@ -95,6 +95,12 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
                 return Task.CompletedTask;
             }
 
+            // Nothing is put back under a hold; the next hold looks for itself before it reads volumes.
+            if (_activeHold is not null)
+            {
+                return _queueTail;
+            }
+
             _queueTail = EnqueueWork(_queueTail, () => ExecuteReplayOrphanHoldsAsync(cancellationToken));
             return _queueTail;
         }
@@ -204,6 +210,10 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
 
     private async Task ExecuteBeginAudioSessionHoldAsync(ActiveHoldState hold)
     {
+        // A program that is back since an earlier hold is still at the level that hold gave it. Putting
+        // it right first keeps this hold from remembering that level as the person's own (#649).
+        await ExecuteReplayOrphanHoldsAsync(hold.CancellationToken).ConfigureAwait(false);
+
         IReadOnlyList<OutputAudioSessionSnapshot> snapshots;
         try
         {
@@ -374,20 +384,9 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
                 return;
             }
 
-            var allResolved = await RestoreEntryAsync(entry, CancellationToken.None).ConfigureAwait(false);
-            if (allResolved || ShouldExpireOrphan(entry))
-            {
-                await TryDeleteJournalSafeAsync(entry.HoldId).ConfigureAwait(false);
-            }
-
-            if (allResolved)
-            {
-                Log(AppEventCode.OtherAudioHoldRestored);
-            }
-            else
-            {
-                Log(AppEventCode.OtherAudioHoldFailed);
-            }
+            var (owed, failed) = await RestoreEntryAsync(entry, CancellationToken.None).ConfigureAwait(false);
+            await SettleJournalAsync(entry, owed).ConfigureAwait(false);
+            Log(failed ? AppEventCode.OtherAudioHoldFailed : AppEventCode.OtherAudioHoldRestored);
         }
         finally
         {
@@ -442,15 +441,20 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
                 continue;
             }
 
-            var resolved = await RestoreEntryAsync(entry, cancellationToken).ConfigureAwait(false);
-            if (resolved)
+            var (owed, failed) = await RestoreEntryAsync(entry, cancellationToken).ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested)
             {
-                await TryDeleteJournalSafeAsync(entry.HoldId).ConfigureAwait(false);
-                recoveredAny = true;
+                break;
             }
-            else
+
+            await SettleJournalAsync(entry, owed).ConfigureAwait(false);
+            if (failed)
             {
                 Log(AppEventCode.OtherAudioHoldFailed);
+            }
+            else if (owed is null || owed.AudioSessions.Count < entry.AudioSessions.Count)
+            {
+                recoveredAny = true;
             }
         }
 
@@ -490,7 +494,8 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
                     session.ProcessId,
                     Math.Clamp(session.MasterVolume, 0.0f, 1.0f),
                     session.IsMuted,
-                    IntendedVolume: intendedVolume));
+                    IntendedVolume: intendedVolume,
+                    SessionIdentifier: session.SessionIdentifier));
             }
             else if (behavior == OtherAudioBehavior.Mute)
             {
@@ -505,7 +510,8 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
                     session.ProcessId,
                     Math.Clamp(session.MasterVolume, 0.0f, 1.0f),
                     session.IsMuted,
-                    IntendedMuted: true));
+                    IntendedMuted: true,
+                    SessionIdentifier: session.SessionIdentifier));
             }
         }
 
@@ -582,9 +588,18 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
         return null;
     }
 
-    private async Task<bool> RestoreEntryAsync(OtherAudioHoldJournalEntry entry, CancellationToken cancellationToken)
+    /// <summary>Puts back what a hold changed, and says what is still owed and whether anything failed.</summary>
+    /// <remarks>
+    /// A PROGRAM THAT CLOSED WHILE WE HELD ITS VOLUME IS STILL OWED (#649): Windows keeps that volume
+    /// for its next run. The note waits, and the same checks apply to that run - a level somebody has
+    /// changed since is left alone.
+    /// </remarks>
+    private async Task<(OtherAudioHoldJournalEntry? Owed, bool Failed)> RestoreEntryAsync(
+        OtherAudioHoldJournalEntry entry,
+        CancellationToken cancellationToken)
     {
-        var allResolved = true;
+        var failed = false;
+        var owed = new List<HeldAudioSessionRecord>();
 
         foreach (var record in entry.AudioSessions)
         {
@@ -595,13 +610,22 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
 
             try
             {
+                var session = record.SessionInstanceIdentifier;
                 var current = await _audioController
-                    .ReadSessionStateAsync(
-                        record.DeviceId,
-                        record.SessionInstanceIdentifier,
-                        record.ProcessId,
-                        cancellationToken)
+                    .ReadSessionStateAsync(record.DeviceId, session, record.ProcessId, cancellationToken)
                     .ConfigureAwait(false);
+                if (!current.Exists && !string.IsNullOrWhiteSpace(record.SessionIdentifier))
+                {
+                    session = record.SessionIdentifier;
+                    current = await _audioController
+                        .ReadSessionStateAsync(record.DeviceId, session, record.ProcessId, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!current.Exists)
+                    {
+                        owed.Add(record);
+                        continue;
+                    }
+                }
 
                 if (entry.Behavior == OtherAudioBehavior.TurnDown)
                 {
@@ -613,14 +637,15 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
                     var restored = await _audioController
                         .TrySetSessionVolumeAsync(
                             record.DeviceId,
-                            record.SessionInstanceIdentifier,
+                            session,
                             record.ProcessId,
                             Math.Clamp(record.OriginalVolume, 0.0f, 1.0f),
                             cancellationToken)
                         .ConfigureAwait(false);
                     if (!restored)
                     {
-                        allResolved = false;
+                        failed = true;
+                        owed.Add(record);
                     }
                 }
                 else if (entry.Behavior == OtherAudioBehavior.Mute)
@@ -633,27 +658,30 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
                     var restored = await _audioController
                         .TrySetSessionMuteAsync(
                             record.DeviceId,
-                            record.SessionInstanceIdentifier,
+                            session,
                             record.ProcessId,
                             record.OriginalMuted,
                             cancellationToken)
                         .ConfigureAwait(false);
                     if (!restored)
                     {
-                        allResolved = false;
+                        failed = true;
+                        owed.Add(record);
                     }
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                return false;
+                return (entry, true);
             }
             catch
             {
-                allResolved = false;
+                failed = true;
+                owed.Add(record);
             }
         }
 
+        var mediaOwed = false;
         if (entry.MediaSessions.Count > 0)
         {
             try
@@ -664,15 +692,42 @@ public sealed class OtherAudioHoldCoordinator : IAsyncDisposable
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                return false;
+                return (entry, true);
             }
             catch
             {
-                allResolved = false;
+                failed = true;
+                mediaOwed = true;
             }
         }
 
-        return allResolved;
+        return owed.Count == 0 && !mediaOwed
+            ? (null, failed)
+            : (entry with { AudioSessions = owed, MediaSessions = mediaOwed ? entry.MediaSessions : [] }, failed);
+    }
+
+    /// <summary>Removes a note that owes nothing or is too old, and otherwise keeps only what it owes.</summary>
+    private async Task SettleJournalAsync(OtherAudioHoldJournalEntry entry, OtherAudioHoldJournalEntry? owed)
+    {
+        if (owed is null || ShouldExpireOrphan(entry))
+        {
+            await TryDeleteJournalSafeAsync(entry.HoldId).ConfigureAwait(false);
+            return;
+        }
+
+        if (owed.AudioSessions.Count == entry.AudioSessions.Count)
+        {
+            return;
+        }
+
+        try
+        {
+            await _journalStore.WriteAsync(owed, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The fuller note stays; every restore checks the level before it writes.
+        }
     }
 
     private bool ShouldExpireOrphan(OtherAudioHoldJournalEntry entry) =>

@@ -378,6 +378,8 @@ public static partial class InverseTextNormalizer
         "okay", "ok", "alright", "yes", "yeah", "yep", "sure", "hey", "oh", "anyway", "cool", "great", "thanks",
     ], StringComparer.Ordinal);
     private static readonly HashSet<string> SlashParticles = new(["off", "down"], StringComparer.Ordinal);
+    // What people slash. No command is named after one of these.
+    private static readonly HashSet<string> SlashVerbObjects = new(["prices", "costs", "budgets", "spending", "taxes", "fees", "rates", "jobs", "staff", "wages", "salaries", "funding", "waste"], StringComparer.Ordinal);
     private static readonly HashSet<string> SlashParticleVerbs = new(["kick", "kicked", "kicking", "fire", "fired", "firing"], StringComparer.Ordinal);
     private static readonly HashSet<string> SlashDestinationWords = new(["switch", "switched", "switching", "back", "over", "straight", "directly"], StringComparer.Ordinal);
     private static readonly HashSet<string> SlashCommandNouns = new(["command", "commands", "skill", "skills", "shortcut", "shortcuts"], StringComparer.Ordinal);
@@ -545,6 +547,14 @@ public static partial class InverseTextNormalizer
         }
 
         if (c.CapitalisedMidSentence)
+        {
+            return SlashReading.Word;
+        }
+
+        // "Slash prices before Friday." and "Please slash costs." are the verb. "slash costs command" and a
+        // second "slash" after the word say otherwise.
+        if (l is "" or "please" && SlashVerbObjects.Contains(r) &&
+            c.AfterRight != "slash" && !SlashCommandNouns.Contains(c.AfterRight))
         {
             return SlashReading.Word;
         }

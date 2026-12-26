@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using NAudio.CoreAudioApi;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
@@ -766,6 +767,8 @@ public sealed class WasapiAudioCaptureTests
 
         public bool ThrowInvalidOpOnStart { get; init; }
 
+        public Exception? StartFailure { get; init; }
+
         public bool IsMuted { get; set; }
 
         public bool IsEndpointMuted() => IsMuted;
@@ -777,6 +780,11 @@ public sealed class WasapiAudioCaptureTests
         public void Start()
         {
             StartCount++;
+            if (StartFailure is not null)
+            {
+                throw StartFailure;
+            }
+
             if (ThrowInvalidOpOnStart)
             {
                 throw new InvalidOperationException("cold bluetooth start transient");
@@ -823,6 +831,42 @@ public sealed class WasapiAudioCaptureTests
             Disposed = true;
             return ValueTask.CompletedTask;
         }
+    }
+
+    /// <summary>With Windows' privacy switch off the refusal arrives at Start, as a COM error. Ref: #649.</summary>
+    [Theory]
+    [InlineData(MicrophoneConsent.Unknown, AppErrorCode.AccessDenied)]
+    [InlineData(MicrophoneConsent.Allowed, AppErrorCode.AudioDeviceUnavailable)] // something else refused
+    public async Task ARefusalAtStartNamesThePrivacySwitchOnlyWhenItCouldBeTheSwitch(MicrophoneConsent consent, AppErrorCode expected)
+    {
+        await using var capture = new WasapiAudioCapture(
+            new FakeRecorderFactory(new FakeRecorderSession
+            {
+                StartFailure = new CoreAudioException(unchecked((int)0x80070005)),
+            }),
+            TestTimeout,
+            readConsent: () => consent);
+
+        var started = await capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create()));
+
+        Assert.Equal(expected, started.Error?.Code);
+    }
+
+    /// <summary>No default device is "no microphone"; a saved one that is gone is retried on the default. Ref: #649.</summary>
+    [Theory]
+    [InlineData(null, AppErrorCode.AudioDeviceNotFound)]
+    [InlineData("saved-mic", AppErrorCode.AudioDeviceUnavailable)]
+    public async Task NoMicrophoneAtAllIsNotReportedAsAnUnresponsiveOne(string? deviceId, AppErrorCode expected)
+    {
+        await using var capture = new WasapiAudioCapture(
+            new FakeRecorderFactory(new CoreAudioException(unchecked((int)0x80070490))),
+            TestTimeout,
+            readConsent: () => MicrophoneConsent.Allowed);
+        var device = deviceId is null ? (AudioDeviceId?)null : new AudioDeviceId(deviceId);
+
+        var started = await capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create(), device));
+
+        Assert.Equal(expected, started.Error?.Code);
     }
 
     [Fact]

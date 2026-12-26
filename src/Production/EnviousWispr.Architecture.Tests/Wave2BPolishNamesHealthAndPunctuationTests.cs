@@ -1056,7 +1056,6 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
         DiagnosticRetentionDays: 30,
         ShareTelemetry: true,
         TelemetryAvailable: true,
-        MicrophoneId: "mic-2",
         PasteLastShortcut: "Alt+Shift+Z",
         CopyLastShortcut: "Ctrl+Shift+F9");
 

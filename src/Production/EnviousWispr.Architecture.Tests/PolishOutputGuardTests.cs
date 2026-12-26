@@ -398,8 +398,8 @@ public sealed class PolishOutputGuardTests
     public void ADictatedHeadingIsKeptEvenWhenItIsNotTheFirstThingSaid()
     {
         // Comparing position zero lost a heading somebody dictated after one other word.
-        const string said = "okay here is the plan we launch on Tuesday and review on Thursday";
-        const string wrote = "Here is the plan:\n\nWe launch on Tuesday and review on Thursday.";
+        const string said = "okay here is the final version we launch on Tuesday and review on Thursday";
+        const string wrote = "Here is the final version:\n\nWe launch on Tuesday and review on Thursday.";
 
         Assert.Equal(wrote, PolishOutputGuard.Review(said, wrote).Text);
     }
@@ -419,16 +419,72 @@ public sealed class PolishOutputGuardTests
     }
 
     [Theory]
-    [InlineData("okay! here is the plan we launch on Tuesday")]
-    [InlineData("okay, here is the plan we launch on Tuesday")]
-    [InlineData("so... here is the plan we launch on Tuesday")]
-    [InlineData("well - here is the plan we launch on Tuesday")]
+    [InlineData("okay! here is the final version we launch on Tuesday")]
+    [InlineData("okay, here is the final version we launch on Tuesday")]
+    [InlineData("so... here is the final version we launch on Tuesday")]
+    [InlineData("well - here is the final version we launch on Tuesday")]
+    [InlineData("here is, the final version we launch on Tuesday")]
+    [InlineData("here’s the final version we launch on Tuesday")]
+    [InlineData("okay, 'here is the final version' we launch on Tuesday")]
     public void PunctuationAfterALeadInDoesNotCostSomebodyTheirHeading(string said)
     {
         // A listed set of characters to trim left "okay!" with its exclamation mark standing between
         // the lead-in and the heading, and a real dictated line was deleted over it.
-        const string wrote = "Here is the plan:\n\nWe launch on Tuesday.";
+        var heading = said.Contains('’', StringComparison.Ordinal) ? "Here's the final version:" : "Here is the final version:";
+        var wrote = heading + "\n\nWe launch on Tuesday.";
 
         Assert.Equal(wrote, PolishOutputGuard.Review(said, wrote).Text);
+    }
+
+    [Theory]
+    [InlineData(
+        "Today, here are my priorities for the week. Ship the release, call the bank, book the flights.",
+        "Here are my priorities for the week:\n- Ship the release\n- Call the bank\n- Book the flights")]
+    [InlineData(
+        "send them the corrected figures for Q3, revenue is four million",
+        "The corrected figures for Q3:\n- Revenue is four million")]
+    [InlineData(
+        "there are three things below the fold, pricing, reviews and the footer",
+        "Below the fold, three things:\n- Pricing\n- Reviews\n- The footer")]
+    public void AListLeadInThatOpensLikeAModelIsKept(string said, string wrote)
+    {
+        // The model is asked to keep the lead-in of a list on its own line, so it writes these. #668.
+        Assert.Equal(wrote, PolishOutputGuard.Review(said, wrote).Text);
+    }
+
+    [Fact]
+    public void ATranslatedHeadingThatIsNotAListedLineIsKept()
+    {
+        // Words cannot be compared across languages, so only the listed lines may go.
+        const string Wrote = "Transcript:\nThe meeting is at three o'clock.";
+
+        var review = PolishOutputGuard.Review(
+            "Transcription : la réunion est à trois heures",
+            Wrote,
+            inferQuestionFromOpening: false,
+            isTranslation: true);
+
+        Assert.Equal(Wrote, review.Text);
+    }
+
+    [Theory]
+    [InlineData("Here is the cleaned transcript:")]
+    [InlineData("Here is the cleaned transcript :")]
+    [InlineData("Here's your cleaned-up text:")]
+    [InlineData("Below is the corrected version:")]
+    [InlineData("The polished text:")]
+    [InlineData("Cleaned:")]
+    [InlineData("Here is the translation:")]
+    [InlineData("Here you go:")]
+    [InlineData("Transcript to clean:")]
+    [InlineData("Certainly. Here is the polished text:")]
+    [InlineData("Here’s the cleaned version of your speech-to-text output:")]
+    public void ALineAboutTheTextItselfIsStillRemoved(string wrapper)
+    {
+        var review = PolishOutputGuard.Review(
+            "please send the invoice today",
+            wrapper + "\nPlease send the invoice today.");
+
+        Assert.Equal("Please send the invoice today.", review.Text);
     }
 }

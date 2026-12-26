@@ -133,7 +133,6 @@ public sealed class WindowPresentationSessionTests
         var stored = store.LastSaved!;
         Assert.Contains(stored.UserData.CustomWords, entry => entry.Replacement == "EnviousWispr");
         Assert.Equal(45, stored.Preferences.History.RetentionDays);
-        Assert.Equal("mic-2", stored.PreferredMicrophoneId);
         Assert.Equal(stored, session.Settings.Current);
 
         var view = await session.History.LoadAsync().WaitAsync(Patience);
@@ -453,7 +452,7 @@ public sealed class WindowPresentationSessionTests
 
     private static GeneralSettingsInput General() => new(
         "F8", "Escape", "Ctrl+Alt+W", 1, true, false, true, false, "fr", 0, 1, true, true, 3.5, 2, "llama3", "http://localhost:11434",
-        true, 45, 2, true, 1, true, true, RecordingSoundPairing.AirGlint, true, true, 30, true, true, "mic-2", "Alt+Shift+Z", "");
+        true, 45, 2, true, 1, true, true, RecordingSoundPairing.AirGlint, true, true, 30, true, true, "Alt+Shift+Z", "");
 
     private sealed class World
     {

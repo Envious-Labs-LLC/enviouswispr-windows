@@ -5,6 +5,24 @@ using EnviousWispr.Services.Input;
 
 namespace EnviousWispr.Architecture.Tests;
 
+/// <summary>A session with no desktop (an agent's background shell) has no keyboard layout and can load none.</summary>
+public sealed class KeyboardLayoutTheoryAttribute : TheoryAttribute
+{
+    public KeyboardLayoutTheoryAttribute()
+    {
+        // Never on CI, where a layout that will not load must fail.
+        if (Environment.GetEnvironmentVariable("CI") != "true" && GetKeyboardLayoutList(0, 0) == 0)
+        {
+            // The run prints a skipped test's name and not this reason, so the name says it too.
+            DisplayName = "AltGrTypingChordTests.RealLayoutsAnswerAsTheyType: not run here, no desktop (6 cases)";
+            Skip = "Not run here: this session has no desktop, so Windows loads no keyboard layout (6 cases).";
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetKeyboardLayoutList(int count, nint layouts);
+}
+
 /// <summary>A Ctrl+Alt binding stands aside when the person's layout types a character with it. Ref: #206.</summary>
 public sealed class AltGrTypingChordTests
 {
@@ -128,7 +146,7 @@ public sealed class AltGrTypingChordTests
     }
 
     /// <summary>The real layouts. Built from literals: what each layout types is a fact about Windows, not about us.</summary>
-    [Theory]
+    [KeyboardLayoutTheory]
     [InlineData("0000040E", 'W', true)]   // Hungarian: AltGr+W is "|"
     [InlineData("0000040E", 'V', true)]   // Hungarian: AltGr+V is "@"
     [InlineData("00000405", 'W', true)]   // Czech: AltGr+W is "|"
