@@ -387,6 +387,10 @@ public sealed partial class MainWindow
             }
 
             ApplySettingsToControls();
+            if (accepted)
+            {
+                await NotifyHistoryChangedAsync().ConfigureAwait(true);
+            }
         }
     }
 

@@ -728,7 +728,8 @@ public sealed partial class MainWindow
 
         var kept = _settings.Preferences.History.RetentionDays;
         var chosen = (int)SelectedRetentionDays();
-        if (RetentionDays.Shortens(kept, chosen))
+        var shorter = RetentionDays.Shortens(kept, chosen);
+        if (shorter)
         {
             // The list goes back first: a save made by another control meanwhile must not carry the new time.
             ShowKeepTime(kept);
@@ -741,6 +742,11 @@ public sealed partial class MainWindow
         }
 
         await TriggerAutoSaveAsync().ConfigureAwait(true);
+        if (shorter)
+        {
+            // What the question counted goes now, not at the next dictation.
+            await NotifyHistoryChangedAsync().ConfigureAwait(true);
+        }
     }
 
     private void ShowKeepTime(int days) => WithApplyingSettings(() =>
