@@ -105,6 +105,7 @@ public sealed class CancelledTakeFinisherTests
         world.Coordinator.BecameIdle += () => Interlocked.Increment(ref quietAgain);
         world.Engine.Release();
         Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(Patience));
+        Assert.True(await world.Persistence.DrainPendingHistoryAsync(Patience));
 
         Assert.Equal(leftForTheNextLaunch, new RecoverySpoolStore(spools.DirectoryPath).ListOrphanSpools().Count);
         // What waited for a quiet app (a pending update) is told when the last write-up ends.

@@ -14,6 +14,9 @@ public sealed record HistoryRetentionChoiceState(
     IReadOnlyList<HistoryRetentionOption> Options,
     int SelectedIndex);
 
+/// <summary>What a shorter keep time would delete at once: History entries, and how many have a saved recording.</summary>
+public sealed record HistoryRemoval(int Entries, int Recordings);
+
 /// <summary>
 /// Builds preset retention options while preserving any custom day count loaded from existing settings.
 /// </summary>
@@ -75,6 +78,25 @@ public static class HistoryRetentionChoices
                 HistoryPreferences.Default.RetentionDays,
                 RetentionDays.HistoryMinimum,
                 RetentionDays.HistoryMaximum);
+
+    /// <summary>
+    /// What is asked before a shorter keep time is saved. A null <paramref name="removal"/> means History could not
+    /// be counted, which is said rather than shown as none. Ref: #651.
+    /// </summary>
+    public static (string Title, string Body) ShorterKeepTimeQuestion(int days, HistoryRemoval? removal)
+    {
+        var period = days switch { 365 => "1 year", 1 => "1 day", _ => $"{days} days" };
+        var body = removal switch
+        {
+            null => "The entries this deletes can't be counted right now.",
+            { Entries: 1, Recordings: 0 } => "1 History entry is older and will be deleted.",
+            { Entries: 1 } => "1 History entry is older and will be deleted, with its saved recording.",
+            { Recordings: 0 } => $"{removal.Entries} History entries are older and will be deleted.",
+            { Recordings: 1 } => $"{removal.Entries} History entries are older and will be deleted, with 1 saved recording.",
+            _ => $"{removal.Entries} History entries are older and will be deleted, with {removal.Recordings} saved recordings.",
+        };
+        return ($"Keep for {period}?", $"{body} This can't be undone.");
+    }
 
     private static bool IsPreset(int days) => Array.Exists(Presets, preset => preset.Days == days);
 

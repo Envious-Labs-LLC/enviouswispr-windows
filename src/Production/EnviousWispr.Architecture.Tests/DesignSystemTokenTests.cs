@@ -3562,7 +3562,7 @@ public sealed partial class DesignSystemTokenTests
 
         Assert.DoesNotContain(window.Descendants(), e => (string?)e.Attribute(xaml + "Name") == "RetentionDaysBox");
         var retentionCombo = FindNamedElement(window, "RetentionDaysComboBox");
-        Assert.Equal("ComboBox", retentionCombo.Name.LocalName);
+        Assert.Equal("KeepTimeComboBox", retentionCombo.Name.LocalName);
         Assert.Equal("{StaticResource BrandTrimmedDisplayNameTemplate}", (string?)retentionCombo.Attribute("ItemTemplate"));
 
         foreach (var boxName in new[] { "AutoStopSecondsBox", "DiagnosticRetentionDaysBox" })

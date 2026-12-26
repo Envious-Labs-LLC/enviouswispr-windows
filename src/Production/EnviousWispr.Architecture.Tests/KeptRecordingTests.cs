@@ -40,6 +40,8 @@ public sealed class KeptRecordingTests
         using var take = await RecordedTake.StartAsync(clock, milliseconds);
         var release = take.World.SubmitAsync(PushToTalkSignal.Released);
         await take.World.Engine.Entered.Task.WaitAsync(Patience);
+        // The file is finished beside the transcription (#663). The fake clock must not outrun the real disk.
+        await take.World.Persistence.WaitForRecordingCopyAsync(take.World.SessionId).WaitAsync(Patience);
 
         clock.Advance(TimeSpan.FromMinutes(4));
         await release.WaitAsync(Patience);
@@ -70,6 +72,22 @@ public sealed class KeptRecordingTests
         await take.World.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
 
         Assert.Equal(1, take.LeftForTheNextLaunch);
+    }
+
+    [Theory]
+    [InlineData(2_000, "This dictation could not be transcribed. Its recording is safe and is transcribed the next time EnviousWispr starts.")]
+    // Shorter than the next launch will read: the line must not promise it.
+    [InlineData(300, "This dictation could not be transcribed. If it happens again, restart EnviousWispr.")]
+    public async Task AFailedTranscriptionSaysWhetherTheRecordingIsKept(int milliseconds, string line)
+    {
+        using var take = await RecordedTake.StartAsync(milliseconds: milliseconds);
+        take.World.Engine.Hold = false;
+        take.World.Engine.BeforeReturning = () => throw new TranscriptionEngineException(
+            new AppError(AppErrorCode.TranscriptionFailed, AppErrorStage.FinalAsr, CanRetry: true));
+
+        await take.World.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
+
+        Assert.Equal(line, take.World.View.Statuses[^1].Text);
     }
 
     [Fact]
@@ -109,6 +127,11 @@ public sealed class KeptRecordingTests
             return take;
         }
 
-        public void Dispose() => _temp.Dispose();
+        public void Dispose()
+        {
+            // The recording file is finished beside the dictation (#663), and the exit waits for it so.
+            World.Persistence.DrainPendingHistoryAsync(Patience).GetAwaiter().GetResult();
+            _temp.Dispose();
+        }
     }
 }

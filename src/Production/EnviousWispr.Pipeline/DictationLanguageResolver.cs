@@ -157,17 +157,28 @@ public static class DictationLanguageResolver
         }
 
         var topBase = SeamCasingPolicies.NormalizeBaseCode(fromDictation.TopHypothesis);
-        var englishVeto = topBase is not null &&
+        var foreignGuess = topBase is not null &&
             !string.Equals(topBase, "en", StringComparison.Ordinal) &&
             PermitsEnglishVeto(dictationBucket);
+        // A few plain words guess badly ("Set a timer for ten minutes" reads as Norwegian at 0.58), so they
+        // need a surer guess to lose the English rules (#658). The guess is still not learned from.
+        var englishVeto = foreignGuess &&
+            (fromDictation.TopConfidence >= ShortTakeVetoConfidence || !IsShortPlainText(text));
 
         return new DictationLanguageResolution(
             Language: null,
-            LearnLanguage: englishVeto ? null : fromDictation.TopHypothesis,
+            LearnLanguage: foreignGuess ? null : fromDictation.TopHypothesis,
             Source: DictationLanguageSource.None,
             ConfidenceBucket: dictationBucket,
             EnglishVeto: englishVeto);
     }
+
+    private const double ShortTakeVetoConfidence = 0.70;
+    private const int ShortTakeWords = 7;
+
+    private static bool IsShortPlainText(string text) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length < ShortTakeWords &&
+        text.All(static character => !char.IsLetter(character) || char.IsAsciiLetter(character));
 
     public static IReadOnlyList<string> BuildProtectedWords(
         IEnumerable<CustomWordEntry>? customWords,

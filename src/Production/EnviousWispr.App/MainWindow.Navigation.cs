@@ -386,6 +386,12 @@ public sealed partial class MainWindow
 
         _wasOnHistory = isHistoryPage;
 
+        // A meeting's sound has no button anywhere but on its own page (#644).
+        if (resolvedTag != "meeting-detail" && _activeDetailMeetingId is { } meeting)
+        {
+            _audioPlayback.Stop(meeting);
+        }
+
         var pageKey = PageKeyForTag(resolvedTag);
         _pageRegistry.ActivateContentPage(pageKey);
 
