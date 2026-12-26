@@ -308,12 +308,14 @@ public sealed partial class MainWindow
 
         var idsToDelete = _selectedHistoryIds.ToArray();
         var count = idsToDelete.Length;
+        var meetings = await _session.History.CountMeetingsAsync(idsToDelete).ConfigureAwait(true);
+        var question = HistoryDeleteCopy.Selected(count, meetings);
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = count == 1 ? "Delete 1 selected dictation?" : $"Delete {count} selected dictations?",
-            Content = "This permanently removes the selected transcripts from local history. Settings, dictionary entries, and snippets are not affected.",
-            PrimaryButtonText = count == 1 ? "Delete dictation" : $"Delete {count} dictations",
+            Title = question.Title,
+            Content = question.Body,
+            PrimaryButtonText = question.Confirm,
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
@@ -351,7 +353,7 @@ public sealed partial class MainWindow
                     CleanupEntryUiState(id);
                 }
 
-                _lastBulkDeletionSummary = count == 1 ? "1 dictation deleted." : $"{count} dictations deleted.";
+                _lastBulkDeletionSummary = HistoryDeleteCopy.Deleted(count, meetings);
                 await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
             }
             else
@@ -378,12 +380,13 @@ public sealed partial class MainWindow
             return;
         }
 
+        var question = HistoryDeleteCopy.All(await _session.History.CountMeetingsAsync().ConfigureAwait(true));
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = "Delete all dictation history?",
-            Content = "This permanently removes every locally saved transcript. Settings, dictionary entries, and snippets are not affected.",
-            PrimaryButtonText = "Delete all",
+            Title = question.Title,
+            Content = question.Body,
+            PrimaryButtonText = question.Confirm,
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,

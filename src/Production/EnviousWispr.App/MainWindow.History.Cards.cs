@@ -517,6 +517,14 @@ public sealed partial class MainWindow
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
+        if (selected.IsMeeting)
+        {
+            // Removing a meeting's card removes the meeting, so it asks what the meeting page asks.
+            dialog.Title = HistoryDeleteCopy.Meeting.Title;
+            dialog.Content = HistoryDeleteCopy.Meeting.Body;
+            dialog.PrimaryButtonText = HistoryDeleteCopy.Meeting.Confirm;
+        }
+
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary)
         {
             return;

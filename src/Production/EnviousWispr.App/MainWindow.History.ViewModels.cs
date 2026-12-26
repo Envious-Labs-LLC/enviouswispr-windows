@@ -173,6 +173,10 @@ public sealed partial class MainWindow
 
         public Visibility FileChipVisibility { get; }
 
+        public bool IsMeeting => _entry.MeetingId is not null;
+
+        public string DeleteMenuText => IsMeeting ? "Delete meeting" : "Delete dictation";
+
         public Visibility MeetingChipVisibility =>
             _entry.MeetingId is not null ? Visibility.Visible : Visibility.Collapsed;
 

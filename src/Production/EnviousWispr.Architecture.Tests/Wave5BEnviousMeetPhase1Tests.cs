@@ -726,7 +726,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
     }
 
     [Fact]
-    public async Task SqliteHistoryDeleteClearAndRetentionPruneCleanLinkedMeetingDirectories()
+    public async Task SqliteHistoryDeleteAndClearCleanLinkedMeetingDirectoriesAndRetentionLeavesThem()
     {
         await WithTempDirAsync(async dir =>
         {
@@ -779,16 +779,16 @@ public sealed class Wave5BEnviousMeetPhase1Tests
             Assert.False(Directory.Exists(store.GetMeetingDirectory(m1.Id)));
             Assert.True(Directory.Exists(store.GetMeetingDirectory(m2.Id)));
 
-            // 2. Retention pruning (30 days) on LoadAsync -> deletes M2 (40 days old).
+            // 2. Retention (30 days) on LoadAsync leaves M2 (40 days old): a meeting goes only when the person deletes it.
             await historyStore.LoadAsync(retentionDays: 30, now: now);
-            await Task.WhenAll(deletions);
-            deletions.Clear();
-            Assert.False(Directory.Exists(store.GetMeetingDirectory(m2.Id)));
+            Assert.Empty(deletions);
+            Assert.True(Directory.Exists(store.GetMeetingDirectory(m2.Id)));
             Assert.True(Directory.Exists(store.GetMeetingDirectory(m3.Id)));
 
-            // 3. ClearAsync -> deletes remaining M3 meeting folder.
+            // 3. ClearAsync -> deletes the remaining M2 and M3 meeting folders.
             Assert.True((await historyStore.ClearAsync()).Succeeded);
             await Task.WhenAll(deletions);
+            Assert.False(Directory.Exists(store.GetMeetingDirectory(m2.Id)));
             Assert.False(Directory.Exists(store.GetMeetingDirectory(m3.Id)));
         });
     }
@@ -837,7 +837,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
     }
 
     [Fact]
-    public async Task SqliteHistoryQueryPageAndMatchingIdsPastRetentionCleanLinkedMeetingDirectories()
+    public async Task SqliteHistoryQueryPageAndMatchingIdsPastRetentionKeepLinkedMeetingDirectories()
     {
         await WithTempDirAsync(async dir =>
         {
@@ -886,20 +886,15 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                     now: now);
             }
 
-            // QueryPageAsync (opening History view) at 30-day retention prunes expiredForPage (45d old) & cleans folder.
+            // Opening History at a 30-day keep time, then at 7 days, shows every meeting and touches no folder.
             var page = await historyStore.QueryPageAsync(new HistoryPageQuery(30, now, 20, "", HistoryEntryKindFilter.Meeting));
-            await Task.WhenAll(deletions);
-            deletions.Clear();
-            Assert.Equal(2, page.Entries.Count);
-            Assert.False(Directory.Exists(store.GetMeetingDirectory(expiredForPage.Id)));
-            Assert.True(Directory.Exists(store.GetMeetingDirectory(expiredForIds.Id)));
-
-            // QueryMatchingIdsAsync at 7-day retention prunes expiredForIds (12d old) & cleans folder.
-            var remainingIds = await historyStore.QueryMatchingIdsAsync(new HistoryPageQuery(7, now, 20, "", HistoryEntryKindFilter.Meeting));
-            await Task.WhenAll(deletions);
-            Assert.Equal([recent.HistoryEntryId], remainingIds);
-            Assert.False(Directory.Exists(store.GetMeetingDirectory(expiredForIds.Id)));
-            Assert.True(Directory.Exists(store.GetMeetingDirectory(recent.Id)));
+            Assert.Equal(3, page.Entries.Count);
+            var ids = await historyStore.QueryMatchingIdsAsync(new HistoryPageQuery(7, now, 20, "", HistoryEntryKindFilter.Meeting));
+            Assert.Equal([recent.HistoryEntryId, expiredForIds.HistoryEntryId, expiredForPage.HistoryEntryId], ids);
+            Assert.Empty(deletions);
+            Assert.All(
+                new[] { expiredForPage, expiredForIds, recent },
+                m => Assert.True(Directory.Exists(store.GetMeetingDirectory(m.Id))));
         });
     }
 

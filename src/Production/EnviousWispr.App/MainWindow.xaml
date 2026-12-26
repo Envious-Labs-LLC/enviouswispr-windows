@@ -637,7 +637,7 @@
                                                                                         <MenuFlyoutItem Text="WebVTT (.vtt) · Web players" Tag="{Binding}" Click="CardExportVttMenuItem_Click" />
                                                                                     </MenuFlyoutSubItem>
                                                                                     <MenuFlyoutSeparator />
-                                                                                    <MenuFlyoutItem Text="Delete dictation" Tag="{Binding}" Foreground="{ThemeResource BrandErrorBrush}" Click="CardDeleteButton_Click">
+                                                                                    <MenuFlyoutItem Text="{Binding DeleteMenuText}" Tag="{Binding}" Foreground="{ThemeResource BrandErrorBrush}" Click="CardDeleteButton_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE74D;" Foreground="{ThemeResource BrandErrorBrush}" />
                                                                                         </MenuFlyoutItem.Icon>

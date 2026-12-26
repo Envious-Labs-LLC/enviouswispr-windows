@@ -445,8 +445,8 @@ public static class HistoryDiaryPresentation
         var retentionBody = historyRetentionDays switch
         {
             <= 0 => "History stays on this PC until you delete it. Escape Recovery copies expire after 24 hours unless you choose Keep. Change retention anytime in Settings > App Settings > Privacy.",
-            1 => "History stays on this PC for 1 day. Escape Recovery copies expire after 24 hours unless you choose Keep, which keeps them under your 1-day history retention. Change retention anytime in Settings > App Settings > Privacy.",
-            _ => $"History stays on this PC for {historyRetentionDays} days. Escape Recovery copies expire after 24 hours unless you choose Keep, which keeps them under that {historyRetentionDays}-day retention. Change retention anytime in Settings > App Settings > Privacy.",
+            1 => "History stays on this PC for 1 day. Meetings stay until you delete them. Escape Recovery copies expire after 24 hours unless you choose Keep, which keeps them under your 1-day history retention. Change retention anytime in Settings > App Settings > Privacy.",
+            _ => $"History stays on this PC for {historyRetentionDays} days. Meetings stay until you delete them. Escape Recovery copies expire after 24 hours unless you choose Keep, which keeps them under that {historyRetentionDays}-day retention. Change retention anytime in Settings > App Settings > Privacy.",
         };
 
         return

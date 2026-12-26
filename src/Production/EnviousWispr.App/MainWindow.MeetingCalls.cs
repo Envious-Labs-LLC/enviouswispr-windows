@@ -43,7 +43,6 @@ public sealed partial class MainWindow
         UpdateCallDetectionControls(snapshot.Preferences.CallDetectionMode);
         SyncFollowCallMuteSwitch(view, snapshot.Preferences.FollowCallMuteInMeetings);
         RefreshMeetingMuteStatusBadge(view, snapshot);
-        RefreshMeetingStorageSummary(view);
         RefreshMeetingAboutYouVisibility(snapshot.Preferences.SummaryProvider);
         RefreshMeetingLiveWordsPanel(snapshot);
     }
@@ -77,14 +76,6 @@ public sealed partial class MainWindow
         }
 
         RenderMeetingMuteStatusBadge(view, null);
-    }
-
-    private void RefreshMeetingStorageSummary(Pages.MeetingsPageView view)
-    {
-        var historyPrefs = _settings.Preferences.History;
-        view.MeetingStorageSummaryText.Text = MeetingStorageCopy.FormatRetentionAndStorageSummary(
-            historyPrefs.IsEnabled,
-            historyPrefs.RetentionDays);
     }
 
     internal void RefreshMeetingAboutYouVisibility(PolishProvider? overrideProvider = null)
