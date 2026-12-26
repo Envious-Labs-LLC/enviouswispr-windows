@@ -64,7 +64,7 @@
                             Grid.Column="0"
                             Content="Bug report"
                             HorizontalAlignment="Stretch"
-                            Style="{StaticResource BrandSegmentedActiveButtonStyle}"
+                            AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}"
                             AutomationProperties.Name="Bug report"
                             Click="CategoryButton_Click" />
                         <Button

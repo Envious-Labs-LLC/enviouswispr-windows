@@ -110,6 +110,27 @@ public sealed class KeyboardAndScreenReaderTests
     public void WhatTheEyeSeesIsAlsoSaid(string file, string call) =>
         Assert.Contains(call, Source(file).ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
+    [Fact]
+    public void AClickOnAShortcutBoxStillStartsARecording() =>
+        // The box marks a tap handled, so a handler written in the markup never hears it.
+        Assert.Contains("new TappedEventHandler(HotkeyBoxTapped), handledEventsToo: true", Source("MainWindow.Settings.cs"), StringComparison.Ordinal);
+
+    [Fact]
+    public void AButtonDrawnAsChosenFromTheStartSaysSo()
+    {
+        var chosen = Directory.EnumerateFiles(AppPath("."), "*.xaml", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(path => XDocument.Load(path).Descendants())
+            .Where(element => element.Name.LocalName == "Button" &&
+                ((string?)element.Attribute("Style"))?.Contains("ActiveButtonStyle", StringComparison.Ordinal) == true &&
+                (string?)element.Attribute("Content") != "Hide edits")
+            .ToArray();
+
+        Assert.NotEmpty(chosen);
+        Assert.All(chosen, button => Assert.Equal("Selected", (string?)button.Attribute("AutomationProperties.ItemStatus")));
+    }
+
     [Theory]
     [InlineData("Controls/FeedbackPopoverView.xaml", "EmailValidationText")]
     [InlineData("Pages/Settings/AiPolishSectionView.xaml", "ChatGptSubtitleText")]

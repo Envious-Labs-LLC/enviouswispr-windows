@@ -579,7 +579,7 @@
                         <StackPanel HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                             <Border HorizontalAlignment="Center" CornerRadius="9" Background="{ThemeResource BrandAccentLightBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                    <Button x:Name="OnboardingPolishTabLocalButton" x:FieldModifier="internal" Click="OnboardingPolishTabLocalButton_Click" Content="On this PC" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
+                                    <Button x:Name="OnboardingPolishTabLocalButton" x:FieldModifier="internal" Click="OnboardingPolishTabLocalButton_Click" Content="On this PC" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
                                     <Button x:Name="OnboardingPolishTabCloudButton" x:FieldModifier="internal" Click="OnboardingPolishTabCloudButton_Click" Content="Cloud" Style="{StaticResource BrandSegmentedButtonStyle}" />
                                 </StackPanel>
                             </Border>
@@ -645,7 +645,7 @@
                                     <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Choose your cloud provider" />
                                     <Border CornerRadius="9" Background="{ThemeResource BrandAccentLightBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" HorizontalAlignment="Left">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                            <Button x:Name="OnboardingCloudOpenAiButton" x:FieldModifier="internal" Click="OnboardingCloudProviderButton_Click" Tag="OpenAI" Content="OpenAI" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
+                                            <Button x:Name="OnboardingCloudOpenAiButton" x:FieldModifier="internal" Click="OnboardingCloudProviderButton_Click" Tag="OpenAI" Content="OpenAI" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
                                             <Button x:Name="OnboardingCloudGeminiButton" x:FieldModifier="internal" Click="OnboardingCloudProviderButton_Click" Tag="Gemini" Content="Gemini" Style="{StaticResource BrandSegmentedButtonStyle}" />
                                             <Button x:Name="OnboardingCloudClaudeButton" x:FieldModifier="internal" Click="OnboardingCloudProviderButton_Click" Tag="Claude" Content="Claude" Style="{StaticResource BrandSegmentedButtonStyle}" />
                                         </StackPanel>

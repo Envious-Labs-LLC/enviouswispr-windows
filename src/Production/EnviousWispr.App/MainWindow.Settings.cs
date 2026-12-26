@@ -421,6 +421,8 @@ public sealed partial class MainWindow
                 KeybindCaptureActiveChanged?.Invoke(false);
                 _ = TriggerAutoSaveAsync();
             };
+            // The box marks a tap handled, so a handler written in the markup never hears a click. Ref: #660.
+            box.AddHandler(UIElement.TappedEvent, new TappedEventHandler(HotkeyBoxTapped), handledEventsToo: true);
         }
     }
 
