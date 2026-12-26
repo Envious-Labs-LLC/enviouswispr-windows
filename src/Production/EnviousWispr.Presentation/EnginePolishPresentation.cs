@@ -356,8 +356,10 @@ public static class EnginePolishPresentation
     {
         (FinalAsrEngine.Whisper, true) => "0.4 s",
         (FinalAsrEngine.Whisper, false) => "4.5 s",
-        // Parakeet stays on the processor, whatever the card.
-        (FinalAsrEngine.Parakeet, _) => "1.5 s",
+        // Parakeet stays on the processor, whatever the card. Measured in the app itself, where parts are read while
+        // the person speaks: release to words for three 30 second dictations at normal priority, the middle one of
+        // 0.22, 0.29 and 0.37 s (#633).
+        (FinalAsrEngine.Parakeet, _) => "0.3 s",
         (FinalAsrEngine.CohereLarge, true) => "0.6 s",
         (FinalAsrEngine.CohereLarge, false) => "1.9 s",
         (FinalAsrEngine.CohereSmall, true) => "0.6 s",
