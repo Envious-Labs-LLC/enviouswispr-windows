@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using EnviousWispr.Core.Input;
 
@@ -109,6 +110,28 @@ public sealed class KeyboardAndScreenReaderTests
     [InlineData("MainWindow.History.cs", "SetName(HistoryAppFilterButton")]
     public void WhatTheEyeSeesIsAlsoSaid(string file, string call) =>
         Assert.Contains(call, Source(file).ReplaceLineEndings("\n"), StringComparison.Ordinal);
+
+    [Fact]
+    public void AShortcutHintIsWrittenInTheCardOfTheBoxBeingRecorded()
+    {
+        var view = XDocument.Load(AppPath("Pages/Settings/KeybindsSectionView.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        // A card with no line of its own uses the page's line, which sits under the shortcuts card.
+        string HintBeside(string box) => view.Descendants()
+            .Single(element => (string?)element.Attribute(x + "Name") == box)
+            .Ancestors().First(element => ((string?)element.Attribute("Style"))?.Contains("BrandSettingsCardStyle", StringComparison.Ordinal) == true)
+            .Descendants().Select(element => (string?)element.Attribute(x + "Name"))
+            .SingleOrDefault(name => name?.EndsWith("CaptureHintText", StringComparison.Ordinal) == true) ?? "KeybindCaptureHintText";
+
+        var code = Source("MainWindow.Keybinds.cs");
+        var shortcutSlots = Regex.Match(code, @"slot is ((?:KeybindCaptureSlot\.\w+|or|\s)+)\? \(KeybindCaptureHintText, RecordingCaptureHintText\)").Groups[1].Value;
+        var boxes = Regex.Matches(code, @"slot = KeybindCaptureSlot\.(\w+);\s*box = (\w+);");
+
+        Assert.Equal(7, boxes.Count);
+        Assert.All(boxes, box => Assert.Equal(
+            Regex.IsMatch(shortcutSlots, $@"\.{box.Groups[1].Value}\b") ? "KeybindCaptureHintText" : "RecordingCaptureHintText",
+            HintBeside(box.Groups[2].Value)));
+    }
 
     [Fact]
     public void AClickOnAShortcutBoxStillStartsARecording() =>

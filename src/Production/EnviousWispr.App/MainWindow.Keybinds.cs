@@ -284,13 +284,13 @@ public sealed partial class MainWindow
 
         if (slot == KeybindCaptureSlot.RecordTranslate && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable)
         {
-            ShowKeybindCaptureHint("Choose a cloud model in AI Polish first, or press Clear to remove this shortcut.");
+            ShowKeybindCaptureHint(slot, "Choose a cloud model in AI Polish first, or press Clear to remove this shortcut.");
             return;
         }
 
         if (_currentOverlayState is DictationOverlayState.Recording or DictationOverlayState.Processing)
         {
-            ShowKeybindCaptureHint("Stop the current recording before changing shortcuts.");
+            ShowKeybindCaptureHint(slot, "Stop the current recording before changing shortcuts.");
             return;
         }
 
@@ -316,7 +316,7 @@ public sealed partial class MainWindow
         box.BorderBrush = KeybindListeningProbe.Background;
         box.Background = KeybindListeningProbe.BorderBrush;
         SetShortcutButtonText(button, "Cancel");
-        SetLiveRegion(KeybindCaptureHintText, string.Empty, Visibility.Collapsed);
+        ClearKeybindCaptureHints();
         box.Focus(FocusState.Programmatic);
 
         try
@@ -332,13 +332,13 @@ public sealed partial class MainWindow
                     or KeybindCaptureSlot.RecordTranslate,
                 onCommitted: gestureText => CompleteKeybindCapture(slot, gestureText),
                 onCancelled: CancelKeybindCapture,
-                onInvalidAttempt: ShowKeybindCaptureHint,
+                onInvalidAttempt: hint => ShowKeybindCaptureHint(slot, hint),
                 dispatchToUi: action => DispatcherQueue.TryEnqueue(() => action()));
         }
         catch (Win32Exception)
         {
             CancelKeybindCapture();
-            ShowKeybindCaptureHint("Could not start keyboard capture. Try again.");
+            ShowKeybindCaptureHint(slot, "Could not start keyboard capture. Try again.");
         }
     }
 
@@ -419,7 +419,7 @@ public sealed partial class MainWindow
         _capturingBox = null;
         _capturingButton = null;
         _capturingPreviousValue = string.Empty;
-        SetLiveRegion(KeybindCaptureHintText, string.Empty, Visibility.Collapsed);
+        ClearKeybindCaptureHints();
     }
 
     /// <summary>The word on a shortcut button, and the same word before its row for a screen reader.</summary>
@@ -431,8 +431,21 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(button, word + spoken[spoken.IndexOf(':', StringComparison.Ordinal)..]);
     }
 
-    private void ShowKeybindCaptureHint(string hint) =>
-        SetLiveRegion(KeybindCaptureHintText, hint, Visibility.Visible);
+    /// <summary>Written in the card that holds the box, where the person is looking.</summary>
+    private void ShowKeybindCaptureHint(KeybindCaptureSlot slot, string hint)
+    {
+        var (line, other) = slot is KeybindCaptureSlot.QuickAdd or KeybindCaptureSlot.PasteLast or KeybindCaptureSlot.CopyLast
+            ? (KeybindCaptureHintText, RecordingCaptureHintText)
+            : (RecordingCaptureHintText, KeybindCaptureHintText);
+        SetLiveRegion(other, string.Empty, Visibility.Collapsed);
+        SetLiveRegion(line, hint, Visibility.Visible);
+    }
+
+    private void ClearKeybindCaptureHints()
+    {
+        SetLiveRegion(KeybindCaptureHintText, string.Empty, Visibility.Collapsed);
+        SetLiveRegion(RecordingCaptureHintText, string.Empty, Visibility.Collapsed);
+    }
 
     /// <summary>
     /// The threshold field is only useful when the switch above it is on, and only in Toggle mode.
@@ -588,6 +601,12 @@ public sealed partial class MainWindow
     private void UpdateRecordingShortcutSummary(bool? hasRecordingConflictOverride = null)
     {
         if (!IsSettingsPageLoaded || RecordingShortcutSummaryText is null || HotkeyTextBox is null)
+        {
+            return;
+        }
+
+        // While its box says "Listening..." the row keeps the sentence it had.
+        if (_capturingSlot == KeybindCaptureSlot.Recording)
         {
             return;
         }
