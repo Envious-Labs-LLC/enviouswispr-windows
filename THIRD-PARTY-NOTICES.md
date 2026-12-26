@@ -38,7 +38,7 @@ the result. Canonical validation rejects missing license metadata or notice drif
 | WeCantSpell.Hunspell | 7.0.1 | file: embedded package file license.txt | F25E0F8A8B9D551C3D5EAD234EFB2C89E2F24A0943C4E919173C89E7D4BE9A23 |
 
 Model packs and EG-1 are separately delivered artifacts, outside this NuGet inventory. No package
-carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier releases offered
+carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier test builds offered
 them on NVIDIA PCs under the NVIDIA CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the
 NVIDIA cuDNN Software License Agreement
 (https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html). This version does not
