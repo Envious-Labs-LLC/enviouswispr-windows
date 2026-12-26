@@ -500,6 +500,7 @@ public sealed partial class MainWindow
             categoryBox,
             strictnessSection,
             Text("When you say (mishearings)", "BrandRowLabelStyle"),
+            Text("If this word keeps coming out wrong, add what gets typed here. It is then always changed, even an ordinary word.", "BrandHelperStyle"),
             aliasChipsHost,
             aliasEntryGrid,
             suggestionsHeader,

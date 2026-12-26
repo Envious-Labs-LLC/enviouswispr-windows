@@ -60,6 +60,7 @@
     <None Include="Fixtures\deterministic-parity.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\macos-itn-parity.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\macos-itn-parity-holdout.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\ordinary-sentences.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CopyRuntimeWorkerForTests" AfterTargets="Build">

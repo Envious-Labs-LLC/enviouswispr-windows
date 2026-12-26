@@ -684,7 +684,8 @@ public sealed class DeterministicTextPipeline
                 context.CustomWords,
                 packEntries,
                 excludeLearnedAliases: true,
-                reserveExcludedLearnedAliases: context.Options.FixLearnedWordsEnabled);
+                reserveExcludedLearnedAliases: context.Options.FixLearnedWordsEnabled,
+                languageCode: context.Transcript.DetectedLanguage);
             return context with
             {
                 Text = corrected.Text,
