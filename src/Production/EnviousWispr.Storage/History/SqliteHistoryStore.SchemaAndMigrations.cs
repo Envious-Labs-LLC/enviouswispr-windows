@@ -251,6 +251,7 @@ public sealed partial class SqliteHistoryStore
                     PRAGMA synchronous=NORMAL;
                     PRAGMA busy_timeout=5000;
                     PRAGMA temp_store=MEMORY;
+                    PRAGMA secure_delete=ON;
                     """;
                 pragma.ExecuteNonQuery();
             }
@@ -260,6 +261,12 @@ public sealed partial class SqliteHistoryStore
             {
                 using var tx = connection.BeginTransaction();
                 CreateSchema(connection, tx);
+                if (userVersion == 0)
+                {
+                    // A new file has never held a deleted word, so there is nothing to clean out of it.
+                    WriteMeta(connection, tx, DeletedTextRemovedKey, "1");
+                }
+
                 tx.Commit();
             }
 
@@ -271,6 +278,23 @@ public sealed partial class SqliteHistoryStore
             throw;
         }
     }
+
+    // 'secure-delete' makes the index take a deleted row's words out, not merely mark the row gone. The setting is
+    // kept in the file. The connection's secure_delete pragma erases the pages they leave.
+    private const string SearchIndexSql =
+        """
+        CREATE VIRTUAL TABLE IF NOT EXISTS history_fts USING fts5(
+            entry_id UNINDEXED,
+            text,
+            original_text,
+            engine_id,
+            polish_model_id,
+            polish_provider_id,
+            search_labels,
+            tokenize='trigram'
+        );
+        INSERT INTO history_fts (history_fts, rank) VALUES ('secure-delete', 1);
+        """;
 
     private static void CreateSchema(SqliteConnection connection, SqliteTransaction tx)
     {
@@ -305,7 +329,8 @@ public sealed partial class SqliteHistoryStore
                 meeting_id TEXT NULL,
                 search_keywords TEXT NULL,
                 snippet_mask TEXT NULL,
-                microphone_removed INTEGER NULL
+                microphone_removed INTEGER NULL,
+                spoken_language TEXT NULL
             );
             CREATE INDEX IF NOT EXISTS ix_history_created
                 ON history_entries (created_at_utc_ticks DESC);
@@ -314,16 +339,7 @@ public sealed partial class SqliteHistoryStore
             CREATE INDEX IF NOT EXISTS ix_history_expires
                 ON history_entries (expires_at_utc_ticks)
                 WHERE expires_at_utc_ticks IS NOT NULL;
-            CREATE VIRTUAL TABLE IF NOT EXISTS history_fts USING fts5(
-                entry_id UNINDEXED,
-                text,
-                original_text,
-                engine_id,
-                polish_model_id,
-                polish_provider_id,
-                search_labels,
-                tokenize='trigram'
-            );
+            {SearchIndexSql}
             """;
         ddl.ExecuteNonQuery();
 
@@ -389,6 +405,14 @@ public sealed partial class SqliteHistoryStore
             using var alter = connection.CreateCommand();
             alter.Transaction = tx;
             alter.CommandText = "ALTER TABLE history_entries ADD COLUMN microphone_removed INTEGER NULL;";
+            alter.ExecuteNonQuery();
+        }
+
+        if (!existingColumns.Contains("spoken_language"))
+        {
+            using var alter = connection.CreateCommand();
+            alter.Transaction = tx;
+            alter.CommandText = "ALTER TABLE history_entries ADD COLUMN spoken_language TEXT NULL;";
             alter.ExecuteNonQuery();
         }
 

@@ -282,6 +282,16 @@ public sealed class HistoryRetranscriptionTests : IDisposable
     }
 
     [Fact]
+    public void ATranslatedEntryIsHeardAgainInTheLanguageThatWasSpoken()
+    {
+        var translated = FileEntry() with { LanguageCode = "fr", SpokenLanguageCode = "hi" };
+        var spokenUnknown = FileEntry() with { LanguageCode = "fr", SpokenLanguageCode = LanguageCatalog.AutomaticCode };
+
+        Assert.Equal("hi", HistoryRetranscriptionService.LanguageFor(translated, FinalAsrEngine.Whisper));
+        Assert.Equal(LanguageCatalog.AutomaticCode, HistoryRetranscriptionService.LanguageFor(spokenUnknown, FinalAsrEngine.Whisper));
+    }
+
+    [Fact]
     public void TheMenuListsInstalledModelsAndMarksTheOneThatMadeTheText()
     {
         var rows = HistoryRetranscriptionPresentation.Rows(

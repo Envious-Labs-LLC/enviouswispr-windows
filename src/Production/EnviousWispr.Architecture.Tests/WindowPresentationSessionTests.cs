@@ -365,7 +365,8 @@ public sealed class WindowPresentationSessionTests
                 new FakeDiagnostics(),
                 repolishService: repolishService);
 
-            var result = await session.History.RepolishAsync(entry.Id);
+            var written = await session.History.PrepareRepolishAsync(entry.Id);
+            var result = await session.History.KeepRepolishAsync(written.Proposal!);
 
             Assert.True(result.Succeeded, $"Expected repolish to succeed, got {result.Status}");
             Assert.Equal("polished text", result.Entry?.Text);

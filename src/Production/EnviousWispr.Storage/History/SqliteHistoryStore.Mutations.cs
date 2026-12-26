@@ -137,10 +137,12 @@ public sealed partial class SqliteHistoryStore
                         is_file_transcription = $isFile,
                         search_labels = $searchLabels,
                         snippet_mask = $snippetMask,
-                        microphone_removed = $microphoneRemoved
+                        microphone_removed = $microphoneRemoved,
+                        spoken_language = $spokenLanguage
                     WHERE id = $id;
                     DELETE FROM history_fts WHERE entry_id = $id;
                     """;
+                cmd.Parameters.AddWithValue("$spokenLanguage", (object?)replacement.SpokenLanguageCode ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$id", replacement.Id.ToString("D"));
                 cmd.Parameters.AddWithValue("$snippetMask", SnippetMaskColumn(replacement.SnippetMask));
                 cmd.Parameters.AddWithValue("$microphoneRemoved", replacement.MicrophoneRemoved ? 1 : 0);
@@ -215,6 +217,8 @@ public sealed partial class SqliteHistoryStore
                 return HistoryRepolishUpdateResult.Stale();
             }
 
+            // A polish works from the words as they were spoken, so a translation goes with the old text.
+            var translationGone = existing.SpokenLanguageCode is not null && existing.OriginalText is not null;
             var updated = existing with
             {
                 Text = newText,
@@ -222,6 +226,8 @@ public sealed partial class SqliteHistoryStore
                 OriginalText = existing.OriginalText ?? existing.Text,
                 PolishProviderId = providerId,
                 PolishModelId = modelId,
+                LanguageCode = translationGone ? existing.SpokenWordsLanguageCode : existing.LanguageCode,
+                SpokenLanguageCode = translationGone ? null : existing.SpokenLanguageCode,
             };
 
             if (!updated.IsValid)
@@ -242,10 +248,14 @@ public sealed partial class SqliteHistoryStore
                         original_text = $originalText,
                         polish_provider_id = $providerId,
                         polish_model_id = $modelId,
-                        search_labels = $searchLabels
+                        search_labels = $searchLabels,
+                        language_code = $languageCode,
+                        spoken_language = $spokenLanguage
                     WHERE id = $id;
                     DELETE FROM history_fts WHERE entry_id = $id;
                     """;
+                cmd.Parameters.AddWithValue("$languageCode", (object?)updated.LanguageCode ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$spokenLanguage", (object?)updated.SpokenLanguageCode ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$id", updated.Id.ToString("D"));
                 cmd.Parameters.AddWithValue("$text", updated.Text);
                 cmd.Parameters.AddWithValue("$wasPolished", updated.WasPolished ? 1 : 0);
@@ -343,6 +353,7 @@ public sealed partial class SqliteHistoryStore
                 throw;
             }
 
+            TruncateWalQuietly(connection);
             LocalDictationAudioArchive.CommitStagedDeletes(
                 _recordingsDirectory,
                 stagedDeletes,
@@ -456,9 +467,12 @@ public sealed partial class SqliteHistoryStore
                     using (var cmd = connection.CreateCommand())
                     {
                         cmd.Transaction = tx;
+                        // The search index is thrown away, not emptied row by row: erasing each row's words is
+                        // slow, and dropping the tables erases every page they held.
                         cmd.CommandText =
-                            """
-                            DELETE FROM history_fts;
+                            $"""
+                            DROP TABLE IF EXISTS history_fts;
+                            {SearchIndexSql}
                             DELETE FROM history_entries;
                             """;
                         cmd.ExecuteNonQuery();
@@ -489,15 +503,7 @@ public sealed partial class SqliteHistoryStore
 
             if (connection is not null)
             {
-                try
-                {
-                    using var checkpoint = connection.CreateCommand();
-                    checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-                    checkpoint.ExecuteNonQuery();
-                }
-                catch (SqliteException)
-                {
-                }
+                TruncateWalQuietly(connection);
             }
 
             if (timingCommitError is { } commitErr)
@@ -665,6 +671,7 @@ public sealed partial class SqliteHistoryStore
         }
 
         tx.Commit();
+        TruncateWalQuietly(connection);
 
         var removedEntryIds = new List<Guid>(doomedIds.Count);
         foreach (var idText in doomedIds)
@@ -708,16 +715,17 @@ public sealed partial class SqliteHistoryStore
                     original_text, language_code, polish_provider_id, polish_model_id,
                     audio_file_name, audio_duration_ms, is_file_transcription, search_labels,
                     target_app_name, source_file_path, meeting_id, search_keywords, snippet_mask,
-                    microphone_removed
+                    microphone_removed, spoken_language
                 ) VALUES (
                     $id, $createdTicks, $createdIso, $text, $engineId,
                     $wasPolished, $wasDelivered, $expiresTicks, $expiresIso,
                     $originalText, $languageCode, $providerId, $modelId,
                     $audioFile, $audioMs, $isFile, $searchLabels,
                     $targetAppName, $sourceFilePath, $meetingId, $searchKeywords, $snippetMask,
-                    $microphoneRemoved
+                    $microphoneRemoved, $spokenLanguage
                 );
                 """;
+            cmd.Parameters.AddWithValue("$spokenLanguage", (object?)entry.SpokenLanguageCode ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$id", entry.Id.ToString("D"));
             cmd.Parameters.AddWithValue("$createdTicks", entry.CreatedAt.UtcTicks);
             cmd.Parameters.AddWithValue("$createdIso", entry.CreatedAt.ToString("O", CultureInfo.InvariantCulture));

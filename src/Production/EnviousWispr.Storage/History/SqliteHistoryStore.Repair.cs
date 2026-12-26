@@ -27,8 +27,8 @@ public sealed partial class SqliteHistoryStore
         "id", "created_at_iso", "text", "engine_id", "was_polished", "was_delivered", "expires_at_iso",
         "original_text", "language_code", "polish_provider_id", "polish_model_id", "audio_file_name",
         "audio_duration_ms", "target_app_name", "source_file_path", "meeting_id", "search_keywords",
-        "snippet_mask", "microphone_removed", "created_at_utc_ticks", "expires_at_utc_ticks", "is_file_transcription",
-        "search_labels",
+        "snippet_mask", "microphone_removed", "spoken_language", "created_at_utc_ticks", "expires_at_utc_ticks",
+        "is_file_transcription", "search_labels",
     ];
 
     private static readonly string[] DateIndexes =
@@ -51,7 +51,7 @@ public sealed partial class SqliteHistoryStore
     public async Task DismissRepairNoticeAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -436,6 +436,10 @@ public sealed partial class SqliteHistoryStore
             $"VALUES ({string.Join(", ", CopiedColumns.Select(name => "$" + name))});";
         var parameters = CopiedColumns.Select(name => insert.Parameters.AddWithValue("$" + name, DBNull.Value)).ToArray();
         var values = new object[CopiedColumns.Length];
+        var createdTicks = Array.IndexOf(CopiedColumns, "created_at_utc_ticks");
+        var expiresTicks = Array.IndexOf(CopiedColumns, "expires_at_utc_ticks");
+        var isFile = Array.IndexOf(CopiedColumns, "is_file_transcription");
+        var searchLabels = Array.IndexOf(CopiedColumns, "search_labels");
 
         foreach (var number in rowids)
         {
@@ -463,19 +467,19 @@ public sealed partial class SqliteHistoryStore
             }
 
             // The numbers follow the written dates, so a damaged number does not travel to the new file.
-            values[19] = entry.CreatedAt.UtcTicks;
+            values[createdTicks] = entry.CreatedAt.UtcTicks;
             if (entry.ExpiresAt is { } expires)
             {
-                values[20] = expires.UtcTicks;
+                values[expiresTicks] = expires.UtcTicks;
             }
 
-            if (values[21] is DBNull)
+            if (values[isFile] is DBNull)
             {
-                values[21] = HistoryEntryKinds.IsFileTranscription(entry) ? 1 : 0;
+                values[isFile] = HistoryEntryKinds.IsFileTranscription(entry) ? 1 : 0;
             }
 
-            var labels = values[22] as string ?? BuildSearchLabels(entry);
-            values[22] = labels;
+            var labels = values[searchLabels] as string ?? BuildSearchLabels(entry);
+            values[searchLabels] = labels;
 
             for (var i = 0; i < values.Length; i++)
             {

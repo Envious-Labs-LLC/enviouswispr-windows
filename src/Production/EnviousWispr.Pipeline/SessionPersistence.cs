@@ -458,6 +458,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         Action<AppErrorCode>? notSaved = null,
         bool microphoneRemoved = false,
         bool keepForPasteLast = false,
+        string? spokenLanguageCode = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -517,7 +518,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
             TargetAppName: NormalizeOptionalMetadata(targetAppName, maxLength: 256),
             SourceFilePath: NormalizeOptionalMetadata(sourceFilePath, maxLength: 2048),
             SnippetMask: snippetMask,
-            MicrophoneRemoved: microphoneRemoved);
+            MicrophoneRemoved: microphoneRemoved,
+            SpokenLanguageCode: spokenLanguageCode);
         HistoryOperationResult result;
         try
         {

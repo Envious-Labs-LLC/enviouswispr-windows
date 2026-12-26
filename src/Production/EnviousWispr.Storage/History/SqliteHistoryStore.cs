@@ -18,7 +18,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     // What counts towards the limit: everything but meetings. A difference, so it stays on covering indexes.
     private const string CountedEntriesSql =
         "((SELECT COUNT(*) FROM history_entries) - (SELECT COUNT(*) FROM history_entries WHERE meeting_id IS NOT NULL))";
-    private const int CurrentSchemaVersion = 6;
+    private const int CurrentSchemaVersion = 7;
     private const int SqliteErrorCantOpen = 14;
     private const int SqliteErrorCorrupt = 11;
     private const int SqliteErrorNotADb = 26;
@@ -99,7 +99,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(retentionDays);
         ThrowIfDisposed();
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -127,7 +127,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(query.RetentionDays);
         ThrowIfDisposed();
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -155,7 +155,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(query.RetentionDays);
         ThrowIfDisposed();
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -179,7 +179,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ValidateRetention(retentionDays);
         ThrowIfDisposed();
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -199,7 +199,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -234,7 +234,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             return Failure(AppErrorCode.InvalidData, canRetry: false);
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -262,7 +262,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(replacement);
         ThrowIfDisposed();
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             return await Task.Run(() => ReplaceCore(expected, replacement, cancellationToken), cancellationToken)
@@ -292,7 +292,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
                 new AppError(AppErrorCode.InvalidData, AppErrorStage.HistorySave, CanRetry: false));
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -332,7 +332,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
 
         HistoryOperationResult result;
         List<Guid> removedMeetings;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -353,7 +353,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -371,7 +371,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         ThrowIfDisposed();
         HistoryOperationResult result;
         List<Guid> removedMeetings;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
@@ -398,6 +398,9 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             return;
         }
 
+        // A quit does not wait for the cleaning: it starts again another time.
+        Interlocked.Increment(ref _waitingForGate);
+        StopCleaning();
         _gate.Wait();
         try
         {

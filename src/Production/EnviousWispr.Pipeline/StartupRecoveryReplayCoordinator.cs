@@ -495,6 +495,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                         finalized.SnippetMask,
                         originalText: finalized.Processed.DeterministicText,
                         languageCode: language,
+                        spokenLanguageCode: DeliveryLanguagePolicy.SpokenLanguageIfTranslated(transcript, finalized.TranslatedLanguageCode),
                         polishProviderId: finalized.WasPolished ? opts.Polish?.Provider.ProviderId : null,
                         polishModelId: finalized.WasPolished ? opts.Polish?.ModelId : null,
                         audio: audio,

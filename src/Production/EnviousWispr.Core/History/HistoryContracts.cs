@@ -23,9 +23,25 @@ public sealed record DictationHistoryEntry(
     string? SearchKeywords = null,
     HistorySnippetMask? SnippetMask = null,
     // The microphone went away while this was recorded, so the words may stop short. Ref: #621.
-    bool MicrophoneRemoved = false)
+    bool MicrophoneRemoved = false,
+    // Only on a translated take: the language the words were SPOKEN in ("auto" when no one knows it).
+    // LanguageCode holds the language of Text, so without this a translation looks like any other take.
+    string? SpokenLanguageCode = null)
 {
-    public const int MaximumTextLength = 100_000;
+    /// <summary>About forty hours of talk: a file or a meeting is kept whole.</summary>
+    public const int MaximumTextLength = 2_000_000;
+
+    /// <summary>
+    /// The language of the words as they were spoken: <see cref="LanguageCode"/>, except on a translated take.
+    /// Null when nothing knows it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SpokenWordsLanguageCode => SpokenLanguageCode switch
+    {
+        null => LanguageCode,
+        Settings.LanguageCatalog.AutomaticCode => null,
+        _ => SpokenLanguageCode,
+    };
 
     public static DictationHistoryEntry Create(
         DateTimeOffset createdAt,
@@ -72,6 +88,7 @@ public sealed record DictationHistoryEntry(
         (ExpiresAt is null || ExpiresAt > CreatedAt) &&
         (OriginalText is null || (OriginalText.Length <= MaximumTextLength && !string.IsNullOrWhiteSpace(OriginalText))) &&
         (LanguageCode is null || LanguageCode.Length <= 64) &&
+        (SpokenLanguageCode is null || SpokenLanguageCode.Length <= 64) &&
         (PolishProviderId is null || PolishProviderId.Length <= 128) &&
         (PolishModelId is null || PolishModelId.Length <= 128) &&
         (AudioFileName is null || (
@@ -195,17 +212,35 @@ public enum HistoryRepolishStatus
     SnippetOnly,
     Failed,
     Closing,
+
+    /// <summary>A new version is written and waits for the person to keep it or not. Nothing is saved.</summary>
+    Written,
+}
+
+/// <summary>A new version of an entry's text, not saved. Nothing changes until it is kept.</summary>
+/// <param name="Entry">The entry as it was read when the new version was written.</param>
+public sealed record HistoryRepolishProposal(
+    DictationHistoryEntry Entry,
+    string NewText,
+    string ProviderId,
+    string? ModelId)
+{
+    /// <summary>The new text is in the language spoken, where the saved one is a translation.</summary>
+    public bool LeavesTranslation => Entry.SpokenLanguageCode is not null && Entry.OriginalText is not null;
 }
 
 public sealed record HistoryRepolishResult(
     HistoryRepolishStatus Status,
     DictationHistoryEntry? Entry = null,
-    bool CopiedToClipboard = false)
+    HistoryRepolishProposal? Proposal = null)
 {
     public bool Succeeded => Status == HistoryRepolishStatus.Succeeded;
 
-    public static HistoryRepolishResult Success(DictationHistoryEntry entry, bool copied = false) =>
-        new(HistoryRepolishStatus.Succeeded, entry, copied);
+    public static HistoryRepolishResult Success(DictationHistoryEntry entry) =>
+        new(HistoryRepolishStatus.Succeeded, entry);
+
+    public static HistoryRepolishResult Written(HistoryRepolishProposal proposal) =>
+        new(HistoryRepolishStatus.Written, proposal.Entry, proposal);
 
     public static HistoryRepolishResult NoProvider() =>
         new(HistoryRepolishStatus.NoProviderConfigured);
@@ -240,15 +275,11 @@ public sealed record HistoryRepolishResult(
 
 public interface IHistoryRepolishService
 {
-    Task<HistoryRepolishResult> RepolishAsync(
-        Guid entryId,
-        bool copyToClipboard = false,
-        CancellationToken cancellationToken = default);
+    /// <summary>Writes a new version of an entry's text. Nothing is saved.</summary>
+    Task<HistoryRepolishResult> PrepareAsync(Guid entryId, CancellationToken cancellationToken = default);
 
-    Task<HistoryRepolishResult> RepolishAsync(
-        DictationHistoryEntry entry,
-        bool copyToClipboard = false,
-        CancellationToken cancellationToken = default);
+    /// <summary>Saves a new version over the entry, unless its text changed since it was written.</summary>
+    Task<HistoryRepolishResult> KeepAsync(HistoryRepolishProposal proposal, CancellationToken cancellationToken = default);
 }
 
 public enum HistoryEntryKindFilter

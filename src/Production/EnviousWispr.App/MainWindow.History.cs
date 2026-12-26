@@ -816,7 +816,7 @@ public sealed partial class MainWindow
                 }
 
                 var isShowingEdits = _showingEditsIds.Contains(entry.Id);
-                var diffResult = isShowingEdits && HistoryDiaryPresentation.HasPolishEdits(entry)
+                var diffResult = isShowingEdits && HistoryDiaryPresentation.CanCompareEdits(entry)
                     ? _historyDiffCache.GetOrCompute(entry.OriginalText, entry.Text)
                     : HistoryDiffResult.Empty;
                 var editsViewMode = _editsViewModes.GetValueOrDefault(entry.Id, HistoryEditsViewMode.MarkedUp);

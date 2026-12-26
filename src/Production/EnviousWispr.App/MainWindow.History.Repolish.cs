@@ -1,0 +1,194 @@
+using EnviousWispr.App.Controls;
+using EnviousWispr.Core.History;
+using EnviousWispr.Presentation;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+
+namespace EnviousWispr.App;
+
+/// <summary>
+/// "Re-polish" on a History entry: the new version is shown beside the current one and saved only on "Keep new",
+/// in the Mac's words. Ref: #653.
+/// </summary>
+public sealed partial class MainWindow
+{
+    private async void CardRepolishButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isRepolishing || _isBulkDeletingHistory)
+        {
+            return;
+        }
+
+        if (ResolveCardDataContext(sender) is not { } selected)
+        {
+            return;
+        }
+
+        if (selected.IsTemporary)
+        {
+            SetCardInlineNotice(selected.Id, "Choose Keep first before re-polishing an Escape Recovery dictation.");
+            return;
+        }
+
+        var readiness = GetCurrentPolishReadiness();
+        if (!readiness.IsEnabled || !readiness.IsReady)
+        {
+            SetCardInlineNotice(
+                selected.Id,
+                readiness.IsEnabled
+                    ? $"AI Polish is not ready ({readiness.StatusText}). Finish setup in AI Polish settings."
+                    : "AI Polish is off. Enable an AI Polish provider in settings first.");
+            UpdateHistoryPolishState();
+            return;
+        }
+
+        _activeHistoryCardId = selected.Id;
+        ClearCardInlineNotice(selected.Id);
+        _isRepolishing = true;
+        _repolishingHistoryEntryId = selected.Id;
+        UpdateHistorySelectionDependentButtons();
+
+        try
+        {
+            var written = await _session.History.PrepareRepolishAsync(selected.Id).ConfigureAwait(true);
+            if (written.Status == HistoryRepolishStatus.Closing || _session.Closing)
+            {
+                return;
+            }
+
+            if (written.Proposal is not { } proposal)
+            {
+                SetCardInlineNotice(selected.Id, RepolishFailureText(written.Status));
+                return;
+            }
+
+            // The version is written: the card stops showing work while the person compares.
+            _repolishingHistoryEntryId = null;
+            UpdateHistorySelectionDependentButtons();
+
+            var choice = await ShowCompareVersionsAsync(proposal).ConfigureAwait(true);
+            if (choice is null)
+            {
+                SetCardInlineNotice(selected.Id, "The new version was not shown, so nothing changed.");
+                return;
+            }
+
+            if (choice != ContentDialogResult.Primary || _session.Closing)
+            {
+                return;
+            }
+
+            var kept = await _session.History.KeepRepolishAsync(proposal).ConfigureAwait(true);
+            if (kept.Status == HistoryRepolishStatus.Closing || _session.Closing)
+            {
+                return;
+            }
+
+            if (kept.Succeeded)
+            {
+                _editsViewModes.Remove(selected.Id);
+                await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
+            }
+            else
+            {
+                SetCardInlineNotice(selected.Id, RepolishFailureText(kept.Status));
+            }
+        }
+        finally
+        {
+            _isRepolishing = false;
+            _repolishingHistoryEntryId = null;
+            UpdateHistorySelectionDependentButtons();
+        }
+    }
+
+    private static string RepolishFailureText(HistoryRepolishStatus status) => status switch
+    {
+        HistoryRepolishStatus.NoProviderConfigured => "Enable an AI polish provider in settings first.",
+        HistoryRepolishStatus.EscapeRecoveryEntryMustBeKept => "Choose Keep before re-polishing this entry.",
+        HistoryRepolishStatus.PolishRefused => "The active AI polish provider returned no updated transcript.",
+        HistoryRepolishStatus.SnippetPolishRejected => "AI Polish changed your snippet text, so this dictation was left as it was.",
+        HistoryRepolishStatus.SnippetOnly => "This dictation is only snippet text, so there is nothing to polish.",
+        HistoryRepolishStatus.StaleEntry => "The saved text changed.",
+        HistoryRepolishStatus.EntryNotFound => "This entry may have already been removed.",
+        HistoryRepolishStatus.EntryExpired => "This entry is past retention.",
+        _ => "The AI polish service encountered an error.",
+    };
+
+    /// <summary>Null when the dialog could not be shown. Escape and Enter both keep the current version.</summary>
+    private async Task<ContentDialogResult?> ShowCompareVersionsAsync(HistoryRepolishProposal proposal)
+    {
+        var content = new StackPanel { Spacing = 12 };
+        var model = HistoryDiaryPresentation.FormatPolishModelLabel(
+                proposal.ModelId,
+                HistoryDiaryPresentation.ParsePolishProviderId(proposal.ProviderId))
+            ?? HistoryDiaryPresentation.FormatPolishProviderLabel(proposal.ProviderId);
+        if (!string.IsNullOrWhiteSpace(model))
+        {
+            content.Children.Add(CompareNote($"New version written with {model}."));
+        }
+
+        if (proposal.LeavesTranslation)
+        {
+            content.Children.Add(CompareNote("The new text is in the language you spoke, not the translation."));
+        }
+
+        var panes = new Grid { ColumnSpacing = 16 };
+        panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        panes.Children.Add(ComparePane("Current", proposal.Entry.Text, 0));
+        panes.Children.Add(ComparePane("New", proposal.NewText, 1));
+        content.Children.Add(panes);
+
+        if (Math.Max(proposal.Entry.Text.Length, proposal.NewText.Length) > HistoryDiaryPresentation.MaximumShownLength)
+        {
+            content.Children.Add(CompareNote("Only the first part is shown here. Keep new saves all of it."));
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = WindowRoot.XamlRoot,
+            Title = "Compare versions",
+            Content = content,
+            PrimaryButtonText = "Keep new",
+            CloseButtonText = "Keep current",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        BrandDialog.UseDocumentWidth(dialog);
+        return await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
+    }
+
+    private static TextBlock CompareNote(string text) => new()
+    {
+        Text = text,
+        Style = (Style)Application.Current.Resources["BrandHelperStyle"],
+        TextWrapping = TextWrapping.Wrap,
+    };
+
+    // Each version scrolls on its own and takes the keyboard, so a long one can be read without a mouse.
+    private static StackPanel ComparePane(string heading, string text, int column)
+    {
+        var body = new TextBlock
+        {
+            Text = HistoryDiaryPresentation.ShownText(text),
+            Style = (Style)Application.Current.Resources["BrandBodyStyle"],
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+        };
+        var scroller = new ScrollViewer
+        {
+            Content = body,
+            MaxHeight = 320,
+            IsTabStop = true,
+            UseSystemFocusVisuals = true,
+            Padding = new Thickness(0, 0, 12, 0),
+        };
+        AutomationProperties.SetName(scroller, heading);
+        var pane = new StackPanel { Spacing = 8 };
+        pane.Children.Add(new TextBlock { Text = heading, Style = (Style)Application.Current.Resources["BrandRowLabelStyle"] });
+        pane.Children.Add(scroller);
+        Grid.SetColumn(pane, column);
+        return pane;
+    }
+}

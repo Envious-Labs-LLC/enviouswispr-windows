@@ -640,6 +640,11 @@ public sealed class PowerShortcutsAndTranslationTests
             entry => entry.Text == "Translated(es): hello world today now" && entry.WasDelivered);
         Assert.Equal("es", translatedHistory.LanguageCode);
         Assert.Equal("hello world today now", translatedHistory.OriginalText);
+        Assert.Equal("en", translatedHistory.SpokenLanguageCode);
+
+        // A take that was not translated, and a recovered translation: only the translation says what was spoken.
+        Assert.All(world.HistoryStore.Added, entry =>
+            Assert.Equal(entry.Text.StartsWith("Translated(", StringComparison.Ordinal) ? "en" : null, entry.SpokenLanguageCode));
     }
 
     [Fact]
@@ -726,6 +731,8 @@ public sealed class PowerShortcutsAndTranslationTests
 
         var translateEntry = Assert.Single(historyStore.Added, entry => entry.Text == "Translated(es): hello translate replay today now");
         Assert.Equal("es", translateEntry.LanguageCode);
+        Assert.Equal("en", translateEntry.SpokenLanguageCode);
+        Assert.Null(skipEntry.SpokenLanguageCode);
         Assert.Equal("hello translate replay today now", translateEntry.OriginalText);
         Assert.True(translateEntry.WasPolished);
 

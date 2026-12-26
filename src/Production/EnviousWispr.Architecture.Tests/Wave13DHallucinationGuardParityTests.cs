@@ -511,7 +511,7 @@ public sealed class Wave13DHallucinationGuardParityTests
             () => spanishDriftSetup,
             () => PlainOptions);
 
-        var repolishOutcome = await repolishService.RepolishAsync(entry.Id);
+        var repolishOutcome = await repolishService.RepolishAndKeepAsync(entry.Id);
         Assert.Equal(HistoryRepolishStatus.PolishRefused, repolishOutcome.Status);
         Assert.False(repolishOutcome.Succeeded);
         Assert.Equal(spokenEnglish, historyStore.Entries[0].Text);
@@ -582,7 +582,7 @@ public sealed class Wave13DHallucinationGuardParityTests
             () => headingSetup,
             () => PlainOptions);
 
-        var repolishHeadingOutcome = await repolishService.RepolishAsync(headingEntry.Id);
+        var repolishHeadingOutcome = await repolishService.RepolishAndKeepAsync(headingEntry.Id);
         Assert.True(repolishHeadingOutcome.Succeeded);
         Assert.Equal(expectedPolished, repolishHeadingOutcome.Entry!.Text);
 
@@ -631,7 +631,7 @@ public sealed class Wave13DHallucinationGuardParityTests
             () => hintDriftSetup,
             () => PlainOptions);
 
-        var repolishHintOutcome = await repolishHintService.RepolishAsync(polishEntry.Id);
+        var repolishHintOutcome = await repolishHintService.RepolishAndKeepAsync(polishEntry.Id);
         Assert.Equal(HistoryRepolishStatus.PolishRefused, repolishHintOutcome.Status);
         Assert.Equal(shortPolishInput, historyStore.Entries[1].Text);
 
