@@ -12,7 +12,7 @@ namespace EnviousWispr.Services.Runtime;
 /// Mirrors macOS <c>LivePreviewEngineChoice</c> and <c>appleStandingIn</c>:
 /// <list type="bullet">
 /// <item><description><see cref="LivePreviewEngineChoice.Parakeet"/> runs quantized INT8 Parakeet on CPU (<c>BelowNormal</c>, 2-8 threads, 0 VRAM, no FP32 fallback).</description></item>
-/// <item><description><see cref="LivePreviewEngineChoice.Whisper"/> runs <c>whisper-small</c> on CUDA when available (else CPU); when <c>whisper-small</c> is not yet installed, <c>Parakeet</c> stands in automatically if installed.</description></item>
+/// <item><description><see cref="LivePreviewEngineChoice.Whisper"/> runs <c>whisper-small</c> on the processor; when <c>whisper-small</c> is not yet installed, <c>Parakeet</c> stands in automatically if installed.</description></item>
 /// </list>
 /// </remarks>
 public sealed record LivePreviewRuntimePlan(

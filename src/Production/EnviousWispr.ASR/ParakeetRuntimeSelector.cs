@@ -22,9 +22,8 @@ public static class ParakeetRuntimeSelector
 
         return preference switch
         {
-            RuntimeProviderPreference.Automatic => SelectAutomatic(hardware, models),
+            RuntimeProviderPreference.Automatic => SelectCpu(hardware, models, manual: false),
             RuntimeProviderPreference.Cpu => SelectCpu(hardware, models, manual: true),
-            RuntimeProviderPreference.Cuda => SelectCuda(hardware, models, manual: true),
             RuntimeProviderPreference.DirectMl => Failure(
                 RuntimeSelectionReason.DirectMlIncompatibleWithParakeetDecoder,
                 AppErrorCode.RuntimeProviderIncompatible),
@@ -44,26 +43,6 @@ public static class ParakeetRuntimeSelector
         // two were later to the words on a quiet 4-core machine than before.
         var fewestThreads = physicalCores >= 4 ? 3 : 2;
         return Math.Clamp(physicalCores / 2, fewestThreads, 8);
-    }
-
-    private static RuntimeSelection SelectAutomatic(
-        HardwareSnapshot hardware,
-        ParakeetModelInventory models)
-    {
-        if (hardware.Cuda.IsDriverAvailable &&
-            hardware.Cuda.DeviceCount > 0 &&
-            hardware.IsOnnxRuntimeCudaDependencySetAvailable &&
-            hardware.HasActiveAdapter(GraphicsVendor.Nvidia) &&
-            models.Fp32Complete)
-        {
-            return Success(
-                RuntimeProviderKind.Cuda,
-                ParakeetModelPack.FullPrecision,
-                intraOpThreads: 1,
-                RuntimeSelectionReason.NvidiaCudaWithQdqFreeModel);
-        }
-
-        return SelectCpu(hardware, models, manual: false);
     }
 
     private static RuntimeSelection SelectCpu(
@@ -96,37 +75,6 @@ public static class ParakeetRuntimeSelector
         return Failure(
             RuntimeSelectionReason.RequiredModelPackMissing,
             AppErrorCode.ModelPackUnavailable);
-    }
-
-    private static RuntimeSelection SelectCuda(
-        HardwareSnapshot hardware,
-        ParakeetModelInventory models,
-        bool manual)
-    {
-        if (!hardware.Cuda.IsDriverAvailable ||
-            hardware.Cuda.DeviceCount == 0 ||
-            !hardware.IsOnnxRuntimeCudaDependencySetAvailable ||
-            !hardware.HasActiveAdapter(GraphicsVendor.Nvidia))
-        {
-            return Failure(
-                RuntimeSelectionReason.RequestedProviderUnavailable,
-                AppErrorCode.RuntimeProviderUnavailable);
-        }
-
-        if (!models.Fp32Complete)
-        {
-            return Failure(
-                RuntimeSelectionReason.RequiredModelPackMissing,
-                AppErrorCode.ModelPackUnavailable);
-        }
-
-        return Success(
-            RuntimeProviderKind.Cuda,
-            ParakeetModelPack.FullPrecision,
-            intraOpThreads: 1,
-            manual
-                ? RuntimeSelectionReason.ManualProviderAccepted
-                : RuntimeSelectionReason.NvidiaCudaWithQdqFreeModel);
     }
 
     private static RuntimeSelection Success(

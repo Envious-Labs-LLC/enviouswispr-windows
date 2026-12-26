@@ -7,19 +7,10 @@ namespace EnviousWispr.Services.Runtime;
 
 public sealed class WindowsHardwareDiscovery : IHardwareDiscovery
 {
-    private readonly string? _cudaRuntimeDirectory;
-
-    public WindowsHardwareDiscovery(string? cudaRuntimeDirectory = null)
-    {
-        _cudaRuntimeDirectory = string.IsNullOrWhiteSpace(cudaRuntimeDirectory)
-            ? null
-            : Path.GetFullPath(cudaRuntimeDirectory);
-    }
-
     public Task<HardwareSnapshot> ProbeAsync(CancellationToken cancellationToken = default) =>
         ProbeParallelAsync(cancellationToken);
 
-    private async Task<HardwareSnapshot> ProbeParallelAsync(CancellationToken cancellationToken)
+    private static async Task<HardwareSnapshot> ProbeParallelAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var status = HardwareProbeStatus.Complete;
@@ -41,10 +32,6 @@ public sealed class WindowsHardwareDiscovery : IHardwareDiscovery
 
         var directMlAvailable = ProbeNativeLibrary("DirectML.dll");
         var cuda = ProbeCudaDriver();
-        // THE RESOLVED FOLDER ONLY. The environment override is honoured by CudaRuntimeDirectory, and only
-        // when it holds the whole runtime; reading the raw variable here as well let an incomplete override
-        // that the resolver had refused decide what this machine could do.
-        var onnxRuntimeCudaDependencies = CudaRuntimeDependencyProbe.IsComplete(_cudaRuntimeDirectory);
 
         try
         {
@@ -75,7 +62,6 @@ public sealed class WindowsHardwareDiscovery : IHardwareDiscovery
             graphicsAdapters,
             directMlAvailable,
             cuda,
-            IsOnnxRuntimeCudaDependencySetAvailable: onnxRuntimeCudaDependencies,
             Error: status == HardwareProbeStatus.Complete
                 ? null
                 : new AppError(

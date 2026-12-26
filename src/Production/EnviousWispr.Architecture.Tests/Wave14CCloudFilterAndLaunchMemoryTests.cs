@@ -257,8 +257,7 @@ public sealed class Wave14CCloudFilterAndLaunchMemoryTests
             TotalPhysicalMemoryBytes: totalPhysicalMemoryBytes,
             GraphicsAdapters: [new GraphicsAdapterCapability(GraphicsVendor.Nvidia, IsActive: true, IsDirectMlCandidate: true)],
             IsDirectMlRuntimeAvailable: true,
-            new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12_040),
-            IsOnnxRuntimeCudaDependencySetAvailable: true);
+            new CudaDriverCapability(IsDriverAvailable: true, DeviceCount: 1, DriverVersion: 12_040));
 
     private static HttpResponseMessage JsonResponse(string body) => new(HttpStatusCode.OK)
     {

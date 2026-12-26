@@ -13,7 +13,7 @@ var modelDirectory = ParakeetModelLocator.IsModelComplete(ultraDirectory)
     : legacyDirectory;
 var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
 
-var hardware = await new WindowsHardwareDiscovery(CudaRuntimeDirectory.ForTooling()).ProbeAsync();
+var hardware = await new WindowsHardwareDiscovery().ProbeAsync();
 var models = new LocalParakeetModelProbe().Probe(modelDirectory);
 var selection = ParakeetRuntimeSelector.Select(hardware, models);
 
@@ -96,7 +96,6 @@ var summary = new
         graphicsVendors = hardware.GraphicsAdapters.Select(adapter => adapter.Vendor.ToString()).ToArray(),
         directMlRuntime = hardware.IsDirectMlRuntimeAvailable,
         cudaAvailable = hardware.Cuda.IsDriverAvailable,
-        onnxRuntimeCudaDependencies = hardware.IsOnnxRuntimeCudaDependencySetAvailable,
         cudaDevices = hardware.Cuda.DeviceCount,
         cudaDriverVersion = hardware.Cuda.DriverVersion,
     },

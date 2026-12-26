@@ -6,9 +6,10 @@ namespace EnviousWispr.ModelDelivery;
 
 public sealed class ModelStore
 {
-    private const string ManifestFileName = ".model-manifest.json";
-    private const string LicenseFileName = ".license-notice.txt";
-    private const string ActiveFileName = "active.json";
+    internal const string ManifestFileName = ".model-manifest.json";
+    internal const string LicenseFileName = ".license-notice.txt";
+    internal const string ActiveFileName = "active.json";
+    internal const string LockFileName = ".delivery.lock";
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> StoreLocks =
         new(StringComparer.OrdinalIgnoreCase);
     // One hash of a folder at a time, so callers that arrive together share the first one's marker.
@@ -909,7 +910,7 @@ public sealed class ModelStore
     {
         var modelRoot = ModelRoot(modelId);
         Directory.CreateDirectory(modelRoot);
-        var lockPath = Path.Combine(modelRoot, ".delivery.lock");
+        var lockPath = Path.Combine(modelRoot, LockFileName);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (true)
         {

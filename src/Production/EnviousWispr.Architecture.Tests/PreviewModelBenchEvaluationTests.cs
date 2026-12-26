@@ -75,24 +75,12 @@ public sealed class PreviewModelBenchEvaluationTests
         Assert.Equal(1, finalParakeetCpu.MaximumWorkerRestarts);
         Assert.Null(finalParakeetCpu.Language);
 
-        var finalParakeetCuda = PreviewModelBenchEvaluation.CreateWorkerOptions(
-            BenchRole.Final,
-            @"C:\bin\EnviousWispr.RuntimeWorker.exe",
-            parakeetCandidate,
-            @"C:\models\parakeet",
-            RuntimeProviderKind.Cuda,
-            hardware,
-            language: "auto");
-        Assert.Equal(ProcessPriorityClass.Normal, finalParakeetCuda.WorkerPriority);
-        Assert.Equal(1, finalParakeetCuda.IntraOpThreads);
-        Assert.Equal(6, finalParakeetCuda.CpuFallbackThreads);
-
         var finalWhisper = PreviewModelBenchEvaluation.CreateWorkerOptions(
             BenchRole.Final,
             @"C:\bin\EnviousWispr.RuntimeWorker.exe",
             whisperCandidate,
             @"C:\models\whisper-turbo",
-            RuntimeProviderKind.Cuda,
+            RuntimeProviderKind.Vulkan,
             hardware,
             language: "DE");
         Assert.Equal(ProcessPriorityClass.Normal, finalWhisper.WorkerPriority);
@@ -461,7 +449,7 @@ public sealed class PreviewModelBenchEvaluationTests
             [
                 new CandidateResult(
                     Model: $"{WhisperModelIds.Preview} q5_1",
-                    Provider: "Cuda",
+                    Provider: "Vulkan",
                     Error: null,
                     ColdStartMilliseconds: 550,
                     MedianPassMilliseconds: new Dictionary<string, long?> { ["2.5"] = 54 },
@@ -506,7 +494,7 @@ public sealed class PreviewModelBenchEvaluationTests
             [
                 new CandidateResult(
                     Model: $"{ParakeetModelIds.Final} full precision",
-                    Provider: "Cuda",
+                    Provider: "Vulkan",
                     Error: null,
                     ColdStartMilliseconds: 610,
                     MedianPassMilliseconds: new Dictionary<string, long?> { ["20.0"] = 3_100 },
@@ -531,7 +519,7 @@ public sealed class PreviewModelBenchEvaluationTests
         // Failed rows preserve the exact column count of the summary table.
         var failedRow = CandidateResult.Failed(
             $"{ParakeetModelIds.Final} full precision",
-            RuntimeProviderKind.Cuda,
+            RuntimeProviderKind.Cpu,
             "model pack is not installed",
             BenchRole.Final,
             intraOpThreads: 1,
@@ -806,14 +794,6 @@ public sealed class PreviewModelBenchEvaluationTests
                 PreviewModelBenchEvaluation.ResolveActiveAppDataDirectory(releaseChannel: "stable"),
                 StringComparison.OrdinalIgnoreCase);
 
-            // CUDA runtime resolution is scoped to the selected channel's app data directory and does not borrow another channel's runtime.
-            var stableAppData = Directory.CreateDirectory(Path.Combine(root, "EnviousWispr")).FullName;
-            var founderAppData = Directory.CreateDirectory(Path.Combine(root, "EnviousWispr-Founder")).FullName;
-            var stableCudaRuntime = Directory.CreateDirectory(Path.Combine(stableAppData, "runtime", "cuda")).FullName;
-            Assert.Equal(
-                Path.GetFullPath(stableCudaRuntime),
-                PreviewModelBenchEvaluation.ResolveCudaRuntimeDirectory(stableAppData, useEnvironmentOverride: false));
-            Assert.Null(PreviewModelBenchEvaluation.ResolveCudaRuntimeDirectory(founderAppData, useEnvironmentOverride: false));
         }
         finally
         {
@@ -1088,7 +1068,7 @@ public sealed class PreviewModelBenchEvaluationTests
 
         var candidateRow = new CandidateResult(
             Model: $"{WhisperModelIds.Final} q5_0",
-            Provider: "Cuda",
+            Provider: "Vulkan",
             Error: null,
             ColdStartMilliseconds: 420,
             MedianPassMilliseconds: null,
@@ -1145,7 +1125,7 @@ public sealed class PreviewModelBenchEvaluationTests
                 "--wav-root", @"C:\benchmarks\mac-corpus\speech\de-primary\wav",
                 "--max-fixtures", "25",
                 "--languages", "de-DE, zh-CN, en",
-                "--providers", "cuda",
+                "--providers", "vulkan",
                 "--only", "parakeet",
                 "--allow-busy-card",
             ],
@@ -1158,7 +1138,9 @@ public sealed class PreviewModelBenchEvaluationTests
         Assert.Equal(@"C:\benchmarks\mac-corpus\speech\de-primary\wav", options.WavRoot);
         Assert.Equal(25, options.MaxFixtures);
         Assert.Equal(["de", "zh", "en"], options.Languages);
-        Assert.Equal([RuntimeProviderKind.Cuda], options.Providers);
+        Assert.Equal([RuntimeProviderKind.Vulkan], options.Providers);
+        Assert.Throws<ArgumentException>(() => PreviewModelBenchEvaluation.ParseCommandLine(
+            ["--providers", "cuda"], defaultRepositoryRoot: repoRoot));
         Assert.Equal("parakeet", options.Only);
         Assert.False(options.ShowHelp);
 
@@ -1208,8 +1190,7 @@ public sealed class PreviewModelBenchEvaluationTests
         TotalPhysicalMemoryBytes: 64UL * 1024 * 1024 * 1024,
         GraphicsAdapters: [],
         IsDirectMlRuntimeAvailable: true,
-        new CudaDriverCapability(true, 1, 13_000),
-        IsOnnxRuntimeCudaDependencySetAvailable: true);
+        new CudaDriverCapability(true, 1, 13_000));
 
     private static string FindRepositoryRoot()
     {

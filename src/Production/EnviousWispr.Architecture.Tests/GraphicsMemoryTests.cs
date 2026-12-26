@@ -378,7 +378,7 @@ public sealed class GraphicsMemoryTests
     {
         var broken = new GraphicsMemoryReader(
             (_, _, _) => throw new InvalidOperationException("no driver"), TimeSpan.FromSeconds(5));
-        Assert.Null(await broken.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
+        Assert.Null(await broken.ReadAsync(GraphicsCardChoice.VulkanOwnMemoryFirst, [], null, CancellationToken.None));
 
         using var release = new ManualResetEventSlim();
         var started = 0;
@@ -391,10 +391,10 @@ public sealed class GraphicsMemoryTests
             },
             TimeSpan.FromMilliseconds(50));
         var clock = Stopwatch.StartNew();
-        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
+        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.VulkanOwnMemoryFirst, [], null, CancellationToken.None));
 
         // While it is stuck no second read is started, and nobody waits past the limit.
-        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.Cuda, [], null, CancellationToken.None));
+        Assert.Null(await stuck.ReadAsync(GraphicsCardChoice.VulkanOwnMemoryFirst, [], null, CancellationToken.None));
         Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
         Assert.Equal(1, Volatile.Read(ref started));
         release.Set();
@@ -412,8 +412,8 @@ public sealed class GraphicsMemoryTests
             },
             TimeSpan.FromSeconds(30));
 
-        var first = reader.ReadAsync(GraphicsCardChoice.Cuda, [1], null, CancellationToken.None);
-        var second = reader.ReadAsync(GraphicsCardChoice.Cuda, [2], null, CancellationToken.None);
+        var first = reader.ReadAsync(GraphicsCardChoice.VulkanOwnMemoryFirst, [1], null, CancellationToken.None);
+        var second = reader.ReadAsync(GraphicsCardChoice.VulkanOwnMemoryFirst, [2], null, CancellationToken.None);
         Assert.False(second.IsCompleted);
         release.Set();
 
@@ -430,7 +430,7 @@ public sealed class GraphicsMemoryTests
         var readings = new GraphicsCardReadings(
             _ => cards.Dequeue(),
             (card, _, _) => card.LuidLow == known ? new GraphicsMemoryReading(card.TotalBytes, 0, 0) : null);
-        GraphicsMemoryReading? Read() => readings.Read(GraphicsCardChoice.Cuda, [], null);
+        GraphicsMemoryReading? Read() => readings.Read(GraphicsCardChoice.VulkanOwnMemoryFirst, [], null);
 
         Assert.Null(Read());
         Assert.NotNull(Read());

@@ -731,7 +731,7 @@ public sealed class PerformanceAndDeliveryFastPathTests
         var sharedGpuOptions = new RuntimeWorkerTranscriptionOptions(
             WorkerExecutable: "worker.exe",
             ModelDirectory: "models",
-            Provider: RuntimeProviderKind.Cuda,
+            Provider: RuntimeProviderKind.Vulkan,
             ModelPack: ParakeetModelPack.Quantized,
             IntraOpThreads: 4,
             Engine: FinalAsrEngine.Whisper,

@@ -185,8 +185,7 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
     private const int HeapsOffset = 264;
     private const int HeapStride = 16;
 
-    public static GraphicsCard? Find(GraphicsCardChoice choice) =>
-        choice == GraphicsCardChoice.Cuda ? FindCuda() : FindVulkan((kinds, _) => Choose(kinds));
+    public static GraphicsCard? Find(GraphicsCardChoice choice) => FindVulkan();
 
     /// <summary>Which of the listed devices the library opens, by their kinds in the order Vulkan gives them.</summary>
     /// <remarks>Graphics built into the processor shares the PC's memory, so it has none of its own to read.</remarks>
@@ -203,7 +202,7 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
         return null;
     }
 
-    private static GraphicsCard? FindVulkan(Func<uint[], (uint Low, uint High)?[], int?> pick)
+    private static GraphicsCard? FindVulkan()
     {
         if (!NativeLibrary.TryLoad("vulkan-1.dll", out var library))
         {
@@ -271,7 +270,7 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
                 }
             }
 
-            if (pick(types, luids) is not { } chosen || luids[chosen] is not { } luid)
+            if (Choose(types) is not { } chosen || luids[chosen] is not { } luid)
             {
                 return null;
             }
@@ -325,45 +324,6 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
             .ToArray();
     }
 
-    private static GraphicsCard? FindCuda()
-    {
-        if (!NativeLibrary.TryLoad("nvcuda.dll", out var library))
-        {
-            return null;
-        }
-
-        try
-        {
-            var initialize = Function<CudaInitialize>(library, "cuInit");
-            var getDevice = Function<CudaDeviceGet>(library, "cuDeviceGet");
-            var getLuid = Function<CudaDeviceGetLuid>(library, "cuDeviceGetLuid");
-            var getTotal = Function<CudaDeviceTotalMem>(library, "cuDeviceTotalMem_v2");
-            var luid = new byte[8];
-            if (initialize(0) != 0 ||
-                getDevice(out var device, 0) != 0 ||
-                getLuid(luid, out _, device) != 0 ||
-                getTotal(out var total, device) != 0 ||
-                total == 0)
-            {
-                return null;
-            }
-
-            // CUDA's size includes memory the driver keeps for itself, which no program gets (426 MiB of
-            // 24564 on the card this was measured on, #549). Vulkan's heap for the same card leaves it out.
-            (uint Low, uint High) same = (BitConverter.ToUInt32(luid, 0), BitConverter.ToUInt32(luid, 4));
-            return FindVulkan((_, luids) => Array.IndexOf(luids, same) is var at && at >= 0 ? at : null) ??
-                new GraphicsCard(same.Low, same.High, checked((long)total));
-        }
-        catch (Exception exception) when (exception is EntryPointNotFoundException or ArgumentException or OverflowException)
-        {
-            return null;
-        }
-        finally
-        {
-            NativeLibrary.Free(library);
-        }
-    }
-
     private static T Function<T>(nint library, string name)
         where T : Delegate =>
         Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(library, name));
@@ -409,18 +369,6 @@ internal sealed record GraphicsCard(uint LuidLow, uint LuidHigh, long TotalBytes
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate void VkGetPhysicalDeviceMemoryProperties(nint device, [Out] byte[] memory);
-
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate int CudaInitialize(uint flags);
-
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate int CudaDeviceGet(out int device, int ordinal);
-
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate int CudaDeviceGetLuid([Out] byte[] luid, out uint nodeMask, int device);
-
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate int CudaDeviceTotalMem(out nuint bytes, int device);
 }
 
 /// <summary>Windows' performance counters for graphics memory, under their English names on any system.</summary>

@@ -35,7 +35,6 @@ public sealed class WhisperRuntimeSelectorTests
     }
 
     [Theory]
-    [InlineData(RuntimeProviderPreference.Cuda)]
     [InlineData(RuntimeProviderPreference.DirectMl)]
     public void ProvidersWhisperDoesNotRunOnAreRefusedWithATypedFailure(RuntimeProviderPreference preference)
     {
@@ -78,6 +77,5 @@ public sealed class WhisperRuntimeSelectorTests
         TotalPhysicalMemoryBytes: 64UL * 1024 * 1024 * 1024,
         GraphicsAdapters: [],
         IsDirectMlRuntimeAvailable: true,
-        new CudaDriverCapability(cuda, cuda ? 1 : 0, cuda ? 13_000 : null),
-        IsOnnxRuntimeCudaDependencySetAvailable: false);
+        new CudaDriverCapability(cuda, cuda ? 1 : 0, cuda ? 13_000 : null));
 }
