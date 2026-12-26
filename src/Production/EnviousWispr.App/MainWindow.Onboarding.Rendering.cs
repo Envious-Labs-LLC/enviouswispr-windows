@@ -870,6 +870,7 @@ public sealed partial class MainWindow
         OnboardingPracticeKeyChipText.Text = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle
             ? $"Press: {activeKey}"
             : $"Hold: {activeKey}";
+        OnboardingPracticeBox.PlaceholderText = OnboardingCopy.PracticePlaceholderFor(_onboarding.Choices.RecordingMode);
         OnboardingPracticePromptText.Text = SetupLanguageMetadata.GetPracticeLine(
             _onboarding.Choices.LanguageCode,
             CultureInfo.CurrentUICulture);

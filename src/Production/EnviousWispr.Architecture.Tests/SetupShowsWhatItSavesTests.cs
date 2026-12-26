@@ -130,6 +130,7 @@ public sealed class SetupShowsWhatItSavesTests
                 flow.PracticeState, false, "F8", DictationRecordingMode.Toggle, OnboardingTakeDelivery.None,
                 failure: flow.PracticeFailure),
             StringComparison.Ordinal);
+        Assert.DoesNotContain("hold", OnboardingCopy.PracticePlaceholderFor(DictationRecordingMode.Toggle), StringComparison.OrdinalIgnoreCase);
         var film = new ClosingFilmSummary("Parakeet", null, "F8", "F8", PressToTalk: true);
         Assert.StartsWith(
             "Press F8",

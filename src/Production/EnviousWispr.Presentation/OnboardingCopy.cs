@@ -313,6 +313,11 @@ public static class OnboardingCopy
         ? "Your recording indicator appears while you record."
         : PracticeFootnote;
 
+    /// <summary>The words waiting in the practice box, for the way this person's key records.</summary>
+    public static string PracticePlaceholderFor(DictationRecordingMode mode) => mode == DictationRecordingMode.Toggle
+        ? "Click here, press your key, speak naturally, then press it again..."
+        : "Click here, hold your key, speak naturally, then release...";
+
     /// <summary>The line under "Meet EG-1". It says what is chosen now when that is not an EG-1 size.</summary>
     public static string PolishPickSubtitle(OnboardingPolishChoiceKind choice) => choice switch
     {
