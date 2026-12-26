@@ -27,6 +27,8 @@ public sealed partial class MainWindow
             "EnviousWisprClipboardBusy");
     }
 
+    private const string OriginalCopiedNotice = "Original words copied to clipboard.";
+
     /// <summary>Copies a card's words. Busy: says so on the card and aloud, and never "Copied".</summary>
     private async Task<bool> TryCopyFromCardAsync(Guid entryId, string text)
     {
@@ -51,7 +53,13 @@ public sealed partial class MainWindow
     /// <summary>Removes the card's last copy answer, so "Copied" and the busy message are never up together.</summary>
     private void ClearCardCopyAnswer(Guid entryId)
     {
-        ClearCardInlineNotice(entryId);
+        // The card has one notice line, and a playback or save message on it is not a copy's to remove.
+        if (_cardInlineNotices.TryGetValue(entryId, out var notice)
+            && notice is ClipboardBusyMessage or OriginalCopiedNotice)
+        {
+            ClearCardInlineNotice(entryId);
+        }
+
         _copyPrimaryResetVersions.Remove(entryId);
         if (_renderedItemsById.TryGetValue(entryId, out var card))
         {

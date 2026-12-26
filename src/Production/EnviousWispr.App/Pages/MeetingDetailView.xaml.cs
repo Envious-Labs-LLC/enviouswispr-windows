@@ -15,6 +15,9 @@ public sealed partial class MeetingDetailView : UserControl
     private string _summary = string.Empty;
     private int _summaryCopyVersion;
 
+    /// <summary>What the busy message covered on the status line, such as a failed new summary.</summary>
+    private (string Text, Visibility Visibility)? _coveredSummaryStatus;
+
     public MeetingDetailView(MainWindow host)
     {
         ArgumentNullException.ThrowIfNull(host);
@@ -50,7 +53,9 @@ public sealed partial class MeetingDetailView : UserControl
         if (!string.Equals(summary, _summary, StringComparison.Ordinal))
         {
             _summary = summary;
-            ShowSummaryCopied(false);
+            // The last copy answer was about the summary that is leaving.
+            _coveredSummaryStatus = null;
+            ClearSummaryCopyAnswer();
         }
 
         var visibility = string.IsNullOrWhiteSpace(summary) ? Visibility.Collapsed : Visibility.Visible;
@@ -69,6 +74,7 @@ public sealed partial class MeetingDetailView : UserControl
         ClearSummaryCopyAnswer();
         if (!copied)
         {
+            _coveredSummaryStatus = (MeetingSummaryStatusText.Text, MeetingSummaryStatusText.Visibility);
             MeetingSummaryStatusText.Text = MainWindow.ClipboardBusyMessage;
             MeetingSummaryStatusText.Visibility = Visibility.Visible;
             MainWindow.AnnounceClipboardBusy(MeetingSummaryCopyButton);
@@ -94,10 +100,15 @@ public sealed partial class MeetingDetailView : UserControl
     private void ClearSummaryCopyAnswer()
     {
         ShowSummaryCopied(false);
-        if (string.Equals(MeetingSummaryStatusText.Text, MainWindow.ClipboardBusyMessage, StringComparison.Ordinal))
+        var covered = _coveredSummaryStatus;
+        _coveredSummaryStatus = null;
+
+        // Only while the busy message is what the line shows: a new summary run hides or rewrites it.
+        if (MeetingSummaryStatusText.Visibility == Visibility.Visible
+            && string.Equals(MeetingSummaryStatusText.Text, MainWindow.ClipboardBusyMessage, StringComparison.Ordinal))
         {
-            MeetingSummaryStatusText.Text = string.Empty;
-            MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
+            MeetingSummaryStatusText.Text = covered?.Text ?? string.Empty;
+            MeetingSummaryStatusText.Visibility = covered?.Visibility ?? Visibility.Collapsed;
         }
     }
 

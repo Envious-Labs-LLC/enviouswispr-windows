@@ -162,8 +162,16 @@ public sealed partial class MainWindow
         }
 
         var id = card.Id;
+        var text = card.DisplayedCopyText;
         _activeHistoryCardId = id;
-        if (!await TryCopyFromCardAsync(id, card.DisplayedCopyText).ConfigureAwait(true))
+        if (!await TryCopyFromCardAsync(id, text).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        // The card's other view can be up by now: its words were not copied, so it does not say "Copied".
+        if (_renderedItemsById.TryGetValue(id, out var current)
+            && !string.Equals(current.DisplayedCopyText, text, StringComparison.Ordinal))
         {
             return;
         }
@@ -191,7 +199,7 @@ public sealed partial class MainWindow
         _activeHistoryCardId = id;
         if (await TryCopyFromCardAsync(id, card.OriginalText).ConfigureAwait(true))
         {
-            SetCardInlineNotice(id, "Original words copied to clipboard.");
+            SetCardInlineNotice(id, OriginalCopiedNotice);
         }
     }
 
