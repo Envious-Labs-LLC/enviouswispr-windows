@@ -56,7 +56,24 @@ public sealed record SpeechEngineCardPresentation(
     bool ShowCancelButton,
     bool ShowRemoveButton,
     bool RemoveButtonEnabled,
-    bool IsRecommended = false);
+    bool IsRecommended = false)
+{
+    /// <summary>The row's second line. A detail that already opens with the status says it once.</summary>
+    public string RowStatus
+    {
+        get
+        {
+            if (StatusDetail is not { Length: > 0 } detail)
+            {
+                return StatusText;
+            }
+
+            // The status's own dots go, or "Downloading..." and its full stop print four.
+            var status = StatusText.TrimEnd('.', '…');
+            return detail.StartsWith(status, StringComparison.OrdinalIgnoreCase) ? detail : $"{status}. {detail}";
+        }
+    }
+}
 
 /// <summary>Confirmation copy shown before uninstalling a currently active speech engine model.</summary>
 public sealed record SpeechEngineRemovalConfirmation(
@@ -201,6 +218,8 @@ public static class EnginePolishPresentation
         "Finish the current dictation or file transcription before removing an EG-1 model.";
     public const string EgOneDownloadBlockedBusyNotice =
         "Finish the current dictation or file transcription, then download.";
+    public const string ModelDeliveryBusyNotice =
+        "Finish the active model download or removal, then try again.";
 
     /// <summary>
     /// The one sentence about a card that is short on memory, or null when there is nothing to say
