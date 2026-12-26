@@ -129,6 +129,10 @@ internal sealed class WasapiRecorderFactory : IAudioRecorderFactory
                         out sourceConversionFormat);
                 }
             }
+            catch (COMException exception) when (exception.HResult == unchecked((int)0x80070490))
+            {
+                throw; // There is no capture device at all, which the caller says in words (#649).
+            }
             catch
             {
                 // Best-effort lookup for default endpoint; fall back cleanly to default mono capture.

@@ -45,6 +45,10 @@ public sealed partial class MainWindow
     }
     private int _recordingModeIndex;
 
+    // The saved keys Windows refused to give us, by field, as they were saved.
+    private IReadOnlyDictionary<GeneralShortcutField, string> _takenShortcuts =
+        new Dictionary<GeneralShortcutField, string>();
+
     /// <summary>
     /// Raised true while a keybind field is waiting for a keystroke, false the moment it is not.
     /// </summary>
@@ -80,6 +84,35 @@ public sealed partial class MainWindow
         // available means the app cannot be used at all, and unlike a pill the icon stays. It
         // raises no pill, because SetSessionStatus is not on this path.
         SessionStatusChanged?.Invoke(DictationStatus.Error("shortcut unavailable"));
+    }
+
+    /// <summary>Names each shortcut another program holds, under the shortcuts, until it is changed or comes free.</summary>
+    public void SetTakenShortcuts(IReadOnlyDictionary<GeneralShortcutField, string> taken)
+    {
+        ArgumentNullException.ThrowIfNull(taken);
+        _takenShortcuts = taken;
+        RefreshKeybindConflicts();
+    }
+
+    /// <summary>The Mac's sentence for each, said only while its field still holds the refused key.</summary>
+    private (TextBox Box, string Sentence)[] TakenShortcutSentences()
+    {
+        (GeneralShortcutField Field, TextBox Box, string Start, string While)[] rows =
+        [
+            (GeneralShortcutField.Recording, HotkeyTextBox, "The recording keybind", string.Empty),
+            (GeneralShortcutField.Cancel, CancelHotkeyTextBox, "The cancel keybind", " while you're recording"),
+            (GeneralShortcutField.QuickAdd, QuickAddHotkeyTextBox, "The add-a-word keybind", string.Empty),
+            (GeneralShortcutField.PasteLast, PasteLastHotkeyTextBox, "Paste last dictation", string.Empty),
+            (GeneralShortcutField.CopyLast, CopyLastHotkeyTextBox, "Copy last dictation", string.Empty),
+            (GeneralShortcutField.RecordUnpolished, RecordUnpolishedHotkeyTextBox, "Record without AI Polish", string.Empty),
+            (GeneralShortcutField.RecordTranslate, RecordTranslateHotkeyTextBox, "Record and translate", string.Empty),
+        ];
+        return rows
+            .Where(row => _takenShortcuts.TryGetValue(row.Field, out var keys) &&
+                string.Equals(row.Box.Text.Trim(), keys.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Select(row => (row.Box,
+                $"{row.Start} ({row.Box.Text.Trim()}) isn't working{row.While}. Windows says this key combination is already taken. Choose another."))
+            .ToArray();
     }
 
     /// <summary>Fills the recording keybind with the binding that unlocks the four gestures.</summary>
@@ -550,6 +583,7 @@ public sealed partial class MainWindow
         // load fills the three fields one at a time, which is harmless - a field still holding
         // its empty starting value does not collide with anything.
         var (fields, clashes, systemConflicts, guilty) = EvaluateKeybindConflicts();
+        var taken = TakenShortcutSentences();
 
         foreach (var field in fields)
         {
@@ -557,7 +591,7 @@ public sealed partial class MainWindow
             {
                 field.Box.BorderBrush = KeybindListeningProbe.Background;
             }
-            else if (guilty.Contains(field.Role))
+            else if (guilty.Contains(field.Role) || taken.Any(row => ReferenceEquals(row.Box, field.Box)))
             {
                 // Read off a probe element rather than Application.Current.Resources, because the
                 // error brush lives in a theme dictionary: indexing the app resources for one
@@ -573,9 +607,16 @@ public sealed partial class MainWindow
             }
         }
 
+        // A taken key of the recording card is named on that card; the others under the last card, beside their rows.
+        TextBox[] recordingCard = [HotkeyTextBox, RecordUnpolishedHotkeyTextBox, RecordTranslateHotkeyTextBox, CancelHotkeyTextBox];
+        var onCard = string.Join(" ", taken.Where(row => recordingCard.Contains(row.Box)).Select(row => row.Sentence));
+        SetLiveRegion(RecordingCardTakenText, onCard, onCard.Length == 0 ? Visibility.Collapsed : Visibility.Visible);
+
         var clashMessage = HotkeyConflictDetector.Describe(clashes);
         var systemMessage = HotkeyConflictDetector.DescribeSystemConflicts(systemConflicts);
-        var combinedMessage = string.Join(" ", new[] { clashMessage, systemMessage }.Where(s => !string.IsNullOrEmpty(s)));
+        var combinedMessage = string.Join(" ", new[] { clashMessage, systemMessage }
+            .Concat(taken.Where(row => !recordingCard.Contains(row.Box)).Select(row => row.Sentence))
+            .Where(s => !string.IsNullOrEmpty(s)));
         SetLiveRegion(
             KeybindConflictText,
             combinedMessage,
@@ -596,7 +637,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        var hasConflict = hasRecordingConflictOverride ?? IsRecordingShortcutConflicted();
+        var hasConflict = (hasRecordingConflictOverride ?? IsRecordingShortcutConflicted()) ||
+            (_takenShortcuts.ContainsKey(GeneralShortcutField.Recording) &&
+                TakenShortcutSentences().Any(row => ReferenceEquals(row.Box, HotkeyTextBox)));
         if (hasConflict)
         {
             RecordingShortcutSummaryText.Text = RecordingGuideCopy.ConflictShortcutPrompt;

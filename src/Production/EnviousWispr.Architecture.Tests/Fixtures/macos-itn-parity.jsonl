@@ -1435,7 +1435,7 @@
 {"input": "eleven hundred twenty one", "expected": "1,121", "category": "numeric", "slice": "public"}
 {"input": "twenty one crore ninety eight lakh thirty six thousand five hundred and ninety three", "expected": "21 crore 98 lakh 36,593", "category": "numeric", "slice": "public"}
 {"input": "july twenty fifth two thousand twelve", "expected": "July 25, 2012", "category": "date", "slice": "public"}
-{"input": "nineteen eighties", "expected": "19 eighties", "category": "date", "slice": "public"}
+{"input": "nineteen eighties", "expected": "1980s", "category": "date", "slice": "public", "difference": "Windows #656: a decade is written as one year; macOS writes 19 eighties."}
 {"input": "two thousand and twenty", "expected": "2020", "category": "date", "slice": "public"}
 {"input": "two thousand and nine", "expected": "2009", "category": "date", "slice": "public"}
 {"input": "the twenty fifth of july twenty twelve", "expected": "the 25th of july 2012", "category": "date", "slice": "public"}
@@ -1666,7 +1666,7 @@
 {"input": "eight point four four percent", "expected": "8.44%", "category": "numeric", "slice": "public"}
 {"input": "two dollars", "expected": "$2", "category": "currency", "slice": "public"}
 {"input": "one cent", "expected": "$0.01", "category": "currency", "slice": "public"}
-{"input": "four united states dollars and sixty nine cents", "expected": "four united states dollars $0.69", "category": "currency", "slice": "public"}
+{"input": "four united states dollars and sixty nine cents", "expected": "four united states dollars and $0.69", "category": "currency", "slice": "public", "difference": "Updated to the macOS fixture (its #4632, #5610): the speaker's and stays, and a repeated million is not added up."}
 {"input": "seventy five dollars sixty three", "expected": "$75 63", "category": "currency", "slice": "public"}
 {"input": "twenty nine dollars fifty cents", "expected": "$29 $0.50", "category": "currency", "slice": "public"}
 {"input": "eleven dollars and fifty one cents", "expected": "$11.51", "category": "currency", "slice": "public"}
@@ -1912,7 +1912,7 @@
 {"input": "five years later", "expected": "five years later", "category": "numeric", "slice": "ap_gold"}
 {"input": "five years of data", "expected": "five years of data", "category": "numeric", "slice": "ap_gold"}
 {"input": "two weeks from now", "expected": "two weeks from now", "category": "numeric", "slice": "ap_gold"}
-{"input": "pick a number from five to ten", "expected": "pick a number from 5-10", "category": "numeric", "slice": "ap_gold"}
+{"input": "pick a number from five to ten", "expected": "pick a number from 5 to 10", "category": "numeric", "slice": "ap_gold", "difference": "Windows #656: after from, the word to stays; macOS writes from 5-10."}
 {"input": "between three and seven", "expected": "between 3-7", "category": "numeric", "slice": "ap_gold"}
 {"input": "we need six to eight people", "expected": "we need 6-8 people", "category": "numeric", "slice": "ap_gold"}
 {"input": "the meeting is four slash six", "expected": "the meeting is 4/6", "category": "numeric", "slice": "ap_gold"}

@@ -1112,6 +1112,10 @@ public partial class App
                 {
                     _settings = presentation.Settings.Current;
                 }
+                else if (result.Refusal is SettingsSaveRefusal.StorageUnavailable)
+                {
+                    PostToLiveWindow(window => window.ExplainNotSaved());
+                }
             }
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))

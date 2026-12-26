@@ -574,7 +574,6 @@ public sealed partial class MainWindow
 
         var tag = item.Tag as string;
         _historyAppFilter = string.IsNullOrWhiteSpace(tag) ? null : tag.Trim();
-        _allMatchingSelected = false;
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
         if (HistoryAppFilterText is not null)
         {

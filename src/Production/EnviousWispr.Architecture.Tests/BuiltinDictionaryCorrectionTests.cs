@@ -109,10 +109,6 @@ public sealed class BuiltinDictionaryCorrectionTests
 
     [Theory]
     [InlineData("Envious Meet", "EnviousMeet")]
-    [InlineData("envious meat", "EnviousMeet")]
-    [InlineData("envious need", "EnviousMeet")]
-    [InlineData("Envious Me", "EnviousMeet")]
-    [InlineData("EnviousMe", "EnviousMeet")]
     [InlineData("clot code", "Claude Code")]
     [InlineData("clawed code", "Claude Code")]
     [InlineData("clawd code", "Claude Code")]
@@ -224,10 +220,9 @@ public sealed class BuiltinDictionaryCorrectionTests
         Assert.Equal("I asked Claude", Correct("I asked claude"));
 
         var extracted = LearnedWordCandidates.ExtractLearnedWords(Shipped);
-        var claudeCandidate = Assert.Single(extracted);
-        Assert.Equal("Claude", claudeCandidate.Canonical);
+        var claudeCandidate = Assert.Single(extracted, candidate => candidate.Canonical == "Claude");
         Assert.Equal(["clod", "clawed"], claudeCandidate.ObservedMisspellings);
-        Assert.Single(Shipped, entry => entry.HasCheckerAliases);
+        Assert.Equal(["EnviousMeet", "Claude"], Shipped.Where(entry => entry.HasCheckerAliases).Select(entry => entry.Replacement));
     }
 
     [Fact]

@@ -489,7 +489,6 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
             DiagnosticRetentionDays: 14,
             ShareTelemetry: false,
             TelemetryAvailable: false,
-            MicrophoneId: null,
             PasteLastShortcut: DictationPreferences.Default.PasteLastGesture,
             CopyLastShortcut: DictationPreferences.Default.CopyLastGesture,
             RemoteDesktopPasteModeIndex: 1,

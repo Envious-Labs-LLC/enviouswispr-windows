@@ -141,7 +141,6 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 DiagnosticRetentionDays: 14,
                 ShareTelemetry: false,
                 TelemetryAvailable: false,
-                MicrophoneId: null,
                 PasteLastShortcut: "Alt+Shift+Z",
                 CopyLastShortcut: "Ctrl+Shift+F9"));
 
@@ -384,7 +383,8 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 SummaryUserContext: "Lead Designer");
 
             var provider = new FakePromptCompletionProvider();
-            var service = new MeetingSummaryService(store, () => prefs, _ => provider);
+            var service = new MeetingSummaryService(store, () => prefs, _ => provider, async (id, title, ct) =>
+                await store.SaveRecordAsync((await store.TryGetAsync(id, ct))! with { Title = title }, ct));
 
             var emptyId = Guid.NewGuid();
             await store.SaveRecordAsync(MeetingRecord.CreateNew(emptyId, Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
@@ -717,7 +717,8 @@ public sealed class Wave5BEnviousMeetPhase1Tests
             var summaryService = new MeetingSummaryService(
                 store,
                 () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
-                _ => blockingProvider);
+                _ => blockingProvider,
+                (_, _, _) => Task.CompletedTask);
 
             var outcome = await summaryService.GenerateSummaryAsync(deletedDuringSummaryId);
             Assert.False(outcome.Succeeded);

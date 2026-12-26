@@ -500,6 +500,7 @@ public sealed partial class MainWindow
             categoryBox,
             strictnessSection,
             Text("When you say (mishearings)", "BrandRowLabelStyle"),
+            Text("If this word keeps coming out wrong, add what gets typed here. It is then always changed, even an ordinary word.", "BrandHelperStyle"),
             aliasChipsHost,
             aliasEntryGrid,
             suggestionsHeader,
@@ -563,7 +564,7 @@ public sealed partial class MainWindow
                 {
                     if (saveResult.Refusal != SettingsSaveRefusal.Closing)
                     {
-                        errorText.Text = SettingsSaveRefusalCopy.Describe(saveResult.Refusal);
+                        errorText.Text = DescribeRefusal(saveResult.Refusal);
                         errorText.Visibility = Visibility.Visible;
                         args.Cancel = true;
                     }
@@ -870,7 +871,7 @@ public sealed partial class MainWindow
                 {
                     if (saved.Refusal != SettingsSaveRefusal.Closing)
                     {
-                        errorText.Text = SettingsSaveRefusalCopy.Describe(saved.Refusal);
+                        errorText.Text = DescribeRefusal(saved.Refusal);
                         errorText.Visibility = Visibility.Visible;
                         args.Cancel = true;
                     }

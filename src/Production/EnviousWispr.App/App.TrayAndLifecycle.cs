@@ -134,6 +134,7 @@ public partial class App
     private async Task RunHeartbeatAsync(Guid runId, CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        var volumesPutBack = Task.CompletedTask;
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
@@ -148,6 +149,13 @@ public partial class App
                         AppEventCode.ApplicationHeartbeatFailed,
                         AppFailureCategory.StorageUnavailable));
                     break;
+                }
+
+                // A program that closed during a dictation gets its volume back once it is running again.
+                // Beside the beat, not in it: a stalled audio call must not stop the beat.
+                if (volumesPutBack.IsCompleted)
+                {
+                    volumesPutBack = _otherAudioHoldCoordinator.ReplayOrphanHoldsAsync(cancellationToken);
                 }
             }
         }
@@ -237,12 +245,7 @@ public partial class App
                 _pushToTalkHook?.ReinstallIfNeeded();
             }
 
-            // A take still being transcribed keeps its own line: "ready" would hide it. Ref #577.
-            if (_sessionCoordinator?.IsProcessing != true)
-            {
-                PostToLiveWindow(window =>
-                    window.SetSessionStatus(DictationStatus.Quiet("Windows resumed. EnviousWispr is ready")));
-            }
+            // NOTHING IS SAID HERE: "ready" may not be true, and it hid where the interrupted words went. Ref: #650.
         }
     }
 
@@ -906,10 +909,13 @@ public partial class App
                 PostToLiveWindow(window =>
                 {
                     RefreshTrayMicrophones();
-                    window.SetReliabilityNotice(
-                        "That microphone choice was not kept",
-                        "Your previous microphone remains saved until settings can be written again.",
-                        isError: false);
+                    if (!ExplainNotSavedFromTray(window))
+                    {
+                        window.SetReliabilityNotice(
+                            "That microphone choice was not kept",
+                            "Your previous microphone remains saved until settings can be written again.",
+                            isError: false);
+                    }
                 });
             }
 
@@ -922,11 +928,24 @@ public partial class App
             await TearDownWarmAudioCaptureAsync().ConfigureAwait(false);
         }
 
-        PostToLiveWindow(_ =>
+        PostToLiveWindow(window =>
         {
             _settings = updated;
+            window.SyncExternalSettingsUpdate();
             RefreshTrayMicrophones();
         });
+    }
+
+    // A tray choice is often made with the window closed, so the reason also shows by the tray.
+    private bool ExplainNotSavedFromTray(MainWindow window)
+    {
+        if (window.ExplainNotSaved() is not { } why)
+        {
+            return false;
+        }
+
+        _trayIcon?.ShowWarningNotice(SavedFilesCopy.NotSavedTitle, why);
+        return true;
     }
 
     private async Task SelectAppearanceFromTrayAsync(AppTheme theme)
@@ -962,10 +981,13 @@ public partial class App
                     {
                     }
 
-                    window.SetReliabilityNotice(
-                        "That choice was not kept",
-                        "Your previous appearance remains active until settings can be written again.",
-                        isError: false);
+                    if (!ExplainNotSavedFromTray(window))
+                    {
+                        window.SetReliabilityNotice(
+                            "That choice was not kept",
+                            "Your previous appearance remains active until settings can be written again.",
+                            isError: false);
+                    }
                 });
             }
 
@@ -976,6 +998,7 @@ public partial class App
         PostToLiveWindow(window =>
         {
             _settings = updated;
+            window.SyncExternalSettingsUpdate();
             window.ApplyThemeFromExternal(theme);
 
             try
@@ -1180,9 +1203,11 @@ public partial class App
             // the exit has begun.
             new LifetimeStep("startup", () => Join(Interlocked.Exchange(ref _startup, null))),
             new LifetimeStep("recovery replay", () => Join(Interlocked.Exchange(ref _recoveryReplay, null))),
-            new LifetimeStep("history persistence", () => _sessionPersistence.DrainPendingHistoryAsync(TimeSpan.FromSeconds(5))),
+            new LifetimeStep("history persistence", () => _sessionPersistence.DrainForExitAsync(TimeSpan.FromSeconds(5))),
             new LifetimeStep("model delivery", () => Join(Interlocked.Exchange(ref _modelDelivery, null))),
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
+            // Notes or a title typed just before leaving; a refused write ends at once and holds nothing up.
+            new LifetimeStep("meeting page save", () => Join(_window?.MeetingPageExitSave)),
             new LifetimeStep("polish warm-up", async () =>
             {
                 if (_polishWarmupRequest is { IsPending: true })

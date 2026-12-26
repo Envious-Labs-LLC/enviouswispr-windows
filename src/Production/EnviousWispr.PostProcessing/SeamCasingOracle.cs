@@ -104,6 +104,61 @@ public static class SeamCasingPolicies
             ["en"] = CultureInfo.GetCultureInfo("en-US"),
         };
 
+    // English names that are also ordinary words, so the word list alone would lower them. Ref: #657.
+    private static readonly HashSet<string> NameWordsEn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mark", "bill", "will", "rose", "frank", "grace", "jack", "sue", "bob", "pat", "rob", "nick",
+    };
+
+    // Too common as words to be read as names after anything but a word of address.
+    private static readonly HashSet<string> CommonNameWordsEn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "will", "rose", "grace",
+    };
+
+    private static readonly HashSet<string> AddressWordsEn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "tell", "ask", "call", "email", "message", "meet", "thank", "thanks", "hi", "dear",
+    };
+
+    private static readonly HashSet<string> SpeakingWordsEn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "talk", "talks", "talked", "talking", "speak", "speaks", "spoke", "spoken", "speaking",
+        "write", "writes", "wrote", "written", "writing", "send", "sends", "sent", "sending",
+        "give", "gives", "gave", "given", "giving", "say", "says", "said", "saying",
+        "listen", "listens", "listened", "listening",
+    };
+
+    /// <summary>Whether an English word that is also a name is a name here, judged by the words before it.</summary>
+    /// <remarks>
+    /// Narrow on purpose: a bare "to" or "for" also stands before a verb ("to rob a bank"), so it
+    /// counts only after a word for talking or sending. Anywhere else the word is treated as a word.
+    /// </remarks>
+    public static bool IsNameAfter(string bareWord, string leftContext)
+    {
+        ArgumentNullException.ThrowIfNull(bareWord);
+        ArgumentNullException.ThrowIfNull(leftContext);
+        var name = bareWord.EndsWith("'s", StringComparison.Ordinal) || bareWord.EndsWith("\u2019s", StringComparison.Ordinal)
+            ? bareWord[..^2]
+            : bareWord;
+        if (!NameWordsEn.Contains(name))
+        {
+            return false;
+        }
+
+        var words = leftContext.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var last = words.Length > 0 ? words[^1].Trim(EdgeTrimChars) : string.Empty;
+        if (AddressWordsEn.Contains(last))
+        {
+            return true;
+        }
+
+        return !CommonNameWordsEn.Contains(name) &&
+            (string.Equals(last, "with", StringComparison.OrdinalIgnoreCase) ||
+                (string.Equals(last, "to", StringComparison.OrdinalIgnoreCase) &&
+                    words.Length > 1 && SpeakingWordsEn.Contains(words[^2].Trim(EdgeTrimChars))));
+    }
+
     public static IReadOnlyCollection<string> SupportedLanguages { get; } =
         ["en", "de", "fr", "it", "es", "pt", "nl", "da", "sv", "fi", "ru", "tr"];
 

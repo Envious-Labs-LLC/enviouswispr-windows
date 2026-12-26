@@ -111,6 +111,21 @@ public sealed class DictationLanguageResolverTests
         Assert.Equal(DictationLanguageSource.None, resolution.Source);
     }
 
+    /// <summary>A few plain-letter words guess badly, so they need a surer guess to lose their English rules (#658).</summary>
+    [Theory]
+    [InlineData("Set a timer for ten minutes.", 0.62, false)]
+    [InlineData("Set a timer for ten minutes and then call me.", 0.62, true)]
+    [InlineData("Set a timer for ten minutes.", 0.72, true)]
+    public void AShortPlainTakeNeedsASurerForeignGuess(string text, double confidence, bool vetoed) =>
+        Assert.Equal(vetoed, DictationLanguageResolver.Resolve(
+            LanguageEvidence.None,
+            text,
+            surroundingText: string.Empty,
+            identifyTextOnAllPaths: false,
+            osDetector: null,
+            identifier: null,
+            identifyOverride: (_, _) => new LanguageIdentificationResult(null, confidence, "no", confidence)).EnglishVeto);
+
     [Theory]
     [InlineData("今日はいい天気です", "ja")]
     [InlineData("今天天气很好", "zh")]

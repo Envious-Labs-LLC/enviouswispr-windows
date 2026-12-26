@@ -186,6 +186,12 @@ public readonly record struct DictationStatus(
             _ => "a storage error",
         }) with { OnlyOntoEmptyPill = true };
 
+    /// <summary>This take is being transcribed again after the speech engine failed: nothing to discard.</summary>
+    public static DictationStatus RecoveringSpeech() => new("Recovering speech...", DictationOverlayState.Recovering);
+
+    /// <summary>The same status, drawn only when the pill is empty if <paramref name="only"/>. Ref: #650.</summary>
+    public DictationStatus KeepingWhatIsOnThePill(bool only) => this with { OnlyOntoEmptyPill = only };
+
     /// <summary>Marks a status as one the Transcription card should show.</summary>
     public DictationStatus AboutTheTranscriptionEngine() =>
         this with { DescribesTranscriptionEngine = true };
@@ -240,15 +246,6 @@ public readonly record struct DictationStatus(
     /// <summary>The dictation arrived where it was meant to go (or copied to clipboard).</summary>
     public static DictationStatus Success(string text) =>
         new(text, DictationOverlayState.Success, DwellSeconds: 2.5);
-
-    /// <summary>Recordings rescued at start-up.</summary>
-    /// <remarks>
-    /// WHEN HISTORY KEPT NOTHING the words are only on the card, and held words never bring the window
-    /// forward, so the notice offers them. Ref: #646.
-    /// </remarks>
-    public static DictationStatus Recovered(int count, bool onTheCardOnly) => onTheCardOnly
-        ? Warning("Recovered last recording").OfferingHeldText()
-        : Success(count == 1 ? "Recovered last recording to History" : $"Recovered {count} recordings to History");
 
     /// <summary>The user's setup needs attention, and the app is not what broke.</summary>
     public static DictationStatus Advisory(string text, PillAction? action = null) =>

@@ -136,19 +136,30 @@ public sealed record MeetingCaptureHealth(bool MicrophoneDown, bool CallSoundDow
     public static MeetingCaptureHealth Fine { get; } = new(false, false, false);
 }
 
+/// <param name="TextTimings">Three numbers for each timed part of <paramref name="RawText"/>: where it starts in the text, then its start and end in meeting time. Null where the engine gave no word times.</param>
 public sealed record MeetingTranscriptTurn(
     Guid Id,
     MeetingTrackKind Track,
     long StartMs,
     long EndMs,
     string Text,
-    string? RawText = null);
+    string? RawText = null,
+    IReadOnlyList<long>? TextTimings = null);
 
 public sealed record MeetingSummaryCandidate(
     string CurrentSummary,
     string ProposedSummary,
     string? ProposedTitle,
     DateTimeOffset GeneratedAtUtc);
+
+/// <summary>
+/// The pieces of a meeting already written out, by segment file and position, so that a pass cut short goes on
+/// instead of starting again. Only the same engine and language may use them.
+/// </summary>
+public sealed record MeetingTranscriptProgress(
+    FinalAsrEngine Engine,
+    string? LanguageCode,
+    IReadOnlyDictionary<string, IReadOnlyList<MeetingTranscriptTurn>> Pieces);
 
 public sealed record MeetingCallParty(
     string? Name,
@@ -230,6 +241,16 @@ public sealed record MeetingRecord(
 
     public bool HasAudioSegments =>
         AudioKept && (MicSegments.Count > 0 || SystemSegments.Count > 0);
+
+    /// <summary>Why a failed meeting has no words, on its page and its History card. The Mac's wording.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string FailedTranscriptText =>
+        !AudioKept ? "The audio was deleted before it was transcribed."
+        : FailureCode == nameof(AppErrorCode.ModelPackUnavailable)
+            ? "No speech engine was downloaded. Download one in Settings, then use Transcribe again."
+        : FailureCode == nameof(AppErrorCode.InvalidData) || !HasAudioSegments
+            ? "No audio could be read from this recording."
+            : "The transcript could not be made. Transcribe again to try once more.";
 
     public long EffectiveDurationMs
     {
@@ -372,6 +393,7 @@ public enum MeetingSummaryFailureReason
     Rejected = 9,
     Cancelled = 10,
     Failed = 11,
+    NotesUnreadable = 12,
 }
 
 public sealed record MeetingSummaryOutcome(
@@ -446,6 +468,15 @@ public interface IMeetingStore
     Task SaveSummaryCandidateAsync(Guid meetingId, MeetingSummaryCandidate candidate, CancellationToken cancellationToken = default);
 
     Task ClearSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    /// <summary>The finished pieces of a pass that was cut short, or null. A store without them redoes the work.</summary>
+    Task<MeetingTranscriptProgress?> LoadProgressAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<MeetingTranscriptProgress?>(null);
+
+    Task SaveProgressAsync(Guid meetingId, MeetingTranscriptProgress progress, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    Task ClearProgressAsync(Guid meetingId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default);
 

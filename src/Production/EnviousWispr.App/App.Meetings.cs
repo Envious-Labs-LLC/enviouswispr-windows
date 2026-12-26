@@ -25,6 +25,7 @@ public partial class App
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
     private MeetingCaptureHealth _announcedMeetingHealth = MeetingCaptureHealth.Fine;
+    private bool _saidNoSpeechEngine;
     private static readonly TimeSpan MeetingDeviceListLimit = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -67,6 +68,7 @@ public partial class App
             GetExternalStartBlocker: GetMeetingStartBlocker,
             GetMeetingPreferences: () => _settings.Preferences.EffectiveMeetings,
             ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync,
+            IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0,
             IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled));
 
         InitializeCallDetectionAndLiveWords();
@@ -80,6 +82,7 @@ public partial class App
                 _credentialStore,
                 EnsureChatGptSessionStore(),
                 _settings.Preferences.Polish.OllamaEndpoint),
+            _meetingCoordinator.ApplySuggestedTitleAsync,
             TimeProvider.System);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
@@ -247,7 +250,7 @@ public partial class App
         OnMeetingStateChangedForCallsAndLiveWords();
     }
 
-    /// <summary>Says once, in the pill and as a Windows notice, what a meeting stops or starts recording.</summary>
+    /// <summary>Says once, in the pill and as a Windows notice, what a meeting stops or starts recording, or cannot do.</summary>
     private void AnnounceMeetingCaptureHealth()
     {
         MeetingCaptureNotice? notice;
@@ -260,6 +263,15 @@ public partial class App
                 ? MeetingCaptureCopy.Notice(_announcedMeetingHealth, health, coordinator!.ActiveCallSoundWanted)
                 : null;
             _announcedMeetingHealth = health;
+            // SAID AS THE RECORDING STARTS, by whichever route started it: with no speech engine there are no words.
+            // Once a recording, and only once it is really said: the models may still be being looked for.
+            _saidNoSpeechEngine &= recording;
+            if (recording && !_saidNoSpeechEngine && notice is null && _speechModelsLooked &&
+                _transcriptionEngine is null && _installedFinalEngines.Count == 0)
+            {
+                notice = MeetingCaptureCopy.NoSpeechEngine;
+                _saidNoSpeechEngine = true;
+            }
         }
 
         if (notice is null)
@@ -642,6 +654,12 @@ public partial class App
             }
         }
 
+        var noModelInstalled = true;
+        foreach (var engine in Enum.GetValues<FinalAsrEngine>())
+        {
+            noModelInstalled &= await ResolveModelDirectoryAsync(SpeechModels.For(engine).ModelId).ConfigureAwait(false) is null;
+        }
+
         return new MeetingEnginePassResolution(
             Succeeded: false,
             Engine: null,
@@ -650,7 +668,8 @@ public partial class App
             RequestedEngineId: record.RequestedEngineId,
             FallbackNote: fallbackNote,
             DisposeEngineAfterPass: false,
-            EffectiveLanguageCode: targetRecognitionLanguage);
+            EffectiveLanguageCode: targetRecognitionLanguage,
+            NoModelInstalled: noModelInstalled);
     }
 
     private async Task<bool> SetTranscriptEnginePreferencesFromAppAsync(
@@ -721,6 +740,10 @@ public partial class App
             {
                 _settings = presentation.Settings.Current;
                 _meetingLiveWordsController?.NotifyPreferencesChanged();
+            }
+            else if (result.Refusal is SettingsSaveRefusal.StorageUnavailable)
+            {
+                PostToLiveWindow(window => window.ExplainNotSaved());
             }
         }
     }
@@ -799,7 +822,16 @@ public partial class App
                 return null;
             }
 
-            var notes = await store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            string? notes;
+            try
+            {
+                notes = await store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                notes = null;
+            }
+
             var summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var candidate = await store.LoadSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
             return new MeetingDetailSnapshot(record, notes, summary, candidate);

@@ -37,6 +37,32 @@ public sealed partial class MainWindow
             message,
             isError ? InfoBarSeverity.Error : InfoBarSeverity.Warning);
 
+    // Set on a start that could not read the saved files: every change made on it is refused.
+    private readonly string? _whyNotSaved;
+    private bool _explainedNotSaved;
+
+    /// <summary>Says why a change is not saved, once per start. Null when this start saves, or it was already said.</summary>
+    internal string? ExplainNotSaved()
+    {
+        if (_explainedNotSaved || _whyNotSaved is not { } why)
+        {
+            return null;
+        }
+
+        _explainedNotSaved = true;
+        ShowMessage(SavedFilesCopy.NotSavedTitle, why, InfoBarSeverity.Error);
+        return why;
+    }
+
+    /// <summary>True when this refusal comes from a start that cannot save and the reason was shown just now.</summary>
+    private bool ExplainedNotSaved(SettingsSaveRefusal? refusal) =>
+        refusal is SettingsSaveRefusal.StorageUnavailable && ExplainNotSaved() is not null;
+
+    private string DescribeRefusal(SettingsSaveRefusal? refusal) =>
+        refusal is SettingsSaveRefusal.StorageUnavailable && _whyNotSaved is { } why
+            ? why
+            : SettingsSaveRefusalCopy.Describe(refusal);
+
     private static void ApplySegmentButtonState(Button? button, bool selected)
     {
         if (button is null)
@@ -84,7 +110,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Asks before something that cannot be undone.</summary>
-    private async Task<bool> ConfirmAsync(string title, string body, string confirmLabel)
+    private async Task<bool> ConfirmAsync(string title, string body, string confirmLabel, string closeLabel = "Keep them")
     {
         var dialog = new ContentDialog
         {
@@ -93,7 +119,7 @@ public sealed partial class MainWindow
             Content = body,
             PrimaryButtonText = confirmLabel,
             PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
-            CloseButtonText = "Keep them",
+            CloseButtonText = closeLabel,
             DefaultButton = ContentDialogButton.Close,
         };
 
