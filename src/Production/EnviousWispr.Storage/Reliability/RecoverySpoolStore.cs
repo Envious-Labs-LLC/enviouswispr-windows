@@ -269,17 +269,17 @@ public sealed class RecoverySpoolStore : IRecoverySpoolStore
         return count;
     }
 
-    public Task DeleteAllAsync(bool keepThisRuns)
+    public Task DeleteAllAsync(DictationSessionId? takeInHand)
     {
         try
         {
             foreach (var path in Directory.GetFiles(_directoryPath, $"*{RecoverySpoolConstants.FileExtension}", SearchOption.TopDirectoryOnly))
             {
                 // A recording still being written is open without delete sharing, so it refuses and stays.
-                var fullPath = Path.GetFullPath(path);
-                if (!keepThisRuns || !_inProcessOwnedFiles.ContainsKey(fullPath))
+                if (takeInHand is not { } held ||
+                    !path.EndsWith($"-{held.Value:N}{RecoverySpoolConstants.FileExtension}", StringComparison.OrdinalIgnoreCase))
                 {
-                    DeletePathInternal(fullPath);
+                    DeletePathInternal(Path.GetFullPath(path));
                 }
             }
         }

@@ -310,21 +310,25 @@ public partial class App
 
     private async Task OnHistoryEntriesDeletedAsync(IReadOnlyCollection<Guid>? deleted)
     {
+        var forgotten = _sessionPersistence.ForgetCancelledAsync(deleted, TakeInHand());
         if (deleted is null)
         {
             await DeleteKeptRecordingsAsync().ConfigureAwait(false);
         }
 
-        await _sessionPersistence.ForgetCancelledAsync(deleted).ConfigureAwait(false);
+        await forgotten.ConfigureAwait(false);
         ResumeRecoveryReplay(); // A deleted cancelled take frees the card a waiting rescue may need.
     }
 
-    /// <summary>"Delete all history" takes the recordings still waiting to be rescued, and their counts. Ref: #650.</summary>
+    /// <summary>The one take being recorded or transcribed now. Its recording is the only copy of what is being said.</summary>
+    private DictationSessionId? TakeInHand() =>
+        _sessionController?.CurrentSession?.Id ??
+        (_sessionCoordinator?.IsFinishingCancelledTake == true ? _sessionPersistence.NotedRecording : null);
+
+    /// <summary>"Delete all history" takes every recording said before it, and the counts. Ref: #650.</summary>
     private Task DeleteKeptRecordingsAsync()
     {
-        // A take still being transcribed keeps its recording: it is not history yet, and it is the only copy.
-        Task Delete() => _recoverySpoolStore.DeleteAllAsync(
-            keepThisRuns: IsSpeechEngineBusy || _sessionCoordinator?.IsStartingOrRecording == true);
+        Task Delete() => _recoverySpoolStore.DeleteAllAsync(TakeInHand());
         return _recoveryReplayCoordinator is { } replay ? replay.WhileStoppedAsync(Delete) : Delete();
     }
 

@@ -1427,18 +1427,19 @@ public sealed class Wave2RecoveryAndDeliveryTests
         await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
         var store = new RecoverySpoolStore(temp.Path);
         store.NoteFailedReplay(Assert.Single(store.ListOrphanSpools()).FilePath, "1.0|Parakeet");
+        var spoken = DictationSessionId.Create();
         var writer = await store.OpenSessionAsync(
-            new RecoverySpoolHeader(DictationSessionId.Create(), 16_000, 1, "en", false, DateTimeOffset.UtcNow), canPersistRecovery: true);
+            new RecoverySpoolHeader(spoken, 16_000, 1, "en", false, DateTimeOffset.UtcNow), canPersistRecovery: true);
 
-        await store.DeleteAllAsync(keepThisRuns: false);
+        await store.DeleteAllAsync(takeInHand: null);
         Assert.Equal(writer!.FilePath, Assert.Single(Directory.GetFiles(temp.Path)));
 
-        // Closed, as while its take is transcribed: kept while the app is busy.
+        // Closed, as while its take is transcribed: kept while that take is in hand.
         await writer.MarkFinalizingAsync();
         await writer.DisposeAsync();
-        await store.DeleteAllAsync(keepThisRuns: true);
+        await store.DeleteAllAsync(spoken);
         Assert.Single(Directory.GetFiles(temp.Path));
-        await store.DeleteAllAsync(keepThisRuns: false);
+        await store.DeleteAllAsync(takeInHand: null);
         Assert.Empty(Directory.GetFiles(temp.Path));
     }
 
@@ -1456,7 +1457,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
         var engine = new HeldEngine();
         StartupRecoveryReplayCoordinator? replay = null;
         Task? emptied = null;
-        Task Empty() => replay!.WhileStoppedAsync(() => store.DeleteAllAsync(keepThisRuns: false));
+        Task Empty() => replay!.WhileStoppedAsync(() => store.DeleteAllAsync(takeInHand: null));
         using var coordinator = CreateReplayCoordinator(
             (IRecoverySpoolStore)store, () => engine, CreatePersistence(history, logger, temp.Path, store), logger, _ => { },
             RecoverySpoolConstants.MinimumSpokenSamples,
