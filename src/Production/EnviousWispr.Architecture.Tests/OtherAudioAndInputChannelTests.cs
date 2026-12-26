@@ -323,6 +323,30 @@ public sealed class OtherAudioAndInputChannelTests
         Assert.Empty(journal.Entries);
     }
 
+    /// <summary>A program that closes mid-dictation gets its volume back once it is running again. Ref: #649.</summary>
+    [Theory]
+    [InlineData(0.4f, 0.8f)] // still at the level the hold gave it
+    [InlineData(0.9f, 0.9f)] // changed by the person since, so left alone
+    public async Task AProgramThatClosedDuringTheHoldIsPutRightWhenItReturns(float onReturn, float expected)
+    {
+        var audio = new FakeOutputAudioSessionController(
+            [new OutputAudioSessionSnapshot("spk-1", "run-1", 3001, IsActive: true, 0.8f, IsMuted: false, "player")]);
+        var journal = new RecordingJournalStore();
+        await using var coordinator = new OtherAudioHoldCoordinator(
+            audio, new FakeMediaPlaybackController([]), journal, excludedProcessId: SelfPid);
+
+        await coordinator.BeginHoldAsync(OtherAudioBehavior.TurnDown);
+        audio.Close("spk-1", "run-1");
+        await coordinator.EndHoldAsync();
+        Assert.Single(journal.Entries);
+
+        audio.Open(new OutputAudioSessionSnapshot("spk-1", "run-2", 3002, IsActive: true, onReturn, IsMuted: false, "player"));
+        await coordinator.ReplayOrphanHoldsAsync(CancellationToken.None);
+
+        Assert.Equal((double)expected, audio.CurrentVolume("spk-1", "run-2"), 3);
+        Assert.Empty(journal.Entries);
+    }
+
     [Fact]
     public async Task ReplayOrphanHoldsAsyncRestoresPreAppliedAndAppliedCrashJournalsAndDeletesFiles()
     {
@@ -593,13 +617,22 @@ public sealed class OtherAudioAndInputChannelTests
         {
             foreach (var session in initialSessions)
             {
+                Open(session);
+            }
+        }
+
+        public void Open(OutputAudioSessionSnapshot session)
+        {
+            lock (_gate)
+            {
                 _sessions[Key(session.DeviceId, session.SessionInstanceIdentifier)] = new SessionState(
                     session.DeviceId,
                     session.SessionInstanceIdentifier,
                     session.ProcessId,
                     session.IsActive,
                     session.MasterVolume,
-                    session.IsMuted);
+                    session.IsMuted,
+                    session.SessionIdentifier);
             }
         }
 
@@ -634,6 +667,14 @@ public sealed class OtherAudioAndInputChannelTests
             }
         }
 
+        public void Close(string deviceId, string instanceId)
+        {
+            lock (_gate)
+            {
+                _sessions.Remove(Key(deviceId, instanceId));
+            }
+        }
+
         public async Task<IReadOnlyList<OutputAudioSessionSnapshot>> SnapshotActiveSessionsAsync(
             int excludedProcessId,
             CancellationToken cancellationToken)
@@ -655,7 +696,8 @@ public sealed class OtherAudioAndInputChannelTests
                         s.ProcessId,
                         s.IsActive,
                         s.Volume,
-                        s.Muted))
+                        s.Muted,
+                        s.SessionIdentifier))
                     .ToArray();
             }
         }
@@ -669,7 +711,7 @@ public sealed class OtherAudioAndInputChannelTests
             cancellationToken.ThrowIfCancellationRequested();
             lock (_gate)
             {
-                if (_sessions.TryGetValue(Key(deviceId, sessionInstanceIdentifier), out var state))
+                if (_sessions.TryGetValue(Find(deviceId, sessionInstanceIdentifier), out var state))
                 {
                     return Task.FromResult(new OutputAudioSessionState(Exists: true, state.Volume, state.Muted));
                 }
@@ -689,12 +731,12 @@ public sealed class OtherAudioAndInputChannelTests
             Record($"audio.setVolume:{sessionInstanceIdentifier}");
             lock (_gate)
             {
-                if (!_sessions.TryGetValue(Key(deviceId, sessionInstanceIdentifier), out var current))
+                if (!_sessions.TryGetValue(Find(deviceId, sessionInstanceIdentifier), out var current))
                 {
                     return Task.FromResult(false);
                 }
 
-                _sessions[Key(deviceId, sessionInstanceIdentifier)] = current with { Volume = volume };
+                _sessions[Find(deviceId, sessionInstanceIdentifier)] = current with { Volume = volume };
                 return Task.FromResult(true);
             }
         }
@@ -732,13 +774,21 @@ public sealed class OtherAudioAndInputChannelTests
 
         private static string Key(string deviceId, string instanceId) => $"{deviceId}|{instanceId}";
 
+        // As Windows is asked: by the run's identifier, or by the program's for a later run.
+        private string Find(string deviceId, string session) =>
+            _sessions.ContainsKey(Key(deviceId, session))
+                ? Key(deviceId, session)
+                : _sessions.FirstOrDefault(pair => pair.Value.DeviceId == deviceId && pair.Value.SessionIdentifier == session).Key
+                    ?? Key(deviceId, session);
+
         private sealed record SessionState(
             string DeviceId,
             string InstanceId,
             int ProcessId,
             bool IsActive,
             float Volume,
-            bool Muted);
+            bool Muted,
+            string? SessionIdentifier);
     }
 
     private sealed class FakeMediaEntry(string appId, bool isPlaying, string? title, string? artist)

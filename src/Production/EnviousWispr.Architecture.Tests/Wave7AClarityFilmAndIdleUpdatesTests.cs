@@ -97,7 +97,6 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
             DiagnosticRetentionDays: 14,
             ShareTelemetry: false,
             TelemetryAvailable: false,
-            MicrophoneId: null,
             PasteLastShortcut: DictationPreferences.Default.PasteLastGesture,
             CopyLastShortcut: DictationPreferences.Default.CopyLastGesture,
             InstallUpdatesAutomatically: false);

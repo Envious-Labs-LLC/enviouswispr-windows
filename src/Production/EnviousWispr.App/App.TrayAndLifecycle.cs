@@ -149,6 +149,9 @@ public partial class App
                         AppFailureCategory.StorageUnavailable));
                     break;
                 }
+
+                // A program that closed during a dictation gets its volume back once it is running again.
+                await _otherAudioHoldCoordinator.ReplayOrphanHoldsAsync(cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -922,9 +925,10 @@ public partial class App
             await TearDownWarmAudioCaptureAsync().ConfigureAwait(false);
         }
 
-        PostToLiveWindow(_ =>
+        PostToLiveWindow(window =>
         {
             _settings = updated;
+            window.SyncExternalSettingsUpdate();
             RefreshTrayMicrophones();
         });
     }
@@ -976,6 +980,7 @@ public partial class App
         PostToLiveWindow(window =>
         {
             _settings = updated;
+            window.SyncExternalSettingsUpdate();
             window.ApplyThemeFromExternal(theme);
 
             try

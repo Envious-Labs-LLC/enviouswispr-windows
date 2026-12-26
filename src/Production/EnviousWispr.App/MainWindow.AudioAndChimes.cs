@@ -736,7 +736,7 @@ public sealed partial class MainWindow
                 if (MicrophoneComboBox is not null)
                 {
                     MicrophoneComboBox.ItemsSource = _microphones;
-                    MicrophoneComboBox.SelectedItem = _selectedMicrophoneChoice;
+                    MicrophoneComboBox.SelectedItem = selected ?? _microphones[0];
                 }
             }
             finally

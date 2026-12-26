@@ -745,7 +745,6 @@ public sealed class Wave1HotkeyAndAudioHardeningTests
             DiagnosticRetentionDays: 7,
             ShareTelemetry: false,
             TelemetryAvailable: false,
-            MicrophoneId: null,
             PasteLastShortcut: string.Empty,
             CopyLastShortcut: string.Empty);
 

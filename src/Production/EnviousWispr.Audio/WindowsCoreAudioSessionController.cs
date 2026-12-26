@@ -195,11 +195,11 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
                     var instanceId = ConsumeCoTaskMemString(
                         control2.GetSessionInstanceIdentifier(out var instancePtr),
                         instancePtr);
+                    var sessionId = ConsumeCoTaskMemString(
+                        control2.GetSessionIdentifier(out var sessionIdPtr),
+                        sessionIdPtr);
                     if (string.IsNullOrWhiteSpace(instanceId))
                     {
-                        var sessionId = ConsumeCoTaskMemString(
-                            control2.GetSessionIdentifier(out var sessionIdPtr),
-                            sessionIdPtr);
                         instanceId = string.IsNullOrWhiteSpace(sessionId)
                             ? $"pid:{pid}"
                             : $"{sessionId}#pid:{pid}";
@@ -223,7 +223,8 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
                         pid,
                         IsActive: true,
                         Math.Clamp(scalarVolume, 0.0f, 1.0f),
-                        isMuted));
+                        isMuted,
+                        sessionId));
                 }
                 catch (COMException)
                 {
@@ -413,7 +414,11 @@ public sealed class WindowsCoreAudioSessionController : IOutputAudioSessionContr
             instancePtr);
         if (!string.IsNullOrWhiteSpace(liveInstanceId))
         {
-            return string.Equals(liveInstanceId, targetInstanceId, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(liveInstanceId, targetInstanceId, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(
+                       ConsumeCoTaskMemString(control2.GetSessionIdentifier(out var sessionIdPtr), sessionIdPtr),
+                       targetInstanceId,
+                       StringComparison.OrdinalIgnoreCase);
         }
 
         if (control2.GetProcessId(out var rawPid) != SOk || rawPid == 0)
