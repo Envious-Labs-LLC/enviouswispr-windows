@@ -275,6 +275,9 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     private QueuedCommand? _activeQueued;
     private TextDeliveryOptions? _admittedPressDeliveryOptions;
     private int _pendingOrRunning;
+
+    /// <summary>The newest command written to the queue, under the admission lock.</summary>
+    private QueuedCommand? _newestAdmitted;
     private int _queuedPresses;
     private int _gateWaitsEntered;
     /// <summary>The recordings the pending terminals are for: null for a key's or a timeout's, which is for whatever is in flight.</summary>
@@ -521,6 +524,10 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                     _pendingOrRunning--;
                     _pendingTerminals.Remove(null);
                 }
+                else
+                {
+                    _newestAdmitted = exitRelease;
+                }
             }
 
             _queue.Writer.TryComplete();
@@ -529,7 +536,8 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
 
     /// <summary>
     /// Waits up to <paramref name="budget"/> for an active or exit-flushed dictation command to settle.
-    /// Returns immediately when no session command is running or queued.
+    /// Returns immediately when no session command is running or queued. A command admitted after the
+    /// wait began does not extend it.
     /// </summary>
     public async Task<bool> WaitForInFlightOnExitAsync(TimeSpan budget)
     {
@@ -539,7 +547,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 Volatile.Read(ref _pendingOrRunning) != 0 ||
                 Volatile.Read(ref _running) != 0 ||
                 Volatile.Read(ref _inRunAsync) != 0) &&
-            !await OutstandingWorkFinishedAsync(budget).ConfigureAwait(false))
+            !await OutstandingWorkFinishedAsync(budget, admittedSoFarOnly: true).ConfigureAwait(false))
         {
             return false;
         }
@@ -896,6 +904,8 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                     throw new InvalidOperationException("The session command queue refused a write while open.");
                 }
 
+                _newestAdmitted = queued;
+
                 if (command.IsPress && !command.PromotionOnly)
                 {
                     _admittedPressDeliveryOptions = startContext?.DeliveryOptions;
@@ -991,9 +1001,10 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     /// the wait; the shutdown then reports what is outstanding and retains everything it would have
     /// disposed. Whether a notification threw is a separate fact, kept in <c>_expiryFaulted</c>.
     /// </summary>
-    private async Task<bool> OutstandingWorkFinishedAsync(TimeSpan timeout)
+    private async Task<bool> OutstandingWorkFinishedAsync(TimeSpan timeout, bool admittedSoFarOnly = false)
     {
         Task[] expiries;
+        Task commands;
         bool noWorkInFlight;
         lock (_admission)
         {
@@ -1002,9 +1013,15 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
                 Volatile.Read(ref _running) == 0 &&
                 Volatile.Read(ref _inRunAsync) == 0 &&
                 expiries.All(e => e.IsCompleted);
+            // THE CONSUMER ENDS ONLY ONCE ADMISSION HAS CLOSED, so waiting for it alone never woke on an
+            // open queue, and a command's result is published before it is counted out (#680). The newest
+            // command admitted by now is enough: one consumer takes them in order.
+            commands = admittedSoFarOnly && _newestAdmitted is { } newest
+                ? Task.WhenAny(newest.CountedOut.Task, _consumer)
+                : _consumer;
         }
 
-        var work = Task.WhenAll([_consumer, .. expiries]);
+        var work = Task.WhenAll([commands, .. expiries]);
         if (work.IsCompleted || noWorkInFlight)
         {
             return true;
@@ -1083,6 +1100,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         finally
         {
             Interlocked.Decrement(ref _inRunAsync);
+            queued.CountedOut.TrySetResult();
         }
     }
 
@@ -1404,5 +1422,8 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
 
         public TaskCompletionSource<SessionCommandResult> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Completes once the consumer has finished with it and it is no longer counted.</summary>
+        public TaskCompletionSource CountedOut { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }
