@@ -341,9 +341,10 @@ public sealed class MeetingDeviceLossTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AChangeHistoryRefusedReachesItLaterUnlessThePersonRemovedTheMeeting(bool removed)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AChangeHistoryRefusedReachesItLaterUnlessThePersonRemovedTheMeeting(bool removed, bool unmarked)
     {
         using var store = new MeetingStore(Path.Combine(_directory, "Meetings"));
         using var arbiter = new RuntimeResourceArbiter();
@@ -351,6 +352,12 @@ public sealed class MeetingDeviceLossTests : IDisposable
         var factory = new Factory();
         await using var coordinator = Coordinator(store, history, arbiter, factory);
         var id = await RecordAsync(coordinator, factory);
+        if (unmarked)
+        {
+            // As a meeting saved before there were marks.
+            File.Delete(Assert.Single(Directory.GetFiles(_directory, "history.*", SearchOption.AllDirectories)));
+        }
+
         history.Reject = true;
         await coordinator.RenameMeetingAsync(id, "Renamed");
         history.Reject = false;
@@ -381,6 +388,33 @@ public sealed class MeetingDeviceLossTests : IDisposable
         Assert.Equal(1, cleared);
 
         await coordinator.ForgetOwedHistoryAsync();
+        await coordinator.WriteOwedHistoryAsync();
+
+        Assert.Empty(history.Added);
+    }
+
+    [Fact]
+    public async Task DeleteAllWhileALaterStartIsStillWritingLeavesTheMeetingOut()
+    {
+        using var store = new MeetingStore(Path.Combine(_directory, "Meetings"));
+        using var arbiter = new RuntimeResourceArbiter();
+        var history = new FakeHistoryStore { Reject = true };
+        var factory = new Factory();
+        await using var coordinator = Coordinator(store, history, arbiter, factory);
+        await RecordAsync(coordinator, factory);
+        history.Reject = false;
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        history.BeforeAdd = token =>
+        {
+            waiting.TrySetResult();
+            return Task.Delay(Timeout.Infinite, token);
+        };
+
+        var writing = coordinator.WriteOwedHistoryAsync();
+        await waiting.Task.WaitAsync(Patience);
+        await coordinator.ForgetOwedHistoryAsync();
+        await writing.WaitAsync(Patience);
+        history.BeforeAdd = null;
         await coordinator.WriteOwedHistoryAsync();
 
         Assert.Empty(history.Added);

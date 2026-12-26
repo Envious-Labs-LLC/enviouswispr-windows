@@ -64,6 +64,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     private readonly MeetingCoordinatorEnvironment _env;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
+    private readonly CancellationTokenSource _historyCleared = new();
     private readonly SemaphoreSlim _workerGate = new(1, 1);
     private readonly ConcurrentQueue<Guid> _pendingQueue = new();
     private readonly HashSet<Guid> _enqueuedIds = [];
@@ -1227,37 +1228,50 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             return;
         }
 
-        foreach (var record in await _env.Store.LoadAllAsync(cancellationToken).ConfigureAwait(false))
+        // "Delete all history" ends this: a write still waiting for History is cancelled, and none follows.
+        using var writing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _historyCleared.Token);
+        try
         {
-            var mark = _env.Store.ReadHistoryMark(record.Id);
-            if (record.State is not (MeetingLifecycleState.Ready or MeetingLifecycleState.Failed) ||
-                mark is not (MeetingHistoryMark.NeverListed or MeetingHistoryMark.Behind))
+            foreach (var listed in await _env.Store.LoadAllAsync(writing.Token).ConfigureAwait(false))
             {
-                continue;
-            }
-
-            // The gate a start and a stop take: a start waits for this one write, and none is made while a
-            // meeting records.
-            await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                if (_activeSession is not null)
+                if (_env.Store.ReadHistoryMark(listed.Id) is not
+                    (MeetingHistoryMark.NeverListed or MeetingHistoryMark.Behind))
                 {
-                    return;
+                    continue;
                 }
 
-                if (mark == MeetingHistoryMark.NeverListed ||
-                    await HistoryListsAsync(record.HistoryEntryId).ConfigureAwait(false))
+                // The gate a start and a stop take: a start waits for this one write, and none is made while a
+                // meeting records.
+                await _sessionGate.WaitAsync(writing.Token).ConfigureAwait(false);
+                try
                 {
-                    // Said when it was refused; a start does not say it again.
-                    await UpsertHistoryEntryAsync(record, cancellationToken, sayRefusal: false).ConfigureAwait(false);
-                    MeetingUpdated?.Invoke(record.Id);
+                    if (_activeSession is not null)
+                    {
+                        return;
+                    }
+
+                    // READ AGAIN UNDER THE GATE: a rename or a removal may have come since the list was read.
+                    var record = await _env.Store.TryGetAsync(listed.Id, writing.Token).ConfigureAwait(false);
+                    var mark = _env.Store.ReadHistoryMark(listed.Id);
+                    if (record?.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed &&
+                        (mark == MeetingHistoryMark.NeverListed ||
+                            (mark == MeetingHistoryMark.Behind &&
+                                await HistoryListsAsync(record.HistoryEntryId).ConfigureAwait(false))))
+                    {
+                        // Said when it was refused; a start does not say it again.
+                        await UpsertHistoryEntryAsync(record, writing.Token, sayRefusal: false).ConfigureAwait(false);
+                        MeetingUpdated?.Invoke(record.Id);
+                    }
+                }
+                finally
+                {
+                    _sessionGate.Release();
                 }
             }
-            finally
-            {
-                _sessionGate.Release();
-            }
+        }
+        catch (OperationCanceledException) when (
+            _historyCleared.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
         }
     }
 
@@ -1267,6 +1281,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     /// </summary>
     public async Task ForgetOwedHistoryAsync(CancellationToken cancellationToken = default)
     {
+        // Before the first await, so it happens while History is still clearing.
+        _historyCleared.Cancel();
         foreach (var record in await _env.Store.LoadAllAsync(cancellationToken).ConfigureAwait(false))
         {
             if (record.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed &&
@@ -1301,7 +1317,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             ? sidecar
             : null;
         // MARKED BEFORE THE WRITE, so a write that is refused or cut short is still owed at the next start.
-        if (_env.Store.ReadHistoryMark(record.Id) == MeetingHistoryMark.Settled)
+        // A meeting saved before there were marks has none; the change to its row is owed all the same.
+        var mark = _env.Store.ReadHistoryMark(record.Id);
+        if (mark == MeetingHistoryMark.Settled ||
+            (mark == MeetingHistoryMark.None && await HistoryListsAsync(entry.Id).ConfigureAwait(false)))
         {
             _env.Store.SetHistoryMark(record.Id, MeetingHistoryMark.Behind);
         }
@@ -1501,6 +1520,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
         _disposeCts.Dispose();
         _sessionGate.Dispose();
+        _historyCleared.Dispose();
         _workerGate.Dispose();
     }
 
