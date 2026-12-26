@@ -982,14 +982,39 @@ internal static partial class WindowsClipboardPaste
     }
 
     /// <summary>The production writer: the text on the clipboard, flushed so it outlives this thread; throws what the clipboard refuses.</summary>
-    internal static void SetClipboardTextOrThrow(string text) =>
-        WithPumpingRetry(() =>
+    /// <param name="writeOnce">One try of the write. Null in the product; a test refuses here, under the retry.</param>
+    internal static void SetClipboardTextOrThrow(string text, Action<string>? writeOnce = null) =>
+        WithPumpingRetry(() => (writeOnce ?? SetClipboardTextOnce)(text));
+
+    private static void SetClipboardTextOnce(string text)
+    {
+        lock (ProcessClipboardGate)
         {
-            lock (ProcessClipboardGate)
+            Clipboard.SetDataObject(text, copy: true, retryTimes: 0, retryDelay: 0);
+        }
+    }
+
+    /// <summary>A copy button's write: the production writer on the clipboard thread, answered instead of thrown.</summary>
+    /// <remarks>
+    /// UNMARKED, so Windows' clipboard history keeps a copy a person asked for. Only what the clipboard itself
+    /// refuses with is answered (ExternalException, which a COMException is); anything else is a defect.
+    /// </remarks>
+    internal static Task<bool> TryCopyTextAsync(string text, Action<string>? writeOnce = null) =>
+        RunStaAsync(
+            () =>
             {
-                Clipboard.SetDataObject(text, copy: true, retryTimes: 0, retryDelay: 0);
-            }
-        });
+                try
+                {
+                    SetClipboardTextOrThrow(text, writeOnce);
+                    return true;
+                }
+                catch (ExternalException)
+                {
+                    return false;
+                }
+            },
+            onUnexpectedFailure: null,
+            CancellationToken.None);
 
     /// <summary>Puts text on the clipboard only while it is still at <paramref name="expected"/> (0: no condition).</summary>
     /// <remarks>THE CONDITION IS PART OF THE SEAM, so a test's writer wraps a real one and cannot drop the guard (#555).</remarks>

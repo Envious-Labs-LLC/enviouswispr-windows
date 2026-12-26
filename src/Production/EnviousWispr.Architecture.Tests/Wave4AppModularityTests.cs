@@ -43,6 +43,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.AiPolish.cs",
         "MainWindow.AudioAndChimes.cs",
         "MainWindow.ChromeAndFeedback.cs",
+        "MainWindow.CopyButtons.cs",
         "MainWindow.DiagnosticsAndUpdates.cs",
         "MainWindow.Dictionary.cs",
         "MainWindow.History.Cards.cs",

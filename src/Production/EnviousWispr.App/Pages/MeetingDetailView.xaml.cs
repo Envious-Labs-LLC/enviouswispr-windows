@@ -1,9 +1,8 @@
-using System.Runtime.InteropServices;
+using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace EnviousWispr.App.Pages;
 
@@ -15,6 +14,9 @@ public sealed partial class MeetingDetailView : UserControl
     /// <summary>The saved summary as written, which is what "Copy" puts on the clipboard.</summary>
     private string _summary = string.Empty;
     private int _summaryCopyVersion;
+
+    /// <summary>What the busy message covered on the status line, such as a failed new summary.</summary>
+    private (string Text, Visibility Visibility)? _coveredSummaryStatus;
 
     public MeetingDetailView(MainWindow host)
     {
@@ -51,7 +53,9 @@ public sealed partial class MeetingDetailView : UserControl
         if (!string.Equals(summary, _summary, StringComparison.Ordinal))
         {
             _summary = summary;
-            ShowSummaryCopied(false);
+            // The last copy answer was about the summary that is leaving.
+            _coveredSummaryStatus = null;
+            ClearSummaryCopyAnswer();
         }
 
         var visibility = string.IsNullOrWhiteSpace(summary) ? Visibility.Collapsed : Visibility.Visible;
@@ -62,16 +66,24 @@ public sealed partial class MeetingDetailView : UserControl
 
     private async void MeetingSummaryCopyButton_Click(object sender, RoutedEventArgs e)
     {
-        try
+        var summary = _summary;
+        ClearSummaryCopyAnswer();
+        var copied = await WindowsClipboardText.TryCopyAsync(summary).ConfigureAwait(true);
+
+        // Again: an earlier press may have answered while this one waited.
+        ClearSummaryCopyAnswer();
+        if (!copied)
         {
-            var package = new DataPackage();
-            package.SetText(_summary);
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            _coveredSummaryStatus = (MeetingSummaryStatusText.Text, MeetingSummaryStatusText.Visibility);
+            MeetingSummaryStatusText.Text = MainWindow.ClipboardBusyMessage;
+            MeetingSummaryStatusText.Visibility = Visibility.Visible;
+            MainWindow.AnnounceClipboardBusy(MeetingSummaryCopyButton);
+            return;
         }
-        catch (COMException)
+
+        // A summary that replaced this one while the copy waited was not copied.
+        if (!string.Equals(summary, _summary, StringComparison.Ordinal))
         {
-            // Another app holds the clipboard: no "Copied", so the person can press again.
             return;
         }
 
@@ -81,6 +93,22 @@ public sealed partial class MeetingDetailView : UserControl
         if (version == _summaryCopyVersion)
         {
             ShowSummaryCopied(false);
+        }
+    }
+
+    /// <summary>Removes the last copy answer, so "Copied" and the busy message are never up together.</summary>
+    private void ClearSummaryCopyAnswer()
+    {
+        ShowSummaryCopied(false);
+        var covered = _coveredSummaryStatus;
+        _coveredSummaryStatus = null;
+
+        // Only while the busy message is what the line shows: a new summary run hides or rewrites it.
+        if (MeetingSummaryStatusText.Visibility == Visibility.Visible
+            && string.Equals(MeetingSummaryStatusText.Text, MainWindow.ClipboardBusyMessage, StringComparison.Ordinal))
+        {
+            MeetingSummaryStatusText.Text = covered?.Text ?? string.Empty;
+            MeetingSummaryStatusText.Visibility = covered?.Visibility ?? Visibility.Collapsed;
         }
     }
 

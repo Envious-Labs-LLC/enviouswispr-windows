@@ -250,7 +250,8 @@ public sealed class HistoryDiaryLayoutTests
         Assert.Equal(7, flyoutActionCount);
 
         var historyCode = AppXamlSources.ReadMainWindowHistoryCodeText(repositoryRoot);
-        Assert.Contains("package.SetText(card.DisplayedCopyText);", historyCode, StringComparison.Ordinal);
+        Assert.Contains("var text = card.DisplayedCopyText;", historyCode, StringComparison.Ordinal);
+        Assert.Contains("TryCopyFromCardAsync(id, text)", historyCode, StringComparison.Ordinal);
         Assert.Contains("SecondaryDateLabel", historyCode, StringComparison.Ordinal);
         Assert.Contains("Title = \"Delete dictation?\"", historyCode, StringComparison.Ordinal);
         Assert.Contains("SetHistorySelectionMode(false);", historyCode, StringComparison.Ordinal);
