@@ -271,10 +271,16 @@ public partial class App
         });
     }
 
-    private void OnMeetingHistorySaveRefused() => PostToLiveWindow(window =>
+    private void OnMeetingHistorySaveRefused(Guid meetingId, bool stillListed) => PostToLiveWindow(window =>
     {
-        window.TryShowMeetingNotice(MeetingCaptureCopy.NotSaved);
-        ShowTrayWarning("Meeting not saved to History", MeetingCaptureCopy.NotSaved);
+        var text = stillListed ? MeetingCaptureCopy.NotSaved : MeetingCaptureCopy.NotInHistory;
+        window.TryShowMeetingNotice(text);
+        ShowTrayWarning("Meeting not saved to History", text);
+        if (!stillListed)
+        {
+            // Its page is now the only way to it, and a stop from the tray icon opens none.
+            _ = window.OpenMeetingDetailAsync(meetingId);
+        }
     });
 
     private void UpdateTrayMeetingState()

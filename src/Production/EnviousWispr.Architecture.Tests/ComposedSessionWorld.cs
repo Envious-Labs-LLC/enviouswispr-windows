@@ -652,6 +652,12 @@ internal sealed class FakeHistoryStore : IHistoryStore
     /// <summary>When set, the store refuses the write, as a disk that cannot take it does.</summary>
     public bool Reject { get; set; }
 
+    /// <summary>When set, <see cref="GetAsync"/> answers from what was added, as a real store does.</summary>
+    public bool Answers { get; set; }
+
+    public Task<DictationHistoryEntry?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Answers ? Added.LastOrDefault(entry => entry.Id == id) : null);
+
     public Task<HistoryOperationResult> AddAsync(DictationHistoryEntry entry, int retentionDays, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         if (Reject)

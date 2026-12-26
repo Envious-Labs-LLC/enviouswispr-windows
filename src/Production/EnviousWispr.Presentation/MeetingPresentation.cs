@@ -169,8 +169,12 @@ public sealed record MeetingCaptureNotice(string Pill, string? Title = null, str
 /// <summary>The words for a meeting that is not recording everything it should.</summary>
 public static class MeetingCaptureCopy
 {
-    /// <summary>History would not take a meeting's row. The meeting's own folder still has it.</summary>
+    /// <summary>History would not take a change to a meeting it already lists.</summary>
     public const string NotSaved = "A change to a meeting could not be saved. Its last saved state is kept.";
+
+    /// <summary>History would not take a meeting at all, so its page is the only way to it.</summary>
+    public const string NotInHistory =
+        "This meeting could not be saved to History. Copy its text before you leave its page.";
 
     public const string SubtitleWhileWarning = "Stop anytime from History or the tray icon.";
 

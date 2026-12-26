@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Errors;
@@ -220,7 +221,7 @@ public sealed class MeetingDeviceLossTests : IDisposable
     {
         using var store = new MeetingStore(Path.Combine(_directory, "Meetings"));
         using var arbiter = new RuntimeResourceArbiter();
-        var history = new FakeHistoryStore();
+        var history = new FakeHistoryStore { Answers = true };
         var factory = new Factory();
         await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
             new WasapiMeetingRecorder(factory, new Deterministic.ManualClock()),
@@ -235,8 +236,8 @@ public sealed class MeetingDeviceLossTests : IDisposable
             () => false,
             () => arbiter.CurrentBackgroundToken,
             () => 30));
-        var refused = 0;
-        coordinator.HistorySaveRefused += () => Interlocked.Increment(ref refused);
+        var stillListed = new ConcurrentQueue<bool>();
+        coordinator.HistorySaveRefused += (_, listed) => stillListed.Enqueue(listed);
         var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         coordinator.MeetingUpdated += _ => saved.TrySetResult();
 
@@ -246,13 +247,22 @@ public sealed class MeetingDeviceLossTests : IDisposable
         await saved.Task.WaitAsync(Patience);
         var during = await store.TryGetAsync(start.Record!.Id);
         Assert.Single(during!.MissingParts!);
-        Assert.Equal(0, refused);
-
-        history.Reject = true;
         await coordinator.StopMeetingAsync();
         await coordinator.WaitForIdleAsync().WaitAsync(Patience);
+        Assert.Empty(stillListed);
 
-        Assert.True(refused > 0);
+        // A change to a meeting History lists is refused.
+        history.Reject = true;
+        await coordinator.RenameMeetingAsync(start.Record.Id, "Renamed");
+        Assert.Equal([true], stillListed);
+
+        // A whole meeting is refused: History has no row of it.
+        stillListed.Clear();
+        await coordinator.StartMeetingAsync("Next call");
+        await coordinator.StopMeetingAsync();
+        await coordinator.WaitForIdleAsync().WaitAsync(Patience);
+        Assert.NotEmpty(stillListed);
+        Assert.DoesNotContain(true, stillListed);
     }
 
     [Fact]

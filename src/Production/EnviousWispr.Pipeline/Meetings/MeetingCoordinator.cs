@@ -90,7 +90,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     public event Action<Guid>? MeetingUpdated;
 
-    public event Action? HistorySaveRefused;
+    /// <summary>History would not take a meeting's row; true when it still lists the meeting.</summary>
+    public event Action<Guid, bool>? HistorySaveRefused;
 
     public bool IsRecording => _activeSession is not null;
 
@@ -1230,7 +1231,20 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             .ConfigureAwait(false);
         if (!saved.Succeeded)
         {
-            HistorySaveRefused?.Invoke();
+            HistorySaveRefused?.Invoke(record.Id, await HistoryListsAsync(entry.Id).ConfigureAwait(false));
+        }
+    }
+
+    private async Task<bool> HistoryListsAsync(Guid entryId)
+    {
+        try
+        {
+            return await _env.HistoryStore.GetAsync(entryId, CancellationToken.None).ConfigureAwait(false) is not null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // A History that cannot be read cannot promise the meeting is there.
+            return false;
         }
     }
 
