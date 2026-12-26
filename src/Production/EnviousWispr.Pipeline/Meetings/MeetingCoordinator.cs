@@ -19,7 +19,8 @@ public sealed record MeetingEnginePassResolution(
     string? RequestedEngineId = null,
     string? FallbackNote = null,
     bool DisposeEngineAfterPass = false,
-    string? EffectiveLanguageCode = null);
+    string? EffectiveLanguageCode = null,
+    bool NoModelInstalled = false);
 
 public sealed record MeetingCoordinatorEnvironment(
     IMeetingRecorder Recorder,
@@ -39,7 +40,8 @@ public sealed record MeetingCoordinatorEnvironment(
     Func<string?>? GetExternalStartBlocker = null,
     Func<MeetingPreferences>? GetMeetingPreferences = null,
     Func<MeetingRecord, CancellationToken, Task<MeetingEnginePassResolution>>? ResolvePassEngineAsync = null,
-    Func<bool>? IsSpeechEngineChanging = null);
+    Func<bool>? IsSpeechEngineChanging = null,
+    Func<bool>? IsHistoryEnabled = null);
 
 public sealed record MeetingStartResult(
     bool Succeeded,
@@ -64,6 +66,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     private readonly MeetingCoordinatorEnvironment _env;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
+    private readonly CancellationTokenSource _historyCleared = new();
     private readonly SemaphoreSlim _workerGate = new(1, 1);
     private readonly ConcurrentQueue<Guid> _pendingQueue = new();
     private readonly HashSet<Guid> _enqueuedIds = [];
@@ -485,6 +488,12 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             return false;
         }
 
+        // Asking again for a finished meeting means hearing it again: no piece of the last pass is reused.
+        if (record.State == MeetingLifecycleState.Ready)
+        {
+            await _env.Store.ClearProgressAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        }
+
         var prefs = _env.GetMeetingPreferences?.Invoke();
         var effectiveRequestedEngineId = !string.IsNullOrWhiteSpace(engineIdOverride)
             ? MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(engineIdOverride)
@@ -856,7 +865,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     pass.Resolution = resolution;
                     if (!resolution.Succeeded || resolution.Engine is null)
                     {
-                        pass.Failure = AppErrorCode.ModelPackUnavailable;
+                        // An installed engine that would not start is not a missing download.
+                        pass.Failure = resolution.NoModelInstalled ? AppErrorCode.ModelPackUnavailable : AppErrorCode.TranscriptionFailed;
                         throw new InvalidOperationException("No transcription engine is available for meeting final pass.");
                     }
 
@@ -1057,7 +1067,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             return;
         }
 
-        pass.Failure = next.Engine is null ? AppErrorCode.ModelPackUnavailable : AppErrorCode.TranscriptionFailed;
+        pass.Failure = next.NoModelInstalled ? AppErrorCode.ModelPackUnavailable : AppErrorCode.TranscriptionFailed;
         await DisposePassEngineAsync(next).ConfigureAwait(false);
         throw new InvalidOperationException("The meeting's speech engine is no longer available.");
     }
@@ -1149,7 +1159,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             RequestedEngineId: record.RequestedEngineId,
             FallbackNote: null,
             DisposeEngineAfterPass: false,
-            EffectiveLanguageCode: record.TranscriptLanguageCode);
+            EffectiveLanguageCode: record.TranscriptLanguageCode,
+            NoModelInstalled: sharedEngine is null);
     }
 
     private async Task TranscribeTrackSegmentsAsync(
@@ -1334,7 +1345,87 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
     }
 
-    private async Task UpsertHistoryEntryAsync(MeetingRecord record, CancellationToken cancellationToken)
+    /// <summary>
+    /// At start: writes the finished meetings History is still owed, because it refused one or the app ended
+    /// first. One it listed and no longer does was removed by the person, and stays removed.
+    /// </summary>
+    public async Task WriteOwedHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_env.IsHistoryEnabled?.Invoke() == false)
+        {
+            return;
+        }
+
+        // "Delete all history" ends this: a write still waiting for History is cancelled, and none follows.
+        using var writing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _historyCleared.Token);
+        try
+        {
+            foreach (var listed in await _env.Store.LoadAllAsync(writing.Token).ConfigureAwait(false))
+            {
+                if (_env.Store.ReadHistoryMark(listed.Id) is not
+                    (MeetingHistoryMark.NeverListed or MeetingHistoryMark.Behind))
+                {
+                    continue;
+                }
+
+                // The gate a start and a stop take: a start waits for this one write, and none is made while a
+                // meeting records.
+                await _sessionGate.WaitAsync(writing.Token).ConfigureAwait(false);
+                try
+                {
+                    if (_activeSession is not null)
+                    {
+                        return;
+                    }
+
+                    // READ AGAIN UNDER THE GATE: a rename or a removal may have come since the list was read.
+                    var record = await _env.Store.TryGetAsync(listed.Id, writing.Token).ConfigureAwait(false);
+                    var mark = _env.Store.ReadHistoryMark(listed.Id);
+                    if (record?.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed &&
+                        (mark == MeetingHistoryMark.NeverListed ||
+                            (mark == MeetingHistoryMark.Behind &&
+                                await HistoryListsAsync(record.HistoryEntryId).ConfigureAwait(false))))
+                    {
+                        // Said when it was refused; a start does not say it again.
+                        await UpsertHistoryEntryAsync(record, writing.Token, sayRefusal: false).ConfigureAwait(false);
+                        MeetingUpdated?.Invoke(record.Id);
+                    }
+                }
+                finally
+                {
+                    _sessionGate.Release();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (
+            _historyCleared.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    /// <summary>
+    /// After "Delete all history": a meeting History never listed was not in the question's count, and it is
+    /// not added later either. Its folder is left as it is.
+    /// </summary>
+    public async Task ForgetOwedHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        // Before the first await, so it happens while History is still clearing.
+        _historyCleared.Cancel();
+        foreach (var record in await _env.Store.LoadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (record.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed &&
+                _env.Store.ReadHistoryMark(record.Id) == MeetingHistoryMark.NeverListed)
+            {
+                _env.Store.SetHistoryMark(record.Id, MeetingHistoryMark.Settled);
+            }
+        }
+    }
+
+    private async Task UpsertHistoryEntryAsync(
+        MeetingRecord record,
+        CancellationToken cancellationToken,
+        bool sayRefusal = true)
     {
         if (record.HistoryEntryId == Guid.Empty || IsMeetingDeleted(record.Id))
         {
@@ -1354,12 +1445,25 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var timingSidecar = string.Equals(entry.Text, record.TranscriptText, StringComparison.Ordinal)
             ? sidecar
             : null;
+        // MARKED BEFORE THE WRITE, so a write that is refused or cut short is still owed at the next start.
+        // A meeting saved before there were marks has none; the change to its row is owed all the same.
+        var mark = _env.Store.ReadHistoryMark(record.Id);
+        if (mark == MeetingHistoryMark.Settled ||
+            (mark == MeetingHistoryMark.None && await HistoryListsAsync(entry.Id).ConfigureAwait(false)))
+        {
+            _env.Store.SetHistoryMark(record.Id, MeetingHistoryMark.Behind);
+        }
+
         var saved = await _env.HistoryStore
             .AddAsync(entry, retentionDays, _timeProvider.GetUtcNow(), timingSidecar, cancellationToken)
             .ConfigureAwait(false);
+        if (saved.Succeeded)
+        {
+            _env.Store.SetHistoryMark(record.Id, MeetingHistoryMark.Settled);
+        }
         // SAID ONCE FOR A MEETING: its row is written again after the final pass, and on a rename, and a History
         // that refused it then will most likely refuse it again.
-        if (!saved.Succeeded && _historyRefusalsSaid.TryAdd(record.Id, 0))
+        else if (sayRefusal && _historyRefusalsSaid.TryAdd(record.Id, 0))
         {
             HistorySaveRefused?.Invoke(record.Id, await HistoryListsAsync(entry.Id).ConfigureAwait(false));
         }
@@ -1546,6 +1650,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
         _disposeCts.Dispose();
         _sessionGate.Dispose();
+        _historyCleared.Dispose();
         _workerGate.Dispose();
     }
 

@@ -194,6 +194,8 @@ public partial class App
         var cohereSmallDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Small).ConfigureAwait(true);
         RecordInstalled(FinalAsrEngine.CohereLarge, cohereLargeDirectory is not null);
         RecordInstalled(FinalAsrEngine.CohereSmall, cohereSmallDirectory is not null);
+        _speechModelsLooked = true;
+        AnnounceMeetingCaptureHealth(); // A recording that started during the look hears it now.
         _meetingUiHost?.NotifyStateChanged();
         // A model picked and never downloaded (cancelled, no network, app closed) must not leave
         // dictation off: another one runs, and the choice stays so the chooser still offers it.
@@ -818,7 +820,6 @@ public partial class App
             var next = new HashSet<FinalAsrEngine>(_installedFinalEngines);
             _ = installed ? next.Add(engine) : next.Remove(engine);
             _installedFinalEngines = next;
-            _speechModelsLooked = true;
         }
     }
 

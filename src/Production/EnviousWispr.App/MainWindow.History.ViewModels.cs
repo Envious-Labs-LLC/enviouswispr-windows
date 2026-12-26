@@ -144,6 +144,7 @@ public sealed partial class MainWindow
                 ? FormatRecoveryExpiryChip(expires)
                 : string.Empty;
             HeldSafelyChipVisibility = HistoryEntryKinds.IsHeld(entry) ? Visibility.Visible : Visibility.Collapsed;
+            InterruptedChipVisibility = entry.MicrophoneRemoved ? Visibility.Visible : Visibility.Collapsed;
 
             _hasOverflow = ShouldOfferShowMore(DisplayedCopyText);
             ApplySnapshotFields(playbackSnapshot);
@@ -191,6 +192,8 @@ public sealed partial class MainWindow
         public string RecoveryChipText { get; }
 
         public Visibility HeldSafelyChipVisibility { get; }
+
+        public Visibility InterruptedChipVisibility { get; }
 
         public string ProvenanceText => BuildProvenanceText(_entry, _hasAudioRecording, _audioDurationMs);
 

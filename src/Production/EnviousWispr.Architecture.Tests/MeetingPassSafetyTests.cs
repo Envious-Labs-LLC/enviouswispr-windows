@@ -192,6 +192,41 @@ public sealed class MeetingPassSafetyTests : IDisposable
         Assert.Equal(5, done.Turns.Count);
     }
 
+    [Fact]
+    public async Task AskingAgainForAFinishedMeetingHearsEveryPieceAgain()
+    {
+        var engine = new Engine(Parakeet);
+        await using var coordinator = Coordinator(() => engine);
+        var meeting = await SeedAsync(1);
+        await _store.SaveRecordAsync(meeting with { State = MeetingLifecycleState.Ready });
+        // Left behind by a close between saving the words and removing the pieces.
+        var key = $"{meeting.MicSegments[0].FileName}:0:{Speech.Length}";
+        await _store.SaveProgressAsync(meeting.Id, new MeetingTranscriptProgress(
+            FinalAsrEngine.Parakeet,
+            meeting.TranscriptLanguageCode,
+            new Dictionary<string, IReadOnlyList<MeetingTranscriptTurn>> { [key] = [] }));
+
+        await coordinator.TranscribeAgainAsync(meeting.Id);
+        await coordinator.WaitForIdleAsync();
+
+        Assert.Equal(1, engine.Calls);
+    }
+
+    [Theory]
+    [InlineData(false, "The transcript could not be made. Transcribe again to try once more.")]
+    [InlineData(true, "No speech engine was downloaded. Download one in Settings, then use Transcribe again.")]
+    public async Task OnlyAMeetingWithNoEngineDownloadedIsToldToDownloadOne(bool noneInstalled, string said)
+    {
+        await using var coordinator = Coordinator(() => null, resolve: (_, _) => Task.FromResult(
+            new MeetingEnginePassResolution(false, null, FinalAsrEngine.Parakeet, Parakeet, NoModelInstalled: noneInstalled)));
+        var meeting = await SeedAsync(1);
+
+        await coordinator.TranscribeAgainAsync(meeting.Id);
+        await coordinator.WaitForIdleAsync();
+
+        Assert.Equal(said, (await _history.GetAsync(meeting.HistoryEntryId))!.Text);
+    }
+
     private static string Parakeet => $"{ParakeetModelIds.Final}:cpu";
 
     private MeetingCoordinator Coordinator(

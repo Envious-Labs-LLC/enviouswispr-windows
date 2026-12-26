@@ -136,12 +136,14 @@ public sealed partial class SqliteHistoryStore
                         search_keywords = $searchKeywords,
                         is_file_transcription = $isFile,
                         search_labels = $searchLabels,
-                        snippet_mask = $snippetMask
+                        snippet_mask = $snippetMask,
+                        microphone_removed = $microphoneRemoved
                     WHERE id = $id;
                     DELETE FROM history_fts WHERE entry_id = $id;
                     """;
                 cmd.Parameters.AddWithValue("$id", replacement.Id.ToString("D"));
                 cmd.Parameters.AddWithValue("$snippetMask", SnippetMaskColumn(replacement.SnippetMask));
+                cmd.Parameters.AddWithValue("$microphoneRemoved", replacement.MicrophoneRemoved ? 1 : 0);
                 cmd.Parameters.AddWithValue("$text", replacement.Text);
                 cmd.Parameters.AddWithValue("$engineId", replacement.EngineId);
                 cmd.Parameters.AddWithValue("$wasPolished", replacement.WasPolished ? 1 : 0);
@@ -705,13 +707,15 @@ public sealed partial class SqliteHistoryStore
                     was_polished, was_delivered, expires_at_utc_ticks, expires_at_iso,
                     original_text, language_code, polish_provider_id, polish_model_id,
                     audio_file_name, audio_duration_ms, is_file_transcription, search_labels,
-                    target_app_name, source_file_path, meeting_id, search_keywords, snippet_mask
+                    target_app_name, source_file_path, meeting_id, search_keywords, snippet_mask,
+                    microphone_removed
                 ) VALUES (
                     $id, $createdTicks, $createdIso, $text, $engineId,
                     $wasPolished, $wasDelivered, $expiresTicks, $expiresIso,
                     $originalText, $languageCode, $providerId, $modelId,
                     $audioFile, $audioMs, $isFile, $searchLabels,
-                    $targetAppName, $sourceFilePath, $meetingId, $searchKeywords, $snippetMask
+                    $targetAppName, $sourceFilePath, $meetingId, $searchKeywords, $snippetMask,
+                    $microphoneRemoved
                 );
                 """;
             cmd.Parameters.AddWithValue("$id", entry.Id.ToString("D"));
@@ -736,6 +740,7 @@ public sealed partial class SqliteHistoryStore
             cmd.Parameters.AddWithValue("$meetingId", entry.MeetingId is { } meetingId ? meetingId.ToString("D") : DBNull.Value);
             cmd.Parameters.AddWithValue("$searchKeywords", (object?)entry.SearchKeywords ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$snippetMask", SnippetMaskColumn(entry.SnippetMask));
+            cmd.Parameters.AddWithValue("$microphoneRemoved", entry.MicrophoneRemoved ? 1 : 0);
             cmd.ExecuteNonQuery();
         }
 

@@ -1220,7 +1220,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
         }
     }
 
-    private sealed class InterceptingSaveMeetingStore(
+    internal sealed class InterceptingSaveMeetingStore(
         IMeetingStore inner,
         Func<MeetingRecord, bool> failSavePredicate) : IMeetingStore
     {

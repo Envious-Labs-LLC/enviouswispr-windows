@@ -25,7 +25,7 @@ public partial class App
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
     private MeetingCaptureHealth _announcedMeetingHealth = MeetingCaptureHealth.Fine;
-    private bool _announcedMeetingRecording;
+    private bool _saidNoSpeechEngine;
     private static readonly TimeSpan MeetingDeviceListLimit = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -68,7 +68,8 @@ public partial class App
             GetExternalStartBlocker: GetMeetingStartBlocker,
             GetMeetingPreferences: () => _settings.Preferences.EffectiveMeetings,
             ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync,
-            IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0));
+            IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0,
+            IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled));
 
         InitializeCallDetectionAndLiveWords();
 
@@ -90,6 +91,7 @@ public partial class App
         if (_historyStore is SqliteHistoryStore sqliteHistory)
         {
             sqliteHistory.MeetingIdsRemoved += OnHistoryMeetingIdsRemoved;
+            sqliteHistory.Cleared += OnHistoryCleared;
         }
     }
 
@@ -106,6 +108,8 @@ public partial class App
         }
     }
 
+    private void OnHistoryCleared() => _ = _meetingCoordinator?.ForgetOwedHistoryAsync();
+
     private void StartMeetingStartupInitialization()
     {
         _ = Task.Run(async () =>
@@ -118,6 +122,8 @@ public partial class App
             try
             {
                 await _meetingCoordinator.RecoverInterruptedMeetingsAsync(_startupCancellation.Token)
+                    .ConfigureAwait(false);
+                await _meetingCoordinator.WriteOwedHistoryAsync(_startupCancellation.Token)
                     .ConfigureAwait(false);
                 await ApplyMeetingUatFixtureIfConfiguredAsync(_startupCancellation.Token)
                     .ConfigureAwait(false);
@@ -257,13 +263,14 @@ public partial class App
                 : null;
             _announcedMeetingHealth = health;
             // SAID AS THE RECORDING STARTS, by whichever route started it: with no speech engine there are no words.
-            if (recording && !_announcedMeetingRecording && _speechModelsLooked &&
+            // Once a recording, and only once it is really said: the models may still be being looked for.
+            _saidNoSpeechEngine &= recording;
+            if (recording && !_saidNoSpeechEngine && notice is null && _speechModelsLooked &&
                 _transcriptionEngine is null && _installedFinalEngines.Count == 0)
             {
-                notice ??= MeetingCaptureCopy.NoSpeechEngine;
+                notice = MeetingCaptureCopy.NoSpeechEngine;
+                _saidNoSpeechEngine = true;
             }
-
-            _announcedMeetingRecording = recording;
         }
 
         if (notice is null)
@@ -354,6 +361,7 @@ public partial class App
         if (_historyStore is SqliteHistoryStore sqliteHistory)
         {
             sqliteHistory.MeetingIdsRemoved -= OnHistoryMeetingIdsRemoved;
+            sqliteHistory.Cleared -= OnHistoryCleared;
         }
 
         if (_meetingCoordinator is not null)
@@ -645,6 +653,12 @@ public partial class App
             }
         }
 
+        var noModelInstalled = true;
+        foreach (var engine in Enum.GetValues<FinalAsrEngine>())
+        {
+            noModelInstalled &= await ResolveModelDirectoryAsync(SpeechModels.For(engine).ModelId).ConfigureAwait(false) is null;
+        }
+
         return new MeetingEnginePassResolution(
             Succeeded: false,
             Engine: null,
@@ -653,7 +667,8 @@ public partial class App
             RequestedEngineId: record.RequestedEngineId,
             FallbackNote: fallbackNote,
             DisposeEngineAfterPass: false,
-            EffectiveLanguageCode: targetRecognitionLanguage);
+            EffectiveLanguageCode: targetRecognitionLanguage,
+            NoModelInstalled: noModelInstalled);
     }
 
     private async Task<bool> SetTranscriptEnginePreferencesFromAppAsync(
