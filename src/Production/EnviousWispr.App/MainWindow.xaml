@@ -486,6 +486,12 @@
                                                                         <Border Visibility="{Binding HeldSafelyChipVisibility}" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
                                                                             <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Held safely" />
                                                                         </Border>
+                                                                        <Border Visibility="{Binding InterruptedChipVisibility}" Style="{StaticResource BrandWarningChipStyle}" VerticalAlignment="Center">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                                                                <FontIcon Glyph="&#xF781;" FontSize="12" Foreground="{ThemeResource BrandWarningBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="Interrupted" AutomationProperties.Name="Interrupted recording" />
+                                                                            </StackPanel>
+                                                                        </Border>
                                                                     </StackPanel>
                                                                     <StackPanel Grid.Column="2" Margin="8,0,0,0" Visibility="{Binding HasPolishEditsVisibility}" Orientation="Horizontal" VerticalAlignment="Center">
                                                                         <Button Content="Show edits" Visibility="{Binding ShowEditsInactiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="Show AI polish edits" />

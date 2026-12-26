@@ -77,7 +77,8 @@ public interface ISessionFinalizationEffects
 
     void ShowTranscribing(bool maxDurationReached) => ShowTranscribing();
 
-    void RecordTranscriptionStarted();
+    /// <param name="sinceRecordingEndedMilliseconds">How long transcription waited after the recording was complete.</param>
+    void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null);
 
     void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds);
 
@@ -101,6 +102,9 @@ public interface ISessionFinalizationEffects
 
     /// <summary>History did not keep this take's words; the person is told after their own status. Ref: #627.</summary>
     void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason);
+
+    /// <summary>The capture ended by itself, so the words may stop short; said after the take's own status. Ref: #621.</summary>
+    void ReportCutShort(DictationSessionId sessionId, AppErrorCode reason);
 
     /// <summary>A delivery whose text a local polish engine was asked for and did not produce.</summary>
     void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language) => ReportDelivery(delivery, language);
@@ -262,7 +266,8 @@ public interface ISessionFinalization
         DictationTranslationTarget? translationTarget,
         bool escapeRecoveryRequested,
         PublicationFence? takeFence,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        long? recordingEndedAt = null) =>
         RunAsync(
             sessionId,
             audio,
@@ -505,7 +510,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         DictationTranslationTarget? translationTarget,
         bool escapeRecoveryRequested,
         PublicationFence? takeFence,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? recordingEndedAt = null)
     {
         ArgumentNullException.ThrowIfNull(audio);
         using var dictation = DictationScope.Begin(sessionId.Value);
@@ -523,6 +529,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             return new FinalizationReport(FinalizationOutcome.EngineUnavailable);
         }
 
+        // HOW THE CAPTURE ENDED is read off the take as captured: salvaged audio does not carry it.
+        var cutShort = audio.Error?.Code;
+        var microphoneRemoved = cutShort == AppErrorCode.AudioDeviceLost;
         var audioForTranscription = _salvageBuffer?.ResolveFinalAudio(sessionId, audio, out _) ?? audio;
         if (audioForTranscription.Samples.Length > 0)
         {
@@ -570,7 +579,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _effects.ShowTranscribing(maxDurationReached);
         }
 
-        _effects.RecordTranscriptionStarted();
+        _effects.RecordTranscriptionStarted(recordingEndedAt is { } ended
+            ? (long)_clock.GetElapsedTime(ended).TotalMilliseconds
+            : null);
         var waitTimer = Stopwatch.StartNew();
         DictationTakeOutcome? accepted = null;
         _effects.ArchiveAudio(audioForTranscription);
@@ -710,18 +721,36 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
 
                     _persistence.QueueHistorySaveAndSpoolCleanup(
                         sessionId,
-                        () => _persistence.SaveHistoryAsync(
-                            transcript,
-                            processed.Output.Text,
-                            HistoryWriteIntent.Delivered(finalized.WasPolished, result.Delivered),
-                            finalized.SnippetMask,
-                            originalText: finalized.Processed.DeterministicText,
-                            languageCode: language,
-                            polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
-                            polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
-                            audio: audioForTranscription,
-                            targetAppName: targetAppName,
-                            notSaved: reason => _effects.ReportHistoryNotSaved(sessionId, reason)),
+                        async () =>
+                        {
+                            // ONE LATE SENTENCE A TAKE: History not keeping the words outranks their being
+                            // cut short, as on the Mac, so this one waits for the save.
+                            var historyRefused = false;
+                            var saved = await _persistence.SaveHistoryAsync(
+                                    transcript,
+                                    processed.Output.Text,
+                                    HistoryWriteIntent.Delivered(finalized.WasPolished, result.Delivered),
+                                    finalized.SnippetMask,
+                                    originalText: finalized.Processed.DeterministicText,
+                                    languageCode: language,
+                                    polishProviderId: finalized.WasPolished ? options.Polish?.Provider.ProviderId : null,
+                                    polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
+                                    audio: audioForTranscription,
+                                    targetAppName: targetAppName,
+                                    notSaved: reason =>
+                                    {
+                                        historyRefused = true;
+                                        _effects.ReportHistoryNotSaved(sessionId, reason);
+                                    },
+                                    microphoneRemoved: microphoneRemoved)
+                                .ConfigureAwait(false);
+                            if (cutShort is { } cut && !historyRefused)
+                            {
+                                _effects.ReportCutShort(sessionId, cut);
+                            }
+
+                            return saved;
+                        },
                         deleteSpoolWhenHistoryDisabled: true);
                     _salvageBuffer?.Clear(sessionId);
 
@@ -755,6 +784,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     audio: recoveryOnly ? null : audio,
                     targetAppName: targetAppName ?? TargetAppNameResolver.Resolve(frozenTarget),
                     notSaved: reason => notSavedReason = reason,
+                    microphoneRemoved: microphoneRemoved,
                     cancellationToken: CancellationToken.None)
                 .ConfigureAwait(false);
             _salvageBuffer?.Clear(sessionId);
@@ -796,6 +826,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             if (notSavedReason is { } unsaved)
             {
                 _effects.ReportHistoryNotSaved(sessionId, unsaved);
+            }
+            else if (cutShort is { } cut && !recoveryOnly && !string.IsNullOrWhiteSpace(processed.Output.Text))
+            {
+                // Nothing extra after Escape: the person ended that take, and its kept copy carries the mark.
+                _effects.ReportCutShort(sessionId, cut);
             }
 
             return report;

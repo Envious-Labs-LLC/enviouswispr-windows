@@ -332,6 +332,21 @@ public sealed class SessionFinalizationRunnerTests
     }
 
     [Fact]
+    public async Task ACutTakeThatWasHeldIsSaidAfterItsHeldStatus()
+    {
+        var world = await World.RecordingFinishedAsync("hello world");
+        world.Effects.DeliveryRoute = null;
+        var lost = new AppError(AppErrorCode.AudioDeviceLost, AppErrorStage.AudioCapture, CanRetry: true);
+
+        await world.Runner.RunAsync(world.SessionId, world.Audio with { Error = lost }, recoveryOnly: false, CancellationToken.None);
+
+        Assert.Equal(
+            ["ShowHeldStatus:Held", "ReportCutShort:AudioDeviceLost"],
+            world.Trace.Where(line => line.StartsWith("ShowHeldStatus", StringComparison.Ordinal) ||
+                line.StartsWith("ReportCutShort", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task ARefusedPolishStillDeliversTheCleanedWords()
     {
         var world = await World.RecordingFinishedAsync("hello world");
@@ -583,7 +598,7 @@ public sealed class SessionFinalizationRunnerTests
 
         public void ShowTranscribing() => Trace.Add("ShowTranscribing");
 
-        public void RecordTranscriptionStarted() => Trace.Add("RecordTranscriptionStarted");
+        public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) => Trace.Add("RecordTranscriptionStarted");
 
         public void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds) => Trace.Add("RecordTranscriptionFinished");
 
@@ -602,6 +617,7 @@ public sealed class SessionFinalizationRunnerTests
         public void ShowEscapeRecoveryFinished(bool undoOffered, bool saved) => Trace.Add($"ShowEscapeRecoveryFinished:undo={undoOffered}");
 
         public void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason) { }
+        public void ReportCutShort(DictationSessionId sessionId, AppErrorCode reason) => Trace.Add($"ReportCutShort:{reason}");
 
         public void ShowHeldStatus(FinalizationReport report) => Trace.Add($"ShowHeldStatus:{report.Outcome}");
 

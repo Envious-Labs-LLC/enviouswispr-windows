@@ -403,6 +403,25 @@ public enum MeetingExportFormat
     Markdown = 3,
 }
 
+/// <summary>
+/// What History has of a meeting, kept as the name of an empty file in the meeting's folder: made with the
+/// meeting's first save and only renamed after, which needs no free disk space.
+/// </summary>
+public enum MeetingHistoryMark
+{
+    /// <summary>A meeting saved before this mark existed.</summary>
+    None,
+
+    /// <summary>History has never listed it.</summary>
+    NeverListed,
+
+    /// <summary>History listed it, and the last change may not have reached it.</summary>
+    Behind,
+
+    /// <summary>History is owed nothing: it lists the meeting, or the person removed it.</summary>
+    Settled,
+}
+
 public interface IMeetingStore
 {
     string MeetingsRootDirectory { get; }
@@ -432,6 +451,12 @@ public interface IMeetingStore
     Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
     Task DeleteMeetingAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    MeetingHistoryMark ReadHistoryMark(Guid meetingId) => MeetingHistoryMark.None;
+
+    void SetHistoryMark(Guid meetingId, MeetingHistoryMark mark)
+    {
+    }
 
     Task<IReadOnlyList<MeetingRecord>> RecoverInterruptedOnLaunchAsync(
         DateTimeOffset nowUtc,

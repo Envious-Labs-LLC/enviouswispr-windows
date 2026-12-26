@@ -531,7 +531,7 @@ public sealed class SilentMicNoticePolicyTests
         public void RecordTranscriptionUnavailable() => trace.Add("RecordTranscriptionUnavailable");
         public void ShowTranscriptionUnavailable() => trace.Add("ShowTranscriptionUnavailable");
         public void ShowTranscribing() { }
-        public void RecordTranscriptionStarted() { }
+        public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) { }
         public void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds) { }
         public void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds) { }
         public void ShowTranscriptionFailed() { }
@@ -541,6 +541,7 @@ public sealed class SilentMicNoticePolicyTests
         public void ReportDelivery(DeliveryResult deliveryResult, string? language) { }
         public void ShowEscapeRecoveryFinished(bool undoOffered, bool saved) { }
         public void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason) { }
+        public void ReportCutShort(DictationSessionId sessionId, AppErrorCode reason) { }
         public void ShowHeldStatus(FinalizationReport report) => trace.Add($"ShowHeldStatus:{report.Outcome}");
         public void ShowZeroSignalAdvisory() => trace.Add("ShowZeroSignalAdvisory");
         public Task RetireWarmCaptureAsync()

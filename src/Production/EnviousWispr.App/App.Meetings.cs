@@ -66,7 +66,8 @@ public partial class App
             OnLiveSamples: OnMeetingLiveSamples,
             GetExternalStartBlocker: GetMeetingStartBlocker,
             GetMeetingPreferences: () => _settings.Preferences.EffectiveMeetings,
-            ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync));
+            ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync,
+            IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled));
 
         InitializeCallDetectionAndLiveWords();
 
@@ -88,6 +89,7 @@ public partial class App
         if (_historyStore is SqliteHistoryStore sqliteHistory)
         {
             sqliteHistory.MeetingIdsRemoved += OnHistoryMeetingIdsRemoved;
+            sqliteHistory.Cleared += OnHistoryCleared;
         }
     }
 
@@ -104,6 +106,8 @@ public partial class App
         }
     }
 
+    private void OnHistoryCleared() => _ = _meetingCoordinator?.ForgetOwedHistoryAsync();
+
     private void StartMeetingStartupInitialization()
     {
         _ = Task.Run(async () =>
@@ -116,6 +120,8 @@ public partial class App
             try
             {
                 await _meetingCoordinator.RecoverInterruptedMeetingsAsync(_startupCancellation.Token)
+                    .ConfigureAwait(false);
+                await _meetingCoordinator.WriteOwedHistoryAsync(_startupCancellation.Token)
                     .ConfigureAwait(false);
                 await ApplyMeetingUatFixtureIfConfiguredAsync(_startupCancellation.Token)
                     .ConfigureAwait(false);
@@ -344,6 +350,7 @@ public partial class App
         if (_historyStore is SqliteHistoryStore sqliteHistory)
         {
             sqliteHistory.MeetingIdsRemoved -= OnHistoryMeetingIdsRemoved;
+            sqliteHistory.Cleared -= OnHistoryCleared;
         }
 
         if (_meetingCoordinator is not null)
