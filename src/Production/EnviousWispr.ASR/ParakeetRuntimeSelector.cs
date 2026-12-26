@@ -39,9 +39,9 @@ public static class ParakeetRuntimeSelector
         var physicalCores = hardware.PhysicalCoreCount > 0
             ? hardware.PhysicalCoreCount
             : Math.Max(1, hardware.LogicalProcessorCount / 2);
-        // Four and five cores take a third thread: with idle threads asleep instead of busy-waiting (#548),
-        // two were later to the words on a quiet 4-core machine than before.
-        var fewestThreads = physicalCores >= 4 ? 3 : 2;
+        // Two to five cores take a third thread: with idle threads asleep instead of busy-waiting (#548),
+        // two were later to the words, on a quiet 4-core machine (#548) and on 2 and 3 busy cores (#560).
+        var fewestThreads = physicalCores >= 2 ? 3 : 2;
         return Math.Clamp(physicalCores / 2, fewestThreads, 8);
     }
 
