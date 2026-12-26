@@ -12,7 +12,11 @@ public readonly record struct TextSpan(int Start, int Length)
 /// <summary>One auto-learned dictionary word with the spoken misspellings that may trigger it.</summary>
 public sealed record LearnedWord(
     string Canonical,
-    IReadOnlyList<string> ObservedMisspellings);
+    IReadOnlyList<string> ObservedMisspellings)
+{
+    /// <summary>The misspellings that came with a built-in word; the person neither typed nor taught these.</summary>
+    public IReadOnlyList<string> ShippedMisspellings { get; init; } = [];
+}
 
 /// <summary>
 /// One occurrence of an observed misspelling in post-processed text, paired with bounded context
@@ -21,6 +25,9 @@ public sealed record LearnedWord(
 /// </summary>
 public sealed class LearnedWordCheckQuestion
 {
+    /// <summary>Whether the person typed or taught the heard form. False for a form we ship.</summary>
+    public bool Taught { get; init; }
+
     public LearnedWordCheckQuestion(
         int id,
         string sentence,

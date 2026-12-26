@@ -88,7 +88,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _mishearingAdvisor = mishearingAdvisor;
         _telemetryAvailable = launch.TelemetryAvailable;
         _launchedCrashReports = launch.LaunchedCrashReports;
-        var settingsLoadStatus = launch.SettingsLoadStatus;
+        _whyNotSaved = SavedFilesCopy.WhyNotSaved(launch.SettingsLoad.Status);
         var releaseIdentity = launch.ReleaseIdentity;
         _installOrigin = launch.InstallOrigin;
         var installedVersion = launch.InstalledVersion;
@@ -180,12 +180,10 @@ public sealed partial class MainWindow : Window, IDisposable
         // Keep release notes unread mark active until What's New is opened on this build.
         ShowReleaseNotesMark(
             ReleaseNotesMark.IsUnread(settings.LastSeenReleaseNotes, _releaseNotesIdentity));
-        if (settingsLoadStatus is SettingsLoadStatus.Invalid or SettingsLoadStatus.Migrated)
+        // ONLY WHEN SOMETHING WAS SET ASIDE, LOST OR NOT READ: an ordinary update says nothing (#647).
+        if (SavedFilesCopy.AtStart(launch.SettingsLoad) is { } savedFiles)
         {
-            ShowMessage(
-                "Previous settings recovered",
-                "Previous settings were recovered safely.",
-                InfoBarSeverity.Informational);
+            ShowMessage(savedFiles.Title, savedFiles.Message, InfoBarSeverity.Warning);
         }
     }
 
