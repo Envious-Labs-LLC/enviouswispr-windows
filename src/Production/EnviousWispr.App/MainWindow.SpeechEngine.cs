@@ -354,6 +354,8 @@ public sealed partial class MainWindow
             return;
         }
 
+        // A refusal of the last press does not outlive this one.
+        OperationInfoBar.IsOpen = false;
         PreviewModelRemoveRequested?.Invoke();
     }
 
@@ -436,6 +438,9 @@ public sealed partial class MainWindow
 
         RefreshLivePreviewSectionPresentation();
     }
+
+    public void ShowLivePreviewNotice(string message) =>
+        ShowMessage(string.Empty, message, InfoBarSeverity.Warning);
 
     public void SetLivePreviewWhisperDelivery(ModelDeliveryPresentation presentation)
     {

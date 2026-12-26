@@ -164,11 +164,12 @@ public partial class App
         return new ModelProvisioner(CreateModelStore(), id => BundledModelManifests.Load(id, verifier));
     }
 
-    private bool TryScheduleModelDeliveryTask(Func<Task> start)
+    // A press that cannot start is said on the page it came from. A closing app says nothing.
+    private void ScheduleModelDelivery(Func<Task> start, Action<string> refused)
     {
         if (Leaving)
         {
-            return false;
+            return;
         }
 
         var existing = _modelDelivery;
@@ -176,16 +177,16 @@ public partial class App
         {
             if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
             {
-                return false;
+                refused(EnginePolishPresentation.ModelDeliveryBusyNotice);
+                return;
             }
 
             _modelDownload?.Cancel();
             _modelDelivery = RunAfterExistingDeliveryAsync(existing, start);
-            return true;
+            return;
         }
 
         _modelDelivery = start();
-        return true;
     }
 
     private async Task RunAfterExistingDeliveryAsync(Task existing, Func<Task> next)
@@ -310,7 +311,7 @@ public partial class App
     }
 
     private void OnSpeechEngineDownloadRequested(FinalAsrEngine engine) =>
-        _ = TryScheduleModelDeliveryTask(() => DeliverSpeechEngineModelAsync(engine));
+        ScheduleModelDelivery(() => DeliverSpeechEngineModelAsync(engine), busy => _window?.ShowSpeechEngineNotice(busy));
 
     private async Task DeliverSpeechEngineModelAsync(FinalAsrEngine engine)
     {
@@ -455,7 +456,7 @@ public partial class App
             return;
         }
 
-        _ = TryScheduleModelDeliveryTask(() => RemoveSpeechEngineModelAsync(engine));
+        ScheduleModelDelivery(() => RemoveSpeechEngineModelAsync(engine), busy => _window?.ShowSpeechEngineNotice(busy));
     }
 
     private async Task RemoveSpeechEngineModelAsync(FinalAsrEngine engine)
@@ -559,7 +560,7 @@ public partial class App
     }
 
     private void OnEgOneModelDownloadRequested(string modelId) =>
-        _ = TryScheduleModelDeliveryTask(() => DeliverEgOneModelAsync(modelId));
+        ScheduleModelDelivery(() => DeliverEgOneModelAsync(modelId), busy => _window?.ShowEgOneNotice(busy));
 
     private async Task DeliverEgOneModelAsync(string modelId)
     {
@@ -684,7 +685,7 @@ public partial class App
             return;
         }
 
-        _ = TryScheduleModelDeliveryTask(() => RemoveEgOneModelAsync(modelId));
+        ScheduleModelDelivery(() => RemoveEgOneModelAsync(modelId), busy => _window?.ShowEgOneNotice(busy));
     }
 
     private async Task RemoveEgOneModelAsync(string modelId)
@@ -751,14 +752,10 @@ public partial class App
         await RefreshEgOneInventoryAsync().ConfigureAwait(true);
     }
 
-    private void OnPreviewModelDownloadRequested()
-    {
-        if (!TryScheduleModelDeliveryTask(DeliverPreviewModelAsync))
-        {
-            _window?.SetLivePreviewWhisperDelivery(
-                new("Finish the active model download or removal, then try again.", CanDownload: true, Stage: SpeechModelDelivery.Failed));
-        }
-    }
+    private void OnPreviewModelDownloadRequested() =>
+        ScheduleModelDelivery(
+            DeliverPreviewModelAsync,
+            busy => _window?.SetLivePreviewWhisperDelivery(new(busy, CanDownload: true, Stage: SpeechModelDelivery.Failed)));
 
     private async Task DeliverPreviewModelAsync()
     {
@@ -836,8 +833,9 @@ public partial class App
         await PresentModelDeliveryAsync().ConfigureAwait(true);
     }
 
+    // Not the preview line: it says nothing under a model that is installed.
     private void OnPreviewModelRemoveRequested() =>
-        _ = TryScheduleModelDeliveryTask(RemovePreviewModelAsync);
+        ScheduleModelDelivery(RemovePreviewModelAsync, busy => _window?.ShowLivePreviewNotice(busy));
 
     private async Task RemovePreviewModelAsync()
     {

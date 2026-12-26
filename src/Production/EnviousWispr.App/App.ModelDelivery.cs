@@ -73,6 +73,7 @@ public partial class App
     private bool IsSpeechEngineBusy =>
         _sessionController?.CurrentSession is not null ||
         _sessionCoordinator?.IsProcessing == true ||
+        _sessionCoordinator?.IsFinishingCancelledTake == true ||
         _sessionCoordinator?.HeldBy is not null;
 
     private string ModelStoreRoot => Path.Combine(_dataDirectory, "models");

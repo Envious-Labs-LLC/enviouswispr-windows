@@ -593,6 +593,7 @@ public sealed class SessionCompositionTests
 
         await world.Coordinator.SubmitAsync(PushToTalkSignal.Pressed, forSession: null, isHandsFree: true);
         var cancelled = await world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled);
+        Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(TimeSpan.FromSeconds(10)));
 
         Assert.Equal(SessionCommandDisposition.Applied, cancelled.Disposition);
         Assert.Empty(world.Delivery.Requests);

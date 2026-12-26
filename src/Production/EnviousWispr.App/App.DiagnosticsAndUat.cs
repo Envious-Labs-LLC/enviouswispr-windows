@@ -403,6 +403,12 @@ public partial class App
                 await adapter.DrainPendingCleanupAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(false);
             }
 
+            // A kept cancel is written up after the key is answered (#635): the take is done when History has it.
+            if (_sessionCoordinator is { } sessions)
+            {
+                await sessions.WaitForInFlightOnExitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+            }
+
             await _sessionPersistence.DrainPendingHistoryAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             SignalJourneyUatEvent(completeVariable);
             if (TryOpenJourneyUatEvent("ENVIOUSWISPR_UAT_JOURNEY_EXIT_EVENT", out var leaveEvent) &&

@@ -106,6 +106,7 @@ public sealed class PreviewStartupDecouplingTests
 
         world.PreviewEngine.AllowStartExit.SetResult();
         var result = await cancel.WaitAsync(Patience);
+        Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(Patience));
 
         Assert.Equal(SessionCommandDisposition.Applied, result.Disposition);
         Assert.Equal([(false, false, false)], world.EngineSaw);
@@ -113,7 +114,7 @@ public sealed class PreviewStartupDecouplingTests
         Assert.Contains(AppEventCode.LivePreviewStartupCancelled, world.Log.Events);
         // RECOVERY ONLY: the words are kept, on Home, and never delivered.
         Assert.Empty(world.Delivery.Requests);
-        Assert.Equal(["hello world"], world.RecoveryStore.Saved);
+        Assert.Equal("hello world", Assert.Single(world.HistoryStore.Added).Text);
         Assert.True(world.Persistence.HasPendingRecovery);
     }
 

@@ -56,7 +56,24 @@ public sealed record SpeechEngineCardPresentation(
     bool ShowCancelButton,
     bool ShowRemoveButton,
     bool RemoveButtonEnabled,
-    bool IsRecommended = false);
+    bool IsRecommended = false)
+{
+    /// <summary>The row's second line. A detail that already opens with the status says it once.</summary>
+    public string RowStatus
+    {
+        get
+        {
+            if (StatusDetail is not { Length: > 0 } detail)
+            {
+                return StatusText;
+            }
+
+            // The status's own dots go, or "Downloading..." and its full stop print four.
+            var status = StatusText.TrimEnd('.', '…');
+            return detail.StartsWith(status, StringComparison.OrdinalIgnoreCase) ? detail : $"{status}. {detail}";
+        }
+    }
+}
 
 /// <summary>Confirmation copy shown before uninstalling a currently active speech engine model.</summary>
 public sealed record SpeechEngineRemovalConfirmation(
@@ -201,6 +218,8 @@ public static class EnginePolishPresentation
         "Finish the current dictation or file transcription before removing an EG-1 model.";
     public const string EgOneDownloadBlockedBusyNotice =
         "Finish the current dictation or file transcription, then download.";
+    public const string ModelDeliveryBusyNotice =
+        "Finish the active model download or removal, then try again.";
 
     /// <summary>
     /// The one sentence about a card that is short on memory, or null when there is nothing to say
@@ -337,10 +356,13 @@ public static class EnginePolishPresentation
     {
         (FinalAsrEngine.Whisper, true) => "0.4 s",
         (FinalAsrEngine.Whisper, false) => "4.5 s",
-        // Parakeet stays on the processor, whatever the card.
-        (FinalAsrEngine.Parakeet, _) => "1.5 s",
+        // Parakeet stays on the processor, whatever the card. Measured in the app itself, where parts are read while
+        // the person speaks: release to words for three 30 second dictations at normal priority, the middle one of
+        // 0.22, 0.29 and 0.37 s (#633).
+        (FinalAsrEngine.Parakeet, _) => "0.3 s",
         (FinalAsrEngine.CohereLarge, true) => "0.6 s",
-        (FinalAsrEngine.CohereLarge, false) => "1.9 s",
+        // Cohere Large on the processor, measured the same way as Parakeet: 0.58, 0.64 and 1.10 s (#633).
+        (FinalAsrEngine.CohereLarge, false) => "0.6 s",
         (FinalAsrEngine.CohereSmall, true) => "0.6 s",
         (FinalAsrEngine.CohereSmall, false) => "0.6 s",
     };

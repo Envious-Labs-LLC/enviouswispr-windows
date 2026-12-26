@@ -103,7 +103,13 @@ internal sealed class SessionPersistenceEffects(IRuntimeView view) : ISessionPer
         // The record first, the window after: the order the window's queue always ran them in,
         // since showing the window was itself a further dispatch.
         view.ShowRecoveredText(new RecoveryTextLoadResult(RecoveryTextLoadStatus.Found, record), undoOffered);
-        view.ShowMainWindow();
+
+        // A CANCEL WITH AN UNDO DOES NOT BRING THE WINDOW FORWARD: the person just said they did not want
+        // these words, and the pill already offers them back. Ref: #635.
+        if (!undoOffered)
+        {
+            view.ShowMainWindow();
+        }
     }
 
     public void ClearRecoveredText() => view.ClearRecoveredText();

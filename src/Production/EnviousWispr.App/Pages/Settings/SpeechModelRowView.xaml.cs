@@ -58,12 +58,7 @@ public sealed partial class SpeechModelRowView : UserControl
         DeliveryRow.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
         CompactCostText.Text = $"Wait {waitTime} · {LanguagesText.Text} languages · {card.BundleSizeText}";
 
-        // A detail that already opens with the status says it once.
-        var status = card.StatusDetail is { Length: > 0 } detail
-            ? detail.StartsWith(card.StatusText.TrimEnd('.', '…'), StringComparison.OrdinalIgnoreCase)
-                ? detail
-                : $"{card.StatusText}. {detail}"
-            : card.StatusText;
+        var status = card.RowStatus;
         if (StatusText.Text != status)
         {
             StatusText.Text = status;

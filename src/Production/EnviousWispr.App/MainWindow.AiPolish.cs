@@ -8,6 +8,7 @@ using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
+using EnviousWispr.ModelDelivery;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Distribution;
@@ -854,6 +855,12 @@ public sealed partial class MainWindow
                 totalPhysicalBytes,
                 liveReading?.UsedBytes,
                 activity);
+            // A lost line is said on the card, as the speech rows say it.
+            if (state is { DeliveryStage: SpeechModelDelivery.Downloading, StatusDetail: ModelDownloadWords.ConnectionLost })
+            {
+                card = card with { CompactFooterText = ModelDownloadWords.ConnectionLost };
+            }
+
             if (card.Memory is { } memory)
             {
                 _latestEgOneMemoryPresentations[slot.ModelId] = memory;
