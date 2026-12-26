@@ -1,5 +1,4 @@
 using EnviousWispr.Core.Learning;
-using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.PostProcessing.Learning;
 
@@ -14,16 +13,10 @@ public sealed class DeterministicLearnedWordChecker : ILearnedWordChecker
 
     public bool ScoresAreComparable => false;
 
-    // What may stand between the words of a heard form in a sentence.
-    private static readonly char[] Between = [' ', ',', '.', '!', '?', '-', '\u2013', '\u2014', '\t', '\r', '\n'];
-
-    private static bool Approves(string heard, string word, string? language) =>
-        !IsShippedForm(heard, word) || !OrdinaryWords.AllOrdinary(heard, language, wait: false);
-
-    private static bool IsShippedForm(string heard, string word) =>
-        BuiltinWords.FindByCanonical(word)?.Entry.LearnedAliases.Contains(
-            string.Join(' ', heard.Split(Between, StringSplitOptions.RemoveEmptyEntries)),
-            StringComparer.OrdinalIgnoreCase) == true;
+    private static bool Approves(LearnedWordCheckQuestion question, string? language) =>
+        question.Taught ||
+        !OrdinaryWords.AllOrdinary(
+            question.Sentence.Substring(question.RangeStart, question.RangeLength), language, wait: false);
 
     public Task<LearnedWordCheckResult?> DecideAsync(
         IReadOnlyList<LearnedWordCheckQuestion> questions,
@@ -39,7 +32,7 @@ public sealed class DeterministicLearnedWordChecker : ILearnedWordChecker
         var decisions = questions
             .Select(q => new LearnedWordCheckDecision(
                 q.Id,
-                Approved: Approves(q.Sentence.Substring(q.RangeStart, q.RangeLength), q.Word, language)))
+                Approved: Approves(q, language)))
             .ToArray();
         return Task.FromResult<LearnedWordCheckResult?>(new LearnedWordCheckResult(
             decisions,

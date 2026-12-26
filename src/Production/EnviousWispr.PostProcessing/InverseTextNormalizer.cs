@@ -619,7 +619,7 @@ public static partial class InverseTextNormalizer
         @"(?<site>[a-z0-9][a-z0-9-]*(?:(?:\.|\s+dot\s+)[a-z0-9][a-z0-9-]*){0,4}?)(?:\s+dot\s+|\.)" +
         @"(?<tld>com|org|io|co|dev|me|net|edu|gov|de|nl|fr|es|pt|pl|se|dk|fi|hu|cz|sk|ru|ua|ch|gr|ie|uk|eu|si|hr|lt|lv|ee|bg|ro" +
         @"|au|nz|za|jp|cn|kr|mx|ar|sg|hk|tw|il|tr|ca)\b" +
-        @"(?!\.[a-z0-9]|\s+dot\s+[a-z0-9])";
+        @"(?![.-][a-z0-9]|\s+dot\s+[a-z0-9])";
 
     private static string NormalizeEmails(string input) => Replace(input, EmailPattern, match =>
     {

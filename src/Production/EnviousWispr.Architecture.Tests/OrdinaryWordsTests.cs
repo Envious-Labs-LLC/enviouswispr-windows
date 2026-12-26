@@ -47,20 +47,39 @@ public sealed class OrdinaryWordsTests
         Assert.Equal("ask Kortex about it", CustomWordCorrector.Correct(
             "ask cortex about it", [new CustomWordEntry(["cortex"], "Kortex")]).Text);
 
+    private static CustomWordEntry Taught(string alias, string word) =>
+        new([alias], word, learnedAliases: [alias], learnedAt: DateTimeOffset.UnixEpoch);
+
+    private static async Task<string> CheckedWithoutAModel(string said, IReadOnlyList<CustomWordEntry> words) =>
+        (await new LearnedWordCheckStep(() => new DeterministicLearnedWordChecker()).ProcessAsync(said, words, "en")).Text;
+
     [Theory]
-    [InlineData("clawed", "Claude", false)]
-    [InlineData("Clod", "Claude", false)]
-    [InlineData("envious meat", "EnviousMeet", false)]
-    [InlineData("envious, need", "EnviousMeet", false)]
-    [InlineData("EnviousMe", "EnviousMeet", true)]
-    [InlineData("cortex", "Kortex", true)]
-    [InlineData("proceed", "ProSeed", true)]
-    [InlineData("post hog", "PostHog", true)]
-    public async Task WithoutALocalModelOnlyAShippedOrdinaryFormStaysAsSaid(string heard, string word, bool swapped)
+    [InlineData("it clawed at the door", "it clawed at the door")]
+    [InlineData("a clod of earth", "a clod of earth")]
+    [InlineData("the envious meat eater", "the envious meat eater")]
+    [InlineData("the envious, need more", "the envious, need more")]
+    [InlineData("open EnviousMe today", "open EnviousMeet today")]
+    [InlineData("ask cortex about it", "ask Kortex about it")]
+    [InlineData("can we proceed now", "can we ProSeed now")]
+    [InlineData("look at post hog", "look at PostHog")]
+    public async Task WithoutALocalModelOnlyAShippedOrdinaryFormStaysAsSaid(string said, string written) =>
+        Assert.Equal(written, await CheckedWithoutAModel(said, BuiltinWords.Merge(
+            [Taught("cortex", "Kortex"), Taught("proceed", "ProSeed"), Taught("post hog", "PostHog")], [])));
+
+    [Fact]
+    public async Task AFormThePersonTaughtForAWordWeAlsoShipIsApplied() =>
+        // Their own word, after they deleted the shipped one.
+        Assert.Equal("ask Claude now", await CheckedWithoutAModel(
+            "ask clawed now", BuiltinWords.Merge([Taught("clawed", "Claude")], ["claude"])));
+
+    [Fact]
+    public async Task ABuiltInWordThePersonAddedToKeepsItsShippedFormsChecked()
     {
-        var question = new LearnedWordCheckQuestion(1, heard, 0, heard.Length, 0, heard.Length, word);
-        var answer = await new DeterministicLearnedWordChecker().DecideAsync([question], "en");
-        Assert.Equal(swapped, Assert.Single(answer!.Decisions).Approved);
+        var shipped = BuiltinWords.FindByCanonical("Claude")!.Entry;
+        var added = new CustomWordEntry(
+            [.. shipped.Aliases, "cloud"], "Claude", id: shipped.Id, learnedAliases: [.. shipped.LearnedAliases, "cloud"]);
+
+        Assert.Equal("Claude and clawed", await CheckedWithoutAModel("cloud and clawed", BuiltinWords.Merge([added], [])));
     }
 
     [Theory]
@@ -87,6 +106,7 @@ public sealed class OrdinaryWordsTests
     [InlineData("write to jane at example dot co.uk today", "write to jane@example.co.uk today")]
     [InlineData("write to jane at example dot com dot au today", "write to jane@example.com.au today")]
     [InlineData("write to jane at example.co.uk today", "write to jane at example.co.uk today")]
+    [InlineData("write to jane at example dot co.uk-test today", "write to jane at example.co.uk-test today")]
     [InlineData("I was looking at amazon dot com", "I was looking at amazon.com")]
     [InlineData("you can find us at acme dot com", "you can find us at acme.com")]
     [InlineData("john dash smith at acme dot com", "john dash smith at acme.com")]
