@@ -771,12 +771,20 @@ public sealed partial class MainWindow
             var polishReady = _onboarding.IsPolishReadyForGate;
             var polishStage = _onboardingDownloadSnapshot?.Polish?.Stage;
             var polishPercent = _onboardingDownloadSnapshot?.Polish?.Percent ?? 0;
+            // The same word for a paused download as on the speech row.
+            var polishHeld = polishStage switch
+            {
+                OnboardingDownloadStage.Failed => "Needs attention",
+                OnboardingDownloadStage.Cancelled => "Paused",
+                OnboardingDownloadStage.CannotDownload => "Unavailable",
+                _ => null,
+            };
             ApplyGateRowStyle(
                 OnboardingGatePolishBadge,
                 OnboardingGatePolishBadgeText,
-                polishReady ? "Ready" : polishStage is OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled ? "Needs attention" : "Downloading",
-                polishReady ? "BrandSuccessChipStyle" : polishStage is OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled ? "BrandWarningChipStyle" : "BrandAccentChipStyle",
-                polishReady ? "BrandSuccessChipTextStyle" : polishStage is OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled ? "BrandWarningChipTextStyle" : "BrandAccentChipTextStyle");
+                polishReady ? "Ready" : polishHeld ?? "Downloading",
+                polishReady ? "BrandSuccessChipStyle" : polishHeld is null ? "BrandAccentChipStyle" : "BrandWarningChipStyle",
+                polishReady ? "BrandSuccessChipTextStyle" : polishHeld is null ? "BrandAccentChipTextStyle" : "BrandWarningChipTextStyle");
             OnboardingGatePolishDetailText.Text = polishReady
                 ? "Local AI polish is ready."
                 : _onboardingDownloadSnapshot?.Polish?.WaitingForLine == true
