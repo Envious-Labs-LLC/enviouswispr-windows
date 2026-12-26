@@ -43,6 +43,7 @@ public sealed class WasapiAudioCapture :
     private readonly float[] _preRollRing = new float[PreRollCapacitySamples];
     private readonly IAudioRecorderFactory _recorderFactory;
     private readonly Func<AudioDeviceId?, bool> _isBluetoothDevice;
+    private readonly Func<MicrophoneConsent> _readConsent;
     private readonly TimeSpan _stopTimeout;
     private readonly long _maxCapturedBytes;
     private readonly TimeProvider _timeProvider;
@@ -139,7 +140,8 @@ public sealed class WasapiAudioCapture :
         TimeSpan stopTimeout,
         TimeSpan? hardCaptureBackstop = null,
         TimeProvider? timeProvider = null,
-        Func<AudioDeviceId?, bool>? isBluetoothDevice = null)
+        Func<AudioDeviceId?, bool>? isBluetoothDevice = null,
+        Func<MicrophoneConsent>? readConsent = null)
     {
         ArgumentNullException.ThrowIfNull(recorderFactory);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(stopTimeout, TimeSpan.Zero);
@@ -148,6 +150,7 @@ public sealed class WasapiAudioCapture :
 
         _recorderFactory = recorderFactory;
         _isBluetoothDevice = isBluetoothDevice ?? (static _ => false);
+        _readConsent = readConsent ?? WindowsMicrophoneConsent.Read;
         _stopTimeout = stopTimeout;
         _timeProvider = timeProvider ?? TimeProvider.System;
         var requestedSamples = effectiveBackstop.TotalSeconds * AudioSampleConverter.TargetSampleRate;
@@ -592,7 +595,7 @@ public sealed class WasapiAudioCapture :
                         continue;
                     }
 
-                    return Failure(AppErrorCode.AudioDeviceUnavailable, canRetry: true);
+                    return OpenFailure(exception, request.DeviceId);
                 }
                 finally
                 {
@@ -710,7 +713,7 @@ public sealed class WasapiAudioCapture :
                         continue;
                     }
 
-                    return Failure(AppErrorCode.AudioDeviceUnavailable, canRetry: true);
+                    return OpenFailure(exception, request.DeviceId);
                 }
             }
 
@@ -720,6 +723,28 @@ public sealed class WasapiAudioCapture :
         {
             _transitionGate.Release();
         }
+    }
+
+    /// <summary>Why a microphone would not open or start, as far as Windows says.</summary>
+    /// <remarks>
+    /// THE PRIVACY SWITCH AND AN EMPTY MACHINE ARE NOT A DEAD MICROPHONE (#649). A switch that reads
+    /// Blocked answers for itself; "access denied" counts as the switch only when the switches could
+    /// not be read as allowing, so a refusal from anything else does not send the person to the wrong
+    /// page. "Not found" means no microphone only when none was asked for by name: a saved one that
+    /// is gone is retried on the Windows default.
+    /// </remarks>
+    private AudioOperationResult OpenFailure(Exception exception, AudioDeviceId? deviceId)
+    {
+        const int accessDenied = unchecked((int)0x80070005);
+        const int elementNotFound = unchecked((int)0x80070490);
+        var consent = _readConsent();
+        var code = consent == MicrophoneConsent.Blocked ||
+            (exception.HResult == accessDenied && consent != MicrophoneConsent.Allowed)
+                ? AppErrorCode.AccessDenied
+                : deviceId is null && exception.HResult == elementNotFound
+                    ? AppErrorCode.AudioDeviceNotFound
+                    : AppErrorCode.AudioDeviceUnavailable;
+        return Failure(code, canRetry: true);
     }
 
     public async Task<CapturedAudio> StopAsync(CancellationToken cancellationToken = default)

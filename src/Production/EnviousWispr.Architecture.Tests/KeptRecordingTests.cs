@@ -40,6 +40,8 @@ public sealed class KeptRecordingTests
         using var take = await RecordedTake.StartAsync(clock, milliseconds);
         var release = take.World.SubmitAsync(PushToTalkSignal.Released);
         await take.World.Engine.Entered.Task.WaitAsync(Patience);
+        // The file is finished beside the transcription (#663). The fake clock must not outrun the real disk.
+        await take.World.Persistence.WaitForRecordingCopyAsync(take.World.SessionId).WaitAsync(Patience);
 
         clock.Advance(TimeSpan.FromMinutes(4));
         await release.WaitAsync(Patience);
@@ -109,6 +111,11 @@ public sealed class KeptRecordingTests
             return take;
         }
 
-        public void Dispose() => _temp.Dispose();
+        public void Dispose()
+        {
+            // The recording file is finished beside the dictation (#663), and the exit waits for it so.
+            World.Persistence.DrainPendingHistoryAsync(Patience).GetAwaiter().GetResult();
+            _temp.Dispose();
+        }
     }
 }
