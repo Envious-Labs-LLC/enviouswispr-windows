@@ -417,6 +417,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock KeybindCaptureHintText => _settingsPageView?.KeybindsSectionView?.KeybindCaptureHintText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock RecordingCaptureHintText => _settingsPageView?.KeybindsSectionView?.RecordingCaptureHintText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock KeybindConflictText => _settingsPageView?.KeybindsSectionView?.KeybindConflictText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock RecordingCardTakenText => _settingsPageView?.KeybindsSectionView?.RecordingCardTakenText;
 
     // DictationChimesSectionView
     private global::Microsoft.UI.Xaml.Controls.Border SoundSection => _settingsPageView?.ChimesSectionView?.SoundSection;

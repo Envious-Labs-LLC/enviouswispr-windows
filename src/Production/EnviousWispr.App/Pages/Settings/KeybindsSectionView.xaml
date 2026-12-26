@@ -158,6 +158,8 @@
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind EscapeRecoveryToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="EscapeRecoveryToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
                         </controls:SettingRow>
                         <TextBlock x:Name="RecordingCaptureHintText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource BrandAccentBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <!-- Taken shortcuts of this card: the line under the last card is off screen at the opening size. -->
+                        <TextBlock x:Name="RecordingCardTakenText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource BrandErrorBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
                 <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="SHORTCUTS" Margin="0,4,0,0" />

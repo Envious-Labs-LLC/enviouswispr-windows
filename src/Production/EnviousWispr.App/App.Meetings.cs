@@ -82,6 +82,7 @@ public partial class App
                 _credentialStore,
                 EnsureChatGptSessionStore(),
                 _settings.Preferences.Polish.OllamaEndpoint),
+            _meetingCoordinator.ApplySuggestedTitleAsync,
             TimeProvider.System);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);

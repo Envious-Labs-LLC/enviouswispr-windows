@@ -23,6 +23,8 @@ internal readonly record struct HotkeyBinding(uint VirtualKey, HotkeyModifiers M
 internal sealed class HotkeyEdgeTracker
 {
     internal const uint EscapeVirtualKey = 0x1B;
+    private const uint FirstInputMethodKey = 0xF0;
+    private const uint LastInputMethodKey = 0xF6;
     internal const uint SpaceVirtualKey = 0x20;
 
     private readonly object _sync = new();
@@ -345,6 +347,14 @@ internal sealed class HotkeyEdgeTracker
         HotkeyModifiers activeModifiers,
         HotkeyModifiers? gestureModifiers)
     {
+        // INPUT-METHOD SWITCHES ARE NOT HELD KEYS. A Japanese keyboard sends them as unmatched halves (0xF4 up, then
+        // 0xF3 down) and Windows goes on reporting one as down, which blocked every modifier shortcut from then on.
+        // No shortcut can be bound to one.
+        if (virtualKey is >= FirstInputMethodKey and <= LastInputMethodKey)
+        {
+            return new HotkeyEdgeDecision(Consume: false);
+        }
+
         lock (_sync)
         {
             if (virtualKey == SpaceVirtualKey && _suppressedSpaceKey)
@@ -1080,7 +1090,7 @@ internal sealed class HotkeyEdgeTracker
             case HotkeyGestureOutcome.HoldStarted:
                 _cancelledUntilRecordRelease = false;
                 track.OwnsActiveRecording = true;
-                _activeRecordTrack = track;
+                Claim(track);
                 return new HotkeyEdgeDecision(
                     Consume: false,
                     PushToTalkSignal.Pressed,
@@ -1097,7 +1107,7 @@ internal sealed class HotkeyEdgeTracker
 
                 _cancelledUntilRecordRelease = false;
                 track.OwnsActiveRecording = true;
-                _activeRecordTrack = track;
+                Claim(track);
                 return new HotkeyEdgeDecision(
                     Consume: false,
                     PushToTalkSignal.Pressed,
@@ -1239,6 +1249,57 @@ internal sealed class HotkeyEdgeTracker
             {
                 _heldOrdinaryKeys.RemoveWhere(vk => vk != MenuKeyMask.VirtualKeyUnassigned && !isKeyDown(vk));
             }
+
+            // Each gesture keeps its own list of other keys down, and it decides whether a press counts.
+            foreach (var track in _recordTracks)
+            {
+                track.Gesture?.ForgetReleasedKeys(isKeyDown);
+            }
+        }
+    }
+
+    private int _pressNumber;
+
+    /// <summary>Which press the key is on, for a refusal to name.</summary>
+    public int PressNumber
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _pressNumber;
+            }
+        }
+    }
+
+    private void Claim(RecordTrack track)
+    {
+        // A second signal of the same press (a tap that locks hands-free) is not a new one.
+        if (!ReferenceEquals(_activeRecordTrack, track))
+        {
+            _pressNumber++;
+        }
+
+        _activeRecordTrack = track;
+    }
+
+    /// <summary>
+    /// The app refused press <paramref name="press"/>. The shortcut behaves as if it had not happened: the next press
+    /// starts, and a key still down sends nothing when it is let go. Nothing while a recording is under way, or once a
+    /// newer press has arrived: the key is holding that one, and its release must still end it.
+    /// </summary>
+    public void RefusePress(int press)
+    {
+        lock (_sync)
+        {
+            if (press != _pressNumber || _recordingActive || _activeRecordTrack is not { } track)
+            {
+                return;
+            }
+
+            _activeRecordTrack = null;
+            track.OwnsActiveRecording = false;
+            track.Gesture?.RefusePress();
         }
     }
 
@@ -1354,7 +1415,7 @@ internal sealed class HotkeyEdgeTracker
                     RecordRole: stoppedRole);
             }
 
-            _activeRecordTrack = track;
+            Claim(track);
             return new HotkeyEdgeDecision(
                 Consume: true,
                 PushToTalkSignal.Pressed,
