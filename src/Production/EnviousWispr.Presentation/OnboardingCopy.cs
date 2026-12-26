@@ -101,6 +101,142 @@ public static class OnboardingCopy
 
     public const string GateTitle = "Getting ready";
 
+    public const string GateSubtitle = "Waiting for your chosen downloads or microphone check to finish.";
+
+    // THE TITLE OVER THE DOWNLOADS SAYS WHAT THE CARDS UNDER IT SAY. "Downloading your models" over two cards
+    // that read Failed, or Ready, is untrue (#36).
+    public const string DownloadsTitle = "Downloading your models";
+
+    public const string DownloadsSubtitle = "Downloads keep running in the background while you finish setup.";
+
+    public const string DownloadsReadyTitle = "Your models are ready";
+
+    public const string DownloadsReadySubtitle = "Next: your microphone and shortcut.";
+
+    public const string DownloadStoppedTitle = "Your download stopped";
+
+    public const string DownloadPausedTitle = "Your download is paused";
+
+    public const string DownloadGoOnSubtitle = "Press Retry download to go on where it stopped.";
+
+    public const string DownloadUnavailableSubtitle = "See what is shown below.";
+
+    public const string SpeechWouldNotStartDownloadsSubtitle = "Press Retry download to try again.";
+
+    public const string DownloadsContinueNote =
+        "You can click Continue right now to set up your microphone and shortcut while your models finish downloading.";
+
+    public const string DownloadsStoppedNote =
+        "You can set up your microphone and shortcut now. Dictation works once the speech model has downloaded. Setup is saved if you close it.";
+
+    public const string SpeechNotReadyTitle = "Speech model is not ready yet";
+
+    public const string SpeechFailedSubtitle =
+        "Dictation needs it. Fix what is shown below, then press Retry downloads. You can close setup: nothing is lost.";
+
+    public const string SpeechPausedSubtitle =
+        "Dictation needs it. Press Retry downloads to go on where it stopped. You can close setup: nothing is lost.";
+
+    public const string SpeechWouldNotStartSubtitle =
+        "Dictation needs it. Press Retry downloads to try again. You can close setup: nothing is lost.";
+
+    public const string SpeechUnavailableSubtitle =
+        "Dictation needs it. See what is shown below. You can close setup: nothing is lost.";
+
+    public const string PolishNotReadyTitle = "AI polish is not ready";
+
+    public const string PolishPausedTitle = "AI polish download is paused";
+
+    public const string PolishNotReadySubtitle =
+        "Dictation works without it. Press Retry downloads, or continue without AI polish.";
+
+    /// <summary>The title and line over the download cards, from what the cards show.</summary>
+    /// <param name="cards">One per card. A download still waiting its turn counts as downloading.</param>
+    /// <param name="speechWouldNotStart">The speech model arrived and would not start.</param>
+    public static (string Title, string Subtitle) DownloadsHeader(
+        IReadOnlyList<SpeechModelDelivery> cards,
+        bool speechWouldNotStart)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        if (cards.Any(IsUnderWay))
+        {
+            return (DownloadsTitle, DownloadsSubtitle);
+        }
+
+        if (speechWouldNotStart)
+        {
+            return (SpeechNotReadyTitle, SpeechWouldNotStartDownloadsSubtitle);
+        }
+
+        var stopped = cards.Where(card => card != SpeechModelDelivery.Installed).ToList();
+        if (stopped.Count == 0)
+        {
+            return (DownloadsReadyTitle, DownloadsReadySubtitle);
+        }
+
+        if (stopped.All(card => card == SpeechModelDelivery.Cancelled))
+        {
+            return (DownloadPausedTitle, DownloadGoOnSubtitle);
+        }
+
+        return (DownloadStoppedTitle, stopped.Any(card => card is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled)
+            ? DownloadGoOnSubtitle
+            : DownloadUnavailableSubtitle);
+    }
+
+    /// <summary>The note under the download cards; null when there is nothing true to say.</summary>
+    public static string? DownloadsFooter(
+        SpeechModelDelivery speech,
+        IReadOnlyList<SpeechModelDelivery> cards,
+        bool speechWouldNotStart)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        if (speechWouldNotStart)
+        {
+            return null;
+        }
+
+        if (speech is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled or SpeechModelDelivery.CannotDownload)
+        {
+            return DownloadsStoppedNote;
+        }
+
+        return cards.Any(IsUnderWay) ? DownloadsContinueNote : null;
+    }
+
+    /// <summary>The title and line over the last check before the first dictation.</summary>
+    public static (string Title, string Subtitle) GateHeader(
+        SpeechModelDelivery speech,
+        bool speechWouldNotStart,
+        OnboardingGateDecision decision,
+        SpeechModelDelivery polish)
+    {
+        if (speechWouldNotStart)
+        {
+            return (SpeechNotReadyTitle, SpeechWouldNotStartSubtitle);
+        }
+
+        switch (speech)
+        {
+            case SpeechModelDelivery.Failed:
+                return (SpeechNotReadyTitle, SpeechFailedSubtitle);
+            case SpeechModelDelivery.Cancelled:
+                return (SpeechNotReadyTitle, SpeechPausedSubtitle);
+            case SpeechModelDelivery.CannotDownload:
+                return (SpeechNotReadyTitle, SpeechUnavailableSubtitle);
+        }
+
+        if (decision == OnboardingGateDecision.PolishFailedContinueWithout)
+        {
+            return (polish == SpeechModelDelivery.Cancelled ? PolishPausedTitle : PolishNotReadyTitle, PolishNotReadySubtitle);
+        }
+
+        return (GateTitle, GateSubtitle);
+    }
+
+    private static bool IsUnderWay(SpeechModelDelivery card) =>
+        card is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating;
+
     public const string GateSkipAhead = "Skip ahead";
 
     public const string GateKeepWaiting = "Keep waiting";

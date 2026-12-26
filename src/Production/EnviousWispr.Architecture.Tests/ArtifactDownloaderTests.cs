@@ -370,7 +370,7 @@ public sealed class ArtifactDownloaderTests : IDisposable
             return route(request.RequestUri.AbsolutePath, request.Headers.Range?.Ranges.Single().From ?? 0);
         });
         var observer = new RecordingObserver(_events);
-        var options = new ModelDeliveryOptions(MaximumAttemptsPerSource: 1, RetryDelay: _ => TimeSpan.Zero);
+        var options = new ModelDeliveryOptions(MaximumAttemptsPerSource: 1, RetryDelay: _ => TimeSpan.Zero, LostLinePatience: TimeSpan.Zero);
         return new ArtifactDownloader(
             new ArtifactDownloadTransport(new HttpClient(handler, disposeHandler: false), TimeSpan.FromSeconds(30), observer),
             options,

@@ -717,7 +717,7 @@
                             <Button x:Name="OnboardingDownloadSkipPolishButton" x:FieldModifier="internal" Click="OnboardingSkipPolishAndAdvance_Click" Content="Continue without AI polish" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                         </StackPanel>
 
-                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="You can click Continue right now to set up your microphone and shortcut while your models finish downloading." TextAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock x:Name="OnboardingDownloadsNoteText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextAlignment="Center" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <!-- 9. PERMISSIONS (Focused single Microphone row aligned with App Settings &gt; Permissions) -->

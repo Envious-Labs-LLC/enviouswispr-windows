@@ -880,7 +880,7 @@ public partial class App
         await PresentModelDeliveryAsync().ConfigureAwait(true);
     }
 
-    private void ReportModelDeliveryProgress(ModelDeliveryEvent deliveryEvent)
+    private void ReportModelDeliveryProgress(ModelDeliveryEvent deliveryEvent, bool lineLost)
     {
         if (deliveryEvent.TotalBytes is not > 0 || deliveryEvent.CompletedBytes is null)
         {
@@ -898,7 +898,9 @@ public partial class App
             if (_modelDownload is not null && !_isSilentParakeetUpgrade)
             {
                 var presentation = new ModelDeliveryPresentation(
-                    $"Downloading… {completedMb} of {totalMb} MB, verified as it arrives.",
+                    lineLost
+                        ? ModelDownloadWords.ConnectionLost
+                        : $"Downloading… {completedMb} of {totalMb} MB, verified as it arrives.",
                     Percent: percent,
                     CanCancel: true,
                     Stage: SpeechModelDelivery.Downloading);

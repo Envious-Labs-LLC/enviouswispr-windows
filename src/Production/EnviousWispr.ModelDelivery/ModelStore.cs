@@ -61,7 +61,7 @@ public sealed class ModelStore
         // source; the downloader decides sources, attempts, delays and what a failure means for the
         // artifact; the store keeps the lock, the staging admission, activation, migration and cleanup.
         _downloader = new ArtifactDownloader(
-            new ArtifactDownloadTransport(httpClient, _options.EffectiveRequestTimeout, _observer),
+            new ArtifactDownloadTransport(httpClient, _options.SilenceLimit, _observer),
             _options,
             _observer);
     }
@@ -127,9 +127,9 @@ public sealed class ModelStore
         {
             return Fail(ModelDeliveryFailure.StorageUnavailable);
         }
-        catch (IOException)
+        catch (IOException failure)
         {
-            return Fail(ModelDeliveryFailure.StorageUnavailable);
+            return WriteFailed(failure, manifest);
         }
         finally
         {
@@ -221,9 +221,9 @@ public sealed class ModelStore
         {
             return Fail(ModelDeliveryFailure.StorageUnavailable);
         }
-        catch (IOException)
+        catch (IOException failure)
         {
-            return Fail(ModelDeliveryFailure.StorageUnavailable);
+            return WriteFailed(failure, manifest);
         }
         finally
         {
@@ -651,6 +651,8 @@ public sealed class ModelStore
 
         long completedBytes = 0;
         var totalBytes = manifest.Payload.Files.Sum(file => file.SizeBytes);
+        // One for the whole install: a line that drops between two files is the same dropped line.
+        var patience = _downloader.NewPatience();
         foreach (var artifact in manifest.Payload.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -659,6 +661,7 @@ public sealed class ModelStore
                 artifact,
                 completedBytes,
                 totalBytes,
+                patience,
                 cancellationToken).ConfigureAwait(false);
             if (!downloaded.Succeeded)
             {
@@ -1046,6 +1049,30 @@ public sealed class ModelStore
             {
                 Directory.Delete(directory);
             }
+        }
+    }
+
+    // THE DRIVE FILLING UP UNDER A RUN IS NOT A FOLDER THAT CANNOT BE WRITTEN, and the person can do
+    // something about it: it is reported as the check before the download would report it (#36).
+    private ModelDeliveryResult WriteFailed(IOException failure, VerifiedModelManifest manifest)
+    {
+        const int DiskFull = unchecked((int)0x80070070);
+        const int HandleDiskFull = unchecked((int)0x80070027);
+        if (failure.HResult is not (DiskFull or HandleDiskFull))
+        {
+            return Fail(ModelDeliveryFailure.StorageUnavailable);
+        }
+
+        try
+        {
+            return Fail(
+                ModelDeliveryFailure.InsufficientDisk,
+                RemainingBytes(manifest, StagingDirectory(manifest)),
+                _diskSpaceProbe.GetAvailableBytes(_rootDirectory));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return Fail(ModelDeliveryFailure.StorageUnavailable);
         }
     }
 

@@ -154,6 +154,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ProgressBar OnboardingPolishDownloadProgress => _onboardingPageView?.OnboardingPolishDownloadProgress;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingPolishDownloadDetailText => _onboardingPageView?.OnboardingPolishDownloadDetailText;
     private global::Microsoft.UI.Xaml.Controls.Border OnboardingSlowNetworkBanner => _onboardingPageView?.OnboardingSlowNetworkBanner;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingDownloadsNoteText => _onboardingPageView?.OnboardingDownloadsNoteText;
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingDownloadCancelButton => _onboardingPageView?.OnboardingDownloadCancelButton;
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingDownloadRetryButton => _onboardingPageView?.OnboardingDownloadRetryButton;
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingDownloadSkipPolishButton => _onboardingPageView?.OnboardingDownloadSkipPolishButton;
