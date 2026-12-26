@@ -18,6 +18,11 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
     private static readonly TimeSpan[] RetryDelays =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)];
 
+    // A TAKE IS WAITING AND NOTHING ANSWERED (#652): with no network the words were held back four seconds.
+    // A service that did answer, and a meeting summary, keep the longer pauses above.
+    private static readonly TimeSpan[] UnreachedRetryDelays =
+        [TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400)];
+
     private readonly IApiKeyStore _apiKeyStore;
     private readonly HttpClient _httpClient;
     private readonly TimeSpan _requestTimeout;
@@ -351,9 +356,9 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
                     await _delay(RetryDelays[attempt], timeoutCancellation.Token)
                         .ConfigureAwait(false);
                 }
-                catch (HttpRequestException) when (attempt < RetryDelays.Length)
+                catch (HttpRequestException) when (attempt < UnreachedRetryDelays.Length)
                 {
-                    await _delay(RetryDelays[attempt], timeoutCancellation.Token)
+                    await _delay(UnreachedRetryDelays[attempt], timeoutCancellation.Token)
                         .ConfigureAwait(false);
                 }
                 catch (CloudPolishException exception)

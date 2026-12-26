@@ -1,13 +1,16 @@
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 
@@ -406,6 +409,45 @@ public sealed class SessionFinalizationRunnerTests
         Assert.Equal(default, Assert.Single(world.Delivery.Requests).Target);
     }
 
+    [Theory]
+    [InlineData(DictationPolishIntent.Configured, PolishShortfall.Unpolished, false)]
+    [InlineData(DictationPolishIntent.Translate, PolishShortfall.Untranslated, false)]
+    [InlineData(DictationPolishIntent.Configured, PolishShortfall.Unpolished, true)]
+    public async Task ACloudFailureIsNotReportedAsAGoodPaste(DictationPolishIntent intent, string headline, bool copiedOnly)
+    {
+        var world = await World.RecordingFinishedAsync("we move the meeting to thursday");
+        await using var refused = new OpenAiPolishProvider(
+            new RefusedKeyStore(), new CloudPolishOptions(PolishProvider.OpenAI, "gpt-4o-mini"), new RefusingHandler());
+        world.Polish = new PolishSetup(refused, UsesLocalRuntime: false, RuntimeResourceKind.Cpu);
+        if (copiedOnly)
+        {
+            world.Delivery.Answer = (id, _) => new DeliveryResult(id, Delivered: false, ClipboardFallback: true);
+        }
+
+        await world.RunAsync(intent: intent, target: new DictationTranslationTarget("es", "Spanish", "Spanish"));
+
+        var shortfall = Assert.Single(world.Effects.Shortfalls);
+        Assert.Equal(headline, shortfall.Headline);
+        // A copy-only ending says its own sentence, so the reason is kept for a take whose message can show it.
+        Assert.Equal(copiedOnly ? null : "AI polish failed: OpenAI rejected your API key. Check or replace it in Settings.", shortfall.Reason);
+    }
+
+    private sealed class RefusedKeyStore : IApiKeyStore
+    {
+        public ApiKeyReadResult Read(PolishProvider provider) => ApiKeyReadResult.Found("wrong");
+
+        public void Store(PolishProvider provider, string value) => throw new NotSupportedException();
+
+        public void Delete(PolishProvider provider) => throw new NotSupportedException();
+    }
+
+    private sealed class RefusingHandler : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
+            System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+    }
+
     /// <summary>Everything wired the way the shell wires it, minus the shell.</summary>
     private sealed class World
     {
@@ -562,12 +604,17 @@ public sealed class SessionFinalizationRunnerTests
 
         public Func<FinalizationOptions>? OptionsOverride { get; set; }
 
-        public Task<FinalizationReport> RunAsync(bool recoveryOnly = false)
+        public Task<FinalizationReport> RunAsync(
+            bool recoveryOnly = false,
+            DictationPolishIntent intent = DictationPolishIntent.Configured,
+            DictationTranslationTarget? target = null)
         {
             var polish = Polish;
             Effects.Options = OptionsOverride
                 ?? (() => new FinalizationOptions([], new DeterministicTextOptions(true, true, true, true), SnippetVocabulary.Empty, polish));
-            return Runner.RunAsync(SessionId, Audio, recoveryOnly, CancellationToken.None);
+            return intent == DictationPolishIntent.Configured
+                ? Runner.RunAsync(SessionId, Audio, recoveryOnly, CancellationToken.None)
+                : Runner.RunAsync(SessionId, Audio, recoveryOnly, false, intent, target, false, null, CancellationToken.None);
         }
     }
 
@@ -613,6 +660,11 @@ public sealed class SessionFinalizationRunnerTests
         public void RecordDelivery(DeliveryResult delivery, long elapsedMilliseconds) => Trace.Add($"RecordDelivery:delivered={delivery.Delivered}");
 
         public void ReportDelivery(DeliveryResult delivery, string? language) => Trace.Add("ReportDelivery");
+
+        public List<PolishShortfall> Shortfalls { get; } = [];
+
+        public void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language, PolishShortfall shortfall) =>
+            Shortfalls.Add(shortfall);
 
         public void ShowEscapeRecoveryFinished(bool undoOffered, bool saved) => Trace.Add($"ShowEscapeRecoveryFinished:undo={undoOffered}");
 

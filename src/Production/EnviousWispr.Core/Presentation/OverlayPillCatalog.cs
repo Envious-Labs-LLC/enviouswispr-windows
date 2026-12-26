@@ -255,9 +255,10 @@ public static class OverlayPillCatalog
             $"{title}. {status.Subtitle ?? MeetingCallCardCopy.AskBody} {OverlayCardMenu.MenuHint}",
         DictationOverlayState.MeetingCallEndCountdown =>
             $"{title}. {status.Subtitle ?? MeetingCallCardCopy.EndCountdownBody(null)} {OverlayCardMenu.MenuHint}",
+        // A headline that ends in its own full stop is not given a second one (#652).
         _ => string.IsNullOrWhiteSpace(status.Subtitle)
             ? title
-            : $"{title}. {status.Subtitle}",
+            : $"{title.TrimEnd('.')}. {status.Subtitle}",
     };
 
     public static string FormatRecordingNoticeText(RecordingNoticeKind notice) => notice switch
