@@ -98,6 +98,8 @@ public sealed partial class StreamingTranscriptionController
 
     private DictationSessionId? _sessionId;
     private Transcript? _lastCommittedTranscript;
+    // The one language this take's pieces are held to (#598).
+    private DictationLanguage _language;
     private int _streamedThroughSample;
     // Where the stretch waiting to be read again ends; past _streamedThroughSample only while one waits (#578).
     private int _carriedThroughSample;
@@ -119,6 +121,7 @@ public sealed partial class StreamingTranscriptionController
         _effects = effects;
         _logger = logger;
         _clock = clock;
+        _language = new DictationLanguage(clock);
         _phaseJournal = phaseJournal ?? UatRuntimePhaseJournal.FromEnvironment();
         _salvageBuffer = salvageBuffer;
     }
@@ -186,6 +189,7 @@ public sealed partial class StreamingTranscriptionController
             {
                 _streamed.Clear();
                 _lastCommittedTranscript = null;
+                _language = new DictationLanguage(_clock);
                 _streamedThroughSample = 0;
                 _carriedThroughSample = 0;
                 _sessionId = sessionId;
@@ -375,9 +379,12 @@ public sealed partial class StreamingTranscriptionController
                         silenceSamples: coverage.SilenceSamples,
                         sampleRate: sampleRate);
                     var segmentAudio = new CapturedAudio(sessionId, slice, snapshotSampleRate, snapshotChannels);
-                    request = engine is ISalvageableWorkerEngine salvageEngine
-                        ? salvageEngine.TranscribeSingleAttemptAsync(segmentAudio, work.Request.Token)
-                        : engine.TranscribeAsync(segmentAudio, work.Request.Token);
+                    var speech = engine;
+                    request = _language.ReadAsync(
+                        segmentAudio,
+                        (audio, token) => DecodePieceAsync(
+                            speech, audio, singleAttemptForSalvage: true, pieceInvoker: null, token),
+                        work.Request.Token);
                 }
 
                 Transcript transcript;
@@ -870,7 +877,7 @@ public sealed partial class StreamingTranscriptionController
                 _clock.GetUtcNow(),
                 AppEventCode.StreamingHeadStartUsed,
                 ElapsedMilliseconds: 0));
-            return new Transcript(
+            return _language.Stamp(new Transcript(
                 audio.SessionId,
                 headStart,
                 _lastCommittedTranscript?.EngineId ?? engine.EngineId,
@@ -878,7 +885,7 @@ public sealed partial class StreamingTranscriptionController
                 UsedFallback: _lastCommittedTranscript?.UsedFallback ?? false,
                 DegradedError: _lastCommittedTranscript?.DegradedError,
                 DetectedLanguage: _lastCommittedTranscript?.DetectedLanguage,
-                RecognitionLanguage: _lastCommittedTranscript?.RecognitionLanguage);
+                RecognitionLanguage: _lastCommittedTranscript?.RecognitionLanguage));
         }
 
         var tailCoverage = segmenter?.MeasureCoverage(audio.Samples.Span, _streamedThroughSample, audio.Samples.Length)
@@ -903,11 +910,13 @@ public sealed partial class StreamingTranscriptionController
                 speechSamples: tailCoverage.SpeechSamples,
                 silenceSamples: tailCoverage.SilenceSamples,
                 sampleRate: audio.SampleRate > 0 ? audio.SampleRate : null);
+            // The tail goes on from the pieces. A copy, so a tail that fails adds nothing to what was typed.
             tail = await TranscribePossiblyLongAudioAsync(
                     engine,
                     tailAudio,
                     cancellationToken,
-                    singleAttemptForSalvage: singleAttemptForSalvage)
+                    singleAttemptForSalvage: singleAttemptForSalvage,
+                    language: _language.Copy())
                 .ConfigureAwait(false);
             _phaseJournal?.Record(
                 UatRuntimePhase.FinalTailReturned,
@@ -1040,7 +1049,8 @@ public sealed partial class StreamingTranscriptionController
                     audio,
                     cancellationToken,
                     applyShortQuietFloorGate,
-                    singleAttemptForSalvage)
+                    singleAttemptForSalvage,
+                    language: new DictationLanguage(_clock))
                 .ConfigureAwait(false);
         }
         catch (TranscriptionEngineException exception) when (
@@ -1146,9 +1156,14 @@ public sealed partial class StreamingTranscriptionController
         CancellationToken cancellationToken,
         bool applyShortQuietFloorGate = false,
         bool singleAttemptForSalvage = false,
-        Func<CapturedAudio, CancellationToken, Task<Transcript>>? pieceInvoker = null)
+        Func<CapturedAudio, CancellationToken, Task<Transcript>>? pieceInvoker = null,
+        DictationLanguage? language = null)
     {
         using var dictation = DictationScope.Begin(audio.SessionId.Value);
+        // One instance for one reading of one dictation: a reading of the whole take again starts its own.
+        language ??= new DictationLanguage();
+        Task<Transcript> ReadPieceAsync(CapturedAudio pieceAudio, CancellationToken token) =>
+            DecodePieceAsync(engine, pieceAudio, singleAttemptForSalvage, pieceInvoker, token);
         var sampleRate = audio.SampleRate > 0 ? audio.SampleRate : AudioQuietCut.DefaultSampleRate;
         var maxPieceSamples = checked(sampleRate * AudioQuietCut.MaximumPieceSeconds);
         if (audio.Samples.Length <= maxPieceSamples)
@@ -1161,8 +1176,8 @@ public sealed partial class StreamingTranscriptionController
                 return new Transcript(audio.SessionId, string.Empty, engine.EngineId);
             }
 
-            return await DecodePieceAsync(engine, audio, singleAttemptForSalvage, pieceInvoker, cancellationToken)
-                .ConfigureAwait(false);
+            return language.Stamp(await language.ReadAsync(audio, ReadPieceAsync, cancellationToken)
+                .ConfigureAwait(false));
         }
 
         var assembled = new StreamingTranscriptAccumulator();
@@ -1192,12 +1207,7 @@ public sealed partial class StreamingTranscriptionController
             Transcript pieceTranscript;
             try
             {
-                pieceTranscript = await DecodePieceAsync(
-                        engine,
-                        audio with { Samples = piece },
-                        singleAttemptForSalvage,
-                        pieceInvoker,
-                        cancellationToken)
+                pieceTranscript = await language.ReadAsync(audio with { Samples = piece }, ReadPieceAsync, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (TranscriptionEngineException exception) when (
@@ -1208,7 +1218,7 @@ public sealed partial class StreamingTranscriptionController
                 !assembled.IsEmpty)
             {
                 // Preserve all earlier transcribed pieces rather than losing up to an hour of dictation.
-                return new Transcript(
+                return language.Stamp(new Transcript(
                     audio.SessionId,
                     assembled.ToString(),
                     firstTranscript.EngineId,
@@ -1216,7 +1226,7 @@ public sealed partial class StreamingTranscriptionController
                     UsedFallback: true,
                     DegradedError: exception.Error,
                     DetectedLanguage: firstTranscript.DetectedLanguage,
-                    RecognitionLanguage: firstTranscript.RecognitionLanguage);
+                    RecognitionLanguage: firstTranscript.RecognitionLanguage));
             }
 
             firstTranscript ??= pieceTranscript;
@@ -1234,7 +1244,7 @@ public sealed partial class StreamingTranscriptionController
             return new Transcript(audio.SessionId, string.Empty, engine.EngineId);
         }
 
-        return new Transcript(
+        return language.Stamp(new Transcript(
             audio.SessionId,
             assembled.ToString(),
             firstTranscript.EngineId,
@@ -1243,7 +1253,7 @@ public sealed partial class StreamingTranscriptionController
             DegradedError: degradedError,
             DetectedLanguage: firstTranscript.DetectedLanguage,
             RecognitionLanguage: firstTranscript.RecognitionLanguage,
-            NobodySpoke: nobodySpoke);
+            NobodySpoke: nobodySpoke));
     }
 
     private bool CanPreserveCommittedHeadStart(
@@ -1276,7 +1286,7 @@ public sealed partial class StreamingTranscriptionController
             AppEventCode.StreamingHeadStartPreserved,
             error is null ? AppFailureCategory.Unknown : AppFailureCategories.For(error),
             ErrorCode: error?.Code));
-        return new Transcript(
+        return _language.Stamp(new Transcript(
             sessionId,
             headStart,
             _lastCommittedTranscript?.EngineId ?? fallbackEngineId,
@@ -1284,6 +1294,6 @@ public sealed partial class StreamingTranscriptionController
             UsedFallback: true,
             DegradedError: error,
             DetectedLanguage: _lastCommittedTranscript?.DetectedLanguage,
-            RecognitionLanguage: _lastCommittedTranscript?.RecognitionLanguage);
+            RecognitionLanguage: _lastCommittedTranscript?.RecognitionLanguage));
     }
 }

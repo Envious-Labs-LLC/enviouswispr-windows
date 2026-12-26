@@ -153,6 +153,7 @@ public static class FileTranscriptionJob
         var texts = new List<string>();
         var timedPieces = new List<TimedTranscriptPiece>();
         Transcript? first = null;
+        var language = new DictationLanguage();
         var pieces = 0;
         var samplesDone = 0L;
         var pending = new List<float>(AudioPieceCutter.MaximumPieceSamples * 2);
@@ -216,8 +217,9 @@ public static class FileTranscriptionJob
                 pieces++;
                 if (!AudioPieceCutter.IsSilent(piece))
                 {
-                    var transcript = await environment.Transcribe(
+                    var transcript = await language.ReadAsync(
                         new CapturedAudio(sessionId, piece, AudioPieceCutter.SampleRate, Channels: 1, WantsWordTimes: true),
+                        environment.Transcribe,
                         cancellationToken).ConfigureAwait(false);
                     first ??= transcript;
                     if (!string.IsNullOrWhiteSpace(transcript.Text))
@@ -247,12 +249,12 @@ public static class FileTranscriptionJob
             }
 
             var rawJoinedText = string.Join(' ', texts);
-            var joined = new Transcript(
+            var joined = language.Stamp(new Transcript(
                 sessionId,
                 rawJoinedText,
                 first.EngineId,
                 DetectedLanguage: first.DetectedLanguage,
-                RecognitionLanguage: first.RecognitionLanguage);
+                RecognitionLanguage: first.RecognitionLanguage));
             var finished = await environment.Finish(joined, cancellationToken).ConfigureAwait(false);
             var rawSidecar = BuildRawSidecar(rawJoinedText);
             var finalSidecar = rawSidecar is not null

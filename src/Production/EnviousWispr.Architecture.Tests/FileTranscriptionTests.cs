@@ -70,6 +70,34 @@ public sealed class FileTranscriptionTests
     }
 
     [Fact]
+    public async Task APieceReadInTheWrongLanguageIsReadAgainWithItsWordTimes()
+    {
+        var asked = new List<(string? Language, bool WordTimes)>();
+        var result = await FileTranscriptionJob.RunAsync(
+            new ArraySource(Concat(Tone(55), Silence(0.5), Tone(40))),
+            new FileTranscriptionEnvironment(
+                (audio, _) =>
+                {
+                    asked.Add((audio.Language, audio.WantsWordTimes));
+                    var (text, heard, certainty) = asked.Count switch
+                    {
+                        1 => ("eins", "de", (double?)0.99),
+                        2 => ("two", "en", 0.6),
+                        _ => ("zwei", "de", null),
+                    };
+                    return Task.FromResult(new Transcript(
+                        audio.SessionId, text, "whisper", DetectedLanguage: heard, DetectedLanguageConfidence: certainty));
+                },
+                (transcript, _) => Task.FromResult(transcript.Text)),
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Equal([(null, true), (null, true), ("de", true)], asked);
+        Assert.Equal("eins zwei", result.Text);
+        Assert.Equal("de", result.DetectedLanguage);
+    }
+
+    [Fact]
     public async Task AFailedPieceKeepsTheWordsSoFar()
     {
         var engine = new FakeEngine { FailOnPiece = 2 };

@@ -513,8 +513,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             audio.SessionId.Value,
             mapName,
             audio.Samples.Length,
-            // READ NOW, AT THE TAKE, not when the worker was built: the setting as it stands.
-            _language(),
+            // READ NOW, AT THE TAKE, not when the worker was built: the setting as it stands. A second reading of
+            // one piece brings its own (#598).
+            audio.Language ?? _language(),
             audio.WantsWordTimes);
 
         // Dictation-first front door: foreground takes acquire FinalAsr (which preempts background
