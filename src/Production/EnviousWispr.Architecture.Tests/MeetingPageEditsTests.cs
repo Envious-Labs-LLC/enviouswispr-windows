@@ -1,3 +1,4 @@
+using EnviousWispr.Audio;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
@@ -88,6 +89,10 @@ public sealed class MeetingPageEditsTests : IDisposable
             await Assert.ThrowsAnyAsync<Exception>(() => store.LoadNotesAsync(_a));
             var outcome = await summaries.GenerateSummaryAsync(_a);
             Assert.Equal(MeetingSummaryFailureReason.NotesUnreadable, outcome.FailureReason);
+
+            var exporter = new MeetingExportService(store, new WasapiMeetingRecorder());
+            var export = await exporter.ExportAsync(_a, MeetingExportFormat.Markdown, Path.Combine(_directory, "out.md"));
+            Assert.Equal("Your notes could not be read, so nothing was exported.", export.ErrorMessage);
         }
 
         Assert.Equal(string.Empty, await store.LoadNotesAsync(Guid.NewGuid()));
