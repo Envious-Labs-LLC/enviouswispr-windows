@@ -122,7 +122,8 @@ public sealed class SetupShowsWhatItSavesTests
         flow.ForceStepForUat(OnboardingStep.Practice);
         flow.TakeStarted(string.Empty);
         flow.TakeFailed("Your microphone is muted.");
-        flow.TakeEnded(string.Empty);
+        // Text pasted while a microphone that never opened was starting is not a take that worked.
+        flow.TakeEnded("pasted meanwhile", acceptChangedText: false);
 
         Assert.StartsWith(
             "Your microphone is muted.\n",

@@ -1239,7 +1239,8 @@ public sealed class OnboardingFlow
         }
     }
 
-    public void TakeEnded(string boxText)
+    /// <param name="acceptChangedText">False when the microphone never opened, so new text in the box is not this take's.</param>
+    public void TakeEnded(string boxText, bool acceptChangedText = true)
     {
         if (PracticeState != OnboardingPracticeState.Listening)
         {
@@ -1247,7 +1248,8 @@ public sealed class OnboardingFlow
         }
 
         var current = boxText ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(current) &&
+        if (acceptChangedText &&
+            !string.IsNullOrWhiteSpace(current) &&
             !string.Equals(current, _practiceBoxAtStart, StringComparison.Ordinal))
         {
             PracticeSucceeded = true;

@@ -275,7 +275,7 @@ public sealed partial class MainWindow
         // A press whose microphone would not start was never active; the practice take it showed ends here too.
         if (!active && (ended || _onboarding.TakeInFlight))
         {
-            _onboarding.TakeEnded(practiceText);
+            _onboarding.TakeEnded(practiceText, acceptChangedText: ended);
 
             if (_onboarding.PracticeState == OnboardingPracticeState.MissedTheBox
                 && OnboardingView is { Visibility: Visibility.Visible }
