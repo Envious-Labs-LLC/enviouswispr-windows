@@ -25,6 +25,7 @@ public partial class App
     private WindowsPushToTalkHook? _pushToTalkHook;
     private bool _keybindCaptureActive;
     private volatile bool _pendingPushToTalkHookReconfiguration;
+    private IReadOnlyCollection<string>? _takenShortcutKeys = [];
     private volatile bool _onboardingKeyRehearsalActive;
     private IAudioCapture? _audioCapture;
     private WindowsTextTargetAdapter? _textTargetAdapter;
@@ -285,15 +286,66 @@ public partial class App
                 _pushToTalkHook.Gesture.ToString(),
                 _pushToTalkHook.RecordingMode);
             _trayIcon?.SetRecordingShortcut(_pushToTalkHook.Gesture.ToString());
+            ShowTakenShortcuts(currentDictation, _pushToTalkHook, failure: null);
             return (true, null);
         }
     }
 
-    private void OnRecoveryCleared() => _sessionPersistence.ForgetPendingRecovery();
+    private void OnRecoveryCleared()
+    {
+        // THE PERSON HAS DEALT WITH THE WORDS, so the recording kept for them goes too. Ref: #650.
+        var dealtWith = _sessionPersistence.PendingRecord?.SessionId;
+        _sessionPersistence.ForgetPendingRecovery();
+        if (dealtWith is { } sessionId)
+        {
+            _ = DropKeptRecordingAsync(sessionId);
+        }
+    }
+
+    private async Task DropKeptRecordingAsync(DictationSessionId sessionId)
+    {
+        using var dictation = DictationScope.Begin(sessionId.Value);
+        _recoveryReplayCoordinator?.Forget(sessionId);
+        await _recoverySpoolStore.DeleteSessionAsync(sessionId).ConfigureAwait(false);
+        ResumeRecoveryReplay();
+    }
+
+    private async Task OnHistoryEntriesDeletedAsync(IReadOnlyCollection<Guid>? deleted)
+    {
+        var forgotten = _sessionPersistence.ForgetCancelledAsync(deleted, TakeInHand());
+        if (deleted is null)
+        {
+            await DeleteKeptRecordingsAsync().ConfigureAwait(false);
+        }
+
+        await forgotten.ConfigureAwait(false);
+        ResumeRecoveryReplay(); // A deleted cancelled take frees the card a waiting rescue may need.
+    }
+
+    /// <summary>The one take being recorded or transcribed now. Its recording is the only copy of what is being said.</summary>
+    private DictationSessionId? TakeInHand() =>
+        _sessionController?.CurrentSession?.Id ??
+        (_sessionCoordinator?.IsFinishingCancelledTake == true ? _sessionPersistence.NotedRecording : null);
+
+    /// <summary>"Delete all history" takes every recording said before it, and the counts. Ref: #650.</summary>
+    private Task DeleteKeptRecordingsAsync()
+    {
+        Task Delete() => _recoverySpoolStore.DeleteAllAsync(TakeInHand());
+        return _recoveryReplayCoordinator is { } replay ? replay.WhileStoppedAsync(Delete) : Delete();
+    }
+
+    /// <summary>Runs a rescue that had to wait, now that what it waited for may be over. Ref: #650.</summary>
+    private void ResumeRecoveryReplay()
+    {
+        if (_recoveryReplayCoordinator is { } replay && (replay.IsWaiting || replay.IsRunning))
+        {
+            PostToLiveWindow(_ => StartStartupRecoveryReplay());
+        }
+    }
 
     private void OnRecoveryUndoRequested() => _ = PasteSavedDictationAsync(SavedDictationPasteAction.Undo, entryId: null);
 
-    private void OnRecoveryDiscardRequested() => _ = _recoveryReplayCoordinator?.DiscardActiveOrNextAsync();
+    private void OnRecoveryDiscardRequested() => _ = _recoveryReplayCoordinator?.DiscardActiveAsync();
 
     private void StartStartupRecoveryReplay()
     {
@@ -304,7 +356,14 @@ public partial class App
             return;
         }
 
-        _recoveryReplay = Task.Run(() => RunStartupRecoveryReplayAsync(coordinator, _recoveryReplayCancellation.Token));
+        // AFTER THE PASS BEFORE IT, so the exit that joins the newest joins them all. Ref: #650.
+        var previous = _recoveryReplay ?? Task.CompletedTask;
+        var cancellation = _recoveryReplayCancellation.Token;
+        _recoveryReplay = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            await RunStartupRecoveryReplayAsync(coordinator, cancellation).ConfigureAwait(false);
+        });
     }
 
     private async Task RunStartupRecoveryReplayAsync(
@@ -427,10 +486,10 @@ public partial class App
                 out var error) ||
             _pushToTalkHook is null)
         {
-            _globalHotkeyLock?.Dispose();
-            _globalHotkeyLock = null;
+            // THE LOCK IS KEPT: a shortcut saved afterwards is tried at once, not at the next start. Ref: #645.
             _pushToTalkHook = null;
             _window?.SetHotkeyUnavailable(HotkeyFailureStatus(error));
+            ShowTakenShortcuts(preferences, hook: null, error);
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
                 AppEventCode.HotkeyFailed,
@@ -601,6 +660,7 @@ public partial class App
         _sessionCoordinator.HoldReleased += () =>
             PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
         _sessionCoordinator.BecameIdle += OnSessionBecameIdleForIdleUpdate;
+        _sessionCoordinator.BecameIdle += ResumeRecoveryReplay;
         _sessionCoordinator.BecameIdle += () => PostToLiveWindow(_ => _polishWarmupRequest?.OnIdle());
         _sessionCoordinator.CommandBusy += OnSessionCommandBusy;
         if (_pushToTalkHook is not null)
@@ -616,6 +676,7 @@ public partial class App
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.HotkeyReady));
 
             LogUnavailableOptionalShortcuts(_pushToTalkHook);
+            ShowTakenShortcuts(preferences, _pushToTalkHook, failure: null);
 
             var recordingShortcut = _pushToTalkHook.Gesture.ToString();
             var pasteShortcut = _pushToTalkHook.PasteLastGesture?.ToString();
@@ -713,6 +774,7 @@ public partial class App
 
         if (PushToTalkSignal.Pressed == args.Signal && TryRefuseDictationDuringMeeting(args.Signal))
         {
+            _pushToTalkHook?.CapturePressRefusal().Invoke();
             return;
         }
 
@@ -732,6 +794,7 @@ public partial class App
 
         if (_runtime is null)
         {
+            _pushToTalkHook?.CapturePressRefusal().Invoke();
             return;
         }
 
@@ -815,7 +878,10 @@ public partial class App
             !string.Equals(previousDictation.RecordUnpolishedGesture, nextDictation.RecordUnpolishedGesture, StringComparison.Ordinal) ||
             !string.Equals(previousDictation.RecordTranslateGesture, nextDictation.RecordTranslateGesture, StringComparison.Ordinal);
 
-        if (shortcutsChanged || _pendingPushToTalkHookReconfiguration)
+        // A KEY WINDOWS REFUSED IS TRIED AGAIN AT THE NEXT SAVE, once it has come free. While it is still held the
+        // working hook is left as it is, so a save does not swap it for an identical one.
+        if (shortcutsChanged || _pendingPushToTalkHookReconfiguration ||
+            _takenShortcutKeys?.Any(keys => !WindowsPushToTalkHook.IsStillTaken(keys)) != false)
         {
             _ = ReconfigurePushToTalkHookFromSettingsAsync();
         }
@@ -866,6 +932,7 @@ public partial class App
             {
                 var failureStatus = HotkeyFailureStatus(error);
                 _window?.SetHotkeyUnavailable(failureStatus);
+                ShowTakenShortcuts(currentDictation, hook: null, error);
                 PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Warning(failureStatus)));
                 _logger.Write(new AppLogEntry(
                     DateTimeOffset.UtcNow,
@@ -885,6 +952,7 @@ public partial class App
             _pushToTalkHook.Signalled += OnPushToTalkSignalled;
             _pushToTalkHook.SetCapturingKeybind(_keybindCaptureActive);
             LogUnavailableOptionalShortcuts(_pushToTalkHook);
+            ShowTakenShortcuts(currentDictation, _pushToTalkHook, failure: null);
             var pasteShortcut = _pushToTalkHook.PasteLastGesture?.ToString();
             var copyShortcut = _pushToTalkHook.CopyLastGesture?.ToString();
             _window?.SetHotkeyReady(
@@ -921,10 +989,33 @@ public partial class App
         return _sessionCoordinator.TryHold(SessionHolder.SpeechEngineSwitch);
     }
 
+    /// <summary>The shortcuts page names each saved key Windows would not give us. Ref: #645.</summary>
+    private void ShowTakenShortcuts(DictationPreferences dictation, WindowsPushToTalkHook? hook, AppError? failure)
+    {
+        const LastDictationShortcutState Taken = LastDictationShortcutState.Unavailable;
+        var taken = new (bool IsTaken, GeneralShortcutField Field, string? Keys)[]
+            {
+                (failure?.Code == AppErrorCode.HotkeyConflict, GeneralShortcutField.Recording, dictation.PushToTalkGesture),
+                (hook?.CancelState == Taken, GeneralShortcutField.Cancel, dictation.CancelGesture),
+                (hook?.QuickAddState == Taken, GeneralShortcutField.QuickAdd, dictation.QuickAddGesture),
+                (hook?.PasteLastState == Taken, GeneralShortcutField.PasteLast, dictation.PasteLastGesture),
+                (hook?.CopyLastState == Taken, GeneralShortcutField.CopyLast, dictation.CopyLastGesture),
+                (hook?.RecordUnpolishedState == Taken, GeneralShortcutField.RecordUnpolished, dictation.RecordUnpolishedGesture),
+                (hook?.RecordTranslateState == Taken, GeneralShortcutField.RecordTranslate, dictation.RecordTranslateGesture),
+            }
+            .Where(shortcut => shortcut.IsTaken)
+            .ToDictionary(shortcut => shortcut.Field, shortcut => shortcut.Keys ?? string.Empty);
+        // NULL: the hook failed and no taken key explains it, so the next save simply tries again.
+        _takenShortcutKeys = hook is null && taken.Count == 0 ? null : taken.Values.ToArray();
+        _window?.SetTakenShortcuts(taken);
+    }
+
     private void LogUnavailableOptionalShortcuts(WindowsPushToTalkHook hook)
     {
         foreach (var state in new[]
                  {
+                     hook.CancelState,
+                     hook.QuickAddState,
                      hook.PasteLastState,
                      hook.CopyLastState,
                      hook.RecordUnpolishedState,
@@ -989,10 +1080,8 @@ public partial class App
 
                 if (signal == PushToTalkSignal.Pressed)
                 {
-                    if (_recoveryReplayCoordinator is { } replay)
-                    {
-                        await replay.YieldForLiveDictationAsync().ConfigureAwait(false);
-                    }
+                    // As the record key does: the rescue is told to stop, and the recording never waits for it.
+                    _recoveryReplayCoordinator?.RequestYieldBetweenItems();
 
                     if (Leaving)
                     {

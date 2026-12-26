@@ -91,6 +91,7 @@ public static class CursorInsertionRepair
             leftAnchor.Rune is { } anchor &&
             !leftAnchor.CrossedWhitespace &&
             !leftAnchor.IsOpener &&
+            !EndsWithAttachingMark(context.Left) &&
             TryFindFirstVisibleRune(candidate, out var firstVisibleRune, out _) &&
             !Rune.IsWhiteSpace(firstVisibleRune))
         {
@@ -102,14 +103,19 @@ public static class CursorInsertionRepair
         var protectedSet = protectedWords is { Count: > 0 }
             ? new HashSet<string>(protectedWords.Where(static w => !string.IsNullOrWhiteSpace(w)), StringComparer.OrdinalIgnoreCase)
             : null;
-        var (casedCandidate, lowercasedFirst, caseDecision) = ApplyLeadingCase(
-            candidate,
-            context.Left,
-            leftAnchor,
-            context.IsScreenDerived,
-            protectedSet,
-            effectiveOracle,
-            languageCode);
+        // A new list item keeps the capital it was said with.
+        var opensListItem = !context.IsScreenDerived && !context.IsUrlBarField &&
+            EndsWithListDash(context.Left, context.LeftReachedDocumentStart);
+        var (casedCandidate, lowercasedFirst, caseDecision) = opensListItem
+            ? (candidate, false, CaseRepairDecision.KeptLineStart)
+            : ApplyLeadingCase(
+                candidate,
+                context.Left,
+                leftAnchor,
+                context.IsScreenDerived,
+                protectedSet,
+                effectiveOracle,
+                languageCode);
         candidate = casedCandidate;
 
         // Seam de-duplication intentionally runs AFTER leading continuation casing so "the " + "The Review is ready."
@@ -244,6 +250,93 @@ public static class CursorInsertionRepair
         var lowered = SeamCasingPolicies.LoweringLeadingUnit(text, baseCode);
         var changed = !string.Equals(lowered, text, StringComparison.Ordinal);
         return (lowered, changed, changed ? CaseRepairDecision.LowercasedFirst : CaseRepairDecision.AlreadyLower);
+    }
+
+    /// <summary>
+    /// A piece of one dictation recognised on its own, following words that are mid-sentence: its
+    /// first capital is lowered only where the rule at the cursor would lower it. Ref: #657.
+    /// </summary>
+    /// <remarks>
+    /// A language with no word list keeps the older rule, lowering a plainly capitalised word. A
+    /// language that could not be told keeps the capital. A file turns the older rule off with
+    /// <paramref name="lowerWithoutWordList"/>: its pieces kept every capital before, names included.
+    /// </remarks>
+    public static string CasePieceAfter(
+        string left,
+        string piece,
+        string? languageCode,
+        ISeamCasingOracle oracle,
+        bool lowerWithoutWordList)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentException.ThrowIfNullOrEmpty(piece);
+        ArgumentNullException.ThrowIfNull(oracle);
+        var baseCode = SeamCasingPolicies.NormalizeBaseCode(languageCode);
+        if (baseCode is null)
+        {
+            return piece;
+        }
+
+        if (oracle.PolicyFor(baseCode) is null)
+        {
+            return lowerWithoutWordList ? LowerIfPlainlyCapitalised(piece) : piece;
+        }
+
+        var bare = SeamCasingPolicies.ExtractBareFirstWord(piece);
+        return SeamCasingPolicies.CheckDeterministicGuard(piece, bare, baseCode, protectedWords: null) is null &&
+            oracle.Evaluate(bare, left + " ", piece, baseCode).Kind == SeamCasingVerdictKind.MayLower
+                ? SeamCasingPolicies.LoweringLeadingUnit(piece, baseCode)
+                : piece;
+    }
+
+    /// <summary>Lowers a first word that is capitalised and nothing else: not a single letter, not an acronym.</summary>
+    private static string LowerIfPlainlyCapitalised(string piece)
+    {
+        var end = 0;
+        while (end < piece.Length && char.IsLetter(piece[end]))
+        {
+            end++;
+        }
+
+        return end < 2 || !char.IsUpper(piece[0]) || piece[1..end].Any(char.IsUpper)
+            ? piece
+            : char.ToLowerInvariant(piece[0]) + piece[1..];
+    }
+
+    /// <summary>A typed "- " that starts a line: what follows is a list item, not more of a sentence. Ref: macOS #5560.</summary>
+    private static bool EndsWithListDash(string left, bool reachesDocumentStart)
+    {
+        var index = left.Length;
+        while (index > 0 && left[index - 1] is ' ' or '\t' or '\u00A0')
+        {
+            index--;
+        }
+
+        if (index == left.Length || index == 0 || left[index - 1] != '-')
+        {
+            return false;
+        }
+
+        index--;
+        while (index > 0 && left[index - 1] is ' ' or '\t' or '\u00A0')
+        {
+            index--;
+        }
+
+        return index == 0 ? reachesDocumentStart : left[index - 1] is '\n' or '\r';
+    }
+
+    /// <summary>"@", and a "#" or "$" that stands alone, belong to the word typed after them. "C#" does not.</summary>
+    private static bool EndsWithAttachingMark(string left)
+    {
+        if (!TryDecodeLastVisible(left, left.Length, out var mark, out var start))
+        {
+            return false;
+        }
+
+        return mark.Value == '@' || (mark.Value is '#' or '$' &&
+            (!TryDecodeLastVisible(left, start, out var before, out _) ||
+                Rune.IsWhiteSpace(before) || IsOpeningPunctuation(before)));
     }
 
     /// <summary>The result when no context is applied: the fallback payload is both the insertion and the fallback.</summary>

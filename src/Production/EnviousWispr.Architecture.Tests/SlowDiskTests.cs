@@ -1,4 +1,6 @@
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -51,6 +53,35 @@ public sealed class SlowDiskTests
         Assert.Equal(0, take.Files);
     }
 
+    /// <summary>Everything said before "Delete all history" goes; the take in hand keeps its file. Ref: #650.</summary>
+    [Fact]
+    public async Task DeletingAllHistoryKeepsOnlyTheRecordingOfTheTakeInHand()
+    {
+        using var take = await HeldTake.StartAsync();
+        take.World.HistoryStore.Reject = true;
+        await take.World.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
+        Assert.True(await take.World.Persistence.DrainPendingHistoryAsync(Patience));
+
+        // The next take is being transcribed, its file not yet on disk, when History is emptied.
+        await take.World.PressAsync();
+        take.Say();
+        var inHand = take.World.Controller.CurrentSession!.Id;
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        take.World.Engine.OnEntered = () => reached.TrySetResult();
+        take.World.Engine.Hold = true;
+        take.HoldDisk();
+        var releasing = take.World.SubmitAsync(PushToTalkSignal.Released);
+        await reached.Task.WaitAsync(Patience);
+        await take.World.Persistence.ForgetCancelledAsync(deletedEntries: null, inHand).WaitAsync(Patience);
+        take.LetDiskGo();
+        Assert.True(await take.World.Persistence.DrainPendingHistoryAsync(Patience));
+        await new RecoverySpoolStore(take.Folder).DeleteAllAsync(inHand);
+
+        Assert.Contains(inHand.Value.ToString("N"), Assert.Single(Directory.GetFiles(take.Folder)), StringComparison.OrdinalIgnoreCase);
+        take.World.Engine.Release();
+        await releasing.WaitAsync(Patience);
+    }
+
     [Fact]
     public async Task TheNextRecordingDoesNotWaitForAKeptCancelsFile()
     {
@@ -80,6 +111,42 @@ public sealed class SlowDiskTests
         await Task.WhenAll(press, release).WaitAsync(Patience);
     }
 
+    // #666: the line may promise the recording only once its file is finished, so it waits for that.
+    [Fact]
+    public async Task AFailedTranscriptionWaitsForTheFileBeforeSayingItIsKept()
+    {
+        var clock = new CopyWaitClock();
+        using var take = await HeldTake.StartAsync(clock: clock);
+        take.World.Engine.BeforeReturning = () => throw new TranscriptionEngineException(
+            new AppError(AppErrorCode.TranscriptionFailed, AppErrorStage.FinalAsr, CanRetry: true));
+        take.HoldDisk();
+
+        var release = take.World.SubmitAsync(PushToTalkSignal.Released);
+        await Task.WhenAny(clock.CopyAwaited, release).WaitAsync(Patience);
+        take.LetDiskGo();
+        await release.WaitAsync(Patience);
+
+        Assert.Contains("Its recording is safe", take.World.View.Statuses[^1].Text);
+    }
+
+    /// <summary>The system clock, telling when somebody starts the five second wait for a recording file.</summary>
+    private sealed class CopyWaitClock : TimeProvider
+    {
+        private readonly TaskCompletionSource _awaited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task CopyAwaited => _awaited.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime == TimeSpan.FromSeconds(5))
+            {
+                _awaited.TrySetResult();
+            }
+
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
     /// <summary>A take recorded into the production recording store, on a disk the test can hold.</summary>
     private sealed class HeldTake : IDisposable
     {
@@ -93,24 +160,28 @@ public sealed class SlowDiskTests
             ? Directory.GetFiles(Path.Combine(_temp.Path, "spools")).Length
             : 0;
 
-        public static HeldTake Create(bool keepCancelled = false)
+        public static HeldTake Create(bool keepCancelled = false, TimeProvider? clock = null)
         {
             var take = new HeldTake();
             var store = new RecoverySpoolStore(
                 Path.Combine(take._temp.Path, "spools"),
                 path => new HeldDiskStream(path, take._disk));
-            take.World = ComposedSessionWorld.CreateWithSpool("the words", store, () => next => take._sink = next);
+            take.World = ComposedSessionWorld.CreateWithSpool("the words", store, () => next => take._sink = next, clock);
             take.World.Dictation = DictationPreferences.Default with { EscapeRecoveryEnabled = keepCancelled };
             return take;
         }
 
-        public static async Task<HeldTake> StartAsync(bool keepCancelled = false)
+        public static async Task<HeldTake> StartAsync(bool keepCancelled = false, TimeProvider? clock = null)
         {
-            var take = Create(keepCancelled);
+            var take = Create(keepCancelled, clock);
             await take.World.PressAsync();
-            take._sink!.Invoke(FakeAudioCapture.Script((true, 2_000)));
+            take.Say();
             return take;
         }
+
+        public string Folder => Path.Combine(_temp.Path, "spools");
+
+        public void Say() => _sink!.Invoke(FakeAudioCapture.Script((true, 2_000)));
 
         public void HoldDisk() => _disk.Reset();
 

@@ -245,12 +245,7 @@ public partial class App
                 _pushToTalkHook?.ReinstallIfNeeded();
             }
 
-            // A take still being transcribed keeps its own line: "ready" would hide it. Ref #577.
-            if (_sessionCoordinator?.IsProcessing != true)
-            {
-                PostToLiveWindow(window =>
-                    window.SetSessionStatus(DictationStatus.Quiet("Windows resumed. EnviousWispr is ready")));
-            }
+            // NOTHING IS SAID HERE: "ready" may not be true, and it hid where the interrupted words went. Ref: #650.
         }
     }
 
@@ -1193,6 +1188,8 @@ public partial class App
             new LifetimeStep("history persistence", () => _sessionPersistence.DrainForExitAsync(TimeSpan.FromSeconds(5))),
             new LifetimeStep("model delivery", () => Join(Interlocked.Exchange(ref _modelDelivery, null))),
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
+            // Notes or a title typed just before leaving; a refused write ends at once and holds nothing up.
+            new LifetimeStep("meeting page save", () => Join(_window?.MeetingPageExitSave)),
             new LifetimeStep("polish warm-up", async () =>
             {
                 if (_polishWarmupRequest is { IsPending: true })

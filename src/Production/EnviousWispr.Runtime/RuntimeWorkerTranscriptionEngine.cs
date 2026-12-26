@@ -135,7 +135,8 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             options.WorkerExecutable,
             CreateWorkerArguments(options),
             options.MaximumWorkerRestarts,
-            options.WorkerPriority);
+            options.WorkerPriority,
+            clock: options.Clock);
 
         if (_resourceProbe is not null || options.IdleCheckInterval is not null)
         {
@@ -224,12 +225,14 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
 
     /// <summary>Starts loading an engine that was unloaded, beside the recording that will need it (#512).</summary>
     /// <remarks>
+    /// THIS IS ALSO HOW THE ENGINE HEARS OF A NEW DICTATION, which may try a dead worker's start once (#666).
     /// NOTHING WAITS FOR THIS AND IT NEVER THROWS. The load has the engine's own lifetime, not the take's, so a cancelled
     /// take leaves it running. It claims no resource: while polish holds the graphics card it does not start at all,
     /// because a load that lost the card could settle on the processor, and the take claims the card before it loads.
     /// </remarks>
     public Task PreloadAsync()
     {
+        AllowRestartForNewDictation();
         lock (_preloadLock)
         {
             if (_disposed || !_preload.IsCompleted || IsAcceleratorTaken())

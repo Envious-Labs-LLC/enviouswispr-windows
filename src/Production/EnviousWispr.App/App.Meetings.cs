@@ -82,6 +82,7 @@ public partial class App
                 _credentialStore,
                 EnsureChatGptSessionStore(),
                 _settings.Preferences.Polish.OllamaEndpoint),
+            _meetingCoordinator.ApplySuggestedTitleAsync,
             TimeProvider.System);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
@@ -817,7 +818,16 @@ public partial class App
                 return null;
             }
 
-            var notes = await store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            string? notes;
+            try
+            {
+                notes = await store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                notes = null;
+            }
+
             var summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var candidate = await store.LoadSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
             return new MeetingDetailSnapshot(record, notes, summary, candidate);

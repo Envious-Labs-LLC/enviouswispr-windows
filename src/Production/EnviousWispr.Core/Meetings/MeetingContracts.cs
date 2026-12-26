@@ -136,13 +136,15 @@ public sealed record MeetingCaptureHealth(bool MicrophoneDown, bool CallSoundDow
     public static MeetingCaptureHealth Fine { get; } = new(false, false, false);
 }
 
+/// <param name="TextTimings">Three numbers for each timed part of <paramref name="RawText"/>: where it starts in the text, then its start and end in meeting time. Null where the engine gave no word times.</param>
 public sealed record MeetingTranscriptTurn(
     Guid Id,
     MeetingTrackKind Track,
     long StartMs,
     long EndMs,
     string Text,
-    string? RawText = null);
+    string? RawText = null,
+    IReadOnlyList<long>? TextTimings = null);
 
 public sealed record MeetingSummaryCandidate(
     string CurrentSummary,
@@ -391,6 +393,7 @@ public enum MeetingSummaryFailureReason
     Rejected = 9,
     Cancelled = 10,
     Failed = 11,
+    NotesUnreadable = 12,
 }
 
 public sealed record MeetingSummaryOutcome(

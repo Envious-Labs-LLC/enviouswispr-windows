@@ -217,6 +217,32 @@ public sealed class HotkeyGesturePolicy
         _lockedAt = null;
     }
 
+    /// <summary>
+    /// The app refused the press, so no part of it counts: the next one is a first press. A key still down is
+    /// ignored until it is let go. Which other keys are down is left as it is.
+    /// </summary>
+    public void RefusePress()
+    {
+        EndHandsFree();
+        _pressDisqualified = _pressedAt is not null;
+        _deferredStartWhileTyping = false;
+        _deferredToggleTap = false;
+        _deferredHoldElapsed = TimeSpan.Zero;
+        _holding = false;
+        _holdConfirmed = false;
+        _tentativeRecording = false;
+        _startedToggleOnPress = false;
+        _tapCount = 0;
+        _lastTapAt = null;
+    }
+
+    /// <summary>Drops other keys that Windows says are up: their release went to a window the hook cannot see.</summary>
+    public void ForgetReleasedKeys(Func<uint, bool> isKeyDown)
+    {
+        ArgumentNullException.ThrowIfNull(isKeyDown);
+        _heldOtherKeys.RemoveWhere(key => !isKeyDown(key));
+    }
+
     /// <summary>Arms an idle policy temporarily to evaluate a cross-key stop gesture during a hands-free take.</summary>
     public void BeginExternalHandsFree()
     {
@@ -287,10 +313,19 @@ public sealed class HotkeyGesturePolicy
                     return HotkeyGestureOutcome.ToggleStarted;
                 }
 
-                if (_holdThreshold > TimeSpan.Zero && !_toggleRecording && !holdConfirmed &&
-                    (_holding || _tentativeRecording))
+                // TOGGLE STARTS FOR GOOD AT THE HOLD THRESHOLD, so a Windows shortcut (Ctrl+Win+arrow switches
+                // desktops) left a recording running. A shortcut still held, under a second old, that grows
+                // another key was not a dictation.
+                var toggleJustStartedByThisHold = _toggleMode && _startedToggleOnPress &&
+                    _pressedAt is { } startedAt && now - startedAt < OtherKeyDismissalWindow;
+
+                if (toggleJustStartedByThisHold ||
+                    (_holdThreshold > TimeSpan.Zero && !_toggleRecording && !holdConfirmed &&
+                        (_holding || _tentativeRecording)))
                 {
                     _pressDisqualified = _pressedAt is not null;
+                    _toggleRecording = false;
+                    _startedToggleOnPress = false;
                     _holding = false;
                     _holdConfirmed = false;
                     _tentativeRecording = false;

@@ -195,6 +195,8 @@ public sealed class Wave12AInSessionAsrSalvageTests
             world.Statuses,
             status => status.State == DictationOverlayState.Recovering &&
                 string.Equals(status.Text, "Recovering speech...", StringComparison.Ordinal));
+        // No Discard on it: that button removes a recording rescued after a crash (#650).
+        Assert.DoesNotContain(world.Statuses, status => status.State == DictationOverlayState.Recovering && status.Action is not null);
         Assert.DoesNotContain(
             world.Statuses,
             status => status.State is DictationOverlayState.Error or DictationOverlayState.Distress);

@@ -399,6 +399,26 @@ public sealed class HistoryPresenterTests
     private static DictationHistoryEntry Entry(string text) =>
         new(Guid.NewGuid(), Now, text, "whisper", WasPolished: false, WasDelivered: true);
 
+    [Fact]
+    public async Task AShorterKeepTimeCountsWhatItWouldDeleteAndNeverAMeeting()
+    {
+        var (presenter, history, _, _) = Build();
+        var old = DictationHistoryEntry.Create(Now.AddDays(-20), "old", "parakeet", false, true);
+        history.Rows.AddRange(
+        [
+            old,
+            old with { Id = Guid.NewGuid(), AudioFileName = "a.wav" },
+            old with { Id = Guid.NewGuid(), MeetingId = Guid.NewGuid() },
+            DictationHistoryEntry.Create(Now, "today", "parakeet", false, true),
+        ]);
+
+        Assert.Equal(new HistoryRemoval(2, 1), await presenter.CountOlderThanAsync(7));
+
+        // A History that cannot be read is not the same as nothing to delete.
+        history.Status = HistoryLoadStatus.Unavailable;
+        Assert.Null(await presenter.CountOlderThanAsync(7));
+    }
+
     private static (HistoryPresenter Presenter, FakeHistoryStore History, FakeRecoveryStore Recovery, PreferenceSource Preferences) Build(
         IHistoryRepolishService? repolish = null,
         PresentationAdmission? admission = null)

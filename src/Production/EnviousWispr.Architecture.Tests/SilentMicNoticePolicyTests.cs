@@ -534,7 +534,7 @@ public sealed class SilentMicNoticePolicyTests
         public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) { }
         public void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds) { }
         public void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds) { }
-        public void ShowTranscriptionFailed() { }
+        public void ShowTranscriptionFailed(bool recordingKept) { }
         public void ShowDelivering() { }
         public void RecordDeliveryStarted() { }
         public void RecordDelivery(DeliveryResult deliveryResult, long elapsedMilliseconds) { }

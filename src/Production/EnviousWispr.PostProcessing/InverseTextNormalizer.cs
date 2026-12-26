@@ -452,7 +452,12 @@ public static partial class InverseTextNormalizer
                 StringComparison.Ordinal);
         }
 
-        working = Replace(working, @"\s+([,.!?;:])", match => match.Groups[1].Value, ignoreCase: false);
+        // A dot that opens a word or a number keeps its space: ".env", ".NET", ".5". Ref: #657.
+        working = Replace(
+            working,
+            @"\s+([,!?;:]|\.(?![\p{L}\p{N}]))|(?<=\d)\s+(?=\.\d)",
+            match => match.Groups[1].Value,
+            ignoreCase: false);
         working = Replace(working, @"([(\[\u201c\u2018])\s+", match => match.Groups[1].Value, ignoreCase: false);
         working = Replace(working, @"\s+([)\]\u201d\u2019])", match => match.Groups[1].Value, ignoreCase: false);
         working = Replace(
@@ -1238,8 +1243,14 @@ public static partial class InverseTextNormalizer
                 result = ApplyEnglishSymbolCommands(result, joinerGap, periodWord: englishPeriodWord);
             }
 
-            var replacements = new List<(string Pattern, string Value)>(9)
+            // A spoken break after a finished sentence takes the engine's own mark after it, so
+            // "there. New line. World" does not end in two full stops. Ref: macOS #3041, #4149.
+            const string AfterSentenceEnd =
+                @"(?:(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3})[ \t]+|(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3}[\r\n]))";
+            var replacements = new List<(string Pattern, string Value)>(11)
             {
+                (AfterSentenceEnd + @"new paragraph\b[.,]?[ \t]*", "\n\n"),
+                (AfterSentenceEnd + @"new line\b[.,]?[ \t]*", "\n"),
                 (@"\bnew paragraph\b", "\n\n"),
                 (@"\bnew line\b", "\n"),
                 (@"\s+comma\b", ","),
@@ -1265,12 +1276,18 @@ public static partial class InverseTextNormalizer
             result = ApplyJoinerCommands(result, enabled, joinerGap);
         }
 
+        // The capital after a sentence end, but not after "a.m.", "etc." or "...", and not on "iPhone". Ref: #657.
         return Replace(
             result,
-            @"([.!?]\s+)([a-z])",
-            match => match.Groups[1].Value + match.Groups[2].Value.ToUpperInvariant(),
+            @"([.!?]\s+)([a-z])(?!\p{L}*\p{Lu})",
+            match => match.Value[0] == '.' && IsDotThatEndsNoSentence(result[..match.Index])
+                ? match.Value
+                : match.Groups[1].Value + match.Groups[2].Value.ToUpperInvariant(),
             ignoreCase: false);
     }
+
+    private static bool IsDotThatEndsNoSentence(string before) =>
+        before.EndsWith('.') || IsProtectedDotToken(PrecedingToken(before));
 
     internal static string ReconcileEnglishRecognizerMarks(string text, bool englishPeriodWord = true)
     {

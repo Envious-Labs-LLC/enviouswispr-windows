@@ -242,12 +242,24 @@ public sealed class SessionPersistence : ISessionRecoveryState
         Volatile.Write(ref _undoOffer, null);
     }
 
+    /// <summary>The take whose recording the run record names now: the newest one that got a file.</summary>
+    public DictationSessionId? NotedRecording
+    {
+        get
+        {
+            lock (_spoolGate)
+            {
+                return _notedSpoolSessionId is { } id ? new DictationSessionId(id) : null;
+            }
+        }
+    }
+
     /// <summary>
     /// A cancelled dictation deleted from History leaves Home too; null means all of History was deleted,
-    /// and then no recording file still being finished stays behind. The copy of the last dictation held in
-    /// memory goes when its entry does.
+    /// and then no recording file still being finished stays behind, except the take in hand's (#650). The copy of
+    /// the last dictation held in memory goes when its entry does.
     /// </summary>
-    public Task ForgetCancelledAsync(IReadOnlyCollection<Guid>? deletedEntries)
+    public Task ForgetCancelledAsync(IReadOnlyCollection<Guid>? deletedEntries, DictationSessionId? takeInHand = null)
     {
         if (Volatile.Read(ref _lastDictation) is { } last &&
             (deletedEntries is null || deletedEntries.Contains(last.Entry.Id)))
@@ -262,7 +274,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
             Guid[] unfinished;
             lock (_spoolGate)
             {
-                unfinished = [.. _copiesBeingFinished.Keys];
+                unfinished = [.. _copiesBeingFinished.Keys.Where(id => id != takeInHand?.Value)];
             }
 
             foreach (var id in unfinished)

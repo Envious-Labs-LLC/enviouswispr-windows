@@ -64,7 +64,7 @@ public sealed class CleanupKeepsSpokenWordsTests
     [Theory]
     [InlineData("um so we uh should go", "so we should go")]
     [InlineData("Er, I think so", "I think so")]
-    [InlineData("Um we leave now", "we leave now")]
+    [InlineData("Um we leave now", "We leave now")]
     [InlineData("I um um want it", "I want it")]
     [InlineData("um I I think this works", "I I think this works")]
     public Task FillerSoundsStillGo(string said, string typed) => AssertTyped("en", said, typed);
