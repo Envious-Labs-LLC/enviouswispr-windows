@@ -272,7 +272,8 @@ public sealed class GraphicsMemoryPolicy(TimeProvider clock)
         }
 
         var fit = GraphicsMemoryNeeds.Fit(reading, needBytes);
-        if (fit == GraphicsMemoryFit.Fits && loaded && reading!.PolishSpilled)
+        // Raising the words takes a loaded model that spilled; taking them from an idle one takes the same room.
+        if (fit == GraphicsMemoryFit.Fits && (loaded ? reading!.PolishSpilled : _polishShort))
         {
             fit = GraphicsMemoryNeeds.Fit(reading, mostBytes);
         }

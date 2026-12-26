@@ -705,6 +705,11 @@ public sealed class GraphicsMemoryTests
         Read(PolishNeed + GraphicsMemoryNeeds.MarginBytes);
         Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Shown);
 
+        // Gone idle on the same card: the words stay, or they would be said again at every wake-up.
+        policy.PolishReading(
+            "eg-1", loaded: false, Free(PolishNeed + GraphicsMemoryNeeds.MarginBytes), PolishNeed, PolishMost);
+        Assert.Equal(GraphicsMemoryPlacement.CardButShort, policy.Shown);
+
         // Room for the most, and the model has not moved back yet: nothing is short.
         Read(PolishMost + GraphicsMemoryNeeds.MarginBytes);
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
