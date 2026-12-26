@@ -32,6 +32,9 @@ internal interface IWhisperSession : IDisposable
         bool wordTimes,
         Action<double>? onProgress,
         CancellationToken cancellationToken);
+
+    /// <summary>The same decode asked for no time marks. The model then reads some audio it passed by.</summary>
+    WhisperRun RunWithoutTimeMarks(float[] samples, string? language, CancellationToken cancellationToken);
 }
 
 internal interface IWhisperModel : IDisposable
@@ -127,6 +130,22 @@ internal sealed class TranscribeWhisperSession : IWhisperSession
         string? language,
         bool wordTimes,
         Action<double>? onProgress,
+        CancellationToken cancellationToken) =>
+        Decode(
+            samples,
+            language,
+            wordTimes ? TranscribeNative.TimestampsWord : TranscribeNative.TimestampsSegment,
+            onProgress,
+            cancellationToken);
+
+    public WhisperRun RunWithoutTimeMarks(float[] samples, string? language, CancellationToken cancellationToken) =>
+        Decode(samples, language, TranscribeNative.TimestampsNone, onProgress: null, cancellationToken);
+
+    private WhisperRun Decode(
+        float[] samples,
+        string? language,
+        int timestamps,
+        Action<double>? onProgress,
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_session == nint.Zero, this);
@@ -140,10 +159,10 @@ internal sealed class TranscribeWhisperSession : IWhisperSession
             using var registration = cancellationToken.Register(() => _abortRequested = true);
             TranscribeNative.RunParamsInit(out var parameters);
             parameters.Language = code;
-            parameters.Timestamps = wordTimes ? TranscribeNative.TimestampsWord : TranscribeNative.TimestampsSegment;
+            parameters.Timestamps = timestamps;
             var status = TranscribeNative.Run(_session, samples, samples.Length, in parameters);
             return status is TranscribeStatus.Ok or TranscribeStatus.OutputTruncated or TranscribeStatus.OutputRepetition
-                ? Read(status, wordTimes, pickedLanguage: language is null)
+                ? Read(status, timestamps == TranscribeNative.TimestampsWord, pickedLanguage: language is null)
                 : new WhisperRun(status, [], [], []);
         }
         finally

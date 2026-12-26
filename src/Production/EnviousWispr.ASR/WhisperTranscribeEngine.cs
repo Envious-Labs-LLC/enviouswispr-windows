@@ -18,6 +18,7 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
     private const string AutomaticLanguage = "auto";
 
     private readonly IWhisperModel _model;
+    private readonly TimeProvider _clock;
     // A take that names no language runs in the language this engine was built with.
     private readonly string _initialLanguage;
     // Never disposed: a caller still waiting on it must wake and learn the engine is gone.
@@ -34,8 +35,10 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
 
     internal WhisperTranscribeEngine(
         WhisperEngineOptions options,
-        Func<WhisperEngineOptions, IWhisperModel> loadModel)
+        Func<WhisperEngineOptions, IWhisperModel> loadModel,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.ModelPath);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ThreadCount, 1);
@@ -151,6 +154,7 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
             try
             {
                 onProgress?.Invoke("EncoderStarted", null);
+                var started = _clock.GetTimestamp();
                 var run = await Task.Run(
                         () => session.Run(
                             samples,
@@ -174,8 +178,40 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
                 }
 
                 var transcript = Assemble(audio, requestedLanguage, wordTimes, run);
-                kept = true;
-                return transcript;
+
+                // Never for word times, which the second read cannot give, and never for the live preview,
+                // which is what the small model is for.
+                if (audio.WantsWordTimes ||
+                    ModelPack == WhisperModelPack.PreviewSmall ||
+                    stop.IsCancellationRequested ||
+                    _clock.GetElapsedTime(started) > WhisperSecondRead.Limit ||
+                    !WhisperSecondRead.PassedSpeechBy(samples, run.Segments))
+                {
+                    kept = true;
+                    return transcript;
+                }
+
+                var second = await ReadAgainAsync(session, samples, automatic ? run.DetectedLanguage : spoken, stop.Token)
+                    .ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                // A second read that did not finish leaves the session as unfit as a first one would.
+                kept = second.Status is TranscribeStatus.Ok or TranscribeStatus.OutputTruncated or TranscribeStatus.OutputRepetition;
+                if (second.Status != TranscribeStatus.Ok)
+                {
+                    return transcript;
+                }
+
+                // The language stays the first read's: the second one was told it.
+                var again = Assemble(
+                    audio,
+                    requestedLanguage,
+                    wordTimes,
+                    second with
+                    {
+                        DetectedLanguage = run.DetectedLanguage,
+                        LanguageLogProbability = run.LanguageLogProbability,
+                    });
+                return WhisperSecondRead.IsFuller(again.Text, transcript.Text) ? again : transcript;
             }
             finally
             {
@@ -193,6 +229,29 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
         finally
         {
             _gate.Release();
+        }
+    }
+
+    // The same take with no time marks. However it ends, the first read's words are still there, so a
+    // failure here is a status and never a lost take.
+    private async Task<WhisperRun> ReadAgainAsync(
+        IWhisperSession session,
+        float[] samples,
+        string? language,
+        CancellationToken stop)
+    {
+        using var tooLong = new CancellationTokenSource(WhisperSecondRead.Limit, _clock);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(stop, tooLong.Token);
+        try
+        {
+            return await Task.Run(
+                    () => session.RunWithoutTimeMarks(samples, language, either.Token),
+                    CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsLibraryFailure(exception))
+        {
+            return new WhisperRun(TranscribeStatus.Aborted, [], [], []);
         }
     }
 
