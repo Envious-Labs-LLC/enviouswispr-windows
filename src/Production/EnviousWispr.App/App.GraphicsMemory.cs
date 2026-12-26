@@ -129,12 +129,16 @@ public partial class App
                     reading,
                     polish is null
                         ? null
-                        : SpeechOnTheCard(GraphicsMemoryNeeds.SpeechOnceLoaded(engine, _whisperPackOnDisk)) +
+                        : GraphicsMemoryNeeds.Together(
+                            SpeechOnTheCard(GraphicsMemoryNeeds.SpeechOnceLoaded(engine, _whisperPackOnDisk)),
                             GraphicsMemoryNeeds.Polish(polish.ModelId),
+                            PreviewOnTheCard()),
                     polish is null
                         ? null
-                        : SpeechOnTheCard(GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk)) +
-                            GraphicsMemoryNeeds.PolishMost(polish.ModelId));
+                        : GraphicsMemoryNeeds.Together(
+                            SpeechOnTheCard(GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk)),
+                            GraphicsMemoryNeeds.PolishMost(polish.ModelId),
+                            PreviewOnTheCard()));
                 var processorTime = WarmUpLedger.ProcessorTimeFor(key, WarmUpStamp());
                 if (take is { Warm: true })
                 {
@@ -212,20 +216,14 @@ public partial class App
     private long? GraphicsMemoryMost(FinalAsrEngine engine) =>
         WithTheRest(GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk));
 
-    private long? WithTheRest(long? speech)
-    {
-        if (speech is not { } need)
-        {
-            return null;
-        }
+    private long? WithTheRest(long? speech) =>
+        GraphicsMemoryNeeds.Together(speech, PolishShare(), PreviewOnTheCard());
 
-        if (PolishOnTheCard() is { } polish)
-        {
-            need += GraphicsMemoryNeeds.Polish(polish.ModelId);
-        }
+    private long PolishShare() =>
+        PolishOnTheCard() is { } polish ? GraphicsMemoryNeeds.Polish(polish.ModelId) : 0;
 
-        return need;
-    }
+    // The dictation's Live Preview engine is made for the card (#557); its process is counted as our own.
+    private bool PreviewOnTheCard() => _previewEngine?.ResourceKind == RuntimeResourceKind.Accelerator;
 
     /// <summary>The local AI polish server meant to run on the card, or null when there is none.</summary>
     private EgOnePolishProvider? PolishOnTheCard() =>

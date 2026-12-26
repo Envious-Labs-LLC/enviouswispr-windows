@@ -716,6 +716,32 @@ public sealed class GraphicsMemoryTests
         Assert.Equal(GraphicsMemoryPlacement.Card, policy.Shown);
     }
 
+    /// <summary>
+    /// A card preview's process counts as our own in a reading, so its size has to be part of what is asked
+    /// for. This card has room for speech and polish, and not for the preview beside them (#557, #562).
+    /// </summary>
+    [Theory]
+    [InlineData(false, GraphicsMemoryPlacement.Card)]
+    [InlineData(true, GraphicsMemoryPlacement.CardButShort)]
+    public void ACardPreviewsShareCanBeAllThatMakesSpeechOrPolishShort(
+        bool previewOnCard, GraphicsMemoryPlacement shown)
+    {
+        var preview = GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall)!.Value;
+        var need = GraphicsMemoryNeeds.Together(Need, PolishNeed, previewOnCard);
+        Assert.Equal(Need + PolishNeed + (previewOnCard ? preview : 0), need);
+        var available = Need + PolishNeed + GraphicsMemoryNeeds.MarginBytes + preview - MiB;
+
+        var speech = new GraphicsMemoryPolicy(TimeProvider.System);
+        speech.Follow(Model);
+        speech.Reading(Model, Spilled(available), need);
+        Assert.Equal(shown, speech.Shown);
+
+        var polish = new GraphicsMemoryPolicy(TimeProvider.System);
+        polish.Follow(Model);
+        polish.PolishReading("eg-1", loaded: true, PolishSpilled(available), need, need);
+        Assert.Equal(shown, polish.Shown);
+    }
+
     // Speech fits and stays in place; only the polish model is partly off the card.
     private static GraphicsMemoryPolicy PolishSpilledBesideSpeechOnTheCard()
     {

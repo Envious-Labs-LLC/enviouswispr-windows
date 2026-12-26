@@ -148,6 +148,15 @@ public static class GraphicsMemoryNeeds
             _ => 4639 * MiB,
         };
 
+    /// <summary>
+    /// What our own models need on the card together: speech, what AI polish takes beside it, and the Live
+    /// Preview's model when its process runs there. A reading counts that process as our own, so its size has
+    /// to be asked for here, or room is seen that is not there (#557, #562). Null when speech was not measured.
+    /// </summary>
+    public static long? Together(long? speech, long polish, bool previewOnCard) =>
+        speech + polish +
+        (previewOnCard ? Speech(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall) : 0);
+
     /// <remarks>
     /// Other programs holding no more than the desktop does is nothing to close.
     /// </remarks>
