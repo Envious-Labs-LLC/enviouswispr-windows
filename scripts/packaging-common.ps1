@@ -43,6 +43,88 @@ function Resolve-LlamaRuntimeDirectory {
     throw 'Every release package must bundle runtime\llama-server.exe, LICENSE-llama.cpp, LICENSE-LLVM-OpenMP, and their dependencies (Store policy 10.2.2). Supply -LlamaRuntimeDirectory or stage tools\llama.cpp.'
 }
 
+# A BUILD FOR OTHER PEOPLE CARRIES BOTH REPORTING KEYS, OF THE RIGHT KIND. Without them it sends nothing and says
+# nothing; with a private key inside, anyone holding the app holds that key. The build records each setting in the
+# program as a name and a value, so this reads the built program itself, which also catches a misspelled setting.
+# It answers 'yes', 'no' or 'wrong kind' for each, and never returns or prints a value. Ref #50.
+function Get-ReportingKeyState {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$AssemblyPath
+    )
+
+    # The crash reports of the Windows app go to this project and no other.
+    $crashProjectId = '4512506748010496'
+
+    # Latin-1 keeps one character per byte, so a text search is a byte search.
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    $program = $latin1.GetString([IO.File]::ReadAllBytes($AssemblyPath))
+
+    # The record is 01 00, the name's length and bytes, then the value's length and bytes. A value of 128 bytes or
+    # more carries its length in two bytes.
+    $values = @{}
+    foreach ($name in 'EnviousWisprPostHogApiKey', 'EnviousWisprSentryDsn') {
+        $values[$name] = ''
+        $marker = [string][char]1 + [char]0 + [char]$name.Length + $name
+        $at = $program.IndexOf($marker, [StringComparison]::Ordinal)
+        if ($at -lt 0) { continue }
+        $at += $marker.Length
+        $length = [int]$program[$at]
+        $at++
+        if ($length -ge 0x80) {
+            $length = (($length -band 0x3F) -shl 8) -bor [int]$program[$at]
+            $at++
+        }
+        # Trimmed because the app trims it too before use (ObservabilityKeyResolver).
+        $values[$name] = [Text.Encoding]::UTF8.GetString($latin1.GetBytes($program.Substring($at, $length))).Trim()
+    }
+
+    # THE WHOLE VALUE IS JUDGED, NEVER ITS FIRST CHARACTERS: two keys pasted into one setting would otherwise
+    # pass on the first one and carry the second.
+    $usageKey = $values['EnviousWisprPostHogApiKey']
+    $usage = if ($usageKey -eq '') { 'no' }
+    elseif ($usageKey -cmatch '\Aphc_[A-Za-z0-9_-]+\z') { 'yes' }
+    else { 'wrong kind' }
+
+    # The host is Sentry's receiving address, not its website. An address with a second part after a colon carries a
+    # secret key, which must not ship either.
+    $crashAddress = $values['EnviousWisprSentryDsn']
+    $address = $null
+    $crash = if ($crashAddress -eq '') { 'no' }
+    elseif ($crashAddress -notmatch '\s' -and
+        [Uri]::TryCreate($crashAddress, [UriKind]::Absolute, [ref]$address) -and
+        $address.Scheme -eq 'https' -and
+        $address.Host -match '\Ao[0-9]+\.ingest(\.[a-z]+)?\.sentry\.io\z' -and
+        $address.IsDefaultPort -and
+        $address.UserInfo -ne '' -and -not $address.UserInfo.Contains(':') -and
+        $address.AbsolutePath.Trim('/') -eq $crashProjectId -and
+        $address.Query -eq '' -and $address.Fragment -eq '') { 'yes' }
+    else { 'wrong kind' }
+
+    return [pscustomobject]@{
+        UsageKey        = $usage
+        CrashAddress    = $crash
+        UsageKeyPrivate = $usageKey -cmatch 'phx_'
+    }
+}
+
+function Assert-ReportingKeys {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$AssemblyPath
+    )
+
+    $state = Get-ReportingKeyState -AssemblyPath $AssemblyPath
+    Write-Host "Usage counts key in this build: $($state.UsageKey)"
+    Write-Host "Crash report address in this build: $($state.CrashAddress)"
+    if ($state.UsageKeyPrivate) {
+        throw 'The usage counts key in this build is a private key (phx_). A private key must never be inside the app. Build again with the project key, which starts with phc_.'
+    }
+    if ($state.UsageKey -ne 'yes' -or $state.CrashAddress -ne 'yes') {
+        throw 'A Store upload needs both reporting keys, of the right kind. Set EnviousWisprPostHogApiKey and EnviousWisprSentryDsn in the environment of this command.'
+    }
+}
+
 function Resolve-DotNet10 {
     $candidate = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.dotnet\dotnet.exe'
     if (Test-Path -LiteralPath $candidate) {
