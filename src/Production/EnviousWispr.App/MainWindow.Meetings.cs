@@ -507,7 +507,8 @@ public sealed partial class MainWindow
             view.MeetingExportVttItem.IsEnabled = record.Turns.Count > 0;
             view.MeetingDetailTranscribeAgainButton.IsEnabled =
                 record.HasAudioSegments && record.State is not (MeetingLifecycleState.Recording or MeetingLifecycleState.Processing or MeetingLifecycleState.Queued);
-            view.MeetingDetailDeleteAudioButton.IsEnabled = record.AudioKept && record.State != MeetingLifecycleState.Recording;
+            view.MeetingDetailDeleteAudioButton.IsEnabled =
+                record.AudioKept && record.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed;
             view.MeetingDetailDeleteMeetingButton.IsEnabled = record.State != MeetingLifecycleState.Recording;
 
             if (!_notesDirty)
@@ -520,9 +521,13 @@ public sealed partial class MainWindow
 
             view.MeetingDetailTranscriptText.Text = !string.IsNullOrWhiteSpace(record.TranscriptText)
                 ? record.TranscriptText
-                : record.State is MeetingLifecycleState.Queued or MeetingLifecycleState.Processing
-                    ? "Transcribing meeting audio... Live dictation continues to take priority."
-                    : "No speech was detected in this recording.";
+                : record.State switch
+                {
+                    MeetingLifecycleState.Queued or MeetingLifecycleState.Processing =>
+                        "Transcribing meeting audio... Live dictation continues to take priority.",
+                    MeetingLifecycleState.Failed => record.FailedTranscriptText,
+                    _ => "No speech was detected in this recording.",
+                };
         }
         finally
         {
