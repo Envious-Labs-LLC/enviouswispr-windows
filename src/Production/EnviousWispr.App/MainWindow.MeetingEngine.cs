@@ -447,9 +447,9 @@ public sealed partial class MainWindow
         MeetingDetailView view,
         MeetingDetailSnapshot detail)
     {
-        var effectiveNotes = _isUpdatingMeetingControls && !_notesDirty
-            ? detail.Notes
-            : view.MeetingDetailNotesBox.Text;
+        var effectiveNotes = _meetingEdits is { NotesReadable: true } edits && edits.ShownId == detail.Record.Id
+            ? view.MeetingDetailNotesBox.Text
+            : detail.Notes ?? string.Empty;
         var hasExistingSummary = !string.IsNullOrWhiteSpace(detail.Summary);
         var prefs = _meetingHost?.GetRuntimeSnapshot().Preferences ?? _settings.Preferences.EffectiveMeetings;
         var card = MeetingSummaryCardPresentation.DescribeDetail(

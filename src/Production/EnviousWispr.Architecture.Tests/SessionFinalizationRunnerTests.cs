@@ -598,7 +598,7 @@ public sealed class SessionFinalizationRunnerTests
 
         public void ShowTranscribing() => Trace.Add("ShowTranscribing");
 
-        public void RecordTranscriptionStarted() => Trace.Add("RecordTranscriptionStarted");
+        public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) => Trace.Add("RecordTranscriptionStarted");
 
         public void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds) => Trace.Add("RecordTranscriptionFinished");
 

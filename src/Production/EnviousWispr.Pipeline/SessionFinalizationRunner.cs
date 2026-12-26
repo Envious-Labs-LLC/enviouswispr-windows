@@ -77,7 +77,8 @@ public interface ISessionFinalizationEffects
 
     void ShowTranscribing(bool maxDurationReached) => ShowTranscribing();
 
-    void RecordTranscriptionStarted();
+    /// <param name="sinceRecordingEndedMilliseconds">How long transcription waited after the recording was complete.</param>
+    void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null);
 
     void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds);
 
@@ -266,7 +267,8 @@ public interface ISessionFinalization
         DictationTranslationTarget? translationTarget,
         bool escapeRecoveryRequested,
         PublicationFence? takeFence,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        long? recordingEndedAt = null) =>
         RunAsync(
             sessionId,
             audio,
@@ -509,7 +511,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         DictationTranslationTarget? translationTarget,
         bool escapeRecoveryRequested,
         PublicationFence? takeFence,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? recordingEndedAt = null)
     {
         ArgumentNullException.ThrowIfNull(audio);
         using var dictation = DictationScope.Begin(sessionId.Value);
@@ -577,7 +580,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _effects.ShowTranscribing(maxDurationReached);
         }
 
-        _effects.RecordTranscriptionStarted();
+        _effects.RecordTranscriptionStarted(recordingEndedAt is { } ended
+            ? (long)_clock.GetElapsedTime(ended).TotalMilliseconds
+            : null);
         var waitTimer = Stopwatch.StartNew();
         DictationTakeOutcome? accepted = null;
         _effects.ArchiveAudio(audioForTranscription);

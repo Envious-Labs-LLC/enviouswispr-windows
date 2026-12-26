@@ -978,8 +978,15 @@ public sealed class DeterministicTextPipelineTests
     [InlineData("thumbs up — emoji", "👍")]
     [InlineData("\"thumbs up emoji\"", "\"👍\"")]
     [InlineData("thumbs up emoji and rocket emoji", "👍 and 🚀")]
-    [InlineData("sod face emoji", "😢")]
-    [InlineData("sod emoji", "😢")]
+    [InlineData("Send me a car emoji.", "Send me a 🚗.")]
+    [InlineData("ball emoji", "⚽")]
+    [InlineData("boat emoji", "⛵")]
+    [InlineData("music emoji", "🎵")]
+    [InlineData("mail emoji", "✉")]
+    [InlineData("clapping emoji", "👏")]
+    [InlineData("birthday emoji", "🎂")]
+    [InlineData("email emoji", "📧")]
+    [InlineData("OK emoji", "👌")]
     public void SpokenEmojiFormatterMatchesMacPositiveCases(string input, string expected)
     {
         Assert.Equal(expected, SpokenEmojiFormatter.LoadBundled().Format(input));
@@ -993,6 +1000,18 @@ public sealed class DeterministicTextPipelineTests
     [InlineData("the smiling face emoji symbol")]
     [InlineData("the red heart emoji meaning is universal")]
     [InlineData("thumbs 👍 up emoji")]
+    // Not names, so nothing is guessed from how they sound (#658).
+    [InlineData("We should support emoji.")]
+    [InlineData("How many emoji do you want?")]
+    [InlineData("We added new emoji.")]
+    [InlineData("No emoji please.")]
+    [InlineData("I think emoji are great")]
+    [InlineData("sod emoji")]
+    // "emoji" as a plain word is never replaced.
+    [InlineData("which emoji do you like")]
+    [InlineData("the emoji")]
+    [InlineData("an emoji")]
+    [InlineData("emoji please")]
     public void SpokenEmojiFormatterDeclinesUnsafeOrLiteralCases(string input)
     {
         Assert.Equal(input, SpokenEmojiFormatter.LoadBundled().Format(input));

@@ -64,17 +64,35 @@ public sealed record AppSettings(
 
     public PortableProfile ToPortableProfile() => new(
         PortableProfile.CurrentSchemaVersion,
-        // The recording notice is a promise by the person at this PC, so it never leaves in a profile.
-        WithRecordingNotice(Preferences, accepted: false),
+        // The recording notice is a promise by the person at this PC, and an input channel belongs to this PC's
+        // microphones, so neither leaves in a profile.
+        WithRecordingNotice(Preferences, accepted: false) with { InputChannelByDeviceId = null },
         UserData);
 
-    public AppSettings Apply(PortableProfile profile) => this with
+    /// <summary>Takes over an imported profile, keeping what belongs to this PC.</summary>
+    /// <param name="profile">The imported profile.</param>
+    /// <param name="shorterKeepTimeAccepted">
+    /// The person was asked and said yes. Without it a profile with a shorter History keep time leaves this PC's
+    /// keep time as it is, so an import never deletes History on its own. Ref: #651.
+    /// </param>
+    public AppSettings Apply(PortableProfile profile, bool shorterKeepTimeAccepted = false)
     {
-        Preferences = WithRecordingNotice(profile.Preferences, Preferences.EffectiveMeetings.RecordingNoticeAccepted),
-        UserData = profile.UserData.HasSeededStarterSnippets
-            ? profile.UserData
-            : profile.UserData.WithHasSeededStarterSnippets(true),
-    };
+        var preferences = WithRecordingNotice(profile.Preferences, Preferences.EffectiveMeetings.RecordingNoticeAccepted);
+        preferences = preferences with { InputChannelByDeviceId = Preferences.InputChannelByDeviceId };
+        var keptDays = Preferences.History.RetentionDays;
+        if (!shorterKeepTimeAccepted && RetentionDays.Shortens(keptDays, preferences.History.RetentionDays))
+        {
+            preferences = preferences with { History = preferences.History with { RetentionDays = keptDays } };
+        }
+
+        return this with
+        {
+            Preferences = preferences,
+            UserData = profile.UserData.HasSeededStarterSnippets
+                ? profile.UserData
+                : profile.UserData.WithHasSeededStarterSnippets(true),
+        };
+    }
 
     private static UserPreferences WithRecordingNotice(UserPreferences preferences, bool accepted) =>
         preferences.EffectiveMeetings.RecordingNoticeAccepted == accepted

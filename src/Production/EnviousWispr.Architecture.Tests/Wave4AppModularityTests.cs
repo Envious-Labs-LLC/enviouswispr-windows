@@ -55,6 +55,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.MeetingCalls.cs",
         "MainWindow.MeetingEngine.cs",
         "MainWindow.MeetingNotice.cs",
+        "MainWindow.MeetingPage.cs",
         "MainWindow.Meetings.cs",
         "MainWindow.Navigation.cs",
         "MainWindow.OllamaModels.cs",

@@ -564,7 +564,7 @@ public sealed class SnippetImportTests
         Assert.Null(AppSettingsValidator.Validate(AppSettings.FreshInstall, EnviousWispr.Core.Errors.AppErrorStage.SettingsSave));
         foreach (var starter in SnippetStarters.All)
         {
-            Assert.Null(SnippetRules.Validate(starter, SnippetStarters.All, out _));
+            Assert.Null(SnippetRules.Validate(starter, SnippetStarters.All.Where(other => other != starter).ToArray(), out _));
         }
     }
 
@@ -647,9 +647,8 @@ public sealed class SnippetImportTests
 
     /// <summary>The clash sentence names the snippet that was already there, and the rule's own clash is the one named.</summary>
     /// <remarks>
-    /// A RE-TYPED TRIGGER WITH STRAY SPACES IS THE SAME TRIGGER, while a snippet saved under its own
-    /// name is an edit rather than a clash - that is how this page replaces a snippet. So the clash
-    /// here is two spellings of one spoken phrase, and the sentence has to name the one already saved.
+    /// A RE-TYPED TRIGGER WITH STRAY SPACES IS THE SAME TRIGGER. So the clash here is two spellings of
+    /// one spoken phrase, and the sentence has to name the one already saved.
     /// </remarks>
     [Fact]
     public void TheDuplicateTriggerSentenceNamesTheClashTheRuleReported()
@@ -663,9 +662,6 @@ public sealed class SnippetImportTests
         Assert.Equal(
             "You already have a snippet for those words: \u201Cmy email\u201D. Change one of them.",
             SnippetRefusalCopy.Describe(refusal!.Value, clash));
-
-        // Editing a snippet under its own name is a replacement, not a clash, and says nothing.
-        Assert.Null(SnippetRules.Validate(new SnippetEntry("MY EMAIL", "new@example.com"), existing, out _));
     }
 
     /// <summary>A refusal nobody wrote a sentence for is refused loudly rather than answered wrongly.</summary>

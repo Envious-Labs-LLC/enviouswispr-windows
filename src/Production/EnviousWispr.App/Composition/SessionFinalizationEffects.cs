@@ -80,10 +80,11 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _view.ShowStatus(DictationStatus.Processing("Transcribing locally..."));
     }
 
-    public void RecordTranscriptionStarted() =>
+    public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) =>
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
-            AppEventCode.DictationTranscriptionStarted));
+            AppEventCode.DictationTranscriptionStarted,
+            ElapsedMilliseconds: sinceRecordingEndedMilliseconds));
 
     private sealed record LanguageQualityObservation(string? Language, double? Confidence);
 
