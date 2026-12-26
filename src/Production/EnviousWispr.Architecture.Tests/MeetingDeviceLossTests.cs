@@ -148,9 +148,9 @@ public sealed class MeetingDeviceLossTests : IDisposable
     }
 
     [Fact]
-    public async Task AStopDuringASlowReopenReturnsAndClosesTheCaptureThatArrivesLate()
+    public async Task AStopDuringAReopenThatHangsReturnsAndClosesTheCaptureThatArrivesLate()
     {
-        var side = NewSide(MeetingTrackKind.Microphone);
+        var side = NewSide(MeetingTrackKind.Microphone, closeWait: TimeSpan.FromMilliseconds(50));
         var opening = new TaskCompletionSource<IMeetingTrackCapture>();
         var first = side.Start();
         side.Open = () => opening.Task;
@@ -160,13 +160,40 @@ public sealed class MeetingDeviceLossTests : IDisposable
         side.Now = 1_100;
         side.Track.Tick();
 
-        var stopping = side.Track.StopAsync();
+        // Stop returns while the open still hangs; what it gives afterwards is closed without being started.
+        await side.Track.StopAsync().WaitAsync(Patience);
         var late = new FakeCapture();
         opening.SetResult(late);
-        await stopping.WaitAsync(Patience);
+        await late.Gone.Task.WaitAsync(Patience);
 
         Assert.False(late.Started);
-        Assert.True(late.Disposed);
+    }
+
+    [Fact]
+    public async Task AMicrophoneThatDropsAgainAtOnceGivesWayToAnother()
+    {
+        var clock = new Deterministic.ManualClock();
+        var factory = new Factory();
+        var devices = new Devices(
+            new AudioDeviceInfo(new("headset"), "Headset", IsDefault: false, IsActive: true),
+            new AudioDeviceInfo(new("webcam"), "Webcam", IsDefault: true, IsActive: true));
+        var recorder = new WasapiMeetingRecorder(factory, clock, () => devices);
+        await using var session = (WasapiMeetingRecorder.MeetingRecordingSession)await recorder.StartAsync(
+            new MeetingStartOptions(Guid.NewGuid(), _directory, new("headset"), CaptureSystemAudio: false));
+        factory.Captures[0].Emit(1_600);
+        factory.Captures[0].Fail();
+        await session.Busy;
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await session.Busy;
+
+        // The headset opens again, says one thing and is gone.
+        factory.Captures[1].Emit(1_600);
+        factory.Captures[1].Fail();
+        await session.Busy;
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await session.Busy;
+
+        Assert.Equal(["headset", "headset", "webcam"], factory.Asked);
     }
 
     [Fact]
@@ -319,6 +346,13 @@ public sealed class MeetingDeviceLossTests : IDisposable
             ],
             MeetingMissingParts.Lines(record));
         Assert.Equal("Ready, part missing", MeetingFormatters.FormatStatusLabel(record));
+
+        // Still missing at the stop is said however short it was.
+        Assert.Single(MeetingMissingParts.Lines(record with
+        {
+            TotalDurationMs = 11_000,
+            MissingParts = [new(MeetingTrackKind.Microphone, 10_000, null)],
+        }));
         Assert.Equal("Ready", MeetingFormatters.FormatStatusLabel(record with { MissingParts = [shortSwitch] }));
     }
 
@@ -364,9 +398,9 @@ public sealed class MeetingDeviceLossTests : IDisposable
         ComputerStoodStill,
     }
 
-    private Side NewSide(MeetingTrackKind kind, bool full = false)
+    private Side NewSide(MeetingTrackKind kind, bool full = false, TimeSpan? closeWait = null)
     {
-        var side = new Side(_directory, kind) { Full = full };
+        var side = new Side(_directory, kind, closeWait) { Full = full };
         _sides.Add(side);
         return side;
     }
@@ -377,7 +411,7 @@ public sealed class MeetingDeviceLossTests : IDisposable
     /// <summary>One side of a meeting under a clock the test moves.</summary>
     private sealed class Side
     {
-        public Side(string directory, MeetingTrackKind kind)
+        public Side(string directory, MeetingTrackKind kind, TimeSpan? closeWait)
         {
             Open = () => Task.FromResult<IMeetingTrackCapture>(Latest = new FakeCapture());
             Writer = new MeetingTrackSegmentWriter(
@@ -404,7 +438,8 @@ public sealed class MeetingDeviceLossTests : IDisposable
                 },
                 (_, _) => { },
                 () => Changes++,
-                CancellationToken.None);
+                CancellationToken.None,
+                closeWait);
         }
 
         public long Now { get; set; }
@@ -479,7 +514,7 @@ public sealed class MeetingDeviceLossTests : IDisposable
 
         public bool Started { get; private set; }
 
-        public bool Disposed { get; private set; }
+        public TaskCompletionSource Gone { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
 
@@ -500,7 +535,7 @@ public sealed class MeetingDeviceLossTests : IDisposable
 
         public ValueTask DisposeAsync()
         {
-            Disposed = true;
+            Gone.TrySetResult();
             return ValueTask.CompletedTask;
         }
     }

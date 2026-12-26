@@ -139,10 +139,11 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         private readonly SemaphoreSlim _stopGate = new(1, 1);
         private readonly CancellationTokenSource _stopping = new();
 
-        /// <summary>Microphones handed out and not heard from since; touched by one open at a time.</summary>
+        /// <summary>Microphones handed out and not steady since; touched by one open at a time.</summary>
         private readonly HashSet<string> _triedMicrophones = new(StringComparer.Ordinal);
         private AudioDeviceId? _startedOn;
-        private volatile bool _micHeard;
+        private long _micHeardSinceMs = -1;
+        private volatile bool _micSteady;
 
         private MeetingCaptureTrack? _mic;
         private MeetingCaptureTrack? _system;
@@ -282,16 +283,18 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                 }
 
                 _stopped = true;
+
+                // The meeting ends when it is asked to, not when a slow driver has let go.
+                var stoppedAtMs = ElapsedMs();
                 await StopTracksAsync().ConfigureAwait(false);
                 _muteGate.Reset();
 
                 var micSegments = _micWriter?.FinalizeAll() ?? [];
                 var systemSegments = _systemWriter?.FinalizeAll() ?? [];
-                var wallElapsedMs = ElapsedMs();
                 var segmentMaxEndMs = Math.Max(
                     micSegments.Count > 0 ? micSegments[^1].EndMs : 0,
                     systemSegments.Count > 0 ? systemSegments[^1].EndMs : 0);
-                var totalDurationMs = Math.Max(wallElapsedMs, segmentMaxEndMs);
+                var totalDurationMs = Math.Max(stoppedAtMs, segmentMaxEndMs);
 
                 var missing = MissingParts;
                 if (missing.Count > 0)
@@ -388,17 +391,19 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         }
 
         /// <summary>
-        /// The same rule as at the start, by name, passing over any microphone handed out and not heard from
-        /// since. Once all of those have been tried they are all tried again.
+        /// The same rule as at the start, by name, passing over any microphone handed out and not steady since,
+        /// so one that drops again at once gives way to another. Once all have been tried they are all tried
+        /// again.
         /// </summary>
         private async Task<IMeetingTrackCapture> ReopenMicrophoneAsync(CancellationToken cancellationToken)
         {
-            if (_micHeard)
+            if (_micSteady)
             {
                 _triedMicrophones.Clear();
             }
 
-            _micHeard = false;
+            _micSteady = false;
+            Interlocked.Exchange(ref _micHeardSinceMs, -1);
             IReadOnlyList<AudioDeviceInfo> devices = _devices is null
                 ? []
                 : await Task.Run(() => _devices.Value.GetCaptureDevicesAsync(cancellationToken), cancellationToken)
@@ -423,7 +428,11 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
 
         private bool WriteMic(ReadOnlyMemory<float> samples, long elapsedMs)
         {
-            _micHeard = true;
+            var heardSince = Interlocked.CompareExchange(ref _micHeardSinceMs, elapsedMs, -1);
+            if (heardSince >= 0 && elapsedMs - heardSince >= MeetingCaptureTrack.SteadyMs)
+            {
+                _micSteady = true;
+            }
             if (_muteGate.IsMicMuted || (_options.ShouldMuteMicrophone?.Invoke() ?? false))
             {
                 WriteZeroMicSamples(samples.Length, elapsedMs);

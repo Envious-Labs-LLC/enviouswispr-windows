@@ -283,6 +283,13 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             _activeSession = session;
             _activeRecord = record;
             session.CaptureChanged += OnCaptureChanged;
+
+            // A side lost while the other was still opening was reported before anybody listened.
+            if (session.MissingParts.Count > 0)
+            {
+                OnCaptureChanged(session, EventArgs.Empty);
+            }
+
             NotifyStateChanged();
             return new MeetingStartResult(true, record);
         }

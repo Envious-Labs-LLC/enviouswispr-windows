@@ -153,7 +153,8 @@ public static class MeetingMissingParts
         return
         [
             .. joined
-                .Where(static range => range.Missing >= WorthSayingMs)
+                // A side still missing at the end is said however short: it was not a switch that worked.
+                .Where(static range => range.ToTheEnd || range.Missing >= WorthSayingMs)
                 .Select(static range => range.ToTheEnd
                     ? $"from {At(range.From)} to the end"
                     : $"{At(range.From)} to {At(range.To)}"),

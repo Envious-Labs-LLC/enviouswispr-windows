@@ -16,12 +16,12 @@ internal sealed class MeetingCaptureTrack
     private const long TellAfterMs = 5_000;
 
     /// <summary>Sound has to keep coming this long before the side counts as back.</summary>
-    private const long SteadyMs = 5_000;
+    internal const long SteadyMs = 5_000;
 
     /// <summary>A watch that itself ran this late says nothing about the device.</summary>
     private const long LateTickMs = 2_000;
 
-    private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LongestCloseWait = TimeSpan.FromSeconds(5);
 
     private readonly MeetingTrackKind _kind;
     private readonly MeetingTrackSegmentWriter _writer;
@@ -32,6 +32,7 @@ internal sealed class MeetingCaptureTrack
     private readonly Action<ReadOnlyMemory<float>, long> _heard;
     private readonly Action _changed;
     private readonly CancellationToken _stopping;
+    private readonly TimeSpan _closeWait;
     private readonly object _gate = new();
     private readonly List<MeetingMissingPart> _missing = [];
 
@@ -67,7 +68,8 @@ internal sealed class MeetingCaptureTrack
         Func<ReadOnlyMemory<float>, long, bool> write,
         Action<ReadOnlyMemory<float>, long> heard,
         Action changed,
-        CancellationToken stopping)
+        CancellationToken stopping,
+        TimeSpan? closeWait = null)
     {
         _kind = kind;
         _writer = writer;
@@ -78,6 +80,7 @@ internal sealed class MeetingCaptureTrack
         _heard = heard;
         _changed = changed;
         _stopping = stopping;
+        _closeWait = closeWait ?? LongestCloseWait;
     }
 
     /// <summary>Whether this side is not being recorded and the person is to be told so.</summary>
@@ -180,11 +183,11 @@ internal sealed class MeetingCaptureTrack
         await Bounded(Task.WhenAll(running, CloseAsync(capture))).ConfigureAwait(false);
     }
 
-    private static async Task Bounded(Task task)
+    private async Task Bounded(Task task)
     {
         try
         {
-            await task.WaitAsync(CloseWait).ConfigureAwait(false);
+            await task.WaitAsync(_closeWait).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -391,13 +394,17 @@ internal sealed class MeetingCaptureTrack
                         _told = changed = true;
                     }
                 }
-
-                await Bounded(CloseAsync(capture)).ConfigureAwait(false);
             }
 
+            // Said before the close, which a slow driver can hold for seconds.
             if (changed)
             {
                 _changed();
+            }
+
+            if (!taken)
+            {
+                await Bounded(CloseAsync(capture)).ConfigureAwait(false);
             }
         }
     }
