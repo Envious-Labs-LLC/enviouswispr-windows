@@ -207,6 +207,55 @@ public sealed class ArtifactDownloadTransportTests : IDisposable
     }
 
     [Fact]
+    public async Task AConnectionCutMidBodyIsTransientAndKeepsWhatArrivedForAResume()
+    {
+        var transport = Transport(_ =>
+        {
+            var response = Ok(new CutStream(Payload[..10]), etag: "\"v1\"");
+            response.Content.Headers.ContentLength = Payload.Length;
+            return response;
+        });
+
+        var outcome = await transport.DownloadAttemptAsync(Source, Artifact(), Partial, Resume, 0, Payload.Length, CancellationToken.None);
+
+        Assert.Equal(DownloadAttemptResult.TransientFailure, outcome.Result);
+        Assert.Equal(10, new FileInfo(Partial).Length);
+        Assert.True(File.Exists(Resume));
+    }
+
+    [Fact]
+    public async Task APageThatAnswersAResumeInTheFilesPlaceLeavesThePartialFile()
+    {
+        await File.WriteAllBytesAsync(Partial, Payload[..10]);
+        await WriteResumeAsync(Source, etag: "\"v1\"");
+        var transport = Transport(_ => Ok(new MemoryStream("<html>sign in</html>"u8.ToArray()), etag: null));
+
+        var outcome = await transport.DownloadAttemptAsync(Source, Artifact(), Partial, Resume, 0, Payload.Length, CancellationToken.None);
+
+        Assert.Equal(DownloadAttemptResult.TransientFailure, outcome.Result);
+        Assert.Equal(10, new FileInfo(Partial).Length);
+    }
+
+    [Theory]
+    [InlineData("other-source")]
+    [InlineData("no-validator")]
+    public async Task APartialFileThatCannotBeResumedIsKeptWhileNothingHasReplacedIt(string record)
+    {
+        await File.WriteAllBytesAsync(Partial, Payload[..10]);
+        await (record == "other-source"
+            ? WriteResumeAsync(new Uri("https://mirror.example/x.bin"), etag: "\"v1\"")
+            : WriteResumeAsync(Source));
+        var recorded = await File.ReadAllTextAsync(Resume);
+        var transport = Transport(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+
+        await transport.DownloadAttemptAsync(Source, Artifact(), Partial, Resume, 0, Payload.Length, CancellationToken.None);
+
+        Assert.Null(_requests.Single().Headers.Range);
+        Assert.Equal(10, new FileInfo(Partial).Length);
+        Assert.Equal(recorded, await File.ReadAllTextAsync(Resume));
+    }
+
+    [Fact]
     public async Task AReadThatOutlastsTheTimeoutIsCancelledAsATimeoutNotAsTheCaller()
     {
         var stream = new StallingStream(Payload[..10]);
@@ -314,6 +363,15 @@ public sealed class ArtifactDownloadTransportTests : IDisposable
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(route(request));
+    }
+
+    /// <summary>Delivers its bytes, then fails as a reset connection does.</summary>
+    private sealed class CutStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Position < Length
+                ? base.ReadAsync(buffer, cancellationToken)
+                : throw new IOException("Unable to read data from the transport connection.");
     }
 
     /// <summary>Delivers its bytes, then stalls until released, saying when it has, honouring the read's token.</summary>

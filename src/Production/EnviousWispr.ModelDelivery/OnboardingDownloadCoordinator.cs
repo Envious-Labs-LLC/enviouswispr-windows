@@ -132,12 +132,6 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
         }
     }
 
-    public static long ComputeManifestRequiredDiskBytes(VerifiedModelManifest manifest)
-    {
-        ArgumentNullException.ThrowIfNull(manifest);
-        return manifest.Payload.Files.Sum(file => file.SizeBytes + (file.IsSharded ? file.SizeBytes : 0L));
-    }
-
     public static OnboardingDownloadPreflightResult PreflightDiskSpace(
         OnboardingDownloadPlan plan,
         long availableBytes)

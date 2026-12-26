@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using EnviousWispr.ModelDelivery;
 
@@ -6,8 +7,9 @@ namespace EnviousWispr.Architecture.Tests;
 
 /// <summary>
 /// The downloader on its own, with the staging directory inspected before the store's admission
-/// would have tidied it: the shard path is tried first and cleans up after itself before the whole
-/// file is asked for, and an assembly that does not hash is reported before the fallback succeeds.
+/// would have tidied it: the shard path is tried first and its parts stay until the whole file
+/// begins to arrive, an assembly that does not hash is reported before the fallback succeeds, and
+/// a lost connection deletes nothing (#36).
 /// </summary>
 public sealed class ArtifactDownloaderTests : IDisposable
 {
@@ -16,18 +18,31 @@ public sealed class ArtifactDownloaderTests : IDisposable
     private readonly List<ModelDeliveryEvent> _events = [];
 
     [Fact]
-    public async Task AShardThatFailsIsCleanedUpBeforeTheWholeFileIsAskedFor()
+    public async Task ThePartsOfAFailedShardRouteGoOnlyWhenTheWholeFileBeginsToArrive()
     {
         var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var partKeptWhenTheWholeFileWasAskedFor = false;
         var downloader = Downloader(path =>
-            path.EndsWith("/part0", StringComparison.Ordinal) ? Ok(bytes[..8])
-            : path.EndsWith("/part1", StringComparison.Ordinal) ? new HttpResponseMessage(HttpStatusCode.NotFound)
-            : Ok(bytes));
+        {
+            if (path.EndsWith("/part0", StringComparison.Ordinal))
+            {
+                return Ok(bytes[..8]);
+            }
+
+            if (path.EndsWith("/part1", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            partKeptWhenTheWholeFileWasAskedFor = File.Exists(Path.Combine(_staging, "model.bin.part0"));
+            return Ok(bytes);
+        });
 
         var result = await downloader.DownloadArtifactAsync(_staging, Sharded(bytes, bytes[..8], bytes[8..]), 0, bytes.Length, CancellationToken.None);
 
         Assert.True(result.Succeeded);
         Assert.Equal(["/part0", "/part1", "/model.bin"], _requests);
+        Assert.True(partKeptWhenTheWholeFileWasAskedFor);
         Assert.Equal(["model.bin"], Directory.GetFiles(_staging, "*", SearchOption.AllDirectories).Select(Path.GetFileName));
         Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(_staging, "model.bin")));
     }
@@ -66,6 +81,150 @@ public sealed class ArtifactDownloaderTests : IDisposable
         Assert.Empty(_requests);
     }
 
+    [Fact]
+    public async Task ACutThenNoConnectionKeepsWhatArrivedThroughEveryRetry()
+    {
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var online = true;
+        var resumedFrom = new List<long>();
+        var downloader = Downloader((path, from) =>
+        {
+            if (!online)
+            {
+                throw new HttpRequestException("No connection.");
+            }
+
+            if (resumedFrom.Count == 0)
+            {
+                resumedFrom.Add(from);
+                online = false;
+                return Cut(bytes, from, arrives: 8);
+            }
+
+            resumedFrom.Add(from);
+            return Rest(bytes, from);
+        });
+        var artifact = TwoServers(bytes);
+
+        var cut = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+
+        Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, cut.Failure);
+        Assert.DoesNotContain("/two/model.bin", _requests);
+        Assert.Equal(8, Length("model.bin.partial"));
+
+        // Retry with the line still down: the second server is tried too, and nothing is thrown away for it.
+        var offline = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+
+        Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, offline.Failure);
+        Assert.Contains("/two/model.bin", _requests);
+        Assert.Equal(8, Length("model.bin.partial"));
+
+        online = true;
+        var back = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+
+        Assert.True(back.Succeeded);
+        Assert.Equal([0L, 8L], resumedFrom);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(_staging, "model.bin")));
+    }
+
+    [Fact]
+    public async Task ASourceThatDiesForGoodPartWayStillEndsAtTheSecondOnTheNextRun()
+    {
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var alive = true;
+        var downloader = Downloader((path, from) =>
+        {
+            if (path == "/two/model.bin")
+            {
+                return Ok(bytes);
+            }
+
+            if (!alive)
+            {
+                throw new HttpRequestException("No such host.");
+            }
+
+            alive = false;
+            return Cut(bytes, from, arrives: 8);
+        });
+        var artifact = TwoServers(bytes);
+
+        Assert.False((await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None)).Succeeded);
+        var next = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+
+        Assert.True(next.Succeeded);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(_staging, "model.bin")));
+    }
+
+    [Fact]
+    public async Task FiveCutsThatEachBroughtNewBytesStillEndComplete()
+    {
+        var bytes = Enumerable.Range(0, 30).Select(value => (byte)value).ToArray();
+        var cuts = 0;
+        var downloader = Downloader((_, from) => cuts++ < 5 ? Cut(bytes, from, arrives: 5) : Rest(bytes, from));
+
+        var result = await downloader.DownloadArtifactAsync(_staging, Whole(bytes), 0, bytes.Length, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(6, _requests.Count);
+    }
+
+    [Fact]
+    public async Task ASourceThatStartsOverAndIsCutAtTheSamePlaceRunsOutOfTries()
+    {
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var downloader = Downloader((_, _) => Cut(bytes, 0, arrives: 8));
+
+        var result = await downloader.DownloadArtifactAsync(_staging, Whole(bytes), 0, bytes.Length, CancellationToken.None);
+
+        Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, result.Failure);
+        Assert.Equal(2, _requests.Count);
+    }
+
+    [Fact]
+    public async Task PartsThatArrivedSurviveARetryWithNoConnection()
+    {
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var online = true;
+        var downloader = Downloader((path, from) =>
+        {
+            if (!online)
+            {
+                throw new HttpRequestException("No connection.");
+            }
+
+            if (path == "/part0")
+            {
+                return Ok(bytes[..8]);
+            }
+
+            if (from > 0)
+            {
+                return Rest(bytes[8..], from);
+            }
+
+            online = false;
+            return Cut(bytes[8..], 0, arrives: 4);
+        });
+        var artifact = Sharded(bytes, bytes[..8], bytes[8..]);
+
+        var cut = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+        var offline = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+
+        Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, cut.Failure);
+        Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, offline.Failure);
+        Assert.Equal(8, Length("model.bin.part0"));
+        Assert.Equal(4, Length("model.bin.part1.partial"));
+
+        online = true;
+        _requests.Clear();
+        var back = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+
+        Assert.True(back.Succeeded);
+        Assert.Equal(["/part1"], _requests);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(_staging, "model.bin")));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_staging))
@@ -86,16 +245,51 @@ public sealed class ArtifactDownloaderTests : IDisposable
         ],
     };
 
+    private long Length(string name) => new FileInfo(Path.Combine(_staging, name)).Length;
+
+    private static ModelArtifact TwoServers(byte[] bytes) => Whole(bytes) with
+    {
+        Sources = [new Uri("https://one.invalid/one/model.bin"), new Uri("https://two.invalid/two/model.bin")],
+    };
+
+    /// <summary>Answers from <paramref name="from"/> and fails after <paramref name="arrives"/> bytes, as a reset does.</summary>
+    private static HttpResponseMessage Cut(byte[] bytes, long from, int arrives)
+    {
+        var response = Answer(bytes, from, new StreamContent(new CutStream(bytes.AsSpan((int)from, arrives).ToArray())));
+        // A real reply promises the whole rest of the file before the line drops.
+        response.Content.Headers.ContentLength = bytes.Length - from;
+        return response;
+    }
+
+    private static HttpResponseMessage Rest(byte[] bytes, long from) =>
+        Answer(bytes, from, new ByteArrayContent(bytes[(int)from..]));
+
+    private static HttpResponseMessage Answer(byte[] bytes, long from, HttpContent content)
+    {
+        var response = new HttpResponseMessage(from == 0 ? HttpStatusCode.OK : HttpStatusCode.PartialContent) { Content = content };
+        response.Headers.ETag = new EntityTagHeaderValue("\"v1\"");
+        if (from > 0)
+        {
+            response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, bytes.Length - 1, bytes.Length);
+        }
+
+        return response;
+    }
+
     private static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     private static HttpResponseMessage Ok(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
 
-    private ArtifactDownloader Downloader(Func<string, HttpResponseMessage> route)
+    private ArtifactDownloader Downloader(Func<string, HttpResponseMessage> route) =>
+        Downloader((path, _) => route(path));
+
+    /// <summary>A downloader whose source is told the path and the byte the request asks to start from.</summary>
+    private ArtifactDownloader Downloader(Func<string, long, HttpResponseMessage> route)
     {
         var handler = new RoutingHandler(request =>
         {
             _requests.Add(request.RequestUri!.AbsolutePath);
-            return route(request.RequestUri.AbsolutePath);
+            return route(request.RequestUri.AbsolutePath, request.Headers.Range?.Ranges.Single().From ?? 0);
         });
         var observer = new RecordingObserver(_events);
         var options = new ModelDeliveryOptions(MaximumAttemptsPerSource: 1, RetryDelay: _ => TimeSpan.Zero);
@@ -103,6 +297,14 @@ public sealed class ArtifactDownloaderTests : IDisposable
             new ArtifactDownloadTransport(new HttpClient(handler, disposeHandler: false), TimeSpan.FromSeconds(30), observer),
             options,
             observer);
+    }
+
+    private sealed class CutStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Position < Length
+                ? base.ReadAsync(buffer, cancellationToken)
+                : throw new IOException("Unable to read data from the transport connection.");
     }
 
     private sealed class RecordingObserver(List<ModelDeliveryEvent> events) : IModelDeliveryObserver

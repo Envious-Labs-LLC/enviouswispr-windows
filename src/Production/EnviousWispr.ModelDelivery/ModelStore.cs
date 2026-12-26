@@ -933,6 +933,17 @@ public sealed class ModelStore
         }
     }
 
+    /// <summary>
+    /// The free space an install of this manifest still needs: what is not on disk yet, plus the room
+    /// joining a sharded file takes. A caller that checks space before <see cref="InstallAsync"/> asks here,
+    /// so that bytes a stopped download left behind are not demanded a second time.
+    /// </summary>
+    public long RemainingDiskBytes(VerifiedModelManifest manifest)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        return RemainingBytes(manifest, StagingDirectory(manifest));
+    }
+
     private string ModelRoot(string modelId) => DeliveryFiles.SafeCombine(_rootDirectory, modelId);
 
     private string StagingDirectory(VerifiedModelManifest manifest) => DeliveryFiles.SafeCombine(
@@ -953,19 +964,34 @@ public sealed class ModelStore
     // refuses up front rather than the concatenation failing at the end of a long download.
     private static long RemainingBytes(VerifiedModelManifest manifest, string staging) =>
         manifest.Payload.Files.Sum(file =>
-            Math.Max(0, file.SizeBytes - Math.Min(file.SizeBytes, PartialOrCompleteLength(staging, file))) +
-            (file.IsSharded && !File.Exists(DeliveryFiles.SafeCombine(staging, file.RelativePath)) ? file.SizeBytes : 0));
+        {
+            var joinPending = file.IsSharded && !File.Exists(DeliveryFiles.SafeCombine(staging, file.RelativePath));
+            // Parts already on disk are not fetched again (#36); the joined file still needs its own room.
+            var onDisk = joinPending
+                ? Math.Max(PartialOrCompleteLength(staging, file), PartsLength(staging, file))
+                : PartialOrCompleteLength(staging, file);
+            return Math.Max(0, file.SizeBytes - Math.Min(file.SizeBytes, onDisk)) + (joinPending ? file.SizeBytes : 0);
+        });
+
+    private static long PartsLength(string staging, ModelArtifact artifact) =>
+        artifact.Parts!.Select((part, index) => Math.Min(
+            part.SizeBytes,
+            PartialOrCompleteLength(
+                staging,
+                new ModelArtifact(ArtifactDownloader.PartName(artifact, index), part.SizeBytes, part.Sha256, part.Sources)))).Sum();
 
     private static long PartialOrCompleteLength(string staging, ModelArtifact artifact)
     {
-        var final = DeliveryFiles.SafeCombine(staging, artifact.RelativePath);
-        if (File.Exists(final))
+        // One look at each file: a download running beside this may move it away between two.
+        var path = DeliveryFiles.SafeCombine(staging, artifact.RelativePath);
+        var final = new FileInfo(path);
+        if (final.Exists)
         {
-            return new FileInfo(final).Length;
+            return final.Length;
         }
 
-        var partial = final + ".partial";
-        return File.Exists(partial) ? new FileInfo(partial).Length : 0;
+        var partial = new FileInfo(path + ".partial");
+        return partial.Exists ? partial.Length : 0;
     }
 
     internal static void EnsureDirectoryUnlocked(
