@@ -418,12 +418,14 @@ public sealed partial class MainWindow : Window, IDisposable
 
     /// <summary>A status from the crash rescue, which works behind whatever is on screen. Ref: #650.</summary>
     /// <remarks>
-    /// IT NEITHER COVERS NOR TAKES DOWN ANOTHER MESSAGE: it draws on an empty pill or over its own. The one
-    /// exception is the advisory that a recording was given up on, which is said once and so is always shown.
+    /// IT NEITHER COVERS NOR TAKES DOWN ANOTHER MESSAGE: it draws on an empty pill, over its own, or over
+    /// "Ready, press to dictate", which is up as the start-up rescue begins. The one exception is the advisory
+    /// that a recording was given up on, which is said once and so is always shown.
     /// </remarks>
     internal void SetRescueStatus(DictationStatus status) =>
         SetSessionStatus(status.KeepingWhatIsOnThePill(
-            status.State != DictationOverlayState.Advisory && _currentOverlayState != DictationOverlayState.Recovering));
+            status.State != DictationOverlayState.Advisory &&
+            _currentOverlayState is not (DictationOverlayState.Recovering or DictationOverlayState.EngineReady)));
 
     public void SetSessionStatus(DictationStatus status)
     {
