@@ -1113,6 +1113,7 @@ public sealed class OllamaModelsPresenter
             .Select(InstalledHostedRow);
         var suggestedHostedRows = (_inventory.CloudCatalogIds ?? [])
             .Where(advertisedId => !installedHostedKeys.Contains(OllamaModelCatalog.HostedCatalogKey(advertisedId)))
+            .OrderBy(advertisedId => advertisedId, StringComparer.OrdinalIgnoreCase) // their server shuffles it
             .Select(advertisedId => SuggestedHostedRow(advertisedId, busy));
 
         var allRows = installedLocalRows
