@@ -49,6 +49,7 @@ public sealed class QuietEndingTests
         Assert.Equal("one", take.Result.Text);
         Assert.False(take.Result.NobodySpoke);
         Assert.Equal(("de", "auto"), (take.Result.DetectedLanguage, take.Result.RecognitionLanguage));
+        Assert.Equal(0.6, take.Result.DetectedLanguageConfidence);
     }
 
     [Fact]
@@ -122,7 +123,7 @@ public sealed class QuietEndingTests
                 ? new Transcript(audio.SessionId, string.Empty, EngineId, NobodySpoke: true)
                 : new Transcript(
                     audio.SessionId, Requests.Count == 1 ? "one" : "two", EngineId,
-                    DetectedLanguage: "de", RecognitionLanguage: "auto"));
+                    DetectedLanguage: "de", RecognitionLanguage: "auto", DetectedLanguageConfidence: 0.6));
         }
     }
 

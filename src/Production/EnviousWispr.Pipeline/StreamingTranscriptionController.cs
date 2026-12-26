@@ -1008,15 +1008,18 @@ public sealed partial class StreamingTranscriptionController
 
         var usedFallback = tail.UsedFallback || (_lastCommittedTranscript?.UsedFallback ?? false);
         var degradedError = tail.DegradedError ?? _lastCommittedTranscript?.DegradedError;
+        // A last piece no engine read says nothing about the language: the typed words carry it.
+        var unread = tail.NobodySpoke ? _lastCommittedTranscript : null;
         return tail with
         {
             Text = joined.ToString(),
             NobodySpoke = false,
             UsedFallback = usedFallback,
             DegradedError = degradedError,
-            // A last piece no engine read says nothing about the language: the typed words carry it.
-            DetectedLanguage = tail.DetectedLanguage ?? _lastCommittedTranscript?.DetectedLanguage,
-            RecognitionLanguage = tail.RecognitionLanguage ?? _lastCommittedTranscript?.RecognitionLanguage,
+            DetectedLanguage = tail.DetectedLanguage ?? unread?.DetectedLanguage,
+            RecognitionLanguage = tail.RecognitionLanguage ?? unread?.RecognitionLanguage,
+            // With the certainty it was heard with, so an unsure language does not count toward offering to lock it.
+            DetectedLanguageConfidence = tail.DetectedLanguageConfidence ?? unread?.DetectedLanguageConfidence,
         };
     }
 
