@@ -179,7 +179,7 @@ public sealed class PolishStartTests
     [InlineData(false, TextDeliveryRoute.ClipboardPaste, "Pasted safely")]
     public void APastedTakeThatLostItsPolishSaysSo(bool polishFailed, TextDeliveryRoute route, string expected)
     {
-        var report = DeliveryReport.For(new DeliveryResult(DictationSessionId.Create(), Delivered: true, ClipboardFallback: false, route), polishFailed: polishFailed);
+        var report = DeliveryReport.For(new DeliveryResult(DictationSessionId.Create(), Delivered: true, ClipboardFallback: false, route), shortfall: polishFailed ? new PolishShortfall(PolishShortfall.Unpolished) : null);
 
         Assert.Equal(expected, report.Status().Text);
     }

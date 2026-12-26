@@ -85,6 +85,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
     private bool _hasReachedReady;
     private bool _restartUsed;
     private int _failedStarts;
+    private long _lastStartSetbackAt;
     private int _terminations;
     private volatile EgOneStartFailure _lastStartFailure;
     private volatile bool _isStarting;
@@ -161,6 +162,15 @@ public sealed class EgOneServerManager : IEgOneRuntime
         }
     }
 
+    private static readonly TimeSpan FailedStartMemory = TimeSpan.FromMinutes(5);
+
+    /// <summary>Lets the server be started again, as if it had never failed.</summary>
+    internal void ForgetFailedStarts()
+    {
+        _failedStarts = 0;
+        _restartUsed = false;
+    }
+
     public async Task<EgOneEndpoint?> EnsureReadyAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -170,6 +180,14 @@ public sealed class EgOneServerManager : IEgOneRuntime
             if (_endpoint is not null && _process is { HasExited: false })
             {
                 return _endpoint;
+            }
+
+            // TWO FAILED STARTS ARE NOT FOR EVER (#652): what stopped them, too little memory or a busy graphics
+            // card, passes, and only quitting the app brought polish back.
+            if ((_failedStarts >= 2 || _restartUsed) &&
+                _timeProvider.GetElapsedTime(_lastStartSetbackAt) >= FailedStartMemory)
+            {
+                ForgetFailedStarts();
             }
 
             if (_failedStarts >= 2)
@@ -186,6 +204,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
                 }
 
                 _restartUsed = true;
+                _lastStartSetbackAt = _timeProvider.GetTimestamp();
             }
 
             await StopOwnedProcessAsync().ConfigureAwait(false);
@@ -196,6 +215,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
                 _lastStartFailure is EgOneStartFailure.NotReady or EgOneStartFailure.Exited)
             {
                 _failedStarts++;
+                _lastStartSetbackAt = _timeProvider.GetTimestamp();
             }
 
             return endpoint;

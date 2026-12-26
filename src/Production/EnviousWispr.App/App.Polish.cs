@@ -703,6 +703,7 @@ public partial class App
                 }
 
                 NotifyWindowEgOneActivityChanged();
+                provider.ForgetFailedStarts();
                 var health = await provider.ProbeHealthAsync(linked.Token).ConfigureAwait(false);
                 var status = health.Health switch
                 {

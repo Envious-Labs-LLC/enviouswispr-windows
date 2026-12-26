@@ -279,6 +279,19 @@ public readonly record struct DictationStatus(
     public static DictationStatus LastingWarning(string text) =>
         Warning(text) with { DwellSeconds = Advisory(text).DwellSeconds };
 
+    /// <summary>Polish or translation was asked for and did not happen: the line, why, and the way out. Ref: #652.</summary>
+    /// <remarks>The bare polish line keeps a warning's short time; anything more stays long enough to read.</remarks>
+    public static DictationStatus WithoutPolish(PolishShortfall shortfall) =>
+        shortfall is { Headline: PolishShortfall.Unpolished, Reason: null }
+            ? Warning(shortfall.Headline)
+            : LastingWarning(shortfall.Headline) with
+            {
+                Subtitle = shortfall.Reason,
+                Action = shortfall.SettingsCanHelp
+                    ? new(OverlayCardCopy.PolishSetupDefaultPrimaryLabel, PillActionKind.OpenPolishSettings, "Open AI polish settings")
+                    : null,
+            };
+
     /// <summary>The capture ended by itself, so the words may stop short. The Mac's sentences. Ref: #621.</summary>
     /// <remarks>IT FOLLOWS THE TAKE'S OWN PILL, so like a late History notice it covers nothing.</remarks>
     public static DictationStatus CutShort(AppErrorCode reason) =>

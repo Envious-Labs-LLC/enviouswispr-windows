@@ -214,7 +214,7 @@ public sealed class CloudPolishProviderTests
         Assert.Equal(PolishAttemptStatus.Unavailable, result.Status);
         Assert.Equal(AppErrorCode.PolishProviderUnavailable, result.Error?.Code);
         Assert.Equal(3, handler.Exchanges.Count);
-        Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)], delays);
+        Assert.Equal([TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400)], delays);
     }
 
     [Fact]

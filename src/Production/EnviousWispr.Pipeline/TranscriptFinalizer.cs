@@ -56,6 +56,9 @@ public sealed record FinalizedTranscript(
 
     /// <summary>Target language code when AI translation produced the delivered text; otherwise null.</summary>
     public string? TranslatedLanguageCode { get; init; }
+
+    /// <summary>Translation was asked for, the words were in another language, and they stayed there. Ref: #652.</summary>
+    public bool TranslationMissed { get; init; }
 }
 
 /// <summary>
@@ -512,6 +515,10 @@ public sealed class TranscriptFinalizer
             SnippetsExpanded = records.Count,
             SnippetMask = snippetMask,
             TranslatedLanguageCode = translatedLanguageCode,
+            TranslationMissed = polishIntent == DictationPolishIntent.Translate &&
+                translationTarget is not null &&
+                !translationTarget.MatchesSpokenLanguage(effectiveSpokenLanguage) &&
+                translatedLanguageCode is null,
         };
     }
 

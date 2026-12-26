@@ -202,12 +202,12 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
     }
 
     public void ReportDelivery(DeliveryResult delivery, string? language) =>
-        Report(delivery, language, polishFailed: false);
+        Report(delivery, language, shortfall: null);
 
-    public void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language) =>
-        Report(delivery, language, polishFailed: true);
+    public void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language, PolishShortfall shortfall) =>
+        Report(delivery, language, shortfall);
 
-    private void Report(DeliveryResult delivery, string? language, bool polishFailed)
+    private void Report(DeliveryResult delivery, string? language, PolishShortfall? shortfall)
     {
         LanguageQualityObservation? observation;
         lock (_languageQualityLock)
@@ -221,7 +221,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         var report = DeliveryReport.For(
             delivery,
             matches ? observation!.Confidence : null,
-            polishFailed);
+            shortfall);
         var pill = report.Status();
         lock (_takes)
         {
