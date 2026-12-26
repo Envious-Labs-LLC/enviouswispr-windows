@@ -178,8 +178,10 @@ public sealed class ArtifactDownloadTransport
                 CompletedBytes: completedBeforeArtifact + offset,
                 TotalBytes: totalBytes));
         }
-        else
+        else if (watch.BeforeFirstWrite is null)
         {
+            // NOT WHILE FINISHED PARTS STILL STAND FOR THIS FILE. Nothing has started over until a byte arrives,
+            // and reporting a start here would empty the progress bar over bytes that are still on disk. Ref: #36.
             _observer.Observe(new(
                 DateTimeOffset.UtcNow,
                 ModelDeliveryEventCode.DownloadStarted,

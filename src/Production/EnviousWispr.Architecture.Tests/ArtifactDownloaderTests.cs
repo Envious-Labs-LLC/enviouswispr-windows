@@ -256,10 +256,13 @@ public sealed class ArtifactDownloaderTests : IDisposable
         var artifact = Sharded(bytes, bytes[..8], bytes[8..]);
 
         var cut = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+        _events.Clear();
         var offline = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
 
         Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, cut.Failure);
         Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, offline.Failure);
+        // The only progress an offline Retry may report is what is on disk, so the bar does not empty.
+        Assert.Equal([12L], _events.Select(report => report.CompletedBytes).OfType<long>());
         Assert.Equal(8, Length("model.bin.part0"));
         Assert.Equal(4, Length("model.bin.part1.partial"));
 
