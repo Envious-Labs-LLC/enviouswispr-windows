@@ -206,6 +206,11 @@ public partial class App
                 "No audio was received from your selected microphone. Check mute switches or pick another device.",
                 new PillAction("How to fix", PillActionKind.OpenMicrophoneSettings, "Open microphone settings"),
                 RichErrorVariant.MicNotResponding),
+            "rich-error-no-mic" => DictationStatus.RichError(
+                "No microphone found",
+                "Please connect one.",
+                new PillAction("How to fix", PillActionKind.OpenMicrophoneSettings, "Open microphone settings"),
+                RichErrorVariant.MicNotResponding),
             "bluetooth-card" => DictationStatus.BluetoothCard(),
             "polish-setup-card" => DictationStatus.PolishSetupCard("Choose a model for Claude.", "Select a new cloud model"),
             "remote-desktop-card" => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),

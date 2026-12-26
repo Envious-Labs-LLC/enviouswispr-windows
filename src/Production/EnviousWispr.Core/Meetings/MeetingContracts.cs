@@ -150,6 +150,15 @@ public sealed record MeetingSummaryCandidate(
     string? ProposedTitle,
     DateTimeOffset GeneratedAtUtc);
 
+/// <summary>
+/// The pieces of a meeting already written out, by segment file and position, so that a pass cut short goes on
+/// instead of starting again. Only the same engine and language may use them.
+/// </summary>
+public sealed record MeetingTranscriptProgress(
+    FinalAsrEngine Engine,
+    string? LanguageCode,
+    IReadOnlyDictionary<string, IReadOnlyList<MeetingTranscriptTurn>> Pieces);
+
 public sealed record MeetingCallParty(
     string? Name,
     string? Number,
@@ -230,6 +239,16 @@ public sealed record MeetingRecord(
 
     public bool HasAudioSegments =>
         AudioKept && (MicSegments.Count > 0 || SystemSegments.Count > 0);
+
+    /// <summary>Why a failed meeting has no words, on its page and its History card. The Mac's wording.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string FailedTranscriptText =>
+        !AudioKept ? "The audio was deleted before it was transcribed."
+        : FailureCode == nameof(AppErrorCode.ModelPackUnavailable)
+            ? "No speech engine was downloaded. Download one in Settings, then use Transcribe again."
+        : FailureCode == nameof(AppErrorCode.InvalidData) || !HasAudioSegments
+            ? "No audio could be read from this recording."
+            : "The transcript could not be made. Transcribe again to try once more.";
 
     public long EffectiveDurationMs
     {
@@ -402,6 +421,25 @@ public enum MeetingExportFormat
     Markdown = 3,
 }
 
+/// <summary>
+/// What History has of a meeting, kept as the name of an empty file in the meeting's folder: made with the
+/// meeting's first save and only renamed after, which needs no free disk space.
+/// </summary>
+public enum MeetingHistoryMark
+{
+    /// <summary>A meeting saved before this mark existed.</summary>
+    None,
+
+    /// <summary>History has never listed it.</summary>
+    NeverListed,
+
+    /// <summary>History listed it, and the last change may not have reached it.</summary>
+    Behind,
+
+    /// <summary>History is owed nothing: it lists the meeting, or the person removed it.</summary>
+    Settled,
+}
+
 public interface IMeetingStore
 {
     string MeetingsRootDirectory { get; }
@@ -428,9 +466,24 @@ public interface IMeetingStore
 
     Task ClearSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
+    /// <summary>The finished pieces of a pass that was cut short, or null. A store without them redoes the work.</summary>
+    Task<MeetingTranscriptProgress?> LoadProgressAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<MeetingTranscriptProgress?>(null);
+
+    Task SaveProgressAsync(Guid meetingId, MeetingTranscriptProgress progress, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    Task ClearProgressAsync(Guid meetingId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
     Task DeleteMeetingAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    MeetingHistoryMark ReadHistoryMark(Guid meetingId) => MeetingHistoryMark.None;
+
+    void SetHistoryMark(Guid meetingId, MeetingHistoryMark mark)
+    {
+    }
 
     Task<IReadOnlyList<MeetingRecord>> RecoverInterruptedOnLaunchAsync(
         DateTimeOffset nowUtc,

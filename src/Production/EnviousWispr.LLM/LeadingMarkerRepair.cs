@@ -93,8 +93,10 @@ public static class LeadingMarkerRepair
         var separator = needsComma ? ", " : " ";
 
         var body = trimmedOutput;
+        // Made small only when it was small as spoken, so "Actually, Sarah" keeps its name (#668).
         if (!KeepCapitalized.Contains(firstOutputNormalized) &&
             string.Equals(firstOutputNormalized, secondInputNormalized, StringComparison.Ordinal) &&
+            char.IsLower(inputTokens[1].FirstOrDefault(char.IsLetter)) &&
             RestHasNoUppercase(firstOutputToken) &&
             StartsWithUppercaseRune(body, out var firstRuneLength, out var lowerFirst))
         {

@@ -9,6 +9,8 @@ using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Meetings;
 using EnviousWispr.Services.Runtime;
+using EnviousWispr.Core.History;
+using EnviousWispr.Services.History;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -293,6 +295,188 @@ public sealed class MeetingDeviceLossTests : IDisposable
         await coordinator.WaitForIdleAsync().WaitAsync(Patience);
         // Written at the stop and again after the final pass, and said once.
         Assert.Equal([false], stillListed);
+    }
+
+    [Fact]
+    public async Task AMeetingHistoryRefusedIsAddedOnceByALaterStart()
+    {
+        using var store = new MeetingStore(Path.Combine(_directory, "Meetings"));
+        using var arbiter = new RuntimeResourceArbiter();
+        var history = new FakeHistoryStore { Answers = true, Reject = true };
+        var factory = new Factory();
+        var historyOn = true;
+        Guid id;
+        await using (var first = Coordinator(store, history, arbiter, factory, () => historyOn))
+        {
+            id = await RecordAsync(first, factory);
+        }
+
+        // A meeting saved before this change carries no mark, and is left as it is.
+        await store.SaveRecordAsync(Meeting(Guid.NewGuid()) with { State = MeetingLifecycleState.Ready });
+        history.Reject = false;
+        await using var next = Coordinator(store, history, arbiter, factory, () => historyOn);
+        historyOn = false;
+        await next.WriteOwedHistoryAsync();
+        historyOn = true;
+        await next.StartMeetingAsync("Now");
+        await next.WriteOwedHistoryAsync();
+        Assert.Empty(history.Added);
+        await next.StopMeetingAsync();
+        await next.WaitForIdleAsync().WaitAsync(Patience);
+        history.Added.Clear();
+
+        await next.WriteOwedHistoryAsync();
+        var record = (await store.TryGetAsync(id))!;
+        var entry = Assert.Single(history.Added);
+        Assert.Equal(
+            (record.HistoryEntryId, "Call", record.CreatedAtUtc, "[00:00] Call audio: Hello."),
+            (entry.Id, entry.TargetAppName, entry.CreatedAt, entry.Text));
+        await next.WriteOwedHistoryAsync();
+        Assert.Single(history.Added);
+
+        // Removed from History with its folder left behind, as a delete cut short leaves it: stays away.
+        history.Added.Clear();
+        await next.WriteOwedHistoryAsync();
+        Assert.Empty(history.Added);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AChangeHistoryRefusedReachesItLaterUnlessThePersonRemovedTheMeeting(bool removed, bool unmarked)
+    {
+        using var store = new MeetingStore(Path.Combine(_directory, "Meetings"));
+        using var arbiter = new RuntimeResourceArbiter();
+        var history = new FakeHistoryStore { Answers = true };
+        var factory = new Factory();
+        await using var coordinator = Coordinator(store, history, arbiter, factory);
+        var id = await RecordAsync(coordinator, factory);
+        if (unmarked)
+        {
+            // As a meeting saved before there were marks.
+            File.Delete(Assert.Single(Directory.GetFiles(_directory, "history.*", SearchOption.AllDirectories)));
+        }
+
+        history.Reject = true;
+        await coordinator.RenameMeetingAsync(id, "Renamed");
+        history.Reject = false;
+        if (removed)
+        {
+            history.Added.Clear();
+        }
+
+        await coordinator.WriteOwedHistoryAsync();
+
+        Assert.Equal(removed ? null : "Renamed", history.Added.LastOrDefault()?.TargetAppName);
+    }
+
+    [Fact]
+    public async Task AfterDeleteAllAMeetingHistoryNeverListedStaysAway()
+    {
+        using var store = new MeetingStore(Path.Combine(_directory, "Meetings"));
+        using var arbiter = new RuntimeResourceArbiter();
+        var history = new FakeHistoryStore { Reject = true };
+        var factory = new Factory();
+        await using var coordinator = Coordinator(store, history, arbiter, factory);
+        await RecordAsync(coordinator, factory);
+        history.Reject = false;
+        using var real = new SqliteHistoryStore(Path.Combine(_directory, "history.db"));
+        var cleared = 0;
+        real.Cleared += () => cleared++;
+        Assert.True((await real.ClearAsync()).Succeeded);
+        Assert.Equal(1, cleared);
+
+        await coordinator.ForgetOwedHistoryAsync();
+        await coordinator.WriteOwedHistoryAsync();
+
+        Assert.Empty(history.Added);
+    }
+
+    [Fact]
+    public async Task DeleteAllWhileALaterStartIsStillWritingLeavesTheMeetingOut()
+    {
+        using var store = new MeetingStore(Path.Combine(_directory, "Meetings"));
+        using var arbiter = new RuntimeResourceArbiter();
+        var history = new FakeHistoryStore { Reject = true };
+        var factory = new Factory();
+        await using var coordinator = Coordinator(store, history, arbiter, factory);
+        await RecordAsync(coordinator, factory);
+        history.Reject = false;
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        history.BeforeAdd = token =>
+        {
+            waiting.TrySetResult();
+            return Task.Delay(Timeout.Infinite, token);
+        };
+
+        var writing = coordinator.WriteOwedHistoryAsync();
+        await waiting.Task.WaitAsync(Patience);
+        await coordinator.ForgetOwedHistoryAsync();
+        await writing.WaitAsync(Patience);
+        history.BeforeAdd = null;
+        await coordinator.WriteOwedHistoryAsync();
+
+        Assert.Empty(history.Added);
+    }
+
+    [Fact]
+    public async Task AMeetingStoppedOnAFullDiskIsInHistoryAfterTheNextStart()
+    {
+        using var store = new MeetingStore(Path.Combine(_directory, "Meetings"));
+        using var arbiter = new RuntimeResourceArbiter();
+        var history = new FakeHistoryStore { Answers = true };
+        var factory = new Factory();
+        var full = false;
+        Guid id;
+        await using (var first = Coordinator(
+            new Wave5BEnviousMeetPhase1Tests.InterceptingSaveMeetingStore(store, _ => full), history, arbiter, factory))
+        {
+            id = (await first.StartMeetingAsync("Call")).Record!.Id;
+            factory.Captures[^1].Emit(1_600);
+            full = history.Reject = true;
+            Assert.False((await first.StopMeetingAsync()).Succeeded);
+        }
+
+        history.Reject = false;
+        await using var next = Coordinator(store, history, arbiter, factory);
+        await next.RecoverInterruptedMeetingsAsync();
+        await next.WriteOwedHistoryAsync();
+        await next.WaitForIdleAsync().WaitAsync(Patience);
+
+        Assert.Equal(
+            ((await store.TryGetAsync(id))!.HistoryEntryId, "Call", "[00:00] Call audio: Hello."),
+            (history.Added[^1].Id, history.Added[^1].TargetAppName, history.Added[^1].Text));
+    }
+
+    private static MeetingCoordinator Coordinator(
+        IMeetingStore store,
+        IHistoryStore history,
+        RuntimeResourceArbiter arbiter,
+        Factory factory,
+        Func<bool>? historyOn = null) =>
+        new(new MeetingCoordinatorEnvironment(
+            new WasapiMeetingRecorder(factory, new Deterministic.ManualClock()),
+            store,
+            history,
+            arbiter,
+            () => new FakeEngine("Hello."),
+            () => FinalAsrEngine.Parakeet,
+            _ => Task.FromResult<AudioDeviceId?>(null),
+            () => [],
+            MeetingWaveMixer.ReadMono16KhzWav,
+            () => false,
+            () => arbiter.CurrentBackgroundToken,
+            () => 30,
+            IsHistoryEnabled: historyOn));
+
+    private static async Task<Guid> RecordAsync(MeetingCoordinator coordinator, Factory factory)
+    {
+        var start = await coordinator.StartMeetingAsync("Call");
+        factory.Captures[^1].Emit(1_600);
+        await coordinator.StopMeetingAsync();
+        await coordinator.WaitForIdleAsync().WaitAsync(Patience);
+        return start.Record!.Id;
     }
 
     [Fact]

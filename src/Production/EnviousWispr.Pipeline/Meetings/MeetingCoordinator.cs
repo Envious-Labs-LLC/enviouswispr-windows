@@ -19,7 +19,8 @@ public sealed record MeetingEnginePassResolution(
     string? RequestedEngineId = null,
     string? FallbackNote = null,
     bool DisposeEngineAfterPass = false,
-    string? EffectiveLanguageCode = null);
+    string? EffectiveLanguageCode = null,
+    bool NoModelInstalled = false);
 
 public sealed record MeetingCoordinatorEnvironment(
     IMeetingRecorder Recorder,
@@ -38,7 +39,9 @@ public sealed record MeetingCoordinatorEnvironment(
     Action<MeetingTrackKind, ReadOnlyMemory<float>, long>? OnLiveSamples = null,
     Func<string?>? GetExternalStartBlocker = null,
     Func<MeetingPreferences>? GetMeetingPreferences = null,
-    Func<MeetingRecord, CancellationToken, Task<MeetingEnginePassResolution>>? ResolvePassEngineAsync = null);
+    Func<MeetingRecord, CancellationToken, Task<MeetingEnginePassResolution>>? ResolvePassEngineAsync = null,
+    Func<bool>? IsSpeechEngineChanging = null,
+    Func<bool>? IsHistoryEnabled = null);
 
 public sealed record MeetingStartResult(
     bool Succeeded,
@@ -63,6 +66,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     private readonly MeetingCoordinatorEnvironment _env;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
+    private readonly CancellationTokenSource _historyCleared = new();
     private readonly SemaphoreSlim _workerGate = new(1, 1);
     private readonly ConcurrentQueue<Guid> _pendingQueue = new();
     private readonly HashSet<Guid> _enqueuedIds = [];
@@ -484,6 +488,12 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             return false;
         }
 
+        // Asking again for a finished meeting means hearing it again: no piece of the last pass is reused.
+        if (record.State == MeetingLifecycleState.Ready)
+        {
+            await _env.Store.ClearProgressAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        }
+
         var prefs = _env.GetMeetingPreferences?.Invoke();
         var effectiveRequestedEngineId = !string.IsNullOrWhiteSpace(engineIdOverride)
             ? MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(engineIdOverride)
@@ -641,13 +651,29 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        // The words are made from the audio, so it stays while the meeting waits for them or gets them.
+        lock (_queueLock)
+        {
+            if (_activeFinalPassId == meetingId || _enqueuedIds.Contains(meetingId))
+            {
+                return false;
+            }
+        }
+
         var record = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
-        if (record is null || record.State == MeetingLifecycleState.Recording)
+        if (record?.State is not (MeetingLifecycleState.Ready or MeetingLifecycleState.Failed))
         {
             return false;
         }
 
         await _env.Store.DeleteAudioAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        // A failed meeting's card says why it has no words, and without the audio that changes.
+        if (record.State == MeetingLifecycleState.Failed &&
+            await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false) is { } kept)
+        {
+            await UpsertHistoryEntryAsync(kept, cancellationToken).ConfigureAwait(false);
+        }
+
         MeetingUpdated?.Invoke(meetingId);
         return true;
     }
@@ -817,14 +843,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
             if (!record.HasAudioSegments)
             {
-                var readyEmpty = record with { State = MeetingLifecycleState.Ready };
-                await _env.Store.SaveRecordAsync(readyEmpty, cancellationToken).ConfigureAwait(false);
-                if (!IsMeetingDeleted(meetingId))
-                {
-                    await UpsertHistoryEntryAsync(readyEmpty, cancellationToken).ConfigureAwait(false);
-                    MeetingUpdated?.Invoke(meetingId);
-                }
-
+                await SaveFailedPassAsync(meetingId, AppErrorCode.InvalidData).ConfigureAwait(false);
                 return;
             }
 
@@ -836,17 +855,22 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             await _env.Store.SaveRecordAsync(processingRecord, cancellationToken).ConfigureAwait(false);
             MeetingUpdated?.Invoke(meetingId);
 
+            var pass = new MeetingPass(processingRecord);
             try
             {
-                MeetingEnginePassResolution? resolution = null;
                 try
                 {
-                    resolution = await ResolvePassEngineYieldingToDictationAsync(processingRecord, cancellationToken)
+                    var resolution = await ResolvePassEngineYieldingToDictationAsync(processingRecord, cancellationToken)
                         .ConfigureAwait(false);
+                    pass.Resolution = resolution;
                     if (!resolution.Succeeded || resolution.Engine is null)
                     {
+                        // An installed engine that would not start is not a missing download.
+                        pass.Failure = resolution.NoModelInstalled ? AppErrorCode.ModelPackUnavailable : AppErrorCode.TranscriptionFailed;
                         throw new InvalidOperationException("No transcription engine is available for meeting final pass.");
                     }
+
+                    await LoadFinishedPiecesAsync(pass, cancellationToken).ConfigureAwait(false);
 
                     var directory = _env.Store.GetMeetingDirectory(meetingId);
                     var turns = new List<MeetingTranscriptTurn>();
@@ -856,7 +880,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         directory,
                         MeetingTrackKind.Microphone,
                         processingRecord.MicSegments,
-                        resolution,
+                        pass,
                         turns,
                         id => usedEngineId ??= id,
                         cancellationToken).ConfigureAwait(false);
@@ -865,10 +889,18 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         directory,
                         MeetingTrackKind.System,
                         processingRecord.SystemSegments,
-                        resolution,
+                        pass,
                         turns,
                         id => usedEngineId ??= id,
                         cancellationToken).ConfigureAwait(false);
+
+                    if (!pass.ReadAudio)
+                    {
+                        await SaveFailedPassAsync(meetingId, AppErrorCode.InvalidData).ConfigureAwait(false);
+                        return;
+                    }
+
+                    resolution = pass.Resolution;
 
                     turns.Sort(static (a, b) =>
                     {
@@ -911,28 +943,13 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         return;
                     }
 
+                    await _env.Store.ClearProgressAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
                     await UpsertHistoryEntryAsync(ready, cancellationToken).ConfigureAwait(false);
                     MeetingUpdated?.Invoke(meetingId);
                 }
                 finally
                 {
-                    if (resolution is { DisposeEngineAfterPass: true, Engine: not null })
-                    {
-                        try
-                        {
-                            if (resolution.Engine is IAsyncDisposable asyncDisposable)
-                            {
-                                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
-                            }
-                            else if (resolution.Engine is IDisposable disposable)
-                            {
-                                disposable.Dispose();
-                            }
-                        }
-                        catch
-                        {
-                        }
-                    }
+                    await DisposePassEngineAsync(pass.Resolution).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (disposeToken.IsCancellationRequested)
@@ -945,22 +962,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
             catch
             {
-                if (IsMeetingDeleted(meetingId))
-                {
-                    return;
-                }
-
-                var latest = await _env.Store.TryGetAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
-                if (latest is not null && !latest.DeletionRequested && !IsMeetingDeleted(meetingId))
-                {
-                    var failed = latest with
-                    {
-                        State = MeetingLifecycleState.Failed,
-                        FailureCode = AppErrorCode.TranscriptionFailed.ToString(),
-                    };
-                    await _env.Store.SaveRecordAsync(failed, CancellationToken.None).ConfigureAwait(false);
-                    MeetingUpdated?.Invoke(meetingId);
-                }
+                await SaveFailedPassAsync(meetingId, pass.Failure).ConfigureAwait(false);
             }
         }
         finally
@@ -973,6 +975,128 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     _activeFinalPassCts = null;
                 }
             }
+        }
+    }
+
+    /// <summary>A pass that could not write the meeting out says so on its page and its History card.</summary>
+    private async Task SaveFailedPassAsync(Guid meetingId, AppErrorCode failure)
+    {
+        var latest = await _env.Store.TryGetAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
+        if (latest is null || latest.DeletionRequested || IsMeetingDeleted(meetingId))
+        {
+            return;
+        }
+
+        var failed = latest with { State = MeetingLifecycleState.Failed, FailureCode = failure.ToString() };
+        await _env.Store.SaveRecordAsync(failed, CancellationToken.None).ConfigureAwait(false);
+        await UpsertHistoryEntryAsync(failed, CancellationToken.None).ConfigureAwait(false);
+        MeetingUpdated?.Invoke(meetingId);
+    }
+
+    /// <summary>What one pass carries from piece to piece.</summary>
+    private sealed class MeetingPass(MeetingRecord record)
+    {
+        public MeetingRecord Record { get; } = record;
+
+        public MeetingEnginePassResolution? Resolution { get; set; }
+
+        /// <summary>What each piece already written out said: no turn when the engine heard no words.</summary>
+        public Dictionary<string, IReadOnlyList<MeetingTranscriptTurn>> Pieces { get; } = new(StringComparer.Ordinal);
+
+        public bool ReadAudio { get; set; }
+
+        public AppErrorCode Failure { get; set; } = AppErrorCode.TranscriptionFailed;
+    }
+
+    /// <summary>A pass cut short by a close goes on from its finished pieces, with the same engine and language.</summary>
+    private async Task LoadFinishedPiecesAsync(MeetingPass pass, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var kept = await _env.Store.LoadProgressAsync(pass.Record.Id, cancellationToken).ConfigureAwait(false);
+            if (kept?.Pieces is not null &&
+                kept.Engine == pass.Resolution!.EffectiveEngine &&
+                string.Equals(kept.LanguageCode, pass.Resolution.EffectiveLanguageCode, StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var piece in kept.Pieces)
+                {
+                    pass.Pieces[piece.Key] = piece.Value;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Unreadable pieces are done again.
+        }
+    }
+
+    private async Task KeepFinishedPiecesAsync(MeetingPass pass)
+    {
+        try
+        {
+            var progress = new MeetingTranscriptProgress(
+                pass.Resolution!.EffectiveEngine,
+                pass.Resolution.EffectiveLanguageCode,
+                pass.Pieces);
+            await _env.Store.SaveProgressAsync(pass.Record.Id, progress, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Keeping the pieces only saves time after a close; it never fails the meeting.
+        }
+    }
+
+    /// <summary>
+    /// Dictation's engine, which this pass was borrowing, was changed or its model removed. The meeting keeps the
+    /// engine it started with, on one of its own, so one transcript comes from one engine.
+    /// </summary>
+    private async Task KeepPassEngineAsync(MeetingPass pass, CancellationToken cancellationToken)
+    {
+        var mine = pass.Resolution!;
+        var next = await ResolvePassEngineYieldingToDictationAsync(
+            pass.Record with
+            {
+                RequestedEngineId = FinalAsrEngineChoices.ToPersistedValue(mine.EffectiveEngine),
+                TranscriptLanguageCode = mine.EffectiveLanguageCode,
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (next.Succeeded && next.Engine is not null && next.EffectiveEngine == mine.EffectiveEngine &&
+            string.Equals(next.EffectiveLanguageCode, mine.EffectiveLanguageCode, StringComparison.OrdinalIgnoreCase))
+        {
+            pass.Resolution = next with { FallbackNote = mine.FallbackNote };
+            return;
+        }
+
+        pass.Failure = next.NoModelInstalled ? AppErrorCode.ModelPackUnavailable : AppErrorCode.TranscriptionFailed;
+        await DisposePassEngineAsync(next).ConfigureAwait(false);
+        throw new InvalidOperationException("The meeting's speech engine is no longer available.");
+    }
+
+    private bool SharedEngineReplaced(MeetingEnginePassResolution resolution) =>
+        !resolution.DisposeEngineAfterPass &&
+        (_env.IsSpeechEngineChanging?.Invoke() == true ||
+            !ReferenceEquals(_env.GetTranscriptionEngine(), resolution.Engine));
+
+    private static async Task DisposePassEngineAsync(MeetingEnginePassResolution? resolution)
+    {
+        if (resolution is not { DisposeEngineAfterPass: true, Engine: not null })
+        {
+            return;
+        }
+
+        try
+        {
+            if (resolution.Engine is IAsyncDisposable asyncDisposable)
+            {
+                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+            }
+            else if (resolution.Engine is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+        catch
+        {
         }
     }
 
@@ -1035,14 +1159,15 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             RequestedEngineId: record.RequestedEngineId,
             FallbackNote: null,
             DisposeEngineAfterPass: false,
-            EffectiveLanguageCode: record.TranscriptLanguageCode);
+            EffectiveLanguageCode: record.TranscriptLanguageCode,
+            NoModelInstalled: sharedEngine is null);
     }
 
     private async Task TranscribeTrackSegmentsAsync(
         string meetingDirectory,
         MeetingTrackKind track,
         IReadOnlyList<MeetingSegmentInfo> segments,
-        MeetingEnginePassResolution resolution,
+        MeetingPass pass,
         List<MeetingTranscriptTurn> destination,
         Action<string> reportEngineId,
         CancellationToken cancellationToken)
@@ -1056,6 +1181,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 continue;
             }
 
+            pass.ReadAudio = true;
             var offsetSamples = 0;
             while (offsetSamples < samples.Length)
             {
@@ -1076,22 +1202,31 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     var pieceStartMs = segment.StartMs + (long)Math.Round(offsetSamples * 1000.0 / MeetingAudioFormat.SampleRate);
                     var pieceEndMs = segment.StartMs + (long)Math.Round((offsetSamples + pieceLen) * 1000.0 / MeetingAudioFormat.SampleRate);
 
-                    var text = await TranscribePieceYieldingToDictationAsync(
-                        samples.AsMemory(offsetSamples, pieceLen),
-                        resolution,
-                        reportEngineId,
-                        cancellationToken).ConfigureAwait(false);
-
-                    if (!string.IsNullOrWhiteSpace(text))
+                    var key = $"{segment.FileName}:{offsetSamples}:{pieceLen}";
+                    if (!pass.Pieces.TryGetValue(key, out var heard))
                     {
-                        destination.Add(new MeetingTranscriptTurn(
-                            Guid.NewGuid(),
-                            track,
-                            pieceStartMs,
-                            Math.Max(pieceEndMs, pieceStartMs + 1),
-                            text.Trim(),
-                            text.Trim()));
+                        var text = await TranscribePieceYieldingToDictationAsync(
+                            samples.AsMemory(offsetSamples, pieceLen),
+                            pass,
+                            reportEngineId,
+                            cancellationToken).ConfigureAwait(false);
+                        heard = string.IsNullOrWhiteSpace(text)
+                            ? []
+                            :
+                            [
+                                new MeetingTranscriptTurn(
+                                    Guid.NewGuid(),
+                                    track,
+                                    pieceStartMs,
+                                    Math.Max(pieceEndMs, pieceStartMs + 1),
+                                    text.Trim(),
+                                    text.Trim()),
+                            ];
+                        pass.Pieces[key] = heard;
+                        await KeepFinishedPiecesAsync(pass).ConfigureAwait(false);
                     }
+
+                    destination.AddRange(heard);
                 }
 
                 offsetSamples += pieceLen;
@@ -1101,7 +1236,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     private async Task<string?> TranscribePieceYieldingToDictationAsync(
         ReadOnlyMemory<float> pieceSamples,
-        MeetingEnginePassResolution resolution,
+        MeetingPass pass,
         Action<string> reportEngineId,
         CancellationToken cancellationToken)
     {
@@ -1109,23 +1244,13 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         {
             await WaitUntilDictationIdleAsync(cancellationToken).ConfigureAwait(false);
 
-            var engine = resolution.Engine
-                ?? throw new InvalidOperationException("No transcription engine is available for meeting final pass.");
-            if (!resolution.DisposeEngineAfterPass &&
-                _env.GetTranscriptionEngine() is { } currentShared &&
-                !ReferenceEquals(currentShared, engine))
+            if (SharedEngineReplaced(pass.Resolution!))
             {
-                if (MeetingTranscriptEngineCatalog.TryParseEngine(currentShared.EngineId, out var currentEngine) &&
-                    currentEngine == resolution.EffectiveEngine)
-                {
-                    engine = currentShared;
-                }
-                else
-                {
-                    throw new InvalidOperationException(
-                        $"Shared dictation engine changed mid-pass from '{resolution.EffectiveEngineId}' to '{currentShared.EngineId}'.");
-                }
+                await KeepPassEngineAsync(pass, cancellationToken).ConfigureAwait(false);
             }
+
+            var engine = pass.Resolution!.Engine
+                ?? throw new InvalidOperationException("No transcription engine is available for meeting final pass.");
             var resourceKind = engine is IRuntimeResourceScoped scoped
                 ? scoped.ResourceKind
                 : RuntimeResourceKind.Cpu;
@@ -1202,19 +1327,105 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 // Yielded due to live dictation preemption during resource wait or worker run; wait for dictation to finish and retry this piece cleanly.
                 await Task.Delay(_isDictationYieldDelayMs, cancellationToken).ConfigureAwait(false);
             }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested && SharedEngineReplaced(pass.Resolution!))
+            {
+                // The change took the engine away under this piece: do it again on the meeting's own.
+                await Task.Delay(_isDictationYieldDelayMs, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
     private async Task WaitUntilDictationIdleAsync(CancellationToken cancellationToken)
     {
-        while (_env.IsDictationActive())
+        // Speech engines being swapped count as busy: a piece sent into the swap would fail with it.
+        while (_env.IsDictationActive() || _env.IsSpeechEngineChanging?.Invoke() == true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.Delay(_isDictationYieldDelayMs, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async Task UpsertHistoryEntryAsync(MeetingRecord record, CancellationToken cancellationToken)
+    /// <summary>
+    /// At start: writes the finished meetings History is still owed, because it refused one or the app ended
+    /// first. One it listed and no longer does was removed by the person, and stays removed.
+    /// </summary>
+    public async Task WriteOwedHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_env.IsHistoryEnabled?.Invoke() == false)
+        {
+            return;
+        }
+
+        // "Delete all history" ends this: a write still waiting for History is cancelled, and none follows.
+        using var writing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _historyCleared.Token);
+        try
+        {
+            foreach (var listed in await _env.Store.LoadAllAsync(writing.Token).ConfigureAwait(false))
+            {
+                if (_env.Store.ReadHistoryMark(listed.Id) is not
+                    (MeetingHistoryMark.NeverListed or MeetingHistoryMark.Behind))
+                {
+                    continue;
+                }
+
+                // The gate a start and a stop take: a start waits for this one write, and none is made while a
+                // meeting records.
+                await _sessionGate.WaitAsync(writing.Token).ConfigureAwait(false);
+                try
+                {
+                    if (_activeSession is not null)
+                    {
+                        return;
+                    }
+
+                    // READ AGAIN UNDER THE GATE: a rename or a removal may have come since the list was read.
+                    var record = await _env.Store.TryGetAsync(listed.Id, writing.Token).ConfigureAwait(false);
+                    var mark = _env.Store.ReadHistoryMark(listed.Id);
+                    if (record?.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed &&
+                        (mark == MeetingHistoryMark.NeverListed ||
+                            (mark == MeetingHistoryMark.Behind &&
+                                await HistoryListsAsync(record.HistoryEntryId).ConfigureAwait(false))))
+                    {
+                        // Said when it was refused; a start does not say it again.
+                        await UpsertHistoryEntryAsync(record, writing.Token, sayRefusal: false).ConfigureAwait(false);
+                        MeetingUpdated?.Invoke(record.Id);
+                    }
+                }
+                finally
+                {
+                    _sessionGate.Release();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (
+            _historyCleared.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    /// <summary>
+    /// After "Delete all history": a meeting History never listed was not in the question's count, and it is
+    /// not added later either. Its folder is left as it is.
+    /// </summary>
+    public async Task ForgetOwedHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        // Before the first await, so it happens while History is still clearing.
+        _historyCleared.Cancel();
+        foreach (var record in await _env.Store.LoadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (record.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed &&
+                _env.Store.ReadHistoryMark(record.Id) == MeetingHistoryMark.NeverListed)
+            {
+                _env.Store.SetHistoryMark(record.Id, MeetingHistoryMark.Settled);
+            }
+        }
+    }
+
+    private async Task UpsertHistoryEntryAsync(
+        MeetingRecord record,
+        CancellationToken cancellationToken,
+        bool sayRefusal = true)
     {
         if (record.HistoryEntryId == Guid.Empty || IsMeetingDeleted(record.Id))
         {
@@ -1234,12 +1445,25 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var timingSidecar = string.Equals(entry.Text, record.TranscriptText, StringComparison.Ordinal)
             ? sidecar
             : null;
+        // MARKED BEFORE THE WRITE, so a write that is refused or cut short is still owed at the next start.
+        // A meeting saved before there were marks has none; the change to its row is owed all the same.
+        var mark = _env.Store.ReadHistoryMark(record.Id);
+        if (mark == MeetingHistoryMark.Settled ||
+            (mark == MeetingHistoryMark.None && await HistoryListsAsync(entry.Id).ConfigureAwait(false)))
+        {
+            _env.Store.SetHistoryMark(record.Id, MeetingHistoryMark.Behind);
+        }
+
         var saved = await _env.HistoryStore
             .AddAsync(entry, retentionDays, _timeProvider.GetUtcNow(), timingSidecar, cancellationToken)
             .ConfigureAwait(false);
+        if (saved.Succeeded)
+        {
+            _env.Store.SetHistoryMark(record.Id, MeetingHistoryMark.Settled);
+        }
         // SAID ONCE FOR A MEETING: its row is written again after the final pass, and on a rename, and a History
         // that refused it then will most likely refuse it again.
-        if (!saved.Succeeded && _historyRefusalsSaid.TryAdd(record.Id, 0))
+        else if (sayRefusal && _historyRefusalsSaid.TryAdd(record.Id, 0))
         {
             HistorySaveRefused?.Invoke(record.Id, await HistoryListsAsync(entry.Id).ConfigureAwait(false));
         }
@@ -1279,6 +1503,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     : $"{record.Title}\n\n{PendingTranscriptPlaceholder}",
             _ when !string.IsNullOrWhiteSpace(record.TranscriptText) =>
                 record.TranscriptText,
+            MeetingLifecycleState.Failed => record.FailedTranscriptText,
             _ => EmptyTranscriptPlaceholder,
         };
         var displayText = TruncateForHistory(fullDisplayText, DictationHistoryEntry.MaximumTextLength);
@@ -1425,6 +1650,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
         _disposeCts.Dispose();
         _sessionGate.Dispose();
+        _historyCleared.Dispose();
         _workerGate.Dispose();
     }
 

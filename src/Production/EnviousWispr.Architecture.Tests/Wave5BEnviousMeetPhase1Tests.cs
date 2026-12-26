@@ -141,7 +141,6 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 DiagnosticRetentionDays: 14,
                 ShareTelemetry: false,
                 TelemetryAvailable: false,
-                MicrophoneId: null,
                 PasteLastShortcut: "Alt+Shift+Z",
                 CopyLastShortcut: "Ctrl+Shift+F9"));
 
@@ -1220,7 +1219,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
         }
     }
 
-    private sealed class InterceptingSaveMeetingStore(
+    internal sealed class InterceptingSaveMeetingStore(
         IMeetingStore inner,
         Func<MeetingRecord, bool> failSavePredicate) : IMeetingStore
     {

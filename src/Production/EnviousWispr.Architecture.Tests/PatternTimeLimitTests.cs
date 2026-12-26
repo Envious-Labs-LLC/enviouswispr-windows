@@ -87,6 +87,16 @@ public sealed class PatternTimeLimitTests
         Assert.Equal("We split it and/or keep it today.", Assert.Single(world.Delivery.Requests).Text.Text);
     }
 
+    [Fact]
+    public void AWrapperLineStaysWhenItsCheckRunsOutOfTime()
+    {
+        const string Line = "Here is the cleaned version of your text:";
+        using var expired = ExpiredPattern.Of(typeof(PolishOutputGuard), "AboutTheTextLineRegex");
+        Assert.Throws<RegexMatchTimeoutException>(() => expired.Pattern.IsMatch(Line));
+
+        Assert.Equal(Line + "\nShip it.", PolishOutputGuard.StripPreamble("ship it", Line + "\nShip it."));
+    }
+
     private static ComposedSessionWorld PolishedTake(string spoken, string answer)
     {
         var world = ComposedSessionWorld.Create(spoken);

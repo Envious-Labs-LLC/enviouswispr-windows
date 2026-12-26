@@ -114,9 +114,13 @@ public interface ISessionRecoveryState
         CancellationToken cancellationToken = default) =>
         CommitOrOpenAudioSpoolAsync(sessionId, dictationPreferences, canPersistRecovery, cancellationToken);
 
+    /// <summary>Finishes the take's recording file. The task ends when the file is closed; a caller may go on without it.</summary>
     Task FlushAndFinalizeAudioSpoolAsync(
         DictationSessionId sessionId,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    /// <summary>Waits a short while for the take's recording file to be finished; false when the disk has not answered.</summary>
+    Task<bool> WaitForRecordingCopyAsync(DictationSessionId sessionId) => Task.FromResult(true);
 
     Task DiscardAudioSpoolAsync(DictationSessionId? sessionId = null) => Task.CompletedTask;
 
@@ -140,6 +144,11 @@ public sealed class SessionPersistence : ISessionRecoveryState
     private readonly Func<DictationPreferences>? _dictationPreferences;
     private readonly object _spoolGate = new();
     private readonly List<Task> _pendingHistorySaves = [];
+    /// <summary>Recording files still being finished, by take, and the removals queued behind them.</summary>
+    private readonly Dictionary<Guid, Task> _copiesBeingFinished = [];
+    private readonly List<Task> _queuedRemovals = [];
+    /// <summary>How long anything waits for a recording file the disk has not finished, as the exit waits for History.</summary>
+    private static readonly TimeSpan CopyPatience = TimeSpan.FromSeconds(5);
     private List<float[]>? _stagedAudioPackets;
     private IRecoverySpoolWriter? _activeSpoolWriter;
     private DictationSessionId? _activeSpoolSessionId;
@@ -233,8 +242,11 @@ public sealed class SessionPersistence : ISessionRecoveryState
         Volatile.Write(ref _undoOffer, null);
     }
 
-    /// <summary>A cancelled dictation deleted from History leaves Home too; null means all of History was deleted.
-    /// The copy of the last dictation held in memory goes when its entry does.</summary>
+    /// <summary>
+    /// A cancelled dictation deleted from History leaves Home too; null means all of History was deleted,
+    /// and then no recording file still being finished stays behind. The copy of the last dictation held in
+    /// memory goes when its entry does.
+    /// </summary>
     public Task ForgetCancelledAsync(IReadOnlyCollection<Guid>? deletedEntries)
     {
         if (Volatile.Read(ref _lastDictation) is { } last &&
@@ -242,6 +254,21 @@ public sealed class SessionPersistence : ISessionRecoveryState
         {
             // Only the copy that was matched: a take finishing at this moment keeps its own.
             Interlocked.CompareExchange(ref _lastDictation, null, last);
+        }
+
+        if (deletedEntries is null)
+        {
+            // A file still being finished cannot be deleted yet, so it goes as soon as it is closed (#663).
+            Guid[] unfinished;
+            lock (_spoolGate)
+            {
+                unfinished = [.. _copiesBeingFinished.Keys];
+            }
+
+            foreach (var id in unfinished)
+            {
+                RemoveWhenFinished(new DictationSessionId(id));
+            }
         }
 
         return Volatile.Read(ref _offeredUndo) is { } offer &&
@@ -649,10 +676,15 @@ public sealed class SessionPersistence : ISessionRecoveryState
     }
 
     /// <summary>
-    /// Detaches the live capture sink, flushes buffered PCM packets, writes the authenticated
-    /// Finalizing frame, and closes the writer stream before ASR runs.
+    /// Detaches the live capture sink, hands the buffered packets to the writer, and finishes the recording
+    /// file: the authenticated Finalizing frame, the run state's note, the close.
     /// </summary>
-    public async Task FlushAndFinalizeAudioSpoolAsync(
+    /// <remarks>
+    /// THE DICTATION DOES NOT WAIT FOR THIS (#663). The audio is in memory, so transcription runs beside it;
+    /// the task returned is for the callers that must have the file on disk first. The file stays this take's
+    /// until it is finished, and nothing removes it before then.
+    /// </remarks>
+    public Task FlushAndFinalizeAudioSpoolAsync(
         DictationSessionId sessionId,
         CancellationToken cancellationToken = default)
     {
@@ -677,37 +709,67 @@ public sealed class SessionPersistence : ISessionRecoveryState
 
         if (writer is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        try
+        var finishing = FinishRecordingCopyAsync(sessionId, writer, staged, cancellationToken);
+        lock (_spoolGate)
         {
-            if (staged is not null)
-            {
-                foreach (var packet in staged)
-                {
-                    writer.EnqueueSamples(packet);
-                }
-            }
+            _copiesBeingFinished[sessionId.Value] = finishing;
+        }
 
-            await writer.MarkFinalizingAsync(cancellationToken).ConfigureAwait(false);
-            // Startup replay deletes anything shorter than this unread, so no line may promise it.
-            if (writer.SamplesWritten >= RecoverySpoolConstants.MinimumSpokenSamples)
+        _ = finishing.ContinueWith(
+            _ =>
             {
                 lock (_spoolGate)
                 {
-                    _finalizedSpoolSessionId = sessionId;
+                    _copiesBeingFinished.Remove(sessionId.Value);
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return finishing;
+    }
+
+    /// <remarks>Ends without a fault whether or not the disk took the file: nothing may be waiting to catch one.</remarks>
+    private async Task FinishRecordingCopyAsync(
+        DictationSessionId sessionId,
+        IRecoverySpoolWriter writer,
+        List<float[]>? staged,
+        CancellationToken cancellationToken)
+    {
+        using var dictation = DictationScope.Begin(sessionId.Value);
+        try
+        {
+            await using (writer.ConfigureAwait(false))
+            {
+                foreach (var packet in staged ?? [])
+                {
+                    writer.EnqueueSamples(packet);
+                }
+
+                await writer.MarkFinalizingAsync(cancellationToken).ConfigureAwait(false);
+                // A LATE FINISH SPEAKS ONLY FOR ITS OWN TAKE: a newer recording may have taken the note since.
+                bool stillNoted;
+                lock (_spoolGate)
+                {
+                    stillNoted = _notedSpoolSessionId == sessionId.Value;
+                    // Startup replay deletes anything shorter than this unread, so no line may promise it.
+                    if (stillNoted && writer.SamplesWritten >= RecoverySpoolConstants.MinimumSpokenSamples)
+                    {
+                        _finalizedSpoolSessionId = sessionId;
+                    }
+                }
+
+                if (stillNoted)
+                {
+                    await UpdateRunStateSpoolAsync(sessionId.Value, RecoverySpoolStatus.Finalizing, CancellationToken.None)
+                        .ConfigureAwait(false);
                 }
             }
-
-            await UpdateRunStateSpoolAsync(sessionId.Value, RecoverySpoolStatus.Finalizing, CancellationToken.None)
-                .ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex) when (ex is IOException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or OperationCanceledException))
         {
             _logger.Write(new AppLogEntry(
                 _clock.GetUtcNow(),
@@ -715,9 +777,65 @@ public sealed class SessionPersistence : ISessionRecoveryState
                 AppFailureCategory.Recovery,
                 ErrorCode: AppErrorCode.StorageUnavailable));
         }
-        finally
+    }
+
+    public async Task<bool> WaitForRecordingCopyAsync(DictationSessionId sessionId)
+    {
+        using var dictation = DictationScope.Begin(sessionId.Value);
+        Task? finishing;
+        lock (_spoolGate)
         {
-            await writer.DisposeAsync().ConfigureAwait(false);
+            _copiesBeingFinished.TryGetValue(sessionId.Value, out finishing);
+        }
+
+        if (finishing is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await finishing.WaitAsync(CopyPatience, _clock).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Removes the take's file once it is finished, without anybody waiting; the exit drains these.</summary>
+    private void RemoveWhenFinished(DictationSessionId sessionId)
+    {
+        Task finishing;
+        lock (_spoolGate)
+        {
+            finishing = _copiesBeingFinished.GetValueOrDefault(sessionId.Value) ?? Task.CompletedTask;
+        }
+
+        var removal = RemoveAsync();
+        lock (_spoolGate)
+        {
+            _queuedRemovals.RemoveAll(static task => task.IsCompleted);
+            _queuedRemovals.Add(removal);
+        }
+
+        async Task RemoveAsync()
+        {
+            await finishing.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            try
+            {
+                await DeleteCompletedSpoolFileAsync(sessionId).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+            {
+                using var dictation = DictationScope.Begin(sessionId.Value);
+                _logger.Write(new AppLogEntry(
+                    _clock.GetUtcNow(),
+                    AppEventCode.RecoveryTextUnavailable,
+                    AppFailureCategory.Recovery,
+                    ErrorCode: AppErrorCode.StorageUnavailable));
+            }
         }
     }
 
@@ -770,6 +888,12 @@ public sealed class SessionPersistence : ISessionRecoveryState
 
         if (_recoverySpoolStore is not null && ownedSession is { } id && id.Value != Guid.Empty)
         {
+            if (!await WaitForRecordingCopyAsync(id).ConfigureAwait(false))
+            {
+                RemoveWhenFinished(id);
+                return;
+            }
+
             ForgetRecordingOf(id);
             await _recoverySpoolStore.DeleteSessionAsync(id).ConfigureAwait(false);
         }
@@ -844,28 +968,55 @@ public sealed class SessionPersistence : ISessionRecoveryState
         await Task.WhenAll(snapshot).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Drains all queued History saves within the bounded exit budget.</summary>
+    /// <summary>Drains the queued History saves and the unfinished recording files within the bounded exit budget.</summary>
     public async Task<bool> DrainPendingHistoryAsync(TimeSpan timeout)
     {
-        Task[] snapshot;
-        lock (_pendingHistorySaves)
+        var started = _clock.GetTimestamp();
+        while (true)
         {
-            if (_pendingHistorySaves.Count == 0)
+            // Read again after each wait: a save that ends can queue a removal behind it. THE SAVES ARE READ
+            // FIRST and each list drops what is finished as it is read: a save queues its removal before it
+            // ends, so a save seen finished has its removal in the second read.
+            Task[] waiting;
+            lock (_pendingHistorySaves)
+            {
+                waiting = [.. _pendingHistorySaves.Where(static task => !task.IsCompleted)];
+            }
+
+            lock (_spoolGate)
+            {
+                waiting = [.. waiting, .. _copiesBeingFinished.Values.Concat(_queuedRemovals).Where(static task => !task.IsCompleted)];
+            }
+
+            if (waiting.Length == 0)
             {
                 return true;
             }
 
-            snapshot = [.. _pendingHistorySaves];
+            var left = timeout - _clock.GetElapsedTime(started);
+            try
+            {
+                await Task.WhenAll(waiting)
+                    .WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, _clock)
+                    .ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                return false;
+            }
         }
+    }
 
-        try
+    /// <summary>The exit's step: the same bounded drain, and a recording file still unwritten is not a clean exit.</summary>
+    public async Task DrainForExitAsync(TimeSpan timeout)
+    {
+        await DrainPendingHistoryAsync(timeout).ConfigureAwait(false);
+        lock (_spoolGate)
         {
-            await Task.WhenAll(snapshot).WaitAsync(timeout, _clock).ConfigureAwait(false);
-            return true;
-        }
-        catch (TimeoutException)
-        {
-            return false;
+            if (_copiesBeingFinished.Values.Concat(_queuedRemovals).Any(static task => !task.IsCompleted))
+            {
+                throw new TimeoutException("A recording file is still being written.");
+            }
         }
     }
 
@@ -880,7 +1031,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
             var entryId = await saveHistoryOperation().ConfigureAwait(false);
             if (entryId is not null || (deleteSpoolWhenHistoryDisabled && !_historyPreferences().IsEnabled))
             {
-                await DeleteCompletedSpoolFileAsync(sessionId).ConfigureAwait(false);
+                // NOT AWAITED: Paste Last waits on this task for the words, never for the file (#663).
+                RemoveWhenFinished(sessionId);
             }
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
@@ -898,6 +1050,12 @@ public sealed class SessionPersistence : ISessionRecoveryState
         using var dictation = DictationScope.Begin(sessionId.Value);
         if (_recoverySpoolStore is not null && sessionId.Value != Guid.Empty)
         {
+            if (!await WaitForRecordingCopyAsync(sessionId).ConfigureAwait(false))
+            {
+                RemoveWhenFinished(sessionId);
+                return;
+            }
+
             ForgetRecordingOf(sessionId);
             await _recoverySpoolStore.DeleteSessionAsync(sessionId).ConfigureAwait(false);
         }
