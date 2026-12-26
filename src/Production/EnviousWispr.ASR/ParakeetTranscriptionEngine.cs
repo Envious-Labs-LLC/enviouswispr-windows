@@ -54,7 +54,7 @@ public sealed partial class ParakeetTranscriptionEngine : IProgressReportingTran
     private static readonly string[] EncoderOutputs = ["outputs", "encoded_lengths"];
     private static readonly string[] DecoderOutputs = ["outputs", "output_states_1", "output_states_2"];
     [GeneratedRegex(
-        @"[ \t]+([.,!?;:\)\]\}\u2019\u201D]|'(?:s|t|re|ve|ll|d|m)\b)",
+        @"[ \t]+([,!?;:\)\]\}\u2019\u201D]|\.(?![\p{L}\p{N}])|'(?:s|t|re|ve|ll|d|m)\b)|(?<=\d)[ \t]+(?=\.\d)",
         RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: 5_000)]
     private static partial Regex SpaceBeforeClosingPunctuationPattern();

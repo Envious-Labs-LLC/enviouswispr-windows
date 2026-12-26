@@ -70,6 +70,23 @@ public sealed class FileTranscriptionTests
     }
 
     [Fact]
+    public async Task ThePiecesOfAFileJoinAsThePiecesOfADictationDo()
+    {
+        var pieces = 0;
+        var result = await FileTranscriptionJob.RunAsync(
+            new ArraySource(Concat(Tone(55), Silence(0.5), Tone(40))),
+            new FileTranscriptionEnvironment(
+                (audio, _) => Task.FromResult(new Transcript(
+                    audio.SessionId, ++pieces == 1 ? "I think we should" : "Ship this week.", "engine", DetectedLanguage: "en")),
+                (transcript, _) => Task.FromResult(transcript.Text)),
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Equal("I think we should ship this week.", result.Text);
+        Assert.Equal(result.Text, result.RawText);
+    }
+
+    [Fact]
     public async Task APieceReadInTheWrongLanguageIsReadAgainWithItsWordTimes()
     {
         var asked = new List<(string? Language, bool WordTimes)>();
