@@ -316,12 +316,23 @@ public sealed class WhisperTranscribeEngineTests : IDisposable
 
     // Ref: #640. The first reading marks the first two seconds of an eight second take.
     [Theory]
-    [InlineData("Hello there, how are you today?", "Hello there, how are you today?")]
-    [InlineData("Hullo.", "Hello.")]
-    [InlineData("Hello and so it goes and so it goes and so it goes", "Hello.")]
-    public async Task ClearSoundWithNoTimeMarkIsReadAgainAndOnlyAFullerReadingThatDoesNotLoopIsKept(string second, string kept)
+    [InlineData("Hello.", null, "Hello there, how are you today?", "Hello there, how are you today?")]
+    [InlineData("Hello.", null, "Hullo.", "Hello.")]
+    [InlineData("Hello.", null, "Hello and so it goes and so it goes and so it goes", "Hello.")]
+    [InlineData("Go go go go.", null, "Go go go go go.", "Go go go go.")] // a loop grown longer
+    [InlineData("Hello.", "[INAUDIBLE]", "Hello there, how are you today?", "Hello there, how are you today?")] // a note covers nothing
+    public async Task ClearSoundWithNoWordOnItIsReadAgainAndOnlyAFullerReadingThatDoesNotLoopIsKept(
+        string first,
+        string? note,
+        string second,
+        string kept)
     {
-        var model = new FakeModel(_ => Run("Hello.") with { DetectedLanguage = "de" }, _ => Run(second));
+        WhisperSegmentRow[] marked = note is null
+            ? [Segment(first, 0, 2)]
+            : [Segment(first, 0, 2), Segment(note, 2, 8)];
+        var model = new FakeModel(
+            _ => new WhisperRun(Ok, marked, [], [new(0f, marked.Length)], "de"),
+            _ => Run(second));
         using var engine = Engine(model);
 
         var transcript = await engine.TranscribeAsync(LongTake());
@@ -370,8 +381,10 @@ public sealed class WhisperTranscribeEngineTests : IDisposable
                     throw new TranscribeLibraryException("gone");
                 }
 
+                // Told to stop at its limit, and finished all the same: the words come too late.
                 clock.Advance(TimeSpan.FromSeconds(16));
-                return Run("Hello there, how are you today?") with { Status = token.IsCancellationRequested ? Aborted : Ok };
+                Assert.True(token.IsCancellationRequested);
+                return Run("Hello there, how are you today?");
             });
         using var engine = Engine(model, clock: clock);
 

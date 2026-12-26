@@ -244,10 +244,13 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
         using var either = CancellationTokenSource.CreateLinkedTokenSource(stop, tooLong.Token);
         try
         {
-            return await Task.Run(
+            var run = await Task.Run(
                     () => session.RunWithoutTimeMarks(samples, language, either.Token),
                     CancellationToken.None)
                 .ConfigureAwait(false);
+            // The library looks for a stop between decode steps, so a run past its limit can still report
+            // success. It was told to stop, and its words are not taken.
+            return either.IsCancellationRequested ? run with { Status = TranscribeStatus.Aborted } : run;
         }
         catch (Exception exception) when (IsLibraryFailure(exception))
         {

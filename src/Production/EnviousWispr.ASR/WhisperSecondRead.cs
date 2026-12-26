@@ -1,5 +1,6 @@
 using System.Text;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Dictation;
 
 namespace EnviousWispr.ASR;
 
@@ -23,6 +24,12 @@ internal static class WhisperSecondRead
         var covered = 0;
         foreach (var segment in segments.OrderBy(segment => segment.Start))
         {
+            // A time mark with no word on it (a sound note, a lone mark) accounts for no speech.
+            if (!WhisperNonSpeechFilter.ContainsLetterOrDigit(WhisperNonSpeechFilter.Clean(segment.Text)))
+            {
+                continue;
+            }
+
             if (IsUnheard(samples, covered, SampleAt(segment.Start, samples.Length)))
             {
                 return true;
@@ -52,8 +59,8 @@ internal static class WhisperSecondRead
     private static int SampleAt(TimeSpan time, int length) =>
         (int)Math.Clamp(time.TotalMilliseconds * SamplesPerMillisecond, 0, length);
 
-    // Places where words come again at once: three or more words said twice, two words three times over,
-    // one word four times. Less than that is ordinary speech.
+    // How much comes again at once, past what is ordinary speech: three or more words said twice, two words
+    // three times over, one word four times. Every word further counts too, so a longer loop counts more.
     private static int SaidOverAgain(string text)
     {
         var words = Words(text);
@@ -67,7 +74,7 @@ internal static class WhisperSecondRead
                 same = string.Equals(words[index], words[index - length], StringComparison.OrdinalIgnoreCase)
                     ? same + 1
                     : 0;
-                if (same == needed)
+                if (same >= needed)
                 {
                     places++;
                 }
