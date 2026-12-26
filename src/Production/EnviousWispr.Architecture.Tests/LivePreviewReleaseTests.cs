@@ -99,6 +99,7 @@ public sealed class LivePreviewReleaseTests
 
     private sealed class HeldRuntime : IWorkerTranscriptionRuntime
     {
+        private readonly object _gate = new();
         private readonly List<TaskCompletionSource<Transcript>> _held = [];
 
         public List<Task<Transcript>> Passes { get; } = [];
@@ -130,12 +131,17 @@ public sealed class LivePreviewReleaseTests
         {
             var source = new TaskCompletionSource<Transcript>(TaskCreationOptions.RunContinuationsAsynchronously);
             cancellationToken.Register(() => source.TrySetCanceled(cancellationToken));
-            _held.Add(source);
-            Tokens.Add(cancellationToken);
-            Passes.Add(source.Task);
-            if (Passes.Count == 2)
+
+            // Ending the first pass lets the second arrive on another thread, while Finish is still ending passes.
+            lock (_gate)
             {
-                SecondPass.TrySetResult();
+                _held.Add(source);
+                Tokens.Add(cancellationToken);
+                Passes.Add(source.Task);
+                if (Passes.Count == 2)
+                {
+                    SecondPass.TrySetResult();
+                }
             }
 
             return source.Task;
@@ -143,7 +149,13 @@ public sealed class LivePreviewReleaseTests
 
         public void Finish()
         {
-            foreach (var source in _held)
+            TaskCompletionSource<Transcript>[] held;
+            lock (_gate)
+            {
+                held = [.. _held];
+            }
+
+            foreach (var source in held)
             {
                 source.TrySetResult(new Transcript(DictationSessionId.Create(), "words", EngineId));
             }
