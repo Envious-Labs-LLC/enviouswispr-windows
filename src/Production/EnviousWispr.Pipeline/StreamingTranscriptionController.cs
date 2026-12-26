@@ -318,6 +318,7 @@ public sealed partial class StreamingTranscriptionController
                     snapshotChannels);
                 segmenter ??= new SpeechSegmenter(snapshotSampleRate, SegmentPause);
                 // A carried stretch is sent again, so the next pause is looked for after it, not inside it.
+                // It is still unread, so the minute without a pause is counted from its start (#591).
                 var carriesStretch = _carriedThroughSample > _streamedThroughSample;
                 var localCommitted = Math.Max(
                     0,
@@ -326,7 +327,8 @@ public sealed partial class StreamingTranscriptionController
                     snapshotSamples.Span,
                     snapshotSampleRate,
                     localCommitted,
-                    segmenter);
+                    segmenter,
+                    heldFrom: carriesStretch ? Math.Max(0, _streamedThroughSample - snapshotStartSample) : null);
                 if (localCommit is not { } localRange)
                 {
                     continue;
@@ -334,25 +336,23 @@ public sealed partial class StreamingTranscriptionController
 
                 var newStartSample = snapshotStartSample + localRange.StartSample;
                 var newEndSample = snapshotStartSample + localRange.EndSample;
-                if (carriesStretch &&
-                    newEndSample - _streamedThroughSample > snapshotSampleRate * AudioQuietCut.MaximumPieceSeconds)
+                var range = new StreamingCommit(
+                    carriesStretch ? _streamedThroughSample : newStartSample, newEndSample, localRange.ByTheClock);
+                // NO PIECE IS LONGER THAN THE RELEASE READ'S (#591). A held stretch and what follows it can pass
+                // a minute, and so can a pause found late, while an earlier piece was still being read. What is
+                // sent is then what the release read would send from the same start, and what is left over,
+                // which may be the end of the held stretch, goes with the next piece.
+                if (range.LengthSamples > snapshotSampleRate * AudioQuietCut.MaximumPieceSeconds)
                 {
-                    // Too long to send as one. Dropping the carried stretch would lose whatever is in it, so
-                    // the head start is given up and the release reads the whole take.
-                    lock (_progressSync)
-                    {
-                        _hadEmptySegment = true;
-                        _streamedThroughSample = _carriedThroughSample;
-                    }
-
-                    carriesStretch = false;
+                    var length = AudioQuietCut.NextPieceLength(
+                        snapshotSamples.Span[(range.StartSample - snapshotStartSample)..], atEnd: false, snapshotSampleRate);
+                    range = new StreamingCommit(range.StartSample, range.StartSample + length, ByTheClock: true);
                 }
 
-                var range = new StreamingCommit(carriesStretch ? _streamedThroughSample : newStartSample, newEndSample);
                 var slice = snapshotSamples.Slice(range.StartSample - snapshotStartSample, range.LengthSamples);
                 var newSlice = snapshotSamples.Slice(localRange.StartSample, localRange.LengthSamples);
                 var coverage = _phaseJournal is not null
-                    ? segmenter.MeasureCoverage(snapshotSamples.Span, range.StartSample - snapshotStartSample, localRange.EndSample)
+                    ? segmenter.MeasureCoverage(snapshotSamples.Span, range.StartSample - snapshotStartSample, range.EndSample - snapshotStartSample)
                     : default;
                 var remainingInSnapshot = Math.Max(0, totalCapturedSamples - range.EndSample);
                 var sampleRate = snapshotSampleRate > 0 ? (int?)snapshotSampleRate : null;
@@ -432,10 +432,12 @@ public sealed partial class StreamingTranscriptionController
                 var newStretchIsVoiced = !AudioQuietCut.IsBelowVoicedFloor(newSlice.Span);
                 lock (_progressSync)
                 {
-                    if (isUnanswered && transcript.DegradedError is null && newStretchIsVoiced)
+                    if (isUnanswered && transcript.DegradedError is null && newStretchIsVoiced && !range.ByTheClock)
                     {
                         // A loud stretch with no words is read once more, together with the speech after it
                         // (#578). Only the newest one waits: what stood before it has now been read twice.
+                        // A piece cut by the clock is not held: the release read reads that same audio once,
+                        // and a minute of noise with nobody in it comes back empty (#591).
                         _streamedThroughSample = newStartSample;
                         _carriedThroughSample = newEndSample;
                     }

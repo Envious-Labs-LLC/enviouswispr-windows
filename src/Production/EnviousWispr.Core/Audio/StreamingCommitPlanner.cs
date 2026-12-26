@@ -1,7 +1,8 @@
 namespace EnviousWispr.Core.Audio;
 
 /// <summary>A stretch of the recording that is ready to transcribe before the user has finished.</summary>
-public readonly record struct StreamingCommit(int StartSample, int EndSample)
+/// <param name="ByTheClock">Cut because a minute passed, not at a pause.</param>
+public readonly record struct StreamingCommit(int StartSample, int EndSample, bool ByTheClock = false)
 {
     public int LengthSamples => EndSample - StartSample;
 }
@@ -14,11 +15,16 @@ public readonly record struct StreamingCommit(int StartSample, int EndSample)
 /// so a thirty-second dictation buys thirty seconds of audio and then waits for all of it. macOS
 /// transcribes while you speak, so the release costs only whatever is left.
 ///
-/// A COMMIT MUST END WHERE NOBODY IS TALKING, which is why this needs the segmenter and could not
+/// A COMMIT SHOULD END WHERE NOBODY IS TALKING, which is why this needs the segmenter and could not
 /// have been written first. Cutting mid-word produces two half-words at the seam, and no amount of
 /// stitching afterwards recovers a syllable the recogniser never heard as part of a word.
 ///
-/// SO A SPEECH SEGMENT IS ONLY COMMITTABLE ONCE SOMETHING FOLLOWS IT. A segment at the very end of
+/// THE ONE EXCEPTION IS A MINUTE WITH NO PAUSE. Past <see cref="AudioQuietCut.MaximumPieceSeconds"/>
+/// the cut is made at the quietest spot near the limit, which is where the read after release cuts the
+/// same audio. Waiting for silence there saved no word and left a take behind a fan, a street or
+/// music unread until the release (#591).
+///
+/// A SPEECH SEGMENT IS OTHERWISE ONLY COMMITTABLE ONCE SOMETHING FOLLOWS IT. A segment at the very end of
 /// the audio so far might be a completed sentence, or might be the first half of a word the user is
 /// still saying - and the two are indistinguishable until silence arrives after it. Committing the
 /// last segment is the single most tempting mistake here and it is the one that corrupts words.
@@ -40,7 +46,7 @@ public static class StreamingCommitPlanner
     /// </remarks>
     public static readonly TimeSpan MinimumCommit = TimeSpan.FromSeconds(1.5);
 
-    /// <summary>Maximum continuous speech allowed before forcing a quietest-valley streaming commit.</summary>
+    /// <summary>The most audio that waits for a pause before it is cut at the quietest spot instead.</summary>
     public static readonly TimeSpan MaximumUncommittedDuration = TimeSpan.FromSeconds(AudioQuietCut.MaximumPieceSeconds);
 
     /// <summary>
@@ -52,11 +58,16 @@ public static class StreamingCommitPlanner
     /// The sample index the previous commit ended at. Zero at the start of a recording.
     /// </param>
     /// <param name="segmenter">Where speech starts and stops.</param>
+    /// <param name="heldFrom">
+    /// Where a stretch waiting for its second read starts, when one is. It ends at
+    /// <paramref name="committedThrough"/>, and it is still unread, so the minute is counted from its start.
+    /// </param>
     public static StreamingCommit? NextCommit(
         ReadOnlySpan<float> samples,
         int sampleRate,
         int committedThrough,
-        SpeechSegmenter segmenter)
+        SpeechSegmenter segmenter,
+        int? heldFrom = null)
     {
         ArgumentNullException.ThrowIfNull(segmenter);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sampleRate, 0);
@@ -104,18 +115,16 @@ public static class StreamingCommitPlanner
             return new StreamingCommit(committedThrough, end);
         }
 
-        // Forced quiet-valley commit for long dictations with only brief (<400ms) pauses past 60s.
-        // Only commits when a genuine quiet valley (RMS <= 0.005) exists so unbroken speech never cuts mid-word.
-        var maxUncommittedSamples = checked(sampleRate * AudioQuietCut.MaximumPieceSeconds);
-        var uncommitted = samples[committedThrough..];
-        if (uncommitted.Length > maxUncommittedSamples)
+        // No pause in more than a minute: cut where the read after release would, however loud that
+        // spot is. A minute with nothing above the voiced floor holds nothing to read.
+        var unreadFrom = heldFrom ?? committedThrough;
+        var uncommitted = samples[unreadFrom..];
+        var cutLength = AudioQuietCut.NextPieceLength(uncommitted, atEnd: false, sampleRate);
+        if (cutLength > 0 &&
+            (segments.Any(segment => segment.IsSpeech && segment.EndSample > committedThrough) ||
+             !AudioQuietCut.IsBelowVoicedFloor(uncommitted)))
         {
-            var heardSpeechAfterCommit = segments.Any(segment => segment.IsSpeech && segment.EndSample > committedThrough);
-            if ((heardSpeechAfterCommit || !AudioQuietCut.IsBelowVoicedFloor(uncommitted)) &&
-                AudioQuietCut.TryFindQuietValley(uncommitted, sampleRate, out var cutLength))
-            {
-                return new StreamingCommit(committedThrough, committedThrough + cutLength);
-            }
+            return new StreamingCommit(unreadFrom, unreadFrom + cutLength, ByTheClock: true);
         }
 
         return null;

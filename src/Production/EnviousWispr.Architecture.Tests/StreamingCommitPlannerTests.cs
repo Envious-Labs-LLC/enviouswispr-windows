@@ -11,7 +11,9 @@ public sealed class StreamingCommitPlannerTests
 
     private static SpeechSegmenter Segmenter() => new(SampleRate, TimeSpan.FromMilliseconds(400));
 
-    private static float[] Build(params (bool IsSpeech, int Milliseconds)[] parts)
+    private static float[] Build(params (bool IsSpeech, int Milliseconds)[] parts) => Build(0.2f, 0.001f, parts);
+
+    private static float[] Build(float speech, float between, params (bool IsSpeech, int Milliseconds)[] parts)
     {
         var samples = new float[parts.Sum(part => SampleRate * part.Milliseconds / 1000)];
         var cursor = 0;
@@ -20,7 +22,7 @@ public sealed class StreamingCommitPlannerTests
             var length = SampleRate * milliseconds / 1000;
             for (var i = 0; i < length; i++)
             {
-                var amplitude = isSpeech ? 0.2f : 0.001f;
+                var amplitude = isSpeech ? speech : between;
                 samples[cursor + i] = (i % 2 == 0) ? amplitude : -amplitude;
             }
 
@@ -176,23 +178,23 @@ public sealed class StreamingCommitPlannerTests
         Assert.Null(Plan(audio));
     }
 
-    [Fact]
-    public void ContinuousLoudMonologueWithoutAnyQuietValleyWaitsRatherThanCuttingMidWord()
+    /// <summary>
+    /// Past sixty seconds with no pause the cut is made where the read after release would make it,
+    /// though nothing there is near silent. Waiting for silence saved no word, since that read cuts
+    /// the same audio, and left a take in a noisy room unread until the release (#591).
+    /// </summary>
+    [Theory]
+    [InlineData(0.2f, 0.2f)] // speech that never stops
+    [InlineData(0.003f, 0.003f)] // the same, very quietly
+    [InlineData(0.2f, 0.05f)] // pauses that a steady noise fills
+    public void ATakeWithNoPausePastSixtySecondsIsCutWhereTheReleaseReadWouldCut(float speech, float between)
     {
-        var audio = Build((true, 65_000));
+        var audio = Build(speech, between, [.. Enumerable.Repeat<(bool, int)[]>([(true, 3000), (false, 1000)], 16).SelectMany(part => part)]);
 
-        Assert.Null(Plan(audio));
-    }
+        var commit = Plan(audio);
 
-    [Fact]
-    public void ContinuousQuietSpeechAtVoicedFloorWaitsRatherThanCuttingMidWord()
-    {
-        var quietSpeech = new float[SampleRate * 65];
-        for (var i = 0; i < quietSpeech.Length; i++)
-        {
-            quietSpeech[i] = (i % 2 == 0) ? 0.003f : -0.003f;
-        }
-
-        Assert.Null(Plan(quietSpeech));
+        Assert.NotNull(commit);
+        Assert.Equal((0, AudioQuietCut.NextPieceLength(audio, atEnd: false)), (commit!.Value.StartSample, commit.Value.EndSample));
+        Assert.InRange(commit.Value.EndSample, 50 * SampleRate, 60 * SampleRate);
     }
 }

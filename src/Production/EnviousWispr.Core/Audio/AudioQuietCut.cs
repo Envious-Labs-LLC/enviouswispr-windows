@@ -19,39 +19,11 @@ public static class AudioQuietCut
             return atEnd ? audio.Length : 0;
         }
 
-        var (quietestCenter, _) = FindQuietestFrame(audio, sampleRate, maximumPieceSamples);
+        var quietestCenter = QuietestFrameCenter(audio, sampleRate, maximumPieceSamples);
         return quietestCenter > 0 ? quietestCenter : maximumPieceSamples;
     }
 
-    /// <summary>
-    /// Finds a verified quiet 100 ms valley inside the trailing search window before <see cref="MaximumPieceSeconds"/>.
-    /// Returns false when continuous loud speech spans the entire window so streaming never cuts mid-word.
-    /// </summary>
-    public static bool TryFindQuietValley(
-        ReadOnlySpan<float> audio,
-        int sampleRate,
-        out int cutLength,
-        double maximumFrameRms = 0.0015)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sampleRate, 0);
-        cutLength = 0;
-        var maximumPieceSamples = checked(sampleRate * MaximumPieceSeconds);
-        if (audio.Length <= maximumPieceSamples)
-        {
-            return false;
-        }
-
-        var (quietestCenter, quietestRms) = FindQuietestFrame(audio, sampleRate, maximumPieceSamples);
-        if (quietestCenter <= 0 || quietestRms > maximumFrameRms)
-        {
-            return false;
-        }
-
-        cutLength = quietestCenter;
-        return true;
-    }
-
-    private static (int CenterSample, double Rms) FindQuietestFrame(
+    private static int QuietestFrameCenter(
         ReadOnlySpan<float> audio,
         int sampleRate,
         int maximumPieceSamples)
@@ -78,7 +50,7 @@ public static class AudioQuietCut
             }
         }
 
-        return (quietest, quietestRms);
+        return quietest;
     }
 
     /// <summary>A piece with nothing in it: engines invent words into silence, so it can be skipped.</summary>
