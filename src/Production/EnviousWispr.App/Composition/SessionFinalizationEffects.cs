@@ -463,8 +463,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 public static class StatusActions
 {
     /// <summary>The button an advisory about the cleanup provider carries.</summary>
-    public static readonly PillAction OpenPolish =
-        new("Open settings", PillActionKind.OpenPolishSettings, "Open AI polish settings");
+    public static readonly PillAction OpenPolish = DictationStatus.OpenPolishAction;
 
     /// <summary>The button an advisory about the speech engine carries.</summary>
     public static readonly PillAction OpenTranscription =
