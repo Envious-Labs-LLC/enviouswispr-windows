@@ -116,7 +116,8 @@ public sealed class MeetingPageEditsTests : IDisposable
     {
         using var store = new MeetingStore(_directory);
         await SavedMeetingAsync(store, _a, "kept");
-        var summaries = new MeetingSummaryService(store, () => new MeetingPreferences(PolishProvider.OpenAI), _ => null);
+        var summaries = new MeetingSummaryService(store, () => new MeetingPreferences(PolishProvider.OpenAI), _ => null,
+            (_, _, _) => Task.CompletedTask);
         using (HoldNotes(store, _a))
         {
             await Assert.ThrowsAnyAsync<Exception>(() => store.LoadNotesAsync(_a));
