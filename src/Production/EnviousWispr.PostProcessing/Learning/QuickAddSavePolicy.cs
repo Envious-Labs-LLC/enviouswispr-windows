@@ -21,7 +21,7 @@ public static class QuickAddSavePolicy
     public const string HardSwapLabel = "Hard swap";
 
     public const string SelfLearningHint =
-        "Uses sentence context when EG-1 local polish is active, or falls back to your saved spelling rules.";
+        "Uses sentence context when EG-1 local polish is active. Without it, ordinary words are left as you said them.";
 
     public const string HardSwapHint =
         "Replaces what you said every time without asking first.";

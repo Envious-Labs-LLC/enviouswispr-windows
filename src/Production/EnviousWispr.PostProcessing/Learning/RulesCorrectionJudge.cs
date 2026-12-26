@@ -161,7 +161,7 @@ public sealed class RulesCorrectionJudge : ICorrectionJudge
         var decisions = request.Candidates
             .Select(c => new CorrectionJudgeDecision(
                 c.Id,
-                Classify(c.Original, c.Replacement)
+                Classify(c.Original, c.Replacement, request.Language)
                     ? CorrectionJudgeClass.CorrectionAndSafe
                     : CorrectionJudgeClass.NotCorrection))
             .ToArray();
@@ -169,7 +169,7 @@ public sealed class RulesCorrectionJudge : ICorrectionJudge
         return Task.FromResult(CorrectionJudgeOutcome.Validated(decisions, request));
     }
 
-    public bool Classify(string original, string replacement)
+    public bool Classify(string original, string replacement, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(replacement);
@@ -189,6 +189,13 @@ public sealed class RulesCorrectionJudge : ICorrectionJudge
 
         if (ScoreText(o).Length > _policy.MaxComparisonCharacters ||
             ScoreText(r).Length > _policy.MaxComparisonCharacters)
+        {
+            return false;
+        }
+
+        // An ordinary word turned into another ordinary word is a change of the sentence ("their" to "there",
+        // "walk" to "walked"), never a spelling to apply everywhere. Ref: #655.
+        if (OrdinaryWords.AllOrdinary(original, language) && OrdinaryWords.AllOrdinary(replacement, language))
         {
             return false;
         }
@@ -318,7 +325,10 @@ public sealed class RulesCorrectionJudge : ICorrectionJudge
             return false;
         }
 
-        if (!IsStrongName(r[0].Surface, _policy))
+        // "tail scale" to "Tailscale": a capital and no ordinary word says name as inner capitals do.
+        var joinedName = r[0].Surface;
+        if (!IsStrongName(joinedName, _policy) &&
+            !(char.IsUpper(joinedName[0]) && !OrdinaryWords.AllOrdinary(joinedName, languageCode: null)))
         {
             return false;
         }
