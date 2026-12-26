@@ -23,6 +23,22 @@ public readonly record struct DownloadAttemptOutcome(
     DownloadAttemptResult Result,
     TimeSpan? RetryAfter = null);
 
+/// <summary>What one attempt tells its caller while it runs. It is filled in even when the attempt throws.</summary>
+public sealed class DownloadAttemptWatch
+{
+    /// <summary>Runs when the first new bytes are in hand and before any is written: what they replace may go now.</summary>
+    public Action? BeforeFirstWrite { get; init; }
+
+    /// <summary>The length the partial file was resumed from; 0 for a fetch from the start.</summary>
+    public long ResumedFrom { get; set; }
+
+    /// <summary>The furthest byte of the file this attempt wrote.</summary>
+    public long Reached { get; set; }
+
+    /// <summary>Whether a later run can start from those bytes: the reply named a version of the file.</summary>
+    public bool Resumable { get; set; }
+}
+
 /// <summary>One transfer attempt of one artifact from one source, into a partial file, resumable.</summary>
 /// <remarks>
 /// THE HTTP MECHANICS AND NOTHING ELSE. Which sources to try, how many times, what a failure means for
@@ -32,8 +48,9 @@ public readonly record struct DownloadAttemptOutcome(
 /// A RESUME IS ONLY OFFERED WHEN THE SERVER CAN SAY THE FILE HAS NOT CHANGED. The partial file's
 /// length is the offset; the resume record beside it names the source and the validator - an ETag
 /// or a last-modified date - that the range request is made conditional on. A partial file with no
-/// record, a record from another source, or a record with no validator is thrown away rather than
-/// appended to, because bytes from a file that may have changed are worse than none.
+/// record, a record from another source, or a record with no validator is never appended to,
+/// because bytes from a file that may have changed are worse than none: the whole file is asked
+/// for, and the old bytes go when the first new ones arrive.
 ///
 /// BOUNDED READS, ALWAYS. Every read waits at most the request timeout, and a response that keeps
 /// going past the promised size is a permanent failure at the first byte over: a source that lies
@@ -71,6 +88,25 @@ public sealed class ArtifactDownloadTransport
     /// <param name="totalBytes">The whole installation's size, for the progress events.</param>
     /// <exception cref="OperationCanceledException">The caller cancelled, or a wait on the source exceeded the request timeout.</exception>
     /// <exception cref="HttpRequestException">The transport failed before a status could be read.</exception>
+    public Task<DownloadAttemptOutcome> DownloadAttemptAsync(
+        Uri source,
+        ModelArtifact artifact,
+        string partialPath,
+        string resumePath,
+        long completedBeforeArtifact,
+        long totalBytes,
+        CancellationToken cancellationToken) =>
+        DownloadAttemptAsync(
+            source,
+            artifact,
+            partialPath,
+            resumePath,
+            completedBeforeArtifact,
+            totalBytes,
+            new DownloadAttemptWatch(),
+            cancellationToken);
+
+    /// <summary>The same attempt, telling <paramref name="watch"/> how far it got.</summary>
     public async Task<DownloadAttemptOutcome> DownloadAttemptAsync(
         Uri source,
         ModelArtifact artifact,
@@ -78,12 +114,14 @@ public sealed class ArtifactDownloadTransport
         string resumePath,
         long completedBeforeArtifact,
         long totalBytes,
+        DownloadAttemptWatch watch,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(artifact);
         ArgumentException.ThrowIfNullOrWhiteSpace(partialPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(resumePath);
+        ArgumentNullException.ThrowIfNull(watch);
 
         var offset = File.Exists(partialPath) ? new FileInfo(partialPath).Length : 0;
         if (offset > artifact.SizeBytes)
@@ -108,25 +146,19 @@ public sealed class ArtifactDownloadTransport
             }
         }
 
+        // WHAT IS ON DISK STAYS UNTIL ITS REPLACEMENT ARRIVES. A partial this source cannot resume is asked
+        // for from the start, but not deleted yet: the request may fail, and the source that wrote it may
+        // answer the next one. Ref: #36.
         if (offset > 0 &&
-            (resume is null || !string.Equals(resume.Source, source.AbsoluteUri, StringComparison.Ordinal)))
+            (resume is null ||
+                !string.Equals(resume.Source, source.AbsoluteUri, StringComparison.Ordinal) ||
+                (string.IsNullOrWhiteSpace(resume.ETag) && resume.LastModified is null)))
         {
-            File.Delete(partialPath);
-            DeliveryFiles.DeleteIfExists(resumePath);
             offset = 0;
             resume = null;
         }
 
-        if (offset > 0 &&
-            string.IsNullOrWhiteSpace(resume?.ETag) &&
-            resume?.LastModified is null)
-        {
-            File.Delete(partialPath);
-            DeliveryFiles.DeleteIfExists(resumePath);
-            offset = 0;
-            resume = null;
-        }
-
+        watch.ResumedFrom = offset;
         using var request = new HttpRequestMessage(HttpMethod.Get, source);
         if (offset > 0)
         {
@@ -146,8 +178,11 @@ public sealed class ArtifactDownloadTransport
                 CompletedBytes: completedBeforeArtifact + offset,
                 TotalBytes: totalBytes));
         }
-        else
+        else if (watch.BeforeFirstWrite is null && !File.Exists(partialPath))
         {
+            // ONLY WHEN NOTHING IS ON DISK FOR THIS FILE, neither a partial nor finished parts. Nothing has started
+            // over until a byte arrives, and a start reported here would empty the progress bar over bytes that are
+            // still held. Ref: #36.
             _observer.Observe(new(
                 DateTimeOffset.UtcNow,
                 ModelDeliveryEventCode.DownloadStarted,
@@ -190,54 +225,119 @@ public sealed class ArtifactDownloadTransport
             offset = 0;
         }
 
+        // A REPLY THAT SAYS IT IS ANOTHER SIZE IS NOT THE REPLACEMENT. A network that answers with its sign-in
+        // page must not take the place of bytes already loaded. Ref: #36.
+        if (!append &&
+            response.Content.Headers.ContentLength is { } declared &&
+            declared != artifact.SizeBytes &&
+            File.Exists(partialPath))
+        {
+            return new(DownloadAttemptResult.TransientFailure);
+        }
+
         var metadata = new ResumeMetadata(
             source.AbsoluteUri,
             response.Headers.ETag?.ToString(),
             response.Content.Headers.LastModified);
+
+        watch.Resumable = !string.IsNullOrWhiteSpace(metadata.ETag) || metadata.LastModified is not null;
+
+        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken)
+            .ConfigureAwait(false);
+        FileStream? output = null;
+        try
+        {
+            var buffer = new byte[BufferSize];
+            long written = offset;
+            while (true)
+            {
+                using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                readTimeout.CancelAfter(_requestTimeout);
+                int read;
+                try
+                {
+                    read = await input.ReadAsync(buffer, readTimeout.Token).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    // THE CONNECTION, NOT THE DISK. A reset or an early end surfaces here as an IOException.
+                    // Only the read is inside this catch, so a full or locked drive still reads as storage.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return new(DownloadAttemptResult.TransientFailure);
+                }
+
+                if (read == 0)
+                {
+                    break;
+                }
+
+                written = checked(written + read);
+                if (written > artifact.SizeBytes)
+                {
+                    return new(DownloadAttemptResult.PermanentFailure);
+                }
+
+                if (output is null)
+                {
+                    watch.BeforeFirstWrite?.Invoke();
+                    output = await OpenPartialAsync(partialPath, resumePath, append, metadata, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                watch.Reached = written;
+                _observer.Observe(new(
+                    DateTimeOffset.UtcNow,
+                    ModelDeliveryEventCode.DownloadStarted,
+                    CompletedBytes: completedBeforeArtifact + written,
+                    TotalBytes: totalBytes));
+            }
+
+            if (output is not null)
+            {
+                await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return new(written == artifact.SizeBytes
+                ? DownloadAttemptResult.Complete
+                : DownloadAttemptResult.TransientFailure);
+        }
+        finally
+        {
+            if (output is not null)
+            {
+                await output.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Opens the partial file at the moment its first new bytes are in hand.</summary>
+    private static async Task<FileStream> OpenPartialAsync(
+        string partialPath,
+        string resumePath,
+        bool append,
+        ResumeMetadata metadata,
+        CancellationToken cancellationToken)
+    {
+        if (!append)
+        {
+            // The old record goes before the old bytes, so a process that ends between the two leaves nothing
+            // that claims to be resumable.
+            DeliveryFiles.DeleteIfExists(resumePath);
+            DeliveryFiles.DeleteIfExists(partialPath);
+        }
+
         await DeliveryFiles.WriteAtomicAsync(
             resumePath,
             JsonSerializer.SerializeToUtf8Bytes(metadata, JsonOptions),
             cancellationToken).ConfigureAwait(false);
-
-        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken)
-            .ConfigureAwait(false);
-        await using var output = new FileStream(
+        return new FileStream(
             partialPath,
             append ? FileMode.Append : FileMode.Create,
             FileAccess.Write,
             FileShare.Read,
             BufferSize,
             useAsync: true);
-        var buffer = new byte[BufferSize];
-        long written = offset;
-        while (true)
-        {
-            using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            readTimeout.CancelAfter(_requestTimeout);
-            var read = await input.ReadAsync(buffer, readTimeout.Token).ConfigureAwait(false);
-            if (read == 0)
-            {
-                break;
-            }
-
-            written = checked(written + read);
-            if (written > artifact.SizeBytes)
-            {
-                return new(DownloadAttemptResult.PermanentFailure);
-            }
-
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-            _observer.Observe(new(
-                DateTimeOffset.UtcNow,
-                ModelDeliveryEventCode.DownloadStarted,
-                CompletedBytes: completedBeforeArtifact + written,
-                TotalBytes: totalBytes));
-        }
-
-        await output.FlushAsync(cancellationToken).ConfigureAwait(false);
-        return new(written == artifact.SizeBytes
-            ? DownloadAttemptResult.Complete
-            : DownloadAttemptResult.TransientFailure);
     }
 
     private static bool IsTransientStatus(HttpStatusCode statusCode) =>

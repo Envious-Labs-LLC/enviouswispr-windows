@@ -12,6 +12,11 @@ namespace EnviousWispr.ModelDelivery;
 /// A FAILED INTEGRITY CHECK LEAVES NOTHING BEHIND THAT COULD BE MISTAKEN FOR PROGRESS. A complete
 /// partial that does not hash is deleted with its resume record; a shard assembly that does not
 /// hash is deleted with every part, so a stale concatenation can never be resumed as a whole file.
+///
+/// A FAILED CONNECTION DELETES NOTHING. What is on disk goes only when its replacement has begun to
+/// arrive or its hash is wrong. An attempt that brought new bytes puts the count of tries back to one.
+/// A source that delivered bytes a later run can start from, and then failed, is not left for another
+/// one: the download stops there, and the next run goes on from the same bytes. Ref: #36.
 /// </remarks>
 public sealed class ArtifactDownloader
 {
@@ -28,10 +33,23 @@ public sealed class ArtifactDownloader
         _observer = observer ?? NullModelDeliveryObserver.Instance;
     }
 
+    /// <summary>Where part <paramref name="index"/> of a sharded artifact is kept, relative to the staging directory.</summary>
+    internal static string PartName(ModelArtifact artifact, int index) => $"{artifact.RelativePath}.part{index}";
+
     /// <summary>Gets the artifact into <paramref name="staging"/>, or says why not.</summary>
     /// <param name="completedBeforeArtifact">Bytes of earlier artifacts, for the progress events.</param>
     /// <param name="totalBytes">The whole installation's size, for the progress events.</param>
     public async Task<ModelDeliveryResult> DownloadArtifactAsync(
+        string staging,
+        ModelArtifact artifact,
+        long completedBeforeArtifact,
+        long totalBytes,
+        CancellationToken cancellationToken) =>
+        (await FetchAsync(staging, artifact, completedBeforeArtifact, totalBytes, cancellationToken)
+            .ConfigureAwait(false)).Result;
+
+    /// <summary>The download, and whether this run put bytes on disk that were not there before.</summary>
+    private async Task<(ModelDeliveryResult Result, bool BroughtNewBytes)> FetchAsync(
         string staging,
         ModelArtifact artifact,
         long completedBeforeArtifact,
@@ -41,7 +59,7 @@ public sealed class ArtifactDownloader
         var finalPath = DeliveryFiles.SafeCombine(staging, artifact.RelativePath);
         if (await DeliveryFiles.MatchesAsync(finalPath, artifact, cancellationToken).ConfigureAwait(false))
         {
-            return new(true);
+            return (new(true), false);
         }
 
         if (File.Exists(finalPath))
@@ -52,11 +70,20 @@ public sealed class ArtifactDownloader
         var partialPath = finalPath + ".partial";
         var resumePath = finalPath + ".resume.json";
         Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
-        if (artifact.IsSharded &&
-            await TryDownloadPartsAsync(staging, artifact, completedBeforeArtifact, totalBytes, cancellationToken)
-                .ConfigureAwait(false))
+        var broughtNewBytes = false;
+        Action? dropParts = null;
+        if (artifact.IsSharded)
         {
-            return new(true);
+            var parts = await TryDownloadPartsAsync(staging, artifact, completedBeforeArtifact, totalBytes, cancellationToken)
+                .ConfigureAwait(false);
+            if (parts.Result.Succeeded ||
+                (parts.Result.Failure == ModelDeliveryFailure.NetworkUnavailable && parts.BroughtNewBytes))
+            {
+                return parts;
+            }
+
+            broughtNewBytes = parts.BroughtNewBytes;
+            dropParts = () => DeleteParts(staging, artifact);
         }
 
         var integrityFailureObserved = false;
@@ -64,10 +91,18 @@ public sealed class ArtifactDownloader
 
         foreach (var source in artifact.Sources)
         {
-            for (var attempt = 1; attempt <= _options.MaximumAttemptsPerSource; attempt++)
+            // Only bytes past the furthest point so far are new, so a source that starts over and is cut at
+            // the same place each time still runs out of tries.
+            long furthest = 0;
+            long resumableFurthest = 0;
+            var delivered = false;
+            var refused = false;
+            var attempt = 1;
+            while (attempt <= _options.MaximumAttemptsPerSource)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 TimeSpan? retryAfter = null;
+                var watch = new DownloadAttemptWatch { BeforeFirstWrite = dropParts };
                 try
                 {
                     var outcome = await _transport.DownloadAttemptAsync(
@@ -77,6 +112,7 @@ public sealed class ArtifactDownloader
                         resumePath,
                         completedBeforeArtifact,
                         totalBytes,
+                        watch,
                         cancellationToken).ConfigureAwait(false);
                     retryAfter = outcome.RetryAfter;
                     if (outcome.Result == DownloadAttemptResult.Complete)
@@ -90,6 +126,7 @@ public sealed class ArtifactDownloader
                                 ModelDeliveryEventCode.SourceFailed,
                                 ModelDeliveryFailure.IntegrityMismatch));
                             integrityFailureObserved = true;
+                            refused = true;
                             break;
                         }
 
@@ -100,12 +137,13 @@ public sealed class ArtifactDownloader
                             ModelDeliveryEventCode.ArtifactVerified,
                             CompletedBytes: completedBeforeArtifact + artifact.SizeBytes,
                             TotalBytes: totalBytes));
-                        return new(true);
+                        return (new(true), true);
                     }
 
                     if (outcome.Result == DownloadAttemptResult.PermanentFailure)
                     {
                         permanentSourceFailureObserved = true;
+                        refused = true;
                         break;
                     }
                 }
@@ -126,21 +164,44 @@ public sealed class ArtifactDownloader
                     DateTimeOffset.UtcNow,
                     ModelDeliveryEventCode.SourceFailed,
                     ModelDeliveryFailure.NetworkUnavailable));
-                if (attempt < _options.MaximumAttemptsPerSource)
+                furthest = Math.Max(furthest, watch.ResumedFrom);
+                var newBytes = watch.Reached > furthest;
+                if (newBytes)
+                {
+                    furthest = watch.Reached;
+                }
+
+                // Bytes the next run would have to fetch again do not hold the download on this source.
+                resumableFurthest = Math.Max(resumableFurthest, watch.ResumedFrom);
+                if (watch.Resumable && watch.Reached > resumableFurthest)
+                {
+                    resumableFurthest = watch.Reached;
+                    delivered = true;
+                    broughtNewBytes = true;
+                }
+
+                var failed = newBytes ? 1 : attempt;
+                attempt = newBytes ? 1 : attempt + 1;
+                if (attempt <= _options.MaximumAttemptsPerSource)
                 {
                     await Task.Delay(
-                        retryAfter ?? _options.DelayForAttempt(attempt),
+                        retryAfter ?? _options.DelayForAttempt(failed),
                         cancellationToken)
                         .ConfigureAwait(false);
                 }
             }
+
+            if (delivered && !refused)
+            {
+                return (Fail(ModelDeliveryFailure.NetworkUnavailable), true);
+            }
         }
 
-        return Fail(integrityFailureObserved
+        return (Fail(integrityFailureObserved
             ? ModelDeliveryFailure.IntegrityMismatch
             : permanentSourceFailureObserved
                 ? ModelDeliveryFailure.SourceRejected
-                : ModelDeliveryFailure.NetworkUnavailable);
+                : ModelDeliveryFailure.NetworkUnavailable), broughtNewBytes);
     }
 
     /// <summary>
@@ -148,13 +209,13 @@ public sealed class ArtifactDownloader
     /// </summary>
     /// <remarks>
     /// Each part rides the ordinary artefact path - the same Range and If-Range resume, the same
-    /// per-source budget - under a synthetic name, so a part behaves like a small file. A false
-    /// return means "get it the whole-file way instead": the shard layer exists to make delivery
-    /// faster, and it must never make it fail where the whole-file sources would have succeeded.
-    /// Anything left behind is removed before the fallback runs so a stale concatenation can never
-    /// be mistaken for a resumable whole-file download.
+    /// per-source budget - under a synthetic name, so a part behaves like a small file. A failure here
+    /// does not end the download by itself: the shard layer exists to make delivery faster, and it must
+    /// never make it fail where the whole-file sources would have succeeded. The parts already on disk
+    /// stay until the whole file's first bytes arrive; only a concatenation that does not hash removes
+    /// them at once.
     /// </remarks>
-    private async Task<bool> TryDownloadPartsAsync(
+    private async Task<(ModelDeliveryResult Result, bool BroughtNewBytes)> TryDownloadPartsAsync(
         string staging,
         ModelArtifact artifact,
         long completedBeforeArtifact,
@@ -165,89 +226,90 @@ public sealed class ArtifactDownloader
         var partialPath = finalPath + ".partial";
         var partPaths = new List<string>();
         long offset = 0;
-        var complete = true;
+        var broughtNewBytes = false;
         foreach (var (part, index) in artifact.Parts!.Select((part, index) => (part, index)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var synthetic = new ModelArtifact(
-                $"{artifact.RelativePath}.part{index}",
+                PartName(artifact, index),
                 part.SizeBytes,
                 part.Sha256,
                 part.Sources);
             partPaths.Add(DeliveryFiles.SafeCombine(staging, synthetic.RelativePath));
-            var downloaded = await DownloadArtifactAsync(
+            var downloaded = await FetchAsync(
                 staging,
                 synthetic,
                 completedBeforeArtifact + offset,
                 totalBytes,
                 cancellationToken).ConfigureAwait(false);
-            if (!downloaded.Succeeded)
+            broughtNewBytes |= downloaded.BroughtNewBytes;
+            if (!downloaded.Result.Succeeded)
             {
-                complete = false;
-                break;
+                return (downloaded.Result, broughtNewBytes);
             }
 
             offset += part.SizeBytes;
         }
 
-        if (complete)
+        DeliveryFiles.DeleteIfExists(partialPath);
+        DeliveryFiles.DeleteIfExists(finalPath + ".resume.json");
+        await using (var output = new FileStream(
+            partialPath,
+            FileMode.Create,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize: 128 * 1024,
+            useAsync: true))
         {
-            DeliveryFiles.DeleteIfExists(partialPath);
-            DeliveryFiles.DeleteIfExists(finalPath + ".resume.json");
-            await using (var output = new FileStream(
-                partialPath,
-                FileMode.Create,
-                FileAccess.Write,
-                FileShare.None,
-                bufferSize: 128 * 1024,
-                useAsync: true))
+            foreach (var partPath in partPaths)
             {
-                foreach (var partPath in partPaths)
-                {
-                    await using var input = new FileStream(
-                        partPath,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.Read,
-                        bufferSize: 128 * 1024,
-                        useAsync: true);
-                    await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
-                }
+                await using var input = new FileStream(
+                    partPath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read,
+                    bufferSize: 128 * 1024,
+                    useAsync: true);
+                await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
             }
-
-            if (await DeliveryFiles.MatchesAsync(partialPath, artifact, cancellationToken).ConfigureAwait(false))
-            {
-                File.Move(partialPath, finalPath, overwrite: true);
-                foreach (var partPath in partPaths)
-                {
-                    DeliveryFiles.DeleteIfExists(partPath);
-                }
-
-                _observer.Observe(new(
-                    DateTimeOffset.UtcNow,
-                    ModelDeliveryEventCode.ArtifactVerified,
-                    CompletedBytes: completedBeforeArtifact + artifact.SizeBytes,
-                    TotalBytes: totalBytes));
-                return true;
-            }
-
-            // THE PARTS EACH MATCHED AND THE WHOLE DID NOT, which means the manifest describes
-            // slices of a different file. Nothing here can be trusted; the whole-file path decides.
-            _observer.Observe(new(
-                DateTimeOffset.UtcNow,
-                ModelDeliveryEventCode.SourceFailed,
-                ModelDeliveryFailure.IntegrityMismatch));
         }
 
-        DeliveryFiles.DeleteIfExists(partialPath);
-        foreach (var partPath in partPaths)
+        if (await DeliveryFiles.MatchesAsync(partialPath, artifact, cancellationToken).ConfigureAwait(false))
         {
+            File.Move(partialPath, finalPath, overwrite: true);
+            foreach (var partPath in partPaths)
+            {
+                DeliveryFiles.DeleteIfExists(partPath);
+            }
+
+            _observer.Observe(new(
+                DateTimeOffset.UtcNow,
+                ModelDeliveryEventCode.ArtifactVerified,
+                CompletedBytes: completedBeforeArtifact + artifact.SizeBytes,
+                TotalBytes: totalBytes));
+            return (new(true), true);
+        }
+
+        // THE PARTS EACH MATCHED AND THE WHOLE DID NOT, which means the manifest describes
+        // slices of a different file. Nothing here can be trusted; the whole-file path decides.
+        _observer.Observe(new(
+            DateTimeOffset.UtcNow,
+            ModelDeliveryEventCode.SourceFailed,
+            ModelDeliveryFailure.IntegrityMismatch));
+        DeliveryFiles.DeleteIfExists(partialPath);
+        DeleteParts(staging, artifact);
+        return (new(false, ModelDeliveryFailure.IntegrityMismatch), broughtNewBytes);
+    }
+
+    private static void DeleteParts(string staging, ModelArtifact artifact)
+    {
+        for (var index = 0; index < artifact.Parts!.Count; index++)
+        {
+            var partPath = DeliveryFiles.SafeCombine(staging, PartName(artifact, index));
             DeliveryFiles.DeleteIfExists(partPath);
             DeliveryFiles.DeleteIfExists(partPath + ".partial");
             DeliveryFiles.DeleteIfExists(partPath + ".resume.json");
         }
-
-        return false;
     }
 
     private ModelDeliveryResult Fail(ModelDeliveryFailure failure)
