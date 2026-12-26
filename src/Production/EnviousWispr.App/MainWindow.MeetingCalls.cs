@@ -333,7 +333,7 @@ public sealed partial class MainWindow
             return false;
         }
 
-        var notice = warning ? DictationStatus.MeetingWarning(text) : DictationStatus.Advisory(text);
+        var notice = warning ? DictationStatus.LastingWarning(text) : DictationStatus.Advisory(text);
         _meetingWarning = warning ? notice : null;
         _overlayWindow.ShowState(notice);
         return true;

@@ -615,9 +615,52 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
 
         Directory.CreateDirectory(directory);
+        var recordPath = Path.Combine(directory, RecordFileName);
+        var startsNow = record.State == MeetingLifecycleState.Recording && !File.Exists(recordPath);
         var json = JsonSerializer.Serialize(record, SerializerOptions);
-        _ = AtomicFileWriter.WriteText(Path.Combine(directory, RecordFileName), json, flushToDisk: true);
+        _ = AtomicFileWriter.WriteText(recordPath, json, flushToDisk: true);
+        if (startsNow)
+        {
+            // Made while there is room: a disk that fills during the meeting can still rename it.
+            SetHistoryMark(record.Id, MeetingHistoryMark.NeverListed);
+        }
     }
+
+    public MeetingHistoryMark ReadHistoryMark(Guid meetingId)
+    {
+        var directory = GetMeetingDirectory(meetingId);
+        return Enum.GetValues<MeetingHistoryMark>()
+            .FirstOrDefault(mark => mark != MeetingHistoryMark.None && File.Exists(HistoryMarkPath(directory, mark)));
+    }
+
+    public void SetHistoryMark(Guid meetingId, MeetingHistoryMark mark)
+    {
+        var directory = GetMeetingDirectory(meetingId);
+        var current = ReadHistoryMark(meetingId);
+        if (mark == MeetingHistoryMark.None || mark == current)
+        {
+            return;
+        }
+
+        try
+        {
+            if (current == MeetingHistoryMark.None)
+            {
+                File.Create(HistoryMarkPath(directory, mark)).Dispose();
+            }
+            else
+            {
+                File.Move(HistoryMarkPath(directory, current), HistoryMarkPath(directory, mark), overwrite: true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A folder that is gone or cannot be written keeps what it had.
+        }
+    }
+
+    private static string HistoryMarkPath(string directory, MeetingHistoryMark mark) =>
+        Path.Combine(directory, $"history.{mark}");
 
     private static void DeleteAudioFilesInDirectory(string directory)
     {

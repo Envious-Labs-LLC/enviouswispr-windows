@@ -662,15 +662,23 @@ internal sealed class FakeHistoryStore : IHistoryStore
     public Task<DictationHistoryEntry?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Answers ? Added.LastOrDefault(entry => entry.Id == id) : null);
 
-    public Task<HistoryOperationResult> AddAsync(DictationHistoryEntry entry, int retentionDays, DateTimeOffset now, CancellationToken cancellationToken = default)
+    /// <summary>When set, a write waits here first, as one behind a "Delete all" still running does.</summary>
+    public Func<CancellationToken, Task>? BeforeAdd { get; set; }
+
+    public async Task<HistoryOperationResult> AddAsync(DictationHistoryEntry entry, int retentionDays, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
+        if (BeforeAdd is { } wait)
+        {
+            await wait(cancellationToken);
+        }
+
         if (Reject)
         {
-            return Task.FromResult(new HistoryOperationResult(false));
+            return new HistoryOperationResult(false);
         }
 
         Added.Add(entry);
-        return Task.FromResult(new HistoryOperationResult(true));
+        return new HistoryOperationResult(true);
     }
 
     public Task<HistoryOperationResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(new HistoryOperationResult(true));
