@@ -48,8 +48,9 @@ public sealed class MeetingMuteGate
 }
 
 /// <summary>
-/// Dual-track WASAPI meeting recorder writing crash-safe 60s 16 kHz mono WAV segments for
-/// microphone and system playback audio with graceful mic-only fallback when loopback fails.
+/// Dual-track WASAPI meeting recorder writing crash-safe 60s 16 kHz mono WAV segments for the
+/// microphone and for the call sound (everything the computer plays except this app), with graceful
+/// mic-only fallback when the call sound cannot be captured.
 /// </summary>
 public sealed class WasapiMeetingRecorder : IMeetingRecorder
 {
@@ -106,6 +107,12 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
     private sealed class MeetingRecordingSession : IMeetingRecordingSession
     {
         private const long SilenceGapThresholdMs = 450;
+
+        /// <summary>
+        /// The call sound capture sends zeros while nobody plays anything. A pause up to this long keeps its
+        /// length in the piece, so words are read with the ones around them; a longer one is not stored.
+        /// </summary>
+        private const long HeldCallSilenceMs = 10_000;
 
         private readonly MeetingStartOptions _options;
         private readonly IMeetingTrackCaptureFactory _factory;
@@ -192,7 +199,8 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                 _systemWriter = new MeetingTrackSegmentWriter(
                     _options.MeetingDirectory,
                     MeetingTrackKind.System,
-                    gapSplitThresholdMs: SilenceGapThresholdMs);
+                    gapSplitThresholdMs: SilenceGapThresholdMs,
+                    heldSilenceMs: HeldCallSilenceMs);
                 _loopbackCapture.SamplesAvailable += OnSystemSamplesAvailable;
                 _loopbackCapture.Stopped += OnSystemStopped;
                 _loopbackCapture.Start();
@@ -411,6 +419,7 @@ internal sealed class MeetingTrackSegmentWriter : IDisposable
     private readonly string _directory;
     private readonly MeetingTrackKind _track;
     private readonly long _gapSplitThresholdMs;
+    private readonly long _maxHeldFrames;
     private readonly object _gate = new();
     private readonly List<MeetingSegmentInfo> _completed = [];
 
@@ -421,16 +430,23 @@ internal sealed class MeetingTrackSegmentWriter : IDisposable
     private long _segmentStartMs;
     private long _segmentFrames;
     private long _lastWriteElapsedMs = -1;
+    private long _heldFrames;
     private bool _finalized;
 
+    /// <param name="heldSilenceMs">
+    /// Zero keeps every sample as it arrives. Above zero, silence is counted instead of written: it is put
+    /// back when sound returns within this time, and left out otherwise.
+    /// </param>
     public MeetingTrackSegmentWriter(
         string directory,
         MeetingTrackKind track,
-        long gapSplitThresholdMs = 450)
+        long gapSplitThresholdMs = 450,
+        long heldSilenceMs = 0)
     {
         _directory = directory;
         _track = track;
         _gapSplitThresholdMs = gapSplitThresholdMs;
+        _maxHeldFrames = heldSilenceMs * MeetingAudioFormat.SampleRate / 1000;
     }
 
     public void WriteSamples(ReadOnlySpan<float> samples, long elapsedMs)
@@ -448,6 +464,17 @@ internal sealed class MeetingTrackSegmentWriter : IDisposable
             }
 
             var incomingMs = Math.Max(0, elapsedMs);
+            if (_maxHeldFrames > 0)
+            {
+                if (IsStoredAsSilence(samples))
+                {
+                    _heldFrames += samples.Length;
+                    return;
+                }
+
+                PutBackHeldSilenceLocked(incomingMs);
+            }
+
             if (_stream is not null &&
                 _lastWriteElapsedMs >= 0 &&
                 incomingMs - _lastWriteElapsedMs > _gapSplitThresholdMs &&
@@ -460,37 +487,73 @@ internal sealed class MeetingTrackSegmentWriter : IDisposable
                 }
             }
 
-            var remaining = samples;
-            var offsetMs = incomingMs;
-            while (!remaining.IsEmpty)
+            AppendLocked(samples, incomingMs);
+        }
+    }
+
+    /// <summary>Silence that sat between the last written sound and the one arriving now.</summary>
+    private void PutBackHeldSilenceLocked(long incomingMs)
+    {
+        var held = _heldFrames;
+        _heldFrames = 0;
+
+        // Too long to store, nothing to join it to, or a time with no buffers at all in between: the gap
+        // check then starts the next piece at the sound's own time.
+        if (held == 0 || held > _maxHeldFrames || _stream is null ||
+            incomingMs - (_lastWriteElapsedMs + SamplesToMs(held)) > _gapSplitThresholdMs)
+        {
+            return;
+        }
+
+        Span<float> silence = stackalloc float[1024];
+        silence.Clear();
+        while (held > 0)
+        {
+            var take = (int)Math.Min(held, silence.Length);
+            AppendLocked(silence[..take], _lastWriteElapsedMs);
+            held -= take;
+        }
+    }
+
+    private static bool IsStoredAsSilence(ReadOnlySpan<float> samples)
+    {
+        // Below half a step of the stored 16-bit sound, a sample is written as zero.
+        const float HalfStep = 0.5f / 32767f;
+        return !samples.ContainsAnyExceptInRange(-HalfStep, HalfStep);
+    }
+
+    private void AppendLocked(ReadOnlySpan<float> samples, long startMs)
+    {
+        var remaining = samples;
+        var offsetMs = startMs;
+        while (!remaining.IsEmpty)
+        {
+            if (_stream is null)
             {
-                if (_stream is null)
-                {
-                    OpenNextSegment(offsetMs);
-                }
+                OpenNextSegment(offsetMs);
+            }
 
-                var maxSegmentFrames = MeetingAudioFormat.MaxSegmentPcmBytes / MeetingAudioFormat.BytesPerSample;
-                var availableFrames = (int)Math.Max(0, maxSegmentFrames - _segmentFrames);
-                if (availableFrames == 0)
-                {
-                    var nextStartMs = _segmentStartMs + SamplesToMs(_segmentFrames);
-                    CloseAndPromoteCurrentSegment();
-                    offsetMs = Math.Max(offsetMs, nextStartMs);
-                    continue;
-                }
+            var maxSegmentFrames = MeetingAudioFormat.MaxSegmentPcmBytes / MeetingAudioFormat.BytesPerSample;
+            var availableFrames = (int)Math.Max(0, maxSegmentFrames - _segmentFrames);
+            if (availableFrames == 0)
+            {
+                var nextStartMs = _segmentStartMs + SamplesToMs(_segmentFrames);
+                CloseAndPromoteCurrentSegment();
+                offsetMs = Math.Max(offsetMs, nextStartMs);
+                continue;
+            }
 
-                var take = Math.Min(remaining.Length, availableFrames);
-                WritePcm16Samples(_stream!, remaining[..take]);
-                _segmentFrames += take;
-                _lastWriteElapsedMs = _segmentStartMs + SamplesToMs(_segmentFrames);
-                remaining = remaining[take..];
+            var take = Math.Min(remaining.Length, availableFrames);
+            WritePcm16Samples(_stream!, remaining[..take]);
+            _segmentFrames += take;
+            _lastWriteElapsedMs = _segmentStartMs + SamplesToMs(_segmentFrames);
+            remaining = remaining[take..];
 
-                if (_segmentFrames >= maxSegmentFrames)
-                {
-                    var nextStartMs = _segmentStartMs + SamplesToMs(_segmentFrames);
-                    CloseAndPromoteCurrentSegment();
-                    offsetMs = Math.Max(offsetMs, nextStartMs);
-                }
+            if (_segmentFrames >= maxSegmentFrames)
+            {
+                var nextStartMs = _segmentStartMs + SamplesToMs(_segmentFrames);
+                CloseAndPromoteCurrentSegment();
+                offsetMs = Math.Max(offsetMs, nextStartMs);
             }
         }
     }
@@ -906,6 +969,21 @@ internal static class MeetingWaveHeader
 internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFactory
 {
     private readonly WasapiRecorderFactory _micFactory = new();
+    private readonly Func<Task<IMeetingTrackCapture>> _openAllButThisApp;
+    private readonly Func<IMeetingTrackCapture> _openDefaultOutput;
+
+    public DefaultMeetingTrackCaptureFactory()
+        : this(OpenAllButThisAppAsync, OpenDefaultOutput)
+    {
+    }
+
+    internal DefaultMeetingTrackCaptureFactory(
+        Func<Task<IMeetingTrackCapture>> openAllButThisApp,
+        Func<IMeetingTrackCapture> openDefaultOutput)
+    {
+        _openAllButThisApp = openAllButThisApp;
+        _openDefaultOutput = openDefaultOutput;
+    }
 
     public async Task<IMeetingTrackCapture> CreateMicrophoneAsync(
         AudioDeviceId? preferredDeviceId,
@@ -915,17 +993,50 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
         return new MicTrackCaptureAdapter(session);
     }
 
-    public Task<IMeetingTrackCapture> CreateLoopbackAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Everything the computer plays except this app, as on the Mac: a call is recorded whichever output it
+    /// uses, and a change of output does not end it. Where Windows refuses that, the default output is
+    /// recorded, as before.
+    /// </summary>
+    public async Task<IMeetingTrackCapture> CreateLoopbackAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var recorder = new WasapiRecorderBuilder()
-            .WithSharedMode()
-            .WithPollingSync()
-            .WithLoopbackCapture()
-            .WithBufferLength(40)
-            .Build();
-        return Task.FromResult<IMeetingTrackCapture>(new LoopbackTrackCaptureAdapter(recorder));
+        try
+        {
+            var allButThisApp = await _openAllButThisApp().ConfigureAwait(false);
+            return new FallbackMeetingTrackCapture(allButThisApp, _openDefaultOutput);
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return _openDefaultOutput();
+        }
     }
+
+    private static async Task<IMeetingTrackCapture> OpenAllButThisAppAsync()
+    {
+        // The speech worker is a child of this process, so the tree leaves it out too.
+        var recorder = await new WasapiRecorderBuilder()
+            .WithProcessLoopback((uint)Environment.ProcessId, ProcessLoopbackMode.ExcludeTargetProcessTree)
+            .WithSharedMode()
+            .WithEventSync()
+            .WithBufferLength(40)
+            .WithFormat(WaveFormat.CreateIeeeFloatWaveFormat(MeetingAudioFormat.SampleRate, 1))
+            .BuildAsync()
+            .ConfigureAwait(false);
+
+        // Silent packets are kept: the writer needs them to give a pause its length.
+        return new LoopbackTrackCaptureAdapter(recorder, keepSilentPackets: true);
+    }
+
+    private static IMeetingTrackCapture OpenDefaultOutput() =>
+        new LoopbackTrackCaptureAdapter(
+            new WasapiRecorderBuilder()
+                .WithSharedMode()
+                .WithPollingSync()
+                .WithLoopbackCapture()
+                .WithBufferLength(40)
+                .Build(),
+            keepSilentPackets: false);
 
     private sealed class MicTrackCaptureAdapter : IMeetingTrackCapture
     {
@@ -982,11 +1093,13 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
     private sealed class LoopbackTrackCaptureAdapter : IMeetingTrackCapture
     {
         private readonly WasapiRecorder _recorder;
+        private readonly bool _keepSilentPackets;
         private AudioBufferFormat? _sourceFormat;
 
-        public LoopbackTrackCaptureAdapter(WasapiRecorder recorder)
+        public LoopbackTrackCaptureAdapter(WasapiRecorder recorder, bool keepSilentPackets)
         {
             _recorder = recorder;
+            _keepSilentPackets = keepSilentPackets;
             if (recorder.WaveFormat is { } format)
             {
                 _sourceFormat = ResolveBufferFormat(format);
@@ -1017,7 +1130,8 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
             long devicePosition,
             long performanceCounterPosition)
         {
-            if (data.IsEmpty || (flags & AudioClientBufferFlags.Silent) != 0)
+            // A silent packet arrives as zeros (the library clears it).
+            if (data.IsEmpty || (!_keepSilentPackets && (flags & AudioClientBufferFlags.Silent) != 0))
             {
                 return;
             }
@@ -1119,4 +1233,70 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
             return AudioSampleConverter.ResampleMonoTo16Khz(mono, format.SampleRate);
         }
     }
+}
+
+/// <summary>
+/// Windows can refuse a capture when it starts, not only when it is built. The first choice is then
+/// dropped and the fallback started in its place.
+/// </summary>
+internal sealed class FallbackMeetingTrackCapture : IMeetingTrackCapture
+{
+    private readonly Func<IMeetingTrackCapture> _openFallback;
+    private IMeetingTrackCapture _current;
+    private bool _onFallback;
+
+    public FallbackMeetingTrackCapture(IMeetingTrackCapture first, Func<IMeetingTrackCapture> openFallback)
+    {
+        _openFallback = openFallback;
+        _current = first;
+        Attach(first);
+    }
+
+    public event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
+
+    public event EventHandler<Exception?>? Stopped;
+
+    public void Start()
+    {
+        try
+        {
+            _current.Start();
+        }
+        catch (Exception exception) when (!_onFallback && exception is not OutOfMemoryException)
+        {
+            var refused = _current;
+            Detach(refused);
+            _current = _openFallback();
+            _onFallback = true;
+            Attach(_current);
+
+            // Nothing was started, so there is no capture thread for this to wait on.
+            _ = refused.DisposeAsync().AsTask();
+            _current.Start();
+        }
+    }
+
+    public void Stop() => _current.Stop();
+
+    public ValueTask DisposeAsync()
+    {
+        Detach(_current);
+        return _current.DisposeAsync();
+    }
+
+    private void Attach(IMeetingTrackCapture capture)
+    {
+        capture.SamplesAvailable += OnSamples;
+        capture.Stopped += OnStopped;
+    }
+
+    private void Detach(IMeetingTrackCapture capture)
+    {
+        capture.SamplesAvailable -= OnSamples;
+        capture.Stopped -= OnStopped;
+    }
+
+    private void OnSamples(object? sender, ReadOnlyMemory<float> samples) => SamplesAvailable?.Invoke(this, samples);
+
+    private void OnStopped(object? sender, Exception? exception) => Stopped?.Invoke(this, exception);
 }
