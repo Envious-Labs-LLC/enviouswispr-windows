@@ -18,7 +18,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     // What counts towards the limit: everything but meetings. A difference, so it stays on covering indexes.
     private const string CountedEntriesSql =
         "((SELECT COUNT(*) FROM history_entries) - (SELECT COUNT(*) FROM history_entries WHERE meeting_id IS NOT NULL))";
-    private const int CurrentSchemaVersion = 5;
+    private const int CurrentSchemaVersion = 6;
     private const int SqliteErrorCantOpen = 14;
     private const int SqliteErrorCorrupt = 11;
     private const int SqliteErrorNotADb = 26;

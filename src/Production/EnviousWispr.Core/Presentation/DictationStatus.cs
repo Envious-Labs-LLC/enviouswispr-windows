@@ -258,13 +258,20 @@ public readonly record struct DictationStatus(
     public static DictationStatus Warning(string text) =>
         new(text, DictationOverlayState.Warning, DwellSeconds: 2.5);
 
-    /// <summary>A meeting stopped recording something, or History refused it. Ref: #620.</summary>
+    /// <summary>Something was lost: a warning that stays long enough to read. Ref: #620, #621.</summary>
     /// <remarks>
-    /// The amber sign, so it cannot pass for "is back", and as long on screen as an advisory: the
-    /// sentence is too long to read in a warning's own time.
+    /// The amber sign, so it cannot pass for good news, and as long on screen as an advisory: these
+    /// sentences are too long to read in a warning's own time.
     /// </remarks>
-    public static DictationStatus MeetingWarning(string text) =>
+    public static DictationStatus LastingWarning(string text) =>
         Warning(text) with { DwellSeconds = Advisory(text).DwellSeconds };
+
+    /// <summary>The capture ended by itself, so the words may stop short. The Mac's sentences. Ref: #621.</summary>
+    /// <remarks>IT FOLLOWS THE TAKE'S OWN PILL, so like a late History notice it covers nothing.</remarks>
+    public static DictationStatus CutShort(AppErrorCode reason) =>
+        LastingWarning(reason == AppErrorCode.AudioDeviceLost
+            ? "Microphone disconnected. Text may be cut short."
+            : "Recording interrupted. Text may be cut short.") with { OnlyOntoEmptyPill = true };
 
     /// <summary>A press was refused because something else has the session, and the pill says what.</summary>
     public static DictationStatus Busy(string text, PillAction? action = null) =>
