@@ -16,6 +16,7 @@ public sealed partial class MainWindow
     private const string NotesRefused = "Your notes couldn't be saved. They stay here until a save works.";
     private MeetingPageEdits? _meetingEdits;
     private bool _isMeetingMixPending;
+    private string? _meetingNotesHint;
     private readonly Dictionary<Guid, Task<string?>> _meetingMixes = [];
 
     /// <summary>The page's last save, started as the window shuts down and joined by the exit.</summary>
@@ -102,6 +103,8 @@ public sealed partial class MainWindow
         view.MeetingDetailExportButton.IsEnabled = true;
         view.MeetingDetailStatusChip.Visibility = Visibility.Visible;
         view.MeetingDetailNotesBox.IsEnabled = edits.NotesReadable;
+        _meetingNotesHint ??= view.MeetingDetailNotesBox.PlaceholderText; // read before it is ever changed
+        view.MeetingDetailNotesBox.PlaceholderText = edits.NotesReadable ? _meetingNotesHint : string.Empty;
         if (!edits.NotesReadable)
         {
             view.MeetingNotesSavedText.Text = "Your saved notes could not be read.";
