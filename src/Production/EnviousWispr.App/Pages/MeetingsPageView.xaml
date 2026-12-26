@@ -325,7 +325,7 @@
                                     </Grid>
                                     <TextBlock x:Name="MeetingStorageSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Meetings stay until you delete them. Delete audio alone anytime in a meeting's detail view." TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Button x:Name="ManageMeetingStorageButton" x:FieldModifier="internal" Grid.Column="2" Click="ManageMeetingStorageButton_Click" Content="Manage storage" AutomationProperties.Name="Manage meeting audio storage in Privacy settings" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <Button x:Name="ManageMeetingStorageButton" x:FieldModifier="internal" Grid.Column="2" Click="ManageMeetingStorageButton_Click" Content="Manage storage" AutomationProperties.Name="Manage meeting audio storage in Recordings settings" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </controls:SettingRow>
                         </StackPanel>
                     </Border>

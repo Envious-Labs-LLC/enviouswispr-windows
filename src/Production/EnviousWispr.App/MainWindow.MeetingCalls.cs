@@ -267,7 +267,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        OpenPage("settings-app", "privacy");
+        OpenPage("settings-app", "recordings");
     }
 
     internal async void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e)

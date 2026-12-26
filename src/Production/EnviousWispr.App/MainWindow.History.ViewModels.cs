@@ -202,7 +202,14 @@ public sealed partial class MainWindow
 
         public bool IsSelected => _isSelected;
 
-        public string SelectionCheckBoxLabel => $"Select dictation from {TimeDisplay}";
+        // What a screen reader calls this card's controls: a meeting is not a dictation.
+        private string SpokenKind => IsMeeting ? "meeting" : "dictation";
+
+        public string SelectionCheckBoxLabel => $"Select {SpokenKind} from {TimeDisplay}";
+
+        public string CopyButtonName => $"Copy saved {SpokenKind}";
+
+        public string MoreActionsName => $"More {SpokenKind} actions";
 
         public Visibility SelectedAccentVisibility =>
             _isSelectionMode && _isSelected ? Visibility.Visible : Visibility.Collapsed;
@@ -804,7 +811,7 @@ public sealed partial class MainWindow
         /// <summary>
         /// What a screen reader announces for this row.
         /// </summary>
-        public override string ToString() => $"{Text}, dictated {CreatedDisplay}";
+        public override string ToString() => $"{Text}, {(IsMeeting ? "meeting recorded" : "dictated")} {CreatedDisplay}";
     }
 
     private void SetCardInlineNotice(Guid entryId, string message)

@@ -115,7 +115,8 @@ public sealed class HistoryDiaryLayoutTests
     [Fact]
     public void HistoryDiaryCardTemplateHasDayHeadersChipsShowMoreEditsComparisonPlaybackAndActions()
     {
-        var document = LoadMainWindow(FindRepositoryRoot());
+        var repositoryRoot = FindRepositoryRoot();
+        var document = LoadMainWindow(repositoryRoot);
         var historyList = FindNamed(document, "HistoryList");
         var templates = historyList
             .Descendants(XName.Get("DataTemplate", PresentationNamespace))
@@ -132,6 +133,17 @@ public sealed class HistoryDiaryLayoutTests
         var templateMarkup = templates[1].ToString();
         Assert.Contains("SelectionCheckBoxVisibility", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("CardSelectCheckBox_Click", templateMarkup, StringComparison.Ordinal);
+
+        // A meeting card is read out as a meeting: its controls take their names from the entry.
+        Assert.Contains("{Binding SelectionCheckBoxLabel}", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("{Binding CopyButtonName}", templateMarkup, StringComparison.Ordinal);
+        Assert.Contains("{Binding MoreActionsName}", templateMarkup, StringComparison.Ordinal);
+        var cardNames = File.ReadAllText(Path.Combine(
+            repositoryRoot, "src", "Production", "EnviousWispr.App", "MainWindow.History.ViewModels.cs"));
+        Assert.Contains("SpokenKind => IsMeeting ? \"meeting\" : \"dictation\"", cardNames, StringComparison.Ordinal);
+        Assert.Contains("\"meeting recorded\" : \"dictated\"", cardNames, StringComparison.Ordinal);
+        Assert.DoesNotContain("saved dictation\"", templateMarkup, StringComparison.Ordinal);
+        Assert.DoesNotContain("More dictation actions", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("BrandNeutralChipStyle", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("BrandWarningChipStyle", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("BrandAccentChipStyle", templateMarkup, StringComparison.Ordinal);
