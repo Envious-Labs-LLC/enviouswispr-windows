@@ -263,7 +263,8 @@ public partial class App
 
         PostToLiveWindow(window =>
         {
-            window.TryShowMeetingNotice(notice.Pill);
+            // Only bad news carries a title.
+            window.TryShowMeetingNotice(notice.Pill, warning: notice.Title is not null);
             if (notice is { Title: { } title, Body: { } body })
             {
                 ShowTrayWarning(title, body);
@@ -274,7 +275,7 @@ public partial class App
     private void OnMeetingHistorySaveRefused(Guid meetingId, bool stillListed) => PostToLiveWindow(window =>
     {
         var text = stillListed ? MeetingCaptureCopy.NotSaved : MeetingCaptureCopy.NotInHistory;
-        window.TryShowMeetingNotice(text);
+        window.TryShowMeetingNotice(text, warning: true);
         ShowTrayWarning("Meeting not saved to History", text);
         // Its page is now the only way to it, and a stop from the tray icon opens and shows none.
         if (!stillListed)

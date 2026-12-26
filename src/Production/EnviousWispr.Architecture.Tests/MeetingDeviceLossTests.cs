@@ -3,6 +3,7 @@ using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
@@ -372,6 +373,10 @@ public sealed class MeetingDeviceLossTests : IDisposable
         Assert.Null(MeetingCaptureCopy.Notice(noMicrophone, fine, callSoundWanted: true)!.Title);
         Assert.NotNull(MeetingCaptureCopy.Notice(fine, notSaving, callSoundWanted: true));
         Assert.Null(MeetingCaptureCopy.Notice(notSaving, notSaving, callSoundWanted: true));
+        // The amber sign for as long as an advisory: a warning's own time is too short to read this.
+        var pill = DictationStatus.MeetingWarning(lost.Pill);
+        Assert.Equal(DictationOverlayState.Warning, pill.State);
+        Assert.Equal(DictationStatus.Advisory(lost.Pill).DwellSeconds, pill.DwellSeconds);
     }
 
     [Fact]

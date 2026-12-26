@@ -317,18 +317,25 @@ public sealed partial class MainWindow
         return true;
     }
 
+    /// <summary>The last warning a meeting put in the pill, so its own next notice may replace it.</summary>
+    private DictationStatus? _meetingWarning;
+
     /// <summary>Says something about the recording in the pill, unless a dictation or a preview has it.</summary>
-    public bool TryShowMeetingNotice(string text)
+    /// <param name="warning">Something stopped being recorded or saved: the amber sign.</param>
+    public bool TryShowMeetingNotice(string text, bool warning)
     {
         if (_overlayWindow.IsPreviewVisible ||
             (_overlayWindow.IsActiveNonPreview &&
                 !_overlayWindow.IsShowingAdvisory &&
-                !_overlayWindow.IsShowingMeetingCallCard))
+                !_overlayWindow.IsShowingMeetingCallCard &&
+                !(_meetingWarning is not null && _overlayWindow.ShownStatus == _meetingWarning)))
         {
             return false;
         }
 
-        _overlayWindow.ShowState(DictationStatus.Advisory(text));
+        var notice = warning ? DictationStatus.MeetingWarning(text) : DictationStatus.Advisory(text);
+        _meetingWarning = warning ? notice : null;
+        _overlayWindow.ShowState(notice);
         return true;
     }
 

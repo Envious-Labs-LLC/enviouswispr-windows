@@ -148,6 +148,10 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     public bool IsShowingAdvisory => _state == DictationOverlayState.Advisory && !_isPreviewSession;
 
+    /// <summary>The live status on the pill, or null when the pill shows something else or nothing.</summary>
+    public DictationStatus? ShownStatus =>
+        _state == _currentStatus.State && !_isPreviewSession ? _currentStatus : null;
+
     public bool IsShowingMeetingCallCard =>
         _state is DictationOverlayState.MeetingCallAsk or DictationOverlayState.MeetingCallEndCountdown
         && !_isPreviewSession;

@@ -780,7 +780,8 @@ public sealed partial class MainWindow
                         : null;
                     parts.Add(string.IsNullOrWhiteSpace(fileName) ? "Transcribed file" : fileName);
                 }
-                else
+                // A meeting's audio lives on its own page, so its row makes no claim about it.
+                else if (entry.MeetingId is null)
                 {
                     parts.Add(string.IsNullOrWhiteSpace(entry.AudioFileName) ? "No recording" : "Recording unavailable");
                 }
