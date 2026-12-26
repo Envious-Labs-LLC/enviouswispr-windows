@@ -17,6 +17,8 @@ public enum CloudModelCatalogStatus
     KeyRejected,
     ProviderUnavailable,
     InvalidResponse,
+    /// <summary>The service knows the key and will not let it list models; polishing with it may still work.</summary>
+    ListingDenied,
 }
 
 public sealed record CloudModelCatalogResult(
@@ -134,6 +136,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
             case CloudModelCatalogStatus.CredentialUnavailable:
             case CloudModelCatalogStatus.ProviderUnavailable:
             case CloudModelCatalogStatus.InvalidResponse:
+            case CloudModelCatalogStatus.ListingDenied:
                 return new CloudKeyHealthResult(CloudKeyHealthStatus.Inconclusive, []);
 
             case CloudModelCatalogStatus.Ready:
@@ -318,7 +321,10 @@ public sealed class CloudPolishModelCatalog : IDisposable
         }
         catch (CatalogHttpException exception)
         {
-            return Empty(exception.Status);
+            // Under a ChatGPT plan there is no key to limit: a refusal there ends the session, as before.
+            return Empty(exception.Status == CloudModelCatalogStatus.ListingDenied
+                ? CloudModelCatalogStatus.KeyRejected
+                : exception.Status);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -594,13 +600,13 @@ public sealed class CloudPolishModelCatalog : IDisposable
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var rejected = response.StatusCode == HttpStatusCode.Unauthorized ||
-            providerRejectsForbidden && response.StatusCode == HttpStatusCode.Forbidden ||
             response.StatusCode == HttpStatusCode.BadRequest &&
             body.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase);
         throw new CatalogHttpException(
-            rejected
-                ? CloudModelCatalogStatus.KeyRejected
-                : CloudModelCatalogStatus.ProviderUnavailable);
+            rejected ? CloudModelCatalogStatus.KeyRejected
+            : providerRejectsForbidden && response.StatusCode == HttpStatusCode.Forbidden
+                ? CloudModelCatalogStatus.ListingDenied
+            : CloudModelCatalogStatus.ProviderUnavailable);
     }
 
     internal static bool IsExcludedModelId(string? modelId) =>

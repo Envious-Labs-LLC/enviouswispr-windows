@@ -77,7 +77,8 @@ public partial class App
         var request = (speechModelId, polishModelId, parallelDownloads);
         if (_onboardingDelivery is { IsCompleted: false })
         {
-            if (Nullable.Equals(_lastOnboardingDownloadRequest, request))
+            // Against what runs next: asking again for the running models must also replace a queued choice (#652).
+            if (Nullable.Equals(_pendingOnboardingDownloadRequest ?? _lastOnboardingDownloadRequest, request))
             {
                 return;
             }
@@ -113,10 +114,32 @@ public partial class App
         _activeOnboardingCoordinator?.SkipPolish();
     }
 
+    private void OnEgOneModelDownloadCancelRequested(string modelId)
+    {
+        if (_activeOnboardingCoordinator?.Snapshot.Polish is { CanCancel: true } polish &&
+            EgOneModelCatalog.NormalizeOrDefault(polish.ModelId) == EgOneModelCatalog.NormalizeOrDefault(modelId))
+        {
+            // Stops EG-1 only; the speech model keeps loading.
+            OnOnboardingDualDownloadSkipPolishRequested();
+            _ = RefreshEgOneInventoryAsync();
+            return;
+        }
+
+        _modelDownload?.Cancel();
+    }
+
     private void OnOnboardingDualDownloadRetryRequested()
     {
-        if (_onboardingDelivery is { IsCompleted: false } || Leaving || _lastOnboardingDownloadRequest is not { } req)
+        if (Leaving || _lastOnboardingDownloadRequest is not { } req)
         {
+            return;
+        }
+
+        if (_onboardingDelivery is { IsCompleted: false })
+        {
+            // The other model is still loading: start the run again, which picks up the failed one.
+            _pendingOnboardingDownloadRequest = req;
+            _onboardingDownloadCancellation?.Cancel();
             return;
         }
 
@@ -469,8 +492,9 @@ public partial class App
         }).ConfigureAwait(true);
     }
 
+    /// <param name="speechEngine">Null writes the AI polish choice alone and leaves the speech engine as it is.</param>
     private async Task ApplyOnboardingSelectedEnginesAsync(
-        FinalAsrEngine speechEngine,
+        FinalAsrEngine? speechEngine,
         OnboardingPolishChoiceKind polishChoice,
         string? egOneModelId,
         string? cloudModelId)
@@ -480,54 +504,30 @@ public partial class App
             return;
         }
 
-        var polishProvider = polishChoice switch
-        {
-            OnboardingPolishChoiceKind.EgOne => PolishProvider.EgOne,
-            OnboardingPolishChoiceKind.Ollama => PolishProvider.Ollama,
-            OnboardingPolishChoiceKind.OpenAI => PolishProvider.OpenAI,
-            OnboardingPolishChoiceKind.Claude => PolishProvider.Anthropic,
-            OnboardingPolishChoiceKind.Gemini => PolishProvider.Gemini,
-            _ => PolishProvider.None,
-        };
-
-        var normalizedEgOne = polishProvider == PolishProvider.EgOne && !string.IsNullOrWhiteSpace(egOneModelId)
-            ? EgOneModelCatalog.NormalizeOrDefault(egOneModelId)
-            : null;
-        var resolvedOpenAiAuthMode = polishProvider == PolishProvider.OpenAI &&
-            _credentialStore.GetStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found
-                ? OpenAiAuthMode.ApiKey
-                : (OpenAiAuthMode?)null;
-        var resolvedModelId = polishProvider switch
-        {
-            PolishProvider.EgOne => normalizedEgOne ?? EgOneModelCatalog.MiniId,
-            PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini => string.IsNullOrWhiteSpace(cloudModelId)
-                ? _polishModelSource?.RecommendedModel(
-                    polishProvider,
-                    resolvedOpenAiAuthMode ?? _settings.Preferences.Polish.OpenAiAuthMode)
-                : cloudModelId.Trim(),
-            _ => null,
-        };
-
-        var saved = await TrySaveOnboardingSettingsAsync(latest => latest with
-        {
-            Preferences = latest.Preferences with
-            {
-                Dictation = latest.Preferences.Dictation with { FinalEngine = speechEngine },
-                Polish = latest.Preferences.Polish with
-                {
-                    Provider = polishProvider,
-                    EgOneModelId = normalizedEgOne ?? latest.Preferences.Polish.EgOneModelId,
-                    ModelId = resolvedModelId,
-                    OpenAiAuthMode = resolvedOpenAiAuthMode ?? latest.Preferences.Polish.OpenAiAuthMode,
-                },
-            },
-        }).ConfigureAwait(true);
+        var choices = new OnboardingChoices(
+            SpeechEngine: speechEngine ?? FinalAsrEngine.Parakeet,
+            PolishChoice: polishChoice,
+            EgOneModelId: egOneModelId,
+            CloudModelId: cloudModelId);
+        var openAiKeyStored = _credentialStore.GetStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found;
+        var openAiKeyEntered = _window?.OnboardingEnteredOpenAiKey == true;
+        var saved = await TrySaveOnboardingSettingsAsync(latest => OnboardingFlow.WithEngineChoices(
+            latest,
+            // Read inside the save: a speech model that lands meanwhile is not written back over.
+            choices with { SpeechEngine = speechEngine ?? latest.Preferences.Dictation.FinalEngine },
+            (provider, mode) => _polishModelSource?.RecommendedModel(provider, mode),
+            openAiKeyStored,
+            openAiKeyEntered)).ConfigureAwait(true);
         if (!saved || Leaving)
         {
             return;
         }
 
-        await TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);
+        if (speechEngine is not null)
+        {
+            await TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);
+        }
+
         if (!Leaving)
         {
             await TryReconfigurePolishUnderHoldAsync().ConfigureAwait(true);
@@ -550,17 +550,16 @@ public partial class App
             return false;
         }
 
-        return await TrySaveOnboardingSettingsAsync(latest => latest with
-        {
-            Preferences = latest.Preferences with
-            {
-                Polish = latest.Preferences.Polish with
-                {
-                    Provider = PolishProvider.EgOne,
-                    EgOneModelId = egOneModelId,
-                },
-            },
-        }).ConfigureAwait(true);
+        return await TrySaveOnboardingSettingsAsync(latest => OnboardingFlow.WithEngineChoices(
+            latest,
+            new OnboardingChoices(
+                SpeechEngine: latest.Preferences.Dictation.FinalEngine,
+                PolishChoice: OnboardingPolishChoiceKind.EgOne,
+                EgOneModelId: egOneModelId,
+                CloudModelId: null),
+            (_, _) => null,
+            openAiKeyStored: false,
+            openAiKeyEntered: false)).ConfigureAwait(true);
     }
 
     private async Task<bool> TrySaveOnboardingSettingsAsync(Func<AppSettings, AppSettings> transform)

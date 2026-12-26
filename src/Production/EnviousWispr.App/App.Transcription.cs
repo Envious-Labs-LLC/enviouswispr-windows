@@ -226,10 +226,15 @@ public partial class App
         if (modelDirectory is null)
         {
             RecordAppLaunchedOnce(hardware: null, hasParakeet: hasParakeet, hasWhisper: hasWhisper);
-            SetStartupTranscriptionStatus(
-                DictationStatus.Advisory(
-                        "Local transcription model is not installed", StatusActions.OpenTranscription)
-                    .AboutTheTranscriptionEngine());
+            // Before setup is finished the model is not missing: setup is about to fetch it.
+            if (_settings.HasCompletedOnboarding)
+            {
+                SetStartupTranscriptionStatus(
+                    DictationStatus.Advisory(
+                            "Local transcription model is not installed", StatusActions.OpenTranscription)
+                        .AboutTheTranscriptionEngine());
+            }
+
             _window?.SetTranscriptionReadiness(SpeechEngineReadiness.NotInstalled, engine);
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
