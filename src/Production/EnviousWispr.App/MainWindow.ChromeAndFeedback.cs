@@ -37,6 +37,28 @@ public sealed partial class MainWindow
             message,
             isError ? InfoBarSeverity.Error : InfoBarSeverity.Warning);
 
+    // Set on a start that could not read the saved files: every change made on it is refused.
+    private readonly string? _whyNotSaved;
+    private bool _explainedNotSaved;
+
+    /// <summary>Says why a change is not saved, once per start. Null when this start saves, or it was already said.</summary>
+    internal string? ExplainNotSaved()
+    {
+        if (_explainedNotSaved || _whyNotSaved is not { } why)
+        {
+            return null;
+        }
+
+        _explainedNotSaved = true;
+        ShowMessage(SavedFilesCopy.NotSavedTitle, why, InfoBarSeverity.Error);
+        return why;
+    }
+
+    private string DescribeRefusal(SettingsSaveRefusal? refusal) =>
+        refusal is SettingsSaveRefusal.StorageUnavailable && _whyNotSaved is { } why
+            ? why
+            : SettingsSaveRefusalCopy.Describe(refusal);
+
     private static void ApplySegmentButtonState(Button? button, bool selected)
     {
         if (button is null)

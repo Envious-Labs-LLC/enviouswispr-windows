@@ -906,10 +906,13 @@ public partial class App
                 PostToLiveWindow(window =>
                 {
                     RefreshTrayMicrophones();
-                    window.SetReliabilityNotice(
-                        "That microphone choice was not kept",
-                        "Your previous microphone remains saved until settings can be written again.",
-                        isError: false);
+                    if (!ExplainNotSavedFromTray(window))
+                    {
+                        window.SetReliabilityNotice(
+                            "That microphone choice was not kept",
+                            "Your previous microphone remains saved until settings can be written again.",
+                            isError: false);
+                    }
                 });
             }
 
@@ -927,6 +930,18 @@ public partial class App
             _settings = updated;
             RefreshTrayMicrophones();
         });
+    }
+
+    // A tray choice is often made with the window closed, so the reason also shows by the tray.
+    private bool ExplainNotSavedFromTray(MainWindow window)
+    {
+        if (window.ExplainNotSaved() is not { } why)
+        {
+            return false;
+        }
+
+        _trayIcon?.ShowWarningNotice(SavedFilesCopy.NotSavedTitle, why);
+        return true;
     }
 
     private async Task SelectAppearanceFromTrayAsync(AppTheme theme)
@@ -962,10 +977,13 @@ public partial class App
                     {
                     }
 
-                    window.SetReliabilityNotice(
-                        "That choice was not kept",
-                        "Your previous appearance remains active until settings can be written again.",
-                        isError: false);
+                    if (!ExplainNotSavedFromTray(window))
+                    {
+                        window.SetReliabilityNotice(
+                            "That choice was not kept",
+                            "Your previous appearance remains active until settings can be written again.",
+                            isError: false);
+                    }
                 });
             }
 

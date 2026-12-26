@@ -722,6 +722,10 @@ public partial class App
                 _settings = presentation.Settings.Current;
                 _meetingLiveWordsController?.NotifyPreferencesChanged();
             }
+            else if (result.Refusal is SettingsSaveRefusal.StorageUnavailable)
+            {
+                PostToLiveWindow(window => window.ExplainNotSaved());
+            }
         }
     }
 

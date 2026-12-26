@@ -1006,6 +1006,12 @@ public sealed partial class MainWindow
     /// </remarks>
     private void ShowSettingsRefusal(SettingsSaveRefusal refusal)
     {
+        // A start that could not read the saved files says why the first time a change is refused (#647).
+        if (refusal is SettingsSaveRefusal.StorageUnavailable && ExplainNotSaved() is not null)
+        {
+            return;
+        }
+
         switch (refusal)
         {
             case SettingsSaveRefusal.Closing:

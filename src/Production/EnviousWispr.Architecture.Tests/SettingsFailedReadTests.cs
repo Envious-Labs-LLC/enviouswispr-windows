@@ -1,5 +1,6 @@
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.History;
 using EnviousWispr.Services.Settings;
 
@@ -9,6 +10,14 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class SettingsFailedReadTests
 {
     private static readonly byte[] Damaged = "{broken"u8.ToArray();
+
+    // What a run starts on when the settings were not read: History kept until deleted, nothing sent, no setup.
+    internal static AppSettings UnreadDefaults { get; } = AppSettings.Default with
+    {
+        HasCompletedOnboarding = true,
+        Preferences = UserPreferences.Default with { History = new HistoryPreferences(true, 0) },
+        Observability = new ObservabilityPreferences(true, 90, false, false),
+    };
 
     [Theory]
     [InlineData("damaged")]
@@ -37,9 +46,10 @@ public sealed class SettingsFailedReadTests
             await store.ResetAsync(loaded.Settings);
 
             Assert.Equal("Wispr", Assert.Single(loaded.Settings.UserData.CustomWords).Replacement);
-            Assert.Contains(
-                Directory.GetFiles(directory, "settings.json*"),
-                file => File.ReadAllBytes(file).SequenceEqual(Damaged));
+            Assert.Equal(Damaged, await File.ReadAllBytesAsync(loaded.DamagedSettingsCopy!));
+            var notice = SavedFilesCopy.AtStart(loaded)!.Value.Message;
+            Assert.Contains("Your words and History were kept", notice, StringComparison.Ordinal);
+            Assert.Contains(Path.GetFileName(loaded.DamagedSettingsCopy!), notice, StringComparison.Ordinal);
         });
 
     [Theory]
@@ -67,6 +77,49 @@ public sealed class SettingsFailedReadTests
 
             Assert.Equal(SettingsLoadStatus.Invalid, loaded.Status);
             Assert.Equal(7, loaded.Settings.Preferences.History.RetentionDays);
+            Assert.Equal(Damaged, await File.ReadAllBytesAsync(loaded.DamagedWordsCopy!));
+            Assert.StartsWith("Your saved words file was damaged", SavedFilesCopy.AtStart(loaded)!.Value.Message, StringComparison.Ordinal);
+        });
+
+    [Theory]
+    [InlineData(SettingsLoadStatus.Loaded)]
+    [InlineData(SettingsLoadStatus.Migrated)]
+    [InlineData(SettingsLoadStatus.Missing)]
+    public void AStartThatRecoveredNothingSaysNothing(SettingsLoadStatus status) =>
+        Assert.Null(SavedFilesCopy.AtStart(new SettingsLoadResult(AppSettings.Default, status)));
+
+    [Fact]
+    public async Task AFileHeldForAMomentIsReadOnTheNextTry() =>
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            await SaveProfileAsync(directory);
+            var path = Path.Combine(directory, "settings.json");
+            var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            var store = new JsonSettingsStore(path, Path.Combine(directory, "user-data.json"), (_, _) =>
+            {
+                held.Dispose();
+                return Task.CompletedTask;
+            });
+
+            Assert.Equal(SettingsLoadStatus.Loaded, (await store.LoadAsync()).Status);
+        });
+
+    [Fact]
+    public async Task OnlyAFewDamagedCopiesAreKept() =>
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var store = await SaveProfileAsync(directory);
+            await File.WriteAllBytesAsync(Path.Combine(directory, "settings.json"), Damaged);
+            foreach (var day in Enumerable.Range(1, 5))
+            {
+                await File.WriteAllTextAsync(Path.Combine(directory, $"settings.damaged-2020010{day}-000000-000.json"), "old");
+            }
+
+            var copy = (await store.LoadAsync()).DamagedSettingsCopy!;
+
+            var kept = Directory.GetFiles(directory, "settings.damaged-*");
+            Assert.Equal(3, kept.Length);
+            Assert.Contains(copy, kept);
         });
 
     private static (string Settings, string Words) ReadBoth(string directory) =>
@@ -84,7 +137,8 @@ public sealed class SettingsFailedReadTests
             UserData = new ReusableUserData(
                 [new CustomWordEntry("whisper", "Wispr")], [], hasSeededStarterSnippets: true),
         });
-        return new JsonSettingsStore(path, userDataPath);
+        // The waits between reads are skipped, so a held file is given up on at once.
+        return new JsonSettingsStore(path, userDataPath, (_, _) => Task.CompletedTask);
     }
 
     private static Task WithFailedReadAsync(

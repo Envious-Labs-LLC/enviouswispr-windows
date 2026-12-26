@@ -448,7 +448,7 @@ public partial class App : Application, IAsyncDisposable
             settings,
             _presentation,
             new WindowLaunch(
-                loadResult.Status,
+                loadResult,
                 _logger.TelemetryAvailable || (_observabilityService?.PostHog.IsConfigured ?? false),
                 _releaseIdentity,
                 _installOrigin,
