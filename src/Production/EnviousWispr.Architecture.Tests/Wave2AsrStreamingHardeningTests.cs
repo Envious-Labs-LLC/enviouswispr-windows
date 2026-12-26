@@ -607,14 +607,14 @@ public sealed class Wave2AsrStreamingHardeningTests
     }
 
     [Fact]
-    public async Task StreamingYieldsToLivePreviewOnlyWhenSharingSameRuntimeResourceKind()
+    public async Task StreamingYieldsToLivePreviewOnlyWhenBothRunOnTheProcessor()
     {
         var audio = new IncrementalStubAudio();
         var clock = new Deterministic.ManualClock();
         var logger = new RecordingLog();
         var previewEnabled = true;
 
-        // Shared CPU (or shared Accelerator) yields streaming cleanly to preview's arbiter lease.
+        // Both on the processor: the pieces stand down.
         var cpuFinal = new ScopedEngineStub(RuntimeResourceKind.Cpu);
         var cpuPreview = new ScopedPreviewEngineStub(RuntimeResourceKind.Cpu);
         var gpuFinal = new ScopedEngineStub(RuntimeResourceKind.Accelerator);
@@ -640,8 +640,14 @@ public sealed class Wave2AsrStreamingHardeningTests
         streaming.Start(DictationSessionId.Create());
         Assert.False(streaming.IsRunning);
 
-        // Disjoint Accelerator final + Cpu preview runs streaming concurrently with zero resource contention.
+        // A final engine on the card beside a processor preview: the pieces keep being read.
         activeFinal = gpuFinal;
+        streaming.Start(DictationSessionId.Create());
+        Assert.True(streaming.IsRunning);
+        await streaming.StopAsync();
+
+        // Both on the card: they keep being read too, or a long take pays for all of it at release (#557).
+        activePreview = new ScopedPreviewEngineStub(RuntimeResourceKind.Accelerator);
         streaming.Start(DictationSessionId.Create());
         Assert.True(streaming.IsRunning);
         await streaming.StopAsync();

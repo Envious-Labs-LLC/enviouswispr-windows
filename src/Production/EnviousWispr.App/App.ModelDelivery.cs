@@ -821,12 +821,14 @@ public partial class App
 
                 var hardware = _lastHardwareSnapshot ?? configured.Hardware;
                 var workerExecutable = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
-                ConfigureLivePreview(
+                await ConfigureLivePreviewAsync(
+                    configured.Engine,
                     workerExecutable,
                     hardware,
                     CurrentWhisperLanguage(),
                     parakeetPreviewDirectory,
-                    previewModelDirectory);
+                    previewModelDirectory,
+                    speechReady: null).ConfigureAwait(true);
                 return PreviewReconfigureOutcome.Applied;
             }
             finally

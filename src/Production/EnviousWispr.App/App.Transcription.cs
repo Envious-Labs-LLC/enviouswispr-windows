@@ -23,6 +23,8 @@ public partial class App
     private RuntimeWorkerTranscriptionEngine? _transcriptionEngine;
     private RuntimeWorkerLivePreviewEngine? _previewEngine;
     private RuntimeWorkerTranscriptionOptions? _livePreviewOptions;
+    // A preview on the card failed to start: the processor until the app restarts. Ref: #557.
+    private bool _previewCardSetAside;
     // Replaced, never changed in place, so a reader on another thread sees one whole set.
     private volatile HashSet<FinalAsrEngine> _installedFinalEngines = new HashSet<FinalAsrEngine>();
     private readonly Lock _installedFinalEnginesGate = new();
@@ -38,26 +40,30 @@ public partial class App
     private readonly Lock _coldStartTranscriptionGate = new();
     private TaskCompletionSource? _coldStartTranscriptionReady;
 
-    private void BeginColdStartTranscriptionTracking()
+    private TaskCompletionSource BeginColdStartTranscriptionTracking()
     {
         lock (_coldStartTranscriptionGate)
         {
-            if (_coldStartTranscriptionReady is { Task.IsCompleted: false })
+            if (_coldStartTranscriptionReady is { Task.IsCompleted: false } pending)
             {
-                return;
+                return pending;
             }
 
-            _coldStartTranscriptionReady = new TaskCompletionSource(
+            return _coldStartTranscriptionReady = new TaskCompletionSource(
                 TaskCreationOptions.RunContinuationsAsynchronously);
         }
     }
 
-    private void CompleteColdStartTranscriptionTracking()
+    private void CompleteColdStartTranscriptionTracking(TaskCompletionSource ready)
     {
         lock (_coldStartTranscriptionGate)
         {
-            _coldStartTranscriptionReady?.TrySetResult();
-            _coldStartTranscriptionReady = null;
+            ready.TrySetResult();
+            // Only its own: a configuration may end its wait early, and a newer one may be waiting by now.
+            if (ReferenceEquals(_coldStartTranscriptionReady, ready))
+            {
+                _coldStartTranscriptionReady = null;
+            }
         }
     }
 
@@ -106,18 +112,18 @@ public partial class App
 
     private async Task ConfigureTranscriptionAsync(FinalAsrEngine configuredEngine)
     {
-        BeginColdStartTranscriptionTracking();
+        var speechReady = BeginColdStartTranscriptionTracking();
         try
         {
-            await ConfigureTranscriptionCoreAsync(configuredEngine).ConfigureAwait(true);
+            await ConfigureTranscriptionCoreAsync(configuredEngine, speechReady).ConfigureAwait(true);
         }
         finally
         {
-            CompleteColdStartTranscriptionTracking();
+            CompleteColdStartTranscriptionTracking(speechReady);
         }
     }
 
-    private async Task ConfigureTranscriptionCoreAsync(FinalAsrEngine configuredEngine)
+    private async Task ConfigureTranscriptionCoreAsync(FinalAsrEngine configuredEngine, TaskCompletionSource speechReady)
     {
         EnviousWispr.Audio.AudioInputChannelRegistry.Configure(_settings.Preferences.InputChannelByDeviceId);
         // WHAT THE GRAPHICS RUNTIME OFFER READS, reset first so a configuration that stops early offers nothing.
@@ -363,7 +369,7 @@ public partial class App
             }
 
             RecheckModelAfterLoadFailure(modelDirectory);
-            ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
+            await ConfigureLivePreviewAsync(engine, workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory, speechReady).ConfigureAwait(true);
             // THE MEMBER NO SELECTOR CAN PRODUCE. Getting here means the selection SUCCEEDED and the
             // runtime then refused to start, which the selector cannot see and therefore cannot
             // report. Measured on the development machine: the graphics libraries were missing, the
@@ -423,7 +429,7 @@ public partial class App
             });
         }
 
-        ConfigureLivePreview(workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory);
+        await ConfigureLivePreviewAsync(engine, workerExecutable, hardware, whisperLanguage, parakeetPreviewDirectory, previewModelDirectory, speechReady).ConfigureAwait(true);
         SetStartupTranscriptionStatus(
             (missingChoice is { } absent
                 ? StandInStatus(absent, engine)
@@ -445,12 +451,14 @@ public partial class App
         }
     }
 
-    private void ConfigureLivePreview(
+    private async Task ConfigureLivePreviewAsync(
+        FinalAsrEngine finalEngine,
         string workerExecutable,
         HardwareSnapshot hardware,
         string language,
         string? parakeetModelDirectory,
-        string? modelDirectory)
+        string? modelDirectory,
+        TaskCompletionSource? speechReady)
     {
         var parakeetInt8Complete = parakeetModelDirectory is not null &&
             new LocalParakeetModelProbe().Probe(parakeetModelDirectory).Int8Complete;
@@ -478,7 +486,8 @@ public partial class App
             ? new RuntimeWorkerTranscriptionOptions(
                 workerExecutable,
                 modelDirectory!,
-                // The processor, as LivePreviewRuntimeResolver says for the same engine.
+                // The processor, as LivePreviewRuntimeResolver says for the same engine. The card is
+                // decided below, for the dictation's preview only.
                 RuntimeProviderKind.Cpu,
                 ParakeetModelPack.Quantized,
                 threads,
@@ -501,16 +510,69 @@ public partial class App
             IsSessionActive = options.IsSessionActive ?? (() => _sessionController?.CurrentSession is not null),
         };
         var previewModel = options.ModelDirectory;
-        var sharesFinalAccelerator = _transcriptionEngine?.Provider is { } finalProvider &&
-            finalProvider != RuntimeProviderKind.Cpu &&
-            options.Provider != RuntimeProviderKind.Cpu;
-        _previewEngine = new RuntimeWorkerLivePreviewEngine(
-            options,
-            _resourceArbiter,
-            sharesAcceleratorWithFinalAsr: sharesFinalAccelerator);
-        _previewEngine.WorkerStartFailed += () => QueueModelRecheck(previewModel);
+        var speech = _transcriptionEngine;
+        var onCard = false;
+        if (options.Engine == FinalAsrEngine.Whisper && speech?.Provider == RuntimeProviderKind.Vulkan)
+        {
+            // The speech engine is ready by now: reading the card must not hold a first dictation's final text.
+            if (speechReady is not null)
+            {
+                CompleteColdStartTranscriptionTracking(speechReady);
+            }
+
+            onCard = await PreviewMayUseCardAsync(finalEngine).ConfigureAwait(true);
+        }
+        // Engines rebuilt while the card was being read: that rebuild makes its own preview.
+        if (Leaving || _previewEngine is not null || !ReferenceEquals(speech, _transcriptionEngine))
+        {
+            return;
+        }
+
+        var dictationOptions = onCard ? options with { Provider = RuntimeProviderKind.Vulkan } : options;
+        _previewEngine = new RuntimeWorkerLivePreviewEngine(dictationOptions, _resourceArbiter);
+        _previewEngine.WorkerStartFailed += () =>
+        {
+            QueueModelRecheck(previewModel);
+            if (onCard)
+            {
+                SetPreviewCardAside();
+            }
+        };
+        // Meetings keep the processor: their preview holds its hardware for the whole meeting.
         _livePreviewOptions = options;
     }
+
+    /// <summary>Asks the card what it has room for, then <see cref="LivePreviewRuntimeResolver.MayPreviewOnCard"/>.</summary>
+    private async Task<bool> PreviewMayUseCardAsync(FinalAsrEngine finalEngine)
+    {
+        var provider = _transcriptionEngine?.Provider;
+        GraphicsMemoryReading? reading = null;
+        try
+        {
+            reading = await ReadGraphicsMemoryAsync(finalEngine, _startupCancellation.Token).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            // A card that cannot be read has no known room: the processor.
+            NoteGraphicsMemoryFailure(exception);
+        }
+
+        var need = GraphicsMemoryMost(finalEngine) +
+            GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall);
+        return LivePreviewRuntimeResolver.MayPreviewOnCard(
+            provider,
+            CheckedCardProvider(finalEngine) == RuntimeProviderKind.Vulkan,
+            _previewCardSetAside,
+            GraphicsMemoryNeeds.Fit(reading, need));
+    }
+
+    /// <summary>A card preview that will not start gives way to the processor; rebuilt when no take is running.</summary>
+    private void SetPreviewCardAside() => PostToLiveWindow(_ =>
+    {
+        _previewCardSetAside = true;
+        _livePreviewReconfigurePending = true;
+        TrySchedulePendingModelRefresh();
+    });
 
     /// <summary>The model on the processor: the fallback behind a card, and where a short card sends it.</summary>
     private RuntimeWorkerTranscriptionEngine? CreateCpuEngine(
