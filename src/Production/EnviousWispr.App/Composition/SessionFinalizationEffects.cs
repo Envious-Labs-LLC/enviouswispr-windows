@@ -253,14 +253,17 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
                 ? AppFailureCategory.AccessDenied
                 : AppFailureCategory.StorageUnavailable,
             ErrorCode: reason));
-        _ = SayHistoryNotSavedAsync(sessionId, reason);
+        _ = SayAfterOwnPillAsync(sessionId, DictationStatus.HistoryNotSaved(reason));
     }
+
+    public void ReportCutShort(DictationSessionId sessionId, AppErrorCode reason) =>
+        _ = SayAfterOwnPillAsync(sessionId, DictationStatus.CutShort(reason));
 
     /// <remarks>
     /// AFTER THE TAKE'S OWN PILL, WHICH SAYS WHERE THE WORDS ARE, AND ONLY WHILE IT IS STILL THE NEWEST
-    /// TAKE: said after the next dictation, it would read as if that one had not been saved (#627).
+    /// TAKE: said after the next dictation, it would read as if it were about that one (#627).
     /// </remarks>
-    private async Task SayHistoryNotSavedAsync(DictationSessionId sessionId, AppErrorCode reason)
+    private async Task SayAfterOwnPillAsync(DictationSessionId sessionId, DictationStatus status)
     {
         using var dictation = DictationScope.Begin(sessionId.Value);
         var wait = TimeSpan.Zero;
@@ -285,7 +288,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             }
         }
 
-        _view.ShowStatus(DictationStatus.HistoryNotSaved(reason));
+        _view.ShowStatus(status);
     }
 
     public void NotifyPasteCompleted(PasteCompletedEvent paste) =>
