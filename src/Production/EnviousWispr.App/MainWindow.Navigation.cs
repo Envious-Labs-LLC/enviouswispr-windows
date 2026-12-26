@@ -109,18 +109,6 @@ public sealed partial class MainWindow
 
     public void OpenSettings() => OpenPage("settings-dictation");
 
-    // Setup keeps the window until it is finished, so a page asked for meanwhile is answered inside Setup.
-    private bool HeldForSetup()
-    {
-        if (OnboardingView?.Visibility != Visibility.Visible || _settings.HasCompletedOnboarding)
-        {
-            return false;
-        }
-
-        SetOnboardingReliabilityNotice("Finish setting up EnviousWispr", "Finish setting up EnviousWispr, then try again.");
-        return true;
-    }
-
     public void OpenQuickAdd(string? selection, string? message) =>
         HandleOpenQuickAdd(selection, message);
 

@@ -486,6 +486,18 @@ public sealed partial class MainWindow
         RenderOnboarding();
     }
 
+    // Setup keeps the window until it is finished, so a page asked for meanwhile is answered inside Setup.
+    private bool HeldForSetup()
+    {
+        if (OnboardingView?.Visibility != Visibility.Visible || _settings.HasCompletedOnboarding)
+        {
+            return false;
+        }
+
+        SetOnboardingReliabilityNotice("Finish setting up EnviousWispr", "Finish setting up EnviousWispr, then try again.");
+        return true;
+    }
+
     /// <param name="startFrom">The saved settings when Setup runs again; null on a first run.</param>
     private void BeginOnboardingVisit(AppSettings? startFrom = null)
     {
