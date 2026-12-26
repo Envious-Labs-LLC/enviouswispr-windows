@@ -76,6 +76,9 @@ public enum AppErrorCode
     PolishServerMissing,
     PolishServerNotReady,
     PolishServerExited,
+
+    /// <summary>No microphone was asked for by name and Windows has none to offer.</summary>
+    AudioDeviceNotFound,
 }
 
 public enum AppErrorStage
