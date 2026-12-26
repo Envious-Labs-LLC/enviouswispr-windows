@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 
@@ -24,6 +25,13 @@ public sealed class CloudPolishFailureTests
 
         using var body = JsonDocument.Parse(Assert.Single(handler.Bodies));
         Assert.False(body.RootElement.TryGetProperty("thinking", out _));
+    }
+
+    [Fact]
+    public void TheMessageIsReadOutWithOneFullStopBeforeTheReason()
+    {
+        var status = DictationStatus.WithoutPolish(new PolishShortfall(PolishShortfall.Unpolished, "Why."));
+        Assert.Equal("Pasted without AI polish. Why.", OverlayPillCatalog.ComputeSpokenName(status.State, status, status.Text));
     }
 
     [Fact]
