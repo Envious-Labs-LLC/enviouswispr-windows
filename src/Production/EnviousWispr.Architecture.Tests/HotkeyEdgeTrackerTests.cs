@@ -16,12 +16,87 @@ public sealed class HotkeyEdgeTrackerTests
     private static void HoldPastThreshold() =>
         Thread.Sleep(HotkeyGesturePolicy.ModifierHoldThreshold + TimeSpan.FromMilliseconds(40));
 
-    private static HotkeyEdgeTracker ModifierSetBound() =>
+    private static HotkeyEdgeTracker ModifierSetBound(DictationRecordingMode mode = DictationRecordingMode.PushToTalk) =>
         new(
             new HotkeyBinding(0, HotkeyModifiers.Control | HotkeyModifiers.Windows),
             new HotkeyBinding(0x1B, HotkeyModifiers.None),
             new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            mode);
+
+    private static PushToTalkSignal? PressControlAndWindows(HotkeyEdgeTracker tracker)
+    {
+        tracker.Process(LeftControl, isKeyDown: true, HotkeyModifiers.Control);
+        return tracker.Process(LeftWindows, isKeyDown: true, HotkeyModifiers.Control | HotkeyModifiers.Windows).Signal;
+    }
+
+    /// <summary>The app refused a press and the next one was read as its stop, so nothing was recorded (#645).</summary>
+    [Fact]
+    public void ARefusedPressIsForgottenAndTheNextOneStarts()
+    {
+        var tracker = ModifierSetBound(DictationRecordingMode.Toggle);
+        Assert.Equal(PushToTalkSignal.Pressed, PressControlAndWindows(tracker));
+        HoldPastThreshold();
+        tracker.Tick();
+        tracker.RefusePress(tracker.PressNumber);
+
+        Assert.Null(tracker.Process(LeftWindows, isKeyDown: false, HotkeyModifiers.Control).Signal);
+        Assert.Null(tracker.Process(LeftControl, isKeyDown: false, HotkeyModifiers.None).Signal);
+        Assert.Equal(PushToTalkSignal.Pressed, PressControlAndWindows(tracker));
+    }
+
+    /// <summary>A refusal that came back late forgot the retry, whose release then ended nothing (#645).</summary>
+    [Fact]
+    public void ALateRefusalDoesNotForgetTheNextPress()
+    {
+        var tracker = new HotkeyEdgeTracker(
+            new HotkeyBinding(F8, HotkeyModifiers.None),
+            new HotkeyBinding(0x1B, HotkeyModifiers.None),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
             DictationRecordingMode.PushToTalk);
+        tracker.Process(F8, isKeyDown: true, HotkeyModifiers.None);
+        var refused = tracker.PressNumber;
+        tracker.Process(F8, isKeyDown: false, HotkeyModifiers.None);
+        tracker.Process(F8, isKeyDown: true, HotkeyModifiers.None);
+
+        tracker.RefusePress(refused);
+
+        Assert.Equal(PushToTalkSignal.Released, tracker.Process(F8, isKeyDown: false, HotkeyModifiers.None).Signal);
+    }
+
+    [Fact]
+    public void AKeyReleasedOutOfSightDoesNotBlockTheShortcut()
+    {
+        var tracker = ModifierSetBound();
+        tracker.Process(0x0D, isKeyDown: true, HotkeyModifiers.None);
+        tracker.ReconcileHeldKeys(_ => false); // Windows says Enter is up: its release went to another window.
+
+        Assert.Null(PressControlAndWindows(tracker)); // Just typed, so the start waits for the hold.
+        HoldPastThreshold();
+        Assert.Equal(PushToTalkSignal.Pressed, tracker.Tick());
+    }
+
+    [Fact]
+    public void AJapaneseInputSwitchDoesNotBlockTheShortcut()
+    {
+        var tracker = ModifierSetBound();
+        tracker.Process(0xF4, isKeyDown: false, HotkeyModifiers.None);
+        tracker.Process(0xF3, isKeyDown: true, HotkeyModifiers.None);
+
+        Assert.Equal(PushToTalkSignal.Pressed, PressControlAndWindows(tracker));
+    }
+
+    [Fact]
+    public void SwitchingDesktopsWithAHeldToggleShortcutLeavesNoRecording()
+    {
+        var tracker = ModifierSetBound(DictationRecordingMode.Toggle);
+        PressControlAndWindows(tracker);
+        HoldPastThreshold();
+        tracker.Tick();
+
+        var arrow = tracker.Process(0x27, isKeyDown: true, HotkeyModifiers.Control | HotkeyModifiers.Windows);
+
+        Assert.Equal(PushToTalkSignal.Discarded, arrow.Signal);
+    }
 
     private static HotkeyEdgeTracker ModifierBound() =>
         new(

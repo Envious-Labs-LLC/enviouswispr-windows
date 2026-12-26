@@ -100,6 +100,9 @@ internal sealed class ComposedSessionWorld
     /// <summary>Whether the shell has let go of its coordinator.</summary>
     public bool Detached { get; set; }
 
+    /// <summary>Presses the queue told the key to forget.</summary>
+    public int RefusedPresses { get; private set; }
+
     public static ComposedSessionWorld Create(string spoken, TimeProvider? clock = null) => Create(spoken, clock, new FakeRunState(), Guid.NewGuid());
 
     public static ComposedSessionWorld CreateWithHoldMinimum(
@@ -178,7 +181,8 @@ internal sealed class ComposedSessionWorld
                 {
                     world!.ClipboardReads++;
                     return Task.FromResult(world.ClipboardHolds);
-                }),
+                },
+                CapturePressRefusal: () => () => world!.RefusedPresses++),
             clock,
             RecoverySpoolStore: spoolStore,
             AttachCaptureSpoolSink: spoolSink));
@@ -658,15 +662,23 @@ internal sealed class FakeHistoryStore : IHistoryStore
     public Task<DictationHistoryEntry?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Answers ? Added.LastOrDefault(entry => entry.Id == id) : null);
 
-    public Task<HistoryOperationResult> AddAsync(DictationHistoryEntry entry, int retentionDays, DateTimeOffset now, CancellationToken cancellationToken = default)
+    /// <summary>When set, a write waits here first, as one behind a "Delete all" still running does.</summary>
+    public Func<CancellationToken, Task>? BeforeAdd { get; set; }
+
+    public async Task<HistoryOperationResult> AddAsync(DictationHistoryEntry entry, int retentionDays, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
+        if (BeforeAdd is { } wait)
+        {
+            await wait(cancellationToken);
+        }
+
         if (Reject)
         {
-            return Task.FromResult(new HistoryOperationResult(false));
+            return new HistoryOperationResult(false);
         }
 
         Added.Add(entry);
-        return Task.FromResult(new HistoryOperationResult(true));
+        return new HistoryOperationResult(true);
     }
 
     public Task<HistoryOperationResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(new HistoryOperationResult(true));

@@ -66,10 +66,10 @@ public sealed class PhoneNumberGroupingTests
         Assert.Equal(expected, InverseTextNormalizer.Normalize(written));
 
     [Theory]
-    [InlineData("from 6 to 55", "from 6-55")]
-    [InlineData("from five to ten", "from 5-10")]
+    [InlineData("from 6 to 55", "from 6 to 55")]
+    [InlineData("from five to ten", "from 5 to 10")]
     [InlineData("between 5 and 10", "between 5-10")]
-    [InlineData("from 10 000 to 20 000", "from 10 000-20 000")]
+    [InlineData("from 10 000 to 20 000", "from 10 000 to 20 000")]
     [InlineData("open 9 to 5", "open 9-5")]
     [InlineData("pages 5 to 10", "pages 5-10")]
     [InlineData("pages 3 through 9", "pages 3-9")]

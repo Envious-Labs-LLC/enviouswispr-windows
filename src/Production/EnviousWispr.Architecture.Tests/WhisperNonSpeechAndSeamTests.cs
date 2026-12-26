@@ -217,6 +217,7 @@ public sealed class WhisperNonSpeechAndSeamTests
     [InlineData(" that.Is", "that. Is")]
     [InlineData(" should.You", "should. You")]
     [InlineData(" done.We are ready.", "done. We are ready.")]
+    [InlineData(" done .We are ready.", "done. We are ready.")]
     [InlineData(" done.I'm ready.", "done. I'm ready.")]
     [InlineData(" done.I agree.", "done. I agree.")]
     [InlineData(" that's.Why", "that's. Why")]

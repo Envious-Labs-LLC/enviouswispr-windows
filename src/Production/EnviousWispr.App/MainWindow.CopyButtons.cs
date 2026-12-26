@@ -12,19 +12,34 @@ public sealed partial class MainWindow
     internal const string ClipboardBusyMessage = "Another app is using the clipboard. Try again.";
 
     /// <summary>Reads the busy answer aloud from a control that stays on the page.</summary>
+    internal static void AnnounceClipboardBusy(FrameworkElement source) =>
+        Speak(source, ClipboardBusyMessage, AutomationNotificationKind.ActionAborted);
+
+    /// <summary>Says what a button's "Copied" shows: a changed label inside a button is not read out.</summary>
+    internal static void AnnounceCopied(FrameworkElement source) => Speak(source, "Copied");
+
+    /// <summary>Reads words aloud once, from a control on the page the person is looking at.</summary>
     /// <remarks>
     /// A NOTIFICATION, NOT A LIVE REGION: the words sit in a different place on each page, one of them inside a
     /// card's template, and a live region does not read the same words a second time.
     /// </remarks>
-    internal static void AnnounceClipboardBusy(FrameworkElement source)
+    private static void Speak(
+        FrameworkElement source,
+        string words,
+        AutomationNotificationKind kind = AutomationNotificationKind.ActionCompleted)
     {
+        if (!IsOnAVisiblePage(source))
+        {
+            return;
+        }
+
         var peer = FrameworkElementAutomationPeer.FromElement(source)
             ?? FrameworkElementAutomationPeer.CreatePeerForElement(source);
         peer?.RaiseNotificationEvent(
-            AutomationNotificationKind.ActionAborted,
+            kind,
             AutomationNotificationProcessing.ImportantMostRecent,
-            ClipboardBusyMessage,
-            "EnviousWisprClipboardBusy");
+            words,
+            "EnviousWisprNotice");
     }
 
     private const string OriginalCopiedNotice = "Original words copied to clipboard.";

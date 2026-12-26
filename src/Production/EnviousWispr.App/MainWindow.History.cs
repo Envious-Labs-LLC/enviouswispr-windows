@@ -82,7 +82,6 @@ public sealed partial class MainWindow
     private void HistorySearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
-        _allMatchingSelected = false;
         var hasText = !string.IsNullOrEmpty(HistorySearchBox.Text);
         UpdateInlineClearHistorySearchState(hasText);
 
@@ -118,7 +117,6 @@ public sealed partial class MainWindow
     private void ClearHistoryFiltersButton_Click(object sender, RoutedEventArgs e)
     {
         _historySearchDebounce.Stop();
-        _allMatchingSelected = false;
         HistorySearchBox.Text = string.Empty;
         _historyDateRangeFilter = HistoryDateRangeFilter.AnyTime;
         _historyAppFilter = null;
@@ -151,7 +149,6 @@ public sealed partial class MainWindow
             "Last30Days" => HistoryDateRangeFilter.Last30Days,
             _ => HistoryDateRangeFilter.AnyTime,
         };
-        _allMatchingSelected = false;
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
         if (HistoryDateFilterText is not null)
         {
@@ -176,7 +173,6 @@ public sealed partial class MainWindow
         if (!isSelectionMode)
         {
             _selectedHistoryIds.Clear();
-            _allMatchingSelected = false;
             _lastBulkDeletionSummary = null;
         }
 
@@ -246,7 +242,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var allSelected = _allMatchingSelected || matchingIds.All(_selectedHistoryIds.Contains);
+        var allSelected = matchingIds.All(_selectedHistoryIds.Contains);
         _lastBulkDeletionSummary = null;
         if (allSelected)
         {
@@ -254,8 +250,6 @@ public sealed partial class MainWindow
             {
                 _selectedHistoryIds.Remove(id);
             }
-
-            _allMatchingSelected = false;
         }
         else
         {
@@ -263,8 +257,6 @@ public sealed partial class MainWindow
             {
                 _selectedHistoryIds.Add(id);
             }
-
-            _allMatchingSelected = true;
         }
 
         RefreshCardSelectionVisuals();
@@ -285,11 +277,7 @@ public sealed partial class MainWindow
         }
 
         _lastBulkDeletionSummary = null;
-        if (_selectedHistoryIds.Remove(card.Id))
-        {
-            _allMatchingSelected = false;
-        }
-        else
+        if (!_selectedHistoryIds.Remove(card.Id))
         {
             _selectedHistoryIds.Add(card.Id);
         }
@@ -453,7 +441,7 @@ public sealed partial class MainWindow
         HistoryPageView pageView;
         Dictionary<Guid, string?> resolvedPaths;
         Dictionary<Guid, bool> resolvedTimingPresence;
-        IReadOnlyList<Guid>? existingIdsForSelection = null;
+        IReadOnlyList<Guid>? shownIdsForSelection = null;
         IReadOnlyList<string>? distinctApps = null;
         try
         {
@@ -478,15 +466,18 @@ public sealed partial class MainWindow
                 return;
             }
 
-            if (_selectedHistoryIds.Count > 0)
+            // A TICK STAYS ONLY WHILE ITS ENTRY IS STILL SHOWN by this search, tab, date and app, so
+            // "Delete selected" can never take an entry the person cannot see (#653).
+            if (_isHistorySelectionMode)
             {
-                existingIdsForSelection = await _session.History
+                shownIdsForSelection = await _session.History
                     .QueryMatchingIdsAsync(
-                        string.Empty,
-                        HistoryKindFilter.All,
-                        HistoryDateRangeFilter.AnyTime,
+                        query,
+                        _historyKindFilter,
+                        _historyDateRangeFilter,
                         localNow,
                         TimeZoneInfo.Local,
+                        _historyAppFilter,
                         cts.Token)
                     .ConfigureAwait(true);
                 if (_session.Closing
@@ -543,7 +534,7 @@ public sealed partial class MainWindow
             _cachedHistoryAppsByKind[expectedKind] = distinctApps;
         }
 
-        ApplyHistoryPageView(pageView, query, localNow, resolvedPaths, resolvedTimingPresence, existingIdsForSelection);
+        ApplyHistoryPageView(pageView, query, localNow, resolvedPaths, resolvedTimingPresence, shownIdsForSelection);
     }
 
     private void CancelActiveHistoryQuery()
@@ -626,7 +617,7 @@ public sealed partial class MainWindow
         DateTimeOffset localNow,
         IReadOnlyDictionary<Guid, string?> resolvedRecordingPaths,
         IReadOnlyDictionary<Guid, bool> resolvedTimingAvailability,
-        IReadOnlyList<Guid>? existingIdsForSelection = null)
+        IReadOnlyList<Guid>? shownIdsForSelection = null)
     {
         if (view.Summary == HistorySummary.Closing || _session.Closing)
         {
@@ -641,13 +632,10 @@ public sealed partial class MainWindow
         _historyHasMore = view.HasMore;
         _historyRemainingCount = view.RemainingCount;
 
-        if (_selectedHistoryIds.Count > 0 && existingIdsForSelection is not null)
+        if (shownIdsForSelection is not null)
         {
-            var existingSet = new HashSet<Guid>(existingIdsForSelection);
-            if (_selectedHistoryIds.RemoveWhere(id => !existingSet.Contains(id)) > 0)
-            {
-                _allMatchingSelected = false;
-            }
+            var shown = new HashSet<Guid>(shownIdsForSelection);
+            _selectedHistoryIds.RemoveWhere(id => !shown.Contains(id));
         }
 
         if (_historyTotalStoredCount == 0
@@ -665,7 +653,6 @@ public sealed partial class MainWindow
     private string? _historyAppFilter;
     private readonly Dictionary<HistoryKindFilter, IReadOnlyList<string>> _cachedHistoryAppsByKind = [];
     private bool _isHistorySelectionMode;
-    private bool _allMatchingSelected;
     private bool _isBulkDeletingHistory;
     private int _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
     private int _historyTotalStoredCount;
@@ -709,7 +696,6 @@ public sealed partial class MainWindow
         }
 
         _historySearchDebounce.Stop();
-        _allMatchingSelected = false;
         var newKind = tag switch
         {
             "TranscribeFile" => HistoryKindFilter.TranscribeFile,
@@ -738,11 +724,11 @@ public sealed partial class MainWindow
         var normalTab = Application.Current.Resources["BrandTabStripButtonStyle"] as Style;
         if (activeTab is not null && normalTab is not null)
         {
-            HistoryFilterDictationButton.Style = _historyKindFilter == HistoryKindFilter.Dictation ? activeTab : normalTab;
-            HistoryFilterTranscribeButton.Style = _historyKindFilter == HistoryKindFilter.TranscribeFile ? activeTab : normalTab;
+            ApplyChosenState(HistoryFilterDictationButton, _historyKindFilter == HistoryKindFilter.Dictation, activeTab, normalTab);
+            ApplyChosenState(HistoryFilterTranscribeButton, _historyKindFilter == HistoryKindFilter.TranscribeFile, activeTab, normalTab);
             if (HistoryFilterMeetingButton is not null)
             {
-                HistoryFilterMeetingButton.Style = _historyKindFilter == HistoryKindFilter.Meeting ? activeTab : normalTab;
+                ApplyChosenState(HistoryFilterMeetingButton, _historyKindFilter == HistoryKindFilter.Meeting, activeTab, normalTab);
             }
         }
 
@@ -760,6 +746,16 @@ public sealed partial class MainWindow
             HistoryAppFilterButton.Visibility = _historyKindFilter != HistoryKindFilter.TranscribeFile
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+        }
+
+        // A filter button says what it is set to, not only that it is one. Every change of either runs this (#660).
+        if (HistoryDateFilterButton is not null && HistoryDateFilterText is not null)
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryDateFilterButton, $"Filter by date: {HistoryDateFilterText.Text}");
+        }
+        if (HistoryAppFilterButton is not null && HistoryAppFilterText is not null)
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryAppFilterButton, $"Filter by app: {HistoryAppFilterText.Text}");
         }
 
         var activeQuiet = Application.Current.Resources["BrandQuietActiveButtonStyle"] as Style;

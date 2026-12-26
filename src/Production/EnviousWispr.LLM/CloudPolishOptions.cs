@@ -7,7 +7,8 @@ public sealed record CloudPolishOptions(
     string ModelId,
     TimeSpan? RequestTimeout = null,
     bool FasterPolish = false,
-    OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ApiKey)
+    OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ApiKey,
+    Func<bool>? StillChosen = null)
 {
     public TimeSpan EffectiveRequestTimeout => RequestTimeout ?? TimeSpan.FromSeconds(20);
 

@@ -98,19 +98,10 @@ internal sealed class LivePreviewEffects(
 /// <summary>What the shell shows when persistence changes what the person should see.</summary>
 internal sealed class SessionPersistenceEffects(IRuntimeView view) : ISessionPersistenceEffects
 {
-    public void ShowPendingRecovery(RecoveryTextRecord record, bool undoOffered)
-    {
-        // The record first, the window after: the order the window's queue always ran them in,
-        // since showing the window was itself a further dispatch.
+    // HELD WORDS NEVER BRING THE WINDOW FORWARD (#635, #646): the person is working in another program,
+    // and the pill says what happened and offers the words.
+    public void ShowPendingRecovery(RecoveryTextRecord record, bool undoOffered) =>
         view.ShowRecoveredText(new RecoveryTextLoadResult(RecoveryTextLoadStatus.Found, record), undoOffered);
-
-        // A CANCEL WITH AN UNDO DOES NOT BRING THE WINDOW FORWARD: the person just said they did not want
-        // these words, and the pill already offers them back. Ref: #635.
-        if (!undoOffered)
-        {
-            view.ShowMainWindow();
-        }
-    }
 
     public void ClearRecoveredText() => view.ClearRecoveredText();
 

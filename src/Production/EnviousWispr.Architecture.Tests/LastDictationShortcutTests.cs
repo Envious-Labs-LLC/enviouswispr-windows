@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -282,6 +283,21 @@ public sealed class LastDictationShortcutTests
         Assert.Equal(expected, WindowsPushToTalkHook.ResolveOptional(configured, taken).State);
     }
 
+    /// <summary>Another program holding the add-a-word key left the record key dead too (#645).</summary>
+    [Fact]
+    public void ATakenSideKeyIsLeftToTheProgramThatHoldsIt()
+    {
+        var gesture = new HotkeyGesture(HotkeyModifiers.Control | HotkeyModifiers.Alt, "W");
+
+        var resolved = WindowsPushToTalkHook.ResolveSideKey(
+            gesture,
+            'W',
+            (_, _) => new AppError(AppErrorCode.HotkeyConflict, AppErrorStage.HotkeyConfiguration, CanRetry: true));
+
+        Assert.Equal(LastDictationShortcutState.Unavailable, resolved.State);
+        Assert.Equal(0u, resolved.Binding!.Value.VirtualKey);
+    }
+
     [Fact]
     public async Task TheSettingsPageRefusesAShortcutWithNoOrdinaryKeyAndNamesTheField()
     {
@@ -346,5 +362,5 @@ public sealed class LastDictationShortcutTests
 
     private static GeneralSettingsInput SettingsPresenterTestsInput() => new(
         "F8", "Escape", "Ctrl+Alt+W", 1, true, false, true, false, "fr", 0, 1, true, true, 3.5, 2, "llama3", "http://localhost:11434",
-        true, 45, 2, true, 1, true, true, RecordingSoundPairing.AirGlint, true, true, 30, true, true, "mic-2", "Alt+Shift+Z", "");
+        true, 45, 2, true, 1, true, true, RecordingSoundPairing.AirGlint, true, true, 30, true, true, "Alt+Shift+Z", "");
 }

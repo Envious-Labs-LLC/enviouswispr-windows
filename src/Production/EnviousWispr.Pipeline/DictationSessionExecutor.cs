@@ -167,6 +167,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
     private CancellationTokenSource? _processing;
     private CancellationTokenSource? _escapeCancel;
     private bool _escapeRecoveryForSession;
+    private bool _refusalOnScreen;
     private bool _activeTakeAllowsShortHold;
     private DictationPolishIntent _activeTakePolishIntent;
     private DictationTranslationTarget? _activeTakeTranslationTarget;
@@ -615,8 +616,27 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
             SessionCommandKind.Interruption => InterruptAsync(command),
             SessionCommandKind.Timeout => TimeOutAsync(command),
             SessionCommandKind.CaptureFault => HandleCaptureFaultAsync(command),
-            _ => ExecutePushToTalkAsync(command, stoppingToken),
+            _ => MarkRefusedPressAsync(
+                // A PromotionOnly press only upgrades a recording; it never starts one.
+                command.Signal == PushToTalkSignal.Pressed && !command.PromotionOnly,
+                ExecutePushToTalkAsync(command, stoppingToken)),
         };
+    }
+
+    /// <remarks>
+    /// A PRESS THAT LEAVES NO RECORDING WAS REFUSED, whatever refused it: memory, the microphone, a fault. It is said
+    /// on the result so the key forgets the press (#645). Said here, over every way out of the signal.
+    /// </remarks>
+    private async Task<SessionCommandResult> MarkRefusedPressAsync(bool starts, Task<SessionCommandResult> running)
+    {
+        var result = await running.ConfigureAwait(false);
+        if (!starts)
+        {
+            return result;
+        }
+
+        _refusalOnScreen = _controller.CurrentSession?.State != DictationSessionState.Recording;
+        return _refusalOnScreen ? result with { PressRefused = true } : result;
     }
 
     private async Task<SessionCommandResult> HandleCaptureFaultAsync(SessionCommand command)
@@ -871,7 +891,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         }
 
         // READ BEFORE THE RESET, which forgets which take this was.
-        var recordingKept = _controller.CurrentSession is { } ending && _persistence.HoldsRecordingOf(ending.Id);
+        var recordingKept = false;
+        if (_controller.CurrentSession is { } ending)
+        {
+            await _persistence.WaitForRecordingCopyAsync(ending.Id).ConfigureAwait(false);
+            recordingKept = _persistence.HoldsRecordingOf(ending.Id);
+        }
         if (_controller.CurrentSession is not null)
         {
             if (_persistence.IsExitPreservationActive)
@@ -1225,7 +1250,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     }
                 }
 
-                if (!(optimisticRecording && result.Kind == SessionTransitionKind.Started))
+                // AFTER A REFUSED PRESS THE PILL HOLDS THE REASON. A release or tap that finds nothing to end has a
+                // blank status, which removed it.
+                var nothingToEndAfterRefusal = _refusalOnScreen &&
+                    result.Kind == SessionTransitionKind.Ignored &&
+                    signal is PushToTalkSignal.Released or PushToTalkSignal.Discarded;
+                if (!(optimisticRecording && result.Kind == SessionTransitionKind.Started) && !nothingToEndAfterRefusal)
                 {
                     _effects.ShowTransitionStatus(result);
                 }
@@ -1375,7 +1405,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
             _activeTakeTranslationTarget);
         _activeTakePolishIntent = DictationPolishIntent.Configured;
         _activeTakeTranslationTarget = null;
-        await _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
+        _ = _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None);
         AbandonActiveTakeSalvage(sessionId);
         if (await StopBackgroundForCancelAsync().ConfigureAwait(false) is { } retained)
         {
@@ -1454,6 +1484,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         bool maxDurationReached = false)
     {
         using var dictation = DictationScope.Begin(sessionId.Value);
+        var recordingEndedAt = _clock.GetTimestamp();
         var polishIntent = _activeTakePolishIntent;
         var translationTarget = _activeTakeTranslationTarget;
         _activeTakePolishIntent = DictationPolishIntent.Configured;
@@ -1461,7 +1492,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         audio = _salvageBuffer.ResolveFinalAudio(sessionId, audio, out _);
         _ownedAudio = audio;
         var takeFence = EnsureActiveTakeFence(sessionId);
-        await _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
+        // THE WORDS DO NOT WAIT FOR THE DISK (#663). A lock, a sleep and a quit do: there the file is what survives.
+        var recordingCopy = _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None);
+        if (preserving is not null || Volatile.Read(ref _closed))
+        {
+            await recordingCopy.ConfigureAwait(false);
+        }
         if (recoveryOnly || preserving is not null)
         {
             _escapeRecoveryForSession = false;
@@ -1536,7 +1572,8 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     translationTarget,
                     escapeRecoveryRequested: recoveryOnly || _finalization.IsPromotedToEscapeRecovery,
                     takeFence,
-                    processing.Token)
+                    processing.Token,
+                    recordingEndedAt)
                 .ConfigureAwait(false);
         }
         finally

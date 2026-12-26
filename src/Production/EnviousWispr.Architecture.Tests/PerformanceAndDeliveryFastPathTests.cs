@@ -1228,10 +1228,10 @@ public sealed class PerformanceAndDeliveryFastPathTests
         public void RecordTranscriptionUnavailable() { }
         public void ShowTranscriptionUnavailable() { }
         public void ShowTranscribing() { }
-        public void RecordTranscriptionStarted() { }
+        public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) { }
         public void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds) { }
         public void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds) { }
-        public void ShowTranscriptionFailed() { }
+        public void ShowTranscriptionFailed(bool recordingKept) { }
         public void ShowDelivering() { }
         public void RecordDeliveryStarted() { }
         public void RecordDelivery(DeliveryResult delivery, long elapsedMilliseconds) { }

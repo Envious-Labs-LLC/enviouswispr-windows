@@ -19,6 +19,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
     public const string NotesFileName = "notes.md";
     public const string SummaryFileName = "summary.md";
     public const string SummaryCandidateFileName = "summary-pending-candidate.json";
+    public const string ProgressFileName = "transcript-progress.json";
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -105,6 +106,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
+    /// <summary>The saved notes, or empty when there are none. Notes that are there and cannot be read throw.</summary>
     public async Task<string> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -116,7 +118,12 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return ReadTextIfPresent(Path.Combine(GetMeetingDirectory(meetingId), NotesFileName));
+            // ONLY NOT FOUND IS EMPTY (#644): notes shown as empty would be replaced by the next typed letter.
+            return File.ReadAllText(Path.Combine(GetMeetingDirectory(meetingId), NotesFileName), Encoding.UTF8);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return string.Empty;
         }
         finally
         {
@@ -275,6 +282,65 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
+    public async Task<MeetingTranscriptProgress?> LoadProgressAsync(Guid meetingId, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var json = ReadTextIfPresent(Path.Combine(GetMeetingDirectory(meetingId), ProgressFileName));
+            return json.Length == 0 ? null : JsonSerializer.Deserialize<MeetingTranscriptProgress>(json, SerializerOptions);
+        }
+        catch (JsonException)
+        {
+            // A damaged note of finished pieces costs only the time to do them again.
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task SaveProgressAsync(
+        Guid meetingId,
+        MeetingTranscriptProgress progress,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(progress);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var directory = GetMeetingDirectory(meetingId);
+            if (_deletedIds.Contains(meetingId) || TryReadRecordCore(directory) is not { DeletionRequested: false, AudioKept: true })
+            {
+                return;
+            }
+
+            var json = JsonSerializer.Serialize(progress, SerializerOptions);
+            _ = AtomicFileWriter.WriteText(Path.Combine(directory, ProgressFileName), json, flushToDisk: true);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task ClearProgressAsync(Guid meetingId, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            TryDeleteFileQuietly(Path.Combine(GetMeetingDirectory(meetingId), ProgressFileName));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -295,6 +361,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
             if (Directory.Exists(directory))
             {
                 DeleteAudioFilesInDirectory(directory);
+                TryDeleteFileQuietly(Path.Combine(directory, ProgressFileName));
             }
 
             if (TryReadRecordCore(directory) is { DeletionRequested: false } record)
@@ -396,7 +463,9 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
                     : (record.MicSegments, record.SystemSegments);
                 var hasAudio = record.AudioKept && (micSegments.Count > 0 || systemSegments.Count > 0);
                 var wasRecording = record.State is MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping;
-                var nextState = hasAudio
+                // One still waiting for its words goes to the pass even with its audio gone: the pass says it
+                // failed, where "finished" would be untrue.
+                var nextState = hasAudio || record.State is MeetingLifecycleState.Queued or MeetingLifecycleState.Processing
                     ? MeetingLifecycleState.Queued
                     : MeetingLifecycleState.Ready;
 
@@ -412,7 +481,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
                     MissingParts = EndedAtNextSound(record.MissingParts, micSegments, systemSegments),
                 };
                 SaveRecordCore(updated);
-                if (hasAudio)
+                if (nextState == MeetingLifecycleState.Queued)
                 {
                     toQueue.Add(updated);
                 }
@@ -615,9 +684,52 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
 
         Directory.CreateDirectory(directory);
+        var recordPath = Path.Combine(directory, RecordFileName);
+        var startsNow = record.State == MeetingLifecycleState.Recording && !File.Exists(recordPath);
         var json = JsonSerializer.Serialize(record, SerializerOptions);
-        _ = AtomicFileWriter.WriteText(Path.Combine(directory, RecordFileName), json, flushToDisk: true);
+        _ = AtomicFileWriter.WriteText(recordPath, json, flushToDisk: true);
+        if (startsNow)
+        {
+            // Made while there is room: a disk that fills during the meeting can still rename it.
+            SetHistoryMark(record.Id, MeetingHistoryMark.NeverListed);
+        }
     }
+
+    public MeetingHistoryMark ReadHistoryMark(Guid meetingId)
+    {
+        var directory = GetMeetingDirectory(meetingId);
+        return Enum.GetValues<MeetingHistoryMark>()
+            .FirstOrDefault(mark => mark != MeetingHistoryMark.None && File.Exists(HistoryMarkPath(directory, mark)));
+    }
+
+    public void SetHistoryMark(Guid meetingId, MeetingHistoryMark mark)
+    {
+        var directory = GetMeetingDirectory(meetingId);
+        var current = ReadHistoryMark(meetingId);
+        if (mark == MeetingHistoryMark.None || mark == current)
+        {
+            return;
+        }
+
+        try
+        {
+            if (current == MeetingHistoryMark.None)
+            {
+                File.Create(HistoryMarkPath(directory, mark)).Dispose();
+            }
+            else
+            {
+                File.Move(HistoryMarkPath(directory, current), HistoryMarkPath(directory, mark), overwrite: true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A folder that is gone or cannot be written keeps what it had.
+        }
+    }
+
+    private static string HistoryMarkPath(string directory, MeetingHistoryMark mark) =>
+        Path.Combine(directory, $"history.{mark}");
 
     private static void DeleteAudioFilesInDirectory(string directory)
     {

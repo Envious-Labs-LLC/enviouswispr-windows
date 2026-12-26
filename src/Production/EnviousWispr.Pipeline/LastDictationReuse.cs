@@ -213,9 +213,9 @@ public sealed class LastDictationReuse
                     aimed ?? default,
                     LanguageCode: entry.LanguageCode,
                     options,
-                    // A history entry does not record whether its words came from a snippet, so a
-                    // re-paste takes the ordinary route, the one this action has always taken.
-                    SnippetExpanded: false,
+                    // SNIPPET WORDS GO BACK AS THEY ARE: the entry keeps which of them came from a snippet, and a live
+                    // take never repairs those. An entry saved before that was kept takes the ordinary route (#653).
+                    SnippetExpanded: entry.SnippetMask is { Slots.Count: > 0 },
                     ProtectedWords: _environment.ProtectedWords?.Invoke(),
                     EngineDetectsLanguage: !string.IsNullOrWhiteSpace(entry.LanguageCode) ? true : null),
                 cancellationToken).ConfigureAwait(false);

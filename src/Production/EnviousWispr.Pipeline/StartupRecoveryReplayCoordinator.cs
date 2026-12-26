@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
@@ -12,7 +13,9 @@ public sealed record RecoveryReplayStatusCallbacks(
     Action ShowRecovering,
     Action<int> ShowRecovered,
     Action ShowDiscarded,
-    Action ShowReady)
+    Action ShowReady,
+    Action ShowRecoveredOnCard,
+    Action ShowKept)
 {
     public static RecoveryReplayStatusCallbacks FromStatusSink(Action<DictationStatus> sink)
     {
@@ -24,7 +27,11 @@ public sealed record RecoveryReplayStatusCallbacks(
                     ? "Recovered last recording to History"
                     : $"Recovered {count} recordings to History")),
             ShowDiscarded: () => sink(DictationStatus.Quiet("Last recording recovery discarded")),
-            ShowReady: () => sink(DictationStatus.Quiet("Ready")));
+            ShowReady: () => sink(DictationStatus.Quiet("Ready")),
+            ShowRecoveredOnCard: () => sink(DictationStatus.Success(
+                "Recovered your last recording. Copy it on the History page.") with { DwellSeconds = 6.0 }),
+            ShowKept: () => sink(DictationStatus.Advisory(
+                "Could not recover your last recording. It is kept and tried again after an update or with another speech model.")));
     }
 }
 
@@ -48,6 +55,10 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     private readonly Func<bool> _isLeaving;
     private readonly int _minimumSpokenSamples;
     private readonly Action<DictationPreferences?>? _applyLanguageSnapshot;
+    private readonly Func<bool> _isBusy;
+    private readonly Func<string> _speechSetup;
+    // Words that are only on the Home card, so a new press that clears it loses nothing. Ref: #650.
+    private readonly ConcurrentDictionary<DictationSessionId, ProcessedText> _onCard = new();
     private readonly SemaphoreSlim _runGate = new(1, 1);
     private readonly SemaphoreSlim _discardDeleteGate = new(1, 1);
 
@@ -59,6 +70,10 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     private bool _replayDeleteResult;
     private int _yieldRequested;
     private volatile bool _isRunning;
+    private volatile bool _waiting;
+    private bool _owesKeptNotice;
+    private bool _loggedRecoveredRun;
+    private int _heldOff;
     private Task? _activeReplayTask;
 
     public StartupRecoveryReplayCoordinator(
@@ -74,7 +89,9 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
         RecoveryReplayStatusCallbacks statusCallbacks,
         Func<bool> isLeaving,
         int minimumSpokenSamples = RecoverySpoolConstants.MinimumSpokenSamples,
-        Action<DictationPreferences?>? applyLanguageSnapshot = null)
+        Action<DictationPreferences?>? applyLanguageSnapshot = null,
+        Func<bool>? isBusy = null,
+        Func<string>? speechSetup = null)
     {
         ArgumentNullException.ThrowIfNull(spoolStore);
         ArgumentNullException.ThrowIfNull(engineAccessor);
@@ -102,9 +119,14 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
         _isLeaving = isLeaving;
         _minimumSpokenSamples = minimumSpokenSamples;
         _applyLanguageSnapshot = applyLanguageSnapshot;
+        _isBusy = isBusy ?? (static () => false);
+        _speechSetup = speechSetup ?? (static () => string.Empty);
     }
 
     public bool IsRunning => _isRunning;
+
+    /// <summary>A pass stopped for something that will pass: run it again when the app is quiet. Ref: #650.</summary>
+    public bool IsWaiting => _waiting;
 
     public bool IsYielded => Volatile.Read(ref _yieldRequested) != 0;
 
@@ -147,27 +169,6 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Requests that startup replay pause immediately (preempting between items cleanly)
-    /// so a live user dictation gets priority access to the speech engine without contention.
-    /// </summary>
-    public async Task YieldForLiveDictationAsync(TimeSpan? waitBudget = null)
-    {
-        Interlocked.Exchange(ref _yieldRequested, 1);
-        CancelActiveItem();
-        if (Volatile.Read(ref _activeReplayTask) is { } running && !running.IsCompleted)
-        {
-            var timeout = waitBudget ?? TimeSpan.FromSeconds(2);
-            try
-            {
-                await running.WaitAsync(timeout).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
-            {
-            }
-        }
-    }
-
-    /// <summary>
     /// Signals a yield flag for callers that check synchronously on hotkey press without awaiting,
     /// cancelling any active recovery ASR item while leaving its encrypted spool intact on disk.
     /// </summary>
@@ -178,9 +179,10 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Discards the currently replaying spool (or next pending spool) immediately on user Discard action.
+    /// Discards the recording being replayed, which is the one the pill names. With none, nothing is
+    /// deleted: an older recording that is waiting is never taken in its place. Ref: #650.
     /// </summary>
-    public async Task<bool> DiscardActiveOrNextAsync()
+    public async Task<bool> DiscardActiveAsync()
     {
         var initialActive = Volatile.Read(ref _activeSpoolPath);
         bool deleted;
@@ -192,12 +194,6 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                 && !string.Equals(path, initialActive, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
-            }
-
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                var orphans = _spoolStore.ListOrphanSpools();
-                path = orphans.Count > 0 ? orphans[0].FilePath : null;
             }
 
             if (string.IsNullOrWhiteSpace(path))
@@ -241,9 +237,42 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
         return true;
     }
 
+    /// <summary>Stops the pass, the recording in hand included, and holds the rescue off while <paramref name="clear"/> runs.</summary>
+    /// <remarks>So nothing is rescued into a History that is being emptied, and no words stay cached. Ref: #650.</remarks>
+    public async Task WhileStoppedAsync(Func<Task> clear)
+    {
+        ArgumentNullException.ThrowIfNull(clear);
+        Interlocked.Increment(ref _heldOff);
+        try
+        {
+            await DiscardActiveAsync().ConfigureAwait(false);
+            await _runGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await clear().ConfigureAwait(false);
+                _onCard.Clear();
+            }
+            finally
+            {
+                _runGate.Release();
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _heldOff);
+        }
+    }
+
+    /// <summary>The person has dealt with the words of this take, so they are not kept in memory either.</summary>
+    public void Forget(DictationSessionId sessionId) => _onCard.TryRemove(sessionId, out _);
+
+    private void NoteFailed(string path, string setup) =>
+        _owesKeptNotice |= _spoolStore.NoteFailedReplay(path, setup) == RecoverySpoolConstants.MaximumFailedReplays;
+
     private async Task<RecoverySpoolReplaySummary> ExecuteReplayBatchAsync(CancellationToken cancellationToken)
     {
         Interlocked.Exchange(ref _yieldRequested, 0);
+        _waiting = false;
         Volatile.Write(ref _discardedPath, null);
         var orphans = _spoolStore.ListOrphanSpools();
         if (orphans.Count == 0)
@@ -258,16 +287,23 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
         var failed = 0;
         var yielded = false;
         var showedRecoveringPill = false;
+        var putOnCard = false;
+        var setup = _speechSetup();
 
         try
         {
-            _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.ApplicationRunRecovered));
+            if (!_loggedRecoveredRun)
+            {
+                _loggedRecoveredRun = true;
+                _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.ApplicationRunRecovered));
+            }
 
             foreach (var orphan in orphans)
             {
-                if (_isLeaving() || cancellationToken.IsCancellationRequested || IsYielded)
+                if (_isLeaving() || cancellationToken.IsCancellationRequested || IsYielded || Volatile.Read(ref _heldOff) > 0)
                 {
                     yielded = IsYielded;
+                    _waiting = yielded;
                     break;
                 }
 
@@ -277,9 +313,40 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     continue;
                 }
 
+                // NOTHING IS READ OR DRAWN WHILE SOMETHING IS BEING DICTATED: the app asks again after it. Ref: #650.
+                // With History off the card is the only place for the words, and it holds one.
+                var historyOn = _historyPreferencesAccessor().IsEnabled;
+                if (_isBusy() || (!historyOn && _persistence.HasPendingRecovery))
+                {
+                    _waiting = true;
+                    break;
+                }
+
+                if (!historyOn && _onCard.TryGetValue(orphan.SessionId, out var held))
+                {
+                    if (await _persistence.TrySaveRecoveryTextAsync(held, CancellationToken.None, fromEarlierRun: true).ConfigureAwait(false))
+                    {
+                        _persistence.ShowPendingRecovery();
+                    }
+
+                    _waiting = true;
+                    break;
+                }
+
+                if (_spoolStore.FailedReplays(orphan.FilePath, setup) >= RecoverySpoolConstants.MaximumFailedReplays)
+                {
+                    continue;
+                }
+
                 await _discardDeleteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
+                    // Asked again under the gate Discard takes: either it sees this take, or this sees it asking.
+                    if (Volatile.Read(ref _heldOff) > 0)
+                    {
+                        break;
+                    }
+
                     Volatile.Write(ref _activeSpoolPath, orphan.FilePath);
                     Volatile.Write(ref _discardedPath, null);
                     _callerDeletedDiscardedPath = null;
@@ -293,6 +360,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
 
                 using var itemCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 Volatile.Write(ref _activeItemCts, itemCts);
+                var saving = false;
 
                 try
                 {
@@ -306,7 +374,8 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
 
                     if (!read.Succeeded || read.Header is null)
                     {
-                        await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                        // UNREADABLE TODAY IS NOT GONE: it is counted and kept, never deleted. Ref: #650.
+                        NoteFailed(orphan.FilePath, setup);
                         failed++;
                         continue;
                     }
@@ -321,6 +390,14 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     if (engine is null)
                     {
                         // Engine is not ready/installed yet; keep encrypted spool untouched on disk.
+                        _waiting = true;
+                        break;
+                    }
+
+                    // Reading can take seconds: a recording may have started meanwhile.
+                    if (_isBusy())
+                    {
+                        _waiting = true;
                         break;
                     }
 
@@ -402,6 +479,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     if (!historyEnabled && _persistence.HasPendingRecovery)
                     {
                         // Preserve any existing pending Home recovery copy without deleting the encrypted spool.
+                        _waiting = true;
                         break;
                     }
 
@@ -409,6 +487,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     var language = finalized.TranslatedLanguageCode ??
                         DeliveryLanguagePolicy.For(transcript) ??
                         read.Header.LanguageCode;
+                    saving = true;
                     var savedEntryId = await _persistence.SaveHistoryAsync(
                         transcript,
                         finalized.Processed.Output.Text,
@@ -436,7 +515,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                     var persisted = savedEntryId is not null;
                     if (!persisted && !_historyPreferencesAccessor().IsEnabled && !_persistence.HasPendingRecovery)
                     {
-                        if (await _persistence.TrySaveRecoveryTextAsync(finalized.Processed.Output, CancellationToken.None).ConfigureAwait(false))
+                        if (await _persistence.TrySaveRecoveryTextAsync(finalized.Processed.Output, CancellationToken.None, fromEarlierRun: true).ConfigureAwait(false))
                         {
                             _persistence.ShowPendingRecovery();
                             persisted = true;
@@ -453,9 +532,16 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                             {
                                 discardedDuringCommit = true;
                             }
-                            else
+                            else if (savedEntryId is not null)
                             {
                                 await _spoolStore.DeleteFileAsync(orphan.FilePath).ConfigureAwait(false);
+                            }
+                            else
+                            {
+                                // WORDS THAT ARE ONLY ON THE CARD KEEP THEIR RECORDING until the person copies or deletes them. Ref: #650.
+                                _onCard[orphan.SessionId] = finalized.Processed.Output;
+                                putOnCard = true;
+                                _waiting = true;
                             }
                         }
                         finally
@@ -492,6 +578,7 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                 {
                     // Yielded cleanly mid-item; preserve encrypted spool on disk for subsequent recovery.
                     yielded = true;
+                    _waiting = true;
                     break;
                 }
                 catch (OperationCanceledException) when (_isLeaving() || cancellationToken.IsCancellationRequested)
@@ -502,6 +589,13 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                 catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
                 {
                     failed++;
+                    // A press or the app closing that cut the item short is not a failed try, and neither is
+                    // History refusing the words.
+                    if (!saving && !itemCts.IsCancellationRequested && !_isLeaving() && !_isBusy())
+                    {
+                        NoteFailed(orphan.FilePath, setup);
+                    }
+
                     _logger.Write(new AppLogEntry(
                         _clock.GetUtcNow(),
                         AppEventCode.DictationTranscriptionFailed,
@@ -521,16 +615,30 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
             _isRunning = false;
             Volatile.Write(ref _activeItemCts, null);
             Volatile.Write(ref _activeSpoolPath, null);
-            if (showedRecoveringPill && !_isLeaving() && !yielded && !cancellationToken.IsCancellationRequested)
+            if (!_isLeaving() && !yielded && !cancellationToken.IsCancellationRequested)
             {
-                if (saved > 0)
+                if (_owesKeptNotice && !_isBusy())
                 {
-                    _statusCallbacks.ShowRecovered(saved);
+                    _owesKeptNotice = false;
+                    _statusCallbacks.ShowKept();
                 }
-                else
+                else if (showedRecoveringPill)
                 {
-                    _statusCallbacks.ShowReady();
+                    if (putOnCard)
+                    {
+                        _statusCallbacks.ShowRecoveredOnCard();
+                    }
+                    else if (saved > 0)
+                    {
+                        _statusCallbacks.ShowRecovered(saved);
+                    }
+                    else
+                    {
+                        _statusCallbacks.ShowReady();
+                    }
                 }
+
+                _waiting |= _owesKeptNotice;
             }
         }
 

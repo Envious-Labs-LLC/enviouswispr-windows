@@ -660,8 +660,8 @@ public sealed partial class MainWindow
         {
             var activeStyle = Application.Current.Resources["BrandQuietActiveButtonStyle"] as Style;
             var quietStyle = Application.Current.Resources["BrandQuietButtonStyle"] as Style;
-            TranscribeFileResultCleanedTab.Style = _activeTranscribeFileView == FileTranscriptionResultViewMode.Cleaned ? activeStyle : quietStyle;
-            TranscribeFileResultOriginalTab.Style = _activeTranscribeFileView == FileTranscriptionResultViewMode.Original ? activeStyle : quietStyle;
+            ApplyChosenState(TranscribeFileResultCleanedTab, _activeTranscribeFileView == FileTranscriptionResultViewMode.Cleaned, activeStyle, quietStyle);
+            ApplyChosenState(TranscribeFileResultOriginalTab, _activeTranscribeFileView == FileTranscriptionResultViewMode.Original, activeStyle, quietStyle);
         }
 
         if (TranscribeFilePolishStatusChip is not null && TranscribeFilePolishStatusText is not null)
@@ -808,6 +808,7 @@ public sealed partial class MainWindow
         {
             TranscribeFileCopyIcon.Glyph = "\uE73E";
             TranscribeFileCopyText.Text = "Copied";
+            AnnounceCopied(TranscribeFileCopyText);
         }
 
         _ = ResetTranscribeFileCopyBadgeAfterDelayAsync(version);

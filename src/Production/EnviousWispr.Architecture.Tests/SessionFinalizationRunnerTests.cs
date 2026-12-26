@@ -598,13 +598,13 @@ public sealed class SessionFinalizationRunnerTests
 
         public void ShowTranscribing() => Trace.Add("ShowTranscribing");
 
-        public void RecordTranscriptionStarted() => Trace.Add("RecordTranscriptionStarted");
+        public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) => Trace.Add("RecordTranscriptionStarted");
 
         public void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds) => Trace.Add("RecordTranscriptionFinished");
 
         public void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds) => Trace.Add($"RecordTranscriptionFailed:{failure?.Code}");
 
-        public void ShowTranscriptionFailed() => Trace.Add("ShowTranscriptionFailed");
+        public void ShowTranscriptionFailed(bool recordingKept) => Trace.Add("ShowTranscriptionFailed");
 
         public void ShowDelivering() => Trace.Add("ShowDelivering");
 

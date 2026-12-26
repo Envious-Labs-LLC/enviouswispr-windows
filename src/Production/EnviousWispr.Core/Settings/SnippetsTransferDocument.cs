@@ -58,9 +58,10 @@ public sealed record SnippetsTransferDocument(int Version, string Keyword, IRead
             {
                 writer.WriteStartObject();
                 writer.WriteNumber("createdAt", createdAt);
-                writer.WriteString("expansion", snippet.Body);
+                // A snippet stored before saving removed them may still carry characters our own import refuses.
+                writer.WriteString("expansion", SnippetImportTextPolicy.WithoutRefused(snippet.Body));
                 writer.WriteString("id", newId().ToString("D").ToUpperInvariant());
-                writer.WriteString("trigger", snippet.Name);
+                writer.WriteString("trigger", SnippetImportTextPolicy.WithoutRefused(snippet.Name));
                 writer.WriteEndObject();
             }
 

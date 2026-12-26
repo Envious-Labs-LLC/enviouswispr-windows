@@ -173,6 +173,8 @@ public sealed partial class MainWindow
         var result = await mutation.ConfigureAwait(true);
         if (!result.Saved)
         {
+            // The page says the pack change was not saved; this adds why, once, on a start that cannot save.
+            ExplainedNotSaved(result.Refusal);
             return result;
         }
 
@@ -213,16 +215,27 @@ public sealed partial class MainWindow
             return;
         }
 
-        string text;
+        byte[] bytes;
         try
         {
-            text = await File.ReadAllTextAsync(file.Path).ConfigureAwait(true);
+            bytes = await File.ReadAllBytesAsync(file.Path).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             ShowMessage(
                 "That file could not be read",
                 "Windows would not open it. Nothing was changed.",
+                InfoBarSeverity.Error);
+            return;
+        }
+
+        // Read as the snippet import and the Mac read a file. Guessing an older code page would turn accented
+        // letters into other letters and report success. Ref: #651.
+        if (SnippetFileImport.Decode(bytes) is not { } text)
+        {
+            ShowMessage(
+                "That file couldn't be read.",
+                "Save it as CSV UTF-8 and import it again. Nothing was changed.",
                 InfoBarSeverity.Error);
             return;
         }
@@ -504,10 +517,10 @@ public sealed partial class MainWindow
 
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
-        DictTabYourWords.Style = normalizedKey == "your-words" ? active : normal;
-        DictTabPacks.Style = normalizedKey == "packs" ? active : normal;
-        DictTabLearnFrom.Style = normalizedKey == "learn-from" ? active : normal;
-        DictTabQuickAdd.Style = normalizedKey == "quick-add" ? active : normal;
+        ApplyChosenState(DictTabYourWords, normalizedKey == "your-words", active, normal);
+        ApplyChosenState(DictTabPacks, normalizedKey == "packs", active, normal);
+        ApplyChosenState(DictTabLearnFrom, normalizedKey == "learn-from", active, normal);
+        ApplyChosenState(DictTabQuickAdd, normalizedKey == "quick-add", active, normal);
 
         DictPanelYourWords.Visibility = normalizedKey == "your-words" ? Visibility.Visible : Visibility.Collapsed;
         DictPanelPacks.Visibility = normalizedKey == "packs" ? Visibility.Visible : Visibility.Collapsed;

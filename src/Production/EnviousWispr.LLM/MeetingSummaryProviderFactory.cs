@@ -29,7 +29,8 @@ public static class MeetingSummaryProviderFactory
         OpenAiAuthMode openAiAuthMode,
         IApiKeyStore apiKeyStore,
         IChatGptSessionTokenSource? chatGptSessionSource = null,
-        string? defaultOllamaEndpoint = null)
+        string? defaultOllamaEndpoint = null,
+        Func<bool>? stillChosen = null)
     {
         ArgumentNullException.ThrowIfNull(meetingPreferences);
         ArgumentNullException.ThrowIfNull(apiKeyStore);
@@ -48,30 +49,37 @@ public static class MeetingSummaryProviderFactory
                     ResolveCloudModel(PolishProvider.OpenAI, meetingPreferences.SummaryModelId, openAiAuthMode),
                     SummaryRequestTimeout,
                     FasterPolish: false,
-                    openAiAuthMode),
+                    openAiAuthMode,
+                    stillChosen),
                 chatGptSessionSource),
             PolishProvider.Anthropic => new AnthropicPolishProvider(
                 apiKeyStore,
                 new CloudPolishOptions(
                     PolishProvider.Anthropic,
                     ResolveCloudModel(PolishProvider.Anthropic, meetingPreferences.SummaryModelId, OpenAiAuthMode.ApiKey),
-                    SummaryRequestTimeout)),
+                    SummaryRequestTimeout,
+                    StillChosen: stillChosen)),
             PolishProvider.Gemini => new GeminiPolishProvider(
                 apiKeyStore,
-                ResolveCloudModel(PolishProvider.Gemini, meetingPreferences.SummaryModelId, OpenAiAuthMode.ApiKey),
-                SummaryRequestTimeout),
+                new CloudPolishOptions(
+                    PolishProvider.Gemini,
+                    ResolveCloudModel(PolishProvider.Gemini, meetingPreferences.SummaryModelId, OpenAiAuthMode.ApiKey),
+                    SummaryRequestTimeout,
+                    StillChosen: stillChosen)),
             PolishProvider.Ollama => new OllamaPolishProvider(
                 new OllamaPolishOptions(
                     string.IsNullOrWhiteSpace(meetingPreferences.SummaryOllamaEndpoint)
                         ? defaultOllamaEndpoint
                         : meetingPreferences.SummaryOllamaEndpoint,
                     meetingPreferences.SummaryModelId!.Trim(),
-                    SummaryRequestTimeout)),
+                    SummaryRequestTimeout,
+                    stillChosen)),
             _ => null,
         };
     }
 
-    private static string ResolveCloudModel(
+    /// <summary>The cloud model a summary choice means: the one named, or the provider's default.</summary>
+    public static string ResolveCloudModel(
         PolishProvider provider,
         string? configuredModel,
         OpenAiAuthMode openAiAuthMode) =>

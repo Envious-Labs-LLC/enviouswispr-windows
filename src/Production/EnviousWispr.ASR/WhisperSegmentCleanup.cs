@@ -87,7 +87,7 @@ internal static class WhisperSegmentCleanup
             '\u3001' or '\u3002' or '\uFF01' or '\uFF1F' or '\uFF0C' or '\uFF1B' or '\uFF1A' or
             '\uFF09' or '\u300D' or '\u300F' or '\u3011' or '\u300B';
 
-    private static bool IsUnsegmentedOrCjkCharacter(char ch) =>
+    internal static bool IsUnsegmentedOrCjkCharacter(char ch) =>
         ch is (>= '\u3000' and <= '\u30FF') or
             (>= '\u3400' and <= '\u9FFF') or
             (>= '\uAC00' and <= '\uD7AF') or
