@@ -549,7 +549,15 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
 
         var runtimeCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.DictationRuntime.cs"));
         Assert.Contains("_sessionController?.IsStartingOrRecording == true", runtimeCs, StringComparison.Ordinal);
-        Assert.Contains("YieldForLiveDictationAsync()", runtimeCs, StringComparison.Ordinal);
+        // The Record button tells a rescue to stop and never waits for it; the app resumes it and drops
+        // what the person dealt with (#650).
+        Assert.Contains("_recoveryReplayCoordinator?.RequestYieldBetweenItems();", runtimeCs, StringComparison.Ordinal);
+        Assert.Contains("_sessionCoordinator.BecameIdle += ResumeRecoveryReplay;", runtimeCs, StringComparison.Ordinal);
+        Assert.Contains("_recoverySpoolStore.DeleteSessionAsync(sessionId)", runtimeCs, StringComparison.Ordinal);
+        var appCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.xaml.cs"));
+        Assert.Contains("deleted is null ? DeleteKeptRecordingsAsync()", appCs, StringComparison.Ordinal);
+        var engineCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.EngineReconfiguration.cs"));
+        Assert.Contains("StartStartupRecoveryReplay()", engineCs, StringComparison.Ordinal);
         Assert.Contains("CopyInsteadOfPaste = true", runtimeCs, StringComparison.Ordinal);
         Assert.Contains("_sessionCoordinator.CommandBusy += OnSessionCommandBusy;", runtimeCs, StringComparison.Ordinal);
 

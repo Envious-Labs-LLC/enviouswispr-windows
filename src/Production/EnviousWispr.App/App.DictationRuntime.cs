@@ -289,11 +289,48 @@ public partial class App
         }
     }
 
-    private void OnRecoveryCleared() => _sessionPersistence.ForgetPendingRecovery();
+    private void OnRecoveryCleared()
+    {
+        // THE PERSON HAS DEALT WITH THE WORDS, so the recording kept for them goes too. Ref: #650.
+        var dealtWith = _sessionPersistence.PendingRecord?.SessionId;
+        _sessionPersistence.ForgetPendingRecovery();
+        if (dealtWith is { } sessionId)
+        {
+            _ = DropKeptRecordingAsync(sessionId);
+        }
+    }
+
+    private async Task DropKeptRecordingAsync(DictationSessionId sessionId)
+    {
+        using var dictation = DictationScope.Begin(sessionId.Value);
+        await _recoverySpoolStore.DeleteSessionAsync(sessionId).ConfigureAwait(false);
+        ResumeRecoveryReplay();
+    }
+
+    /// <summary>"Delete all history" takes the recordings still waiting to be rescued, and their counts. Ref: #650.</summary>
+    private async Task DeleteKeptRecordingsAsync()
+    {
+        if (_recoveryReplayCoordinator is { } replay)
+        {
+            // The one being rescued first, so its words do not arrive in History after it was emptied.
+            await replay.DiscardActiveAsync().ConfigureAwait(false);
+        }
+
+        await _recoverySpoolStore.DeleteAllAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Runs a rescue that had to wait, now that what it waited for may be over. Ref: #650.</summary>
+    private void ResumeRecoveryReplay()
+    {
+        if (_recoveryReplayCoordinator is { } replay && (replay.IsWaiting || replay.IsRunning))
+        {
+            PostToLiveWindow(_ => StartStartupRecoveryReplay());
+        }
+    }
 
     private void OnRecoveryUndoRequested() => _ = PasteSavedDictationAsync(SavedDictationPasteAction.Undo, entryId: null);
 
-    private void OnRecoveryDiscardRequested() => _ = _recoveryReplayCoordinator?.DiscardActiveOrNextAsync();
+    private void OnRecoveryDiscardRequested() => _ = _recoveryReplayCoordinator?.DiscardActiveAsync();
 
     private void StartStartupRecoveryReplay()
     {
@@ -304,7 +341,14 @@ public partial class App
             return;
         }
 
-        _recoveryReplay = Task.Run(() => RunStartupRecoveryReplayAsync(coordinator, _recoveryReplayCancellation.Token));
+        // AFTER THE PASS BEFORE IT, so the exit that joins the newest joins them all. Ref: #650.
+        var previous = _recoveryReplay ?? Task.CompletedTask;
+        var cancellation = _recoveryReplayCancellation.Token;
+        _recoveryReplay = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            await RunStartupRecoveryReplayAsync(coordinator, cancellation).ConfigureAwait(false);
+        });
     }
 
     private async Task RunStartupRecoveryReplayAsync(
@@ -608,6 +652,7 @@ public partial class App
         _sessionCoordinator.HoldReleased += () =>
             PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
         _sessionCoordinator.BecameIdle += OnSessionBecameIdleForIdleUpdate;
+        _sessionCoordinator.BecameIdle += ResumeRecoveryReplay;
         _sessionCoordinator.BecameIdle += () => PostToLiveWindow(_ => _polishWarmupRequest?.OnIdle());
         _sessionCoordinator.CommandBusy += OnSessionCommandBusy;
         if (_pushToTalkHook is not null)
@@ -996,10 +1041,8 @@ public partial class App
 
                 if (signal == PushToTalkSignal.Pressed)
                 {
-                    if (_recoveryReplayCoordinator is { } replay)
-                    {
-                        await replay.YieldForLiveDictationAsync().ConfigureAwait(false);
-                    }
+                    // As the record key does: the rescue is told to stop, and the recording never waits for it.
+                    _recoveryReplayCoordinator?.RequestYieldBetweenItems();
 
                     if (Leaving)
                     {

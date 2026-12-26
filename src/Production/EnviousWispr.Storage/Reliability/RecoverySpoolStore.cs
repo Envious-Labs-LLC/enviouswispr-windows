@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -238,20 +239,71 @@ public sealed class RecoverySpoolStore : IRecoverySpoolStore
         return Task.FromResult(DeletePathInternal(Path.GetFullPath(filePath)));
     }
 
+    public int FailedReplays(string filePath, string speechSetup)
+    {
+        try
+        {
+            var lines = File.ReadAllLines(filePath + RecoverySpoolConstants.FailureCountSuffix);
+            return lines.Length == 2 && lines[1] == speechSetup && int.TryParse(lines[0], out var count) ? count : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return 0;
+        }
+    }
+
+    public int NoteFailedReplay(string filePath, string speechSetup)
+    {
+        var count = FailedReplays(filePath, speechSetup) + 1;
+        try
+        {
+            File.WriteAllLines(
+                filePath + RecoverySpoolConstants.FailureCountSuffix,
+                [count.ToString(CultureInfo.InvariantCulture), speechSetup]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // A count that cannot be written leaves the recording to be tried again.
+        }
+
+        return count;
+    }
+
+    public Task DeleteAllAsync()
+    {
+        try
+        {
+            foreach (var path in Directory.GetFiles(_directoryPath, $"*{RecoverySpoolConstants.FileExtension}", SearchOption.TopDirectoryOnly))
+            {
+                // A recording still being written is open without delete sharing, so it refuses and stays.
+                DeletePathInternal(Path.GetFullPath(path));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // Nothing to delete, or the folder could not be listed.
+        }
+
+        return Task.CompletedTask;
+    }
+
     private void ReleaseOwnedFileTracking(string fullPath) =>
         _inProcessOwnedFiles.TryRemove(fullPath, out _);
 
     private bool DeletePathInternal(string fullPath)
     {
-        _inProcessOwnedFiles.TryRemove(fullPath, out _);
         try
         {
             if (!File.Exists(fullPath))
             {
+                _inProcessOwnedFiles.TryRemove(fullPath, out _);
                 return false;
             }
 
             File.Delete(fullPath);
+            // ONLY ONCE IT IS GONE: a recording that refused is still this run's, not a crash to replay.
+            _inProcessOwnedFiles.TryRemove(fullPath, out _);
+            File.Delete(fullPath + RecoverySpoolConstants.FailureCountSuffix);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)

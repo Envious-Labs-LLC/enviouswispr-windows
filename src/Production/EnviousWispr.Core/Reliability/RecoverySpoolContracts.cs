@@ -19,6 +19,12 @@ public static class RecoverySpoolConstants
 
     /// <summary>Maximum sample count accepted in a single encrypted PCM chunk frame.</summary>
     public const int MaximumFrameSamples = 16_000 * 30;
+
+    /// <summary>After this many failed replays a recording is kept and no longer tried.</summary>
+    public const int MaximumFailedReplays = 3;
+
+    /// <summary>Added to a recording's file name for the file that counts its failed replays.</summary>
+    public const string FailureCountSuffix = ".tries";
 }
 
 /// <summary>Lifecycle state recorded inside an encrypted recovery spool.</summary>
@@ -116,4 +122,13 @@ public interface IRecoverySpoolStore
 
     /// <summary>Deletes a specific spool file path if present.</summary>
     Task<bool> DeleteFileAsync(string filePath);
+
+    /// <summary>How often this recording failed to replay with this speech setup; 0 again after an update or another speech model.</summary>
+    int FailedReplays(string filePath, string speechSetup) => 0;
+
+    /// <summary>Counts one more failed replay beside the recording and returns the count. Ref: #650.</summary>
+    int NoteFailedReplay(string filePath, string speechSetup) => 0;
+
+    /// <summary>Deletes every kept recording and its count. A recording still being written stays.</summary>
+    Task DeleteAllAsync() => Task.CompletedTask;
 }
