@@ -1,17 +1,17 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using EnviousWispr.Core.Learning;
 
 namespace EnviousWispr.PostProcessing;
 
 public sealed record EmojiDictionaryEntry(string Phrase, string Emoji, IReadOnlyList<string> Synonyms);
 
+/// <summary>"car emoji" to 🚗, only for a name the dictionary lists.</summary>
+/// <remarks>
+/// NOTHING IS GUESSED FROM HOW A WORD SOUNDS (#658). The macOS pass that did so gave a chair for "car" and ate
+/// the word before "emoji" in an ordinary sentence. A name people say that the list lacks is added to it.
+/// </remarks>
 public sealed partial class SpokenEmojiFormatter
 {
-    public const double AmbiguityMargin = 0.05;
-    public const int PhoneticMaximumLevenshtein = 2;
-    public const int PhoneticMaximumLookbackTokens = 4;
-
     private static readonly HashSet<string> LiteralDiscussionNouns = new(
         [
             "category", "categories", "feature", "features", "name", "names", "symbol",
@@ -28,20 +28,13 @@ public sealed partial class SpokenEmojiFormatter
     };
 
     private readonly Dictionary<string, EmojiDictionaryEntry> _surfaceEntries;
-    private readonly Dictionary<string, IReadOnlyList<SurfaceEntry>> _phoneticIndex;
     private readonly int _maximumSurfaceWords;
-    private readonly bool _phoneticEnabled;
 
-    public SpokenEmojiFormatter(
-        IReadOnlyList<EmojiDictionaryEntry> entries,
-        bool phoneticEnabled = true)
+    public SpokenEmojiFormatter(IReadOnlyList<EmojiDictionaryEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
         Validate(entries);
-        _phoneticEnabled = phoneticEnabled;
-
         var surfaces = new Dictionary<string, EmojiDictionaryEntry>(StringComparer.OrdinalIgnoreCase);
-        var phonetic = new Dictionary<string, List<SurfaceEntry>>(StringComparer.Ordinal);
         var maximumWords = 1;
         foreach (var entry in entries)
         {
@@ -50,23 +43,14 @@ public sealed partial class SpokenEmojiFormatter
                 var normalized = NormalizeSurface(surface);
                 surfaces.Add(normalized, entry);
                 maximumWords = Math.Max(maximumWords, WordCount(normalized));
-                AddPhoneticSurface(phonetic, normalized, entry, isWholeSurface: true);
-                foreach (var token in normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    AddPhoneticSurface(phonetic, token, entry, isWholeSurface: false);
-                }
             }
         }
 
         _surfaceEntries = surfaces;
-        _phoneticIndex = phonetic.ToDictionary(
-            pair => pair.Key,
-            pair => (IReadOnlyList<SurfaceEntry>)pair.Value,
-            StringComparer.Ordinal);
         _maximumSurfaceWords = maximumWords;
     }
 
-    public static SpokenEmojiFormatter LoadBundled(bool phoneticEnabled = true)
+    public static SpokenEmojiFormatter LoadBundled()
     {
         try
         {
@@ -78,7 +62,7 @@ public sealed partial class SpokenEmojiFormatter
                 stream,
                 DictionarySerializerOptions)
                 ?? throw new InvalidOperationException("The bundled emoji dictionary is invalid.");
-            return new SpokenEmojiFormatter(entries, phoneticEnabled);
+            return new SpokenEmojiFormatter(entries);
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException)
         {
@@ -106,8 +90,7 @@ public sealed partial class SpokenEmojiFormatter
                 continue;
             }
 
-            var match = FindExact(text, wordTokens, triggerIndex) ??
-                (_phoneticEnabled ? FindPhonetic(text, wordTokens, triggerIndex) : null);
+            var match = FindExact(text, wordTokens, triggerIndex);
             if (match is null || replacements.Any(existing => existing.Overlaps(match)))
             {
                 continue;
@@ -190,66 +173,6 @@ public sealed partial class SpokenEmojiFormatter
         return null;
     }
 
-    private Replacement? FindPhonetic(string text, WordToken[] tokens, int triggerIndex)
-    {
-        var maximum = Math.Min(PhoneticMaximumLookbackTokens, triggerIndex);
-        for (var length = maximum; length >= 1; length--)
-        {
-            var start = triggerIndex - length;
-            if (!HasAllowedSeparators(text, tokens, start, triggerIndex))
-            {
-                continue;
-            }
-
-            var phrase = NormalizeSurface(string.Join(' ', tokens[start..triggerIndex].Select(token => token.Text)));
-            if (!_phoneticIndex.TryGetValue(TextSimilarity.Soundex(phrase), out var candidates))
-            {
-                continue;
-            }
-
-            var scored = candidates
-                .Select(candidate => new
-                {
-                    Candidate = candidate,
-                    Score = TextSimilarity.LevenshteinSimilarity(phrase, candidate.Surface),
-                })
-                .ToArray();
-            var preferred = scored.Any(item =>
-                item.Candidate.IsWholeSurface &&
-                (1 - item.Score) * Math.Max(phrase.Length, item.Candidate.Surface.Length) <=
-                    PhoneticMaximumLevenshtein)
-                ? scored.Where(item => item.Candidate.IsWholeSurface)
-                : scored.AsEnumerable();
-            var ranked = preferred
-                .OrderByDescending(item => item.Score)
-                .ToArray();
-            if (ranked.Length == 0)
-            {
-                continue;
-            }
-
-            var best = ranked[0];
-            var second = ranked.Skip(1).FirstOrDefault(item => !string.Equals(
-                item.Candidate.Entry.Phrase,
-                best.Candidate.Entry.Phrase,
-                StringComparison.OrdinalIgnoreCase));
-            var maximumLength = Math.Max(phrase.Length, best.Candidate.Surface.Length);
-            var distance = (int)((1 - best.Score) * maximumLength);
-            if (distance > PhoneticMaximumLevenshtein ||
-                second is not null && best.Score - second.Score < AmbiguityMargin)
-            {
-                continue;
-            }
-
-            return new Replacement(
-                tokens[start].Start,
-                tokens[triggerIndex].End,
-                best.Candidate.Entry.Emoji);
-        }
-
-        return null;
-    }
-
     private static bool IsLiteralDiscussion(string text, WordToken[] tokens, int triggerIndex)
     {
         if (triggerIndex + 1 >= tokens.Length ||
@@ -297,33 +220,6 @@ public sealed partial class SpokenEmojiFormatter
 
     private static int WordCount(string value) =>
         value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-
-    private static void AddPhoneticSurface(
-        Dictionary<string, List<SurfaceEntry>> index,
-        string surface,
-        EmojiDictionaryEntry entry,
-        bool isWholeSurface)
-    {
-        var code = TextSimilarity.Soundex(surface);
-        if (!index.TryGetValue(code, out var values))
-        {
-            values = [];
-            index.Add(code, values);
-        }
-
-        if (!values.Any(value =>
-            value.Surface.Equals(surface, StringComparison.OrdinalIgnoreCase) &&
-            value.Entry.Phrase.Equals(entry.Phrase, StringComparison.OrdinalIgnoreCase) &&
-            value.IsWholeSurface == isWholeSurface))
-        {
-            values.Add(new SurfaceEntry(surface, entry, isWholeSurface));
-        }
-    }
-
-    private sealed record SurfaceEntry(
-        string Surface,
-        EmojiDictionaryEntry Entry,
-        bool IsWholeSurface);
 
     private sealed record WordToken(string Text, int Start, int Length)
     {
