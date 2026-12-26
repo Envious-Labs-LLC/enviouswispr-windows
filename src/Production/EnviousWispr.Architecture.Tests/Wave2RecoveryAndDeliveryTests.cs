@@ -1442,8 +1442,10 @@ public sealed class Wave2RecoveryAndDeliveryTests
         Assert.Empty(Directory.GetFiles(temp.Path));
     }
 
-    [Fact]
-    public async Task EmptyingHistoryStopsTheWholeRescueFirst()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmptyingHistoryStopsTheWholeRescueFirst(bool asATakeIsPickedUp)
     {
         using var temp = new TempFolder();
         await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
@@ -1452,14 +1454,24 @@ public sealed class Wave2RecoveryAndDeliveryTests
         var history = new GatedFakeHistoryStore();
         var logger = new TestLogger();
         var engine = new HeldEngine();
+        StartupRecoveryReplayCoordinator? replay = null;
+        Task? emptied = null;
+        Task Empty() => replay!.WhileStoppedAsync(() => store.DeleteAllAsync(keepThisRuns: false));
         using var coordinator = CreateReplayCoordinator(
             (IRecoverySpoolStore)store, () => engine, CreatePersistence(history, logger, temp.Path, store), logger, _ => { },
-            RecoverySpoolConstants.MinimumSpokenSamples);
+            RecoverySpoolConstants.MinimumSpokenSamples,
+            isBusy: () => { if (asATakeIsPickedUp) { emptied ??= Empty(); } return false; });
+        replay = coordinator;
 
         var pass = coordinator.ReplayPendingSpoolsAsync();
-        await engine.Entered.Task.WaitAsync(TestTimeout);
-        await coordinator.WhileStoppedAsync(() => store.DeleteAllAsync(keepThisRuns: false)).WaitAsync(TestTimeout);
+        if (!asATakeIsPickedUp)
+        {
+            await engine.Entered.Task.WaitAsync(TestTimeout);
+            emptied = Empty();
+        }
+
         await pass.WaitAsync(TestTimeout);
+        await emptied!.WaitAsync(TestTimeout);
 
         Assert.Empty(history.Added);
         Assert.Empty(Directory.GetFiles(temp.Path));

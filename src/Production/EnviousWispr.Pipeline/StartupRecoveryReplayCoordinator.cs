@@ -341,6 +341,12 @@ public sealed class StartupRecoveryReplayCoordinator : IDisposable
                 await _discardDeleteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
+                    // Asked again under the gate Discard takes: either it sees this take, or this sees it asking.
+                    if (Volatile.Read(ref _heldOff) > 0)
+                    {
+                        break;
+                    }
+
                     Volatile.Write(ref _activeSpoolPath, orphan.FilePath);
                     Volatile.Write(ref _discardedPath, null);
                     _callerDeletedDiscardedPath = null;
