@@ -44,6 +44,10 @@ public static class PolishProviderCopy
         _ => provider.ToString(),
     };
 
+    /// <summary>Under the model row when the remembered model is not in the list any more (the Mac's words).</summary>
+    public static string ModelNoLongerAvailable(string modelName) =>
+        $"{modelName} is no longer available with your key. Choose another.";
+
     /// <summary>The words for what a model discovery came back with.</summary>
     /// <remarks>
     /// <para>

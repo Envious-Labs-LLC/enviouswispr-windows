@@ -25,6 +25,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
     private readonly OllamaPolishOptions _options;
     private readonly TimeSpan _requestTimeout;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _requestGate = new(1, 1);
     private readonly Lock _warmupLock = new();
     private CancellationTokenSource? _activeWarmupCts;
@@ -34,7 +35,8 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
         OllamaPolishOptions options,
         HttpMessageHandler? messageHandler = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        TimeSpan? readinessTimeout = null)
+        TimeSpan? readinessTimeout = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
@@ -45,6 +47,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
             messageHandler,
             readinessTimeout);
         _delay = delay ?? Task.Delay;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public string ProviderId => "ollama";
@@ -166,8 +169,12 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
             var maxUtf8Bytes = PolishChunker.MaximumBytesForWords(maxWords);
             var pieces = PolishChunker.SplitByBudget(request.Input.Text, maxWords, maxUtf8Bytes);
             var expectedLanguage = request.DetectedLanguage ?? request.RecognitionLanguage;
-            using var attemptTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            attemptTimeout.CancelAfter(_requestTimeout);
+            // ONE LIMIT FOR ALL THE PIECES, SO IT GROWS WITH THE TEXT, by the built-in engine's own rule (#665):
+            // a few-minute dictation in several pieces had the 15 seconds of one short sentence.
+            using var deadline = new CancellationTokenSource(
+                EgOnePolishProvider.ResolveInferenceTimeout(_requestTimeout, request.Input.Text.Length), _clock);
+            using var attemptTimeout =
+                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
 
             var effectiveExpectedLanguage = readiness.Model.IsRemote && request.TranslationTarget is not null
                 ? request.TranslationTarget.Code
@@ -623,7 +630,9 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
             throw new OllamaPolishException(AppErrorCode.PolishEndpointInvalid, canRetry: false);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "api/chat"));
         var floor = model.SupportsThinking == false ? 256 : 2_048;
-        var maximumOutputTokens = Math.Max(transcript.Length / 3 + 100, floor);
+        // An East Asian character costs about a token of its own; a third of one cut the reply off (#665).
+        var eastAsian = transcript.Count(character => character >= '\u2E80');
+        var maximumOutputTokens = Math.Max(eastAsian + (transcript.Length - eastAsian) / 3 + 100, floor);
         var body = new Dictionary<string, object?>
         {
             ["model"] = model.Id,

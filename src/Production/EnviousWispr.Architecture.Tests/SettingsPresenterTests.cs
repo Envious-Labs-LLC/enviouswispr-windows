@@ -308,7 +308,7 @@ public sealed class SettingsPresenterTests
                         EnglishSpelling: inverted ? EnglishSpelling.American : EnglishSpelling.British,
                         PasteLastGesture: inverted ? "" : "Alt+Shift+Z",
                         CopyLastGesture: "Ctrl+Shift+F9"),
-                    new PolishPreferences(PolishProvider.Ollama, "llama3", "http://localhost:11434"),
+                    new PolishPreferences(PolishProvider.Ollama, "llama3", "http://localhost:11434", OllamaModelId: "llama3"),
                     new HistoryPreferences(!inverted, 45),
                     AppTheme.Dark,
                     LivePreviewEnabled: !inverted,

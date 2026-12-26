@@ -1059,7 +1059,7 @@ public sealed class OllamaModelsPresenter
     private static string DownloadNotice(OllamaPullOutcome outcome, string modelId, bool refreshed) => outcome switch
     {
         OllamaPullOutcome.Succeeded => refreshed
-            ? $"{NameOf(modelId)} is downloaded. Choose it above, then Save."
+            ? $"{NameOf(modelId)} is downloaded."
             : $"{NameOf(modelId)} is downloaded. The list could not be refreshed; choose Check again.",
         OllamaPullOutcome.Cancelled => "Download stopped. Downloading again reuses what was already fetched, where Ollama can.",
         OllamaPullOutcome.Interrupted => "Download was interrupted. Try again to pick up where it left off.",
@@ -1074,7 +1074,7 @@ public sealed class OllamaModelsPresenter
     private static string HostedAddNotice(OllamaHostedAddOutcome outcome, string advertisedId, bool refreshed) => outcome switch
     {
         OllamaHostedAddOutcome.Succeeded => refreshed
-            ? $"{advertisedId} is added. Choose it above, then Save."
+            ? $"{advertisedId} is added. Choose it above to use it."
             : $"{advertisedId} is added. The list could not be refreshed; choose Check again.",
         OllamaHostedAddOutcome.Cancelled => "Adding the model was stopped.",
         OllamaHostedAddOutcome.Ambiguous => "Ollama returned two valid names for this model. Add it in Ollama, then refresh this list.",

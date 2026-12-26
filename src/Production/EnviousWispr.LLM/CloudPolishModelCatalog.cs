@@ -40,10 +40,12 @@ public sealed class CloudPolishModelCatalog : IDisposable
         "tts", "image", "robotics", "computer-use", "deep-research",
         "gemma", "exp-", "embedding", "aqa", "vision", "nano-banana",
         "lyria", "omni", "antigravity", "gpt-live",
+        // Speech models cannot polish text, at any provider (the Mac's shared list, #665).
+        "audio", "transcribe",
     ];
     private static readonly string[] OpenAiNonChatPatterns =
     [
-        "realtime", "audio", "search", "transcribe", "codex", "-pro",
+        "realtime", "search", "codex", "-pro",
     ];
     private static readonly string[] VersionedDuplicateSuffixes = ["-001", "-002", "-003"];
 

@@ -463,8 +463,52 @@ public sealed record PolishPreferences(
     PolishUnloadPolicy UnloadPolicy = PolishUnloadPolicy.Never,
     bool OpenAiFasterPolish = false,
     bool AnthropicFasterPolish = false,
-    OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ChatGptPlan)
+    OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ChatGptPlan,
+    // THE MODEL LAST CHOSEN FOR EACH PROVIDER (#665). ModelId holds only the current one, so a look at
+    // another provider used to lose it. EG-1 keeps its own field above.
+    string? OpenAiModelId = null,
+    string? AnthropicModelId = null,
+    string? GeminiModelId = null,
+    string? OllamaModelId = null)
 {
+    /// <summary>The model last chosen for this provider, or null when none was.</summary>
+    public string? RememberedModel(PolishProvider provider) => provider switch
+    {
+        PolishProvider.OpenAI => OpenAiModelId,
+        PolishProvider.Anthropic => AnthropicModelId,
+        PolishProvider.Gemini => GeminiModelId,
+        PolishProvider.Ollama => OllamaModelId,
+        _ => null,
+    };
+
+    /// <summary>These preferences with the current choice, and the one before them, noted per provider.</summary>
+    /// <remarks>
+    /// The one before is noted too, so a settings file written before these fields needs no upgrade step: its
+    /// choice is noted the moment something changes it.
+    /// </remarks>
+    public PolishPreferences Remembering(PolishPreferences previous)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        var before = previous.Noting(previous.Provider, previous.ModelId);
+        return (this with
+        {
+            OpenAiModelId = OpenAiModelId ?? before.OpenAiModelId,
+            AnthropicModelId = AnthropicModelId ?? before.AnthropicModelId,
+            GeminiModelId = GeminiModelId ?? before.GeminiModelId,
+            OllamaModelId = OllamaModelId ?? before.OllamaModelId,
+        }).Noting(Provider, ModelId);
+    }
+
+    private PolishPreferences Noting(PolishProvider provider, string? modelId) => provider switch
+    {
+        _ when string.IsNullOrWhiteSpace(modelId) => this,
+        PolishProvider.OpenAI => this with { OpenAiModelId = modelId },
+        PolishProvider.Anthropic => this with { AnthropicModelId = modelId },
+        PolishProvider.Gemini => this with { GeminiModelId = modelId },
+        PolishProvider.Ollama => this with { OllamaModelId = modelId },
+        _ => this,
+    };
+
     public bool FasterPolishFor(PolishProvider provider) => provider switch
     {
         PolishProvider.OpenAI => OpenAiFasterPolish,
