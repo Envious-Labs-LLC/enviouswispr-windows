@@ -119,6 +119,8 @@ public static class OnboardingCopy
 
     public const string DownloadGoOnSubtitle = "Press Retry download to go on where it stopped.";
 
+    public const string DownloadResumeSubtitle = "Press Resume download to go on where it stopped.";
+
     public const string DownloadUnavailableSubtitle = "See what is shown below.";
 
     public const string SpeechWouldNotStartDownloadsSubtitle = "Press Retry download to try again.";
@@ -135,6 +137,10 @@ public static class OnboardingCopy
         "Dictation needs it. Fix what is shown below, then press Retry downloads. You can close setup: nothing is lost.";
 
     public const string SpeechPausedSubtitle =
+        "Dictation needs it. Press Resume downloads to go on where it stopped. You can close setup: nothing is lost.";
+
+    // The person paused the speech model and another download had failed: the button says Retry.
+    public const string SpeechGoOnSubtitle =
         "Dictation needs it. Press Retry downloads to go on where it stopped. You can close setup: nothing is lost.";
 
     public const string SpeechWouldNotStartSubtitle =
@@ -149,6 +155,23 @@ public static class OnboardingCopy
 
     public const string PolishNotReadySubtitle =
         "Dictation works without it. Press Retry downloads, or continue without AI polish.";
+
+    public const string PolishPausedSubtitle =
+        "Dictation works without it. Press Resume downloads, or continue without AI polish.";
+
+    /// <summary>Whether everything that stands still was paused by the person, so going on is not a retry.</summary>
+    public static bool OnlyPaused(IReadOnlyList<SpeechModelDelivery> cards, bool speechWouldNotStart)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        var standing = cards.Where(card => card != SpeechModelDelivery.Installed && !IsUnderWay(card)).ToList();
+        return !speechWouldNotStart &&
+            standing.Count > 0 &&
+            standing.All(card => card == SpeechModelDelivery.Cancelled);
+    }
+
+    public static string DownloadsRetryLabel(bool onlyPaused) => onlyPaused ? "Resume download" : "Retry download";
+
+    public static string GateRetryLabel(bool onlyPaused) => onlyPaused ? "Resume downloads" : "Retry downloads";
 
     /// <summary>The title and line over the download cards, from what the cards show.</summary>
     /// <param name="cards">One per card. A download still waiting its turn counts as downloading.</param>
@@ -176,7 +199,7 @@ public static class OnboardingCopy
 
         if (stopped.All(card => card == SpeechModelDelivery.Cancelled))
         {
-            return (DownloadPausedTitle, DownloadGoOnSubtitle);
+            return (DownloadPausedTitle, DownloadResumeSubtitle);
         }
 
         return (DownloadStoppedTitle, stopped.Any(card => card is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled)
@@ -205,12 +228,15 @@ public static class OnboardingCopy
     }
 
     /// <summary>The title and line over the last check before the first dictation.</summary>
+    /// <param name="cards">The speech model first, then local AI polish when setup asked for it.</param>
     public static (string Title, string Subtitle) GateHeader(
-        SpeechModelDelivery speech,
+        IReadOnlyList<SpeechModelDelivery> cards,
         bool speechWouldNotStart,
-        OnboardingGateDecision decision,
-        SpeechModelDelivery polish)
+        OnboardingGateDecision decision)
     {
+        ArgumentNullException.ThrowIfNull(cards);
+        var speech = cards[0];
+        var onlyPaused = OnlyPaused(cards, speechWouldNotStart);
         if (speechWouldNotStart)
         {
             return (SpeechNotReadyTitle, SpeechWouldNotStartSubtitle);
@@ -221,14 +247,17 @@ public static class OnboardingCopy
             case SpeechModelDelivery.Failed:
                 return (SpeechNotReadyTitle, SpeechFailedSubtitle);
             case SpeechModelDelivery.Cancelled:
-                return (SpeechNotReadyTitle, SpeechPausedSubtitle);
+                return (SpeechNotReadyTitle, onlyPaused ? SpeechPausedSubtitle : SpeechGoOnSubtitle);
             case SpeechModelDelivery.CannotDownload:
                 return (SpeechNotReadyTitle, SpeechUnavailableSubtitle);
         }
 
         if (decision == OnboardingGateDecision.PolishFailedContinueWithout)
         {
-            return (polish == SpeechModelDelivery.Cancelled ? PolishPausedTitle : PolishNotReadyTitle, PolishNotReadySubtitle);
+            var paused = cards.Count > 1 && cards[1] == SpeechModelDelivery.Cancelled;
+            return paused
+                ? (PolishPausedTitle, PolishPausedSubtitle)
+                : (PolishNotReadyTitle, PolishNotReadySubtitle);
         }
 
         return (GateTitle, GateSubtitle);

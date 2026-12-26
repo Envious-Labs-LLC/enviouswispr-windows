@@ -61,6 +61,8 @@ public sealed partial class MainWindow
         var polishFailed = snapshot?.Polish is { Stage: OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled or OnboardingDownloadStage.CannotDownload };
         OnboardingDownloadCancelButton.Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
         OnboardingDownloadRetryButton.Visibility = canRetry ? Visibility.Visible : Visibility.Collapsed;
+        OnboardingDownloadRetryButton.Content = OnboardingCopy.DownloadsRetryLabel(
+            OnboardingCopy.OnlyPaused(DownloadCards(), snapshot?.Speech.StartFailed == true));
         OnboardingDownloadSkipPolishButton.Visibility = showPolishCard && polishFailed
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -115,6 +117,12 @@ public sealed partial class MainWindow
         OnboardingCopy.DownloadsHeader(
             DownloadCards(),
             _onboardingDownloadSnapshot?.Speech.StartFailed == true);
+
+    // What the last check knows about each download: the speech model, then AI polish when setup asked for it.
+    private List<SpeechModelDelivery> GateCards() =>
+        _onboarding.RequiresLocalEgOne
+            ? [_onboarding.Model, _onboarding.PolishModel]
+            : [_onboarding.Model];
 
     // What each card on the downloads screen shows. A download waiting its turn is under way too.
     private List<SpeechModelDelivery> DownloadCards()

@@ -223,10 +223,9 @@ public sealed partial class MainWindow
                 "Meet your dictation key",
                 "Pick the shortcut you will use anywhere on Windows and try it below."),
             OnboardingStep.GettingReady => OnboardingCopy.GateHeader(
-                _onboarding.Model,
+                GateCards(),
                 SpeechWouldNotStart(),
-                _onboarding.EvaluateGate(),
-                _onboarding.PolishModel),
+                _onboarding.EvaluateGate()),
             OnboardingStep.Practice => (
                 OnboardingCopy.PracticeHeadline(_onboarding.PracticeState, _onboarding.PracticeSucceeded, polishDeferred),
                 OnboardingCopy.PracticeSubhead(
@@ -747,10 +746,12 @@ public sealed partial class MainWindow
                 _ => null,
             }
             : null;
+        // Arriving is "Downloading" on both rows; "Setting up" is the file being here and being started.
+        var cards = DownloadCards();
         ApplyGateRowStyle(
             OnboardingGateSpeechBadge,
             OnboardingGateSpeechBadgeText,
-            speechReady ? "Ready" : speechFailed ? "Failed" : speechHeld ?? "Setting up",
+            speechReady ? "Ready" : speechFailed ? "Failed" : speechHeld ?? GateWorkingWord(cards[0]),
             speechReady ? "BrandSuccessChipStyle" : speechFailed ? "BrandErrorChipStyle" : speechHeld is null ? "BrandAccentChipStyle" : "BrandWarningChipStyle",
             speechReady ? "BrandSuccessChipTextStyle" : speechFailed ? "BrandErrorChipTextStyle" : speechHeld is null ? "BrandAccentChipTextStyle" : "BrandWarningChipTextStyle");
         OnboardingGateSpeechDetailText.Text = speechReady
@@ -782,7 +783,7 @@ public sealed partial class MainWindow
             ApplyGateRowStyle(
                 OnboardingGatePolishBadge,
                 OnboardingGatePolishBadgeText,
-                polishReady ? "Ready" : polishHeld ?? "Downloading",
+                polishReady ? "Ready" : polishHeld ?? GateWorkingWord(cards[1]),
                 polishReady ? "BrandSuccessChipStyle" : polishHeld is null ? "BrandAccentChipStyle" : "BrandWarningChipStyle",
                 polishReady ? "BrandSuccessChipTextStyle" : polishHeld is null ? "BrandAccentChipTextStyle" : "BrandWarningChipTextStyle");
             OnboardingGatePolishDetailText.Text = polishReady
@@ -821,16 +822,17 @@ public sealed partial class MainWindow
             OnboardingGateSlowPolishBodyText.Text = OnboardingCopy.GateSlowPolishBody;
         }
 
+        OnboardingGateRetryButton.Content = OnboardingCopy.GateRetryLabel(
+            OnboardingCopy.OnlyPaused(GateCards(), SpeechWouldNotStart()));
         OnboardingGateRetryButton.Visibility = decision == OnboardingGateDecision.PolishFailedContinueWithout ||
             _onboarding.Model is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled ||
             couldNotStart
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-        OnboardingGateSkipPolishButton.Visibility = !showSlowCard &&
-            decision is OnboardingGateDecision.WaitingWithPolishDownloading or OnboardingGateDecision.PolishFailedContinueWithout
-                ? Visibility.Visible
-                : Visibility.Collapsed;
     }
+
+    private static string GateWorkingWord(SpeechModelDelivery card) =>
+        card == SpeechModelDelivery.Downloading ? "Downloading" : "Setting up";
 
     private void ApplyGateRowStyle(
         Border badge,

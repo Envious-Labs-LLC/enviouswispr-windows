@@ -754,19 +754,6 @@ public sealed partial class MainWindow
         return _onboarding.TryAdvanceFromGate();
     }
 
-    internal void OnboardingGateSkipPolishButton_Click(object sender, RoutedEventArgs e)
-    {
-        _onboardingUatPinnedStep = null;
-        if (!TryContinueWithoutFailedPolishFromGate() && !TryDropPolishAndAdvanceFromGate())
-        {
-            OnboardingSkipPolishAndAdvance_Click(sender, e);
-            return;
-        }
-
-        QueueOnboardingCheckpointSave();
-        RenderOnboarding();
-    }
-
     internal void OnboardingGateSlowSkipButton_Click(object sender, RoutedEventArgs e)
     {
         _onboardingUatPinnedStep = null;

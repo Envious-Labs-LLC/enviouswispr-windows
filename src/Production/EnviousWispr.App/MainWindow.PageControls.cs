@@ -196,7 +196,6 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingGateSlowPolishTitleText => _onboardingPageView?.OnboardingGateSlowPolishTitleText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingGateSlowPolishBodyText => _onboardingPageView?.OnboardingGateSlowPolishBodyText;
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingGateRetryButton => _onboardingPageView?.OnboardingGateRetryButton;
-    private global::Microsoft.UI.Xaml.Controls.Button OnboardingGateSkipPolishButton => _onboardingPageView?.OnboardingGateSkipPolishButton;
     private global::Microsoft.UI.Xaml.Controls.StackPanel OnboardingPracticePanel => _onboardingPageView?.OnboardingPracticePanel;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingPracticeKeyChipText => _onboardingPageView?.OnboardingPracticeKeyChipText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingPracticePromptText => _onboardingPageView?.OnboardingPracticePromptText;

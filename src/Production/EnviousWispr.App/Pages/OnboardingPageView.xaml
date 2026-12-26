@@ -870,7 +870,6 @@
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                             <Button x:Name="OnboardingGateRetryButton" x:FieldModifier="internal" Click="OnboardingDownloadRetryButton_Click" Content="Retry downloads" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
-                            <Button x:Name="OnboardingGateSkipPolishButton" x:FieldModifier="internal" Click="OnboardingGateSkipPolishButton_Click" Content="Continue without AI polish" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                         </StackPanel>
                     </StackPanel>
 
