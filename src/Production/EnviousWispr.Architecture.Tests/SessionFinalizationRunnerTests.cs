@@ -410,19 +410,26 @@ public sealed class SessionFinalizationRunnerTests
     }
 
     [Theory]
-    [InlineData(DictationPolishIntent.Configured, PolishShortfall.Unpolished)]
-    [InlineData(DictationPolishIntent.Translate, PolishShortfall.Untranslated)]
-    public async Task ACloudFailureIsNotReportedAsAGoodPaste(DictationPolishIntent intent, string headline)
+    [InlineData(DictationPolishIntent.Configured, PolishShortfall.Unpolished, false)]
+    [InlineData(DictationPolishIntent.Translate, PolishShortfall.Untranslated, false)]
+    [InlineData(DictationPolishIntent.Configured, PolishShortfall.Unpolished, true)]
+    public async Task ACloudFailureIsNotReportedAsAGoodPaste(DictationPolishIntent intent, string headline, bool copiedOnly)
     {
         var world = await World.RecordingFinishedAsync("we move the meeting to thursday");
         await using var refused = new OpenAiPolishProvider(
             new RefusedKeyStore(), new CloudPolishOptions(PolishProvider.OpenAI, "gpt-4o-mini"), new RefusingHandler());
         world.Polish = new PolishSetup(refused, UsesLocalRuntime: false, RuntimeResourceKind.Cpu);
+        if (copiedOnly)
+        {
+            world.Delivery.Answer = (id, _) => new DeliveryResult(id, Delivered: false, ClipboardFallback: true);
+        }
+
         await world.RunAsync(intent: intent, target: new DictationTranslationTarget("es", "Spanish", "Spanish"));
 
         var shortfall = Assert.Single(world.Effects.Shortfalls);
         Assert.Equal(headline, shortfall.Headline);
-        Assert.Equal("AI polish failed: OpenAI rejected your API key. Check or replace it in Settings.", shortfall.Reason);
+        // A copy-only ending says its own sentence, so the reason is kept for a take whose message can show it.
+        Assert.Equal(copiedOnly ? null : "AI polish failed: OpenAI rejected your API key. Check or replace it in Settings.", shortfall.Reason);
     }
 
     private sealed class RefusedKeyStore : IApiKeyStore

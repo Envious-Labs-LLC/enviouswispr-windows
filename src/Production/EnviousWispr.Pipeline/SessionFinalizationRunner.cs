@@ -701,7 +701,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     };
                     accepted = outcome is DictationTakeOutcome.Pasted or DictationTakeOutcome.ClipboardOnly ? outcome : null;
                     await CompleteAndResetAsync(sessionId, outcome, DeliveryErrorCodes.For(result.RefusalReason)).ConfigureAwait(false);
-                    if (ShortfallFor(finalized, options.Polish?.Provider.ProviderId) is { } shortfall)
+                    if (ShortfallFor(finalized, options.Polish?.Provider.ProviderId, result) is { } shortfall)
                     {
                         _effects.ReportDeliveryWithoutPolish(result, language, shortfall);
                     }
@@ -905,7 +905,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
     /// choice is not either. A cloud or Ollama cause is explained once; until polish works again the same
     /// cause gets the short line alone.
     /// </remarks>
-    private PolishShortfall? ShortfallFor(FinalizedTranscript finalized, string? providerId)
+    private PolishShortfall? ShortfallFor(FinalizedTranscript finalized, string? providerId, DeliveryResult delivery)
     {
         var polish = finalized.Polish;
         var failed = polish is { UsedFallback: true } && polish.Error?.Code != AppErrorCode.Cancelled;
@@ -920,8 +920,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         }
 
         var headline = finalized.TranslationMissed ? PolishShortfall.Untranslated : PolishShortfall.Unpolished;
+        // A reason counts as told only once its message is shown, so a copy-only take does not use it up.
         if (!failed || providerId is null or "eg-one" || polish!.Error is not { Code: var code } ||
-            !_explainedCauses.Add((providerId, code)))
+            !DeliveryStatusReport.SaysShortfall(delivery) || !_explainedCauses.Add((providerId, code)))
         {
             return new PolishShortfall(headline);
         }

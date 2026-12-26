@@ -22,6 +22,19 @@ namespace EnviousWispr.Core.Presentation;
 /// </remarks>
 public static class DeliveryStatusReport
 {
+    /// <summary>Whether this delivery's message is the one about polish, so its reason is seen.</summary>
+    /// <remarks>
+    /// ONLY WHERE THE WORDS WENT INTO THE APP: a copy-only ending has its own sentence, which is the one the person
+    /// must act on. Not for a remote desktop: whether the keystroke arrived is unknown, which its own line says.
+    /// </remarks>
+    public static bool SaysShortfall(DeliveryResult result) => result is
+    {
+        Delivered: true,
+        ClipboardUncertain: false,
+        Route: not TextDeliveryRoute.ClipboardOnly,
+        RemoteDesktopAppName: null or "",
+    };
+
     /// <summary>Turns a delivery into the sentence shown on the status line, and the pill when one is due.</summary>
     public static DictationStatus For(DeliveryResult result, PolishShortfall? shortfall = null) => result switch
     {
@@ -32,11 +45,8 @@ public static class DeliveryStatusReport
             DictationStatus.Warning("Pasted, but your clipboard could not be restored"),
         { ClipboardUncertain: true } =>
             DictationStatus.Warning("Clipboard unavailable and could not be restored. Text is held safely in memory").OfferingHeldText(),
-        // THE MAC'S LINES, FOUNDER-LOCKED THERE (`DictationNarrator`, `.polishFailed`, `.translationFailed`). Only
-        // where the words went into the app: a copy-only ending has its own sentence, which is the one the person must act on.
-        // Not for a remote desktop: the keystroke was sent and whether it arrived is unknown, which its own line says.
-        { Delivered: true, Route: not TextDeliveryRoute.ClipboardOnly, RemoteDesktopAppName: null or "" } when shortfall is not null =>
-            DictationStatus.WithoutPolish(shortfall),
+        // THE MAC'S LINES, FOUNDER-LOCKED THERE (`DictationNarrator`, `.polishFailed`, `.translationFailed`).
+        _ when shortfall is not null && SaysShortfall(result) => DictationStatus.WithoutPolish(shortfall),
         { Delivered: true, Route: TextDeliveryRoute.UiAutomationValue } =>
             DictationStatus.Quiet("Inserted safely in the app you started in"),
 
