@@ -99,6 +99,33 @@ public sealed class DeterministicTextPipelineTests
     }
 
     [Fact]
+    public async Task TheAppsPipelineRunsNoStageBeforeItsNumberPatternsAreBuilt()
+    {
+        var request = new DeterministicTextRequest(
+            new Transcript(DictationSessionId.Create(), "two", "test", DetectedLanguage: "en"),
+            [],
+            new DeterministicTextOptions(true, true, true, true));
+        var scheduler = new Deterministic.ControlledTaskScheduler();
+        using var build = new ManualResetEventSlim();
+        var pipeline = DeterministicTextPipeline.ForAppStart(
+            DeterministicTextPipeline.DefaultSteps(), () => Assert.True(build.Wait(Patience)), scheduler);
+
+        // A stage is queued before ProcessAsync returns unless it is waiting for the build.
+        var held = pipeline.ProcessAsync(request);
+        Assert.Equal(0, scheduler.QueuedCount);
+        build.Set();
+        await held.WaitAsync(Patience);
+        Assert.NotEqual(0, scheduler.QueuedCount);
+
+        // A build that failed reaches the launch, the warm-up and a dictation alike.
+        var failed = DeterministicTextPipeline.ForAppStart(
+            DeterministicTextPipeline.DefaultSteps(), () => throw new InvalidOperationException("no patterns"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => failed.NumberPatterns.WaitAsync(Patience));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => failed.ProcessAsync(request));
+        Assert.Throws<InvalidOperationException>(() => failed.WarmStages());
+    }
+
+    [Fact]
     public async Task DefaultPipelineUsesBindingOrderAndContentFreeReceipts()
     {
         // The default steps in their default order; only their deadlines are lifted (#561).

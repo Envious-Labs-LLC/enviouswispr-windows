@@ -72,7 +72,7 @@ public partial class App : Application, IAsyncDisposable
     private DictationSessionCoordinator? _sessionCoordinator;
     private Task? _startup;
     private readonly CancellationTokenSource _startupCancellation = new();
-    private readonly DeterministicTextPipeline _deterministicTextPipeline = new();
+    private readonly DeterministicTextPipeline _deterministicTextPipeline = DeterministicTextPipeline.ForAppStart();
     private readonly SessionRuntime _runtime;
     private PushToTalkSessionController? _sessionController;
     private readonly AutoStopMonitor _autoStop;
@@ -611,6 +611,14 @@ public partial class App : Application, IAsyncDisposable
                 takeRecordingKept) == StartupNotice.DictationMayBeLost)
         {
             window.SetPossiblyLostDictationNotice();
+        }
+
+        // The number patterns have been building since the app was made. Waited for here, so no dictation
+        // pays for them, and so a build that failed still ends the launch (#680).
+        await _deterministicTextPipeline.NumberPatterns.ConfigureAwait(true);
+        if (Leaving)
+        {
+            return;
         }
 
         // Register hotkeys and runtime immediately after recovery settles so push-to-talk

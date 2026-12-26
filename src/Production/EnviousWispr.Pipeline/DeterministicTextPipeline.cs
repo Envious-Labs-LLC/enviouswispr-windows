@@ -96,6 +96,8 @@ public sealed class DeterministicTextPipeline
 {
     private readonly IDeterministicTextStep[] _steps;
     private readonly DeterministicStageExecutor _executor;
+    /// <summary>Completed, except while the app's own pipeline is still building its number patterns.</summary>
+    private readonly Task _numberPatterns = Task.CompletedTask;
 
     /// <summary>See <see cref="DeterministicStageExecutor.OutstandingInvocation"/>.</summary>
     internal Task<DeterministicTextContext>? OutstandingInvocation(IDeterministicTextStep step) =>
@@ -106,8 +108,8 @@ public sealed class DeterministicTextPipeline
     {
         // OFF EVERY TIMED PATH. Inverse text normalisation builds heavy non-backtracking patterns on
         // first use; paying that here, at construction, keeps it out of the 500 ms ITN stage where a
-        // loaded runner once crossed the timeout and dropped normalisation. The app builds this once
-        // at startup, so a user's first dictation is already warm. Ref: #91, #112.
+        // loaded runner once crossed the timeout and dropped normalisation. The app takes ForAppStart,
+        // which pays it beside the launch. Ref: #91, #112.
         InverseTextNormalizer.Warm();
         SeamCasingOracleRuntime.Shared.Prewarm();
     }
@@ -116,6 +118,32 @@ public sealed class DeterministicTextPipeline
         : this(steps, timeProvider: null, taskScheduler: null)
     {
     }
+
+    private DeterministicTextPipeline(
+        IReadOnlyList<IDeterministicTextStep> steps,
+        Action buildNumberPatterns,
+        TaskScheduler? taskScheduler)
+        : this(steps, timeProvider: null, taskScheduler)
+    {
+        _numberPatterns = Task.Run(buildNumberPatterns);
+        SeamCasingOracleRuntime.Shared.Prewarm();
+    }
+
+    /// <summary>
+    /// The app's pipeline: the number patterns are built beside the launch, which does not wait for them
+    /// before it draws (#680). Every call here that turns text into numbers waits for them first, so none
+    /// of that time reaches a stage deadline, and a build that failed is thrown to whoever waits.
+    /// </summary>
+    public static DeterministicTextPipeline ForAppStart() =>
+        ForAppStart(CreateDefaultSteps(), InverseTextNormalizer.Warm);
+
+    internal static DeterministicTextPipeline ForAppStart(
+        IReadOnlyList<IDeterministicTextStep> steps,
+        Action buildNumberPatterns,
+        TaskScheduler? taskScheduler = null) => new(steps, buildNumberPatterns, taskScheduler);
+
+    /// <summary>Completes once the number patterns are built.</summary>
+    public Task NumberPatterns => _numberPatterns;
 
     internal DeterministicTextPipeline(
         IReadOnlyList<IDeterministicTextStep> steps,
@@ -135,6 +163,7 @@ public sealed class DeterministicTextPipeline
         ArgumentNullException.ThrowIfNull(request.Transcript);
         ArgumentNullException.ThrowIfNull(request.CustomWords);
         ArgumentNullException.ThrowIfNull(request.Options);
+        await _numberPatterns.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         var resolution = DeliveryLanguagePolicy.ResolveFor(request.Transcript, request.Transcript.Text);
         var route = InverseTextNormalizationGate.ResolveRoute(
@@ -573,6 +602,8 @@ public sealed class DeterministicTextPipeline
     /// </remarks>
     public IReadOnlyList<DeterministicTextStage> WarmStages()
     {
+        // The warm-up turns text into numbers too.
+        _numberPatterns.GetAwaiter().GetResult();
         var context = WarmUpContext();
         var failed = new List<DeterministicTextStage>();
         foreach (var step in _steps)
