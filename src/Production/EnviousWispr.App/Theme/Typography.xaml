@@ -130,6 +130,12 @@
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Foreground" Value="{ThemeResource BrandTextBodyBrush}" />
     </Style>
+    <!-- A label that starts with a language's own name, as in "العربية (Arabic)". A text block otherwise takes its
+         direction from the first letter and lays a right-to-left one out backwards: "(Arabic) العربية". -->
+    <Style x:Key="BrandLanguageNameStyle" TargetType="TextBlock" BasedOn="{StaticResource BrandBodyStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource BrandTextPrimaryBrush}" />
+        <Setter Property="TextReadingOrder" Value="UseFlowDirection" />
+    </Style>
     <Style x:Key="BrandHelperStyle" TargetType="TextBlock">
         <!--
             STAYS AT 14, DELIBERATELY, AND THIS IS THE ONE PLACE THIS APP DOES NOT FOLLOW FLUENT.

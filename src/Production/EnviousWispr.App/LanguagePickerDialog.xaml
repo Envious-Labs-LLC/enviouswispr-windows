@@ -18,8 +18,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                     <TextBlock
-                        Style="{StaticResource BrandBodyStyle}"
-                        Foreground="{ThemeResource BrandTextPrimaryBrush}"
+                        Style="{StaticResource BrandLanguageNameStyle}"
                         Text="{Binding DisplayTitle}"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
