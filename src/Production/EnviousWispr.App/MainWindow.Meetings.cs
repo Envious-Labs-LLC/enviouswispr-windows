@@ -526,9 +526,13 @@ public sealed partial class MainWindow
 
             view.MeetingDetailTranscriptText.Text = !string.IsNullOrWhiteSpace(record.TranscriptText)
                 ? record.TranscriptText
-                : record.State is MeetingLifecycleState.Queued or MeetingLifecycleState.Processing
-                    ? "Transcribing meeting audio... Live dictation continues to take priority."
-                    : "No speech was detected in this recording.";
+                : record.State switch
+                {
+                    MeetingLifecycleState.Queued or MeetingLifecycleState.Processing =>
+                        "Transcribing meeting audio... Live dictation continues to take priority.",
+                    MeetingLifecycleState.Failed => record.FailedTranscriptText,
+                    _ => "No speech was detected in this recording.",
+                };
         }
         finally
         {

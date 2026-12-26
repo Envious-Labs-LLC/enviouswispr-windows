@@ -179,6 +179,12 @@ public static class MeetingCaptureCopy
 
     public const string SubtitleWhileWarning = "Stop anytime from History or the tray icon.";
 
+    /// <summary>Said as a meeting starts with no speech engine to write it out with afterwards.</summary>
+    public static readonly MeetingCaptureNotice NoSpeechEngine = new(
+        "No speech engine downloaded. The meeting is being recorded.",
+        "No speech engine downloaded",
+        "The meeting is being recorded. Download one in Settings, then use Transcribe again.");
+
     private const string Lost = "Microphone disconnected.";
     private const string CallLost = "Call sound stopped recording.";
     private const string VoiceLost = "Your voice is not being recorded.";

@@ -133,7 +133,8 @@ public sealed partial class MainWindow
     private void EnableMeetingDeleteButtons(MeetingDetailView view, MeetingRecord record)
     {
         var free = !_isMeetingMixPending && record.State != MeetingLifecycleState.Recording;
-        view.MeetingDetailDeleteAudioButton.IsEnabled = free && record.AudioKept;
+        view.MeetingDetailDeleteAudioButton.IsEnabled =
+            free && record.AudioKept && record.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed;
         view.MeetingDetailDeleteMeetingButton.IsEnabled = free;
     }
 
