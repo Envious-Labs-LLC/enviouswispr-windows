@@ -1062,7 +1062,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         var isRichError = !isSaveError && state == DictationOverlayState.Error && status.ErrorVariant != RichErrorVariant.None;
         var isEscapeRecovery = state == DictationOverlayState.EscapeRecovery;
-        var hasSubtitle = !string.IsNullOrWhiteSpace(status.Subtitle) && (isRichError || state == DictationOverlayState.ColdStart);
+        var hasSubtitle = !string.IsNullOrWhiteSpace(status.Subtitle) && (isRichError || state is DictationOverlayState.ColdStart or DictationOverlayState.Warning);
 
         var showWheel = state is DictationOverlayState.Success
             or DictationOverlayState.ColdStart

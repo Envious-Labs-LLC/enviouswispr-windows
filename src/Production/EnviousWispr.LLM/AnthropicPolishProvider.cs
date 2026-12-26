@@ -218,20 +218,30 @@ public sealed class AnthropicPolishProvider : CloudPolishProviderBase
     {
         var trimmed = modelId.Trim();
         var canonical = (CloudModelDisplayNames.StripDateSnapshot(trimmed) ?? trimmed).ToLowerInvariant();
-        if (canonical is "claude-opus-5-5" or "claude-fable-5" or "claude-fable-5-1" or "claude-fable-5-2")
-        {
-            body["output_config"] = new { effort = "low" };
-            return;
-        }
-
         if (canonical == "claude-sonnet-5-5")
         {
             body["thinking"] = new { type = "between_tools" };
-            return;
         }
-
-        body["thinking"] = new { type = "disabled" };
+        else if (TakesThinkingOff(canonical))
+        {
+            body["thinking"] = new { type = "disabled" };
+        }
+        else if (canonical is "claude-opus-5-5" or "claude-opus-5-6" or "claude-sonnet-5-6" ||
+            canonical.StartsWith("claude-fable-5", StringComparison.Ordinal) ||
+            canonical.StartsWith("claude-mythos", StringComparison.Ordinal))
+        {
+            body["output_config"] = new { effort = "low" };
+        }
     }
+
+    // THINKING OFF IS SENT ONLY TO THE FAMILIES KNOWN TO TAKE IT (#652): a newer model refuses the whole request,
+    // so one this build has never heard of is asked nothing about thinking.
+    private static bool TakesThinkingOff(string canonical) =>
+        canonical is "claude-opus-5" or "claude-sonnet-5" or "claude-haiku-5-5" ||
+        canonical.StartsWith("claude-3", StringComparison.Ordinal) ||
+        canonical.StartsWith("claude-opus-4", StringComparison.Ordinal) ||
+        canonical.StartsWith("claude-sonnet-4", StringComparison.Ordinal) ||
+        canonical.StartsWith("claude-haiku-4", StringComparison.Ordinal);
 
     private static AppErrorCode? TryClassifyStopReason(JsonElement root)
     {
