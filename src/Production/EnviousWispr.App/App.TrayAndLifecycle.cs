@@ -1183,6 +1183,8 @@ public partial class App
             new LifetimeStep("history persistence", () => _sessionPersistence.DrainPendingHistoryAsync(TimeSpan.FromSeconds(5))),
             new LifetimeStep("model delivery", () => Join(Interlocked.Exchange(ref _modelDelivery, null))),
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
+            // Notes or a title typed just before leaving; a refused write ends at once and holds nothing up.
+            new LifetimeStep("meeting page save", () => Join(_window?.MeetingPageExitSave)),
             new LifetimeStep("polish warm-up", async () =>
             {
                 if (_polishWarmupRequest is { IsPending: true })

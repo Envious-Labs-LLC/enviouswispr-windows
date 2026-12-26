@@ -5,7 +5,7 @@ namespace EnviousWispr.Pipeline.Meetings;
 
 public sealed record MeetingDetailSnapshot(
     MeetingRecord Record,
-    string Notes,
+    string? Notes, // null: there are notes and they could not be read
     string Summary,
     MeetingSummaryCandidate? PendingCandidate);
 

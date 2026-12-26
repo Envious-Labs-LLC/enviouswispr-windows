@@ -24,7 +24,6 @@ public sealed partial class MainWindow
     private bool _isUpdatingMeetingControls;
     private bool _isUpdatingMeetingSlider;
     private bool _isGeneratingMeetingSummary;
-    private bool _notesDirty;
 
     public IMeetingUiHost? MeetingHost
     {
@@ -44,6 +43,9 @@ public sealed partial class MainWindow
             }
 
             _meetingHost = value;
+            _meetingEdits = value is null
+                ? null
+                : new MeetingPageEdits((id, title) => value.RenameMeetingAsync(id, title), (id, notes) => value.SaveNotesAsync(id, notes));
             if (value is not null)
             {
                 value.StateChanged += OnMeetingHostStateChanged;
@@ -288,14 +290,17 @@ public sealed partial class MainWindow
         }
 
         var anotherMeeting = _activeDetailMeetingId != meetingId;
+        if (anotherMeeting)
+        {
+            LeaveShownMeeting();
+        }
+
         _activeDetailMeetingId = meetingId;
         RefreshActiveMeetingDetailSummaryCard();
         ShowPage("meeting-detail");
         if (anotherMeeting && _meetingDetailView is { } view)
         {
-            // The page is reused: until this meeting has loaded, the last one's summary must not be read or copied.
-            view.ShowSummary(null);
-            view.MeetingSummaryComparePanel.Visibility = Visibility.Collapsed;
+            ClearMeetingDetail(view);
         }
 
         await LoadMeetingDetailAsync(meetingId).ConfigureAwait(true);
@@ -345,10 +350,10 @@ public sealed partial class MainWindow
             view.LiveWordsDuringMeetingsToggle.IsOn = prefs.LiveWordsEnabled;
             view.MeetingSummaryProviderComboBox.SelectedIndex =
                 MeetingSummaryEngineCatalog.IndexFor(prefs.SummaryProvider);
-            view.MeetingSummaryModelBox.Text = prefs.SummaryModelId ?? string.Empty;
-            view.MeetingSummaryOllamaEndpointBox.Text = prefs.SummaryOllamaEndpoint ?? string.Empty;
-            view.MeetingSummaryUserNameBox.Text = prefs.SummaryUserName ?? string.Empty;
-            view.MeetingSummaryUserContextBox.Text = prefs.SummaryUserContext ?? string.Empty;
+            ShowSavedSetting(view.MeetingSummaryModelBox, prefs.SummaryModelId);
+            ShowSavedSetting(view.MeetingSummaryOllamaEndpointBox, prefs.SummaryOllamaEndpoint);
+            ShowSavedSetting(view.MeetingSummaryUserNameBox, prefs.SummaryUserName);
+            ShowSavedSetting(view.MeetingSummaryUserContextBox, prefs.SummaryUserContext);
             UpdateSummaryEngineFieldVisibility(prefs.SummaryProvider);
         }
         finally
@@ -463,20 +468,27 @@ public sealed partial class MainWindow
             return;
         }
 
-        string? mixWavPath = null;
-        if (detail.Record.HasAudioSegments)
-        {
-            mixWavPath = await _meetingHost.EnsureMixedPlaybackWavAsync(meetingId).ConfigureAwait(true);
-        }
-
-        if (_shuttingDownProductWindows || _activeDetailMeetingId != meetingId || _meetingDetailView is null)
+        // The record and notes are drawn at once: mixing a long recording takes seconds, and only playback and
+        // deleting wait for it. A mix made before is ready straight away.
+        var mix = detail.Record.HasAudioSegments
+            ? _meetingHost.EnsureMixedPlaybackWavAsync(meetingId)
+            : Task.FromResult<string?>(null);
+        _isMeetingMixPending = !mix.IsCompleted;
+        _activeDetailSnapshot = detail;
+        RenderMeetingDetail(detail);
+        var mixWavPath = await mix.ConfigureAwait(true);
+        if (_shuttingDownProductWindows || _activeDetailMeetingId != meetingId)
         {
             return;
         }
 
-        _activeDetailSnapshot = detail;
+        _isMeetingMixPending = false;
         _activeDetailMixWavPath = mixWavPath;
-        RenderMeetingDetail(detail);
+        ShowMeetingPlayback(detail.Record);
+        if (_meetingDetailView is { } view && _activeDetailSnapshot is { } shown)
+        {
+            EnableMeetingDeleteButtons(view, shown.Record);
+        }
     }
 
     private void RenderMeetingDetail(MeetingDetailSnapshot detail)
@@ -491,14 +503,12 @@ public sealed partial class MainWindow
         _isUpdatingMeetingControls = true;
         try
         {
-            view.MeetingDetailTitleBox.Text = record.Title ?? string.Empty;
+            DrawMeetingBoxes(view, detail);
             view.MeetingDetailStatusText.Text = MeetingFormatters.FormatStatusLabel(record);
 
             var durationText = MeetingFormatters.FormatElapsed(TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
             RenderMeetingDetailMetadataAndWarnings(view, record);
 
-            var hasPlayback = !string.IsNullOrEmpty(_activeDetailMixWavPath) && record.HasAudioSegments;
-            view.MeetingDetailPlaybackRow.Visibility = hasPlayback ? Visibility.Visible : Visibility.Collapsed;
             view.MeetingDetailAudioRemovedText.Visibility = !record.AudioKept ? Visibility.Visible : Visibility.Collapsed;
             view.MeetingDetailPlaybackTotalText.Text = durationText;
 
@@ -507,14 +517,7 @@ public sealed partial class MainWindow
             view.MeetingExportVttItem.IsEnabled = record.Turns.Count > 0;
             view.MeetingDetailTranscribeAgainButton.IsEnabled =
                 record.HasAudioSegments && record.State is not (MeetingLifecycleState.Recording or MeetingLifecycleState.Processing or MeetingLifecycleState.Queued);
-            view.MeetingDetailDeleteAudioButton.IsEnabled = record.AudioKept && record.State != MeetingLifecycleState.Recording;
-            view.MeetingDetailDeleteMeetingButton.IsEnabled = record.State != MeetingLifecycleState.Recording;
-
-            if (!_notesDirty)
-            {
-                view.MeetingDetailNotesBox.Text = detail.Notes;
-                view.MeetingNotesSavedText.Text = string.Empty;
-            }
+            EnableMeetingDeleteButtons(view, record);
 
             RenderMeetingSummaryControls(detail);
 
@@ -529,7 +532,7 @@ public sealed partial class MainWindow
             _isUpdatingMeetingControls = false;
         }
 
-        UpdateMeetingPlaybackUi(_audioPlayback.CurrentState);
+        ShowMeetingPlayback(record);
     }
 
     private void RenderMeetingSummaryControls(MeetingDetailSnapshot detail)
@@ -581,24 +584,28 @@ public sealed partial class MainWindow
 
     private async Task SaveActiveMeetingTitleAsync()
     {
-        if (_isUpdatingMeetingControls || _meetingHost is null || _meetingDetailView is null || _activeDetailMeetingId is not { } id)
+        if (_meetingEdits is not { } edits || _meetingDetailView is not { } view)
         {
             return;
         }
 
-        var text = _meetingDetailView.MeetingDetailTitleBox.Text;
-        await _meetingHost.RenameMeetingAsync(id, text).ConfigureAwait(true);
+        var result = await edits.SaveTitleAsync(view.MeetingDetailTitleBox.Text).ConfigureAwait(true);
+        if (result == MeetingPageSave.Refused && !_shuttingDownProductWindows)
+        {
+            // Queued: the page change that took the box away also closes the message bar.
+            DispatcherQueue.TryEnqueue(() => ShowMessage("The new name couldn't be saved.", string.Empty, InfoBarSeverity.Warning));
+        }
     }
 
     internal void MeetingDetailNotesBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_isUpdatingMeetingControls || _meetingDetailView is null)
+        // This event comes late, also for text the page drew itself, so the box is compared with what was drawn.
+        if (_meetingDetailView is not { } view || _meetingEdits?.NotesTyped(view.MeetingDetailNotesBox.Text) != true)
         {
             return;
         }
 
-        _notesDirty = true;
-        _meetingDetailView.MeetingNotesSavedText.Text = "Editing...";
+        view.MeetingNotesSavedText.Text = "Editing...";
         _meetingNotesSaveTimer ??= CreateNotesSaveTimer();
         _meetingNotesSaveTimer.Stop();
         _meetingNotesSaveTimer.Start();
@@ -621,17 +628,24 @@ public sealed partial class MainWindow
     private async Task FlushPendingNotesSaveAsync()
     {
         _meetingNotesSaveTimer?.Stop();
-        if (!_notesDirty || _meetingHost is null || _meetingDetailView is null || _activeDetailMeetingId is not { } id)
+        if (_meetingEdits is not { ShownId: { } id } edits || _meetingDetailView is not { } view)
         {
             return;
         }
 
-        _notesDirty = false;
-        var text = _meetingDetailView.MeetingDetailNotesBox.Text ?? string.Empty;
-        await _meetingHost.SaveNotesAsync(id, text).ConfigureAwait(true);
-        if (_meetingDetailView is not null && _activeDetailMeetingId == id)
+        var result = await edits.SaveNotesAsync(view.MeetingDetailNotesBox.Text).ConfigureAwait(true);
+        if (_shuttingDownProductWindows || edits.ShownId != id)
         {
-            _meetingDetailView.MeetingNotesSavedText.Text = "Saved";
+            return;
+        }
+
+        if (result != MeetingPageSave.Nothing)
+        {
+            view.MeetingNotesSavedText.Text = result == MeetingPageSave.Saved ? "Saved" : NotesRefused;
+        }
+        else if (view.MeetingNotesSavedText.Text == "Editing...")
+        {
+            view.MeetingNotesSavedText.Text = string.Empty;
         }
     }
 
@@ -800,10 +814,15 @@ public sealed partial class MainWindow
             _audioPlayback.Stop(id);
         }
 
-        _notesDirty = false;
-        _activeDetailMeetingId = null;
-        _activeDetailSnapshot = null;
-        _activeDetailMixWavPath = null;
+        _meetingNotesSaveTimer?.Stop();
+        _meetingEdits?.Forget(id);
+        if (_activeDetailMeetingId == id)
+        {
+            _activeDetailMeetingId = null;
+            _activeDetailSnapshot = null;
+            _activeDetailMixWavPath = null;
+        }
+
         await _meetingHost.DeleteMeetingAsync(id).ConfigureAwait(true);
         if (_shuttingDownProductWindows)
         {

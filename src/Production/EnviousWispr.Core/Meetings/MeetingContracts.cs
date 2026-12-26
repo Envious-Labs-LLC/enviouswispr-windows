@@ -372,6 +372,7 @@ public enum MeetingSummaryFailureReason
     Rejected = 9,
     Cancelled = 10,
     Failed = 11,
+    NotesUnreadable = 12,
 }
 
 public sealed record MeetingSummaryOutcome(

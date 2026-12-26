@@ -313,6 +313,7 @@ public static class MeetingSummaryCopy
         return outcome.FailureReason switch
         {
             MeetingSummaryFailureReason.EmptyTranscript => NothingToSummarize,
+            MeetingSummaryFailureReason.NotesUnreadable => "Your notes could not be read, so no summary was written.",
             MeetingSummaryFailureReason.ProviderNotConfigured =>
                 "Choose a summary engine in EnviousMeet settings first.",
             MeetingSummaryFailureReason.UnsupportedModel =>

@@ -1,0 +1,120 @@
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline.Meetings;
+using EnviousWispr.Presentation;
+using EnviousWispr.Services.Meetings;
+
+namespace EnviousWispr.Architecture.Tests;
+
+/// <summary>The meeting page's boxes as they pass from meeting to meeting (#644).</summary>
+public sealed class MeetingPageEditsTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"ew-644-{Guid.NewGuid():N}");
+    private readonly List<(Guid Id, string Text)> _written = [];
+    private readonly Guid _a = Guid.NewGuid();
+    private readonly Guid _b = Guid.NewGuid();
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TypingIsSavedOnlyToTheMeetingThatWasDrawn()
+    {
+        var edits = Recording();
+        edits.Show(_a, "A", "alpha");
+        edits.Clear(); // the next meeting is loading
+
+        Assert.Equal(MeetingPageSave.Nothing, await edits.SaveNotesAsync("alpha and more"));
+        Assert.Equal(MeetingPageSave.Nothing, await edits.SaveTitleAsync("A"));
+
+        edits.Show(_b, "B", "bravo");
+        await edits.SaveNotesAsync("bravo and more");
+        Assert.Equal((_b, "bravo and more"), Assert.Single(_written));
+    }
+
+    [Fact]
+    public void ARedrawTakesSavedTextOnlyWhereNothingWasTyped()
+    {
+        var edits = Recording();
+        edits.Show(_a, "A", "one\ntwo");
+
+        Assert.False(edits.NotesTyped("one\rtwo")); // the box's own line ends are not typing
+        Assert.True(edits.TakeSavedNotes("one\rtwo", "saved since"));
+        Assert.False(edits.TakeSavedTitle("half typed", "A"));
+        Assert.False(edits.TakeSavedNotes("saved since and typed", "saved since"));
+    }
+
+    [Fact]
+    public async Task AWriteTheDiskRefusesIsKeptAndWrittenLater()
+    {
+        using var store = new MeetingStore(_directory);
+        var record = await SavedMeetingAsync(store, _a, "old");
+        var recordFile = Path.Combine(store.GetMeetingDirectory(_a), MeetingStore.RecordFileName);
+        var edits = new MeetingPageEdits(
+            (_, title) => store.SaveRecordAsync(record with { Title = title }),
+            (id, notes) => store.SaveNotesAsync(id, notes));
+        edits.Show(_a, string.Empty, "old");
+
+        File.SetAttributes(recordFile, FileAttributes.ReadOnly);
+        using (HoldNotes(store, _a))
+        {
+            Assert.Equal(MeetingPageSave.Refused, await edits.SaveNotesAsync("typed"));
+            Assert.Equal(MeetingPageSave.Refused, await edits.SaveTitleAsync("Named"));
+        }
+
+        File.SetAttributes(recordFile, FileAttributes.Normal);
+        edits.Show(_b, "B", "bravo");
+        Assert.Equal(("Named", "typed"), edits.Show(_a, string.Empty, "old"));
+        edits.Show(_b, "B", "bravo");
+        await edits.SaveEverythingAsync("B", "bravo"); // the app is leaving
+
+        Assert.Equal("typed", await store.LoadNotesAsync(_a));
+        Assert.Equal("Named", (await store.TryGetAsync(_a))!.Title);
+    }
+
+    [Fact]
+    public async Task NotesThatCannotBeReadAreNotShownAsEmpty()
+    {
+        using var store = new MeetingStore(_directory);
+        await SavedMeetingAsync(store, _a, "kept");
+        var summaries = new MeetingSummaryService(store, () => new MeetingPreferences(PolishProvider.OpenAI), _ => null);
+        using (HoldNotes(store, _a))
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => store.LoadNotesAsync(_a));
+            var outcome = await summaries.GenerateSummaryAsync(_a);
+            Assert.Equal(MeetingSummaryFailureReason.NotesUnreadable, outcome.FailureReason);
+        }
+
+        Assert.Equal(string.Empty, await store.LoadNotesAsync(Guid.NewGuid()));
+        var edits = Recording();
+        Assert.Equal(("A", string.Empty), edits.Show(_a, "A", notes: null));
+        Assert.Equal(MeetingPageSave.Nothing, await edits.SaveNotesAsync("one letter"));
+    }
+
+    private static async Task<MeetingRecord> SavedMeetingAsync(MeetingStore store, Guid id, string notes)
+    {
+        var record = MeetingRecord.CreateNew(id, Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet);
+        await store.SaveRecordAsync(record);
+        await store.SaveNotesAsync(id, notes);
+        return (await store.TryGetAsync(id))!;
+    }
+
+    private static FileStream HoldNotes(MeetingStore store, Guid id) => File.Open(
+        Path.Combine(store.GetMeetingDirectory(id), MeetingStore.NotesFileName), FileMode.Open, FileAccess.Read, FileShare.None);
+
+    private MeetingPageEdits Recording()
+    {
+        Task Write(Guid id, string text)
+        {
+            _written.Add((id, text));
+            return Task.CompletedTask;
+        }
+
+        return new MeetingPageEdits(Write, Write);
+    }
+}
