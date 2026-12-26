@@ -237,6 +237,18 @@ public sealed class HistoryPresenterTests
         Assert.Contains("ContentDialogResult.Primary", handler[..asked], StringComparison.Ordinal);
     }
 
+    /// <summary>"Delete selected" may take only what the person sees ticked (#653).</summary>
+    [Fact]
+    public void ATickStaysOnlyWhileTheSearchAndFiltersStillShowItsEntry()
+    {
+        var window = AppXamlSources.ReadMainWindowHistoryCodeText(RepositoryRoot());
+
+        Assert.Matches(
+            @"shownIdsForSelection = await _session\.History\s*\.QueryMatchingIdsAsync\(\s*query,\s*_historyKindFilter,\s*_historyDateRangeFilter,\s*localNow,\s*TimeZoneInfo\.Local,\s*_historyAppFilter,",
+            window);
+        Assert.Contains("_selectedHistoryIds.RemoveWhere(id => !shown.Contains(id));", window, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheRecoveryCopyHandlerClearsAndNotifiesOnlyWhenTheCopyIsGone()
     {

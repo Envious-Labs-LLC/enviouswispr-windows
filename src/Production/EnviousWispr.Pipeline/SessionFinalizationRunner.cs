@@ -721,7 +721,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                             polishModelId: finalized.WasPolished ? options.Polish?.ModelId : null,
                             audio: audioForTranscription,
                             targetAppName: targetAppName,
-                            notSaved: reason => _effects.ReportHistoryNotSaved(sessionId, reason)),
+                            notSaved: reason => _effects.ReportHistoryNotSaved(sessionId, reason),
+                            keepForPasteLast: true),
                         deleteSpoolWhenHistoryDisabled: true);
                     _salvageBuffer?.Clear(sessionId);
 
@@ -755,6 +756,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     audio: recoveryOnly ? null : audio,
                     targetAppName: targetAppName ?? TargetAppNameResolver.Resolve(frozenTarget),
                     notSaved: reason => notSavedReason = reason,
+                    keepForPasteLast: true,
                     cancellationToken: CancellationToken.None)
                 .ConfigureAwait(false);
             _salvageBuffer?.Clear(sessionId);

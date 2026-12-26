@@ -467,14 +467,7 @@ public partial class App
             _textTargetAdapter,
             osLanguageDetector: _elsLanguageDetector);
         _lastDictation = new LastDictationReuse(new LastDictationEnvironment(
-            async cancellation =>
-            {
-                await _sessionPersistence.WaitForPendingHistoryAsync(cancellation).ConfigureAwait(false);
-                return (await _historyStore.LoadAsync(
-                    _settings.Preferences.History.RetentionDays,
-                    DateTimeOffset.UtcNow,
-                    cancellation).ConfigureAwait(false)).Entries;
-            },
+            _sessionPersistence.LoadReusableAsync,
             () => DateTimeOffset.UtcNow,
             () => _sessionController?.CurrentSession is not null || _sessionCoordinator?.IsProcessing == true,
             target => target.ProcessId == (uint)Environment.ProcessId,

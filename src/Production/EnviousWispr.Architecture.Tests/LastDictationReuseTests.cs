@@ -2,6 +2,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -48,6 +49,57 @@ public sealed class LastDictationReuseTests
         var expired = Entry("gone", minutesAgo: 2, expiresAt: Now.AddMinutes(-1));
 
         Assert.Null(LastDictation.Pick([blank, expired], Now));
+    }
+
+    [Fact]
+    public void ATranscribedFileIsNotTheLastDictation()
+    {
+        var dictation = Entry("my dictation", minutesAgo: 10);
+        var file = Entry("the whole file", minutesAgo: 1) with { SourceFilePath = @"C:\lecture.mp3" };
+
+        Assert.Equal("my dictation", LastDictation.Pick([file, dictation], Now)?.Text);
+    }
+
+    [Fact]
+    public async Task SnippetWordsAreNotRepairedWhenPastedAgain()
+    {
+        var delivery = new RecordingDelivery(Delivered());
+        var entry = Entry("Sincerely, Sam", minutesAgo: 1) with
+        {
+            SnippetMask = new HistorySnippetMask("EWSNIPAAAA", [new SnippetExpansionRecord("EWSNIPAAAA", "Sincerely, Sam", true)]),
+        };
+
+        await Reuse(delivery, entry).PasteAsync(Editor, LastDictationSource.Menu);
+
+        Assert.True(Assert.Single(delivery.Requests).SnippetExpanded);
+    }
+
+    /// <summary>History off keeps nothing on disk, but Paste Last still means what was just said (#653).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithHistoryOffPasteLastMeansTheDictationJustSaid(bool held)
+    {
+        var world = ComposedSessionWorld.Create("hello world");
+        world.HistoryStore.Added.Add(Entry("from before History was off", minutesAgo: 60));
+        world.History = HistoryPreferences.Default with { IsEnabled = false };
+        if (held)
+        {
+            world.Delivery.Answer = new DeliveryResult(default, Delivered: false, ClipboardFallback: true,
+                TextDeliveryRoute.ClipboardOnly, TextDeliveryRefusalReason.ElevatedTarget);
+        }
+
+        world.Capture.Take = FakeAudioCapture.Script((true, 1000));
+        world.Capture.ReturnTake = true;
+        await world.PressAsync();
+        await world.Coordinator.SubmitAsync(PushToTalkSignal.Released).WaitAsync(TimeSpan.FromSeconds(10));
+
+        var reusable = await world.Persistence.LoadReusableAsync(CancellationToken.None);
+
+        Assert.Equal("Hello world", Assert.Single(reusable).Text, ignoreCase: true);
+        Assert.Single(world.HistoryStore.Added);
+        await world.Persistence.ForgetCancelledAsync(deletedEntries: null);
+        Assert.Empty(await world.Persistence.LoadReusableAsync(CancellationToken.None));
     }
 
     [Fact]
