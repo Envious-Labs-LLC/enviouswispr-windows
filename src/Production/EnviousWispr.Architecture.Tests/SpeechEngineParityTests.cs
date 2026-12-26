@@ -219,6 +219,38 @@ public sealed class SpeechEngineParityTests
     }
 
     [Fact]
+    public void ASpeechRowPutsOneFullStopBetweenItsStatusAndItsDetail()
+    {
+        // A lost line used to read "Downloading.... Connection lost. Trying again…", with four dots.
+        var row = EnginePolishPresentation.DescribeEngineCard(
+            FinalAsrEngine.Whisper,
+            FinalAsrEngine.Parakeet,
+            new SpeechEngineModelState(
+                IsInstalled: false,
+                CanRemove: false,
+                CanDownload: true,
+                DeliveryStage: SpeechModelDelivery.Downloading,
+                StatusDetail: ModelDownloadWords.ConnectionLost),
+            otherDownloadInFlight: false);
+
+        Assert.Equal("Downloading. Connection lost. Trying again\u2026", row.RowStatus);
+    }
+
+    [Fact]
+    public void ARefusedModelPressIsSaidOnThePageItWasMadeOn()
+    {
+        // Pressing Download on a speech model while another model loaded did nothing and said nothing.
+        var delivery = AppXamlSources.ReadAppModelDeliveryCodeText(FindRepositoryRoot());
+
+        // The one scheduler takes a voice, so no caller can drop a refused press.
+        Assert.Contains("refused(EnginePolishPresentation.ModelDeliveryBusyNotice);", delivery, StringComparison.Ordinal);
+        Assert.Contains(
+            "ScheduleModelDelivery(() => DeliverSpeechEngineModelAsync(engine), busy => _window?.ShowSpeechEngineNotice(busy));",
+            delivery,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ActiveEngineRemovalDialogWarnsAboutActiveUsageAndParakeetLivePreviewImpact()
     {
         var parakeetConfirm = EnginePolishPresentation.DescribeActiveEngineRemovalDialog(

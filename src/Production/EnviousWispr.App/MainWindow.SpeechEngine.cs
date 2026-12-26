@@ -437,6 +437,9 @@ public sealed partial class MainWindow
         RefreshLivePreviewSectionPresentation();
     }
 
+    public void ShowLivePreviewNotice(string message) =>
+        ShowMessage(string.Empty, message, InfoBarSeverity.Warning);
+
     public void SetLivePreviewWhisperDelivery(ModelDeliveryPresentation presentation)
     {
         ArgumentNullException.ThrowIfNull(presentation);
