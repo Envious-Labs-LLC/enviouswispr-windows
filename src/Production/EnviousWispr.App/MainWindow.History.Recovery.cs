@@ -13,10 +13,10 @@ using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace EnviousWispr.App;
 
@@ -315,20 +315,38 @@ public sealed partial class MainWindow
 
         _copyingRecovery = true;
         var recoveryCopyVersion = ++_recoveryCopyResetVersion;
-        if (CopyRecoveryIcon is not null)
-        {
-            CopyRecoveryIcon.Glyph = "\uE73E";
-        }
-        if (CopyRecoveryLabel is not null)
-        {
-            CopyRecoveryLabel.Text = "Copied";
-        }
+        ResetRecoveryCopyButtonVisuals();
+        ClearRecoveryCopyAnswer();
         try
         {
-            var package = new DataPackage();
-            package.SetText(recovered);
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            var copied = await WindowsClipboardText.TryCopyAsync(recovered).ConfigureAwait(true);
+            if (_session.Closing)
+            {
+                return;
+            }
+
+            if (!copied)
+            {
+                ShowRecoveryCopyAnswer(ClipboardBusyMessage);
+                AnnounceClipboardBusy(RecoveryTextBox);
+                return;
+            }
+
+            // A cancelled dictation can put other words on the card while the copy waits: those were not
+            // copied, so they are not removed.
+            if (!string.Equals(RecoveryTextBox.Text, recovered, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (CopyRecoveryIcon is not null)
+            {
+                CopyRecoveryIcon.Glyph = "\uE73E";
+            }
+            if (CopyRecoveryLabel is not null)
+            {
+                CopyRecoveryLabel.Text = "Copied";
+            }
 
             var recoveryDeleted = await _session.History.DeleteRecoveryAsync().ConfigureAwait(true);
             if (_session.Closing)
@@ -345,7 +363,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                RecoveryBodyText.Text = "Copied to clipboard. The encrypted recovery file could not be removed yet.";
+                ShowRecoveryCopyAnswer("Copied to clipboard. The encrypted recovery file could not be removed yet.");
                 _ = ResetRecoveryCopyButtonAfterDelayAsync(recoveryCopyVersion);
             }
         }

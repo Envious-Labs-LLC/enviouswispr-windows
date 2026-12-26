@@ -16,7 +16,6 @@ using EnviousWispr.Services.History;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace EnviousWispr.App;
 
@@ -154,7 +153,7 @@ public sealed partial class MainWindow
         HistoryPasteRequested?.Invoke(card.Id);
     }
 
-    private void CardCopyButton_Click(object sender, RoutedEventArgs e)
+    private async void CardCopyButton_Click(object sender, RoutedEventArgs e)
     {
         if (_isRepolishing || _isBulkDeletingHistory
             || ResolveCardDataContext(sender) is not { } card)
@@ -162,21 +161,24 @@ public sealed partial class MainWindow
             return;
         }
 
-        var package = new DataPackage();
-        package.SetText(card.DisplayedCopyText);
-        Clipboard.SetContent(package);
-        Clipboard.Flush();
+        var id = card.Id;
+        _activeHistoryCardId = id;
+        if (!await TryCopyFromCardAsync(id, card.DisplayedCopyText).ConfigureAwait(true))
+        {
+            return;
+        }
 
-        _activeHistoryCardId = card.Id;
-        var version = _copyPrimaryResetVersions.TryGetValue(card.Id, out var existing)
-            ? existing + 1
-            : 1;
-        _copyPrimaryResetVersions[card.Id] = version;
-        card.SetCopiedPrimary(true);
-        _ = ResetPrimaryCopyBadgeAfterDelayAsync(card.Id, version);
+        var version = ++_copyPrimaryResetSequence;
+        _copyPrimaryResetVersions[id] = version;
+        if (_renderedItemsById.TryGetValue(id, out var shown))
+        {
+            shown.SetCopiedPrimary(true);
+        }
+
+        _ = ResetPrimaryCopyBadgeAfterDelayAsync(id, version);
     }
 
-    private void CardCopyOriginalMenuItem_Click(object sender, RoutedEventArgs e)
+    private async void CardCopyOriginalMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (_isRepolishing || _isBulkDeletingHistory
             || ResolveCardDataContext(sender) is not { } card
@@ -185,13 +187,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        var package = new DataPackage();
-        package.SetText(card.OriginalText);
-        Clipboard.SetContent(package);
-        Clipboard.Flush();
-
-        _activeHistoryCardId = card.Id;
-        SetCardInlineNotice(card.Id, "Original words copied to clipboard.");
+        var id = card.Id;
+        _activeHistoryCardId = id;
+        if (await TryCopyFromCardAsync(id, card.OriginalText).ConfigureAwait(true))
+        {
+            SetCardInlineNotice(id, "Original words copied to clipboard.");
+        }
     }
 
     private async void CardSaveAsTextMenuItem_Click(object sender, RoutedEventArgs e)
@@ -408,23 +409,6 @@ public sealed partial class MainWindow
 
     private void OnAudioPlaybackFailed(Guid entryId, string message) => SetCardInlineNotice(entryId, message);
 
-    private async Task ResetPrimaryCopyBadgeAfterDelayAsync(Guid entryId, int expectedVersion)
-    {
-        await Task.Delay(2000).ConfigureAwait(true);
-        if (_shuttingDownProductWindows
-            || !_copyPrimaryResetVersions.TryGetValue(entryId, out var current)
-            || current != expectedVersion)
-        {
-            return;
-        }
-
-        _copyPrimaryResetVersions.Remove(entryId);
-        if (_renderedItemsById.TryGetValue(entryId, out var card))
-        {
-            card.SetCopiedPrimary(false);
-        }
-    }
-
     private async void CardRepolishButton_Click(object sender, RoutedEventArgs e)
     {
         if (_isRepolishing || _isBulkDeletingHistory)
@@ -573,7 +557,6 @@ public sealed partial class MainWindow
             ShowMessage("History could not be changed", "The private history file was left untouched.", InfoBarSeverity.Error);
         }
     }
-
 
     private void RefreshCardSelectionVisuals()
     {

@@ -5,6 +5,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -777,13 +778,30 @@ public sealed partial class MainWindow
     private void ShowTranscribeFileStatus(string text) =>
         SetLiveRegion(TranscribeFileStatusText, text, Visibility.Visible);
 
-    internal void TranscribeFileCopyButton_Click(object sender, RoutedEventArgs e)
+    internal async void TranscribeFileCopyButton_Click(object sender, RoutedEventArgs e)
     {
-        var package = new DataPackage();
-        package.SetText(TranscribeFileResultText.Text);
-        Clipboard.SetContent(package);
-        Clipboard.Flush();
+        var text = TranscribeFileResultText.Text;
         _displayedResultJourney?.NoteCopyPressed();
+        ClearTranscribeFileCopyAnswer();
+        var copied = await WindowsClipboardText.TryCopyAsync(text).ConfigureAwait(true);
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        // Again: an earlier press may have answered while this one waited.
+        ClearTranscribeFileCopyAnswer();
+        if (!copied)
+        {
+            ShowMessage("Not copied", ClipboardBusyMessage, InfoBarSeverity.Error);
+            return;
+        }
+
+        // A result that replaced this one while the copy waited was not copied.
+        if (!string.Equals(TranscribeFileResultText.Text, text, StringComparison.Ordinal))
+        {
+            return;
+        }
 
         var version = ++_transcribeFileCopyVersion;
         if (TranscribeFileCopyIcon is not null && TranscribeFileCopyText is not null)
@@ -793,27 +811,6 @@ public sealed partial class MainWindow
         }
 
         _ = ResetTranscribeFileCopyBadgeAfterDelayAsync(version);
-    }
-
-    private async Task ResetTranscribeFileCopyBadgeAfterDelayAsync(int expectedVersion)
-    {
-        await Task.Delay(2000).ConfigureAwait(true);
-        if (_shuttingDownProductWindows || _transcribeFileCopyVersion != expectedVersion)
-        {
-            return;
-        }
-
-        ResetTranscribeFileCopyVisual();
-    }
-
-    private void ResetTranscribeFileCopyVisual()
-    {
-        _transcribeFileCopyVersion++;
-        if (TranscribeFileCopyIcon is not null && TranscribeFileCopyText is not null)
-        {
-            TranscribeFileCopyIcon.Glyph = "\uE8C8";
-            TranscribeFileCopyText.Text = "Copy";
-        }
     }
 
     internal async void TranscribeFileSaveButton_Click(object sender, RoutedEventArgs e)

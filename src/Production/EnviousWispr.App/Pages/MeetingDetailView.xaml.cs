@@ -1,9 +1,8 @@
-using System.Runtime.InteropServices;
+using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace EnviousWispr.App.Pages;
 
@@ -62,16 +61,23 @@ public sealed partial class MeetingDetailView : UserControl
 
     private async void MeetingSummaryCopyButton_Click(object sender, RoutedEventArgs e)
     {
-        try
+        var summary = _summary;
+        ClearSummaryCopyAnswer();
+        var copied = await WindowsClipboardText.TryCopyAsync(summary).ConfigureAwait(true);
+
+        // Again: an earlier press may have answered while this one waited.
+        ClearSummaryCopyAnswer();
+        if (!copied)
         {
-            var package = new DataPackage();
-            package.SetText(_summary);
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            MeetingSummaryStatusText.Text = MainWindow.ClipboardBusyMessage;
+            MeetingSummaryStatusText.Visibility = Visibility.Visible;
+            MainWindow.AnnounceClipboardBusy(MeetingSummaryCopyButton);
+            return;
         }
-        catch (COMException)
+
+        // A summary that replaced this one while the copy waited was not copied.
+        if (!string.Equals(summary, _summary, StringComparison.Ordinal))
         {
-            // Another app holds the clipboard: no "Copied", so the person can press again.
             return;
         }
 
@@ -81,6 +87,17 @@ public sealed partial class MeetingDetailView : UserControl
         if (version == _summaryCopyVersion)
         {
             ShowSummaryCopied(false);
+        }
+    }
+
+    /// <summary>Removes the last copy answer, so "Copied" and the busy message are never up together.</summary>
+    private void ClearSummaryCopyAnswer()
+    {
+        ShowSummaryCopied(false);
+        if (string.Equals(MeetingSummaryStatusText.Text, MainWindow.ClipboardBusyMessage, StringComparison.Ordinal))
+        {
+            MeetingSummaryStatusText.Text = string.Empty;
+            MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
         }
     }
 
