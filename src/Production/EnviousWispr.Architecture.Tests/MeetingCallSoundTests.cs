@@ -139,6 +139,24 @@ public sealed class MeetingCallSoundTests : IDisposable
         Assert.False(late.Started);
     }
 
+    [Fact]
+    public async Task AStopThatWaitsForTheCapturesLastWordReturns()
+    {
+        var first = new FakeCapture { StopWaitsForItsThread = true };
+        var factory = new DefaultMeetingTrackCaptureFactory(
+            () => Task.FromResult<IMeetingTrackCapture>(first),
+            () => new FakeCapture());
+        var ended = 0;
+
+        await using var capture = await factory.CreateLoopbackAsync(CancellationToken.None);
+        capture.Stopped += (_, _) => ended++;
+        capture.Start();
+        capture.Stop();
+
+        Assert.True(first.ItsThreadReturned);
+        Assert.Equal(1, ended);
+    }
+
     public enum Refusal
     {
         WhenBuilt,
@@ -174,6 +192,10 @@ public sealed class MeetingCallSoundTests : IDisposable
 
         public bool Started { get; private set; }
 
+        public bool StopWaitsForItsThread { get; init; }
+
+        public bool ItsThreadReturned { get; private set; }
+
         public bool Disposed => WhenDisposed.Task.IsCompleted;
 
         public TaskCompletionSource WhenDisposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -192,7 +214,19 @@ public sealed class MeetingCallSoundTests : IDisposable
             Started = true;
         }
 
-        public void Stop() => Stopped?.Invoke(this, null);
+        public void Stop()
+        {
+            if (!StopWaitsForItsThread)
+            {
+                Stopped?.Invoke(this, null);
+                return;
+            }
+
+            // A stop that has its last word said on the capture's own thread and waits for that thread.
+            var itsThread = new Thread(() => Stopped?.Invoke(this, null)) { IsBackground = true };
+            itsThread.Start();
+            ItsThreadReturned = itsThread.Join(TimeSpan.FromSeconds(10));
+        }
 
         public void Fail() => Stopped?.Invoke(this, new InvalidOperationException("Lost."));
 

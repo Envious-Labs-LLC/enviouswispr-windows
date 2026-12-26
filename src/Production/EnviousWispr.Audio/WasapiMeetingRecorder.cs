@@ -1294,11 +1294,15 @@ internal sealed class FallbackMeetingTrackCapture : IMeetingTrackCapture
 
     public void Stop()
     {
+        IMeetingTrackCapture current;
         lock (_gate)
         {
             _closed = true;
-            _current.Stop();
+            current = _current;
         }
+
+        // Outside the lock: a stop that waits for the capture's thread must not wait for one that waits here.
+        current.Stop();
     }
 
     public ValueTask DisposeAsync()
