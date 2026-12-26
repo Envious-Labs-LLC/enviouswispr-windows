@@ -11,10 +11,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+# The jobs run side by side, and `build-and-test`, the one required check, is red unless every one of
+# them succeeded. A job whose part this change does not need still runs and ends green at once, so there
+# is no allowed skip. A job added here must join build-and-test's needs, which that job checks (#638).
 jobs:
-  build-and-test:
+  # The checks that run whatever changed.
+  guards:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.changes.outputs.decision }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -39,54 +45,31 @@ jobs:
       - name: Classify changes
         id: changes
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $baseRef = 'origin/${{ github.base_ref }}'
-          $mergeBase = & git merge-base $baseRef HEAD 2>$null
-          $files = @()
-          if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($mergeBase)) {
-            $files = @(& git diff --name-only "$($mergeBase.Trim())..HEAD" | ForEach-Object { ($_ -replace '\\', '/').Trim() } | Where-Object { $_ })
-            if ($LASTEXITCODE -ne 0) { $files = @() }
-          }
+        run: ./scripts/ci-classify-changes.ps1 -BaseRef 'origin/${{ github.base_ref }}'
 
-          if ($files.Count -eq 0) {
-            Write-Host 'Change list could not be determined; running full cloud gate.'
-            $needsBuild = $true
-            $needsStorePackage = $true
-            $needsLegacyProof = $true
-            $needsManifests = $true
-          }
-          else {
-            $docsOnlyPattern = '^(docs/.*\.md|notes/.*|\.github/pull_request_template\.md|(README|PRIVACY|SECURITY|SUPPORT)\.md)$'
-            $storePattern = '(?i)(^|/)(Package\.appxmanifest|app\.manifest|NuGet\.Config|packages\.lock\.json|global\.json)$|\.(csproj|props|targets)$|^scripts/(package-store|package-direct|packaging-common|check-shipped-symbols|generate-third-party-notices|fetch-transcribe-runtime)\.ps1$|^scripts/transcribe-runtime[^/]*$|^\.config/dotnet-tools\.json$|^THIRD-PARTY-NOTICES\.md$|^\.github/workflows/ci\.yml$|^src/Production/EnviousWispr\.App/Assets/'
-            $legacyPattern = '(?i)^src/EnviousWispr(\.Smoke|\.Tests)?/|^(src/)?(Directory\.[^/]*\.(props|targets)|NuGet\.Config|global\.json|\.editorconfig)$|^scripts/validate\.ps1$'
-            $manifestPattern = '^models/manifests/|^tools/model-manifest/'
-
-            $needsBuild = (@($files | Where-Object { $_ -notmatch $docsOnlyPattern }).Count -gt 0)
-            $needsStorePackage = (@($files | Where-Object { $_ -match $storePattern }).Count -gt 0)
-            $needsLegacyProof = (@($files | Where-Object { $_ -match $legacyPattern }).Count -gt 0)
-            $needsManifests = (@($files | Where-Object { $_ -match $manifestPattern }).Count -gt 0)
-          }
-
-          "needs_build=$($needsBuild.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "needs_store_package=$($needsStorePackage.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "needs_legacy_proof=$($needsLegacyProof.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "needs_manifests=$($needsManifests.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Changed files: $($files.Count) | needs_build=$needsBuild | needs_store_package=$needsStorePackage | needs_legacy_proof=$needsLegacyProof | needs_manifests=$needsManifests"
-
-      - name: Public-repo safety scan (docs-only fast path)
+      # A change that builds gets this scan from validate.ps1 in the app job.
+      - name: Public-repo safety scan (docs-only changes)
         if: steps.changes.outputs.needs_build != 'true'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/audit-public-release.ps1 -SkipNotices
 
-      - name: Cache NuGet packages
-        if: steps.changes.outputs.needs_build == 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+  # The production WinUI app and RuntimeWorker, the worker launch check and the privacy acceptance.
+  # Local-only tool harnesses, the legacy WPF proof, the third-party notices and the model manifests run
+  # only when their paths change (or in a local validate.ps1).
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.changes.outputs.decision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/Directory.*.props', '**/Directory.*.targets', '**/packages.lock.json', '**/NuGet.Config', '**/global.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nuget-
+          fetch-depth: 0
+
+      - name: Classify changes
+        id: changes
+        shell: pwsh
+        run: ./scripts/ci-classify-changes.ps1 -BaseRef 'origin/${{ github.base_ref }}'
 
       - name: Setup .NET 10
         if: steps.changes.outputs.needs_build == 'true' && steps.changes.outputs.needs_legacy_proof != 'true'
@@ -102,40 +85,142 @@ jobs:
             8.0.x
             10.0.x
 
-      # Lean cloud gate: builds production WinUI app + RuntimeWorker, runs privacy acceptance and
-      # the full production architecture/unit suite. Local-only tool harnesses, legacy WPF proof,
-      # and third-party notice resolution run only when their paths change (or in local validate.ps1).
-      - name: Validate production Release build and tests
+      - name: Build the production app and run its checks
         if: steps.changes.outputs.needs_build == 'true'
         shell: pwsh
         run: |
-          $argsList = @('-ExecutionPolicy', 'Bypass', '-File', 'scripts/validate.ps1', '-Configuration', 'Release', '-Ci')
+          $argsList = @('-ExecutionPolicy', 'Bypass', '-File', 'scripts/validate.ps1', '-Configuration', 'Release', '-Ci', '-Part', 'App')
           if ('${{ steps.changes.outputs.needs_legacy_proof }}' -eq 'true') { $argsList += '-IncludeLegacyProof' }
           if ('${{ steps.changes.outputs.needs_store_package }}' -eq 'true') { $argsList += '-IncludeNotices' }
           if ('${{ steps.changes.outputs.needs_manifests }}' -eq 'true') { $argsList += '-IncludeManifests' }
           & powershell @argsList
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # Build and check both release packages (the Store MSIX and the direct-download installer) when
-      # packaging, manifest, dependency, or CI inputs change. Hosted runners do not carry gitignored
-      # local llama.cpp binaries, so stage a minimal runtime fixture to exercise
-      # AddLlamaRuntimeToReleasePayload and each script's full verification path.
-      - name: Build and check the Store package and the direct installer
-        if: steps.changes.outputs.needs_build == 'true' && steps.changes.outputs.needs_store_package == 'true'
+  # The full production architecture and unit suite, with the whole-run count check, and the legacy
+  # contract tests when their paths change.
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.changes.outputs.decision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changes
+        id: changes
+        shell: pwsh
+        run: ./scripts/ci-classify-changes.ps1 -BaseRef 'origin/${{ github.base_ref }}'
+
+      - name: Setup .NET 10
+        if: steps.changes.outputs.needs_build == 'true' && steps.changes.outputs.needs_legacy_proof != 'true'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup .NET 8 and 10
+        if: steps.changes.outputs.needs_build == 'true' && steps.changes.outputs.needs_legacy_proof == 'true'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build and run the tests
+        if: steps.changes.outputs.needs_build == 'true'
+        shell: pwsh
+        run: |
+          $argsList = @('-ExecutionPolicy', 'Bypass', '-File', 'scripts/validate.ps1', '-Configuration', 'Release', '-Ci', '-Part', 'Tests')
+          if ('${{ steps.changes.outputs.needs_legacy_proof }}' -eq 'true') { $argsList += '-IncludeLegacyProof' }
+          & powershell @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  # Each release package is built and checked when packaging, manifest, dependency or CI inputs change.
+  store-package:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.changes.outputs.decision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changes
+        id: changes
+        shell: pwsh
+        run: ./scripts/ci-classify-changes.ps1 -BaseRef 'origin/${{ github.base_ref }}'
+
+      - name: Setup .NET 10
+        if: steps.changes.outputs.needs_store_package == 'true'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build and check the Store package
+        if: steps.changes.outputs.needs_store_package == 'true'
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $fixtureDir = Join-Path $env:RUNNER_TEMP 'llama-runtime-fixture'
-          New-Item -ItemType Directory -Force -Path $fixtureDir | Out-Null
-          $fixtureExe = Join-Path $fixtureDir 'llama-server.exe'
-          Add-Type -OutputAssembly $fixtureExe -OutputType ConsoleApplication -TypeDefinition 'public static class Program { public static int Main(string[] args) { return 0; } }'
-          foreach ($dll in @('llama-server-impl.dll', 'llama-common.dll', 'llama.dll', 'mtmd.dll', 'ggml.dll', 'ggml-base.dll', 'libomp.dll')) {
-            [IO.File]::WriteAllBytes((Join-Path $fixtureDir $dll), [byte[]]@(0x4D, 0x5A))
-          }
-          foreach ($licenseFile in @('LICENSE-llama.cpp', 'LICENSE-LLVM-OpenMP')) {
-            Set-Content -LiteralPath (Join-Path $fixtureDir $licenseFile) -Encoding UTF8 -Value 'CI fixture notice'
-          }
+          ./scripts/ci-llama-fixture.ps1 -Directory $fixtureDir
           powershell -ExecutionPolicy Bypass -File scripts/package-store.ps1 -LlamaRuntimeDirectory $fixtureDir -OutputDirectory "$env:RUNNER_TEMP\store-package"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  direct-package:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.changes.outputs.decision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changes
+        id: changes
+        shell: pwsh
+        run: ./scripts/ci-classify-changes.ps1 -BaseRef 'origin/${{ github.base_ref }}'
+
+      - name: Setup .NET 10
+        if: steps.changes.outputs.needs_store_package == 'true'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build and check the direct installer
+        if: steps.changes.outputs.needs_store_package == 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixtureDir = Join-Path $env:RUNNER_TEMP 'llama-runtime-fixture'
+          ./scripts/ci-llama-fixture.ps1 -Directory $fixtureDir
           powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version 0.0.1-ci.1 -LlamaRuntimeDirectory $fixtureDir -OutputDirectory "$env:RUNNER_TEMP\direct-package"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  # The required check. `always()` because a skipped required job counts as passed.
+  build-and-test:
+    needs: [guards, app, tests, store-package, direct-package]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Every job succeeded and decided the same
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          jobs=$(yq -r '.jobs | keys | .[]' .github/workflows/ci.yml | grep -vx build-and-test | sort)
+          needed=$(jq -r 'keys[]' <<<"$NEEDS" | sort)
+          if [ "$jobs" != "$needed" ]; then
+            echo "build-and-test must need every other job. Jobs: ${jobs//$'\n'/ }. Needed: ${needed//$'\n'/ }."
+            exit 1
+          fi
+          jq -r 'to_entries[] | "\(.key): \(.value.result), \(.value.outputs.decision // "no decision")"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null || { echo "A job did not succeed."; exit 1; }
+          jq -e '[.[] | .outputs.decision // ""] | unique | length == 1 and .[0] != ""' <<<"$NEEDS" >/dev/null ||
+            { echo "The jobs did not all decide the same."; exit 1; }
+          echo "Every job succeeded."
