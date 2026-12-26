@@ -955,7 +955,7 @@ public sealed partial class DesignSystemTokenTests
         Assert.Contains("await CompleteStartupCoreAsync(settings, runStart, window)", wrapper.ToString(), StringComparison.Ordinal);
 
         var startup = methods.Single(method => method.Identifier.ValueText == "CompleteStartupCoreAsync");
-        EveryAwaitIsFollowedByTheLeavingCheck(startup, expectedAwaits: 5);
+        EveryAwaitIsFollowedByTheLeavingCheck(startup, expectedAwaits: 6);
         Assert.Contains("LoadStartupRecoveryAsync(_startupCancellation.Token)", startup.ToString(), StringComparison.Ordinal);
         Assert.Contains("_recoveryTextStore.LoadAsync(cancellationToken)", DeclarationTextOf(shell, "LoadStartupRecoveryAsync"), StringComparison.Ordinal);
 
