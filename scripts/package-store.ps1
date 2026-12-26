@@ -369,6 +369,9 @@ try {
     if ($ForStoreUpload -and (Test-PlaceholderIdentity $identity)) {
         throw "The built package carries a placeholder identity ($($identity.Name), $($identity.Publisher)); the Store would reject it at upload."
     }
+    if ($ForStoreUpload) {
+        Assert-ReportingKeys -AssemblyPath (Join-Path $extractedDirectory 'EnviousWispr.App.dll')
+    }
 
     New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
     $destination = Join-Path $OutputDirectory $package.Name

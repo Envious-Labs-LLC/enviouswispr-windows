@@ -56,6 +56,17 @@ requires the package to declare the Microsoft Visual C++ runtime (`Microsoft.VCL
 ensures both the extracted `EnviousWispr.RuntimeWorker.exe` and `runtime\llama-server.exe` launch from the extracted
 MSIX payload.
 
+An upload build also needs the two reporting settings, or the released app would send no usage counts and no crash
+reports and say nothing about it. Set both in the environment of the packaging command, from your secret store, and
+never commit them:
+
+- `EnviousWisprPostHogApiKey`: the project key for usage counts. It starts with `phc_`. A private key (`phx_`) stops
+  the build.
+- `EnviousWisprSentryDsn`: the crash report address of the Windows project.
+
+`-ForStoreUpload` reads both from the built program and stops when either is missing or of the wrong kind. It prints
+only yes, no or wrong kind, never a value.
+
 The Store installs that Visual C++ package with the app. A local install does not, and Windows refuses the app when it
 is missing or older than 14.0.33728.0. On such a PC, install it before registering the unpacked layout or a signed test
 package. Microsoft's direct `aka.ms` download was older than this on 2026-12-23, so use winget:
@@ -84,6 +95,7 @@ download, the candidate must satisfy every item:
 3. **Clean-User End-to-End Acceptance:** The Store checklist's clean-PC item below, on a PC without the Visual C++ runtime.
 4. **Updates:** Installing a newer version over an older one keeps settings, history, and models. In-app updates verify the Envious Labs signature before anything is installed, and never run during a dictation, file transcription, or meeting.
 5. **Uninstall:** Windows Settings removes the app, its shortcut, and its sign-in startup entry, and leaves the person's data in place.
+6. **Reporting settings:** the public build carries both. Nothing checks this yet, because the same command builds test installers. The switch that marks a build as public comes with signing and must run the check a Store upload runs (`Assert-ReportingKeys` in `scripts/packaging-common.ps1`).
 
 ## Microsoft Store release acceptance checklist
 
