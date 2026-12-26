@@ -406,6 +406,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         string? sourceFilePath = null,
         TranscriptTimingSidecar? timingSidecar = null,
         Action<AppErrorCode>? notSaved = null,
+        bool microphoneRemoved = false,
         bool keepForPasteLast = false,
         CancellationToken cancellationToken = default)
     {
@@ -429,7 +430,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
                     intent.WasDelivered,
                     intent.ExpiresAt,
                     LanguageCode: languageCode ?? DeliveryLanguagePolicy.For(transcript),
-                    SnippetMask: snippetMask));
+                    SnippetMask: snippetMask,
+                    MicrophoneRemoved: microphoneRemoved));
             }
 
             return null;
@@ -464,7 +466,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
             AudioDurationMs: archivedAudio?.DurationMs,
             TargetAppName: NormalizeOptionalMetadata(targetAppName, maxLength: 256),
             SourceFilePath: NormalizeOptionalMetadata(sourceFilePath, maxLength: 2048),
-            SnippetMask: snippetMask);
+            SnippetMask: snippetMask,
+            MicrophoneRemoved: microphoneRemoved);
         HistoryOperationResult result;
         try
         {

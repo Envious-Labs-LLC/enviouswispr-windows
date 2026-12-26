@@ -374,7 +374,7 @@ public sealed class MeetingDeviceLossTests : IDisposable
         Assert.NotNull(MeetingCaptureCopy.Notice(fine, notSaving, callSoundWanted: true));
         Assert.Null(MeetingCaptureCopy.Notice(notSaving, notSaving, callSoundWanted: true));
         // The amber sign for as long as an advisory: a warning's own time is too short to read this.
-        var pill = DictationStatus.MeetingWarning(lost.Pill);
+        var pill = DictationStatus.LastingWarning(lost.Pill);
         Assert.Equal(DictationOverlayState.Warning, pill.State);
         Assert.Equal(DictationStatus.Advisory(lost.Pill).DwellSeconds, pill.DwellSeconds);
     }
