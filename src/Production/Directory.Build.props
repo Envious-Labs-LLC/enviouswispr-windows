@@ -10,5 +10,11 @@
          with no arm) stops the build. CS8524 is the same complaint about unnamed numeric values, which
          the settings validator already rejects. Ref: #519. -->
     <NoWarn>$(NoWarn);CS8524</NoWarn>
+    <!-- A Release build carries its symbols inside our own assemblies, so a crash report names the file and line.
+         ContinuousIntegrationBuild writes source folders as /_/, so no folder of the PC that built it ships; it
+         maps nothing outside a git clone or worktree, and both packaging scripts refuse such a build. One
+         PropertyGroup only: package-store.ps1 reads this file and expects one. Ref #50. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
+    <ContinuousIntegrationBuild Condition="'$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 </Project>

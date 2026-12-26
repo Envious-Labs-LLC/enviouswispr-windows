@@ -167,3 +167,49 @@ function Assert-NoForeignNatives {
         throw "The package carries native files an x64 Windows PC cannot load: $($foreign -join ', ')"
     }
 }
+
+# EVERY ASSEMBLY OF OURS CARRIES ITS OWN SYMBOLS, WITH SOURCE FOLDERS WRITTEN AS /_/. Without them a crash report
+# names no line; unmapped, the assembly holds the folder of the PC that built it. The source-link table inside the
+# symbols is the sign: it maps /_/ only when the build mapped its source folders. Ref #50.
+function Assert-ShippedSymbols {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Directory
+    )
+
+    # Latin-1 keeps one character per byte, so a text search is a byte search.
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    $assemblies = @(Get-ChildItem -LiteralPath $Directory -Filter 'EnviousWispr*.dll' -File)
+    if ($assemblies.Count -eq 0) {
+        throw "No EnviousWispr assembly was found to check in $Directory."
+    }
+
+    $unmapped = foreach ($assembly in $assemblies) {
+        $bytes = [IO.File]::ReadAllBytes($assembly.FullName)
+        $text = $latin1.GetString($bytes)
+        # Embedded symbols are 'MPDB', four bytes of size, then the symbol file deflated.
+        $mapped = $false
+        $at = $text.IndexOf('MPDB', [StringComparison]::Ordinal)
+        while (-not $mapped -and $at -ge 0) {
+            $packed = New-Object IO.MemoryStream($bytes, ($at + 8), ($bytes.Length - $at - 8))
+            $inflate = New-Object IO.Compression.DeflateStream($packed, [IO.Compression.CompressionMode]::Decompress)
+            $symbols = New-Object IO.MemoryStream
+            try {
+                $inflate.CopyTo($symbols)
+                $mapped = $latin1.GetString($symbols.ToArray()).Contains('"/_/*"')
+            }
+            catch [IO.InvalidDataException] {
+                # Four bytes that only look like the marker.
+            }
+            finally {
+                $inflate.Dispose()
+            }
+            $at = $text.IndexOf('MPDB', $at + 4, [StringComparison]::Ordinal)
+        }
+        if (-not $mapped) { $assembly.Name }
+    }
+
+    if ($unmapped) {
+        throw "No symbols with source folders written as /_/ in: $($unmapped -join ', '). Build from a git clone or worktree with an origin remote (a downloaded source archive maps nothing), and keep DebugType and ContinuousIntegrationBuild in src/Production/Directory.Build.props."
+    }
+}
