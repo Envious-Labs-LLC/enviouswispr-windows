@@ -734,12 +734,14 @@ public static partial class InverseTextNormalizer
         var right = $@"(?:{tensUnit}|{Alternation(Units.Where(pair => pair.Value is >= 2 and <= 19).Select(pair => pair.Key))}|[2-9]|\d\d)";
         return Replace(
             input,
-            $@"\b(?:between\s+{left}\s+and|{left}\s+(?:or|to))\s+{right}\s+(?:hundred|thousand|million|billion)\b",
-            // In "one hundred and five to two hundred" the "five" belongs to the hundred before it.
-            match => Regex.IsMatch(
-                input.AsSpan(0, match.Index),
-                @"(?:hundred|thousand|million|billion)(?:\s+and)?\s*$",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
+            $@"\b(?:between\s+(?<low>{left})\s+and|(?<low>{left})\s+(?:or|to))\s+(?<high>{right})\s+(?:hundred|thousand|million|billion)\b",
+            // Only rising numbers can share it: "ten to two hundred" is 10 to 200. And in "one hundred and
+            // five to two hundred" the "five" belongs to the hundred before it.
+            match => WordsToInteger(SplitWords(match.Groups["low"].Value)) >= WordsToInteger(SplitWords(match.Groups["high"].Value)) ||
+                Regex.IsMatch(
+                    input.AsSpan(0, match.Index),
+                    @"(?:hundred|thousand|million|billion)(?:\s+and)?\s*$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
                 ? match.Value
                 : ProtectValue(match.Value, protectedSpans));
     }
@@ -845,8 +847,9 @@ public static partial class InverseTextNormalizer
 
     private static string NormalizeDates(string input) => Replace(
         input,
-        // The year never starts or ends with "and": that word is the speaker's.
-        $@"\b(?<month>{Alternation(Months.Keys)})\s+(?<day>{OrdinalAlternation}|\d{{1,2}}),?\s+(?<year>(?:{NumberWordNoAndAlternation})(?:\s+(?:{NumberWordAlternation})){{0,2}}\s+(?:{NumberWordNoAndAlternation}))\b",
+        // The year never starts or ends with "and": that word is the speaker's. The first shape is the one
+        // year of five words, "two thousand and twenty six".
+        $@"\b(?<month>{Alternation(Months.Keys)})\s+(?<day>{OrdinalAlternation}|\d{{1,2}}),?\s+(?<year>two\s+thousand\s+and\s+(?:{Alternation(Tens.Keys)})\s+(?:{DigitWordAlternation})|(?:{NumberWordNoAndAlternation})(?:\s+(?:{NumberWordAlternation})){{0,2}}\s+(?:{NumberWordNoAndAlternation}))\b",
         match =>
         {
             var dayText = match.Groups["day"].Value;

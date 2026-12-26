@@ -46,12 +46,14 @@ public sealed class WrongNumberTests
     [InlineData("between two and three hundred dollars", "between two and three hundred dollars")]
     [InlineData("two to three thousand users", "two to three thousand users")]
     [InlineData("five to one hundred", "5-100")]
+    [InlineData("between ten and two hundred", "between 10-200")]
     // A clock time needs more than "one am".
     [InlineData("Which one am I supposed to use?", "Which one am I supposed to use?")]
     [InlineData("The call is at one am I think", "The call is at 1:00 AM I think")]
     // A count after a date is not its year, and a duration is not an ordinal.
     [InlineData("On March third twenty five people came.", "On March third 25 people came.")]
     [InlineData("on March third twenty twenty five", "on March 3, 2025")]
+    [InlineData("on May fifth two thousand and twenty six", "on May 5, 2026")]
     [InlineData("A thirty second track", "A 30 second track")]
     [InlineData("sixty second warning", "60 second warning")]
     [InlineData("on the twenty second floor", "on the 22nd floor")]
