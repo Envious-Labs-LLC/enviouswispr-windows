@@ -22,6 +22,41 @@ namespace EnviousWispr.App;
 /// <summary>Dictation history diary, search, filtering, re-polish, playback, and recovery card UI.</summary>
 public sealed partial class MainWindow
 {
+    private void SetCardInlineNotice(Guid entryId, string message)
+    {
+        _cardInlineNotices[entryId] = message;
+        var version = _inlineNoticeVersions.TryGetValue(entryId, out var prev) ? prev + 1 : 1;
+        _inlineNoticeVersions[entryId] = version;
+        if (_renderedItemsById.TryGetValue(entryId, out var card))
+        {
+            card.SetInlineNotice(message);
+        }
+        _ = ClearInlineNoticeAfterDelayAsync(entryId, version);
+    }
+
+    private void ClearCardInlineNotice(Guid entryId)
+    {
+        _cardInlineNotices.Remove(entryId);
+        _inlineNoticeVersions.Remove(entryId);
+        if (_renderedItemsById.TryGetValue(entryId, out var card))
+        {
+            card.SetInlineNotice(null);
+        }
+    }
+
+    private async Task ClearInlineNoticeAfterDelayAsync(Guid entryId, int expectedVersion)
+    {
+        await Task.Delay(5000).ConfigureAwait(true);
+        if (_shuttingDownProductWindows
+            || !_inlineNoticeVersions.TryGetValue(entryId, out var current)
+            || current != expectedVersion)
+        {
+            return;
+        }
+
+        ClearCardInlineNotice(entryId);
+    }
+
     private static HistoryItemViewModel? ResolveCardDataContext(object sender) =>
         sender is FrameworkElement element
             ? element.DataContext as HistoryItemViewModel ?? element.Tag as HistoryItemViewModel

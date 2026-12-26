@@ -102,8 +102,21 @@ public sealed partial class SqliteHistoryStore
 
             // Stops a statement that is already running; the check before each one covers the time between them.
             using var interrupt = stop.Register(() => raw.sqlite3_interrupt(connection.Handle));
-            foreach (var statement in (string[])
-                ["INSERT INTO history_fts (history_fts) VALUES ('rebuild');", "VACUUM;", "PRAGMA wal_checkpoint(TRUNCATE);"])
+            Run("INSERT INTO history_fts (history_fts) VALUES ('rebuild');");
+            Run("VACUUM;");
+
+            // Anything but 0 first: another program is reading, and the pages as they were are still there.
+            if (Run("PRAGMA wal_checkpoint(TRUNCATE);") is not 0L)
+            {
+                return false;
+            }
+
+            using var tx = connection.BeginTransaction();
+            WriteMeta(connection, tx, DeletedTextRemovedKey, "1");
+            tx.Commit();
+            return true;
+
+            object? Run(string statement)
             {
                 stop.ThrowIfCancellationRequested();
                 using var command = connection.CreateCommand();
@@ -111,13 +124,8 @@ public sealed partial class SqliteHistoryStore
 
                 // Not the usual half minute of retries against a locked file: it is tried again another time.
                 command.CommandTimeout = 1;
-                command.ExecuteNonQuery();
+                return command.ExecuteScalar();
             }
-
-            using var tx = connection.BeginTransaction();
-            WriteMeta(connection, tx, DeletedTextRemovedKey, "1");
-            tx.Commit();
-            return true;
         }
         catch (Exception exception) when (exception is SqliteException or OperationCanceledException)
         {

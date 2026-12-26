@@ -94,6 +94,29 @@ public sealed class HistoryDeletedTextTests
         });
     }
 
+    // Takes the five seconds SQLite waits for the reader before it gives up.
+    [Fact]
+    public async Task AFileAnotherProgramIsReadingIsNotTakenForClean()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "history.db");
+            var keeper = await WriteAFileThatStillHoldsADeletedWordAsync(path);
+            using var store = new SqliteHistoryStore(path);
+            Assert.Equal([keeper], (await store.LoadAsync(30, Now)).Entries);
+
+            using (var reader = Open(path))
+            {
+                Execute(reader, "BEGIN; SELECT COUNT(*) FROM history_entries;");
+                Assert.False(await store.RemoveDeletedTextAsync());
+                Execute(reader, "ROLLBACK;");
+            }
+
+            Assert.True(await store.RemoveDeletedTextAsync());
+            Assert.False(FileHolds(path, SecretTrigram));
+        });
+    }
+
     [Fact]
     public async Task ASaveWhileTheFileIsCleanedIsKept()
     {

@@ -19,7 +19,7 @@ public sealed class Wave4AppModularityTests
     private static readonly string[] ExpectedHistoryPartials =
     [
         "MainWindow.History.Cards.cs",
-        "MainWindow.History.Recovery.cs", "MainWindow.History.Retranscribe.cs",
+        "MainWindow.History.Recovery.cs", "MainWindow.History.Repolish.cs", "MainWindow.History.Retranscribe.cs",
         "MainWindow.History.ViewModels.cs",
         "MainWindow.History.cs",
     ];
@@ -48,7 +48,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.DiagnosticsAndUpdates.cs",
         "MainWindow.Dictionary.cs",
         "MainWindow.History.Cards.cs",
-        "MainWindow.History.Recovery.cs", "MainWindow.History.Retranscribe.cs",
+        "MainWindow.History.Recovery.cs", "MainWindow.History.Repolish.cs", "MainWindow.History.Retranscribe.cs",
         "MainWindow.History.ViewModels.cs",
         "MainWindow.History.cs",
         "MainWindow.Keybinds.cs",
