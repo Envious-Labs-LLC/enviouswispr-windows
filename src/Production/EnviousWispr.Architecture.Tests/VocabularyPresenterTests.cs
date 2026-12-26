@@ -63,26 +63,24 @@ public sealed class VocabularyPresenterTests
     }
 
     [Fact]
-    public async Task ASnippetReplacesOneOfTheSameNameAndARemovalMatchesByValue()
+    public async Task ANewSnippetKeepsTheListSortedAndARemovalMatchesByValue()
     {
         var (presenter, store) = Build(snippets: [new SnippetEntry("Sig", "old"), new SnippetEntry("Address", "x")]);
 
-        await presenter.AddSnippetAsync(new SnippetEntry("sig", "new")).WaitAsync(Patience);
-        var snippets = store.Saved!.UserData.Snippets;
-        Assert.Equal(["Address", "sig"], snippets.Select(snippet => snippet.Name));
-        Assert.Equal("new", snippets[1].Body);
+        await presenter.AddSnippetAsync(new SnippetEntry("Name", "new")).WaitAsync(Patience);
+        Assert.Equal(["Address", "Name", "Sig"], store.Saved!.UserData.Snippets.Select(snippet => snippet.Name));
 
         await presenter.RemoveSnippetAsync(new SnippetEntry("Address", "x")).WaitAsync(Patience);
-        Assert.Equal(["sig"], store.Saved!.UserData.Snippets.Select(snippet => snippet.Name));
+        Assert.Equal(["Name", "Sig"], store.Saved!.UserData.Snippets.Select(snippet => snippet.Name));
     }
 
     /// <summary>
     /// A TRIGGER ANOTHER SNIPPET ALREADY ANSWERS TO IS REFUSED, named, and nothing is stored: "My Email."
     /// is the same spoken words as "my email", so saving both would make which one fires a tie nobody
-    /// chose. The same name, ignoring case, is still the edit it always was.
+    /// chose. A new snippet under the same name is refused too: it must not replace the old one unasked.
     /// </summary>
     [Fact]
-    public async Task ADuplicateTriggerIsRefusedAndNamedAndTheSameNameStillReplaces()
+    public async Task ADuplicateTriggerIsRefusedAndNamedEvenUnderTheSameName()
     {
         var existing = new SnippetEntry("my email", "sam@example.com");
         var (presenter, store) = Build(snippets: [existing]);
@@ -93,10 +91,10 @@ public sealed class VocabularyPresenterTests
         Assert.Equal(new SnippetSaveOutcome(SnippetRefusal.DuplicateTrigger, existing), duplicate.Value);
         Assert.True(store.Saved is null || store.Saved.UserData.Snippets.SequenceEqual([existing]), "a refused snippet changed the list");
 
-        var edit = await presenter.AddSnippetAsync(new SnippetEntry("MY EMAIL", "new@example.com")).WaitAsync(Patience);
+        var sameName = await presenter.AddSnippetAsync(new SnippetEntry("MY EMAIL", "new@example.com")).WaitAsync(Patience);
 
-        Assert.Null(edit.Value.Refusal);
-        Assert.Equal([new SnippetEntry("MY EMAIL", "new@example.com")], store.Saved!.UserData.Snippets);
+        Assert.Equal(new SnippetSaveOutcome(SnippetRefusal.DuplicateTrigger, existing), sameName.Value);
+        Assert.True(store.Saved is null || store.Saved.UserData.Snippets.SequenceEqual([existing]), "a refused snippet changed the list");
     }
 
     [Fact]

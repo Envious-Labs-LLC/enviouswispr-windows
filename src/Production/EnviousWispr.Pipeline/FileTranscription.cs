@@ -225,7 +225,7 @@ public static class FileTranscriptionJob
                     if (!string.IsNullOrWhiteSpace(transcript.Text))
                     {
                         var trimmedPieceText = transcript.Text.Trim();
-                        words.Append(trimmedPieceText, PieceSeamCasing.For(transcript));
+                        words.Append(trimmedPieceText, PieceSeamCasing.ForFile(transcript));
                         // The subtitle times are found by these words, so they are taken as written.
                         trimmedPieceText = words.ToString()[^trimmedPieceText.Length..];
                         var pieceStart = Seconds(pieceStartSamples);

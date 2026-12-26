@@ -1821,7 +1821,7 @@ public sealed class WindowsTextDeliverySafetyTests
             var taken = false;
             try
             {
-                if (memory == IntPtr.Zero || !OpenClipboard(IntPtr.Zero))
+                if (memory == IntPtr.Zero || !TryOpenClipboard())
                 {
                     return false;
                 }
@@ -1864,33 +1864,44 @@ public sealed class WindowsTextDeliverySafetyTests
             Marshal.Copy(text.ToCharArray(), 0, target, text.Length);
             Marshal.WriteInt16(target, text.Length * 2, 0);
             GlobalUnlock(memory);
+            if (!TryOpenClipboard())
+            {
+                return false;
+            }
+
+            try
+            {
+                opened?.Set();
+                // deadline-fallback: the subject's actual first write failure releases this gate.
+                if (beforeEmpty is not null && !beforeEmpty.Wait(beforeEmptyTimeout ?? TimeSpan.FromSeconds(10)))
+                {
+                    GlobalFree(memory);
+                    return false;
+                }
+                // test-fixture-timer: the clipboard is held open this long before it is emptied, so the other
+                // side is already trying to write when the empty asks it to answer.
+                var held = System.Diagnostics.Stopwatch.StartNew();
+                while (held.Elapsed < holdBeforeEmpty)
+                {
+                    Thread.SpinWait(100);
+                }
+
+                return EmptyClipboard() && SetClipboardData(UnicodeText, memory) != IntPtr.Zero;
+            }
+            finally
+            {
+                CloseClipboard();
+            }
+        }
+
+        /// <summary>Another program holds the clipboard for a moment after a change, and one try loses to it.</summary>
+        private static bool TryOpenClipboard()
+        {
             for (var attempt = 0; attempt < 50; attempt++)
             {
                 if (OpenClipboard(IntPtr.Zero))
                 {
-                    try
-                    {
-                        opened?.Set();
-                        // deadline-fallback: the subject's actual first write failure releases this gate.
-                        if (beforeEmpty is not null && !beforeEmpty.Wait(beforeEmptyTimeout ?? TimeSpan.FromSeconds(10)))
-                        {
-                            GlobalFree(memory);
-                            return false;
-                        }
-                        // test-fixture-timer: the clipboard is held open this long before it is emptied, so the other
-                        // side is already trying to write when the empty asks it to answer.
-                        var held = System.Diagnostics.Stopwatch.StartNew();
-                        while (held.Elapsed < holdBeforeEmpty)
-                        {
-                            Thread.SpinWait(100);
-                        }
-
-                        return EmptyClipboard() && SetClipboardData(UnicodeText, memory) != IntPtr.Zero;
-                    }
-                    finally
-                    {
-                        CloseClipboard();
-                    }
+                    return true;
                 }
 
                 Thread.SpinWait(1000);

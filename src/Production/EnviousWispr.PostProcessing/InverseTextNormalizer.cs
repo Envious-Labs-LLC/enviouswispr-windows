@@ -143,6 +143,7 @@ public static partial class InverseTextNormalizer
             "commercial", "timer", "countdown", "break", "intro", "introduction", "delay",
             "pause", "window", "interval", "mark", "segment", "spot", "trailer", "teaser",
             "rule", "gap", "lead", "burst", "sprint", "rest", "head",
+            "warning",
         ],
         StringComparer.OrdinalIgnoreCase);
 
@@ -152,12 +153,16 @@ public static partial class InverseTextNormalizer
         Units.Keys.Concat(Tens.Keys).Concat(Scales.Keys));
     private static readonly string DigitWordAlternation = Alternation(
         Units.Where(pair => pair.Value < 10).Select(pair => pair.Key));
-    private static readonly string NumberToken = $@"(?:{NumberWordAlternation}|\d[\d,]*)";
     private static readonly string HourToken = $@"(?:{Alternation(Units.Keys.Concat(Tens.Keys))}|\d{{1,2}})";
+    // A NUMBER RUN STARTS AND ENDS WITH A NUMBER, and "and" may sit between two of them. An "and" at
+    // either end is the speaker's word and stays. A comma belongs to a digit token only as a thousands
+    // separator, so "40, 20, 10" is three numbers and never one run added up to 70 (#656).
+    private const string DigitNumber = @"(?:\d{1,3}(?:,\d{3})+|\d+)";
+    private const string NumberGap = @"(?:\s+and)*\s+";
     private static readonly string NumberRun =
-        $@"(?:{NumberWordNoAndAlternation})(?:\s+(?:{NumberWordAlternation}))*";
+        $@"(?:{NumberWordNoAndAlternation})(?:{NumberGap}(?:{NumberWordNoAndAlternation}))*";
     private static readonly string NumberOrDigitRun =
-        $@"(?:{NumberWordNoAndAlternation}|\d[\d,]*)(?:\s+(?:{NumberWordAlternation}|\d[\d,]*))*";
+        $@"(?:{NumberWordNoAndAlternation}|{DigitNumber})(?:{NumberGap}(?:{NumberWordNoAndAlternation}|{DigitNumber}))*";
     private static readonly string OrdinalAlternation = Alternation(Ordinals.Keys);
     private static readonly string SimpleOrdinalAlternation = Alternation(
         Ordinals.Keys.Where(key => !key.Contains(' ')));
@@ -177,7 +182,8 @@ public static partial class InverseTextNormalizer
     // back in front of what it returns. A match that gives back match.Value is unchanged, because
     // the lead is already in it.
     private const string Lead = "lead";
-    private static readonly string NotAfterDigitOrDot = $@"(?<{Lead}>^|[^\d.])";
+    // Nor after a comma inside digits: the "50" of "5,50 dollars" is not an amount of its own.
+    private static readonly string NotAfterDigitOrDot = $@"(?<{Lead}>^|[^\d.,]|(?:^|[^\d]),)";
     private static readonly string NotAfterDigitOrColon = $@"(?<{Lead}>^|[^\d:])";
 
     private const string CloserClass = @"[”’""'\)\]\}»]";
@@ -360,16 +366,20 @@ public static partial class InverseTextNormalizer
         var protectedSpans = new List<string>();
         working = Protect(
             working,
-            @"\b(?:a |an )?(?:quarter|half)\s+(?:past|to)\s+\w+|\beleventh hour\b|\bseventh heaven\b|\bthe fourth wall\b|\bthe fifth wheel\b|\bthe whole nine yards\b",
+            @"\b(?:a |an )?(?:quarter|half)\s+(?:past|to)\s+\w+|\beleventh hour\b|\bseventh heaven\b|\bthe fourth wall\b|\bthe fifth wheel\b|\bthe whole nine yards\b|\b(?:my|your|his|her|our|their)\s+(?:two|2)\s+cents\b",
             protectedSpans);
         working = Protect(
             working,
             @"\b(?:a |an )?(?:couple|few|several|many)\s+hundred\b",
             protectedSpans);
+        // "a hundred people" is "100 people", at the start of a sentence too. A capital "A" inside one is
+        // a label ("plan A hundred").
         working = Replace(
             working,
-            @"\b(?:a|an)\s+(hundred\b)(?!-)",
-            match => match.Groups[1].Value,
+            @"\b(?:a|an|A|An)\s+(hundred\b)(?!-)",
+            match => match.Value[0] == 'a' || StartsSentence(working, match.Index)
+                ? match.Groups[1].Value
+                : match.Value,
             ignoreCase: false);
         working = Replace(
             working,
@@ -380,6 +390,16 @@ public static partial class InverseTextNormalizer
             $@"\b((?i:{NumberWordNoAndAlternation}))-(?=(?:{NumberWordNoAndAlternation}|{OrdinalAlternation})\b)",
             match => match.Groups[1].Value + " ",
             ignoreCase: false);
+        working = ProtectSharedScales(working, protectedSpans);
+        // "a thirty second birthday party" or "a thirty second jingle": only a length-of-time noun settles
+        // which, so before any other noun the words stay.
+        working = Replace(
+            working,
+            $@"\b(?<article>an?\s+)(?<phrase>(?:{Alternation(Tens.Keys)})\s+second)(?<gap>\s+)(?<noun>\p{{L}}+)",
+            match => DurationNouns.Contains(match.Groups["noun"].Value)
+                ? match.Value
+                : match.Groups["article"].Value + ProtectValue(match.Groups["phrase"].Value, protectedSpans) +
+                    match.Groups["gap"].Value + match.Groups["noun"].Value);
 
         working = NormalizeEmails(working);
         working = NormalizeUrls(working);
@@ -413,7 +433,7 @@ public static partial class InverseTextNormalizer
         working = Replace(
             working,
             @"(?<![-\d.])\b(\d+)\s+to\s+(\d+)\b",
-            match => TouchesDashedNumber(beforeDigitRanges, match)
+            match => TouchesDashedNumber(beforeDigitRanges, match) || FollowsFrom(beforeDigitRanges, match.Index)
                 ? match.Value
                 : $"{match.Groups[1].Value}-{match.Groups[2].Value}",
             ignoreCase: false);
@@ -435,7 +455,7 @@ public static partial class InverseTextNormalizer
         // A dot that opens a word or a number keeps its space: ".env", ".NET", ".5". Ref: #657.
         working = Replace(
             working,
-            @"\s+([,!?;:]|\.(?![\p{L}\p{N}]))|(?<=\d)\s+(?=\.\d)",
+            @"\s+([,!?;:]|\.(?![\p{Ll}\p{N}]|\p{Lu}{2}|Net\b))|(?<=\d)\s+(?=\.\d)",
             match => match.Groups[1].Value,
             ignoreCase: false);
         working = Replace(working, @"([(\[\u201c\u2018])\s+", match => match.Groups[1].Value, ignoreCase: false);
@@ -466,13 +486,19 @@ public static partial class InverseTextNormalizer
         long current = 0;
         string? last = null;
         var seen = false;
+        var afterAnd = false;
+        var lastScale = long.MaxValue;
         foreach (var word in words)
         {
             if (word == "and")
             {
+                afterAnd = true;
                 continue;
             }
 
+            // "100 and 5" is one amount, as "one hundred and five" is; without "and", "100 20" is a list.
+            var joinsHundreds = afterAnd && last == "big" && current % 100 == 0;
+            afterAnd = false;
             if (long.TryParse(word.Replace(",", string.Empty, StringComparison.Ordinal),
                     NumberStyles.None, CultureInfo.InvariantCulture, out var digits))
             {
@@ -481,8 +507,22 @@ public static partial class InverseTextNormalizer
                     return null;
                 }
 
+                // A digit token obeys the order of the word it stands for, and 100 or more is whole.
+                var kind = digits < 10 ? "unit" : digits < 20 ? "teen" : digits < 100 ? "ten" : "big";
+                var fits = kind switch
+                {
+                    "unit" => last is not ("unit" or "teen") && (last != "big" || joinsHundreds),
+                    "teen" or "ten" => last is not ("unit" or "teen" or "ten") && (last != "big" || joinsHundreds),
+                    _ => last is null or "scale",
+                };
+                if (!fits)
+                {
+                    return null;
+                }
+
                 current += digits;
-                last = digits < 10 ? "unit" : digits < 20 ? "teen" : digits < 100 ? "ten" : "big";
+                // "45" is already whole: nothing smaller joins it, so "45 5" stays two numbers.
+                last = kind == "ten" && digits % 10 != 0 ? "unit" : kind;
                 seen = true;
             }
             else if (Units.TryGetValue(word, out var unit))
@@ -556,6 +596,13 @@ public static partial class InverseTextNormalizer
                     return null;
                 }
 
+                // A thousand or million that repeats or grows starts another amount.
+                if (scale >= lastScale)
+                {
+                    return null;
+                }
+
+                lastScale = scale;
                 total += (current == 0 ? 1 : current) * scale;
                 current = 0;
                 last = "scale";
@@ -640,7 +687,8 @@ public static partial class InverseTextNormalizer
             $@"\b(?<whole>{NumberOrDigitRun})\s+(?:point|dot)\s+(?<fraction>(?:{DigitWordAlternation})(?:\s+(?:{DigitWordAlternation}))*)(?:\s+(?<scale>thousand|million|billion))?\b",
             match =>
             {
-                var whole = WordsToInteger(SplitWords(match.Groups["whole"].Value));
+                var words = SplitWords(match.Groups["whole"].Value);
+                var whole = WordsToInteger(words)?.ToString(CultureInfo.InvariantCulture) ?? DigitString(words);
                 if (whole is null)
                 {
                     return match.Value;
@@ -670,15 +718,51 @@ public static partial class InverseTextNormalizer
                     return match.Value;
                 }
 
-                return (match.Groups["sign"].Success ? "negative " : string.Empty) + "0." + fraction;
+                var sign = match.Groups["sign"];
+                var word = !sign.Success ? string.Empty : char.IsUpper(sign.Value[0]) ? "Negative " : "negative ";
+                return word + "0." + fraction;
             });
+    }
+
+    // "two four oh seven point one": two or more single digits read out are one number (2407.1). Nine at
+    // most, so that a following "billion" still fits a long.
+    private static string? DigitString(List<string> words) =>
+        words.Count is >= 2 and <= 9 && words.All(word => Units.TryGetValue(word, out var value) && value < 10)
+            ? string.Concat(words.Select(word => Units[word].ToString(CultureInfo.InvariantCulture)))
+            : null;
+
+    // "two or three hundred" and "between two and three hundred" share one "hundred" and can be read two
+    // ways, so the words stay. "five to one hundred" cannot.
+    private static string ProtectSharedScales(string input, List<string> protectedSpans)
+    {
+        var tensUnit = $@"(?:{Alternation(Tens.Keys)})(?:\s+(?:{Alternation(Units.Where(pair => pair.Value is >= 1 and <= 9).Select(pair => pair.Key))}))?";
+        var left = $@"(?:{tensUnit}|{Alternation(Units.Where(pair => pair.Value is >= 1 and <= 19).Select(pair => pair.Key))}|\d{{1,2}})";
+        var right = $@"(?:{tensUnit}|{Alternation(Units.Where(pair => pair.Value is >= 2 and <= 19).Select(pair => pair.Key))}|[2-9]|\d\d)";
+        return Replace(
+            input,
+            $@"\b(?:between\s+(?<low>{left})\s+and|(?<low>{left})\s+(?:or|to))\s+(?<high>{right})\s+(?:hundred|thousand|million|billion)\b",
+            // Only rising numbers can share it: "ten to two hundred" is 10 to 200. And in "one hundred and
+            // five to two hundred" the "five" belongs to the hundred before it.
+            match => WordsToInteger(SplitWords(match.Groups["low"].Value)) >= WordsToInteger(SplitWords(match.Groups["high"].Value)) ||
+                Regex.IsMatch(
+                    input.AsSpan(0, match.Index),
+                    @"(?:hundred|thousand|million|billion)(?:\s+and)?\s*$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
+                ? match.Value
+                : ProtectValue(match.Value, protectedSpans));
+    }
+
+    private static bool StartsSentence(string text, int index)
+    {
+        var before = text.AsSpan(0, index).TrimEnd();
+        return before.IsEmpty || before[^1] is '.' or '!' or '?';
     }
 
     private static string NormalizeMoneyAndPercent(string input)
     {
         var result = Replace(
             input,
-            $@"{NotAfterDigitOrDot}\b(?:and\s+)?(?<dollars>{NumberOrDigitRun})\s+dollars?(?:\s+and\s+(?<cents>{NumberOrDigitRun})\s+cents?)?\b",
+            $@"{NotAfterDigitOrDot}\b(?<dollars>{NumberOrDigitRun})\s+dollars?(?:\s+and\s+(?<cents>{NumberOrDigitRun})\s+cents?)?\b",
             match =>
             {
                 var dollars = WordsToInteger(SplitWords(match.Groups["dollars"].Value));
@@ -697,7 +781,7 @@ public static partial class InverseTextNormalizer
             });
         result = Replace(
             result,
-            $@"{NotAfterDigitOrDot}\b(?:and\s+)?(?<cents>{NumberRun})\s+cents?\b",
+            $@"{NotAfterDigitOrDot}\b(?<cents>{NumberRun})\s+cents?\b",
             match => WordsToInteger(SplitWords(match.Groups["cents"].Value)) is long cents
                 ? match.Groups[Lead].Value + (cents / 100m).ToString("$0.00", CultureInfo.InvariantCulture)
                 : match.Value);
@@ -721,6 +805,18 @@ public static partial class InverseTextNormalizer
                     ? ParseClockPart(SplitWords(match.Groups["minute"].Value))
                     : 0;
                 if (hour is null || minute is null || hour is < 1 or > 12 || minute is < 0 or > 59)
+                {
+                    return match.Value;
+                }
+
+                // "Which one am I supposed to use?" is the verb. "at one am I ..." is the time.
+                if (!match.Groups["minute"].Success &&
+                    match.Value.EndsWith(" am", StringComparison.OrdinalIgnoreCase) &&
+                    Regex.IsMatch(input.AsSpan(match.Index + match.Length), @"^\s+I\b", RegexOptions.CultureInvariant) &&
+                    !Regex.IsMatch(
+                        input.AsSpan(0, match.Groups["hour"].Index),
+                        @"\b(?:at|by|until|till|from|around|about|before|after)\s+$",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 {
                     return match.Value;
                 }
@@ -757,7 +853,9 @@ public static partial class InverseTextNormalizer
 
     private static string NormalizeDates(string input) => Replace(
         input,
-        $@"\b(?<month>{Alternation(Months.Keys)})\s+(?<day>{OrdinalAlternation}|\d{{1,2}}),?\s+(?<year>(?:{NumberWordAlternation})(?:\s+(?:{NumberWordAlternation})){{1,3}})\b",
+        // The year never starts or ends with "and": that word is the speaker's. The first shape is the one
+        // year of five words, "two thousand and twenty six".
+        $@"\b(?<month>{Alternation(Months.Keys)})\s+(?<day>{OrdinalAlternation}|\d{{1,2}}),?\s+(?<year>two\s+thousand\s+and\s+(?:{Alternation(Tens.Keys)})\s+(?:{DigitWordAlternation})|(?:{NumberWordNoAndAlternation})(?:\s+(?:{NumberWordAlternation})){{0,2}}\s+(?:{NumberWordNoAndAlternation}))\b",
         match =>
         {
             var dayText = match.Groups["day"].Value;
@@ -765,7 +863,8 @@ public static partial class InverseTextNormalizer
                 ? numericDay
                 : ParseOrdinal(dayText);
             var year = ParseYear(SplitWords(match.Groups["year"].Value));
-            if (day is < 1 or > 31 || year is null)
+            // "March third twenty five people came" counts people: a year here is 1000 to 2999.
+            if (day is < 1 or > 31 || year is null or < 1000 or > 2999)
             {
                 return match.Value;
             }
@@ -776,8 +875,27 @@ public static partial class InverseTextNormalizer
     private static string NormalizeYears(string input)
     {
         var century = Alternation(["fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]);
+        // "the nineteen eighties" is the 1980s. "I deposited nineteen fifties" counts bank notes, so a decade
+        // needs a word a date follows, or the start of a sentence; "twenty" needs one of the narrower four.
         var result = Replace(
             input,
+            $@"\b(?<century>{century})\s+(?<decade>twenties|thirties|forties|fifties|sixties|seventies|eighties|nineties)\b",
+            match => !(match.Groups["century"].Value.Equals("twenty", StringComparison.OrdinalIgnoreCase)
+                    ? Regex.IsMatch(
+                        input.AsSpan(0, match.Index),
+                        @"\b(?:the|early|late|mid)[\s-]+$",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                    : StartsSentence(input, match.Index) || Regex.IsMatch(
+                        input.AsSpan(0, match.Index),
+                        @"\b(?:the|early|late|mid|in|of|a|an|from|since|during|until|and|or|to|through)[\s-]+$",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                ? match.Value
+                : (Units.TryGetValue(match.Groups["century"].Value, out var hundreds)
+                        ? hundreds * 100 + Tens[match.Groups["decade"].Value[..^3] + "y"]
+                        : 2000 + Tens[match.Groups["decade"].Value[..^3] + "y"])
+                    .ToString(CultureInfo.InvariantCulture) + "s");
+        result = Replace(
+            result,
             $@"\b(?<century>{century})\s+(?<low>(?:{Alternation(Tens.Keys)})(?:\s+(?:{Alternation(Units.Where(pair => pair.Value is >= 1 and <= 9).Select(pair => pair.Key))}))?|(?:{Alternation(Units.Where(pair => pair.Value is >= 10 and <= 19).Select(pair => pair.Key))})|(?:oh|o)\s+(?:{Alternation(Units.Where(pair => pair.Value is >= 1 and <= 9).Select(pair => pair.Key))}))\b",
             match => ParseYear(SplitWords(match.Value))?.ToString(CultureInfo.InvariantCulture) ?? match.Value);
         return Replace(
@@ -791,11 +909,7 @@ public static partial class InverseTextNormalizer
                     return match.Value;
                 }
 
-                var trailingAnd = match.Groups["low"].Value.TrimEnd()
-                    .EndsWith(" and", StringComparison.OrdinalIgnoreCase)
-                    ? " and"
-                    : string.Empty;
-                return (2000 + low).ToString(CultureInfo.InvariantCulture) + trailingAnd;
+                return (2000 + low).ToString(CultureInfo.InvariantCulture);
             });
     }
 
@@ -834,6 +948,17 @@ public static partial class InverseTextNormalizer
             }
 
             var hasWordZero = tokens.Any(token => token is "zero" or "oh" or "o");
+            // "Oh one more thing." and "and oh two people called" are an exclamation, not 01 and 02.
+            if (tokens is ["oh", _] &&
+                char.IsLetter(input.AsSpan(match.Index + match.Length).TrimStart() is [var next, ..] ? next : '.') &&
+                (StartsSentence(input, match.Index) || Regex.IsMatch(
+                    input.AsSpan(0, match.Index),
+                    @"(?:,|\b(?:and|but|so))\s*$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
+            {
+                return match.Value;
+            }
+
             return hasWordZero && joined.Length <= 6 ? " " + joined + " " : match.Value;
         });
 
@@ -884,18 +1009,25 @@ public static partial class InverseTextNormalizer
     {
         var result = Replace(
             input,
-            $@"\bbetween\s+(?<left>{NumberOrDigitRun})\s+and\s+(?<right>{NumberOrDigitRun})\b",
+            $@"\b(?<word>between)\s+(?<left>{NumberOrDigitRun})\s+and\s+(?<right>{NumberOrDigitRun})\b",
             match => match.Groups["left"].Value.Contains(" and ", StringComparison.OrdinalIgnoreCase) ||
-                    TouchesDashedNumber(input, match)
+                    TouchesDashedNumber(input, match) ||
+                    // "between nine and 11:00 AM": the right end is a clock time.
+                    input.AsSpan(match.Index + match.Length) is [':', var digit, ..] && char.IsAsciiDigit(digit)
                 ? match.Value
-                : TryRange(match.Groups["left"].Value, match.Groups["right"].Value, "between ") ?? match.Value);
+                : TryRange(match.Groups["left"].Value, match.Groups["right"].Value, match.Groups["word"].Value + " ", "-") ??
+                    match.Value);
         var beforeRanges = result;
         result = Replace(
             result,
-            $@"\b(?<left>{NumberOrDigitRun})\s+(?:to|through)\s+(?<right>{NumberOrDigitRun})\b",
+            $@"\b(?<left>{NumberOrDigitRun})\s+(?<word>to|through)\s+(?<right>{NumberOrDigitRun})\b",
             match => TouchesDashedNumber(beforeRanges, match)
                 ? match.Value
-                : TryRange(match.Groups["left"].Value, match.Groups["right"].Value, string.Empty) ?? match.Value);
+                : TryRange(
+                    match.Groups["left"].Value,
+                    match.Groups["right"].Value,
+                    string.Empty,
+                    FollowsFrom(beforeRanges, match.Index) ? $" {match.Groups["word"].Value} " : "-") ?? match.Value);
         result = Replace(
             result,
             $@"\b(?<values>{NumberOrDigitRun}(?:\s+slash\s+{NumberOrDigitRun})+)\b",
@@ -918,6 +1050,14 @@ public static partial class InverseTextNormalizer
             });
     }
 
+    // After "from", "to" is a change as often as a range ("upgrade from 16 to 17"), so the word stays. The
+    // one word skipped covers "from version 16" and "from about 5"; the digits are the earlier groups of a
+    // number such as "10 000".
+    private static bool FollowsFrom(string text, int index) => Regex.IsMatch(
+        text.AsSpan(0, index),
+        @"\bfrom(?:\s+\p{L}+)?\s+(?:[\d,]+\s+)*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft);
+
     // A range joins two whole numbers, never a piece of a dashed one: "send 500 to 212-555-0147" stays.
     private static bool TouchesDashedNumber(string text, Match match)
     {
@@ -930,7 +1070,7 @@ public static partial class InverseTextNormalizer
     {
         var result = Replace(
             input,
-            $@"\b(?<lead>(?:(?:{NumberWordAlternation})\s+)*(?:hundred|thousand|million|billion)(?:\s+and)?)\s+(?<tail>{SimpleOrdinalAlternation})\b",
+            $@"\b(?<lead>(?:(?:{NumberWordNoAndAlternation}){NumberGap})*(?:hundred|thousand|million|billion)(?:\s+and)?)\s+(?<tail>{SimpleOrdinalAlternation})\b",
             match =>
             {
                 var next = Regex.Match(
@@ -1008,15 +1148,6 @@ public static partial class InverseTextNormalizer
         match =>
         {
             var words = SplitWords(match.Value);
-            var trailingAndCount = 0;
-            while (words.Count > 0 && words[^1].Equals("and", StringComparison.OrdinalIgnoreCase))
-            {
-                words.RemoveAt(words.Count - 1);
-                trailingAndCount++;
-            }
-
-            var trailingAnd = string.Concat(Enumerable.Repeat(" and", trailingAndCount));
-
             var value = WordsToInteger(words);
             if (value is null)
             {
@@ -1028,7 +1159,7 @@ public static partial class InverseTextNormalizer
                 if (words.Count >= 2 && Units.TryGetValue(words[^1], out var dosage) &&
                     dosage is >= 1 and < 10 && UnitNouns.Contains(nextAfterFailure))
                 {
-                    return string.Join(' ', words.Take(words.Count - 1)) + " " + dosage + trailingAnd;
+                    return string.Join(' ', words.Take(words.Count - 1)) + " " + dosage;
                 }
 
                 return match.Value;
@@ -1093,7 +1224,7 @@ public static partial class InverseTextNormalizer
                     afterText,
                     @"^-(?:mile|foot|feet|inch|yard|pound|ounce|kilogram|gram|meter|metre|liter|litre|gallon|cup|degree)s?\b",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            return value >= 10 || force ? FormatInteger(value.Value) + trailingAnd : match.Value;
+            return value >= 10 || force ? FormatInteger(value.Value) : match.Value;
         });
 
     private static string ApplyPunctuation(
@@ -1410,7 +1541,7 @@ public static partial class InverseTextNormalizer
         {
             var left = WordsToInteger(words[..split]);
             var right = WordsToInteger(words[split..]);
-            if (left is >= 10 and <= 99 && right is >= 0 and <= 99)
+            if (left is >= 10 and <= 99 && right is >= 10 and <= 99)
             {
                 return left * 100 + right;
             }
@@ -1419,12 +1550,15 @@ public static partial class InverseTextNormalizer
         return WordsToInteger(words);
     }
 
-    private static string? TryRange(string leftText, string rightText, string prefix)
+    // An end the engine already wrote in digits stays as written, so a year gets no comma ("1920-1995").
+    private static string? TryRange(string leftText, string rightText, string prefix, string join)
     {
         var left = WordsToInteger(SplitWords(leftText));
         var right = WordsToInteger(SplitWords(rightText));
+        static string Write(string text, long value) =>
+            text.All(c => char.IsAsciiDigit(c) || c == ',') ? text : FormatInteger(value);
         return left is not null && right is not null
-            ? $"{prefix}{FormatInteger(left.Value)}-{FormatInteger(right.Value)}"
+            ? $"{prefix}{Write(leftText, left.Value)}{join}{Write(rightText, right.Value)}"
             : null;
     }
 

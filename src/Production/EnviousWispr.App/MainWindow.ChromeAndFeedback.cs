@@ -84,7 +84,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Asks before something that cannot be undone.</summary>
-    private async Task<bool> ConfirmAsync(string title, string body, string confirmLabel)
+    private async Task<bool> ConfirmAsync(string title, string body, string confirmLabel, string closeLabel = "Keep them")
     {
         var dialog = new ContentDialog
         {
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
             Content = body,
             PrimaryButtonText = confirmLabel,
             PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
-            CloseButtonText = "Keep them",
+            CloseButtonText = closeLabel,
             DefaultButton = ContentDialogButton.Close,
         };
 

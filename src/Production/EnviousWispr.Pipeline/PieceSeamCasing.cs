@@ -12,6 +12,16 @@ public static class PieceSeamCasing
     /// <param name="reading">What the engine returned, for the language; without one the text is read for it.</param>
     /// <param name="oracle">The word lists. The default loads a language's list the first time it is needed.</param>
     public static Func<string, string, string> For(Transcript? reading, ISeamCasingOracle? oracle = null) =>
+        Recasing(reading, oracle, lowerWithoutWordList: true);
+
+    /// <summary>The recasing for a piece of a file: without a word list the capital stays.</summary>
+    public static Func<string, string, string> ForFile(Transcript reading) =>
+        Recasing(reading, oracle: null, lowerWithoutWordList: false);
+
+    private static Func<string, string, string> Recasing(
+        Transcript? reading,
+        ISeamCasingOracle? oracle,
+        bool lowerWithoutWordList) =>
         (left, piece) => CursorInsertionRepair.CasePieceAfter(
             left,
             piece,
@@ -21,5 +31,6 @@ public static class PieceSeamCasing
                     reading?.DetectedLanguage is not null,
                     reading?.DetectedLanguage),
                 string.Concat(left, " ", piece)).Language,
-            oracle ?? SeamCasingOracleRuntime.Shared);
+            oracle ?? SeamCasingOracleRuntime.Shared,
+            lowerWithoutWordList);
 }

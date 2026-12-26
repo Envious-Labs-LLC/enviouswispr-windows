@@ -57,6 +57,8 @@ public sealed class TextSeamTests
     [InlineData("We are done um. Next item.", "We are done. Next item.")]
     [InlineData("Um, so I think we should go.", "So I think we should go.")]
     [InlineData("Yes. Um, so we go.", "Yes. So we go.")]
+    [InlineData("Um. Uh.", "")]
+    [InlineData("Um. Uh. We go.", "We go.")]
     public void AHesitationDoesNotTakeTheSentenceEndWithIt(string said, string expected) =>
         Assert.Equal(expected, FillerWordRemover.Remove(said, "en"));
 

@@ -258,9 +258,15 @@ public static class CursorInsertionRepair
     /// </summary>
     /// <remarks>
     /// A language with no word list keeps the older rule, lowering a plainly capitalised word. A
-    /// language that could not be told keeps the capital.
+    /// language that could not be told keeps the capital. A file turns the older rule off with
+    /// <paramref name="lowerWithoutWordList"/>: its pieces kept every capital before, names included.
     /// </remarks>
-    public static string CasePieceAfter(string left, string piece, string? languageCode, ISeamCasingOracle oracle)
+    public static string CasePieceAfter(
+        string left,
+        string piece,
+        string? languageCode,
+        ISeamCasingOracle oracle,
+        bool lowerWithoutWordList)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentException.ThrowIfNullOrEmpty(piece);
@@ -273,7 +279,7 @@ public static class CursorInsertionRepair
 
         if (oracle.PolicyFor(baseCode) is null)
         {
-            return LowerIfPlainlyCapitalised(piece);
+            return lowerWithoutWordList ? LowerIfPlainlyCapitalised(piece) : piece;
         }
 
         var bare = SeamCasingPolicies.ExtractBareFirstWord(piece);

@@ -118,18 +118,17 @@ public sealed class CustomWordImportTests
     }
 
     /// <summary>
-    /// The stated limit, asserted so it stays a KNOWN limit rather than becoming a surprise. A
-    /// quoted field containing a comma splits into three parts and is refused, which is visible.
-    /// Half a CSV parser would succeed on the easy rows and mangle exactly the ones a user could
-    /// not predict.
+    /// A field in quotes keeps its separators, which is how a spreadsheet and our own export write it. A
+    /// quote that does not close the field is no quoting, so the line is still refused rather than guessed at.
     /// </summary>
     [Fact]
-    public void AQuotedFieldContainingASeparatorIsRefusedRatherThanGuessedAt()
+    public void AQuotedFieldKeepsItsSeparatorsAndABrokenOneIsRefused()
     {
-        var plan = Read("\"hello, world\",Greeting");
+        Assert.Equal("hello, world", Assert.Single(Read("\"hello, world\",Greeting").Additions).SpokenForm);
 
-        Assert.Empty(plan.Additions);
-        Assert.Equal(1, plan.UnreadableCount);
+        var broken = Read("\"hello, world\" x,Greeting");
+        Assert.Empty(broken.Additions);
+        Assert.Equal(1, broken.UnreadableCount);
     }
 
     [Fact]
