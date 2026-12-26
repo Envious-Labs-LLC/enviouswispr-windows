@@ -25,7 +25,7 @@ public sealed class DataClaimTests
     {
         var method = Source("App.UserData.cs").Split("private async Task DeleteAllDataAndLeaveAsync()")[1].Split("private bool DeleteStoredCredentials()")[0];
 
-        Assert.Matches(@"(?m)^\s*(_ = )?await _startupRegistration\.SetEnabledAsync\(enabled: false\)", method);
+        Assert.Matches(@"(?s)startAtSignInOff = _startupRegistration\.SetEnabledAsync\(enabled: false\).*_exitRequested = true.*await startAtSignInOff.*EraseDataDirectory", method);
         Assert.Contains("when you sign in", MainWindow.Split("DeleteAllDataConfirmation =")[1].Split(';')[0]);
     }
 

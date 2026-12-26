@@ -107,8 +107,9 @@ public partial class App
         {
             _credentialsRemaining = !DeleteStoredCredentials();
 
-            // The start at sign-in is an entry Windows keeps outside the data folder (#659).
-            await _startupRegistration.SetEnabledAsync(enabled: false).ConfigureAwait(true);
+            // The start at sign-in is an entry Windows keeps outside the data folder (#659). Started here and
+            // awaited after the exit: nothing may yield before the deletion is armed, or a tray Exit gets in.
+            var startAtSignInOff = _startupRegistration.SetEnabledAsync(enabled: false);
             if (!DataDirectoryEraser.CanErase(_dataDirectory))
             {
                 // A DATA FOLDER THAT IS A LINK, A FILE OR A DRIVE ROOT IS NEVER EMPTIED OR WRITTEN INTO, so no
@@ -122,6 +123,7 @@ public partial class App
             Volatile.Write(ref _dataDeletion, DeletionPending);
             _exitRequested = true;
             await PrepareForExitAsync().ConfigureAwait(true);
+            await startAtSignInOff.ConfigureAwait(true);
             await Task.Run(EraseDataDirectory).ConfigureAwait(true);
         }
         finally
