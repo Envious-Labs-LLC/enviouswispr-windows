@@ -57,7 +57,14 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
 
         Assert.Equal(stretches.Split('|'), turns.Select(turn => turn.Text));
         Assert.Equal([60_000L, 63_400L], turns.Select(turn => turn.StartMs));
+        // Read as one block again, the text is as the engine wrote it.
+        Assert.Equal($"[01:00] Call audio: {said}", MeetingTextUtilities.ComposePlainTranscript(turns));
     }
+
+    [Fact]
+    public void AQuoteMarkTimedApartDoesNotMoveAStretchToTheStartOfItsMinute() =>
+        Assert.Equal(80_000, Assert.Single(MeetingTextUtilities.SplitAtPauses(MeetingTrackKind.System, "« Oui.",
+            [Token("«", 20), Token(" Oui.", 20)], 60_000, 120_000)).StartMs);
 
     [Fact]
     public void SubtitlesShowBothPeopleOnTheirWordsAndLongEnoughToRead()

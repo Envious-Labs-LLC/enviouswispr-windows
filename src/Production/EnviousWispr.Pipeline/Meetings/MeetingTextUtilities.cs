@@ -112,13 +112,25 @@ public static class MeetingTextUtilities
     {
         var offset = spans[0].Utf16Start;
         var text = pieceText[offset..spans[^1].Utf16End];
+        // A guessed time, such as a quote mark's, must not stretch the turn beyond the words that were heard.
+        var heard = spans.Where(span => span.Provenance != TranscriptTimingProvenance.Estimated).ToArray();
+        var from = heard.Length > 0 ? heard.Min(span => span.StartMs) : spans[0].StartMs;
+        var to = heard.Length > 0 ? heard.Max(span => span.EndMs) : spans.Max(span => span.EndMs);
         long[] timings =
         [
             .. spans.SelectMany(span => (long[])
-                [span.Utf16Start - offset, pieceStartMs + span.StartMs, pieceStartMs + span.EndMs]),
+            [
+                span.Utf16Start - offset,
+                pieceStartMs + Math.Clamp(span.StartMs, from, to),
+                pieceStartMs + Math.Clamp(span.EndMs, from, to),
+            ]),
         ];
-        return new(Guid.NewGuid(), track, timings[1], pieceStartMs + spans.Max(span => span.EndMs), text, text, timings);
+        return new(Guid.NewGuid(), track, pieceStartMs + from, pieceStartMs + to, text, text, timings);
     }
+
+    // Japanese and Chinese put no space between sentences.
+    private static bool WritesWithoutSpaces(char character) =>
+        character is (>= '\u3000' and <= '\u30FF') or (>= '\u3400' and <= '\u9FFF') or (>= '\uFF00' and <= '\uFFEF');
 
     public static string ComposePlainTranscript(IReadOnlyList<MeetingTranscriptTurn> turns)
     {
@@ -142,7 +154,13 @@ public static class MeetingTextUtilities
             if (block is { TextTimings: not null } && turn.TextTimings is not null && turn.Track == block.Track &&
                 (turn.EndMs - block.StartMs <= MeetingAudioFormat.SegmentSeconds * 1000L || !".?!…。？！".Contains(sb[^1])))
             {
-                sb.Append(' ').Append(turn.Text.Trim());
+                var next = turn.Text.Trim();
+                if (!(WritesWithoutSpaces(sb[^1]) && WritesWithoutSpaces(next[0])))
+                {
+                    sb.Append(' ');
+                }
+
+                sb.Append(next);
                 continue;
             }
 
