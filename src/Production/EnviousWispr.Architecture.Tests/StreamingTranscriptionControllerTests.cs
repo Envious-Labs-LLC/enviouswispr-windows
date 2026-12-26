@@ -462,22 +462,112 @@ public sealed class StreamingTranscriptionControllerTests
         Assert.Equal("one three four five", (await Release(world, Pieces(3000, 3000, 3000, 3000))).Text);
     }
 
-    // Dropping the empty piece would lose whatever a long stretch held, so the whole take is read instead.
-    [Fact]
-    public async Task APairTooLongToSendGivesUpTheHeadStartInsteadOfDroppingTheEmptyPiece()
+    /// <summary>
+    /// A pause found late, while an earlier piece was still being read, can make the next piece, or a held
+    /// stretch and what follows it, longer than a minute. What is sent is what the release read would send
+    /// from the same start, and the rest is read after it: nothing twice, nothing skipped (#591).
+    /// </summary>
+    [Theory]
+    [InlineData(true)] // a stretch is held for its second try
+    [InlineData(false)] // nothing is held
+    public async Task APieceLongerThanAMinuteIsCutWhereTheReleaseReadWouldCut(bool held)
     {
-        var world = await OnePieceThenAnEmptyOne(emptyMilliseconds: 25_000);
-        world.Engine.NextText = "three";
+        var world = held ? await OnePieceThenAnEmptyOne(emptyMilliseconds: 40_000) : await OnePiece();
+        var take = held ? Pieces(3000, 40_000, 25_000) : Pieces(3000, 65_000);
+        var from = world.Engine.Requests[0].Length;
+        var cut = AudioQuietCut.NextPieceLength(take.AsSpan(from), atEnd: false);
+        world.Engine.NextText = "two";
 
-        await PollOnce(world, Pieces(3000, 25_000, 40_000));
-
-        var empty = world.Engine.Requests[1];
-        Assert.Equal(empty.From + empty.Length, world.Engine.Requests[2].From);
+        await PollOnce(world, take);
         await world.Controller.StopAsync();
-        world.Engine.NextText = "whole take";
-        await Release(world, Pieces(3000, 25_000, 40_000));
-        Assert.Equal(0, world.Engine.Requests[3].From);
-        Assert.DoesNotContain(AppEventCode.StreamingHeadStartUsed, world.Log.Codes);
+        world.Engine.NextText = "three";
+        var transcript = await Release(world, take);
+
+        var sent = world.Engine.Requests[^2];
+        var tail = world.Engine.Requests[^1];
+        Assert.Equal((from, cut), (sent.From, sent.Length));
+        Assert.Equal((from + cut, take.Length - from - cut), (tail.From, tail.Length));
+        Assert.Equal("one two three", transcript.Text);
+        Assert.Contains(AppEventCode.StreamingHeadStartUsed, world.Log.Codes);
+    }
+
+    /// <summary>
+    /// The minute can fall inside the held stretch. What the cut leaves of it goes with the next piece (#591).
+    /// </summary>
+    [Fact]
+    public async Task ACutInsideTheHeldStretchLeavesItsEndForTheNextPiece()
+    {
+        var world = await OnePiece();
+        // A short dip 52 s into a sentence of 57 s: no pause, but the quietest spot near the minute.
+        (bool, int)[] held = [(false, 200), (true, 3000), (false, 1200), (true, 52_000), (false, 200), (true, 5000), (false, 1200)];
+        float[] WithDip((bool, int)[] after)
+        {
+            var samples = Build([.. held, .. after]);
+            // Just under the room's own level, so it is the quietest spot and the pauses still read as pauses.
+            for (var i = SampleRate * 564 / 10; i < SampleRate * 566 / 10; i++)
+            {
+                samples[i] = (i % 2 == 0) ? 0.0008f : -0.0008f;
+            }
+
+            return samples;
+        }
+
+        world.Engine.NextText = "";
+        await PollOnce(world, WithDip([(true, 500)]));
+        var take = WithDip([(true, 8000), (false, 1200), (true, 500)]);
+        world.Engine.NextText = "two";
+
+        await PollOnce(world, take);
+        world.Engine.NextText = "three";
+        await PollOnce(world, take);
+        await world.Controller.StopAsync();
+        world.Engine.NextText = "four";
+        var transcript = await Release(world, take);
+
+        var first = world.Engine.Requests[0];
+        var empty = world.Engine.Requests[1];
+        var pair = world.Engine.Requests[2];
+        var rest = world.Engine.Requests[3];
+        var tail = world.Engine.Requests[4];
+        Assert.Equal((first.Length, AudioQuietCut.NextPieceLength(take.AsSpan(first.Length), atEnd: false)), (pair.From, pair.Length));
+        Assert.True(pair.From + pair.Length < empty.From + empty.Length, "the cut falls inside the held stretch");
+        Assert.Equal(pair.From + pair.Length, rest.From);
+        Assert.Equal(rest.From + rest.Length, tail.From);
+        Assert.Equal(take.Length, tail.From + tail.Length);
+        Assert.Equal("one two three four", transcript.Text);
+    }
+
+    /// <summary>
+    /// A minute of noise with nobody in it reads as nothing on an engine with no speech check. It is not held
+    /// for a second try, so what was already read is kept, unless the engine says it failed (#591).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AMinuteOfNoiseThatReadsAsNothingKeepsTheHeadStart(bool degraded)
+    {
+        var world = await OnePiece();
+        var take = Build((false, 200), (true, 3000), (false, 1200))
+            .Concat(Build(0.05f, 0.05f, (true, 70_000))).ToArray();
+        world.Engine.NextText = "";
+        world.Engine.NextDegradedError = degraded
+            ? new AppError(AppErrorCode.RuntimeWorkerFailed, AppErrorStage.RuntimeWorker, CanRetry: true)
+            : null;
+
+        await PollOnce(world, take);
+        // Sent while still speaking, not left for the release read.
+        Assert.Equal(2, world.Engine.Requests.Length);
+        await world.Controller.StopAsync();
+        world.Engine.NextDegradedError = null;
+        world.Engine.NextText = "two";
+        var transcript = await Release(world, take);
+
+        var noise = world.Engine.Requests[1];
+        var last = world.Engine.Requests[^1];
+        Assert.Equal((world.Engine.Requests[0].Length, AudioQuietCut.NextPieceLength(take.AsSpan(world.Engine.Requests[0].Length), atEnd: false)), (noise.From, noise.Length));
+        Assert.Equal(degraded ? 0 : noise.From + noise.Length, degraded ? world.Engine.Requests[2].From : last.From);
+        Assert.Equal(!degraded, world.Log.Codes.Contains(AppEventCode.StreamingHeadStartUsed));
+        Assert.StartsWith(degraded ? "two" : "one two", transcript.Text, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -648,6 +738,16 @@ public sealed class StreamingTranscriptionControllerTests
         await world.Clock.WhenRegistered(registered + 1).WaitAsync(Patience);
     }
 
+    /// <summary>One piece committed as words.</summary>
+    private static async Task<World> OnePiece()
+    {
+        var world = World.Build();
+        world.Controller.Start(world.Session);
+        world.Engine.NextText = "one";
+        await PollOnce(world, Pieces(3000));
+        return world;
+    }
+
     /// <summary>One piece committed as words, then a loud one the engine answered with nothing.</summary>
     private static async Task<World> OnePieceThenAnEmptyOne(int emptyMilliseconds = 3000)
     {
@@ -664,6 +764,28 @@ public sealed class StreamingTranscriptionControllerTests
     private static Task<Transcript> Release(World world, float[] whole) =>
         world.Controller.TranscribeUsingAnyHeadStartAsync(
             world.Engine, new CapturedAudio(world.Session, whole, SampleRate, 1), CancellationToken.None);
+
+    /// <summary>A steady noise fills every pause: the long take is still read while it is spoken (#591).</summary>
+    [Fact]
+    public async Task ALongTakeWhosePausesANoiseFillsIsReadBeforeTheRelease()
+    {
+        var world = World.Build();
+        var take = Build(0.2f, 0.05f, [.. Enumerable.Repeat<(bool, int)[]>([(true, 3000), (false, 1000)], 16).SelectMany(part => part)]);
+        world.Controller.Start(world.Session);
+        world.Engine.NextText = "the first minute";
+        await PollOnce(world, take);
+        var piece = Assert.Single(world.Engine.Requests);
+
+        await world.Controller.StopAsync();
+        world.Engine.NextText = "and the rest";
+        var transcript = await Release(world, take);
+
+        Assert.Equal((0, AudioQuietCut.NextPieceLength(take, atEnd: false)), (piece.From, piece.Length));
+        var tail = world.Engine.Requests[^1];
+        Assert.Equal((piece.Length, take.Length - piece.Length), (tail.From, tail.Length));
+        Assert.Equal(2, world.Engine.Requests.Length);
+        Assert.Equal("the first minute and the rest", transcript.Text);
+    }
 
     [Fact]
     public async Task CloseAdmissionPreventsNewPollFromIssuingWhilePreservingAlreadyCommittedHeadStart()
@@ -1192,7 +1314,9 @@ public sealed class StreamingTranscriptionControllerTests
         Assert.Equal(("de", "auto"), (transcript.DetectedLanguage, transcript.RecognitionLanguage));
     }
 
-    private static float[] Build(params (bool IsSpeech, int Milliseconds)[] parts)
+    private static float[] Build(params (bool IsSpeech, int Milliseconds)[] parts) => Build(0.2f, 0.001f, parts);
+
+    private static float[] Build(float speech, float between, params (bool IsSpeech, int Milliseconds)[] parts)
     {
         var samples = new float[parts.Sum(part => SampleRate * part.Milliseconds / 1000)];
         var cursor = 0;
@@ -1201,7 +1325,7 @@ public sealed class StreamingTranscriptionControllerTests
             var length = SampleRate * milliseconds / 1000;
             for (var i = 0; i < length; i++)
             {
-                var amplitude = isSpeech ? 0.2f : 0.001f;
+                var amplitude = isSpeech ? speech : between;
                 samples[cursor + i] = (i % 2 == 0) ? amplitude : -amplitude;
             }
 
