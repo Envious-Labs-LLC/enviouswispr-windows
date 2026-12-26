@@ -25,6 +25,7 @@ public partial class App
     private WindowsPushToTalkHook? _pushToTalkHook;
     private bool _keybindCaptureActive;
     private volatile bool _pendingPushToTalkHookReconfiguration;
+    private bool _shortcutsNotRegistered;
     private volatile bool _onboardingKeyRehearsalActive;
     private IAudioCapture? _audioCapture;
     private WindowsTextTargetAdapter? _textTargetAdapter;
@@ -285,6 +286,7 @@ public partial class App
                 _pushToTalkHook.Gesture.ToString(),
                 _pushToTalkHook.RecordingMode);
             _trayIcon?.SetRecordingShortcut(_pushToTalkHook.Gesture.ToString());
+            ShowTakenShortcuts(currentDictation, _pushToTalkHook, failure: null);
             return (true, null);
         }
     }
@@ -427,10 +429,10 @@ public partial class App
                 out var error) ||
             _pushToTalkHook is null)
         {
-            _globalHotkeyLock?.Dispose();
-            _globalHotkeyLock = null;
+            // THE LOCK IS KEPT: a shortcut saved afterwards is tried at once, not at the next start. Ref: #645.
             _pushToTalkHook = null;
             _window?.SetHotkeyUnavailable(HotkeyFailureStatus(error));
+            ShowTakenShortcuts(preferences, hook: null, error);
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
                 AppEventCode.HotkeyFailed,
@@ -623,6 +625,7 @@ public partial class App
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.HotkeyReady));
 
             LogUnavailableOptionalShortcuts(_pushToTalkHook);
+            ShowTakenShortcuts(preferences, _pushToTalkHook, failure: null);
 
             var recordingShortcut = _pushToTalkHook.Gesture.ToString();
             var pasteShortcut = _pushToTalkHook.PasteLastGesture?.ToString();
@@ -720,6 +723,7 @@ public partial class App
 
         if (PushToTalkSignal.Pressed == args.Signal && TryRefuseDictationDuringMeeting(args.Signal))
         {
+            _pushToTalkHook?.RefusePress();
             return;
         }
 
@@ -739,6 +743,7 @@ public partial class App
 
         if (_runtime is null)
         {
+            _pushToTalkHook?.RefusePress();
             return;
         }
 
@@ -822,7 +827,8 @@ public partial class App
             !string.Equals(previousDictation.RecordUnpolishedGesture, nextDictation.RecordUnpolishedGesture, StringComparison.Ordinal) ||
             !string.Equals(previousDictation.RecordTranslateGesture, nextDictation.RecordTranslateGesture, StringComparison.Ordinal);
 
-        if (shortcutsChanged || _pendingPushToTalkHookReconfiguration)
+        // A KEY WINDOWS REFUSED IS TRIED AGAIN AT EVERY SAVE: the other program may have let go of it.
+        if (shortcutsChanged || _pendingPushToTalkHookReconfiguration || _shortcutsNotRegistered)
         {
             _ = ReconfigurePushToTalkHookFromSettingsAsync();
         }
@@ -873,6 +879,7 @@ public partial class App
             {
                 var failureStatus = HotkeyFailureStatus(error);
                 _window?.SetHotkeyUnavailable(failureStatus);
+                ShowTakenShortcuts(currentDictation, hook: null, error);
                 PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Warning(failureStatus)));
                 _logger.Write(new AppLogEntry(
                     DateTimeOffset.UtcNow,
@@ -892,6 +899,7 @@ public partial class App
             _pushToTalkHook.Signalled += OnPushToTalkSignalled;
             _pushToTalkHook.SetCapturingKeybind(_keybindCaptureActive);
             LogUnavailableOptionalShortcuts(_pushToTalkHook);
+            ShowTakenShortcuts(currentDictation, _pushToTalkHook, failure: null);
             var pasteShortcut = _pushToTalkHook.PasteLastGesture?.ToString();
             var copyShortcut = _pushToTalkHook.CopyLastGesture?.ToString();
             _window?.SetHotkeyReady(
@@ -928,10 +936,32 @@ public partial class App
         return _sessionCoordinator.TryHold(SessionHolder.SpeechEngineSwitch);
     }
 
+    /// <summary>The shortcuts page names each saved key Windows would not give us. Ref: #645.</summary>
+    private void ShowTakenShortcuts(DictationPreferences dictation, WindowsPushToTalkHook? hook, AppError? failure)
+    {
+        const LastDictationShortcutState Taken = LastDictationShortcutState.Unavailable;
+        var taken = new (bool IsTaken, GeneralShortcutField Field, string? Keys)[]
+            {
+                (failure?.Code == AppErrorCode.HotkeyConflict, GeneralShortcutField.Recording, dictation.PushToTalkGesture),
+                (hook?.CancelState == Taken, GeneralShortcutField.Cancel, dictation.CancelGesture),
+                (hook?.QuickAddState == Taken, GeneralShortcutField.QuickAdd, dictation.QuickAddGesture),
+                (hook?.PasteLastState == Taken, GeneralShortcutField.PasteLast, dictation.PasteLastGesture),
+                (hook?.CopyLastState == Taken, GeneralShortcutField.CopyLast, dictation.CopyLastGesture),
+                (hook?.RecordUnpolishedState == Taken, GeneralShortcutField.RecordUnpolished, dictation.RecordUnpolishedGesture),
+                (hook?.RecordTranslateState == Taken, GeneralShortcutField.RecordTranslate, dictation.RecordTranslateGesture),
+            }
+            .Where(shortcut => shortcut.IsTaken)
+            .ToDictionary(shortcut => shortcut.Field, shortcut => shortcut.Keys ?? string.Empty);
+        _shortcutsNotRegistered = hook is null || taken.Count > 0;
+        _window?.SetTakenShortcuts(taken);
+    }
+
     private void LogUnavailableOptionalShortcuts(WindowsPushToTalkHook hook)
     {
         foreach (var state in new[]
                  {
+                     hook.CancelState,
+                     hook.QuickAddState,
                      hook.PasteLastState,
                      hook.CopyLastState,
                      hook.RecordUnpolishedState,

@@ -167,6 +167,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
     private CancellationTokenSource? _processing;
     private CancellationTokenSource? _escapeCancel;
     private bool _escapeRecoveryForSession;
+    private bool _refusalOnScreen;
     private bool _activeTakeAllowsShortHold;
     private DictationPolishIntent _activeTakePolishIntent;
     private DictationTranslationTarget? _activeTakeTranslationTarget;
@@ -615,8 +616,27 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
             SessionCommandKind.Interruption => InterruptAsync(command),
             SessionCommandKind.Timeout => TimeOutAsync(command),
             SessionCommandKind.CaptureFault => HandleCaptureFaultAsync(command),
-            _ => ExecutePushToTalkAsync(command, stoppingToken),
+            _ => MarkRefusedPressAsync(
+                // A PromotionOnly press only upgrades a recording; it never starts one.
+                command.Signal == PushToTalkSignal.Pressed && !command.PromotionOnly,
+                ExecutePushToTalkAsync(command, stoppingToken)),
         };
+    }
+
+    /// <remarks>
+    /// A PRESS THAT LEAVES NO RECORDING WAS REFUSED, whatever refused it: memory, the microphone, a fault. It is said
+    /// on the result so the key forgets the press (#645). Said here, over every way out of the signal.
+    /// </remarks>
+    private async Task<SessionCommandResult> MarkRefusedPressAsync(bool starts, Task<SessionCommandResult> running)
+    {
+        var result = await running.ConfigureAwait(false);
+        if (!starts)
+        {
+            return result;
+        }
+
+        _refusalOnScreen = _controller.CurrentSession?.State != DictationSessionState.Recording;
+        return _refusalOnScreen ? result with { PressRefused = true } : result;
     }
 
     private async Task<SessionCommandResult> HandleCaptureFaultAsync(SessionCommand command)
@@ -1225,7 +1245,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     }
                 }
 
-                if (!(optimisticRecording && result.Kind == SessionTransitionKind.Started))
+                // AFTER A REFUSED PRESS THE PILL HOLDS THE REASON. A release or tap that finds nothing to end has a
+                // blank status, which removed it.
+                var nothingToEndAfterRefusal = _refusalOnScreen &&
+                    result.Kind == SessionTransitionKind.Ignored &&
+                    signal is PushToTalkSignal.Released or PushToTalkSignal.Discarded;
+                if (!(optimisticRecording && result.Kind == SessionTransitionKind.Started) && !nothingToEndAfterRefusal)
                 {
                     _effects.ShowTransitionStatus(result);
                 }

@@ -40,7 +40,8 @@ public sealed record SessionCommandResult(
     SessionCommandDisposition Disposition,
     DictationSessionSnapshot? Session = null,
     bool WasQueued = false,
-    SessionHolder? BusyHolder = null);
+    SessionHolder? BusyHolder = null,
+    bool PressRefused = false);
 
 /// <summary>What is holding the session when it is not a dictation.</summary>
 public enum SessionHolder

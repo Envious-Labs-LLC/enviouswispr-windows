@@ -23,6 +23,8 @@ internal readonly record struct HotkeyBinding(uint VirtualKey, HotkeyModifiers M
 internal sealed class HotkeyEdgeTracker
 {
     internal const uint EscapeVirtualKey = 0x1B;
+    private const uint FirstInputMethodKey = 0xF0;
+    private const uint LastInputMethodKey = 0xF6;
     internal const uint SpaceVirtualKey = 0x20;
 
     private readonly object _sync = new();
@@ -345,6 +347,14 @@ internal sealed class HotkeyEdgeTracker
         HotkeyModifiers activeModifiers,
         HotkeyModifiers? gestureModifiers)
     {
+        // INPUT-METHOD SWITCHES ARE NOT HELD KEYS. A Japanese keyboard sends them as unmatched halves (0xF4 up, then
+        // 0xF3 down) and Windows goes on reporting one as down, which blocked every modifier shortcut from then on.
+        // No shortcut can be bound to one.
+        if (virtualKey is >= FirstInputMethodKey and <= LastInputMethodKey)
+        {
+            return new HotkeyEdgeDecision(Consume: false);
+        }
+
         lock (_sync)
         {
             if (virtualKey == SpaceVirtualKey && _suppressedSpaceKey)
@@ -1239,6 +1249,31 @@ internal sealed class HotkeyEdgeTracker
             {
                 _heldOrdinaryKeys.RemoveWhere(vk => vk != MenuKeyMask.VirtualKeyUnassigned && !isKeyDown(vk));
             }
+
+            // Each gesture keeps its own list of other keys down, and it decides whether a press counts.
+            foreach (var track in _recordTracks)
+            {
+                track.Gesture?.ForgetReleasedKeys(isKeyDown);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The app refused the press that was just signalled. The shortcut behaves as if it had not happened: the next
+    /// press starts, and a key still down sends nothing when it is let go. Nothing while a recording is under way.
+    /// </summary>
+    public void RefusePress()
+    {
+        lock (_sync)
+        {
+            if (_recordingActive || _activeRecordTrack is not { } track)
+            {
+                return;
+            }
+
+            _activeRecordTrack = null;
+            track.OwnsActiveRecording = false;
+            track.Gesture?.RefusePress();
         }
     }
 
