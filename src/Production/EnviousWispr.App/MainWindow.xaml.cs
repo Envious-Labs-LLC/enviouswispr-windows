@@ -848,6 +848,7 @@ public sealed partial class MainWindow : Window, IDisposable
     public void ShutdownProductWindows()
     {
         _shuttingDownProductWindows = true;
+        StartMeetingPageExitSave(); // before the pages are torn down: it reads their boxes
         // Tear down loaded pages and detach any queued timers or CTS instances before shutdown.
         _pageRegistry.ShutdownLoadedPages();
         ShutdownMeetingsUi();
