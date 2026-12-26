@@ -134,7 +134,7 @@ public partial class App
                     polish is null
                         ? null
                         : SpeechOnTheCard(GraphicsMemoryNeeds.Speech(engine, _whisperPackOnDisk)) +
-                            GraphicsMemoryNeeds.Polish(polish.ModelId));
+                            GraphicsMemoryNeeds.PolishMost(polish.ModelId));
                 var processorTime = WarmUpLedger.ProcessorTimeFor(key, WarmUpStamp());
                 if (take is { Warm: true })
                 {

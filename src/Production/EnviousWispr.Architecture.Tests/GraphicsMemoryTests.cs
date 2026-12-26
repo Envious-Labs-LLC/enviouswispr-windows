@@ -72,6 +72,11 @@ public sealed class GraphicsMemoryTests
         Assert.Null(GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall));
         Assert.Null(GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Whisper, WhisperModelPack.FullPrecision));
         Assert.Null(GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.Parakeet, WhisperModelPack.Quantized));
+
+        // What each polish model held after long texts (#562); asked only when the loaded sizes fit.
+        Assert.Equal(4639 * MiB, GraphicsMemoryNeeds.PolishMost("eg-1"));
+        Assert.Equal(2940 * MiB, GraphicsMemoryNeeds.PolishMost("eg-1-mini"));
+        Assert.Equal(1352 * MiB, GraphicsMemoryNeeds.PolishMost("eg-1-micro"));
     }
 
     // Card sizes in GiB, what other programs hold in MiB, and the cleanup model loaded beside speech.

@@ -134,6 +134,19 @@ public static class GraphicsMemoryNeeds
     /// <summary>What a polish server with all its layers on the card holds.</summary>
     public static long Polish(string? egOneModelId) => EgOneMemoryFacts.PeakMemoryBytes(egOneModelId);
 
+    /// <summary>
+    /// The most that server was seen to hold (#562, measured on an NVIDIA card through the app's own
+    /// server, 50 texts of 150 to 600 words). After a few long texts the driver takes up to 1.4 GB more and
+    /// keeps it. Turning that driver path off made short requests slower, so the memory is counted instead.
+    /// </summary>
+    public static long PolishMost(string? egOneModelId) =>
+        EgOneModelCatalog.NormalizeOrDefault(egOneModelId) switch
+        {
+            EgOneModelCatalog.MiniId => 2940 * MiB,
+            EgOneModelCatalog.MicroId => 1352 * MiB,
+            _ => 4639 * MiB,
+        };
+
     /// <remarks>
     /// Other programs holding no more than the desktop does is nothing to close.
     /// </remarks>
