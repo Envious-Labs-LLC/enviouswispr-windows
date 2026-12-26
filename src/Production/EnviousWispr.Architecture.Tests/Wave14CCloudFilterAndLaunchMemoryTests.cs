@@ -31,6 +31,8 @@ public sealed class Wave14CCloudFilterAndLaunchMemoryTests
     [InlineData("gemini-antigravity-preview")]
     [InlineData("gpt-live-1")]
     [InlineData("gpt-live-1.1")]
+    [InlineData("gemini-3.5-transcribe")]
+    [InlineData("gemini-2.5-flash-native-audio-preview-12-2025")]
     [InlineData("GEMINI-OMNI-FLASH-PREVIEW")]
     [InlineData("GPT-LIVE-1.1")]
     public void CloudCatalogExcludesNonPolishOmniAntigravityAndGptLiveModelsEverywhere(string excludedId)

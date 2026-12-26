@@ -668,10 +668,11 @@ public sealed class OllamaModelsPresenterTests
                 OllamaServerState.Ready,
                 [new OllamaInstalledModel("qwen2.5:3b", 1_900_000_000, "3.1B")],
                 OllamaFound: true,
-                CloudCatalogIds: ["glm-5.1", "gpt-oss:120b"]),
+                CloudCatalogIds: ["gpt-oss:120b", "glm-5.1"]),
         };
         var presenter = new OllamaModelsPresenter(host);
         var fullView = (await presenter.RefreshAsync(null).WaitAsync(Patience))!;
+        Assert.Equal(["glm-5.1", "gpt-oss:120b"], fullView.HostedRows.Select(row => row.Id));
 
         var filtered = presenter.SetSearchQuery("glm-5.1");
         Assert.Equal("glm-5.1", filtered.SearchQuery);

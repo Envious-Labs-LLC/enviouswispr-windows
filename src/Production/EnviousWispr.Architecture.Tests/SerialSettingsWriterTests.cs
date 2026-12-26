@@ -38,6 +38,26 @@ public sealed class SerialSettingsWriterTests
     }
 
     [Fact]
+    public async Task AChangeOfProviderIsSavedWithTheModelLeftBehind()
+    {
+        var store = new BlockingStore();
+        store.LetSavesFinish();
+        var before = AppSettings.Default with
+        {
+            Preferences = AppSettings.Default.Preferences with { Polish = new(PolishProvider.OpenAI, "gpt-6-luna") },
+        };
+        using var writer = new SerialSettingsWriter(store, before);
+
+        Assert.Null(await writer.UpdateAsync(current => current with
+        {
+            Preferences = current.Preferences with { Polish = new(PolishProvider.Gemini, "gemini-3.6-flash") },
+        }).ConfigureAwait(true));
+
+        var saved = store.LastSaved!.Preferences.Polish;
+        Assert.Equal(("gpt-6-luna", "gemini-3.6-flash"), (saved.OpenAiModelId, saved.GeminiModelId));
+    }
+
+    [Fact]
     public async Task TwoOverlappingWordChangesBothSurvive()
     {
         // THE SHAPE THAT ACTUALLY HAPPENS. Two edits to the same list, each deriving its new list

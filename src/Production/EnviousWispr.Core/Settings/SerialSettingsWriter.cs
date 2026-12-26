@@ -120,6 +120,14 @@ public sealed class SerialSettingsWriter : IDisposable
                 // saving them would rewrite the file for nothing and could fail a refusal with a storage error.
                 if (!ReferenceEquals(next, _current))
                 {
+                    // NOTED HERE, WHERE EVERY CHANGE PASSES, so no page, sign-in or import can forget it (#665).
+                    next = next with
+                    {
+                        Preferences = next.Preferences with
+                        {
+                            Polish = next.Preferences.Polish.Remembering(_current.Preferences.Polish),
+                        },
+                    };
                     await _store.SaveAsync(next, cancellationToken).ConfigureAwait(false);
                     _current = next;
                 }

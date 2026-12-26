@@ -403,7 +403,7 @@ public sealed class OnboardingFlow
     /// <summary>Writes Setup's speech and AI polish choices. What the person did not change stays as it was.</summary>
     /// <param name="current">The saved settings.</param>
     /// <param name="choices">What Setup shows.</param>
-    /// <param name="suggestedModel">The model to use for a cloud service that has none yet.</param>
+    /// <param name="suggestedModel">The model to use for a service that has none yet.</param>
     /// <param name="openAiKeyStored">Whether Windows holds an OpenAI key.</param>
     /// <param name="openAiKeyEntered">Whether the person put an OpenAI key in during this Setup.</param>
     public static AppSettings WithEngineChoices(
@@ -441,7 +441,8 @@ public sealed class OnboardingFlow
                 !string.IsNullOrWhiteSpace(choices.CloudModelId) ? choices.CloudModelId.Trim()
                 : same && !string.IsNullOrWhiteSpace(polish.ModelId) ? polish.ModelId
                 : suggestedModel(provider, authMode),
-            // Setup has no list of Ollama models, so a model the person picked in Settings is kept.
+            // Setup has no list of Ollama models, so a model the person picked in Settings is kept, or brought back.
+            PolishProvider.Ollama => same ? polish.ModelId : suggestedModel(provider, authMode),
             _ => same ? polish.ModelId : null,
         };
         return current with

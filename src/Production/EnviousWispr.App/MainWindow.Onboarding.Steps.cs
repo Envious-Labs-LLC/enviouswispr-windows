@@ -341,7 +341,8 @@ public sealed partial class MainWindow
         _onboardingCloudProvider = provider;
         var kind = ToOnboardingPolishKind(provider);
         // Looking at a service does not choose it: Continue, or a key that checks out, does.
-        var defaultModel = _session.Provider.RecommendedModel(provider) ?? GetDefaultCloudModelFallback(provider);
+        var defaultModel = _session.Provider.SuggestedModel(provider, OpenAiAuthMode.ApiKey, _settings.Preferences.Polish) ??
+            GetDefaultCloudModelFallback(provider);
         var currentModel = _onboarding.Choices.PolishChoice == kind &&
             !string.IsNullOrWhiteSpace(_onboarding.Choices.CloudModelId)
             ? _onboarding.Choices.CloudModelId
