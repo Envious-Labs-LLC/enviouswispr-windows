@@ -74,7 +74,7 @@ internal sealed class ComposedSessionWorld
     public required FakePreviewEngine PreviewEngine { get; init; }
 
     /// <summary>The dictation preferences the shell would read; settable between commands, as a save is.</summary>
-    public DictationPreferences Dictation { get; set; } = DictationPreferences.Default;
+    public DictationPreferences Dictation { get; set; } = DictationPreferences.Default with { EscapeRecoveryEnabled = false };
 
     public bool LivePreviewEnabled { get; set; }
 

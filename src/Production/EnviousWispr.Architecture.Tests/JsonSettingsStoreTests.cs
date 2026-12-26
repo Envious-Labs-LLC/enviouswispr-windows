@@ -82,7 +82,7 @@ public sealed class JsonSettingsStoreTests
             Assert.Equal(
                 UserPreferences.Default with
                 {
-                    Dictation = DictationPreferences.Default with { PushToTalkGesture = "F8" },
+                    Dictation = DictationPreferences.Default with { PushToTalkGesture = "F8", EscapeRecoveryEnabled = false },
                     Polish = PolishPreferences.Default with { OpenAiAuthMode = OpenAiAuthMode.ApiKey },
                 },
                 result.Settings.Preferences);
@@ -92,6 +92,23 @@ public sealed class JsonSettingsStoreTests
             Assert.True(persisted.PreservedPreviousData);
             Assert.Equal(legacyJson, await File.ReadAllTextAsync(path + ".previous"));
             Assert.Equal(SettingsLoadStatus.Loaded, (await store.LoadAsync()).Status);
+        });
+    }
+
+    /// <summary>Undo after Escape is on for a new install only: a saved profile keeps what it has (#635).</summary>
+    [Fact]
+    public async Task ANewProfileOffersUndoAfterEscapeAndASavedOffStaysOff()
+    {
+        await WithTestDirectoryAsync(async directory =>
+        {
+            var store = new JsonSettingsStore(Path.Combine(directory, "settings.json"));
+            var fresh = (await store.LoadAsync()).Settings;
+            Assert.True(fresh.Preferences.Dictation.EscapeRecoveryEnabled);
+
+            var off = fresh.Preferences.Dictation with { EscapeRecoveryEnabled = false };
+            await store.SaveAsync(fresh with { Preferences = fresh.Preferences with { Dictation = off } });
+
+            Assert.False((await store.LoadAsync()).Settings.Preferences.Dictation.EscapeRecoveryEnabled);
         });
     }
 

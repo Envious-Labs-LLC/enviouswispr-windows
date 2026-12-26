@@ -601,7 +601,8 @@ public sealed class Wave12AInSessionAsrSalvageTests
 
     private sealed class MutablePreferences
     {
-        public DictationPreferences Value { get; set; } = DictationPreferences.Default;
+        // These tests are about salvage and Escape as a discard: Escape Recovery stays off here (#635 turned it on).
+        public DictationPreferences Value { get; set; } = DictationPreferences.Default with { EscapeRecoveryEnabled = false };
 
         public DictationPreferences Build() => Value;
     }

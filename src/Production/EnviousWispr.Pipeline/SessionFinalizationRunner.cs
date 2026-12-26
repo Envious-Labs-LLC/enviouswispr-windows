@@ -290,7 +290,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
     {
         lock (_deliveryAdmission)
         {
-            if (_escapeWindowState is not (EscapeWindowOpen or EscapeWindowClaimedByCancel))
+            // A take already held for Undo can still be thrown away, by a second Escape (#635).
+            if (_escapeWindowState == EscapeWindowClosedForDelivery)
             {
                 return false;
             }

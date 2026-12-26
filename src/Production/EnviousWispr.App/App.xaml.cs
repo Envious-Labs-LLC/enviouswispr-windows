@@ -438,6 +438,7 @@ public partial class App : Application, IAsyncDisposable
             _diagnosticExportService,
             _ollamaModelHost,
             historyRepolishService);
+        _presentation.History.EntriesDeleted += deleted => _ = _sessionPersistence.ForgetCancelledAsync(deleted);
         _presentation.DeviceCatalog().DevicesChanged += OnCatalogAudioDevicesChanged;
         var mishearingAdvisor = new AdmittedMishearingAdvisor(
             CurrentPolishSetup,

@@ -703,6 +703,8 @@ public sealed class JsonSettingsStore : ISettingsStore
                         Dictation = DictationPreferences.Default with
                         {
                             PushToTalkGesture = "F8",
+                            // An existing user too: Escape keeps discarding until they turn the switch on (#635).
+                            EscapeRecoveryEnabled = false,
                         },
                     },
                 };

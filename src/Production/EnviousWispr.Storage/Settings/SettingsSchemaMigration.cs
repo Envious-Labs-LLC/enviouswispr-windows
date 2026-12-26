@@ -66,7 +66,8 @@ internal static class SettingsSchemaMigration
             {
                 RecordingMode = DictationPreferences.Default.RecordingMode,
                 CancelGesture = DictationPreferences.Default.CancelGesture,
-                EscapeRecoveryEnabled = DictationPreferences.Default.EscapeRecoveryEnabled,
+                // Off for a profile from before the switch existed: only a new install starts with it on (#635).
+                EscapeRecoveryEnabled = false,
                 QuickAddGesture = DictationPreferences.Default.QuickAddGesture,
             },
         };

@@ -97,6 +97,8 @@ public sealed class TakeOutcomeTests
 
         await world.PressAsync();
         await world.Coordinator.SubmitAsync(signal).WaitAsync(Patience);
+        // A kept cancel writes its one line when its words are written up, after the key is answered.
+        Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(Patience));
 
         var line = Assert.Single(Endings(world));
         Assert.Equal(outcome, line.TakeOutcome);

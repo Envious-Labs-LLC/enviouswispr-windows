@@ -87,6 +87,8 @@ public partial class App
         // PUBLISHED BEFORE ANYTHING IS AWAITED, as the update install's hold is: the exit's admission close
         // gives it back, so the session's shutdown never waits its budget for a hold nobody will release.
         Volatile.Write(ref _dataDeletionHold, hold);
+        // Before the exit waits for anything: a cancelled take being written up saves no last entry.
+        _sessionCoordinator?.StopCancelledTakes();
         _ = DeleteAllDataAndLeaveAsync();
         return null;
     }
