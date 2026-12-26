@@ -80,9 +80,6 @@ public sealed partial class MainWindow
             DiagnosticRetentionDaysBox?.Value ?? obs.DiagnosticRetentionDays,
             ShareUsageMetricsToggle?.IsOn ?? obs.ShareAnonymousTelemetry,
             TelemetryAvailable: true,
-            MicrophoneComboBox is not null
-                ? (MicrophoneComboBox.SelectedItem as MicrophoneChoice)?.Id
-                : _settings.PreferredMicrophoneId,
             PasteLastHotkeyTextBox?.Text ?? dictation.PasteLastGesture,
             CopyLastHotkeyTextBox?.Text ?? dictation.CopyLastGesture,
             CasualModeToggle?.IsOn ?? dictation.CasualModeEnabled,
@@ -117,6 +114,19 @@ public sealed partial class MainWindow
             InstallUpdatesAutomatically: InstallUpdatesAutomaticallyToggle?.IsOn ?? prefs.InstallUpdatesAutomatically);
 
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
+        if (outcome.Save is { Saved: false } refused)
+        {
+            ShowSettingsRefusal(refused.Refusal!.Value);
+            return;
+        }
+
+        // EVERYTHING THAT COULD BE STORED WAS, so it applies before the shortcut is complained about.
+        PublishSettings();
+        if (outcome.Theme.HasValue)
+        {
+            ApplyTheme(outcome.Theme.Value);
+        }
+
         switch (outcome.Status)
         {
             case GeneralSaveStatus.InvalidShortcut:
@@ -131,20 +141,11 @@ public sealed partial class MainWindow
                     GeneralShortcutField.CopyLast => CopyLastHotkeyTextBox,
                     _ => HotkeyTextBox,
                 })?.Focus(FocusState.Programmatic);
-                return;
+                break;
             case GeneralSaveStatus.OverlappingShortcuts:
                 ShowMessage(GeneralSaveOutcome.OverlappingShortcutsTitle, outcome.Overlap ?? string.Empty, InfoBarSeverity.Error);
                 RefreshKeybindConflicts();
-                return;
-            case GeneralSaveStatus.NotSaved:
-                ShowSettingsRefusal(outcome.Save!.Value.Refusal!.Value);
-                return;
-        }
-
-        PublishSettings();
-        if (outcome.Theme.HasValue)
-        {
-            ApplyTheme(outcome.Theme.Value);
+                break;
         }
     }
 
@@ -544,9 +545,18 @@ public sealed partial class MainWindow
         {
             MicrophoneComboBox.SelectionChanged += (_, _) =>
             {
-                _selectedMicrophoneChoice = MicrophoneComboBox.SelectedItem as MicrophoneChoice;
+                // REFILLING THE LIST IS NOT A PICK (#649): it passes through "nothing selected".
+                if (_isRefreshingMicrophones || MicrophoneComboBox.SelectedItem is not MicrophoneChoice picked)
+                {
+                    return;
+                }
+
+                _selectedMicrophoneChoice = picked;
                 RefreshMicrophoneInputChannelUi();
-                _ = TriggerAutoSaveAsync();
+                if (!_isApplyingSettings)
+                {
+                    _ = SaveMicrophoneChoiceAsync(picked.Id);
+                }
             };
         }
 
@@ -1102,7 +1112,13 @@ public sealed partial class MainWindow
 
     public void SyncExternalSettingsUpdate()
     {
+        var microphoneBefore = _settings.PreferredMicrophoneId;
         _settings = _session.Settings.Current;
+        if (!string.Equals(microphoneBefore, _settings.PreferredMicrophoneId, StringComparison.Ordinal))
+        {
+            _ = LoadMicrophonesAsync();
+        }
+
         RefreshMicrophonePassedOverNote();
         ApplyUserDataRefresh(UserDataRefreshScope.Dictionary | UserDataRefreshScope.VocabularyPacks);
         RefreshLearnMemoryUi();
@@ -1124,6 +1140,20 @@ public sealed partial class MainWindow
 
         PublishSettings();
         return true;
+    }
+
+    private async Task SaveMicrophoneChoiceAsync(string? deviceId)
+    {
+        var result = await _session.Settings
+            .SaveAsync(current => current with { PreferredMicrophoneId = deviceId })
+            .ConfigureAwait(true);
+        if (!result.Saved)
+        {
+            ShowSettingsRefusal(result.Refusal!.Value);
+            return;
+        }
+
+        PublishSettings();
     }
 
     private Task SaveShowBluetoothTipsAsync() =>

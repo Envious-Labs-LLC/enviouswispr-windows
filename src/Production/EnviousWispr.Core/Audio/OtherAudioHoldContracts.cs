@@ -39,7 +39,8 @@ public sealed record OutputAudioSessionSnapshot(
     int ProcessId,
     bool IsActive,
     float MasterVolume,
-    bool IsMuted);
+    bool IsMuted,
+    string? SessionIdentifier = null);
 
 /// <summary>
 /// Current live state of a previously held Windows audio render session.
@@ -61,7 +62,9 @@ public sealed record HeldAudioSessionRecord(
     float? IntendedVolume = null,
     bool? IntendedMuted = null,
     float? AppliedVolume = null,
-    bool? AppliedMuted = null);
+    bool? AppliedMuted = null,
+    // Windows' name for the program's session, the same across its runs; the instance one is per run.
+    string? SessionIdentifier = null);
 
 /// <summary>
 /// Snapshot identifying a specific media transport session paused during dictation
@@ -91,6 +94,7 @@ public sealed record OtherAudioHoldJournalEntry(
 /// </summary>
 public interface IOutputAudioSessionController
 {
+    // Each session argument takes an instance identifier, or a session identifier to reach a later run.
     Task<IReadOnlyList<OutputAudioSessionSnapshot>> SnapshotActiveSessionsAsync(
         int excludedProcessId,
         CancellationToken cancellationToken);

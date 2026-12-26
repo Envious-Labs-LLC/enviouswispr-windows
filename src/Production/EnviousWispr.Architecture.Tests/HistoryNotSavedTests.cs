@@ -100,6 +100,9 @@ public sealed class HistoryNotSavedTests
         world.Capture.ReturnTake = true;
         await world.PressAsync();
         await world.Coordinator.SubmitAsync(ending).WaitAsync(TimeSpan.FromSeconds(10));
+        // A cancelled take is written up after the command returns, so wait for that work's own end.
+        Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(TimeSpan.FromSeconds(10))
+            .WaitAsync(TimeSpan.FromSeconds(10)));
         await world.Persistence.WaitForPendingHistoryAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
     }
 }

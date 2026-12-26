@@ -539,7 +539,6 @@ public sealed class AiPolishEgOneParityTests
         DiagnosticRetentionDays: 30,
         ShareTelemetry: false,
         TelemetryAvailable: true,
-        MicrophoneId: null,
         PasteLastShortcut: string.Empty,
         CopyLastShortcut: string.Empty,
         EgOneModelId: egOneModelId,
