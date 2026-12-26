@@ -607,10 +607,15 @@ public sealed partial class MainWindow
             }
         }
 
+        // A taken key of the recording card is named on that card; the others under the last card, beside their rows.
+        TextBox[] recordingCard = [HotkeyTextBox, RecordUnpolishedHotkeyTextBox, RecordTranslateHotkeyTextBox, CancelHotkeyTextBox];
+        var onCard = string.Join(" ", taken.Where(row => recordingCard.Contains(row.Box)).Select(row => row.Sentence));
+        SetLiveRegion(RecordingCardTakenText, onCard, onCard.Length == 0 ? Visibility.Collapsed : Visibility.Visible);
+
         var clashMessage = HotkeyConflictDetector.Describe(clashes);
         var systemMessage = HotkeyConflictDetector.DescribeSystemConflicts(systemConflicts);
         var combinedMessage = string.Join(" ", new[] { clashMessage, systemMessage }
-            .Concat(taken.Select(row => row.Sentence))
+            .Concat(taken.Where(row => !recordingCard.Contains(row.Box)).Select(row => row.Sentence))
             .Where(s => !string.IsNullOrEmpty(s)));
         SetLiveRegion(
             KeybindConflictText,
