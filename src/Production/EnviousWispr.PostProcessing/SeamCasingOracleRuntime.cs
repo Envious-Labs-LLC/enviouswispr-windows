@@ -271,7 +271,8 @@ public sealed class SeamCasingOracleRuntime : ISeamCasingOracle
             return SeamCasingVerdict.Keep(CaseRepairDecision.SkippedNotOrdinaryWord);
         }
 
-        if (armB.ShouldKeepCapital(baseCode, leftContext, payload))
+        if ((baseCode == "en" && SeamCasingPolicies.IsNameAfter(word, leftContext)) ||
+            armB.ShouldKeepCapital(baseCode, leftContext, payload))
         {
             return SeamCasingVerdict.Keep(CaseRepairDecision.SkippedOracleKeep);
         }

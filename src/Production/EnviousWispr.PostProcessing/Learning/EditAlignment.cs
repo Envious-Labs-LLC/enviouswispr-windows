@@ -329,12 +329,23 @@ public static class EditAlignment
         return token.Substring(start, end - start);
     }
 
+    /// <summary>Whether only capitals or signs differ. Words joined or split apart with the same signs are a
+    /// spelling and go on to the judge: "tail scale" to "Tailscale", not "Miami Illinois" to "Miami-Illinois".</summary>
     public static bool IsCasingOrPunctuationOnly(string original, string replacement)
     {
+        if (SplitWords(original).Length != SplitWords(replacement).Length &&
+            string.Equals(Signs(original), Signs(replacement), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         var left = LettersAndDigitsFolded(original);
         var right = LettersAndDigitsFolded(replacement);
         return string.Equals(left, right, StringComparison.Ordinal);
     }
+
+    private static string Signs(string value) =>
+        string.Concat(value.Where(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c)));
 
     public static string LettersAndDigitsFolded(string value)
     {

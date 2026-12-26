@@ -84,7 +84,8 @@ public interface ISessionFinalizationEffects
 
     void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds);
 
-    void ShowTranscriptionFailed();
+    /// <summary>Says the take could not be transcribed, and whether its recording is kept for the next start.</summary>
+    void ShowTranscriptionFailed(bool recordingKept);
 
     void ShowDelivering();
 
@@ -742,7 +743,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                                         historyRefused = true;
                                         _effects.ReportHistoryNotSaved(sessionId, reason);
                                     },
-                                    microphoneRemoved: microphoneRemoved)
+                                    microphoneRemoved: microphoneRemoved,
+                                    keepForPasteLast: true)
                                 .ConfigureAwait(false);
                             if (cutShort is { } cut && !historyRefused)
                             {
@@ -785,6 +787,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     targetAppName: targetAppName ?? TargetAppNameResolver.Resolve(frozenTarget),
                     notSaved: reason => notSavedReason = reason,
                     microphoneRemoved: microphoneRemoved,
+                    keepForPasteLast: true,
                     cancellationToken: CancellationToken.None)
                 .ConfigureAwait(false);
             _salvageBuffer?.Clear(sessionId);
@@ -872,8 +875,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _salvageBuffer?.Clear(sessionId);
             timer.Stop();
             _effects.RecordTranscriptionFailed(exception.Error, timer.ElapsedMilliseconds);
+            // The recording file is finished beside the take (#663): asked once it is, and before the reset.
+            await _persistence.WaitForRecordingCopyAsync(sessionId).ConfigureAwait(false);
+            var recordingKept = _persistence.HoldsRecordingOf(sessionId);
             await CompleteAndResetAsync(sessionId, DictationTakeOutcome.Failed, exception.Error.Code).ConfigureAwait(false);
-            _effects.ShowTranscriptionFailed();
+            _effects.ShowTranscriptionFailed(recordingKept);
             if (salvageAttempted && _persistence.HasPendingRecovery)
             {
                 _persistence.ShowPendingRecovery();

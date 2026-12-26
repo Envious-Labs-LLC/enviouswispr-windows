@@ -173,6 +173,8 @@ public sealed partial class MainWindow
         var result = await mutation.ConfigureAwait(true);
         if (!result.Saved)
         {
+            // The page says the pack change was not saved; this adds why, once, on a start that cannot save.
+            ExplainedNotSaved(result.Refusal);
             return result;
         }
 

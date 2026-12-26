@@ -88,7 +88,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _mishearingAdvisor = mishearingAdvisor;
         _telemetryAvailable = launch.TelemetryAvailable;
         _launchedCrashReports = launch.LaunchedCrashReports;
-        var settingsLoadStatus = launch.SettingsLoadStatus;
+        _whyNotSaved = SavedFilesCopy.WhyNotSaved(launch.SettingsLoad.Status);
         var releaseIdentity = launch.ReleaseIdentity;
         _installOrigin = launch.InstallOrigin;
         var installedVersion = launch.InstalledVersion;
@@ -180,12 +180,10 @@ public sealed partial class MainWindow : Window, IDisposable
         // Keep release notes unread mark active until What's New is opened on this build.
         ShowReleaseNotesMark(
             ReleaseNotesMark.IsUnread(settings.LastSeenReleaseNotes, _releaseNotesIdentity));
-        if (settingsLoadStatus is SettingsLoadStatus.Invalid or SettingsLoadStatus.Migrated)
+        // ONLY WHEN SOMETHING WAS SET ASIDE, LOST OR NOT READ: an ordinary update says nothing (#647).
+        if (SavedFilesCopy.AtStart(launch.SettingsLoad) is { } savedFiles)
         {
-            ShowMessage(
-                "Previous settings recovered",
-                "Previous settings were recovered safely.",
-                InfoBarSeverity.Informational);
+            ShowMessage(savedFiles.Title, savedFiles.Message, InfoBarSeverity.Warning);
         }
     }
 
@@ -415,6 +413,17 @@ public sealed partial class MainWindow : Window, IDisposable
         await ReloadHistoryAsync().ConfigureAwait(true);
         await LoadStartupRegistrationAsync().ConfigureAwait(true);
     }
+
+    /// <summary>A status from the crash rescue, which works behind whatever is on screen. Ref: #650.</summary>
+    /// <remarks>
+    /// IT NEITHER COVERS NOR TAKES DOWN ANOTHER MESSAGE: it draws on an empty pill, over its own, or over
+    /// "Ready, press to dictate", which is up as the start-up rescue begins. The one exception is the advisory
+    /// that a recording was given up on, which is said once and so is always shown.
+    /// </remarks>
+    internal void SetRescueStatus(DictationStatus status) =>
+        SetSessionStatus(status.KeepingWhatIsOnThePill(
+            status.State != DictationOverlayState.Advisory &&
+            _currentOverlayState is not (DictationOverlayState.Recovering or DictationOverlayState.EngineReady)));
 
     public void SetSessionStatus(DictationStatus status)
     {

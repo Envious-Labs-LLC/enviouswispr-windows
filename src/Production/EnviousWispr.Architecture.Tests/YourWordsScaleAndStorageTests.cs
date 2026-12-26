@@ -232,10 +232,12 @@ public sealed class YourWordsScaleAndStorageTests
             };
             await store.SaveAsync(baseline);
 
-            // 1. Delete user-data.json after split -> load reports StorageUnavailable rather than empty legacy profile.
+            // 1. Delete user-data.json after split -> load says the words are gone rather than reading an empty legacy profile.
             File.Delete(userDataPath);
             var missingSidecar = await new JsonSettingsStore(settingsPath, userDataPath).LoadAsync();
-            Assert.Equal(SettingsLoadStatus.Unavailable, missingSidecar.Status);
+            Assert.Equal(SettingsLoadStatus.Invalid, missingSidecar.Status);
+            Assert.True(missingSidecar.WordsFileMissing);
+            Assert.Equal(5, missingSidecar.Settings.LaunchCount);
             Assert.False(File.Exists(userDataPath));
 
             // Re-seed clean state to test rollback when settings.json write fails mid-commit.

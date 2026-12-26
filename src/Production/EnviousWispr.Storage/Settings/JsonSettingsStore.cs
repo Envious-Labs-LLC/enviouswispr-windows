@@ -23,6 +23,8 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int Wave7AAutoUpdatesSchema = 40;
     private const int Wave7BFollowCallMuteSchema = 41;
     private const int Wave9AMeetingTranscriptEngineSchema = 42;
+    private const int ReadAttempts = 5;
+    private const int DamagedCopiesKept = 3;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -48,6 +50,8 @@ public sealed class JsonSettingsStore : ISettingsStore
     private AppSettings? _lastSavedHeader;
     private ReusableUserData? _lastSavedUserData;
     private bool _needsSplitMigration;
+    private readonly Func<TimeSpan, CancellationToken, Task> _wait;
+    private volatile bool _writesRefused;
 
     public JsonSettingsStore(string settingsPath)
         : this(settingsPath, userDataPath: null)
@@ -55,7 +59,13 @@ public sealed class JsonSettingsStore : ISettingsStore
     }
 
     public JsonSettingsStore(string settingsPath, string? userDataPath)
+        : this(settingsPath, userDataPath, Task.Delay)
     {
+    }
+
+    internal JsonSettingsStore(string settingsPath, string? userDataPath, Func<TimeSpan, CancellationToken, Task> wait)
+    {
+        _wait = wait;
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsPath);
         _settingsPath = Path.GetFullPath(settingsPath);
         _userDataPath = string.IsNullOrWhiteSpace(userDataPath) ? null : Path.GetFullPath(userDataPath);
@@ -63,7 +73,15 @@ public sealed class JsonSettingsStore : ISettingsStore
     }
 
     public Task<SettingsLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
-        Task.Run(() => LoadCoreAsync(cancellationToken), cancellationToken);
+        Task.Run(
+            async () =>
+            {
+                var result = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
+                // FILES THAT COULD NOT BE READ ARE NOT WRITTEN OVER, by anyone, until a later load reads them (#647).
+                _writesRefused = result.Status is SettingsLoadStatus.NewerVersion or SettingsLoadStatus.Unavailable;
+                return result;
+            },
+            cancellationToken);
 
     private async Task<SettingsLoadResult> LoadCoreAsync(CancellationToken cancellationToken)
     {
@@ -73,17 +91,16 @@ public sealed class JsonSettingsStore : ISettingsStore
             {
                 if (_userDataPath is not null && File.Exists(_userDataPath))
                 {
+                    // NOT A NEW PERSON: their words are here, so what they chose to keep is unknown, not the default.
+                    var careful = KeepingEverything(AppSettings.FreshInstall);
                     var recoveredUserData = await ReadUserDataFileAsync(_userDataPath, cancellationToken).ConfigureAwait(false);
-                    if (recoveredUserData is null)
+                    var recovered = ApplyUserDataPostLoadNormalization(careful with { UserData = recoveredUserData ?? ReusableUserData.Empty });
+                    if (recoveredUserData is null ||
+                        AppSettingsValidator.Validate(recovered, AppErrorStage.SettingsLoad) is not null)
                     {
-                        return Invalid();
-                    }
-
-                    var recovered = ApplyUserDataPostLoadNormalization(AppSettings.FreshInstall with { UserData = recoveredUserData });
-                    var recoveredValidationError = AppSettingsValidator.Validate(recovered, AppErrorStage.SettingsLoad);
-                    if (recoveredValidationError is not null)
-                    {
-                        return Invalid(error: recoveredValidationError);
+                        var copy = SetAside(_userDataPath);
+                        UpdateSavedSnapshots(null, null, needsSplitMigration: false);
+                        return Damaged(careful with { UserData = ReusableUserData.Empty }, wordsCopy: copy);
                     }
 
                     UpdateSavedSnapshots(CreateSlimSettings(recovered), recovered.UserData, needsSplitMigration: true);
@@ -96,19 +113,19 @@ public sealed class JsonSettingsStore : ISettingsStore
                 return new SettingsLoadResult(AppSettings.FreshInstall, SettingsLoadStatus.Missing);
             }
 
-            var json = await File.ReadAllTextAsync(_settingsPath, cancellationToken).ConfigureAwait(false);
+            var json = await ReadSavedFileAsync(_settingsPath, cancellationToken).ConfigureAwait(false);
             using var document = JsonDocument.Parse(json);
             if (!document.RootElement.TryGetProperty("schemaVersion", out var versionElement) ||
                 !versionElement.TryGetInt32(out var schemaVersion) ||
                 schemaVersion < 1)
             {
-                return Invalid();
+                return await DamagedSettingsAsync(cancellationToken).ConfigureAwait(false);
             }
 
             if (schemaVersion > AppSettings.CurrentSchemaVersion)
             {
                 return new SettingsLoadResult(
-                    AppSettings.Default,
+                    KeepingEverything(AppSettings.Default) with { HasCompletedOnboarding = true },
                     SettingsLoadStatus.NewerVersion,
                     new AppError(AppErrorCode.NewerSchema, AppErrorStage.SettingsLoad, CanRetry: false),
                     schemaVersion);
@@ -117,7 +134,7 @@ public sealed class JsonSettingsStore : ISettingsStore
             var settings = DeserializeWithMigration(json, schemaVersion);
             if (settings is null)
             {
-                return Invalid(schemaVersion);
+                return await DamagedSettingsAsync(cancellationToken, schemaVersion).ConfigureAwait(false);
             }
 
             if (schemaVersion < AppSettings.CurrentSchemaVersion)
@@ -126,24 +143,16 @@ public sealed class JsonSettingsStore : ISettingsStore
             }
 
             var userDataFileExisted = _userDataPath is not null && File.Exists(_userDataPath);
-            if (_userDataPath is not null && !userDataFileExisted && _splitMarkerPath is not null && File.Exists(_splitMarkerPath))
-            {
-                // The profile was already split into slim settings.json + user-data.json, and user-data.json
-                // is now missing. Do NOT treat slim settings.json as a legacy profile (which would overwrite
-                // user data with empty lists on next save); report storage unavailable instead.
-                UpdateSavedSnapshots(null, null, needsSplitMigration: false);
-                return Unavailable(AppErrorCode.StorageUnavailable);
-            }
-
+            // The profile was already split into slim settings.json + user-data.json, and user-data.json is now
+            // missing. The empty lists in slim settings.json are not a legacy profile: the start says the words are gone.
+            var wordsFileMissing = _userDataPath is not null && !userDataFileExisted &&
+                _splitMarkerPath is not null && File.Exists(_splitMarkerPath);
+            var wordsDamaged = false;
             if (userDataFileExisted)
             {
                 var splitUserData = await ReadUserDataFileAsync(_userDataPath!, cancellationToken).ConfigureAwait(false);
-                if (splitUserData is null)
-                {
-                    return Invalid(schemaVersion);
-                }
-
-                settings = settings with { UserData = splitUserData };
+                wordsDamaged = splitUserData is null;
+                settings = settings with { UserData = splitUserData ?? ReusableUserData.Empty };
             }
 
             // A FILE WRITTEN BEFORE SEPARATE USAGE METRICS AND CRASH REPORTS EXISTED stored a single
@@ -358,10 +367,26 @@ public sealed class JsonSettingsStore : ISettingsStore
 
             settings = ApplyUserDataPostLoadNormalization(settings);
 
-            var validationError = AppSettingsValidator.Validate(settings, AppErrorStage.SettingsLoad);
-            if (validationError is not null)
+            // THE SETTINGS ARE JUDGED WITHOUT THE WORDS, so a bad word list never takes good settings with it.
+            var settingsError = AppSettingsValidator.Validate(
+                settings with { UserData = ReusableUserData.Empty }, AppErrorStage.SettingsLoad);
+            if (settingsError is not null)
             {
-                return Invalid(schemaVersion, validationError);
+                return await DamagedSettingsAsync(cancellationToken, schemaVersion, settingsError).ConfigureAwait(false);
+            }
+
+            wordsDamaged |= AppSettingsValidator.Validate(settings, AppErrorStage.SettingsLoad) is not null;
+            if (wordsDamaged || wordsFileMissing)
+            {
+                var copy = wordsDamaged && userDataFileExisted ? SetAside(_userDataPath!) : null;
+                // Words held inside a settings file from before the split are set aside with that file.
+                var settingsCopy = wordsDamaged && !userDataFileExisted ? SetAside(_settingsPath) : null;
+                UpdateSavedSnapshots(null, null, needsSplitMigration: false);
+                return Damaged(
+                    settings with { UserData = ReusableUserData.Empty },
+                    wordsCopy: copy ?? settingsCopy,
+                    wordsFileMissing: wordsFileMissing,
+                    schemaVersion: schemaVersion);
             }
 
             if (_userDataPath is not null)
@@ -383,7 +408,14 @@ public sealed class JsonSettingsStore : ISettingsStore
         }
         catch (JsonException)
         {
-            return Invalid();
+            try
+            {
+                return await DamagedSettingsAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                return Unavailable(AppErrorCode.StorageUnavailable);
+            }
         }
         catch (IOException)
         {
@@ -412,9 +444,11 @@ public sealed class JsonSettingsStore : ISettingsStore
             throw new ArgumentException("Settings must use the current schema and contain valid values.", nameof(settings));
         }
 
+        ThrowIfWritesRefused();
+
         if (_userDataPath is null)
         {
-            await WriteAtomicallyAsync(settings, _settingsPath, cancellationToken).ConfigureAwait(false);
+            await WriteSavedFileAsync(settings, _settingsPath, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -452,19 +486,15 @@ public sealed class JsonSettingsStore : ISettingsStore
 
         if (writeUserData)
         {
-            await WriteAtomicallyAsync(
-                settings.UserData,
-                _userDataPath,
-                fence: null,
-                CompactSerializerOptions,
-                cancellationToken).ConfigureAwait(false);
+            await WriteSavedFileAsync(
+                settings.UserData, _userDataPath, cancellationToken, CompactSerializerOptions).ConfigureAwait(false);
         }
 
         if (writeSettings)
         {
             try
             {
-                await WriteAtomicallyAsync(slimSettings, _settingsPath, cancellationToken).ConfigureAwait(false);
+                await WriteSavedFileAsync(slimSettings, _settingsPath, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -498,6 +528,8 @@ public sealed class JsonSettingsStore : ISettingsStore
             throw new ArgumentException("Replacement settings must use the current schema and contain valid values.", nameof(replacement));
         }
 
+        ThrowIfWritesRefused();
+
         var directory = GetParentDirectory(_settingsPath);
         Directory.CreateDirectory(directory);
         var backupPath = _settingsPath + ".previous";
@@ -520,18 +552,14 @@ public sealed class JsonSettingsStore : ISettingsStore
         {
             if (_userDataPath is null)
             {
-                await WriteAtomicallyAsync(replacement, _settingsPath, cancellationToken).ConfigureAwait(false);
+                await WriteSavedFileAsync(replacement, _settingsPath, cancellationToken).ConfigureAwait(false);
             }
             else
             {
                 var slimReplacement = CreateSlimSettings(replacement);
-                await WriteAtomicallyAsync(
-                    replacement.UserData,
-                    _userDataPath,
-                    fence: null,
-                    CompactSerializerOptions,
-                    cancellationToken).ConfigureAwait(false);
-                await WriteAtomicallyAsync(slimReplacement, _settingsPath, cancellationToken).ConfigureAwait(false);
+                await WriteSavedFileAsync(
+                    replacement.UserData, _userDataPath, cancellationToken, CompactSerializerOptions).ConfigureAwait(false);
+                await WriteSavedFileAsync(slimReplacement, _settingsPath, cancellationToken).ConfigureAwait(false);
                 EnsureSplitMarker();
                 UpdateSavedSnapshots(slimReplacement, replacement.UserData, needsSplitMigration: false);
             }
@@ -565,10 +593,115 @@ public sealed class JsonSettingsStore : ISettingsStore
         return new SettingsResetResult(preservedPreviousData);
     }
 
-    private static async Task<ReusableUserData?> ReadUserDataFileAsync(string userDataPath, CancellationToken cancellationToken)
+    /// <summary>The words file, or null when what it holds is damaged. Throws when it cannot be read.</summary>
+    private async Task<ReusableUserData?> ReadUserDataFileAsync(string userDataPath, CancellationToken cancellationToken)
     {
-        var json = await File.ReadAllTextAsync(userDataPath, cancellationToken).ConfigureAwait(false);
-        return JsonSerializer.Deserialize<ReusableUserData>(json, SerializerOptions);
+        var json = await ReadSavedFileAsync(userDataPath, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<ReusableUserData>(json, SerializerOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // A virus scanner or a backup can hold a file for a moment, so a read is tried again before it is given up.
+    private async Task<string> ReadSavedFileAsync(string path, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException) when (attempt < ReadAttempts)
+            {
+                await _wait(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>The settings file is damaged: it is put aside, and the words file is judged on its own.</summary>
+    private async Task<SettingsLoadResult> DamagedSettingsAsync(
+        CancellationToken cancellationToken,
+        int? schemaVersion = null,
+        AppError? error = null)
+    {
+        var settings = KeepingEverything(AppSettings.Default) with { HasCompletedOnboarding = true };
+        var hasWordsFile = _userDataPath is not null && File.Exists(_userDataPath);
+        // Read before anything is copied: a start that cannot read the words file gives up having changed nothing.
+        var words = hasWordsFile
+            ? await ReadUserDataFileAsync(_userDataPath!, cancellationToken).ConfigureAwait(false)
+            : null;
+        var settingsCopy = SetAside(_settingsPath);
+        string? wordsCopy = null;
+        var wordsFileMissing = false;
+        if (hasWordsFile)
+        {
+            var both = settings with { UserData = words ?? ReusableUserData.Empty };
+            both = ApplyUserDataPostLoadNormalization(both);
+            if (words is null || AppSettingsValidator.Validate(both, AppErrorStage.SettingsLoad) is not null)
+            {
+                wordsCopy = SetAside(_userDataPath!);
+            }
+            else
+            {
+                settings = both;
+            }
+        }
+        else
+        {
+            wordsFileMissing = _splitMarkerPath is not null && File.Exists(_splitMarkerPath);
+        }
+
+        UpdateSavedSnapshots(null, null, needsSplitMigration: false);
+        return Damaged(settings, settingsCopy, wordsCopy, wordsFileMissing, schemaVersion, error);
+    }
+
+    // WHAT A PERSON CHOSE IS UNKNOWN WHEN THEIR SETTINGS ARE NOT READ, so nothing is cleared by age and
+    // nothing is sent (#647). History is read with this keep time, and a read deletes what is older.
+    private static AppSettings KeepingEverything(AppSettings settings) => settings with
+    {
+        Preferences = settings.Preferences with
+        {
+            History = settings.Preferences.History with { RetentionDays = RetentionDays.HistoryMinimum },
+        },
+        Observability = ObservabilityPreferences.Default with
+        {
+            DiagnosticRetentionDays = RetentionDays.DiagnosticMaximum,
+            ShareAnonymousTelemetry = false,
+            SendCrashReports = false,
+        },
+    };
+
+    /// <summary>
+    /// Copies a file that cannot be used to a name of its own, before anything writes over it, and keeps
+    /// the newest few such copies. Throws when the copy cannot be made, and the file is then left as it is.
+    /// </summary>
+    private static string SetAside(string path)
+    {
+        var directory = GetParentDirectory(path);
+        var name = Path.GetFileNameWithoutExtension(path);
+        var copy = Path.Combine(directory, $"{name}.damaged-{DateTime.Now:yyyyMMdd-HHmmss-fff}.json");
+        File.Copy(path, copy, overwrite: true);
+        foreach (var older in Directory.GetFiles(directory, $"{name}.damaged-*.json")
+            .OrderByDescending(file => file, StringComparer.OrdinalIgnoreCase)
+            .Skip(DamagedCopiesKept))
+        {
+            TryDeleteTemporaryFile(older);
+        }
+
+        return copy;
+    }
+
+    private void ThrowIfWritesRefused()
+    {
+        if (_writesRefused)
+        {
+            throw new IOException("The saved files were not read at this start, so they are not written over.");
+        }
     }
 
     private static AppSettings ApplyUserDataPostLoadNormalization(AppSettings settings)
@@ -647,6 +780,19 @@ public sealed class JsonSettingsStore : ISettingsStore
         {
         }
     }
+
+    // The person's own files reach the disk before they replace the old ones, so a power cut cannot leave one empty.
+    private static Task<bool> WriteSavedFileAsync<T>(
+        T value,
+        string destinationPath,
+        CancellationToken cancellationToken,
+        JsonSerializerOptions? serializerOptions = null) =>
+        AtomicFileWriter.WriteJsonAsync(
+            destinationPath,
+            value,
+            serializerOptions ?? SerializerOptions,
+            flushToDisk: true,
+            cancellationToken: cancellationToken);
 
     internal static Task WriteAtomicallyAsync<T>(
         T value,
@@ -806,16 +952,23 @@ public sealed class JsonSettingsStore : ISettingsStore
     internal static UserPreferences? SeedEgOneModelIdIfMissing(UserPreferences? preferences) =>
         SettingsSchemaMigration.SeedEgOneModelIdIfMissing(preferences);
 
-    private static SettingsLoadResult Invalid(
-        int? sourceSchemaVersion = null,
+    private static SettingsLoadResult Damaged(
+        AppSettings settings,
+        string? settingsCopy = null,
+        string? wordsCopy = null,
+        bool wordsFileMissing = false,
+        int? schemaVersion = null,
         AppError? error = null) => new(
-            AppSettings.Default,
+            settings,
             SettingsLoadStatus.Invalid,
             error ?? new AppError(AppErrorCode.InvalidData, AppErrorStage.SettingsLoad, CanRetry: false),
-            sourceSchemaVersion);
+            schemaVersion,
+            settingsCopy,
+            wordsCopy,
+            wordsFileMissing);
 
     private static SettingsLoadResult Unavailable(AppErrorCode code) => new(
-        AppSettings.Default,
+        KeepingEverything(AppSettings.Default) with { HasCompletedOnboarding = true },
         SettingsLoadStatus.Unavailable,
         new AppError(code, AppErrorStage.SettingsLoad, CanRetry: true));
 

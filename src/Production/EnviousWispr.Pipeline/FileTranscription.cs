@@ -150,7 +150,7 @@ public static class FileTranscriptionJob
         var sessionId = DictationSessionId.Create();
         // ONE FILE IS ONE SESSION: every line its pieces and its clean-up write is joined to it.
         using var scope = DictationScope.Begin(sessionId.Value);
-        var texts = new List<string>();
+        var words = new StreamingTranscriptAccumulator();
         var timedPieces = new List<TimedTranscriptPiece>();
         Transcript? first = null;
         var language = new DictationLanguage();
@@ -176,15 +176,15 @@ public static class FileTranscriptionJob
 
         FileTranscriptionResult Ended(FileTranscriptionOutcome outcome, AppError? error = null)
         {
-            var rawText = string.Join(' ', texts);
-            var sidecar = texts.Count > 0 ? BuildRawSidecar(rawText) : null;
+            var rawText = words.ToString();
+            var sidecar = words.IsEmpty ? null : BuildRawSidecar(rawText);
             return new FileTranscriptionResult(
                 outcome,
                 rawText,
                 pieces,
                 Seconds(samplesDone),
                 error,
-                RawText: texts.Count > 0 ? rawText : null,
+                RawText: words.IsEmpty ? null : rawText,
                 TimingSidecar: sidecar);
         }
 
@@ -225,7 +225,9 @@ public static class FileTranscriptionJob
                     if (!string.IsNullOrWhiteSpace(transcript.Text))
                     {
                         var trimmedPieceText = transcript.Text.Trim();
-                        texts.Add(trimmedPieceText);
+                        words.Append(trimmedPieceText, PieceSeamCasing.ForFile(transcript));
+                        // The subtitle times are found by these words, so they are taken as written.
+                        trimmedPieceText = words.ToString()[^trimmedPieceText.Length..];
                         var pieceStart = Seconds(pieceStartSamples);
                         var pieceEnd = Seconds(pieceStartSamples + length);
                         var pieceStartMs = (int)Math.Round(pieceStart.TotalMilliseconds);
@@ -243,12 +245,12 @@ public static class FileTranscriptionJob
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (texts.Count == 0 || first is null)
+            if (words.IsEmpty || first is null)
             {
                 return Ended(FileTranscriptionOutcome.Empty);
             }
 
-            var rawJoinedText = string.Join(' ', texts);
+            var rawJoinedText = words.ToString();
             var joined = language.Stamp(new Transcript(
                 sessionId,
                 rawJoinedText,

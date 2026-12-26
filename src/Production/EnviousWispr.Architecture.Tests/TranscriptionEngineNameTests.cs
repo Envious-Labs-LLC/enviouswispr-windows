@@ -990,7 +990,7 @@ public sealed partial class DesignSystemTokenTests
         var reconfigure = reconfigurationTree.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.ValueText == "ReconfigureTranscriptionAsync");
         var guarded = Assert.IsType<TryStatementSyntax>(reconfigure.Body!.Statements[1]).Block.Statements;
         Assert.Equal(
-            "if (Leaving)\nawait TeardownTranscriptionAsync().ConfigureAwait(true);\nif (Leaving)\nawait ConfigureTranscriptionAsync(_settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true);",
+            "if (Leaving)\nawait TeardownTranscriptionAsync().ConfigureAwait(true);\nif (Leaving)\nawait ConfigureTranscriptionAsync(_settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true);\nPostToLiveWindow(_ => StartStartupRecoveryReplay());",
             string.Join("\n", guarded.Select(statement => statement.ToString().Split('\n')[0].Trim())));
     }
 

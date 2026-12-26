@@ -1015,7 +1015,7 @@ public sealed partial class MainWindow
         {
             PublishSettings();
         }
-        else if (result.Refusal != SettingsSaveRefusal.Closing)
+        else if (result.Refusal != SettingsSaveRefusal.Closing && !ExplainedNotSaved(result.Refusal))
         {
             ShowMessage(
                 "That choice was not kept",
@@ -1065,6 +1065,12 @@ public sealed partial class MainWindow
     /// </remarks>
     private void ShowSettingsRefusal(SettingsSaveRefusal refusal)
     {
+        // A start that could not read the saved files says why the first time a change is refused (#647).
+        if (ExplainedNotSaved(refusal))
+        {
+            return;
+        }
+
         switch (refusal)
         {
             case SettingsSaveRefusal.Closing:

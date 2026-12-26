@@ -452,7 +452,12 @@ public static partial class InverseTextNormalizer
                 StringComparison.Ordinal);
         }
 
-        working = Replace(working, @"\s+([,.!?;:])", match => match.Groups[1].Value, ignoreCase: false);
+        // A dot that opens a word or a number keeps its space: ".env", ".NET", ".5". Ref: #657.
+        working = Replace(
+            working,
+            @"\s+([,!?;:]|\.(?![\p{L}\p{N}]))|(?<=\d)\s+(?=\.\d)",
+            match => match.Groups[1].Value,
+            ignoreCase: false);
         working = Replace(working, @"([(\[\u201c\u2018])\s+", match => match.Groups[1].Value, ignoreCase: false);
         working = Replace(working, @"\s+([)\]\u201d\u2019])", match => match.Groups[1].Value, ignoreCase: false);
         working = Replace(
@@ -612,17 +617,35 @@ public static partial class InverseTextNormalizer
         return seen ? total + current : null;
     }
 
-    private static string NormalizeEmails(string input) => Replace(
-        input,
-        @"\b(?<name>[a-z][a-z0-9_]*)\s+at\s+(?<domain>[a-z][a-z0-9-]*)\s+dot\s+(?<tld>com|org|io|co|dev|me|net|edu|gov)\b",
-        match => $"{match.Groups["name"].Value}@{match.Groups["domain"].Value}.{match.Groups["tld"].Value}");
+    // A name and a site may each have several parts ("john dot smith", "co dot uk"). A sentence about a website has
+    // the same shape as an address, so the word before "at" and the site are both checked. Ref: #655.
+    private const string EmailPattern =
+        @"(?<![\w.@-])(?<name>[a-z][a-z0-9_]*(?:(?:\.|\s+(?:dot|underscore)\s+)[a-z0-9_]+){0,5})\s+at\s+" +
+        @"(?<site>[a-z0-9][a-z0-9-]*(?:(?:\.|\s+dot\s+)[a-z0-9][a-z0-9-]*){0,4}?)(?:\s+dot\s+|\.)" +
+        @"(?<tld>com|org|io|co|dev|me|net|edu|gov|de|nl|fr|es|pt|pl|se|dk|fi|hu|cz|sk|ru|ua|ch|gr|ie|uk|eu|si|hr|lt|lv|ee|bg|ro" +
+        @"|au|nz|za|jp|cn|kr|mx|ar|sg|hk|tw|il|tr|ca)\b" +
+        @"(?![.-][a-z0-9]|\s+dot\s+[a-z0-9])";
+
+    private static string NormalizeEmails(string input) => Replace(input, EmailPattern, match =>
+    {
+        var name = Replace(match.Groups["name"].Value, @"\s+underscore\s+", _ => "_");
+        name = Replace(name, @"\s+dot\s+", _ => ".");
+        var site = Replace(match.Groups["site"].Value, @"\s+dot\s+", _ => ".");
+        // An address the engine already wrote ("at gmail.com") stays: somewhere after "at" a dot must be spoken.
+        var afterAt = match.Value[(match.Groups["site"].Index - match.Index)..];
+        return !Regex.IsMatch(afterAt, @"\sdot\s", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)) ||
+               IsProseSite(site.Split('.')[0]) || IsNoAddressName(input[..match.Index], name)
+            ? match.Value
+            : $"{name}@{site.ToLowerInvariant()}.{match.Groups["tld"].Value.ToLowerInvariant()}";
+    });
 
     private static string NormalizeUrls(string input)
     {
         var result = Replace(
             input,
             @"(?<![@a-z0-9.-])\b(?<host>[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)\s+dot\s+(?<tld>com|org|io|co|dev|me|net)\b(?<path>(?:\s+slash\s+[a-z0-9-]+)*)",
-            match => ShouldDeclineUrl(input, match, checkSpokenAt: false)
+            match => IsProsePhrase(input[..match.Index], match.Groups["host"].Value) ||
+                     ShouldDeclineUrl(input, match, checkSpokenAt: false)
                 ? match.Value
                 : BuildUrl(
                     match.Groups["host"].Value + "." + match.Groups["tld"].Value,
@@ -633,6 +656,61 @@ public static partial class InverseTextNormalizer
             match => ShouldDeclineUrl(result, match, checkSpokenAt: true)
                 ? match.Value
                 : BuildUrl(match.Groups["host"].Value, match.Groups["path"].Value));
+    }
+
+    // macOS `englishProseDomainWords`: "he stared at the dot net" and "the dot com bubble" are sentences.
+    private static readonly HashSet<string> ProseSiteWords = new(
+        "the a an this that these those my your our his her its their one two three four five six seven eight nine ten"
+            .Split(' '),
+        StringComparer.OrdinalIgnoreCase);
+
+    // macOS `functionWords` and `notMailboxWords`: none of these is a mailbox ("find us at acme dot com").
+    private static readonly HashSet<string> NoMailboxWords = new(
+        ("a an the this that these those i me you he him she her it we us they them my your his its our their mine " +
+         "yours ours who which what whom whose and or but nor so if as than then there here in on at to of for from " +
+         "by with about over under up out off down into onto only just also now today online available free more " +
+         "less most is am are was were be been being do does did have has had will would can could may might must " +
+         "shall should not no yes when where while because one two three four five six seven eight nine ten back " +
+         "all any some each every both either live again once instead directly please too like " +
+         "people everyone anyone someone customers users folks addresses address account accounts everybody inbox " +
+         "mail email emails website site page listed registered available shown found hosted posted located " +
+         "published register look looking check webmail login signup password settings messages calendar drive " +
+         "chat sold visit shop details tickets order orders sign log signed logged checkout launch scale cost work " +
+         "home school lunch dinner").Split(' '),
+        StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsProseSite(string host) => ProseSiteWords.Contains(host);
+
+    // "a dot com joke" is a sentence, while "a l l a f r i c a dot com" is a site being spelled.
+    private static bool IsProsePhrase(string before, string host) =>
+        IsProseSite(host) && (host.Length > 1 || before.TrimEnd() is not [.., ' ', _]);
+
+    /// <summary>Whether the word before "at" is a word of the sentence, or only the end of a longer name.</summary>
+    private static bool IsNoAddressName(string before, string name)
+    {
+        // "john dash smith at": the name began before what was read, so writing an address would cut it in half.
+        var previous = before.TrimEnd();
+        previous = previous[(previous.LastIndexOf(' ') + 1)..];
+        if (previous.ToLowerInvariant() is "dot" or "dash" or "hyphen" or "underscore" or "plus")
+        {
+            return true;
+        }
+
+        if (name.Contains('.') || name.Contains('_'))
+        {
+            // "report.pdf at example dot com" names a file, not a mailbox.
+            return name[(name.LastIndexOf('.') + 1)..].ToLowerInvariant() is
+                "js" or "ts" or "py" or "md" or "txt" or "html" or "json" or "pdf" or "doc" or "docx" or "xls" or
+                "xlsx" or "csv" or "png" or "jpg" or "zip" or "com" or "net" or "org";
+        }
+
+        // "stared at", "looking at": an ordinary verb form says what somebody did, not who to write to. One letter
+        // is a spelled mailbox ("a at gmail dot com").
+        return (name.Length > 1 && NoMailboxWords.Contains(name)) ||
+            (name.Length > 4 &&
+             (name.EndsWith("ing", StringComparison.OrdinalIgnoreCase) ||
+              name.EndsWith("ed", StringComparison.OrdinalIgnoreCase)) &&
+             OrdinaryWords.AllOrdinary(name, languageCode: null));
     }
 
     private static bool ShouldDeclineUrl(string source, Match match, bool checkSpokenAt)
@@ -1238,8 +1316,14 @@ public static partial class InverseTextNormalizer
                 result = ApplyEnglishSymbolCommands(result, joinerGap, periodWord: englishPeriodWord);
             }
 
-            var replacements = new List<(string Pattern, string Value)>(9)
+            // A spoken break after a finished sentence takes the engine's own mark after it, so
+            // "there. New line. World" does not end in two full stops. Ref: macOS #3041, #4149.
+            const string AfterSentenceEnd =
+                @"(?:(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3})[ \t]+|(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3}[\r\n]))";
+            var replacements = new List<(string Pattern, string Value)>(11)
             {
+                (AfterSentenceEnd + @"new paragraph\b[.,]?[ \t]*", "\n\n"),
+                (AfterSentenceEnd + @"new line\b[.,]?[ \t]*", "\n"),
                 (@"\bnew paragraph\b", "\n\n"),
                 (@"\bnew line\b", "\n"),
                 (@"\s+comma\b", ","),
@@ -1265,12 +1349,18 @@ public static partial class InverseTextNormalizer
             result = ApplyJoinerCommands(result, enabled, joinerGap);
         }
 
+        // The capital after a sentence end, but not after "a.m.", "etc." or "...", and not on "iPhone". Ref: #657.
         return Replace(
             result,
-            @"([.!?]\s+)([a-z])",
-            match => match.Groups[1].Value + match.Groups[2].Value.ToUpperInvariant(),
+            @"([.!?]\s+)([a-z])(?!\p{L}*\p{Lu})",
+            match => match.Value[0] == '.' && IsDotThatEndsNoSentence(result[..match.Index])
+                ? match.Value
+                : match.Groups[1].Value + match.Groups[2].Value.ToUpperInvariant(),
             ignoreCase: false);
     }
+
+    private static bool IsDotThatEndsNoSentence(string before) =>
+        before.EndsWith('.') || IsProtectedDotToken(PrecedingToken(before));
 
     internal static string ReconcileEnglishRecognizerMarks(string text, bool englishPeriodWord = true)
     {

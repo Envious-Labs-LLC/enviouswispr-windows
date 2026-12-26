@@ -889,10 +889,14 @@ public sealed partial class MainWindow
 
         if (!await UpdateSettingsAsync(OnboardingFlow.Restarted).ConfigureAwait(true))
         {
-            ShowMessage(
-                "Setup could not be restarted",
-                "Your settings could not be saved just now. Nothing was changed; try again in a moment.",
-                InfoBarSeverity.Warning);
+            if (ExplainNotSaved() is null)
+            {
+                ShowMessage(
+                    "Setup could not be restarted",
+                    _whyNotSaved ?? "Your settings could not be saved just now. Nothing was changed; try again in a moment.",
+                    InfoBarSeverity.Warning);
+            }
+
             return;
         }
 

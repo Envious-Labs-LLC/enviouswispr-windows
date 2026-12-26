@@ -194,7 +194,8 @@ public partial class App : Application, IAsyncDisposable
                 ClipboardText: WindowsClipboardText.TryReadAsync,
                 Dictation: () => _settings.Preferences.Dictation,
                 WaitForColdStartEngineAsync: WaitForColdStartTranscriptionAsync,
-                IsColdStartEngineInitializing: () => IsColdStartTranscriptionPending),
+                IsColdStartEngineInitializing: () => IsColdStartTranscriptionPending,
+                CapturePressRefusal: () => _pushToTalkHook?.CapturePressRefusal()),
             TimeProvider.System,
             _dictationAudioArchive,
             EnsureLearnedWordCheckStep(),
@@ -219,16 +220,12 @@ public partial class App : Application, IAsyncDisposable
             () => _settings.Preferences.Dictation,
             _logger,
             TimeProvider.System,
-            new RecoveryReplayStatusCallbacks(
-                ShowRecovering: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Recovering())),
-                ShowRecovered: count => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Success(
-                    count == 1
-                        ? "Recovered last recording to History"
-                        : $"Recovered {count} recordings to History"))),
-                ShowDiscarded: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Quiet("Last recording recovery discarded"))),
-                ShowReady: () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Quiet("Ready")))),
+            RecoveryReplayStatusCallbacks.FromStatusSink(
+                status => PostToLiveWindow(window => window.SetRescueStatus(status))),
             () => Leaving,
-            applyLanguageSnapshot: prefs => Volatile.Write(ref _recoveryReplayLanguageOverride, prefs?.WhisperLanguage));
+            applyLanguageSnapshot: prefs => Volatile.Write(ref _recoveryReplayLanguageOverride, prefs?.WhisperLanguage),
+            isBusy: () => IsSpeechEngineBusy || _sessionCoordinator?.IsStartingOrRecording == true,
+            speechSetup: () => $"{CurrentAppVersion()}|{_settings.Preferences.Dictation.FinalEngine}");
         _livePreview = _runtime.Preview;
         _streaming = _runtime.Streaming;
         _watchdog = _runtime.Watchdog;
@@ -368,17 +365,19 @@ public partial class App : Application, IAsyncDisposable
 
         try
         {
-            if (loadResult.Status is SettingsLoadStatus.Invalid or SettingsLoadStatus.Migrated)
+            // ONLY AN UPGRADE REPLACES THE .previous COPIES. A damaged file is already copied aside under its own
+            // name, and the older .previous can be the last copy of the person's words (#647).
+            if (loadResult.Status == SettingsLoadStatus.Migrated)
             {
                 await _settingsStore.ResetAsync(settings).ConfigureAwait(true);
-                if (loadResult.Status == SettingsLoadStatus.Invalid)
-                {
-                    _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.SettingsReset));
-                }
             }
             else if (loadResult.Status is not (SettingsLoadStatus.NewerVersion or SettingsLoadStatus.Unavailable))
             {
                 await _settingsStore.SaveAsync(settings).ConfigureAwait(true);
+                if (loadResult.Status == SettingsLoadStatus.Invalid)
+                {
+                    _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.SettingsReset));
+                }
             }
         }
         catch (IOException)
@@ -438,7 +437,7 @@ public partial class App : Application, IAsyncDisposable
             _diagnosticExportService,
             _ollamaModelHost,
             historyRepolishService);
-        _presentation.History.EntriesDeleted += deleted => _ = _sessionPersistence.ForgetCancelledAsync(deleted);
+        _presentation.History.EntriesDeleted += deleted => _ = OnHistoryEntriesDeletedAsync(deleted);
         _presentation.DeviceCatalog().DevicesChanged += OnCatalogAudioDevicesChanged;
         var mishearingAdvisor = new AdmittedMishearingAdvisor(
             CurrentPolishSetup,
@@ -448,7 +447,7 @@ public partial class App : Application, IAsyncDisposable
             settings,
             _presentation,
             new WindowLaunch(
-                loadResult.Status,
+                loadResult,
                 _logger.TelemetryAvailable || (_observabilityService?.PostHog.IsConfigured ?? false),
                 _releaseIdentity,
                 _installOrigin,
