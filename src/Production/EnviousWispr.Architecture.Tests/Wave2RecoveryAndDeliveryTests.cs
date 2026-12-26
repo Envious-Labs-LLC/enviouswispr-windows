@@ -385,7 +385,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
         engine = held;
         var third = coordinator.ReplayPendingSpoolsAsync();
         await held.Entered.Task.WaitAsync(TestTimeout);
-        Assert.True(await coordinator.DiscardActiveOrNextAsync().WaitAsync(TestTimeout));
+        Assert.True(await coordinator.DiscardActiveAsync().WaitAsync(TestTimeout));
         held.Release();
         await third.WaitAsync(TestTimeout);
         Assert.Empty(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
@@ -447,10 +447,10 @@ public sealed class Wave2RecoveryAndDeliveryTests
 
         var replayTask = discardCoordinator.ReplayPendingSpoolsAsync();
         await heldEngine.Entered.Task.WaitAsync(TestTimeout);
-        var discarded = await discardCoordinator.DiscardActiveOrNextAsync().WaitAsync(TestTimeout);
+        var discarded = await discardCoordinator.DiscardActiveAsync().WaitAsync(TestTimeout);
         Assert.True(
             discarded,
-            $"Expected DiscardActiveOrNextAsync to delete active orphan spool '{remaining.FilePath}'; orphansRemaining={new RecoverySpoolStore(temp.Path).ListOrphanSpools().Count}.");
+            $"Expected DiscardActiveAsync to delete active orphan spool '{remaining.FilePath}'; orphansRemaining={new RecoverySpoolStore(temp.Path).ListOrphanSpools().Count}.");
 
         var discardSummary = await replayTask.WaitAsync(TestTimeout);
         Assert.True(
@@ -489,10 +489,10 @@ public sealed class Wave2RecoveryAndDeliveryTests
 
         // Caller enters DeleteFileAsync while holding _discardDeleteGate, waiting for replay's
         // TranscribeAsync to exit on cancellation so both caller and replay contend on discard cleanup.
-        var discarded = await coordinator.DiscardActiveOrNextAsync().WaitAsync(TestTimeout);
+        var discarded = await coordinator.DiscardActiveAsync().WaitAsync(TestTimeout);
         Assert.True(
             discarded,
-            $"Expected coordinated DiscardActiveOrNextAsync to report true; deleteCalls={spyStore.DeleteCallCount}, maxConcurrentDeletes={spyStore.MaxConcurrentDeletes}.");
+            $"Expected coordinated DiscardActiveAsync to report true; deleteCalls={spyStore.DeleteCallCount}, maxConcurrentDeletes={spyStore.MaxConcurrentDeletes}.");
 
         var summary = await replayTask.WaitAsync(TestTimeout);
         Assert.True(
@@ -962,7 +962,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
         gatedHistory.BlockNextAdd();
         var replayTask = discardCoordinator.ReplayPendingSpoolsAsync();
         await gatedHistory.AddEntered.Task.WaitAsync(TestTimeout);
-        Assert.True(await discardCoordinator.DiscardActiveOrNextAsync().WaitAsync(TestTimeout));
+        Assert.True(await discardCoordinator.DiscardActiveAsync().WaitAsync(TestTimeout));
         gatedHistory.ReleaseNextAdd();
 
         var discardSummary = await replayTask.WaitAsync(TestTimeout);
@@ -1296,6 +1296,227 @@ public sealed class Wave2RecoveryAndDeliveryTests
         return samples;
     }
 
+    /// <summary>A rescue neither draws over a recording nor gives up on it: it says it is waiting and goes on after. Ref: #650.</summary>
+    [Fact]
+    public async Task ARescueWaitsForTheDictationAndGoesOnAfterIt()
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        var logger = new TestLogger();
+        var statuses = new List<DictationStatus>();
+        var history = new GatedFakeHistoryStore();
+        var store = new RecoverySpoolStore(temp.Path);
+        var dictating = true;
+        using var coordinator = CreateReplayCoordinator(
+            (IRecoverySpoolStore)store, () => new CountingEngine("rescued"), CreatePersistence(history, logger, temp.Path, store), logger, statuses.Add,
+            RecoverySpoolConstants.MinimumSpokenSamples, isBusy: () => dictating);
+
+        await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+        Assert.Empty(statuses);
+        Assert.True(coordinator.IsWaiting);
+
+        dictating = false;
+        await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+        Assert.Single(history.Added);
+        Assert.False(coordinator.IsWaiting);
+    }
+
+    [Fact]
+    public async Task ARecordingThatKeepsFailingIsKeptSaidOnceAndTriedAgainAfterAnUpdate()
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        var logger = new TestLogger();
+        var statuses = new List<DictationStatus>();
+        var store = new RecoverySpoolStore(temp.Path);
+        var reads = 0;
+        var setup = "1.0|Parakeet";
+        StartupRecoveryReplayCoordinator? coordinator = null;
+        var engine = new CallbackEngine((_, _) =>
+        {
+            // The first try is cut short by a press of the record key, which is not a failed try.
+            if (++reads == 1)
+            {
+                coordinator!.RequestYieldBetweenItems();
+            }
+
+            throw new TranscriptionEngineException(new AppError(AppErrorCode.TranscriptionFailed, AppErrorStage.FinalAsr, CanRetry: true));
+        });
+        coordinator = CreateReplayCoordinator(
+            (IRecoverySpoolStore)store, () => engine, CreatePersistence(new GatedFakeHistoryStore(), logger, temp.Path, store), logger, statuses.Add,
+            RecoverySpoolConstants.MinimumSpokenSamples, speechSetup: () => setup);
+
+        for (var start = 0; start < 6; start++)
+        {
+            await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+        }
+
+        Assert.Equal(1 + RecoverySpoolConstants.MaximumFailedReplays, reads);
+        Assert.Single(statuses, status => status.State == DictationOverlayState.Advisory);
+        Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+
+        setup = "1.1|Parakeet";
+        await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+        Assert.Equal(2 + RecoverySpoolConstants.MaximumFailedReplays, reads);
+    }
+
+    [Fact]
+    public async Task ARecordingThatCannotBeReadBackIsKept()
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        var logger = new TestLogger();
+        var store = new CrossProcessSimSpoolStore(temp.Path) { Unreadable = true };
+        using var coordinator = CreateReplayCoordinator(
+            (IRecoverySpoolStore)store, () => new CountingEngine("rescued"), CreatePersistence(new GatedFakeHistoryStore(), logger, temp.Path, store), logger, _ => { },
+            RecoverySpoolConstants.MinimumSpokenSamples);
+
+        Assert.Equal(1, (await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout)).FailedCount);
+        Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+    }
+
+    [Fact]
+    public async Task WithHistoryOffTheRecordingStaysWhileTheWordsAreOnlyOnTheCard()
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        var logger = new TestLogger();
+        var statuses = new List<DictationStatus>();
+        var store = new RecoverySpoolStore(temp.Path);
+        var off = new HistoryPreferences(IsEnabled: false, RetentionDays: 30);
+        var persistence = CreatePersistence(new GatedFakeHistoryStore(), logger, temp.Path, store, off);
+        var engine = new CountingEngine("rescued words");
+        using var coordinator = CreateReplayCoordinator(
+            (IRecoverySpoolStore)store, () => engine, persistence, logger, statuses.Add,
+            RecoverySpoolConstants.MinimumSpokenSamples, history: off);
+
+        await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+        Assert.Equal("Recovered your last recording. Copy it on the History page.", statuses[^1].Text);
+        Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+
+        // The next recording clears the card; the words return to it without a second read.
+        await persistence.ClearRecoveryTextAsync();
+        await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
+        Assert.True(persistence.HasPendingRecovery);
+        Assert.Equal(1, engine.Calls);
+
+        // What Copy or Delete on the card does.
+        await store.DeleteSessionAsync(persistence.PendingRecord!.SessionId);
+        Assert.Empty(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+    }
+
+    [Fact]
+    public async Task DiscardWithNothingBeingRescuedDeletesNothing()
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en", TimeSpan.FromDays(-1));
+        var logger = new TestLogger();
+        var store = new RecoverySpoolStore(temp.Path);
+        using var coordinator = CreateReplayCoordinator(
+            (IRecoverySpoolStore)store, () => null, CreatePersistence(new GatedFakeHistoryStore(), logger, temp.Path, store), logger, _ => { },
+            RecoverySpoolConstants.MinimumSpokenSamples);
+
+        Assert.False(await coordinator.DiscardActiveAsync().WaitAsync(TestTimeout));
+        Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+    }
+
+    [Fact]
+    public async Task DeleteAllHistoryTakesKeptRecordingsAndCountsButNotTheOneBeingWritten()
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        var store = new RecoverySpoolStore(temp.Path);
+        store.NoteFailedReplay(Assert.Single(store.ListOrphanSpools()).FilePath, "1.0|Parakeet");
+        var spoken = DictationSessionId.Create();
+        var writer = await store.OpenSessionAsync(
+            new RecoverySpoolHeader(spoken, 16_000, 1, "en", false, DateTimeOffset.UtcNow), canPersistRecovery: true);
+
+        await store.DeleteAllAsync(takeInHand: null);
+        Assert.Equal(writer!.FilePath, Assert.Single(Directory.GetFiles(temp.Path)));
+
+        // Closed, as while its take is transcribed: kept while that take is in hand.
+        await writer.MarkFinalizingAsync();
+        await writer.DisposeAsync();
+        await store.DeleteAllAsync(spoken);
+        Assert.Single(Directory.GetFiles(temp.Path));
+        await store.DeleteAllAsync(takeInHand: null);
+        Assert.Empty(Directory.GetFiles(temp.Path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmptyingHistoryStopsTheWholeRescueFirst(bool asATakeIsPickedUp)
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        var store = new RecoverySpoolStore(temp.Path);
+        var history = new GatedFakeHistoryStore();
+        var logger = new TestLogger();
+        var engine = new HeldEngine();
+        StartupRecoveryReplayCoordinator? replay = null;
+        Task? emptied = null;
+        Task Empty() => replay!.WhileStoppedAsync(() => store.DeleteAllAsync(takeInHand: null));
+        using var coordinator = CreateReplayCoordinator(
+            (IRecoverySpoolStore)store, () => engine, CreatePersistence(history, logger, temp.Path, store), logger, _ => { },
+            RecoverySpoolConstants.MinimumSpokenSamples,
+            isBusy: () => { if (asATakeIsPickedUp) { emptied ??= Empty(); } return false; });
+        replay = coordinator;
+
+        var pass = coordinator.ReplayPendingSpoolsAsync();
+        if (!asATakeIsPickedUp)
+        {
+            await engine.Entered.Task.WaitAsync(TestTimeout);
+            emptied = Empty();
+        }
+
+        await pass.WaitAsync(TestTimeout);
+        await emptied!.WaitAsync(TestTimeout);
+
+        Assert.Empty(history.Added);
+        Assert.Empty(Directory.GetFiles(temp.Path));
+    }
+
+    /// <summary>The first press after a crash records at once, and a cancelled take written up behind it is not a second crash. Ref: #650, #635.</summary>
+    [Fact]
+    public async Task AfterACrashThePressRecordsAtOnceAndACancelledTakeIsNotTakenForTheCrash()
+    {
+        using var temp = new TempFolder();
+        await WriteOrphanSpoolAsync(new RecoverySpoolStore(temp.Path), sampleCount: 16_000, "en");
+        var store = new RecoverySpoolStore(temp.Path);
+        Action<ReadOnlyMemory<float>>? sink = null;
+        var world = ComposedSessionWorld.CreateWithSpool("the cancelled words", store, () => next => sink = next);
+        world.Dictation = DictationPreferences.Default with { EscapeRecoveryEnabled = true };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stuck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rescueEngine = new CallbackEngine(async (_, _) =>
+        {
+            entered.TrySetResult();
+            await stuck.Task;
+            return "the crashed words";
+        });
+        using var rescue = CreateReplayCoordinator(
+            (IRecoverySpoolStore)store, () => rescueEngine, world.Persistence, new TestLogger(), _ => { },
+            RecoverySpoolConstants.MinimumSpokenSamples);
+
+        var first = rescue.ReplayPendingSpoolsAsync();
+        await entered.Task.WaitAsync(TestTimeout);
+        rescue.RequestYieldBetweenItems();
+        world.Engine.Hold = true;
+        await world.PressAsync().WaitAsync(TestTimeout);
+        sink!.Invoke(FakeAudioCapture.Script((true, 2_000)));
+        await world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled).WaitAsync(TestTimeout);
+        stuck.SetResult();
+        await first.WaitAsync(TestTimeout);
+
+        Assert.Equal(1, (await rescue.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout)).FoundCount);
+        world.Engine.Release();
+        Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(TestTimeout));
+        Assert.Equal(2, world.HistoryStore.Added.Count);
+        Assert.Empty(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
+    }
+
     private static async Task<DictationSessionId> WriteOrphanSpoolAsync(
         RecoverySpoolStore store,
         int sampleCount,
@@ -1326,13 +1547,14 @@ public sealed class Wave2RecoveryAndDeliveryTests
         IHistoryStore history,
         TestLogger logger,
         string folder,
-        IRecoverySpoolStore spoolStore) =>
+        IRecoverySpoolStore spoolStore,
+        HistoryPreferences? preferences = null) =>
         new(
             new InMemoryRecoveryTextStore(),
             history,
             logger,
             TimeProvider.System,
-            () => HistoryPreferences.Default,
+            () => preferences ?? HistoryPreferences.Default,
             new NullPersistenceEffects(),
             audioArchive: null,
             recoverySpoolStore: spoolStore);
@@ -1358,7 +1580,10 @@ public sealed class Wave2RecoveryAndDeliveryTests
         SessionPersistence persistence,
         TestLogger logger,
         Action<DictationStatus> showStatus,
-        int minimumSpokenSamples)
+        int minimumSpokenSamples,
+        Func<bool>? isBusy = null,
+        Func<string>? speechSetup = null,
+        HistoryPreferences? history = null)
     {
         var finalizer = new TranscriptFinalizer(
             new DeterministicTextPipeline(),
@@ -1372,13 +1597,15 @@ public sealed class Wave2RecoveryAndDeliveryTests
             finalizer,
             persistence,
             () => new FinalizationOptions([], DeterministicTextOptions.From(DictationPreferences.Default), SnippetVocabulary.Empty, null),
-            () => HistoryPreferences.Default,
+            () => history ?? HistoryPreferences.Default,
             () => DictationPreferences.Default,
             logger,
             TimeProvider.System,
             RecoveryReplayStatusCallbacks.FromStatusSink(showStatus),
             () => false,
-            minimumSpokenSamples);
+            minimumSpokenSamples,
+            isBusy: isBusy,
+            speechSetup: speechSetup);
     }
 
     private static TestHarness BuildHarness(
@@ -1504,7 +1731,10 @@ public sealed class Wave2RecoveryAndDeliveryTests
         public Task<IRecoverySpoolWriter?> OpenSessionAsync(RecoverySpoolHeader header, bool canPersistRecovery, CancellationToken cancellationToken = default) =>
             _inner.OpenSessionAsync(header, canPersistRecovery, cancellationToken);
         public IReadOnlyList<RecoverySpoolMetadata> ListOrphanSpools() => _inner.ListOrphanSpools();
-        public Task<RecoverySpoolReadResult> ReadAsync(string filePath, CancellationToken cancellationToken = default) => _inner.ReadAsync(filePath, cancellationToken);
+        public bool Unreadable { get; init; }
+        public Task<RecoverySpoolReadResult> ReadAsync(string filePath, CancellationToken cancellationToken = default) => Unreadable
+            ? Task.FromResult(new RecoverySpoolReadResult(false, null, [], RecoverySpoolStatus.Recording, false, "locked"))
+            : _inner.ReadAsync(filePath, cancellationToken);
         public Task<bool> DeleteSessionAsync(DictationSessionId sessionId) => _inner.DeleteSessionAsync(sessionId);
         public Task<bool> DeleteFileAsync(string filePath) => _inner.DeleteFileAsync(filePath);
     }

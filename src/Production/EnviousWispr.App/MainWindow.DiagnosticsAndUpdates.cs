@@ -727,38 +727,6 @@ public sealed partial class MainWindow
         }
     }
 
-    internal async void ImportProfileButton_Click(object sender, RoutedEventArgs e)
-    {
-        var picker = new FileOpenPicker();
-        picker.FileTypeFilter.Add(".json");
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        var file = await picker.PickSingleFileAsync();
-        if (file is null)
-        {
-            return;
-        }
-
-        var imported = await _session.Profiles.ImportAsync(file.Path).ConfigureAwait(true);
-        if (imported.Status != PortableProfileImportStatus.Imported || imported.Profile is null)
-        {
-            ShowMessage("Profile not imported", ImportFailureMessage(imported.Status), InfoBarSeverity.Error);
-            return;
-        }
-
-        if (await TrySaveAsync(
-                current => current.Apply(imported.Profile),
-                "Profile imported",
-                "Settings, dictionary entries, and snippets are ready. Machine-local choices and history were preserved.").ConfigureAwait(true))
-        {
-            if (imported.Profile.LearnMemory is { Count: > 0 } memoryEntries)
-            {
-                ImportLearnMemory?.Invoke(memoryEntries);
-            }
-
-            ApplySettingsToControls();
-        }
-    }
-
     private void UpdateDiagnosticsStatusText(bool storedSendCrashReports)
     {
         if (DiagnosticsStatusText is null)

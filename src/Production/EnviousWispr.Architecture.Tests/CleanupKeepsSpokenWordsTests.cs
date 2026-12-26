@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
@@ -63,7 +64,7 @@ public sealed class CleanupKeepsSpokenWordsTests
     [Theory]
     [InlineData("um so we uh should go", "so we should go")]
     [InlineData("Er, I think so", "I think so")]
-    [InlineData("Um we leave now", "we leave now")]
+    [InlineData("Um we leave now", "We leave now")]
     [InlineData("I um um want it", "I want it")]
     [InlineData("um I I think this works", "I I think this works")]
     public Task FillerSoundsStillGo(string said, string typed) => AssertTyped("en", said, typed);
@@ -131,16 +132,46 @@ public sealed class CleanupKeepsSpokenWordsTests
     public Task AFillerSoundStillGoesInALanguageWhereItIsNotAWord(string language, string said, string typed) =>
         AssertTyped(language, said, typed);
 
-    private static async Task AssertTyped(string language, string said, string typed)
+    /// <summary>Parakeet names no language and a few words cannot tell it, so no word is taken (#658).</summary>
+    [Theory]
+    [InlineData("Er kommt.")]
+    [InlineData("Er hilft mir.")]
+    [InlineData("Komm um zehn.")]
+    [InlineData("Wann kommt er?")]
+    [InlineData("Só um minuto.")]
+    [InlineData("Bitte um Antwort.")]
+    [InlineData("Det er bra.")]
+    [InlineData("Um, dois, quatro.")]
+    public async Task AShortSentenceOfNoKnownLanguageKeepsEveryWord(string said) =>
+        Assert.Equal(said, await TypedByParakeet(said));
+
+    /// <summary>A hesitation the engine set off with a comma still goes, and short English is still English.</summary>
+    [Theory]
+    [InlineData("Um, yes.", "yes.")]
+    [InlineData("Er, maybe.", "maybe.")]
+    [InlineData("Um, I think so.", "I think so.")]
+    [InlineData("Set a timer for ten minutes.", "Set a timer for 10 minutes.")]
+    [InlineData("Store opens at nine am.", "Store opens at 9:00 AM.")]
+    public async Task ShortEnglishStillGetsItsCleanup(string said, string typed) =>
+        Assert.Equal(typed, await TypedByParakeet(said), ignoreCase: true);
+
+    private static Task AssertTyped(string language, string said, string typed) =>
+        AssertTyped("whisper", language, said, typed);
+
+    private static async Task<string> TypedByParakeet(string said) =>
+        (await Process(ParakeetModelIds.Final, null, said)).Output.Text;
+
+    private static async Task AssertTyped(string engine, string? language, string said, string typed) =>
+        Assert.Equal(typed, (await Process(engine, language, said)).Output.Text);
+
+    private static Task<DeterministicTextResult> Process(string engine, string? language, string said)
     {
         var options = DeterministicTextOptions.From(DictationPreferences.Default);
         Assert.True(options.FillerRemovalEnabled, "Filler removal must be on by default for this suite to prove anything.");
 
-        var result = await PatientPipeline.Create().ProcessAsync(new DeterministicTextRequest(
-            new Transcript(DictationSessionId.Create(), said, "whisper", DetectedLanguage: language),
+        return PatientPipeline.Create().ProcessAsync(new DeterministicTextRequest(
+            new Transcript(DictationSessionId.Create(), said, engine, DetectedLanguage: language),
             [],
             options));
-
-        Assert.Equal(typed, result.Output.Text);
     }
 }

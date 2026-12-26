@@ -186,6 +186,12 @@ public readonly record struct DictationStatus(
             _ => "a storage error",
         }) with { OnlyOntoEmptyPill = true };
 
+    /// <summary>This take is being transcribed again after the speech engine failed: nothing to discard.</summary>
+    public static DictationStatus RecoveringSpeech() => new("Recovering speech...", DictationOverlayState.Recovering);
+
+    /// <summary>The same status, drawn only when the pill is empty if <paramref name="only"/>. Ref: #650.</summary>
+    public DictationStatus KeepingWhatIsOnThePill(bool only) => this with { OnlyOntoEmptyPill = only };
+
     /// <summary>Marks a status as one the Transcription card should show.</summary>
     public DictationStatus AboutTheTranscriptionEngine() =>
         this with { DescribesTranscriptionEngine = true };

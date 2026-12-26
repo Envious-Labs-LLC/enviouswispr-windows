@@ -52,7 +52,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
     public ITranscriptionFallback? TranscriptionFallback => parts.Shell.Engine() as ITranscriptionFallback;
 
     public void ShowRecoveringSpeech() =>
-        _view.ShowStatus(DictationStatus.Recovering("Recovering speech..."));
+        // No Discard: that button removes a recording being rescued after a crash, never this take. Ref: #650.
+        _view.ShowStatus(DictationStatus.RecoveringSpeech());
 
     public void RecordSalvageEvent(
         AppEventCode eventCode,
@@ -80,10 +81,11 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _view.ShowStatus(DictationStatus.Processing("Transcribing locally..."));
     }
 
-    public void RecordTranscriptionStarted() =>
+    public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) =>
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
-            AppEventCode.DictationTranscriptionStarted));
+            AppEventCode.DictationTranscriptionStarted,
+            ElapsedMilliseconds: sinceRecordingEndedMilliseconds));
 
     private sealed record LanguageQualityObservation(string? Language, double? Confidence);
 
@@ -132,8 +134,11 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             elapsedMilliseconds,
             ErrorCode: failure?.Code));
 
-    public void ShowTranscriptionFailed() =>
-        _view.ShowStatus(DictationStatus.Error("Local transcription failed safely"));
+    public void ShowTranscriptionFailed(bool recordingKept) =>
+        _view.ShowStatus(recordingKept
+            ? DictationStatus.Advisory(
+                "This dictation could not be transcribed. Its recording is safe and is transcribed the next time EnviousWispr starts.")
+            : DictationStatus.Error("This dictation could not be transcribed. If it happens again, restart EnviousWispr."));
 
     public void ShowDelivering() =>
         _view.ShowStatus(DictationStatus.Processing("Delivering to the app you started in..."));

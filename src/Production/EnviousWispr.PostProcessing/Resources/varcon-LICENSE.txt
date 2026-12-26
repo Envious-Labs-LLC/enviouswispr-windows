@@ -5,7 +5,8 @@ Titze (btitze@protonmail.ch).
 
 MODIFIED VERSION: EnviousWispr ships british-spelling.json, a subset of VarCon's
 varcon.txt 2020.12.07 filtered and converted to JSON by
-scripts/generate-british-spelling.py in the EnviousWispr repository.
+scripts/generate-british-spelling.py in the EnviousWispr repository. The Windows edition
+also removes the rows that changed a word into a different one.
 
 Copyright
 =========

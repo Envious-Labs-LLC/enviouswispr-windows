@@ -362,5 +362,5 @@ public sealed class LastDictationShortcutTests
 
     private static GeneralSettingsInput SettingsPresenterTestsInput() => new(
         "F8", "Escape", "Ctrl+Alt+W", 1, true, false, true, false, "fr", 0, 1, true, true, 3.5, 2, "llama3", "http://localhost:11434",
-        true, 45, 2, true, 1, true, true, RecordingSoundPairing.AirGlint, true, true, 30, true, true, "mic-2", "Alt+Shift+Z", "");
+        true, 45, 2, true, 1, true, true, RecordingSoundPairing.AirGlint, true, true, 30, true, true, "Alt+Shift+Z", "");
 }
