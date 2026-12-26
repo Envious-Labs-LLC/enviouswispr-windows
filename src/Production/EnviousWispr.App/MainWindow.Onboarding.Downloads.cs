@@ -1,0 +1,149 @@
+using EnviousWispr.Core.Onboarding;
+using EnviousWispr.Core.Polish;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.ModelDelivery;
+using EnviousWispr.Presentation;
+using Microsoft.UI.Xaml;
+
+namespace EnviousWispr.App;
+
+/// <summary>First setup's download screen: the cards, and the title and note that follow them.</summary>
+public sealed partial class MainWindow
+{
+    private void DrawOnboardingDownloads()
+    {
+        var snapshot = _onboardingDownloadSnapshot;
+        var speechName = $"{SpeechModels.For(_onboarding.Choices.SpeechEngine).Name} speech model";
+        OnboardingSpeechDownloadNameText.Text = speechName;
+
+        var speechStage = snapshot?.Speech.Stage ?? (_onboarding.Model == SpeechModelDelivery.Installed
+            ? OnboardingDownloadStage.Installed
+            : OnboardingDownloadStage.Pending);
+        var speechPercent = snapshot?.Speech.Percent ?? (speechStage == OnboardingDownloadStage.Installed ? 100 : 0);
+        OnboardingSpeechDownloadProgress.Value = Math.Clamp(speechPercent, 0, 100);
+        OnboardingSpeechDownloadProgress.IsIndeterminate = speechStage == OnboardingDownloadStage.Activating;
+        OnboardingSpeechDownloadBadgeText.Text = FormatDownloadStageBadge(speechStage, speechPercent);
+        SetLiveText(
+            OnboardingSpeechDownloadDetailText,
+            FormatDownloadDetailText(snapshot?.Speech, speechStage, isPolish: false));
+
+        var showPolishCard = _onboarding.RequiresLocalEgOne;
+        OnboardingPolishDownloadCard.Visibility = showPolishCard ? Visibility.Visible : Visibility.Collapsed;
+        if (showPolishCard)
+        {
+            var polishName = EnginePolishPresentation.DescribeEgOneTier(
+                EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)).Title;
+            OnboardingPolishDownloadNameText.Text = $"{polishName} AI polish";
+
+            var polishSnapshot = snapshot?.Polish;
+            var polishStage = polishSnapshot?.Stage ?? (_onboarding.PolishModel == SpeechModelDelivery.Installed
+                ? OnboardingDownloadStage.Installed
+                : OnboardingDownloadStage.Pending);
+            var polishPercent = polishSnapshot?.Percent ?? (polishStage == OnboardingDownloadStage.Installed ? 100 : 0);
+            OnboardingPolishDownloadProgress.Value = Math.Clamp(polishPercent, 0, 100);
+            OnboardingPolishDownloadProgress.IsIndeterminate = polishStage == OnboardingDownloadStage.Activating;
+            OnboardingPolishDownloadBadgeText.Text = FormatDownloadStageBadge(polishStage, polishPercent);
+            SetLiveText(
+                OnboardingPolishDownloadDetailText,
+                FormatDownloadDetailText(polishSnapshot, polishStage, isPolish: true));
+        }
+
+        // Not while the line is lost: nothing is slow, nothing is arriving.
+        OnboardingSlowNetworkBanner.Visibility = _onboardingSlowDownloadBannerVisible &&
+            snapshot?.IsRunning == true &&
+            snapshot.Speech.WaitingForLine != true &&
+            snapshot.Polish?.WaitingForLine != true
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        var canCancel = snapshot?.Speech.CanCancel == true || snapshot?.Polish?.CanCancel == true;
+        var canRetry = snapshot?.Speech.CanRetry == true || snapshot?.Polish?.CanRetry == true;
+        var polishFailed = snapshot?.Polish is { Stage: OnboardingDownloadStage.Failed or OnboardingDownloadStage.Cancelled or OnboardingDownloadStage.CannotDownload };
+        OnboardingDownloadCancelButton.Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
+        OnboardingDownloadRetryButton.Visibility = canRetry ? Visibility.Visible : Visibility.Collapsed;
+        OnboardingDownloadSkipPolishButton.Visibility = showPolishCard && polishFailed
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        var cards = DownloadCards();
+        var note = OnboardingCopy.DownloadsFooter(cards[0], cards, snapshot?.Speech.StartFailed == true);
+        OnboardingDownloadsNoteText.Text = note ?? string.Empty;
+        OnboardingDownloadsNoteText.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static string FormatDownloadDetailText(
+        OnboardingModelDownloadState? state,
+        OnboardingDownloadStage stage,
+        bool isPolish)
+    {
+        if (state is { WaitingForLine: true })
+        {
+            return ModelDownloadWords.ConnectionLost;
+        }
+
+        if (state is not null && state.Stage == OnboardingDownloadStage.Downloading && state.TotalBytes > 0)
+        {
+            var doneLabel = WindowsSetupRules.FormatDownloadLabel(state.CompletedBytes);
+            var totalLabel = WindowsSetupRules.FormatDownloadLabel(state.TotalBytes);
+            return $"{doneLabel} of {totalLabel} downloaded";
+        }
+
+        if (!string.IsNullOrWhiteSpace(state?.StatusDetail))
+        {
+            return state.StatusDetail!;
+        }
+
+        return stage == OnboardingDownloadStage.Installed
+            ? "Verified and ready on this PC."
+            : isPolish
+                ? "Waiting to download local AI polish..."
+                : "Preparing speech model download...";
+    }
+
+    private static string FormatDownloadStageBadge(OnboardingDownloadStage stage, double percent) => stage switch
+    {
+        OnboardingDownloadStage.Installed => "Ready",
+        OnboardingDownloadStage.Downloading => $"{Math.Round(percent):0}%",
+        OnboardingDownloadStage.Activating => "Starting",
+        OnboardingDownloadStage.Cancelled => "Paused",
+        OnboardingDownloadStage.Failed => "Failed",
+        OnboardingDownloadStage.CannotDownload => "Unavailable",
+        _ => "Queued",
+    };
+
+    private (string Title, string Subtitle) DescribeDownloadsHeader() =>
+        OnboardingCopy.DownloadsHeader(
+            DownloadCards(),
+            _onboardingDownloadSnapshot?.Speech.StartFailed == true);
+
+    // What each card on the downloads screen shows. A download waiting its turn is under way too.
+    private List<SpeechModelDelivery> DownloadCards()
+    {
+        var snapshot = _onboardingDownloadSnapshot;
+        var cards = new List<SpeechModelDelivery>
+        {
+            DownloadCard(snapshot?.Speech.Stage, _onboarding.Model),
+        };
+        if (_onboarding.RequiresLocalEgOne)
+        {
+            cards.Add(DownloadCard(snapshot?.Polish?.Stage, _onboarding.PolishModel));
+        }
+
+        return cards;
+    }
+
+    private static SpeechModelDelivery DownloadCard(OnboardingDownloadStage? stage, SpeechModelDelivery onPc) =>
+        stage switch
+        {
+            null => onPc == SpeechModelDelivery.Installed ? onPc : SpeechModelDelivery.Downloading,
+            OnboardingDownloadStage.Pending => SpeechModelDelivery.Downloading,
+            { } started => ToSpeechModelDelivery(started),
+        };
+
+    // Every byte is here and the engine would not take it: said by the download, or by the engine itself.
+    private bool SpeechWouldNotStart() =>
+        _onboardingDownloadSnapshot?.Speech.StartFailed == true ||
+        (!_onboarding.IsSpeechReady &&
+            _onboarding.Model == SpeechModelDelivery.Installed &&
+            _onboarding.Engine == SpeechEngineReadiness.Unavailable);
+}
