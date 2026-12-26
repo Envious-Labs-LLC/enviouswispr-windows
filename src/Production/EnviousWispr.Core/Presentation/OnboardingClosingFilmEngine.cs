@@ -181,7 +181,8 @@ public sealed record ClosingFilmSummary(
     string SpeechModel,
     string? Polish,
     string KeyLabel,
-    string KeyCap)
+    string KeyCap,
+    bool PressToTalk = false)
 {
     public string EffectiveSpeechModel => string.IsNullOrWhiteSpace(SpeechModel) ? "Parakeet" : SpeechModel.Trim();
 
@@ -353,7 +354,7 @@ public static class OnboardingClosingFilmEngine
         var lipsTime = reduceMotion ? spec.DurationSeconds : sceneElapsed;
         var (lipsMood, lipsElapsed) = EvaluateLipsBeat(spec.Kind, lipsTime);
 
-        var captionSpecs = GetCaptions(spec.Kind);
+        var captionSpecs = GetCaptions(spec.Kind, summary.PressToTalk);
         var captionStates = new ClosingFilmCaptionLineState[captionSpecs.Count];
         var activeTitle = captionSpecs[^1].Title;
         var activeSubtitle = captionSpecs[^1].Subtitle;
@@ -413,7 +414,7 @@ public static class OnboardingClosingFilmEngine
             SpokenSummary: GetSpokenSummary(spec.Kind, summary));
     }
 
-    public static IReadOnlyList<ClosingFilmCaptionLine> GetCaptions(ClosingFilmSceneKind kind) => kind switch
+    public static IReadOnlyList<ClosingFilmCaptionLine> GetCaptions(ClosingFilmSceneKind kind, bool pressToTalk = false) => kind switch
     {
         ClosingFilmSceneKind.Ready =>
         [
@@ -425,7 +426,7 @@ public static class OnboardingClosingFilmEngine
         ],
         ClosingFilmSceneKind.Land =>
         [
-            new("Hold your key and talk.", "The pill shows EnviousWispr is listening.", Captions.Land[0]),
+            new(KeyAndTalk(pressToTalk), "The pill shows EnviousWispr is listening.", Captions.Land[0]),
             new("Click away if you need to.", "Keep talking. Your place is remembered.", Captions.Land[1]),
             new("Your words land where you started.", "EnviousWispr brings Mail back and pastes.", Captions.Land[2]),
         ],
@@ -454,6 +455,10 @@ public static class OnboardingClosingFilmEngine
         ],
     };
 
+    /// <summary>The landing card's first line: hold to talk, or press to talk for a press-to-start key.</summary>
+    public static string KeyAndTalk(bool pressToTalk) =>
+        pressToTalk ? "Press your key and talk." : "Hold your key and talk.";
+
     public static string GetSpokenSummary(ClosingFilmSceneKind kind, ClosingFilmSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
@@ -464,7 +469,7 @@ public static class OnboardingClosingFilmEngine
             ClosingFilmSceneKind.Apps =>
                 "Works in any app with a text box. Email, chat, docs, code and more.",
             ClosingFilmSceneKind.Land =>
-                $"Hold {summary.EffectiveKeyLabel} and talk. Click away if you need to. Your words land where you started.",
+                $"{(summary.PressToTalk ? "Press" : "Hold")} {summary.EffectiveKeyLabel} and talk. Click away if you need to. Your words land where you started.",
             ClosingFilmSceneKind.Copied =>
                 "No text box selected? EnviousWispr copies your words. Click any text box and press Ctrl+V to paste them.",
             ClosingFilmSceneKind.Learn =>

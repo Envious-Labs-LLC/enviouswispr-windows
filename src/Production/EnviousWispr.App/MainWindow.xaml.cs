@@ -184,6 +184,11 @@ public sealed partial class MainWindow : Window, IDisposable
         if (SavedFilesCopy.AtStart(launch.SettingsLoad) is { } savedFiles)
         {
             ShowMessage(savedFiles.Title, savedFiles.Message, InfoBarSeverity.Warning);
+            // Setup covers the pages, so it says this too.
+            if (!settings.HasCompletedOnboarding)
+            {
+                SetOnboardingReliabilityNotice(savedFiles.Title, savedFiles.Message);
+            }
         }
     }
 
@@ -379,14 +384,19 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
     {
-        if (args.WindowActivationState == WindowActivationState.Deactivated)
+        _windowInFront = args.WindowActivationState != WindowActivationState.Deactivated;
+        if (!_windowInFront)
         {
             CancelKeybindCapture();
             CancelOnboardingKeyCapture();
             OnWindowActivationChangedForOllama(active: false);
+            // A key held while the window left is released elsewhere, so the rehearsal forgets it.
+            _onboardingRehearsalKeyDown = false;
+            ReportOnboardingKeyRehearsal();
             return;
         }
 
+        ReportOnboardingKeyRehearsal();
         OnWindowActivationChangedForOllama(active: true);
         CloudKeyActivationRetryRequested?.Invoke();
         if (_initialFocusAssigned)

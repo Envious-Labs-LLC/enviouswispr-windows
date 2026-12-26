@@ -18,7 +18,11 @@ public sealed partial class MainWindow
 {
     private void HandleOpenQuickAdd(string? selection, string? message)
     {
-        ShowOnboarding(show: false);
+        if (HeldForSetup())
+        {
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(selection))
         {
             var trimmedSelection = selection.Trim();
