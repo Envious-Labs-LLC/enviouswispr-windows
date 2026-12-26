@@ -75,13 +75,18 @@ public partial class App
         _meetingSummaryService = new MeetingSummaryService(
             _meetingStore,
             () => _settings.Preferences.EffectiveMeetings,
-            prefs => MeetingSummaryProviderFactory.Create(
-                prefs,
-                _settings.Preferences.Polish.OpenAiAuthMode,
-                _credentialStore,
-                EnsureChatGptSessionStore(),
-                _settings.Preferences.Polish.OllamaEndpoint,
-                SummaryStillChosen(prefs)),
+            prefs =>
+            {
+                // ONE READ for the provider and for the question it asks, so they name the same place (#652).
+                var polish = _settings.Preferences.Polish;
+                return MeetingSummaryProviderFactory.Create(
+                    prefs,
+                    polish.OpenAiAuthMode,
+                    _credentialStore,
+                    EnsureChatGptSessionStore(),
+                    polish.OllamaEndpoint,
+                    SummaryStillChosen(prefs, polish));
+            },
             TimeProvider.System);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
@@ -99,21 +104,33 @@ public partial class App
     /// A summary's transcript and notes are sent part by part, so each part asks whether the saved choice
     /// still names the place the first one went to. Null when nothing leaves this PC. Ref: #652.
     /// </summary>
-    private Func<bool>? SummaryStillChosen(MeetingPreferences built)
+    private Func<bool>? SummaryStillChosen(MeetingPreferences built, PolishPreferences builtPolish)
     {
-        var destination = SummaryDestinationOf(built);
-        return destination is null
-            ? null
-            : () => SummaryDestinationOf(_settings.Preferences.EffectiveMeetings) == destination;
+        var destination = SummaryDestinationOf(built, builtPolish);
+        if (destination is null)
+        {
+            return null;
+        }
+
+        return () =>
+        {
+            var now = _settings.Preferences;
+            return SummaryDestinationOf(now.EffectiveMeetings, now.Polish) == destination;
+        };
     }
 
-    private string? SummaryDestinationOf(MeetingPreferences meetings) => PolishDestination.Of(
-        meetings.SummaryProvider,
-        meetings.SummaryModelId,
-        _settings.Preferences.Polish.OpenAiAuthMode,
-        string.IsNullOrWhiteSpace(meetings.SummaryOllamaEndpoint)
-            ? _settings.Preferences.Polish.OllamaEndpoint
-            : meetings.SummaryOllamaEndpoint);
+    /// <summary>Read as the factory reads it, so a blank model and its default are one place.</summary>
+    private static string? SummaryDestinationOf(MeetingPreferences meetings, PolishPreferences polish) =>
+        PolishDestination.Of(
+            meetings.SummaryProvider,
+            meetings.SummaryProvider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini
+                ? MeetingSummaryProviderFactory.ResolveCloudModel(
+                    meetings.SummaryProvider, meetings.SummaryModelId, polish.OpenAiAuthMode)
+                : meetings.SummaryModelId?.Trim(),
+            polish.OpenAiAuthMode,
+            string.IsNullOrWhiteSpace(meetings.SummaryOllamaEndpoint)
+                ? polish.OllamaEndpoint
+                : meetings.SummaryOllamaEndpoint);
 
     private void OnHistoryMeetingIdsRemoved(IReadOnlyCollection<Guid> meetingIds)
     {

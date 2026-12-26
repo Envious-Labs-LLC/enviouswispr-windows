@@ -85,7 +85,7 @@ public sealed class PolishChoiceMovedTests
         Assert.Contains("_polishStillChosen?.Invoke() == false", polish, StringComparison.Ordinal);
         Assert.Contains("StillChosen: _polishStillChosen", polish, StringComparison.Ordinal);
         Assert.Equal(3, polish.Split("StillChosen: stillChosen").Length - 1);
-        Assert.Contains("SummaryStillChosen(prefs)", AppSource("App.Meetings.cs"), StringComparison.Ordinal);
+        Assert.Contains("SummaryStillChosen(prefs, polish)", AppSource("App.Meetings.cs"), StringComparison.Ordinal);
     }
 
     private static string AppSource(string file)

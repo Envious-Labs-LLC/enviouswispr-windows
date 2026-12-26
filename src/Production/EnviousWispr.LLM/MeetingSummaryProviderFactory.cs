@@ -78,7 +78,8 @@ public static class MeetingSummaryProviderFactory
         };
     }
 
-    private static string ResolveCloudModel(
+    /// <summary>The cloud model a summary choice means: the one named, or the provider's default.</summary>
+    public static string ResolveCloudModel(
         PolishProvider provider,
         string? configuredModel,
         OpenAiAuthMode openAiAuthMode) =>

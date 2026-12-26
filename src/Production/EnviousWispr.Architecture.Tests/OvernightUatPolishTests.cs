@@ -79,6 +79,9 @@ public sealed class OvernightUatPolishTests
             .OfType<IfStatementSyntax>()
             .Single(statement => statement.Condition.ToString() == "_modelDownload is not null");
         Assert.Contains("ApplyPendingChoicesAsync()", duringDownload.Statement.ToString(), StringComparison.Ordinal);
+        // ...and a check running beside that download does not let another click cancel it.
+        var admission = deliveryMethods.Single(m => m.Identifier.ValueText == "ScheduleModelDelivery").ToString();
+        Assert.Contains("_modelDownload is not null || !TryStopGraphicsCheck()", admission, StringComparison.Ordinal);
 
         // Full ReconfigureTranscriptionAsync only lives inside the _transcriptionReconfigurePending branch.
         var transcriptionBranch = whileLoop.DescendantNodes()
