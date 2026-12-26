@@ -229,6 +229,34 @@ public sealed class ArtifactDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task ARetryWithNoConnectionAndTwoServersReportsOnlyWhatIsOnDisk()
+    {
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var online = true;
+        var downloader = Downloader((_, _) =>
+        {
+            if (!online)
+            {
+                throw new HttpRequestException("No connection.");
+            }
+
+            online = false;
+            return Cut(bytes, 0, arrives: 8);
+        });
+        var artifact = TwoServers(bytes);
+
+        await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+        _events.Clear();
+        _requests.Clear();
+        var offline = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+
+        Assert.Equal(ModelDeliveryFailure.NetworkUnavailable, offline.Failure);
+        Assert.Contains("/two/model.bin", _requests);
+        // The second server cannot resume the first one's bytes, and it may not report a start over them either.
+        Assert.Equal([8L], _events.Select(report => report.CompletedBytes).OfType<long>());
+    }
+
+    [Fact]
     public async Task PartsThatArrivedSurviveARetryWithNoConnection()
     {
         var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
