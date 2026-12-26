@@ -8,7 +8,10 @@ param(
     [switch]$IncludeManifests,
     # CI runs the two parts side by side; with no -Part this is the whole check (#638).
     [ValidateSet("All", "App", "Tests")]
-    [string]$Part = "All"
+    [string]$Part = "All",
+    # CI runs the tests as two halves, one job each; 0 is every test.
+    [ValidateSet(0, 1, 2)]
+    [int]$Shard = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,8 +19,29 @@ $ErrorActionPreference = "Stop"
 if ($Part -ne "All" -and $IncludeLocalRuntime) {
     throw "-IncludeLocalRuntime needs the whole check; leave -Part out."
 }
+if ($Shard -ne 0 -and $Part -ne "Tests") {
+    throw "-Shard splits the tests; use it with -Part Tests."
+}
 $runApp = $Part -ne "Tests"
 $runTests = $Part -ne "App"
+# The legacy tests, the privacy acceptance and the manifest checks go with the first half.
+$runTestExtras = $runTests -and $Shard -ne 2
+
+# Half 1 is the classes named here, about half the suite's running time. Half 2 is every other class, so a
+# new class runs without anyone listing it, and the final CI job checks that the halves add up (#638).
+$testHalfOne = @(
+    "DesignSystemTokenTests",
+    "SessionCompositionTests",
+    "GraphicsMemorySequenceTests",
+    "Wave2AsrStreamingHardeningTests",
+    "RuntimeEnginePreloadTests",
+    "RuntimeWorkerSupervisorTests",
+    "HistoryDamageRepairTests",
+    "SeamCasingOracleTests",
+    "DeterministicTextPipelineTests",
+    "WindowsTextDeliverySafetyTests",
+    "ApplicationLifetimeTests",
+    "PowerShortcutsAndTranslationTests")
 
 # The real-model harnesses resolve Release artifacts themselves. Debug is portable-only.
 if ($IncludeLocalRuntime -and $Configuration -eq "Debug") {
@@ -211,6 +235,57 @@ function New-BuildSolution {
     return $solution
 }
 
+function Get-DiscoveredTestCount {
+    # THE EXPECTED COUNT IS DISCOVERED, NEVER WRITTEN DOWN (see Invoke-DotNetTest).
+    param(
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [Parameter(Mandatory = $true)][string]$Project
+    )
+
+    $sdkDir = Split-Path -Parent $Executable
+    $previousDotnetRoot = $env:DOTNET_ROOT
+    $prevNodeReuse = $env:MSBUILDDISABLENODEREUSE
+    $prevServer = $env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER
+    if (-not [string]::IsNullOrWhiteSpace($sdkDir) -and (Test-Path -LiteralPath $sdkDir)) {
+        $env:DOTNET_ROOT = $sdkDir
+    }
+    $env:MSBUILDDISABLENODEREUSE = "1"
+    $env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER = "1"
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $listed = & $Executable @Arguments 2>&1
+        $listExitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+        $env:DOTNET_ROOT = $previousDotnetRoot
+        $env:MSBUILDDISABLENODEREUSE = $prevNodeReuse
+        $env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER = $prevServer
+    }
+
+    # DISCOVERY IS ANOTHER NATIVE PROCESS, WITH ITS OWN FAILURE. A post-run testhost crashed in
+    # PortableSymbolReader after all tests finished; counting its missing names hid that primary
+    # failure behind "no tests". Emit its captured stdout/stderr and classify it before counting.
+    $discoveryAborted = @($listed | Select-String -Pattern 'Test host process crashed|The active test run was aborted|Testhost process exited with error')
+    if ($discoveryAborted.Count -gt 0) {
+        $listed | ForEach-Object { Write-Host $_ }
+        throw ("Test discovery was ABORTED, so it cannot establish the assembly's test count: " +
+            ($discoveryAborted[0].ToString().Trim()))
+    }
+    if ($listExitCode -ne 0) {
+        $listed | ForEach-Object { Write-Host $_ }
+        throw "Test discovery (--list-tests) failed for $Project with exit code $listExitCode."
+    }
+    $count = @($listed | Select-String -Pattern '^\s{4}\S').Count
+    if ($count -le 0) {
+        throw ("Test discovery returned no tests for $Project, so the count this gate compares " +
+            "against is meaningless. Fix the discovery rather than removing the check.")
+    }
+    return $count
+}
+
 function Invoke-DotNetTest {
     # A GREEN TEST RUN MUST BE A WHOLE TEST RUN, AND `dotnet test` WILL NOT TELL YOU THAT.
     #
@@ -287,52 +362,14 @@ function Invoke-DotNetTest {
 
     # --no-build BECAUSE THE RUN ABOVE USED BYTES THIS SCRIPT JUST BUILT, and re-building here would let
     # a discovery against different bytes agree with a run it never described.
-    $previousDotnetRoot = $env:DOTNET_ROOT
-    $prevNodeReuse = $env:MSBUILDDISABLENODEREUSE
-    $prevServer = $env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER
-    if (-not [string]::IsNullOrWhiteSpace($sdkDir) -and (Test-Path -LiteralPath $sdkDir)) {
-        $env:DOTNET_ROOT = $sdkDir
-    }
-    $env:MSBUILDDISABLENODEREUSE = "1"
-    $env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER = "1"
-    $ErrorActionPreference = 'Continue'
-    try {
-        $listArguments = $common + @("--list-tests")
-        if (-not $NoBuild) { $listArguments += "--no-build" }
-        $listed = & $Executable @listArguments 2>&1
-        $listExitCode = $LASTEXITCODE
-    }
-    finally {
-        $ErrorActionPreference = $previousPreference
-        $env:DOTNET_ROOT = $previousDotnetRoot
-        $env:MSBUILDDISABLENODEREUSE = $prevNodeReuse
-        $env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER = $prevServer
-    }
-
-    # DISCOVERY IS ANOTHER NATIVE PROCESS, WITH ITS OWN FAILURE. A post-run testhost crashed in
-    # PortableSymbolReader after all tests finished; counting its missing names hid that primary
-    # failure behind "no tests". Emit its captured stdout/stderr and classify it before counting.
-    $discoveryAborted = @($listed | Select-String -Pattern 'Test host process crashed|The active test run was aborted|Testhost process exited with error')
-    if ($discoveryAborted.Count -gt 0) {
-        $listed | ForEach-Object { Write-Host $_ }
-        throw ("Test discovery was ABORTED, so it cannot establish the assembly's test count: " +
-            ($discoveryAborted[0].ToString().Trim()))
-    }
-    if ($listExitCode -ne 0) {
-        $listed | ForEach-Object { Write-Host $_ }
-        throw "Test discovery (--list-tests) failed for $Project with exit code $listExitCode."
-    }
-    $discovered = @($listed | Select-String -Pattern '^\s{4}\S').Count
+    $listArguments = $common + @("--list-tests")
+    if (-not $NoBuild) { $listArguments += "--no-build" }
+    $discovered = Get-DiscoveredTestCount -Executable $Executable -Arguments $listArguments -Project $Project
     $reported = 0
     foreach ($match in ($output | Select-String -Pattern 'Total:\s*(\d+)' -AllMatches)) {
         foreach ($item in $match.Matches) {
             $reported += [int]$item.Groups[1].Value
         }
-    }
-
-    if ($discovered -le 0) {
-        throw ("Test discovery returned no tests for $Project, so the count this gate compares " +
-            "against is meaningless. Fix the discovery rather than removing the check.")
     }
 
     if ($reported -ne $discovered) {
@@ -341,6 +378,7 @@ function Invoke-DotNetTest {
     }
 
     Write-Host "  verified: $reported of $discovered tests ran."
+    return $reported
 }
 
 $runLegacyProof = (-not $Ci) -or $IncludeLegacyProof
@@ -360,11 +398,13 @@ try {
 
     # Which tools and tests this run needs; they are built together further down.
     $projects = @()
-    if ($runApp) {
+    if ($runTestExtras) {
         $projects += "tools/observability-uat/EnviousWispr.Observability.Uat.csproj"
         if ($runManifests) {
             $projects += "tools/model-manifest/EnviousWispr.ModelManifest.Tool.csproj"
         }
+    }
+    if ($runApp) {
         if ($runToolHarnesses) {
             $projects += @(
                 "tools/audio-uat/EnviousWispr.Audio.Uat.csproj",
@@ -398,6 +438,12 @@ try {
     }
     if ($runTests) {
         $projects += "src/Production/EnviousWispr.Architecture.Tests/EnviousWispr.Architecture.Tests.csproj"
+    }
+
+    if (-not $runApp -and $Shard -ne 1) {
+        # The tests read WinUI's own resources from the package the app's restore recorded
+        # (WinUiResourceTypeTests, in half 2), so on a machine that did not build the app it is restored here.
+        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("restore", "src/Production/EnviousWispr.App/EnviousWispr.App.csproj", "--nologo", "-p:Platform=x64")
     }
 
     if ($runApp) {
@@ -440,7 +486,7 @@ try {
     }
     Invoke-DotNet -Executable $dotnet10Exe -Arguments $solutionArguments
 
-    if ($runApp) {
+    if ($runTestExtras) {
         # RUN, NOT MERELY BUILD, AND IN BOTH LANES. This harness proves the hardest promise the product
         # makes - that no dictated content crosses the network - and it was compiled by this gate and
         # executed by nothing, here or in CI. A privacy gate that only has to compile is not a gate.
@@ -461,7 +507,7 @@ try {
 
     if ($IncludeLocalRuntime) {
         Write-Host "Running contract and local model runtime tests..."
-        Invoke-DotNetTest -Executable $dotnet8Exe -Project "src/EnviousWispr.Tests/EnviousWispr.Tests.csproj"
+        $null = Invoke-DotNetTest -Executable $dotnet8Exe -Project "src/EnviousWispr.Tests/EnviousWispr.Tests.csproj"
         Write-Host "Running production speech acceptance..."
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("run", "--project", "tools/asr-uat/EnviousWispr.Asr.Uat.csproj", "-c", $Configuration, "--no-build")
         Write-Host "Running production CPU and graphics card Whisper acceptance..."
@@ -478,15 +524,34 @@ try {
         Write-Host "Running the streaming head-start journey..."
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("run", "--project", "tools/app-journey-uat/EnviousWispr.AppJourney.Uat.csproj", "-c", $Configuration, "--no-build", "--", "--english-parakeet", "--head-start")
     }
-    elseif ($runLegacyProof -and $runTests) {
+    elseif ($runLegacyProof -and $runTestExtras) {
         Write-Host "Running portable contract tests..."
-        Invoke-DotNetTest -Executable $dotnet8Exe -Project "src/EnviousWispr.Tests/EnviousWispr.Tests.csproj" -ExtraArguments @("-p:ExcludeLocalOnlyTests=true")
+        $null = Invoke-DotNetTest -Executable $dotnet8Exe -Project "src/EnviousWispr.Tests/EnviousWispr.Tests.csproj" -ExtraArguments @("-p:ExcludeLocalOnlyTests=true")
         Write-Host "Local model runtime tests were not requested. Use -IncludeLocalRuntime on a configured Windows machine."
     }
 
     if ($runTests) {
-        Write-Host "Running production architecture and foundation tests..."
-        Invoke-DotNetTest -Executable $dotnet10Exe -Project "src/Production/EnviousWispr.Architecture.Tests/EnviousWispr.Architecture.Tests.csproj" -NoBuild
+        $testProject = "src/Production/EnviousWispr.Architecture.Tests/EnviousWispr.Architecture.Tests.csproj"
+        $halfFilter = @()
+        if ($Shard -ne 0) {
+            $classes = $testHalfOne | ForEach-Object { "EnviousWispr.Architecture.Tests.$_." }
+            $expression = if ($Shard -eq 1) {
+                ($classes | ForEach-Object { "FullyQualifiedName~$_" }) -join "|"
+            } else {
+                ($classes | ForEach-Object { "FullyQualifiedName!~$_" }) -join "&"
+            }
+            $halfFilter = @("--filter", $expression)
+        }
+        Write-Host "Running production architecture and foundation tests$(if ($Shard) { " (half $Shard)" })..."
+        $ran = Invoke-DotNetTest -Executable $dotnet10Exe -Project $testProject -ExtraArguments $halfFilter -NoBuild
+        if ($Shard -ne 0) {
+            # The final CI job adds what the two halves ran and compares it with the whole suite.
+            $total = Get-DiscoveredTestCount -Executable $dotnet10Exe -Project $testProject -Arguments @("test", $testProject, "-c", $Configuration, "--nologo", "--no-build", "--list-tests")
+            Write-Host "  half ${Shard}: $ran of $total tests."
+            if ($env:GITHUB_OUTPUT) {
+                "tests_ran=$ran", "tests_total=$total" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            }
+        }
     }
 
     # Stop tracker, join worker thread, and fail-closed if any child opt-out failed

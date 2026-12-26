@@ -53,9 +53,9 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/audit-public-release.ps1 -SkipNotices
 
-  # The production WinUI app and RuntimeWorker, the worker launch check and the privacy acceptance.
-  # Local-only tool harnesses, the legacy WPF proof, the third-party notices and the model manifests run
-  # only when their paths change (or in a local validate.ps1).
+  # The production WinUI app and RuntimeWorker and the worker launch check. Local-only tool harnesses,
+  # the legacy WPF proof, the third-party notices and the model manifests run only when their paths
+  # change (or in a local validate.ps1).
   app:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -92,17 +92,19 @@ jobs:
           $argsList = @('-ExecutionPolicy', 'Bypass', '-File', 'scripts/validate.ps1', '-Configuration', 'Release', '-Ci', '-Part', 'App')
           if ('${{ steps.changes.outputs.needs_legacy_proof }}' -eq 'true') { $argsList += '-IncludeLegacyProof' }
           if ('${{ steps.changes.outputs.needs_store_package }}' -eq 'true') { $argsList += '-IncludeNotices' }
-          if ('${{ steps.changes.outputs.needs_manifests }}' -eq 'true') { $argsList += '-IncludeManifests' }
           & powershell @argsList
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  # The full production architecture and unit suite, with the whole-run count check, and the legacy
-  # contract tests when their paths change.
-  tests:
+  # The full production architecture and unit suite as two halves, each with the whole-run count check;
+  # the final job checks the halves add up to the suite. The first half also runs the privacy
+  # acceptance, the model manifest checks and the legacy contract tests when their paths change.
+  tests-1:
     runs-on: windows-latest
     timeout-minutes: 10
     outputs:
       decision: ${{ steps.changes.outputs.decision }}
+      ran: ${{ steps.tests.outputs.tests_ran }}
+      total: ${{ steps.tests.outputs.tests_total }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -127,13 +129,46 @@ jobs:
             8.0.x
             10.0.x
 
-      - name: Build and run the tests
+      - name: Build and run the first half of the tests
+        id: tests
         if: steps.changes.outputs.needs_build == 'true'
         shell: pwsh
         run: |
-          $argsList = @('-ExecutionPolicy', 'Bypass', '-File', 'scripts/validate.ps1', '-Configuration', 'Release', '-Ci', '-Part', 'Tests')
+          $argsList = @('-ExecutionPolicy', 'Bypass', '-File', 'scripts/validate.ps1', '-Configuration', 'Release', '-Ci', '-Part', 'Tests', '-Shard', '1')
           if ('${{ steps.changes.outputs.needs_legacy_proof }}' -eq 'true') { $argsList += '-IncludeLegacyProof' }
+          if ('${{ steps.changes.outputs.needs_manifests }}' -eq 'true') { $argsList += '-IncludeManifests' }
           & powershell @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  tests-2:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.changes.outputs.decision }}
+      ran: ${{ steps.tests.outputs.tests_ran }}
+      total: ${{ steps.tests.outputs.tests_total }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changes
+        id: changes
+        shell: pwsh
+        run: ./scripts/ci-classify-changes.ps1 -BaseRef 'origin/${{ github.base_ref }}'
+
+      - name: Setup .NET 10
+        if: steps.changes.outputs.needs_build == 'true'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build and run the second half of the tests
+        id: tests
+        if: steps.changes.outputs.needs_build == 'true'
+        shell: pwsh
+        run: |
+          & powershell -ExecutionPolicy Bypass -File scripts/validate.ps1 -Configuration Release -Ci -Part Tests -Shard 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # Each release package is built and checked when packaging, manifest, dependency or CI inputs change.
@@ -201,7 +236,7 @@ jobs:
 
   # The required check. `always()` because a skipped required job counts as passed.
   build-and-test:
-    needs: [guards, app, tests, store-package, direct-package]
+    needs: [guards, app, tests-1, tests-2, store-package, direct-package]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -223,4 +258,11 @@ jobs:
           jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null || { echo "A job did not succeed."; exit 1; }
           jq -e '[.[] | .outputs.decision // ""] | unique | length == 1 and .[0] != ""' <<<"$NEEDS" >/dev/null ||
             { echo "The jobs did not all decide the same."; exit 1; }
+          if jq -e '.guards.outputs.decision | startswith("needs_build=true ")' <<<"$NEEDS" >/dev/null; then
+            jq -r '"tests: \(."tests-1".outputs.ran) + \(."tests-2".outputs.ran) of \(."tests-1".outputs.total) and \(."tests-2".outputs.total)"' <<<"$NEEDS"
+            jq -e '."tests-1".outputs as $a | ."tests-2".outputs as $b
+              | ($a.total | tonumber) > 0 and $a.total == $b.total
+                and ($a.ran | tonumber) + ($b.ran | tonumber) == ($a.total | tonumber)' <<<"$NEEDS" >/dev/null ||
+              { echo "The two halves did not run the whole suite."; exit 1; }
+          fi
           echo "Every job succeeded."
