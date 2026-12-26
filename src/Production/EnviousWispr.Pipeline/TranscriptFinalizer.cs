@@ -59,6 +59,9 @@ public sealed record FinalizedTranscript(
 
     /// <summary>For a translated take, the language worked out from the words that were spoken, when one was.</summary>
     public string? SpokenLanguageFromWords { get; init; }
+
+    /// <summary>Translation was asked for, the words were in another language, and they stayed there. Ref: #652.</summary>
+    public bool TranslationMissed { get; init; }
 }
 
 /// <summary>
@@ -517,6 +520,10 @@ public sealed class TranscriptFinalizer
             SnippetMask = snippetMask,
             TranslatedLanguageCode = translatedLanguageCode,
             SpokenLanguageFromWords = translatedLanguageCode is null ? null : languageFromWords,
+            TranslationMissed = polishIntent == DictationPolishIntent.Translate &&
+                translationTarget is not null &&
+                !translationTarget.MatchesSpokenLanguage(effectiveSpokenLanguage) &&
+                translatedLanguageCode is null,
         };
     }
 

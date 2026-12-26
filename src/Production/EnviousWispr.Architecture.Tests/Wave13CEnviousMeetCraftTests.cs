@@ -194,7 +194,7 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.Equal("Configured", ollamaConfigured.StatusBadgeText);
         Assert.Equal("BrandNeutralChipStyle", ollamaConfigured.ChipStyleKey);
         Assert.Equal("BrandNeutralChipTextStyle", ollamaConfigured.ChipTextStyleKey);
-        Assert.Equal("Model: llama3.2", ollamaConfigured.DetailText);
+        Assert.StartsWith("Model: llama3.2. Local models stay on this PC", ollamaConfigured.DetailText, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -106,6 +106,44 @@ public sealed class RuntimeWorkerSupervisorTests
     }
 
     [Fact]
+    public async Task AWorkerStillLoadingIsNotAskedToShutDown()
+    {
+        // It does not read its input, so the polite request was waited on for half a second and the worker
+        // killed anyway: what a key release during the preview's start cost (#663). The stand-in here never
+        // says it is ready and writes down what it is sent.
+        var sent = Path.Combine(Path.GetTempPath(), $"ew-worker-input-{Guid.NewGuid():N}.txt");
+        await using var supervisor = new RuntimeWorkerSupervisor(
+            Path.Combine(AppContext.BaseDirectory, "EnviousWispr.ExitProbe.exe"),
+            ["--record-input", sent],
+            maximumRestarts: 0);
+        using var cancellation = new CancellationTokenSource();
+        var start = supervisor.StartAsync(TimeSpan.FromSeconds(30), cancellation.Token);
+        await WaitForAsync(() => ReadShared(sent).Contains("health", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        using var worker = Process.GetProcessById(supervisor.WorkerProcessId!.Value);
+        _ = worker.SafeHandle;
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(RequestTimeout));
+
+        Assert.True((await supervisor.StopAsync()).Succeeded);
+
+        await worker.WaitForExitAsync().WaitAsync(RequestTimeout);
+        Assert.DoesNotContain("shutdown", ReadShared(sent), StringComparison.Ordinal);
+        File.Delete(sent);
+    }
+
+    private static string ReadShared(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return string.Empty;
+        }
+
+        using var reader = new StreamReader(
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return reader.ReadToEnd();
+    }
+
+    [Fact]
     public async Task AbortUnblocksWedgedRequest()
     {
         // A TRANSCRIPTION THE WORKER WILL NOT ANSWER holds the request gate for as long as its timeout.

@@ -11,9 +11,22 @@
 // returns a task that finishes after `--hang-ms N` (default: never) and then writes `--marker <path>`;
 // `--block <step>` one of closing, dispose, none - the step blocks the thread it was called on, for
 // ever, before returning anything.
+//
+// `--record-input <path>` is a different stand-in: a speech worker that never becomes ready. It writes every
+// line it is sent to the file and answers none (#663).
 using EnviousWispr.App.Composition;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Reliability;
+
+if (ReadArgument(args, "--record-input") is { } record)
+{
+    while (Console.ReadLine() is { } line)
+    {
+        File.AppendAllText(record, line + Environment.NewLine);
+    }
+
+    return 0;
+}
 
 var budgetMilliseconds = ReadIntegerArgument(args, "--budget-ms", defaultValue: 1_000);
 var hang = ReadArgument(args, "--hang") ?? "none";

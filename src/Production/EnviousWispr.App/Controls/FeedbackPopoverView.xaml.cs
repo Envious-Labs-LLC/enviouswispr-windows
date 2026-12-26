@@ -100,6 +100,8 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             _selectedKind = draft.Kind;
             MessageTextBox.Text = draft.Message;
             EmailTextBox.Text = draft.ContactEmail ?? string.Empty;
+            // A saved draft can turn diagnostics off, never on against the privacy setting (#659).
+            IncludeDiagnosticsToggle.IsOn = defaultIncludeDiagnostics && draft.IncludeDiagnostics;
         }
         catch
         {

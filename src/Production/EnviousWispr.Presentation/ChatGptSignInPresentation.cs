@@ -43,9 +43,11 @@ public static class ChatGptSignInPresentation
         "Transcripts go straight from your PC to OpenAI for cleanup. You can revoke access anytime.";
 
     public const string PrivacyDetailsText =
-        "EnviousWispr sends only your dictated text to OpenAI's official API. Your custom dictionary, "
-        + "snippets, and dictation history stay on your PC, and OpenAI does not keep API cleanup "
-        + "requests for model training under its API data policy.";
+        "OpenAI gets your dictated text (or the History entry or file you polish), the name of the app you "
+        + "dictate into and your language setting. A meeting summary also sends the transcript, your notes, "
+        + "the names of the people on the call and your About you entry. EnviousWispr asks OpenAI not to "
+        + "store any of it. Audio and your custom word list stay on your PC, and snippet text is hidden "
+        + "when you dictate.";
 
     public const string FirstUseBannerTitle = "About your ChatGPT plan";
 
