@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Pipeline;
+using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -18,8 +19,15 @@ internal static class PatientPipeline
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    public static DeterministicTextPipeline Create() =>
-        new(DeterministicTextPipeline.DefaultSteps().Select(step => new PatientStep(step)).ToArray());
+    public static DeterministicTextPipeline Create()
+    {
+        // AS THE APP DOES AT LAUNCH, OFF EVERY WAIT. The number patterns are built on first use, which
+        // takes seconds in a fresh process on a busy PC. The app builds them in the pipeline's
+        // parameterless constructor, which this list constructor does not run; left out, the first
+        // release of a test run paid for them inside the test's ten seconds (#680).
+        InverseTextNormalizer.Warm();
+        return new(DeterministicTextPipeline.DefaultSteps().Select(step => new PatientStep(step)).ToArray());
+    }
 
     private sealed class PatientStep(IDeterministicTextStep inner) : IDeterministicTextStep
     {
