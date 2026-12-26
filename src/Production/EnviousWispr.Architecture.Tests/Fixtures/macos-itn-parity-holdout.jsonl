@@ -1047,7 +1047,7 @@
 {"input": "august sixth twenty thirteen", "expected": "August 6, 2013", "category": "date", "slice": "gtn"}
 {"input": "in eighteen sixty four", "expected": "in 1864", "category": "date", "slice": "gtn"}
 {"input": "january twentieth twenty eleven", "expected": "January 20, 2011", "category": "date", "slice": "gtn"}
-{"input": "late eighteen thirties europeans", "expected": "late 18 thirties europeans", "category": "date", "slice": "gtn"}
+{"input": "late eighteen thirties europeans", "expected": "late 1830s europeans", "category": "date", "slice": "gtn", "difference": "Windows #656: a decade is written as one year; macOS writes 18 thirties."}
 {"input": "retrieved the eleventh of november twenty thirteen", "expected": "retrieved the 11th of november 2013", "category": "date", "slice": "gtn"}
 {"input": "born february twenty first nineteen twenty three in", "expected": "born February 21, 1923 in", "category": "date", "slice": "gtn"}
 {"input": "on the eleventh of may twenty ten", "expected": "on the 11th of may 2010", "category": "date", "slice": "gtn"}
@@ -1333,7 +1333,7 @@
 {"input": "is nine hundred seventy five dollars per", "expected": "is $975 per", "category": "currency", "slice": "gtn"}
 {"input": "for one million two hundred ninety nine thousand six hundred thirty dollars of", "expected": "for $1,299,630 of", "category": "currency", "slice": "gtn"}
 {"input": "to sixty two thousand five hundred dollars per", "expected": "to $62,500 per", "category": "currency", "slice": "gtn"}
-{"input": "and seven thousand dollars per", "expected": "$7,000 per", "category": "currency", "slice": "gtn"}
+{"input": "and seven thousand dollars per", "expected": "and $7,000 per", "category": "currency", "slice": "gtn", "difference": "Updated to the macOS fixture (its #4632, #5610): the speaker's and stays, and a repeated million is not added up."}
 {"input": "a four point six million dollars construction", "expected": "a $4.6 million construction", "category": "currency", "slice": "gtn"}
 {"input": "to six hundred seventy three million dollars", "expected": "to $673 million", "category": "currency", "slice": "gtn"}
 {"input": "about seven hundred thousand dollars", "expected": "about $700,000", "category": "currency", "slice": "gtn"}
@@ -1345,7 +1345,7 @@
 {"input": "estimated one hundred thousand dollars worth", "expected": "estimated $100,000 worth", "category": "currency", "slice": "gtn"}
 {"input": "announced one hundred fifty million dollars for", "expected": "announced $150 million for", "category": "currency", "slice": "gtn"}
 {"input": "to two hundred million dollars", "expected": "to $200 million", "category": "currency", "slice": "gtn"}
-{"input": "and two million dollars to", "expected": "$2 million to", "category": "currency", "slice": "gtn"}
+{"input": "and two million dollars to", "expected": "and $2 million to", "category": "currency", "slice": "gtn", "difference": "Updated to the macOS fixture (its #4632, #5610): the speaker's and stays, and a repeated million is not added up."}
 {"input": "estimated ten billion dollars impact", "expected": "estimated $10 billion impact", "category": "currency", "slice": "gtn"}
 {"input": "estimated three hundred billion dollars impact", "expected": "estimated $300 billion impact", "category": "currency", "slice": "gtn"}
 {"input": "thirty five dollars and", "expected": "$35 and", "category": "currency", "slice": "gtn"}
@@ -1365,7 +1365,7 @@
 {"input": "just forty pounds", "expected": "just 40 pounds", "category": "currency", "slice": "gtn"}
 {"input": "griffith twenty five thousand dollars for", "expected": "griffith $25,000 for", "category": "currency", "slice": "gtn"}
 {"input": "additional nine hundred sixteen thousand dollars in", "expected": "additional $916,000 in", "category": "currency", "slice": "gtn"}
-{"input": "and fifty thousand dollars", "expected": "$50,000", "category": "currency", "slice": "gtn"}
+{"input": "and fifty thousand dollars", "expected": "and $50,000", "category": "currency", "slice": "gtn", "difference": "Updated to the macOS fixture (its #4632, #5610): the speaker's and stays, and a repeated million is not added up."}
 {"input": "with two million dollars left", "expected": "with $2 million left", "category": "currency", "slice": "gtn"}
 {"input": "a three billion dollars lawsuit", "expected": "a $3 billion lawsuit", "category": "currency", "slice": "gtn"}
 {"input": "to five million dollars fund", "expected": "to $5 million fund", "category": "currency", "slice": "gtn"}
@@ -1526,7 +1526,7 @@
 {"input": "cost thirty five thousand pounds with", "expected": "cost 35,000 pounds with", "category": "currency", "slice": "gtn"}
 {"input": "costing ten thousand pounds", "expected": "costing 10,000 pounds", "category": "currency", "slice": "gtn"}
 {"input": "of one million dollars", "expected": "of $1 million", "category": "currency", "slice": "gtn"}
-{"input": "to ten million million dollars on", "expected": "to $11 million on", "category": "currency", "slice": "gtn"}
+{"input": "to ten million million dollars on", "expected": "to ten million million dollars on", "category": "currency", "slice": "gtn", "difference": "Updated to the macOS fixture (its #4632, #5610): the speaker's and stays, and a repeated million is not added up."}
 {"input": "was twenty five thousand seven hundred eleven dollars", "expected": "was $25,711", "category": "currency", "slice": "gtn"}
 {"input": "donates one million dollars to", "expected": "donates $1 million to", "category": "currency", "slice": "gtn"}
 {"input": "approached thirty billion dollars", "expected": "approached $30 billion", "category": "currency", "slice": "gtn"}
@@ -1735,7 +1735,7 @@
 {"input": "at ten o'clock", "expected": "at 10:00", "category": "time", "slice": "gtn"}
 {"input": "p ten o one", "expected": "p 10 01", "category": "time", "slice": "gtn"}
 {"input": "news ten p m edition", "expected": "news 10:00 PM edition", "category": "time", "slice": "gtn"}
-{"input": "report six o three point o eight", "expected": "report 603 point 08", "category": "time", "slice": "gtn"}
+{"input": "report six o three point o eight", "expected": "report 603.08", "category": "time", "slice": "gtn", "difference": "Updated to the macOS fixture (its #2874): digits read out before point are one number."}
 {"input": "by twelve twenty", "expected": "by twelve twenty", "category": "time", "slice": "gtn"}
 {"input": "about nine o'clock", "expected": "about 9:00", "category": "time", "slice": "gtn"}
 {"input": "from six p m to", "expected": "from 6:00 PM to", "category": "time", "slice": "gtn"}
