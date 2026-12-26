@@ -81,6 +81,16 @@ public sealed class MeetingAutoRecordingTests
         Assert.Equal(CallDetectionActionKind.None, await declined.PollAsync(program, call));
     }
 
+    [Fact]
+    public void ACallSeenInABrowserOutranksAnAppThatOnlyHoldsTheMicrophone()
+    {
+        var call = CallAppCatalog.MatchActiveCall(
+            [new(11, "discord", HasAudioSignal: true), new(7, "chrome", HasAudioSignal: true)],
+            [new(7, "chrome", "Meet - abc-defg-hij", "https://meet.google.com/abc-defg-hij")]);
+
+        Assert.Equal(("Google Meet", false), (call?.AppName, call?.IsMicrophoneOnly));
+    }
+
     /// <summary>The other side is heard until <paramref name="heard"/> seconds after the microphone closes.</summary>
     [Theory]
     [InlineData(0, 5)]
@@ -168,11 +178,14 @@ public sealed class MeetingAutoRecordingTests
             Assert.Equal("EnviousWispr: recording a meeting", notify.Text);
             Assert.NotSame(resting, notify.Icon);
 
-            tray.SetState(TrayIconState.Recording);
+            // The app sets the words before the state, going in and coming out.
             tray.SetStatus("Listening");
+            tray.SetState(TrayIconState.Recording);
             Assert.Equal("EnviousWispr: Listening", notify.Text);
-
+            tray.SetStatus("ready");
             tray.SetState(TrayIconState.Idle);
+            Assert.Equal("EnviousWispr: recording a meeting", notify.Text);
+
             tray.SetMeetingRecordingState(false, TimeSpan.Zero);
             Application.DoEvents();
             Assert.Same(resting, notify.Icon);

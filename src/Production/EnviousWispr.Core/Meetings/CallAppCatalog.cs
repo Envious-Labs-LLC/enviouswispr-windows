@@ -563,9 +563,16 @@ public static class CallAppCatalog
             }
         }
 
-        if (unproven is not null || browserCaptures.Count == 0)
+        // A call seen in a browser outranks an app that only holds the microphone.
+        if (unproven is not null)
         {
-            return unproven;
+            return MatchActiveCall(
+                [.. browserCaptures.Select(entry => entry.Capture)], openWindows, activeTrackedBrowserCall) ?? unproven;
+        }
+
+        if (browserCaptures.Count == 0)
+        {
+            return null;
         }
 
         // First pass: prefer exact-PID match between capture session and call window.

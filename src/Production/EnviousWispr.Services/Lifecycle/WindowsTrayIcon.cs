@@ -446,6 +446,7 @@ public sealed class WindowsTrayIcon : IDisposable
         RefreshItemIcon(_recordItem, _itemGlyphs[_recordItem]);
         _sweepAngle = 0;
         ReconcileSweep();
+        ShowHoverText();
         PaintState();
     }
 
