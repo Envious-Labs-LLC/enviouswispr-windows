@@ -534,6 +534,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
     public async Task<bool> WaitForInFlightOnExitAsync(TimeSpan budget)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(budget, TimeSpan.Zero);
+        var started = _clock.GetTimestamp();
         if ((IsProcessing ||
                 Volatile.Read(ref _pendingOrRunning) != 0 ||
                 Volatile.Read(ref _running) != 0 ||
@@ -543,8 +544,9 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             return false;
         }
 
-        // The command just finished may have handed a cancelled take over.
-        return await _executor.FinishCancelledTakesAsync(budget).ConfigureAwait(false);
+        // The command just finished may have handed a cancelled take over: it gets what is left of the budget.
+        var left = budget - _clock.GetElapsedTime(started);
+        return await _executor.FinishCancelledTakesAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero).ConfigureAwait(false);
     }
 
     /// <summary>Whether a cancelled take the session has let go of is still being written up.</summary>
