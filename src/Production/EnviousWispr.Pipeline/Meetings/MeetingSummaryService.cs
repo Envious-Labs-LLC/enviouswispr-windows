@@ -1,3 +1,4 @@
+using System.Security;
 using System.Text;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
@@ -69,7 +70,16 @@ public sealed class MeetingSummaryService
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
         }
 
-        var notes = await _store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        string notes;
+        try
+        {
+            notes = await _store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.NotesUnreadable);
+        }
+
         var transcript = record.TranscriptText;
         if (string.IsNullOrWhiteSpace(transcript) && string.IsNullOrWhiteSpace(notes))
         {

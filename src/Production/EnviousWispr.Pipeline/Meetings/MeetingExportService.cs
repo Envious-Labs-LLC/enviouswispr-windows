@@ -117,7 +117,17 @@ public sealed class MeetingExportService
         string destinationPath,
         CancellationToken cancellationToken)
     {
-        var notes = await _store.LoadNotesAsync(record.Id, cancellationToken).ConfigureAwait(false);
+        string notes;
+        try
+        {
+            notes = await _store.LoadNotesAsync(record.Id, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // It is the notes that failed, not the chosen place; a file without them would lose them unsaid.
+            return new MeetingExportResult(false, ErrorMessage: "Your notes could not be read, so nothing was exported.");
+        }
+
         var summary = await _store.LoadSummaryAsync(record.Id, cancellationToken).ConfigureAwait(false);
         var markdown = BuildMarkdownDocument(record, notes, summary);
         var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(markdown);

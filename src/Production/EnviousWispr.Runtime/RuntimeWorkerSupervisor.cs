@@ -12,6 +12,8 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
 
     internal static readonly TimeSpan DefaultStageStallTimeout = TimeSpan.FromSeconds(12);
     internal static readonly TimeSpan DefaultMaxProgressStartupTimeout = TimeSpan.FromSeconds(120);
+    /// <summary>How long after a restart a start nobody asked for waits before the budget is given back (#666).</summary>
+    internal static readonly TimeSpan RestartQuietTime = TimeSpan.FromMinutes(1);
 
     private readonly UatRuntimePhaseJournal? _phaseJournal;
     private readonly string _workerExecutable;
@@ -24,7 +26,9 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
     /// <summary>The handshake between closing admission and publishing a generation or its process; never held across an await.</summary>
     private readonly object _lifecycle = new();
     private WorkerGeneration? _generation;
+    private readonly TimeProvider _clock;
     private int _restartCount;
+    private long? _lastRestart;
     private bool _disposed;
     private bool _aborted;
     private int _handlesClosed;
@@ -43,7 +47,8 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         ProcessPriorityClass? processPriority = null,
         UatRuntimePhaseJournal? phaseJournal = null,
         TimeSpan? stageStallTimeout = null,
-        TimeSpan? maxProgressStartupTimeout = null)
+        TimeSpan? maxProgressStartupTimeout = null,
+        TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workerExecutable);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumRestarts);
@@ -64,7 +69,11 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         _phaseJournal = phaseJournal ?? UatRuntimePhaseJournal.FromEnvironment();
         _stageStallTimeout = stageStallTimeout ?? DefaultStageStallTimeout;
         _maxProgressStartupTimeout = maxProgressStartupTimeout ?? DefaultMaxProgressStartupTimeout;
+        _clock = clock ?? TimeProvider.System;
     }
+
+    /// <summary>A person started a new dictation: it may try the worker's start once, however recently one failed (#666).</summary>
+    internal void AllowRestartForNewDictation() => Interlocked.Exchange(ref _restartCount, 0);
 
     /// <summary>The worker's state; Aborted once an abort has run, whatever a request in flight writes after it.</summary>
     public RuntimeWorkerState State
@@ -428,6 +437,14 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             return await StartCoreAsync(timeout, retireOnCancel: true, cancellationToken).ConfigureAwait(false);
         }
 
+        // THE BUDGET STOPS A LOOP THAT RUNS BY ITSELF, NOT A PERSON. A new dictation refills it
+        // (AllowRestartForNewDictation); a start nobody asked for gets it back after a quiet time, so a cause that has
+        // passed does not keep speech dead until the app restarts (#666).
+        if (_lastRestart is { } last && _clock.GetElapsedTime(last) >= RestartQuietTime)
+        {
+            _restartCount = 0;
+        }
+
         if (_restartCount >= _maximumRestarts)
         {
             State = RuntimeWorkerState.Faulted;
@@ -444,6 +461,11 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             // Explicit recovery cancellation is not a crash-loop failure and should not forfeit the next take's budget.
             _restartCount = Math.Max(0, _restartCount - 1);
             throw;
+        }
+        finally
+        {
+            // The quiet time runs from the end of the try: a start can take two minutes to fail.
+            _lastRestart = _clock.GetTimestamp();
         }
     }
 

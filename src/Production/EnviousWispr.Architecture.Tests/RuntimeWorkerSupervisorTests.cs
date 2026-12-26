@@ -415,6 +415,89 @@ public sealed class RuntimeWorkerSupervisorTests
         Assert.Equal(2, observedProcessIds.Count);
     }
 
+    // #666: the budget stops a loop that runs by itself. A person starting a dictation is not one.
+    [Fact]
+    public async Task ANewDictationStartsTheWorkerAgainAfterARestartThatFailed()
+    {
+        var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), SlowStartingStub, maximumRestarts: 1);
+        await using var engine = new RuntimeWorkerTranscriptionEngine(supervisor, "test:isolated");
+        Assert.True((await engine.StartAsync()).Succeeded);
+        await FailTheOneRestartAsync(engine, supervisor);
+        // The same dictation gets no second one.
+        Assert.Equal(WorkerRecoveryOutcome.Failed, (await engine.TryRecoverWorkerAsync(RequestTimeout)).Outcome);
+
+        await engine.PreloadAsync();    // What the next key press does.
+
+        Assert.Equal(WorkerRecoveryOutcome.Recovered, (await engine.TryRecoverWorkerAsync(RequestTimeout)).Outcome);
+    }
+
+    [Fact]
+    public async Task ANewDictationAlsoFreesTheWorkerThatTookOverFromTheCard()
+    {
+        var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), SlowStartingStub, maximumRestarts: 1);
+        var standIn = new RuntimeWorkerTranscriptionEngine(supervisor, "test:processor");
+        await using var card = new RuntimeWorkerTranscriptionEngine(
+            new RuntimeWorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "no-such-worker.exe")),
+            "test:card",
+            resourceKind: RuntimeResourceKind.Accelerator,
+            cpuFallbackFactory: () => standIn);
+        Assert.True((await card.StartAsync()).Succeeded);
+        Assert.True((await standIn.StartAsync()).Succeeded);
+        await FailTheOneRestartAsync(standIn, supervisor);
+
+        await card.PreloadAsync();
+
+        Assert.Equal(WorkerRecoveryOutcome.Recovered, (await standIn.TryRecoverWorkerAsync(RequestTimeout)).Outcome);
+    }
+
+    [Fact]
+    public async Task ARestartNobodyAskedForComesBackOnlyAfterAMinute()
+    {
+        var clock = new Deterministic.ManualClock();
+        await using var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), maximumRestarts: 1, clock: clock);
+        Assert.True((await supervisor.StartAsync(RequestTimeout)).Succeeded);
+        await KillWorkerAsync(supervisor);
+        Assert.True((await supervisor.EnsureHealthyAsync(RequestTimeout)).Succeeded);
+        await KillWorkerAsync(supervisor);
+
+        clock.Advance(TimeSpan.FromSeconds(59));
+        AssertWorkerFailure(await supervisor.EnsureHealthyAsync(RequestTimeout));
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.True((await supervisor.EnsureHealthyAsync(RequestTimeout)).Succeeded);
+    }
+
+    [Fact]
+    public async Task TheQuietMinuteStartsWhenTheTryEnds()
+    {
+        var clock = new Deterministic.ManualClock();
+        await using var supervisor = new RuntimeWorkerSupervisor(
+            WorkerPath(), SlowStartingStub, maximumRestarts: 1, clock: clock);
+        Assert.True((await supervisor.StartAsync(RequestTimeout)).Succeeded);
+        await KillWorkerAsync(supervisor);
+        // The try takes two minutes to fail.
+        supervisor.StartFailed += () => clock.Advance(TimeSpan.FromMinutes(2));
+        AssertWorkerFailure(await supervisor.EnsureHealthyAsync(NoTimeToAnswer));
+
+        AssertWorkerFailure(await supervisor.EnsureHealthyAsync(RequestTimeout));
+    }
+
+    // A worker that answers a quarter of a second late cannot answer a caller that waits one tick.
+    private static readonly string[] SlowStartingStub = ["--test-transcribe-stub", "--health-delay-ms", "250"];
+
+    private static readonly TimeSpan NoTimeToAnswer = TimeSpan.FromTicks(1);
+
+    private static async Task FailTheOneRestartAsync(
+        RuntimeWorkerTranscriptionEngine engine,
+        RuntimeWorkerSupervisor supervisor)
+    {
+        await KillWorkerAsync(supervisor);
+        await Assert.ThrowsAsync<TranscriptionEngineException>(() => engine.TranscribeSingleAttemptAsync(
+            new CapturedAudio(DictationSessionId.Create(), new float[16_000], 16_000, 1)));
+        // This start fails as a blocked one does.
+        Assert.Equal(WorkerRecoveryOutcome.Failed, (await engine.TryRecoverWorkerAsync(NoTimeToAnswer)).Outcome);
+    }
+
     [Fact]
     public async Task ZeroBudgetDeniesAutomaticRecoveryUntilExplicitStart()
     {

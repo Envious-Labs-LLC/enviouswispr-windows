@@ -30,12 +30,18 @@ public sealed class StreamingTranscriptAccumulator
     /// <summary>
     /// Adds one recognised piece.
     /// </summary>
+    /// <param name="piece">The words of the piece.</param>
+    /// <param name="recase">
+    /// Given what is already there and a piece that follows it mid-sentence, the piece as it should
+    /// be written. A recogniser handed the middle of a sentence still capitalises its first word, and
+    /// only a caller with the word lists can tell that capital from a name's. Absent, capitals stay.
+    /// </param>
     /// <remarks>
     /// EMPTY PIECES ARE DROPPED RATHER THAN JOINED. A commit covering a stretch the recogniser made
     /// nothing of returns an empty string, and joining it would add a separator with no words on
     /// one side - a double space, or a leading space on the whole transcript.
     /// </remarks>
-    public void Append(string? piece)
+    public void Append(string? piece, Func<string, string, string>? recase = null)
     {
         var trimmed = piece?.Trim();
         if (string.IsNullOrEmpty(trimmed))
@@ -49,15 +55,15 @@ public sealed class StreamingTranscriptAccumulator
             return;
         }
 
-        var previousEnd = _text[^1];
+        // Chinese, Japanese, Thai and the like put no space between words, and a Latin word beside
+        // them is a name, so neither a space nor a change of case belongs here.
+        if (IsWrittenWithoutSpaces(_text[^1]) || IsWrittenWithoutSpaces(trimmed[0]))
+        {
+            _text.Append(trimmed);
+            return;
+        }
 
-        // A recogniser handed the middle of a sentence still capitalises its first word. Lower it
-        // ONLY when the previous piece did not end a sentence, and only for a word that is not
-        // capitalised for its own reasons - a name, an acronym, or "I" - which is why the test is
-        // "the rest of the word is lower case" rather than "the first letter is upper case".
-        var joinsMidSentence = previousEnd is not ('.' or '!' or '?');
-        var next = joinsMidSentence ? LowerFirstWordIfPlainlyCapitalised(trimmed) : trimmed;
-
+        var next = recase is null || EndsSentence() ? trimmed : recase(_text.ToString(), trimmed);
         _text.Append(' ').Append(next);
     }
 
@@ -71,38 +77,20 @@ public sealed class StreamingTranscriptAccumulator
     /// <summary>The transcript so far.</summary>
     public override string ToString() => _text.ToString();
 
-    private static string LowerFirstWordIfPlainlyCapitalised(string piece)
+    private bool EndsSentence()
     {
-        if (!char.IsUpper(piece[0]))
+        var index = _text.Length - 1;
+        while (index > 0 && _text[index] is '"' or '\'' or ')' or ']' or '}' or '\u2019' or '\u201D' or '\u00BB')
         {
-            return piece;
+            index--;
         }
 
-        var wordEnd = 1;
-        while (wordEnd < piece.Length && char.IsLetter(piece[wordEnd]))
-        {
-            wordEnd++;
-        }
-
-        var word = piece[..wordEnd];
-
-        // "I" and "I'm" are capitalised for their own reason and a single upper-case letter tells
-        // us nothing either way, so both are left alone.
-        if (word.Length == 1)
-        {
-            return piece;
-        }
-
-        // An acronym - NASA, API - has more upper case after the first letter and must not be
-        // touched. Only a plain Capitalised word is lowered.
-        for (var index = 1; index < word.Length; index++)
-        {
-            if (char.IsUpper(word[index]))
-            {
-                return piece;
-            }
-        }
-
-        return char.ToLowerInvariant(piece[0]) + piece[1..];
+        return _text[index] is '.' or '!' or '?' or '\u2026' or '\u0964' or '\u061F';
     }
+
+    // The ranges macOS joins without a space. Korean is not among them: it spaces its words.
+    private static bool IsWrittenWithoutSpaces(char value) =>
+        value is (>= '\u0E00' and <= '\u0EFF') or (>= '\u1000' and <= '\u109F') or (>= '\u1780' and <= '\u17FF')
+            or (>= '\u3000' and <= '\u30FF') or (>= '\u3400' and <= '\u4DBF') or (>= '\u4E00' and <= '\u9FFF')
+            or (>= '\uF900' and <= '\uFAFF') or (>= '\uFF00' and <= '\uFFEF');
 }
