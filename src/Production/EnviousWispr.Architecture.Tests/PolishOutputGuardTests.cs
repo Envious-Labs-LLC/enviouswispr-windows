@@ -425,6 +425,7 @@ public sealed class PolishOutputGuardTests
     [InlineData("well - here is the final version we launch on Tuesday")]
     [InlineData("here is, the final version we launch on Tuesday")]
     [InlineData("here’s the final version we launch on Tuesday")]
+    [InlineData("okay, 'here is the final version' we launch on Tuesday")]
     public void PunctuationAfterALeadInDoesNotCostSomebodyTheirHeading(string said)
     {
         // A listed set of characters to trim left "okay!" with its exclamation mark standing between
@@ -451,8 +452,24 @@ public sealed class PolishOutputGuardTests
         Assert.Equal(wrote, PolishOutputGuard.Review(said, wrote).Text);
     }
 
+    [Fact]
+    public void ATranslatedHeadingThatIsNotAListedLineIsKept()
+    {
+        // Words cannot be compared across languages, so only the listed lines may go.
+        const string Wrote = "Transcript:\nThe meeting is at three o'clock.";
+
+        var review = PolishOutputGuard.Review(
+            "Transcription : la réunion est à trois heures",
+            Wrote,
+            inferQuestionFromOpening: false,
+            isTranslation: true);
+
+        Assert.Equal(Wrote, review.Text);
+    }
+
     [Theory]
     [InlineData("Here is the cleaned transcript:")]
+    [InlineData("Here is the cleaned transcript :")]
     [InlineData("Here's your cleaned-up text:")]
     [InlineData("Below is the corrected version:")]
     [InlineData("The polished text:")]

@@ -206,11 +206,12 @@ public static partial class PolishOutputGuard
         @"|(?:here(?: is|['\u2019]s)|below is) (?:the |a |your )?(?:cleaned|corrected|polished|edited|revised)(?:[ -]up)? version of " +
         "(?:the |your )?(?:(?:dictated|provided|speech-to-text) )?(?:transcript|text|output|speech|message)(?: with minimal edits)?" +
         "|this is the (?:cleaned|corrected|polished)(?:[ -]up)? (?:transcript|text|version)" +
-        "|(?:the |your )?(?:cleaned|corrected|polished|rewritten)(?:[ -]up)?(?: (?:transcript|text|version))?" +
+        "|(?:(?:the |your )(?:cleaned|corrected|polished|rewritten)|cleaned|polished)(?:[ -]up)?(?: (?:transcript|text|version))?" +
+        "|corrected version" +
         "|the (?:cleaned|polished) (?:transcript|text) is(?: below)?" +
-        "|transcript(?: to clean)?" +
+        "|transcript to clean" +
         "|here you go" +
-        "):$",
+        @")\s*:$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         1000)]
     private static partial Regex AboutTheTextLineRegex();
@@ -687,7 +688,11 @@ public static partial class PolishOutputGuard
     {
         var letters = text.Replace('\u2019', '\'')
             .Select(character => char.IsLetterOrDigit(character) || character == '\'' ? character : ' ');
-        return string.Join(' ', new string([.. letters]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+        // An apostrophe belongs to a word only inside it: "here's" keeps one, "'here" was a quote mark.
+        var words = new string([.. letters]).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => word.Trim('\''));
+        return string.Join(' ', words.Where(word => word.Length > 0));
     }
 
     private static bool IsAboutTheText(string line)
