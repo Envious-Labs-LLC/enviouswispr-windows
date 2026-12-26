@@ -68,6 +68,33 @@ public sealed class CleanupKeepsSpokenWordsTests
     [InlineData("um I I think this works", "I I think this works")]
     public Task FillerSoundsStillGo(string said, string typed) => AssertTyped("en", said, typed);
 
+    /// <summary>A sound joined to a word by a hyphen is part of that word (#597).</summary>
+    [Theory]
+    [InlineData("Mm-hmm, that works")]
+    [InlineData("mm-hmm")]
+    [InlineData("uh-uh")]
+    [InlineData("hm-hmm")]
+    [InlineData("Uh-huh")]
+    [InlineData("I went to the-um store")]
+    public Task AHyphenatedSoundStaysWhole(string said) => AssertTyped("en", said, said);
+
+    [Fact]
+    public void NoFillerSoundIsCutOffTheWordItIsJoinedTo()
+    {
+        foreach (var sound in (string[])["um", "umm", "uh", "uhh", "hmm", "mhm", "mmm", "er", "mm", "ah"])
+        {
+            Assert.Equal($"ha-{sound} yes", FillerWordRemover.Remove($"ha-{sound} yes", "en"));
+        }
+    }
+
+    /// <summary>A hyphen with a space after it, and the longer dashes, join nothing.</summary>
+    [Theory]
+    [InlineData("um- I think", "I think")]
+    [InlineData("well - um - yes", "well - - yes")]
+    [InlineData("I was going\u2014um", "I was going\u2014")]
+    [InlineData("I was going\u2013um", "I was going\u2013")]
+    public Task AFillerSoundBesideADashStillGoes(string said, string typed) => AssertTyped("en", said, typed);
+
     /// <summary>One row per language in which a filler sound is also an ordinary word.</summary>
     [Theory]
     [InlineData("br", "emañ er gêr")]
