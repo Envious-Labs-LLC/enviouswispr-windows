@@ -966,7 +966,8 @@ public static class MeetingSummaryCardPresentation
         return new ProviderReadinessEvaluation(
             State: MeetingSummaryCardState.Ready,
             EngineTitle: engineTitle,
-            SettingsDetailText: $"Model: {context.SummaryModelId.Trim()}",
+            SettingsDetailText: $"Model: {context.SummaryModelId.Trim()}. Local models stay on this PC; hosted models "
+                + "send the transcript, your notes and meeting details to Ollama's servers.",
             StatusBadgeText: "Configured",
             ChipStyleKey: "BrandNeutralChipStyle",
             ChipTextStyleKey: "BrandNeutralChipTextStyle",

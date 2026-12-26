@@ -74,7 +74,8 @@ The record above is what the app keeps and exports. The two network senders add 
 person said or typed.
 
 - Usage counts (PostHog): a random ID made on first use and saved on the PC (not derived from the machine), app
-  and Windows versions, hardware buckets, settings choices, and the fixed values of each event.
+  and Windows versions, hardware buckets, settings choices, and the fixed values of each event. Each one also
+  carries `$geoip_disable`, which asks PostHog not to look up a place from the sender's address.
 - Crash reports (Sentry): the exception's type and numeric code, never its message; stack frames as function names,
   file names without folders, line numbers, and code offsets; system and engine facts; recent events; and the usage
   ID while usage counts are on, otherwise a fresh random one.

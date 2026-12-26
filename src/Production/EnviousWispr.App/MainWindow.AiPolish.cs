@@ -115,7 +115,7 @@ public sealed partial class MainWindow
     [
         new("None", "Leaves the deterministic transcript unchanged."),
         new("EG-1", "Polishes locally with the bundled Envious Grammar model.", "Recommended"),
-        new("Ollama", "Polishes locally with an Ollama model on this PC."),
+        new("Ollama", "Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers."),
         new("OpenAI", "Sends transcript text directly to your OpenAI account."),
         new("Anthropic", "Sends transcript text directly to your Anthropic account."),
         new("Gemini", "Sends transcript text directly to your Google Gemini account."),

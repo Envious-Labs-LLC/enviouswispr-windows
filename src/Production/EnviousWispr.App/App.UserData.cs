@@ -106,6 +106,9 @@ public partial class App
         try
         {
             _credentialsRemaining = !DeleteStoredCredentials();
+
+            // The start at sign-in is an entry Windows keeps outside the data folder (#659).
+            await _startupRegistration.SetEnabledAsync(enabled: false).ConfigureAwait(true);
             if (!DataDirectoryEraser.CanErase(_dataDirectory))
             {
                 // A DATA FOLDER THAT IS A LINK, A FILE OR A DRIVE ROOT IS NEVER EMPTIED OR WRITTEN INTO, so no
