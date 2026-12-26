@@ -196,6 +196,19 @@ public sealed class MultiAppPasteReliabilityTests
             _ => false));
     }
 
+    [Theory]
+    [InlineData(true, false, true)] // draws inside the window with ordinary rights
+    [InlineData(true, true, false)] // draws inside it with higher rights
+    [InlineData(false, false, false)] // another program has the focus
+    public void AFieldDrawnByAnEmbeddedWebViewBelongsToItsWindow(bool ownsWindowInside, bool higherRights, bool expected) =>
+        Assert.Equal(expected, WindowsWindowIdentity.IsMatchingFocusProcessCore(
+            targetProcessId: 45012,
+            focusProcessId: 35352,
+            () => "TeamsWebView",
+            _ => "msedgewebview2",
+            _ => higherRights,
+            _ => ownsWindowInside));
+
     [Fact]
     public void EvaluateFocusedElementAcceptsMatchedConsoleHostTerminalAndBlocksMismatchedFocusOrPassword()
     {

@@ -196,6 +196,13 @@ public readonly record struct DictationStatus(
     public DictationStatus AboutTheTranscriptionEngine() =>
         this with { DescribesTranscriptionEngine = true };
 
+    /// <summary>Adds the way to the held words; the notice stays long enough to be pressed. Ref: #646.</summary>
+    public DictationStatus OfferingHeldText() => this with
+    {
+        Action = new PillAction("Show text", PillActionKind.OpenHistory, "Show the held text in History"),
+        DwellSeconds = 8.0,
+    };
+
     /// <summary>Attaches an in-panel notice to a live recording status.</summary>
     public DictationStatus WithRecordingNotice(RecordingNoticeKind notice) =>
         this with { RecordingNotice = notice };

@@ -852,6 +852,8 @@ public sealed class Wave2RecoveryAndDeliveryTests
         var unpersistedSummary = await unpersistedCoordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
         Assert.Equal(1, unpersistedSummary.FailedCount);
         Assert.Equal(0, unpersistedSummary.SavedCount);
+        // Rescued words keep the card's earlier-run wording (#646).
+        Assert.False(disabledHistoryPersistence.PendingRecord!.HeldThisRun);
         var kept = Assert.Single(new RecoverySpoolStore(temp.Path).ListOrphanSpools());
         Assert.Equal(secondId, kept.SessionId);
     }
@@ -1398,6 +1400,8 @@ public sealed class Wave2RecoveryAndDeliveryTests
         await persistence.ClearRecoveryTextAsync();
         await coordinator.ReplayPendingSpoolsAsync().WaitAsync(TestTimeout);
         Assert.True(persistence.HasPendingRecovery);
+        // Put back, they are still words from an earlier run, and the card keeps its wording for them (#646).
+        Assert.False(persistence.PendingRecord!.HeldThisRun);
         Assert.Equal(1, engine.Calls);
 
         // What Copy or Delete on the card does.

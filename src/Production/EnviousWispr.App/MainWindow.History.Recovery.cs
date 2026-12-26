@@ -15,6 +15,7 @@ using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -43,6 +44,15 @@ public sealed partial class MainWindow
             }
 
             ResetRecoveryCardWords();
+            if (result.Record.HeldThisRun)
+            {
+                // Said just now, not found after a restart: the earlier-run words would be untrue (#646).
+                RecoveryTitleText.Text = "Dictation not pasted";
+                RecoveryBodyText.Text = "Copy it here. It will not be pasted automatically.";
+                AutomationProperties.SetName(RecoveryCard, RecoveryTitleText.Text);
+                return;
+            }
+
             SetOnboardingReliabilityNotice(
                 "Interrupted dictation recovered",
                 "Finish setup, then review or copy the private recovery text on History. It will not be pasted automatically.");
@@ -118,6 +128,7 @@ public sealed partial class MainWindow
         RecoveryBodyText.Text =
             "EnviousWispr found text that had not reached its destination before the previous run ended. "
             + "Review it here; it will never be pasted automatically.";
+        AutomationProperties.SetName(RecoveryCard, RecoveryTitleText.Text);
         UndoRecoveryButton.Visibility = Visibility.Collapsed;
     }
 
