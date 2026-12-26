@@ -419,7 +419,7 @@ public sealed class RuntimeWorkerSupervisorTests
     [Fact]
     public async Task ANewDictationStartsTheWorkerAgainAfterARestartThatFailed()
     {
-        var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), ["--test-transcribe-stub"], maximumRestarts: 1);
+        var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), SlowStartingStub, maximumRestarts: 1);
         await using var engine = new RuntimeWorkerTranscriptionEngine(supervisor, "test:isolated");
         Assert.True((await engine.StartAsync()).Succeeded);
         await FailTheOneRestartAsync(engine, supervisor);
@@ -434,7 +434,7 @@ public sealed class RuntimeWorkerSupervisorTests
     [Fact]
     public async Task ANewDictationAlsoFreesTheWorkerThatTookOverFromTheCard()
     {
-        var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), ["--test-transcribe-stub"], maximumRestarts: 1);
+        var supervisor = new RuntimeWorkerSupervisor(WorkerPath(), SlowStartingStub, maximumRestarts: 1);
         var standIn = new RuntimeWorkerTranscriptionEngine(supervisor, "test:processor");
         await using var card = new RuntimeWorkerTranscriptionEngine(
             new RuntimeWorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "no-such-worker.exe")),
@@ -467,6 +467,26 @@ public sealed class RuntimeWorkerSupervisorTests
         Assert.True((await supervisor.EnsureHealthyAsync(RequestTimeout)).Succeeded);
     }
 
+    [Fact]
+    public async Task TheQuietMinuteStartsWhenTheTryEnds()
+    {
+        var clock = new Deterministic.ManualClock();
+        await using var supervisor = new RuntimeWorkerSupervisor(
+            WorkerPath(), SlowStartingStub, maximumRestarts: 1, clock: clock);
+        Assert.True((await supervisor.StartAsync(RequestTimeout)).Succeeded);
+        await KillWorkerAsync(supervisor);
+        // The try takes two minutes to fail.
+        supervisor.StartFailed += () => clock.Advance(TimeSpan.FromMinutes(2));
+        AssertWorkerFailure(await supervisor.EnsureHealthyAsync(NoTimeToAnswer));
+
+        AssertWorkerFailure(await supervisor.EnsureHealthyAsync(RequestTimeout));
+    }
+
+    // A worker that answers a quarter of a second late cannot answer a caller that waits one tick.
+    private static readonly string[] SlowStartingStub = ["--test-transcribe-stub", "--health-delay-ms", "250"];
+
+    private static readonly TimeSpan NoTimeToAnswer = TimeSpan.FromTicks(1);
+
     private static async Task FailTheOneRestartAsync(
         RuntimeWorkerTranscriptionEngine engine,
         RuntimeWorkerSupervisor supervisor)
@@ -474,8 +494,8 @@ public sealed class RuntimeWorkerSupervisorTests
         await KillWorkerAsync(supervisor);
         await Assert.ThrowsAsync<TranscriptionEngineException>(() => engine.TranscribeSingleAttemptAsync(
             new CapturedAudio(DictationSessionId.Create(), new float[16_000], 16_000, 1)));
-        // No worker answers within a millisecond, so this start fails as a blocked one does.
-        Assert.Equal(WorkerRecoveryOutcome.Failed, (await engine.TryRecoverWorkerAsync(TimeSpan.FromMilliseconds(1))).Outcome);
+        // This start fails as a blocked one does.
+        Assert.Equal(WorkerRecoveryOutcome.Failed, (await engine.TryRecoverWorkerAsync(NoTimeToAnswer)).Outcome);
     }
 
     [Fact]

@@ -452,7 +452,6 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         }
 
         _restartCount++;
-        _lastRestart = _clock.GetTimestamp();
         try
         {
             return await StartCoreAsync(timeout, retireOnCancel: true, cancellationToken).ConfigureAwait(false);
@@ -462,6 +461,11 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
             // Explicit recovery cancellation is not a crash-loop failure and should not forfeit the next take's budget.
             _restartCount = Math.Max(0, _restartCount - 1);
             throw;
+        }
+        finally
+        {
+            // The quiet time runs from the end of the try: a start can take two minutes to fail.
+            _lastRestart = _clock.GetTimestamp();
         }
     }
 
