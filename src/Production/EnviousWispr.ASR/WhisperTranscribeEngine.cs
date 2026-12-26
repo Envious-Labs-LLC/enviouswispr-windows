@@ -240,6 +240,7 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
         string? language,
         CancellationToken stop)
     {
+        var started = _clock.GetTimestamp();
         using var tooLong = new CancellationTokenSource(WhisperSecondRead.Limit, _clock);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(stop, tooLong.Token);
         try
@@ -248,9 +249,11 @@ public sealed class WhisperTranscribeEngine : IProgressReportingTranscriptionEng
                     () => session.RunWithoutTimeMarks(samples, language, either.Token),
                     CancellationToken.None)
                 .ConfigureAwait(false);
-            // The library looks for a stop between decode steps, so a run past its limit can still report
-            // success. It was told to stop, and its words are not taken.
-            return either.IsCancellationRequested ? run with { Status = TranscribeStatus.Aborted } : run;
+            // The library looks for a stop between decode steps, and a busy PC can fire the limit late, so a
+            // run past its limit can still report success. Its words are not taken.
+            return either.IsCancellationRequested || _clock.GetElapsedTime(started) >= WhisperSecondRead.Limit
+                ? run with { Status = TranscribeStatus.Aborted }
+                : run;
         }
         catch (Exception exception) when (IsLibraryFailure(exception))
         {

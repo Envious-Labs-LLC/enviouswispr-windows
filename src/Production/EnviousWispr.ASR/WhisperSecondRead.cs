@@ -49,7 +49,14 @@ internal static class WhisperSecondRead
     {
         var more = second.Count(char.IsLetterOrDigit);
         var had = first.Count(char.IsLetterOrDigit);
-        return more > had && more * 10L >= had * 11L && SaidOverAgain(second) <= SaidOverAgain(first);
+        if (more <= had || more * 10L < had * 11L)
+        {
+            return false;
+        }
+
+        var before = SaidOverAgain(first);
+        var now = SaidOverAgain(second);
+        return now.Places <= before.Places && now.Words <= before.Words;
     }
 
     private static bool IsUnheard(float[] samples, int from, int to) =>
@@ -59,12 +66,14 @@ internal static class WhisperSecondRead
     private static int SampleAt(TimeSpan time, int length) =>
         (int)Math.Clamp(time.TotalMilliseconds * SamplesPerMillisecond, 0, length);
 
-    // How much comes again at once, past what is ordinary speech: three or more words said twice, two words
-    // three times over, one word four times. Every word further counts too, so a longer loop counts more.
-    private static int SaidOverAgain(string text)
+    // What comes again at once past ordinary speech (three or more words said twice, two words three times
+    // over, one word four times): in how many places, and by how many words, so that neither a loop grown
+    // longer nor a further loop passes.
+    private static (int Places, int Words) SaidOverAgain(string text)
     {
         var words = Words(text);
         var places = 0;
+        var again = 0;
         for (var length = 1; length <= words.Count / 2; length++)
         {
             var needed = length switch { 1 => 3, 2 => 4, _ => length };
@@ -74,14 +83,19 @@ internal static class WhisperSecondRead
                 same = string.Equals(words[index], words[index - length], StringComparison.OrdinalIgnoreCase)
                     ? same + 1
                     : 0;
-                if (same >= needed)
+                if (same == needed)
                 {
                     places++;
+                }
+
+                if (same >= needed)
+                {
+                    again++;
                 }
             }
         }
 
-        return places;
+        return (places, again);
     }
 
     // In a script written without spaces each character stands as a word.
