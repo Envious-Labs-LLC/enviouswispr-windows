@@ -312,8 +312,10 @@ public sealed partial class MainWindow
             else if (status.State is DictationOverlayState.Error or DictationOverlayState.Distress
                 or DictationOverlayState.Advisory)
             {
-                // A muted or missing microphone is the person's to fix, so the pill's own words go under the box.
-                _onboarding.TakeFailed(status.State == DictationOverlayState.Error ? null : status.Text);
+                // A blocked, muted or silent microphone is the person's to fix, so the pill's words go under the box.
+                var ours = status is { State: DictationOverlayState.Error, ErrorVariant: RichErrorVariant.None };
+                _onboarding.TakeFailed(ours ? null
+                    : status.Subtitle is { } detail ? $"{status.Text}. {detail}" : status.Text);
             }
         }
 

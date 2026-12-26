@@ -21,7 +21,9 @@ public enum CloudModelCatalogStatus
 
 public sealed record CloudModelCatalogResult(
     CloudModelCatalogStatus Status,
-    IReadOnlyList<string> ModelIds);
+    IReadOnlyList<string> ModelIds,
+    // The service knows the key and will not let it list models; it may still let it polish.
+    bool ListingDenied = false);
 
 /// <summary>
 /// Lists transcript-polish model IDs exposed to the founder's direct provider
@@ -318,7 +320,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
         }
         catch (CatalogHttpException exception)
         {
-            return Empty(exception.Status);
+            return Empty(exception.Status) with { ListingDenied = exception.ListingDenied };
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -409,7 +411,7 @@ public sealed class CloudPolishModelCatalog : IDisposable
         }
         catch (CatalogHttpException exception)
         {
-            return (Empty(exception.Status), credential.Value);
+            return (Empty(exception.Status) with { ListingDenied = exception.ListingDenied }, credential.Value);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -600,7 +602,8 @@ public sealed class CloudPolishModelCatalog : IDisposable
         throw new CatalogHttpException(
             rejected
                 ? CloudModelCatalogStatus.KeyRejected
-                : CloudModelCatalogStatus.ProviderUnavailable);
+                : CloudModelCatalogStatus.ProviderUnavailable,
+            listingDenied: rejected && response.StatusCode == HttpStatusCode.Forbidden);
     }
 
     internal static bool IsExcludedModelId(string? modelId) =>
@@ -644,8 +647,10 @@ public sealed class CloudPolishModelCatalog : IDisposable
     private static CatalogHttpException InvalidResponse() =>
         new(CloudModelCatalogStatus.InvalidResponse);
 
-    private sealed class CatalogHttpException(CloudModelCatalogStatus status) : Exception
+    private sealed class CatalogHttpException(CloudModelCatalogStatus status, bool listingDenied = false) : Exception
     {
         public CloudModelCatalogStatus Status { get; } = status;
+
+        public bool ListingDenied { get; } = listingDenied;
     }
 }

@@ -90,6 +90,16 @@ public sealed class SetupShowsWhatItSavesTests
     }
 
     [Fact]
+    public async Task AKeyCheckThePersonWalkedAwayFromStoresNothing()
+    {
+        var keys = new Keys();
+        var presenter = new ProviderSettingsPresenter(keys, new Models(PolishModelDiscoveryStatus.Ready));
+
+        Assert.Null(await presenter.CheckThenSaveKeyAsync(PolishProvider.OpenAI, "pasted", () => false));
+        Assert.Null(keys.Stored);
+    }
+
+    [Fact]
     public void TheModelsButtonShowsTheDownloadsAndContinueComesBack()
     {
         var flow = new OnboardingFlow();
@@ -133,17 +143,18 @@ public sealed class SetupShowsWhatItSavesTests
     [InlineData("MainWindow.Onboarding.cs", "internal async void RunSetupAgainButton_Click", "startFrom: _settings", true)]
     [InlineData("MainWindow.Onboarding.Rendering.cs", "private void DrawOnboardingPolishPick", "selectedEgOne = primaryId;", false)]
     [InlineData("MainWindow.Onboarding.Steps.cs", "private void SelectOnboardingCloudProvider", "SelectPolish(", false)]
-    [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task<bool> CommitOnboardingCloudChoiceAsync", "SaveOnboardingCloudKeyAsync", true)]
-    [InlineData("MainWindow.Onboarding.cs", "private void ObserveStatusForOnboarding", "TakeFailed();", false)]
+    [InlineData("MainWindow.Onboarding.CloudKey.cs", "private async Task<bool> CommitOnboardingCloudChoiceAsync", "SaveOnboardingCloudKeyAsync", true)]
+    [InlineData("MainWindow.Onboarding.cs", "private void ObserveStatusForOnboarding", "status.Subtitle", true)]
     [InlineData("MainWindow.Onboarding.cs", "private void ReportOnboardingKeyRehearsal", "_windowInFront", true)]
     [InlineData("MainWindow.xaml.cs", "private void OnWindowActivated", "ReportOnboardingKeyRehearsal", true)]
     [InlineData("MainWindow.Navigation.cs", "public void OpenPage(string tag, string? tabKey)", "HeldForSetup", true)]
     [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task ApplyOnboardingHotkeySelectionAsync", "DictationRecordingMode.PushToTalk;", false)]
     [InlineData("App.ModelDelivery.Onboarding.cs", "private void OnOnboardingDualDownloadRetryRequested", "_pendingOnboardingDownloadRequest = req", true)]
     [InlineData("App.ModelDelivery.Operations.cs", "private void OnModelDownloadCancelRequested", "OnOnboardingDualDownloadCancelRequested", true)]
-    [InlineData("App.ModelDelivery.Operations.cs", "private void OnEgOneModelDownloadCancelRequested", "OnOnboardingDualDownloadSkipPolishRequested", true)]
+    [InlineData("App.ModelDelivery.Onboarding.cs", "private void OnEgOneModelDownloadCancelRequested", "OnOnboardingDualDownloadSkipPolishRequested", true)]
     [InlineData("MainWindow.Onboarding.Rendering.cs", "private void RenderOnboarding", "previousStep is not null", true)]
     [InlineData("MainWindow.Onboarding.cs", "internal void OnboardingDownloadPillButton_Click", "OpenDownloads", true)]
+    [InlineData("App.DictationRuntime.cs", "private void OnPushToTalkSignalled", "IsStartingOrRecording", true)]
     public void TheHandlerDoesWhatThePersonSees(string file, string method, string text, bool present)
     {
         var body = Body(file, method);

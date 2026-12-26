@@ -111,6 +111,8 @@ public sealed class CloudPolishModelCatalogTests
 
         Assert.Equal(CloudModelCatalogStatus.KeyRejected, result.Status);
         Assert.Empty(result.ModelIds);
+        // Setup refuses a wrong key, never one that only may not list models.
+        Assert.Equal(status == HttpStatusCode.Forbidden, result.ListingDenied);
     }
 
     private static HttpResponseMessage JsonResponse(

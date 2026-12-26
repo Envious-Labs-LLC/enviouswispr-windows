@@ -169,7 +169,7 @@ public sealed partial class MainWindow
     public event Action<string>? EgOneModelDownloadRequested;
 
     /// <summary>The person asked for the running EG-1 model download to stop.</summary>
-    public event Action? EgOneModelDownloadCancelRequested;
+    public event Action<string>? EgOneModelDownloadCancelRequested;
 
     /// <summary>The person confirmed removing an installed EG-1 model size.</summary>
     public event Action<string>? EgOneModelRemoveRequested;
@@ -1191,8 +1191,13 @@ public sealed partial class MainWindow
         EgOneModelDownloadRequested?.Invoke(EnginePolishPresentation.NormalizeEgOneModelId(modelId));
     }
 
-    internal void CancelEgOneDownloadButton_Click(object sender, RoutedEventArgs e) =>
-        EgOneModelDownloadCancelRequested?.Invoke();
+    internal void CancelEgOneDownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string modelId)
+        {
+            EgOneModelDownloadCancelRequested?.Invoke(modelId);
+        }
+    }
 
     internal async void EgOneRefreshMenuItem_Click(object sender, RoutedEventArgs e)
     {

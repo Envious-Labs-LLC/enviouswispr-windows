@@ -70,7 +70,11 @@ internal sealed class PolishModelSource : IPolishModelSource, IDisposable
         CancellationToken cancellationToken)
     {
         using var catalog = new CloudPolishModelCatalog(new CandidateKey(candidateKey));
-        return Describe(await catalog.DiscoverAsync(provider, cancellationToken).ConfigureAwait(false));
+        var cloud = await catalog.DiscoverAsync(provider, cancellationToken).ConfigureAwait(false);
+        // Only a key the service calls wrong counts as refused.
+        return cloud.ListingDenied
+            ? new PolishModelDiscovery(PolishModelDiscoveryStatus.ProviderUnavailable, [])
+            : Describe(cloud);
     }
 
     private static PolishModelDiscovery Describe(CloudModelCatalogResult cloud) =>

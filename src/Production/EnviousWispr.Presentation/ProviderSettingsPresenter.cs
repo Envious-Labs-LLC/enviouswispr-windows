@@ -200,10 +200,12 @@ public sealed class ProviderSettingsPresenter
 
     /// <summary>Tries a pasted key against its provider and stores it unless the provider refuses it.</summary>
     /// <remarks>A check that could not run (no network, provider down) says nothing against the key, so it is stored.</remarks>
-    /// <returns>What happened, or null when the presentation is closing.</returns>
+    /// <param name="stillWanted">Asked on the caller's thread after the check; false stores nothing.</param>
+    /// <returns>What happened, or null when the answer is no longer wanted or the presentation is closing.</returns>
     public async Task<PolishKeyCheck?> CheckThenSaveKeyAsync(
         PolishProvider provider,
         string value,
+        Func<bool>? stillWanted = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -223,7 +225,12 @@ public sealed class ProviderSettingsPresenter
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
             try
             {
-                var discovery = await _models.DiscoverWithKeyAsync(provider, trimmed, stop.Token).ConfigureAwait(false);
+                var discovery = await _models.DiscoverWithKeyAsync(provider, trimmed, stop.Token).ConfigureAwait(true);
+                if (stillWanted?.Invoke() == false)
+                {
+                    return null;
+                }
+
                 return discovery.Status == PolishModelDiscoveryStatus.KeyRejected
                     ? new PolishKeyCheck(Refused: true, default)
                     : new PolishKeyCheck(Refused: false, SaveKey(provider, trimmed));

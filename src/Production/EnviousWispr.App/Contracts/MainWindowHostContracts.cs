@@ -75,7 +75,7 @@ internal sealed record WindowModelHost(
     Func<FinalAsrEngine, OnboardingPolishChoiceKind, string?, string?, Task>? ApplyOnboardingEnginesChoice = null,
     Func<FinalAsrEngine, string?, Task<(bool SpeechInstalled, bool PolishInstalled)>>? ProbeOnboardingModelsInstalled = null,
     Action<string>? EgOneModelDownloadRequested = null,
-    Action? EgOneModelDownloadCancelRequested = null,
+    Action<string>? EgOneModelDownloadCancelRequested = null,
     Action<string>? EgOneModelRemoveRequested = null,
     Func<string, Task<EgOneTestLiveOutcome>>? EgOneTestLiveRequested = null,
     Func<IReadOnlyDictionary<string, EgOneServerActivity>>? GetEgOneServerActivities = null,

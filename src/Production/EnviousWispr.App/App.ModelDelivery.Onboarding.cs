@@ -113,6 +113,20 @@ public partial class App
         _activeOnboardingCoordinator?.SkipPolish();
     }
 
+    private void OnEgOneModelDownloadCancelRequested(string modelId)
+    {
+        if (_activeOnboardingCoordinator?.Snapshot.Polish is { CanCancel: true } polish &&
+            EgOneModelCatalog.NormalizeOrDefault(polish.ModelId) == EgOneModelCatalog.NormalizeOrDefault(modelId))
+        {
+            // Stops EG-1 only; the speech model keeps loading.
+            OnOnboardingDualDownloadSkipPolishRequested();
+            _ = RefreshEgOneInventoryAsync();
+            return;
+        }
+
+        _modelDownload?.Cancel();
+    }
+
     private void OnOnboardingDualDownloadRetryRequested()
     {
         if (Leaving || _lastOnboardingDownloadRequest is not { } req)

@@ -13,7 +13,10 @@ public sealed partial class MainWindow
     private void DrawOnboardingDownloads()
     {
         var snapshot = _onboardingDownloadSnapshot;
-        var speechName = $"{SpeechModels.For(_onboarding.Choices.SpeechEngine).Name} speech model";
+        // A visit from the Models button may follow a change of mind, so the cards name what was asked for.
+        var requested = _activeRequestedDownloadPair;
+        var asked = SpeechModels.All.FirstOrDefault(model => model.ModelId == requested?.SpeechModelId);
+        var speechName = $"{(asked ?? SpeechModels.For(_onboarding.Choices.SpeechEngine)).Name} speech model";
         OnboardingSpeechDownloadNameText.Text = speechName;
 
         var speechStage = snapshot?.Speech.Stage ?? (_onboarding.Model == SpeechModelDelivery.Installed
@@ -32,7 +35,7 @@ public sealed partial class MainWindow
         if (showPolishCard)
         {
             var polishName = EnginePolishPresentation.DescribeEgOneTier(
-                EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)).Title;
+                EgOneModelCatalog.NormalizeOrDefault(requested?.PolishModelId ?? _onboarding.Choices.EgOneModelId)).Title;
             OnboardingPolishDownloadNameText.Text = $"{polishName} AI polish";
 
             var polishSnapshot = snapshot?.Polish;
