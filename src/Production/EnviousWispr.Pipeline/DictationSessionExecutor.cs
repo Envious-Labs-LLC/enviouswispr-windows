@@ -459,7 +459,11 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
             return false;
         }
 
-        if (_escapeRecoveryForSession)
+        // THE FIRST ESCAPE KEEPS THE WORDS FOR UNDO; A SECOND ONE ON THE SAME TAKE THROWS IT AWAY (#635),
+        // or a stuck speech step could be ended only by the time limit. The Mac abandons the words too and
+        // stays busy until the decode returns; this stops at once. A HELD KEY NEVER COUNTS TWICE:
+        // HotkeyEdgeTracker.ProcessCancel consumes its repeats until the key is let go.
+        if (_escapeRecoveryForSession && !_finalization.IsPromotedToEscapeRecovery)
         {
             return _finalization.TryPromoteToEscapeRecovery();
         }

@@ -2,6 +2,7 @@ using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.Input;
 using EnviousWispr.Storage.Reliability;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -40,6 +41,45 @@ public sealed class CancelledTakeFinisherTests
         await history.DeleteEntryAsync(world.HistoryStore.Added[^1].Id);
         Assert.Null(world.Persistence.PendingRecord);
         Assert.Null(world.Persistence.UndoOffer);
+    }
+
+    /// <summary>A second Escape during "Transcribing" throws the held take away; a held key is one Escape.</summary>
+    [Fact]
+    public async Task ASecondEscapeThrowsAHeldTakeAwayAndAHeldKeyCountsOnce()
+    {
+        var tracker = new HotkeyEdgeTracker(
+            new HotkeyBinding(0x77, HotkeyModifiers.None),
+            new HotkeyBinding(0x1B, HotkeyModifiers.None),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            DictationRecordingMode.PushToTalk);
+        tracker.SetCancelArmed(true);
+        Assert.Equal(PushToTalkSignal.Cancelled, tracker.Process(0x1B, isKeyDown: true, HotkeyModifiers.None).Signal);
+        Assert.Null(tracker.Process(0x1B, isKeyDown: true, HotkeyModifiers.None).Signal);
+
+        using var temp = new TemporaryDirectory();
+        var spools = new RecoverySpoolStore(Path.Combine(temp.Path, "spools"));
+        Action<ReadOnlyMemory<float>>? sink = null;
+        var world = ComposedSessionWorld.CreateWithSpool("the words", spools, () => next => sink = next);
+        world.Dictation = DictationPreferences.Default with { EscapeRecoveryEnabled = true };
+        world.Engine.Hold = true;
+        await world.PressAsync();
+        sink!.Invoke(FakeAudioCapture.Script((true, 2_000)));
+        var release = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
+        await world.Engine.Entered.Task.WaitAsync(Patience);
+
+        var held = world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled);
+        Assert.False(world.Engine.Token!.Value.IsCancellationRequested);
+        var thrownAway = world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled);
+        await Task.WhenAll(release, held, thrownAway).WaitAsync(Patience);
+
+        Assert.True(world.Engine.Token!.Value.IsCancellationRequested);
+        Assert.Empty(world.HistoryStore.Added);
+        Assert.Empty(world.RecoveryStore.Saved);
+        Assert.False(world.Persistence.HasPendingRecovery);
+        Assert.Null(world.Persistence.UndoOffer);
+        Assert.Empty(new RecoverySpoolStore(spools.DirectoryPath).ListOrphanSpools());
+        Assert.Equal(SessionCommandDisposition.Applied, (await world.Coordinator.SubmitAsync(PushToTalkSignal.Pressed)).Disposition);
+        await world.Coordinator.SubmitAsync(PushToTalkSignal.Discarded).WaitAsync(Patience);
     }
 
     /// <summary>The recording is deleted only once History has the words, so a take never comes back twice.</summary>
