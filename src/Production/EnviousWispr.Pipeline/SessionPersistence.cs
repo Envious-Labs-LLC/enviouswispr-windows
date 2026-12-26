@@ -920,19 +920,20 @@ public sealed class SessionPersistence : ISessionRecoveryState
         var started = _clock.GetTimestamp();
         while (true)
         {
-            // Read again after each wait: a save that ends can queue a removal behind it.
+            // Read again after each wait: a save that ends can queue a removal behind it. THE SAVES ARE READ
+            // FIRST and each list drops what is finished as it is read: a save queues its removal before it
+            // ends, so a save seen finished has its removal in the second read.
             Task[] waiting;
             lock (_pendingHistorySaves)
             {
-                waiting = [.. _pendingHistorySaves];
+                waiting = [.. _pendingHistorySaves.Where(static task => !task.IsCompleted)];
             }
 
             lock (_spoolGate)
             {
-                waiting = [.. waiting, .. _copiesBeingFinished.Values, .. _queuedRemovals];
+                waiting = [.. waiting, .. _copiesBeingFinished.Values.Concat(_queuedRemovals).Where(static task => !task.IsCompleted)];
             }
 
-            waiting = [.. waiting.Where(static task => !task.IsCompleted)];
             if (waiting.Length == 0)
             {
                 return true;
