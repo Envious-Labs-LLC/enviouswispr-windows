@@ -158,6 +158,7 @@ public static class SessionComposition
             captureTranslationTarget: parts.Shell.CaptureTranslationTarget,
             keyGate: parts.KeyGate);
         coordinator.BecameIdle += cancelledTakes.NoteIdle;
+        cancelledTakes.Drained += coordinator.NotifyIfBecameIdle;
         return coordinator;
     }
 }

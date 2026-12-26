@@ -54,6 +54,9 @@ public sealed class CancelledTakeFinisher(
 
     public bool IsBusy => Volatile.Read(ref _pending) > 0;
 
+    /// <summary>The last queued take is done: whatever waited for a quiet app can look again.</summary>
+    public event Action? Drained;
+
     /// <summary>A recording has started: an older cancelled take loses its claim on Undo, and its polish on this PC steps aside.</summary>
     public void NoteRecordingStarted()
     {
@@ -64,7 +67,14 @@ public sealed class CancelledTakeFinisher(
             polish = _polish;
         }
 
-        polish?.Cancel();
+        try
+        {
+            polish?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // That polish ended between the read and here: there is nothing left to stop.
+        }
     }
 
     /// <summary>Nothing is recording and no command is waiting.</summary>
@@ -143,7 +153,10 @@ public sealed class CancelledTakeFinisher(
         finally
         {
             controller.EndHandedOff(new DictationTakeEnding(take.SessionId, outcome, errorCode));
-            Interlocked.Decrement(ref _pending);
+            if (Interlocked.Decrement(ref _pending) == 0)
+            {
+                Drained?.Invoke();
+            }
         }
     }
 
@@ -233,16 +246,13 @@ public sealed class CancelledTakeFinisher(
             // A store that throws has not kept the words either: they go where a refused write's go.
         }
 
-        if (entryId is not null)
-        {
-            await persistence.DeleteAudioSpoolAfterPersistenceAsync(take.SessionId, entryId).ConfigureAwait(false);
-        }
-        else if (IsNewest(recordings))
+        if (entryId is null && IsNewest(recordings))
         {
             // History refused: the words go where a failed delivery's go.
             await persistence.TrySaveRecoveryTextAsync(processed.Output, CancellationToken.None).ConfigureAwait(false);
         }
 
+        // Offered before anything else is awaited, so a delete in History always finds the offer to take back.
         IfNewest(recordings, () =>
         {
             var undoOffered = false;
@@ -260,6 +270,11 @@ public sealed class CancelledTakeFinisher(
         if (notSaved is { } reason)
         {
             effects.ReportHistoryNotSaved(take.SessionId, reason);
+        }
+
+        if (entryId is not null)
+        {
+            await persistence.DeleteAudioSpoolAfterPersistenceAsync(take.SessionId, entryId).ConfigureAwait(false);
         }
 
         return (entryId is null ? DictationTakeOutcome.HeldForRecovery : DictationTakeOutcome.SavedAfterCancel, null);

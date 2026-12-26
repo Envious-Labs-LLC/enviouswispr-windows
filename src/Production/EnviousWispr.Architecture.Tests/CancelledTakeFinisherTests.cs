@@ -101,10 +101,14 @@ public sealed class CancelledTakeFinisherTests
         await world.Engine.Entered.Task.WaitAsync(Patience);
         Assert.Single(new RecoverySpoolStore(spools.DirectoryPath).ListOrphanSpools());
 
+        var quietAgain = 0;
+        world.Coordinator.BecameIdle += () => Interlocked.Increment(ref quietAgain);
         world.Engine.Release();
         Assert.True(await world.Coordinator.WaitForInFlightOnExitAsync(Patience));
 
         Assert.Equal(leftForTheNextLaunch, new RecoverySpoolStore(spools.DirectoryPath).ListOrphanSpools().Count);
+        // What waited for a quiet app (a pending update) is told when the last write-up ends.
+        Assert.True(quietAgain > 0);
     }
 
     /// <summary>A failed write-up says nothing over a running recording, and stopping one saves nothing.</summary>

@@ -1257,7 +1257,8 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
         return true;
     }
 
-    private void NotifyIfBecameIdle()
+    /// <summary>Raises <see cref="BecameIdle"/> if nothing is recording, queued or held; also asked when the last write-up ends (#635).</summary>
+    public void NotifyIfBecameIdle()
     {
         bool becameIdle;
         lock (_admission)
