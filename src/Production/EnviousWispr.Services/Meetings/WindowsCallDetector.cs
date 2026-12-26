@@ -467,6 +467,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     private readonly Func<bool> _isMeetingRecording;
     private readonly Func<bool> _isDictationActive;
     private readonly Func<bool>? _hasRecentMeetingAudio;
+    private readonly Func<DateTimeOffset?>? _callSoundHeardAtUtc;
     private readonly TimeProvider _timeProvider;
     private readonly CallDetectionPolicy _policy = new();
     private readonly object _gate = new();
@@ -485,7 +486,8 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         Func<bool> isMeetingRecording,
         Func<bool> isDictationActive,
         TimeProvider? timeProvider = null,
-        Func<bool>? hasRecentMeetingAudio = null)
+        Func<bool>? hasRecentMeetingAudio = null,
+        Func<DateTimeOffset?>? callSoundHeardAtUtc = null)
     {
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _windowSource = windowSource ?? throw new ArgumentNullException(nameof(windowSource));
@@ -494,6 +496,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         _isDictationActive = isDictationActive ?? throw new ArgumentNullException(nameof(isDictationActive));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _hasRecentMeetingAudio = hasRecentMeetingAudio;
+        _callSoundHeardAtUtc = callSoundHeardAtUtc;
     }
 
     public event Action<CallDetectionDecision>? DecisionRaised;
@@ -535,13 +538,15 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         }
 
         DetectedCallSignal? trackedBrowser;
+        DetectedCallSignal? declinedBrowser;
         lock (_gate)
         {
             trackedBrowser = _policy.ActiveTrackedBrowserCall;
+            declinedBrowser = _policy.DeclinedBrowserCall;
         }
 
         var openWindows = _windowSource.GetVisibleWindows(captureProcesses, cancellationToken);
-        return CallAppCatalog.MatchActiveCall(captureProcesses, openWindows, trackedBrowser);
+        return CallAppCatalog.MatchActiveCall(captureProcesses, openWindows, trackedBrowser, declinedBrowser);
     }
 
     /// <summary>Evaluates an explicit signal through the policy gate, used by synthetic UI UAT hooks.</summary>
@@ -700,7 +705,8 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
                     signal,
                     isRecording,
                     _isDictationActive(),
-                    hasRecentAudio);
+                    hasRecentAudio,
+                    _callSoundHeardAtUtc?.Invoke());
             }
 
             if (decision.Action != CallDetectionActionKind.None)

@@ -27,7 +27,8 @@ public sealed record DetectedCallSignal(
     bool IsExactProcessMatch = true,
     bool HasCrossWindowAmbiguity = false,
     bool IsAlwaysAsks = false,
-    string? CallingRoomKey = null);
+    string? CallingRoomKey = null,
+    bool IsMicrophoneOnly = false);
 
 public sealed record BrowserCallMatch(
     string AppName,
@@ -113,6 +114,38 @@ public static class CallAppCatalog
         "chromium",
         "waterfox",
     };
+
+    // Zoom's meeting and webinar window titles in the languages its app ships, from the Mac app.
+    private static readonly HashSet<string> ZoomMeetingWindowTitles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Zoom Meeting", "Reunión de Zoom", "Réunion Zoom", "Riunione Zoom", "Zoom ミーティング", "Zoom 회의",
+        "Zoom-vergadering", "Spotkanie Zoom", "Reunião Zoom", "Конференция Zoom", "Zoom-möte", "Zoom Toplantısı",
+        "Cuộc họp Zoom", "Zoom会议", "Zoom會議", "Zoom Webinar", "Zoom-Webinar", "Seminario web de Zoom",
+        "Webinaire Zoom", "Webinar Zoom", "Zoom ウェビナー", "Zoom 웨비나", "Webinar w Zoomie", "Вебинар Zoom",
+        "Zoom Web Semineri", "Hội thảo trực tuyến Zoom", "Zoom网络研讨会", "Zoom網路研討會",
+    };
+
+    // Zoom and Slack hold the microphone for tests and voice clips too, so their call window is the proof.
+    // Discord shows none that is known. Teams and Webex are taken at the microphone's word.
+    private static bool LacksCallWindow(string appName, IReadOnlyList<OpenWindowInfo> openWindows) =>
+        appName switch
+        {
+            "Zoom" => !HasWindow(appName, openWindows, ZoomMeetingWindowTitles.Contains),
+            "Slack" => !HasWindow(appName, openWindows, IsSlackHuddleTitle),
+            "Discord" => true,
+            _ => false,
+        };
+
+    private static bool HasWindow(string appName, IReadOnlyList<OpenWindowInfo> openWindows, Func<string, bool> isCallTitle) =>
+        openWindows.Any(window =>
+            ClassifyProcess(window.ProcessName, out var owner) == CallAppRole.CallApp &&
+            owner == appName &&
+            isCallTitle(window.Title.Trim()));
+
+    private static bool IsSlackHuddleTitle(string title) =>
+        title.Equals("Huddle", StringComparison.OrdinalIgnoreCase) ||
+        (title.StartsWith("Huddle ", StringComparison.OrdinalIgnoreCase) &&
+         !title.Contains(" (", StringComparison.Ordinal));
 
     public static IReadOnlyDictionary<string, string> CallingSiteHostsByDomain => CallingSiteHosts;
 
@@ -466,10 +499,33 @@ public static class CallAppCatalog
     public static DetectedCallSignal? MatchActiveCall(
         IReadOnlyList<ActiveCaptureProcess> captureProcesses,
         IReadOnlyList<OpenWindowInfo> openWindows,
-        DetectedCallSignal? activeTrackedBrowserCall = null)
+        DetectedCallSignal? activeTrackedBrowserCall = null,
+        DetectedCallSignal? declinedBrowserCall = null)
     {
         ArgumentNullException.ThrowIfNull(captureProcesses);
         ArgumentNullException.ThrowIfNull(openWindows);
+
+        // A call the person stopped or declined stays the answer while its browser holds the microphone, so a
+        // look at another tab is not its end. Another call in view still comes first.
+        if (activeTrackedBrowserCall is null && declinedBrowserCall is { IsBrowser: true } declined)
+        {
+            var inView = MatchActiveCall(captureProcesses, openWindows);
+            if (inView is null)
+            {
+                return MatchActiveCall(captureProcesses, openWindows, declined);
+            }
+
+            var anotherCall = !inView.IsBrowser ||
+                !string.Equals(inView.ProcessName, declined.ProcessName, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(inView.AppName, declined.AppName, StringComparison.Ordinal) ||
+                (inView.CallingRoomKey is { } room && declined.CallingRoomKey is { } declinedRoom &&
+                 !string.Equals(room, declinedRoom, StringComparison.OrdinalIgnoreCase));
+            return anotherCall
+                ? inView
+                : declined with { ProcessId = inView.ProcessId, HasAudioSignal = inView.HasAudioSignal };
+        }
+
+        DetectedCallSignal? unproven = null;
 
         var browserCaptures = new List<(ActiveCaptureProcess Capture, string Normalized)>();
         foreach (var capture in captureProcesses)
@@ -483,14 +539,22 @@ public static class CallAppCatalog
             var role = ClassifyProcess(normalized, out var friendlyName);
             if (role == CallAppRole.CallApp && friendlyName is not null)
             {
-                return new DetectedCallSignal(
+                var app = new DetectedCallSignal(
                     friendlyName,
                     normalized,
                     IsBrowser: false,
                     capture.ProcessId,
                     capture.HasAudioSignal,
                     IsExactProcessMatch: true,
-                    HasCrossWindowAmbiguity: false);
+                    HasCrossWindowAmbiguity: false,
+                    IsMicrophoneOnly: LacksCallWindow(friendlyName, openWindows));
+                if (!app.IsMicrophoneOnly)
+                {
+                    return app;
+                }
+
+                unproven ??= app;
+                continue;
             }
 
             if (role == CallAppRole.Browser)
@@ -499,9 +563,9 @@ public static class CallAppCatalog
             }
         }
 
-        if (browserCaptures.Count == 0)
+        if (unproven is not null || browserCaptures.Count == 0)
         {
-            return null;
+            return unproven;
         }
 
         // First pass: prefer exact-PID match between capture session and call window.

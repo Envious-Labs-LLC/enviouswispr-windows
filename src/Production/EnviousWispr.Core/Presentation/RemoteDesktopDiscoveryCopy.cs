@@ -46,6 +46,21 @@ public static class MeetingCallCardCopy
 
     public const string EndStopNowLabel = "Stop and save";
     public const string EndKeepRecordingLabel = "Keep recording";
+    public const string QuietTitle = "Still in a meeting?";
+    public const string NoteCloseLabel = "Close";
+    public const double NoteSeconds = 15;
+
+    public static string QuietBody(int remainingSeconds) =>
+        $"Recording stops in {remainingSeconds} seconds.";
+
+    // The Mac's words and its short name for Teams.
+    public static string NoteTitle(string? appName) => appName switch
+    {
+        null or "" => "Taking notes on this call",
+        "Slack" => "Taking notes on this Slack huddle",
+        "Microsoft Teams" => "Taking notes on this Teams call",
+        _ => $"Taking notes on this {appName} call",
+    };
 
     public static string AskTitle(string? appName)
     {

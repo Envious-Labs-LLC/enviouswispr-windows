@@ -83,6 +83,15 @@ public sealed record OverlayCardMenu(
                     ]);
             }
 
+            case DictationOverlayState.MeetingCallNote:
+                return new OverlayCardMenu(
+                    DictationOverlayState.MeetingCallNote,
+                    current.Text,
+                    [
+                        new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow),
+                        new(MeetingCallCardCopy.NoteCloseLabel, PillActionKind.DismissOverlayCard),
+                    ]);
+
             case DictationOverlayState.MeetingCallEndCountdown:
             {
                 var title = string.IsNullOrWhiteSpace(current.Text)

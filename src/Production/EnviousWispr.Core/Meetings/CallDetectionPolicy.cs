@@ -17,7 +17,8 @@ public enum CallDetectionActionKind
 public sealed record CallDetectionDecision(
     CallDetectionActionKind Action,
     string? AppName = null,
-    int RemainingSeconds = 0)
+    int RemainingSeconds = 0,
+    bool IsQuietCheck = false)
 {
     public static CallDetectionDecision None { get; } = new(CallDetectionActionKind.None);
 }
@@ -33,6 +34,9 @@ public sealed class CallDetectionPolicy
     public static readonly TimeSpan MinimumRecordingAge = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan QuietBackstop = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan EndCountdownDuration = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan QuietAnswerWindow = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan CallSoundRecentWindow = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan CallSoundHoldCap = TimeSpan.FromSeconds(25);
     public static readonly TimeSpan StartupGraceWindow = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan AlwaysAsksRepeatCooldown = TimeSpan.FromMinutes(2);
 
@@ -45,11 +49,16 @@ public sealed class CallDetectionPolicy
     private string? _activeCallKey;
     private string? _lastObservedCallKey;
     private string? _offeredCallKey;
-    private string? _dismissedCallKey;
+
+    // Stopped by hand or answered "Not now": left alone until no call holds the microphone.
+    private readonly HashSet<string> _declinedCallKeys = new(StringComparer.Ordinal);
+    private DetectedCallSignal? _declinedBrowserCall;
+    private DetectedCallSignal? _lastObservedCall;
     private DateTimeOffset _lastEvaluationNowUtc;
     private readonly Dictionary<string, DateTimeOffset> _alwaysAsksCooldownByRoom = new(StringComparer.OrdinalIgnoreCase);
     private bool _askPromptVisible;
     private DateTimeOffset? _micReleasedAtUtc;
+    private DateTimeOffset? _releasedAtUtc;
     private DateTimeOffset? _quietStartedAtUtc;
     private DateTimeOffset? _countdownStartedAtUtc;
     private bool _countdownDisplayed;
@@ -66,6 +75,9 @@ public sealed class CallDetectionPolicy
         _detectorOwnedRecording && !_endFollowingReleased && _trackedCall is { IsBrowser: true }
             ? _trackedCall
             : null;
+
+    /// <summary>The browser call the person stopped or declined, while its browser may still hold the microphone.</summary>
+    public DetectedCallSignal? DeclinedBrowserCall => _declinedBrowserCall;
 
     public bool RequiresActivePolling(MeetingCallDetectionMode mode, bool isMeetingRecording)
     {
@@ -85,8 +97,8 @@ public sealed class CallDetectionPolicy
         _activeCallKey = _lastObservedCallKey ?? _activeCallKey;
         _askPromptVisible = false;
         _offeredCallKey = null;
-        _dismissedCallKey = null;
-        _micReleasedAtUtc = null;
+        _declinedCallKeys.Remove(_activeCallKey ?? string.Empty);
+        _micReleasedAtUtc = _releasedAtUtc = null;
         _quietStartedAtUtc = null;
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
@@ -99,7 +111,7 @@ public sealed class CallDetectionPolicy
         _offeredCallKey = null;
         if (activeCall is not null)
         {
-            _dismissedCallKey = BuildCallKey(activeCall);
+            Decline(BuildCallKey(activeCall), activeCall);
             if (activeCall.IsAlwaysAsks)
             {
                 _alwaysAsksCooldownByRoom[BuildAlwaysAsksRoomIdentity(activeCall)] = dismissedAtUtc ?? _lastEvaluationNowUtc;
@@ -107,7 +119,16 @@ public sealed class CallDetectionPolicy
         }
         else if (!string.IsNullOrEmpty(_lastObservedCallKey))
         {
-            _dismissedCallKey = _lastObservedCallKey;
+            Decline(_lastObservedCallKey, _lastObservedCall);
+        }
+    }
+
+    private void Decline(string callKey, DetectedCallSignal? call)
+    {
+        _declinedCallKeys.Add(callKey);
+        if (call is { IsBrowser: true })
+        {
+            _declinedBrowserCall = call;
         }
     }
 
@@ -144,7 +165,7 @@ public sealed class CallDetectionPolicy
         _endFollowingReleased = true;
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
-        _micReleasedAtUtc = null;
+        _micReleasedAtUtc = _releasedAtUtc = null;
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
     }
@@ -159,7 +180,7 @@ public sealed class CallDetectionPolicy
         _pendingStartUntilUtc = null;
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
-        _micReleasedAtUtc = null;
+        _micReleasedAtUtc = _releasedAtUtc = null;
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
 
@@ -189,7 +210,7 @@ public sealed class CallDetectionPolicy
         var stoppedCallKey = _activeCallKey ?? _lastObservedCallKey;
         if (!string.IsNullOrEmpty(stoppedCallKey))
         {
-            _dismissedCallKey = stoppedCallKey;
+            Decline(stoppedCallKey, _trackedCall ?? _lastObservedCall);
         }
 
         _detectorOwnedRecording = false;
@@ -200,7 +221,7 @@ public sealed class CallDetectionPolicy
         _trackedCall = null;
         _activeCallKey = null;
         _offeredCallKey = null;
-        _micReleasedAtUtc = null;
+        _micReleasedAtUtc = _releasedAtUtc = null;
         _quietStartedAtUtc = null;
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
@@ -213,12 +234,15 @@ public sealed class CallDetectionPolicy
         DetectedCallSignal? activeCall,
         bool isMeetingRecording,
         bool isDictationActive,
-        bool hasRecentCaptureAudio = true)
+        bool hasRecentCaptureAudio = true,
+        DateTimeOffset? callSoundHeardAtUtc = null)
     {
         _lastEvaluationNowUtc = nowUtc;
+        _lastObservedCall = activeCall;
         if (activeCall is null)
         {
-            _dismissedCallKey = null;
+            _declinedCallKeys.Clear();
+            _declinedBrowserCall = null;
             _lastObservedCallKey = null;
         }
         else
@@ -245,7 +269,7 @@ public sealed class CallDetectionPolicy
         }
 
         _pendingStartUntilUtc = null;
-        return EvaluateWhileRecording(mode, activeCall, nowUtc, hasRecentCaptureAudio);
+        return EvaluateWhileRecording(mode, activeCall, nowUtc, hasRecentCaptureAudio, callSoundHeardAtUtc);
     }
 
     private CallDetectionDecision EvaluateWhileIdle(
@@ -297,7 +321,7 @@ public sealed class CallDetectionPolicy
             return CallDetectionDecision.None;
         }
 
-        if (string.Equals(_dismissedCallKey, callKey, StringComparison.Ordinal))
+        if (_declinedCallKeys.Contains(callKey))
         {
             return CallDetectionDecision.None;
         }
@@ -320,8 +344,9 @@ public sealed class CallDetectionPolicy
         _trackedCall = activeCall;
         _activeCallKey = callKey;
 
-        // Downgrade cross-window / non-call-specific ambiguity and alwaysAsks calling sites to Ask rather than AutoStart.
-        var shouldAsk = mode == MeetingCallDetectionMode.Ask || activeCall.HasCrossWindowAmbiguity || activeCall.IsAlwaysAsks;
+        // Downgrade cross-window ambiguity, alwaysAsks calling sites and a bare microphone to Ask rather than AutoStart.
+        var shouldAsk = mode == MeetingCallDetectionMode.Ask || activeCall.HasCrossWindowAmbiguity || activeCall.IsAlwaysAsks
+            || activeCall.IsMicrophoneOnly;
 
         if (shouldAsk)
         {
@@ -341,7 +366,7 @@ public sealed class CallDetectionPolicy
         _endFollowingReleased = false;
         _recordingStartedAtUtc = nowUtc;
         _pendingStartUntilUtc = nowUtc + StartupGraceWindow;
-        _micReleasedAtUtc = null;
+        _micReleasedAtUtc = _releasedAtUtc = null;
         _quietStartedAtUtc = null;
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
@@ -353,7 +378,8 @@ public sealed class CallDetectionPolicy
         MeetingCallDetectionMode mode,
         DetectedCallSignal? activeCall,
         DateTimeOffset nowUtc,
-        bool hasRecentCaptureAudio)
+        bool hasRecentCaptureAudio,
+        DateTimeOffset? callSoundHeardAtUtc)
     {
         if (_askPromptVisible)
         {
@@ -376,9 +402,10 @@ public sealed class CallDetectionPolicy
         }
 
         // AlwaysAsks calling sites offer only while idle: an unrelated AlwaysAsks tab during another recording
-        // never steals tracking or cancels/resets its end countdown (#5458).
+        // never steals tracking or cancels/resets its end countdown (#5458). Nor does a call stopped or declined.
         var effectiveCall = activeCall;
-        if (effectiveCall is { IsAlwaysAsks: true } &&
+        if (effectiveCall is not null &&
+            (effectiveCall.IsAlwaysAsks || _declinedCallKeys.Contains(BuildCallKey(effectiveCall))) &&
             !string.Equals(BuildCallKey(effectiveCall), _activeCallKey, StringComparison.Ordinal))
         {
             effectiveCall = null;
@@ -389,12 +416,24 @@ public sealed class CallDetectionPolicy
             _trackedAppName = effectiveCall.AppName;
             _trackedCall = effectiveCall;
             _activeCallKey = BuildCallKey(effectiveCall);
-            _micReleasedAtUtc = null;
+            _micReleasedAtUtc = _releasedAtUtc = null;
         }
+
+        if (effectiveCall is null)
+        {
+            _releasedAtUtc ??= nowUtc;
+        }
+
+        // Muting can close the microphone while the other side talks on. The cap runs from the release and
+        // sound never restarts it, so music after a call cannot keep the recording going.
+        var callSoundHolds = effectiveCall is null
+            && nowUtc - _releasedAtUtc!.Value < CallSoundHoldCap
+            && nowUtc - callSoundHeardAtUtc < CallSoundRecentWindow;
 
         if (_countdownStartedAtUtc.HasValue)
         {
-            if (effectiveCall is not null && (_countdownStartedByMicRelease || hasRecentCaptureAudio))
+            var callIsBack = effectiveCall is not null && (_countdownStartedByMicRelease || hasRecentCaptureAudio);
+            if (callIsBack || (_countdownStartedByMicRelease && callSoundHolds))
             {
                 _countdownStartedAtUtc = null;
                 _countdownDisplayed = false;
@@ -410,8 +449,9 @@ public sealed class CallDetectionPolicy
                 return CallDetectionDecision.None;
             }
 
+            var countdown = _countdownStartedByMicRelease ? EndCountdownDuration : QuietAnswerWindow;
             var elapsedCountdown = nowUtc - _countdownStartedAtUtc.Value;
-            if (elapsedCountdown >= EndCountdownDuration)
+            if (elapsedCountdown >= countdown)
             {
                 _countdownStartedAtUtc = null;
                 _countdownDisplayed = false;
@@ -420,14 +460,15 @@ public sealed class CallDetectionPolicy
                 return new CallDetectionDecision(CallDetectionActionKind.AutoStopRecording, _trackedAppName, 0);
             }
 
-            var remaining = Math.Max(1, (int)Math.Ceiling((EndCountdownDuration - elapsedCountdown).TotalSeconds));
+            var remaining = Math.Max(1, (int)Math.Ceiling((countdown - elapsedCountdown).TotalSeconds));
             if (remaining != _lastCountdownSeconds)
             {
                 _lastCountdownSeconds = remaining;
                 return new CallDetectionDecision(
                     CallDetectionActionKind.UpdateEndCountdown,
                     _trackedAppName,
-                    remaining);
+                    remaining,
+                    IsQuietCheck: !_countdownStartedByMicRelease);
             }
 
             return CallDetectionDecision.None;
@@ -444,7 +485,7 @@ public sealed class CallDetectionPolicy
         if (effectiveCall is null)
         {
             _micReleasedAtUtc ??= nowUtc;
-            if (nowUtc - _micReleasedAtUtc.Value >= ReleaseDebounce)
+            if (!callSoundHolds && nowUtc - _micReleasedAtUtc.Value >= ReleaseDebounce)
             {
                 shouldTriggerEnd = true;
                 triggeredByMicRelease = true;
@@ -476,12 +517,13 @@ public sealed class CallDetectionPolicy
         _countdownStartedAtUtc = nowUtc;
         _countdownDisplayed = false;
         _countdownStartedByMicRelease = triggeredByMicRelease;
-        var initialRemaining = (int)EndCountdownDuration.TotalSeconds;
+        var initialRemaining = (int)(triggeredByMicRelease ? EndCountdownDuration : QuietAnswerWindow).TotalSeconds;
         _lastCountdownSeconds = initialRemaining;
         return new CallDetectionDecision(
             CallDetectionActionKind.ShowEndCountdown,
             _trackedAppName,
-            initialRemaining);
+            initialRemaining,
+            IsQuietCheck: !triggeredByMicRelease);
     }
 
     private CallDetectionDecision HandleOffMode()
@@ -494,7 +536,7 @@ public sealed class CallDetectionPolicy
         _trackedCall = null;
         _activeCallKey = null;
         _offeredCallKey = null;
-        _micReleasedAtUtc = null;
+        _micReleasedAtUtc = _releasedAtUtc = null;
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
 
