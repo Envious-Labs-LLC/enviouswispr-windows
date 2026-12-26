@@ -97,6 +97,7 @@ public sealed partial class StreamingTranscriptionController
             _streamed.Clear();
             _lastCommittedTranscript = null;
             _streamedThroughSample = 0;
+            _carriedThroughSample = 0;
         }
 
         _usable = false;
