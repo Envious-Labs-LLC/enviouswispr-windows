@@ -194,7 +194,6 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
             DiagnosticRetentionDays: 14,
             ShareTelemetry: false,
             TelemetryAvailable: false,
-            MicrophoneId: null,
             PasteLastShortcut: DictationPreferences.Default.PasteLastGesture,
             CopyLastShortcut: DictationPreferences.Default.CopyLastGesture,
             ShowBluetoothTips: false);

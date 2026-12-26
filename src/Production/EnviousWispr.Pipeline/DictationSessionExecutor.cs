@@ -871,7 +871,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         }
 
         // READ BEFORE THE RESET, which forgets which take this was.
-        var recordingKept = _controller.CurrentSession is { } ending && _persistence.HoldsRecordingOf(ending.Id);
+        var recordingKept = false;
+        if (_controller.CurrentSession is { } ending)
+        {
+            await _persistence.WaitForRecordingCopyAsync(ending.Id).ConfigureAwait(false);
+            recordingKept = _persistence.HoldsRecordingOf(ending.Id);
+        }
         if (_controller.CurrentSession is not null)
         {
             if (_persistence.IsExitPreservationActive)
@@ -1375,7 +1380,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
             _activeTakeTranslationTarget);
         _activeTakePolishIntent = DictationPolishIntent.Configured;
         _activeTakeTranslationTarget = null;
-        await _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
+        _ = _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None);
         AbandonActiveTakeSalvage(sessionId);
         if (await StopBackgroundForCancelAsync().ConfigureAwait(false) is { } retained)
         {
@@ -1454,6 +1459,7 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         bool maxDurationReached = false)
     {
         using var dictation = DictationScope.Begin(sessionId.Value);
+        var recordingEndedAt = _clock.GetTimestamp();
         var polishIntent = _activeTakePolishIntent;
         var translationTarget = _activeTakeTranslationTarget;
         _activeTakePolishIntent = DictationPolishIntent.Configured;
@@ -1461,7 +1467,12 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
         audio = _salvageBuffer.ResolveFinalAudio(sessionId, audio, out _);
         _ownedAudio = audio;
         var takeFence = EnsureActiveTakeFence(sessionId);
-        await _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
+        // THE WORDS DO NOT WAIT FOR THE DISK (#663). A lock, a sleep and a quit do: there the file is what survives.
+        var recordingCopy = _persistence.FlushAndFinalizeAudioSpoolAsync(sessionId, CancellationToken.None);
+        if (preserving is not null || Volatile.Read(ref _closed))
+        {
+            await recordingCopy.ConfigureAwait(false);
+        }
         if (recoveryOnly || preserving is not null)
         {
             _escapeRecoveryForSession = false;
@@ -1536,7 +1547,8 @@ public sealed partial class DictationSessionExecutor : ISessionCommandExecutor
                     translationTarget,
                     escapeRecoveryRequested: recoveryOnly || _finalization.IsPromotedToEscapeRecovery,
                     takeFence,
-                    processing.Token)
+                    processing.Token,
+                    recordingEndedAt)
                 .ConfigureAwait(false);
         }
         finally
