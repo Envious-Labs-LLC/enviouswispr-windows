@@ -80,11 +80,9 @@ public sealed class ModelDeliveryTests
         var root = fixture.CreateStoreDirectory();
         var store = fixture.Store(root, handler, maximumAttempts: 1);
 
-        var interrupted = await store.InstallAsync(envelope);
-        Assert.False(interrupted.Succeeded);
-
         var resumed = await store.InstallAsync(envelope);
         Assert.True(resumed.Succeeded);
+        Assert.Equal(2, requestCount);
         Assert.Equal(8, observedRange?.Ranges.Single().From);
         Assert.Equal("\"fixture-v1\"", observedIfRange);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(
@@ -349,6 +347,45 @@ public sealed class ModelDeliveryTests
         Assert.Equal(ModelDeliveryFailure.InsufficientDisk, result.Failure);
         Assert.Equal(0, requests);
         Assert.False(File.Exists(Path.Combine(root, "speech", "active.json")));
+    }
+
+    [Fact]
+    public async Task PartsAlreadyOnDiskAreNotCountedAgainAgainstFreeSpace()
+    {
+        using var fixture = new ModelFixture();
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var payload = ModelFixture.Payload("speech", "1.0.0", bytes) with
+        {
+            Files =
+            [
+                ModelFixture.Artifact(bytes) with
+                {
+                    Parts =
+                    [
+                        ModelFixture.Part(bytes[..8], new Uri("https://shards.invalid/part0")),
+                        ModelFixture.Part(bytes[8..], new Uri("https://shards.invalid/part1")),
+                    ],
+                },
+            ],
+        };
+        var online = false;
+        using var handler = new RoutingHandler(request =>
+            request.RequestUri!.AbsolutePath == "/part0" ? Ok(bytes[..8])
+            : !online ? throw new HttpRequestException("No connection.")
+            : Ok(bytes[8..]));
+        var root = fixture.CreateStoreDirectory();
+        var envelope = fixture.Envelope(payload);
+        Assert.False((await fixture.Store(root, handler).InstallAsync(envelope)).Succeeded);
+
+        // Room for the joined file and the one part still to fetch, not for the finished part a second time,
+        // whether the store asks or the setup screen asks before it.
+        Assert.Equal(
+            bytes.Length + 8,
+            fixture.Store(root, handler).RemainingDiskBytes(fixture.Verifier.Verify(envelope).Manifest!));
+        online = true;
+        var result = await fixture.Store(root, handler, availableBytes: bytes.Length + 8).InstallAsync(envelope);
+
+        Assert.True(result.Succeeded, result.Failure.ToString());
     }
 
     [Fact]
@@ -623,6 +660,11 @@ public sealed class ModelDeliveryTests
             Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
             [source ?? new Uri("https://example.invalid/model.bin")]);
 
+        public static ModelArtifactPart Part(byte[] bytes, Uri source) => new(
+            bytes.Length,
+            Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+            [source]);
+
         public byte[] Envelope(string modelId, string version, byte[] bytes) =>
             Envelope(Payload(modelId, version, bytes));
 
@@ -694,7 +736,8 @@ public sealed class ModelDeliveryTests
         {
             if (_offset >= bytesBeforeFailure)
             {
-                throw new HttpRequestException("Synthetic interrupted response.");
+                // What a reset or an early end throws on a real response stream (#36).
+                throw new IOException("Unable to read data from the transport connection.");
             }
 
             var count = Math.Min(buffer.Length, bytesBeforeFailure - _offset);

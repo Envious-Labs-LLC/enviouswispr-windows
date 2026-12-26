@@ -241,7 +241,10 @@ public sealed class OnboardingDownloadCoordinatorTests
         var whisperManifest = BundledModelManifests.Load(WhisperModelIds.Final, verifier);
         Assert.True(whisperManifest.Succeeded);
         var downloadBytes = whisperManifest.Manifest!.Payload.Files.Sum(f => f.SizeBytes);
-        var diskBytes = OnboardingDownloadCoordinator.ComputeManifestRequiredDiskBytes(whisperManifest.Manifest!);
+        using var client = new HttpClient();
+        var store = new ModelStore(
+            Path.Combine(Path.GetTempPath(), $"ew-empty-store-{Guid.NewGuid():N}"), client, verifier, new Version(1, 0, 0));
+        var diskBytes = store.RemainingDiskBytes(whisperManifest.Manifest!);
         Assert.True(diskBytes > downloadBytes);
 
         var shardedPlan = new OnboardingDownloadPlan(

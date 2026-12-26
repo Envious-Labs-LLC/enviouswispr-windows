@@ -268,13 +268,26 @@ public sealed record HistoryPageQuery(
     TimeZoneInfo? LocalTimeZone = null,
     string? AppName = null);
 
+/// <summary>What the person is still to be told about a damaged history file that was repaired.</summary>
+public enum HistoryRepairNotice
+{
+    None,
+    Repaired,
+
+    /// <summary>Nothing could be read from the damaged file.</summary>
+    StartedAgain,
+}
+
+/// <param name="HasKeptDamagedFile">A set-aside damaged file is still on the PC, so there is something to delete.</param>
 public sealed record HistoryPageResult(
     IReadOnlyList<DictationHistoryEntry> Entries,
     HistoryLoadStatus Status,
     int TotalStoredCount,
     int TotalMatchingCount,
     IReadOnlyDictionary<DateOnly, int> DayCounts,
-    AppError? Error = null);
+    AppError? Error = null,
+    HistoryRepairNotice RepairNotice = HistoryRepairNotice.None,
+    bool HasKeptDamagedFile = false);
 
 public interface IHistoryQueryStore
 {
@@ -292,6 +305,8 @@ public interface IHistoryQueryStore
         DateTimeOffset now,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<string>>([]);
+
+    Task DismissRepairNoticeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 public interface IHistoryStore

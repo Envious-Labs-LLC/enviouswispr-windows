@@ -404,7 +404,7 @@ public partial class App
         }
     }
 
-    private static (long TotalBytes, long DiskBytes) MeasureBundledDownloadAndDiskBytes(
+    private (long TotalBytes, long DiskBytes) MeasureBundledDownloadAndDiskBytes(
         string modelId,
         ModelManifestVerifier verifier,
         long fallbackBytes)
@@ -416,7 +416,7 @@ public partial class App
         }
 
         var totalBytes = loaded.Manifest.Payload.Files.Sum(file => file.SizeBytes);
-        var diskBytes = OnboardingDownloadCoordinator.ComputeManifestRequiredDiskBytes(loaded.Manifest);
+        var diskBytes = OfflineModelStore.RemainingDiskBytes(loaded.Manifest);
         return (totalBytes, diskBytes);
     }
 

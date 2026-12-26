@@ -635,6 +635,8 @@ public sealed partial class MainWindow
 
         _historyLoadStatus = view.Status;
         _historyTotalStoredCount = view.TotalStoredCount;
+        _historyHasKeptDamagedFile = view.HasKeptDamagedFile;
+        ShowHistoryRepairNotice(view.RepairNotice);
         _historyMatchingCount = view.TotalMatchingCount;
         _historyHasMore = view.HasMore;
         _historyRemainingCount = view.RemainingCount;
@@ -667,6 +669,7 @@ public sealed partial class MainWindow
     private bool _isBulkDeletingHistory;
     private int _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
     private int _historyTotalStoredCount;
+    private bool _historyHasKeptDamagedFile;
     private int _historyMatchingCount;
     private bool _historyHasMore;
     private int _historyRemainingCount;
