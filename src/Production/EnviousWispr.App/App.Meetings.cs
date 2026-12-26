@@ -23,6 +23,8 @@ public partial class App
     private MeetingExportService? _meetingExportService;
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
+    private readonly object _meetingHealthGate = new();
+    private MeetingCaptureHealth _announcedMeetingHealth = MeetingCaptureHealth.Fine;
     private static readonly TimeSpan MeetingDeviceListLimit = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -82,6 +84,7 @@ public partial class App
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
         _meetingUiHost = new WindowsMeetingUiHost(this);
         _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
+        _meetingCoordinator.HistorySaveRefused += OnMeetingHistorySaveRefused;
         if (_historyStore is SqliteHistoryStore sqliteHistory)
         {
             sqliteHistory.MeetingIdsRemoved += OnHistoryMeetingIdsRemoved;
@@ -233,9 +236,46 @@ public partial class App
 
     private void OnAppMeetingStateChanged()
     {
+        AnnounceMeetingCaptureHealth();
         UpdateTrayMeetingState();
         OnMeetingStateChangedForCallsAndLiveWords();
     }
+
+    /// <summary>Says once, in the pill and as a Windows notice, what a meeting stops or starts recording.</summary>
+    private void AnnounceMeetingCaptureHealth()
+    {
+        MeetingCaptureNotice? notice;
+        lock (_meetingHealthGate)
+        {
+            var coordinator = _meetingCoordinator;
+            var recording = coordinator?.IsRecording == true;
+            var health = recording ? coordinator!.ActiveCaptureHealth : MeetingCaptureHealth.Fine;
+            notice = recording
+                ? MeetingCaptureCopy.Notice(_announcedMeetingHealth, health, coordinator!.ActiveCallSoundWanted)
+                : null;
+            _announcedMeetingHealth = health;
+        }
+
+        if (notice is null)
+        {
+            return;
+        }
+
+        PostToLiveWindow(window =>
+        {
+            window.TryShowMeetingNotice(notice.Pill);
+            if (notice is { Title: { } title, Body: { } body })
+            {
+                ShowTrayWarning(title, body);
+            }
+        });
+    }
+
+    private void OnMeetingHistorySaveRefused() => PostToLiveWindow(window =>
+    {
+        window.TryShowMeetingNotice(MeetingCaptureCopy.NotSaved);
+        ShowTrayWarning("Meeting not saved to History", MeetingCaptureCopy.NotSaved);
+    });
 
     private void UpdateTrayMeetingState()
     {
@@ -301,6 +341,7 @@ public partial class App
         if (_meetingCoordinator is not null)
         {
             _meetingCoordinator.StateChanged -= OnAppMeetingStateChanged;
+            _meetingCoordinator.HistorySaveRefused -= OnMeetingHistorySaveRefused;
             await _meetingCoordinator.DisposeAsync().ConfigureAwait(false);
         }
 
@@ -711,7 +752,9 @@ public partial class App
                 HasPendingTranscriptWork: coordinator?.HasPendingWork ?? false,
                 DictationEngine: _app._settings.Preferences.Dictation.FinalEngine,
                 DictationLanguageCode: _app.CurrentWhisperLanguage(),
-                InstalledEngines: _app._installedFinalEngines);
+                InstalledEngines: _app._installedFinalEngines,
+                CaptureHealth: coordinator?.ActiveCaptureHealth,
+                CallSoundWanted: coordinator?.ActiveCallSoundWanted ?? false);
         }
 
         internal void NotifyStateChanged() => StateChanged?.Invoke();

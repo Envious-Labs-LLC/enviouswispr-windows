@@ -42,7 +42,9 @@ public static class MeetingFormatters
             MeetingLifecycleState.Interrupted => "Interrupted (recovering)",
             MeetingLifecycleState.Queued => "Queued for transcription",
             MeetingLifecycleState.Processing => "Transcribing...",
-            MeetingLifecycleState.Ready => "Ready",
+            MeetingLifecycleState.Ready => MeetingMissingParts.Lines(record).Count > 0
+                ? "Ready, part missing"
+                : "Ready",
             MeetingLifecycleState.Failed => "Transcription failed",
             _ => "Meeting",
         };
@@ -59,12 +61,9 @@ public static class MeetingFormatters
         var fallback = string.IsNullOrWhiteSpace(record.EngineFallbackNote)
             ? null
             : record.EngineFallbackNote.Trim();
-        if (micOnly is not null && fallback is not null)
-        {
-            return $"{micOnly} {fallback}";
-        }
-
-        return micOnly ?? fallback;
+        string?[] notes = [micOnly, .. MeetingMissingParts.Lines(record), fallback];
+        var warning = string.Join(' ', notes.Where(static note => note is not null));
+        return warning.Length == 0 ? null : warning;
     }
 
     public static string FormatEngineDisplayName(MeetingRecord record)
@@ -90,6 +89,164 @@ public static class MeetingFormatters
         ArgumentNullException.ThrowIfNull(record);
         return string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title.Trim();
     }
+}
+
+/// <summary>What a saved meeting says about the stretches it did not record.</summary>
+public static class MeetingMissingParts
+{
+    /// <summary>Stretches closer together than this are told as one.</summary>
+    private const long JoinWithinMs = 10_000;
+
+    /// <summary>A routine switch of microphone is shorter than this and is not worth saying.</summary>
+    private const long WorthSayingMs = 3_000;
+
+    private const int Named = 3;
+
+    /// <summary>One sentence for each side that has a part missing, your own side first.</summary>
+    public static IReadOnlyList<string> Lines(MeetingRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.MissingParts is not { Count: > 0 } parts)
+        {
+            return [];
+        }
+
+        var lines = new List<string>(2);
+        foreach (var track in new[] { MeetingTrackKind.Microphone, MeetingTrackKind.System })
+        {
+            var ranges = Ranges(parts.Where(part => part.Track == track), record.EffectiveDurationMs);
+            if (ranges.Count == 0)
+            {
+                continue;
+            }
+
+            var subject = track == MeetingTrackKind.Microphone ? "what you said" : "the call sound";
+            var opening = ranges.Count == 1 ? $"Part of {subject} is missing" : $"Parts of {subject} are missing";
+            var named = string.Join(", ", ranges.Take(Named));
+            var more = ranges.Count > Named
+                ? string.Create(CultureInfo.InvariantCulture, $" and {ranges.Count - Named} more")
+                : string.Empty;
+            lines.Add($"{opening}: {named}{more}.");
+        }
+
+        return lines;
+    }
+
+    private static List<string> Ranges(IEnumerable<MeetingMissingPart> parts, long durationMs)
+    {
+        var joined = new List<(long From, long To, long Missing, bool ToTheEnd)>();
+        foreach (var part in parts.OrderBy(static part => part.FromMs))
+        {
+            var to = part.ToMs ?? Math.Max(durationMs, part.FromMs);
+            var missing = Math.Max(0, to - part.FromMs);
+            if (joined.Count > 0 && part.FromMs - joined[^1].To < JoinWithinMs)
+            {
+                var last = joined[^1];
+                joined[^1] = (last.From, Math.Max(last.To, to), last.Missing + missing, part.ToMs is null);
+            }
+            else
+            {
+                joined.Add((part.FromMs, to, missing, part.ToMs is null));
+            }
+        }
+
+        return
+        [
+            .. joined
+                .Where(static range => range.Missing >= WorthSayingMs)
+                .Select(static range => range.ToTheEnd
+                    ? $"from {At(range.From)} to the end"
+                    : $"{At(range.From)} to {At(range.To)}"),
+        ];
+    }
+
+    private static string At(long ms) => MeetingFormatters.FormatElapsed(TimeSpan.FromMilliseconds(ms));
+}
+
+/// <summary>One thing to say about a meeting being recorded: in the pill, and for bad news as a Windows notice.</summary>
+public sealed record MeetingCaptureNotice(string Pill, string? Title = null, string? Body = null);
+
+/// <summary>The words for a meeting that is not recording everything it should.</summary>
+public static class MeetingCaptureCopy
+{
+    /// <summary>History would not take a meeting's row. The meeting's own folder still has it.</summary>
+    public const string NotSaved = "A change to a meeting could not be saved. Its last saved state is kept.";
+
+    public const string SubtitleWhileWarning = "Stop anytime from History or the tray icon.";
+
+    private const string Lost = "Microphone disconnected.";
+    private const string CallLost = "Call sound stopped recording.";
+    private const string VoiceLost = "Your voice is not being recorded.";
+    private const string NothingLost = "Nothing is being recorded.";
+    private const string Reconnect = "Connect a microphone and recording goes on.";
+    private const string OnlyMicrophone = "Only your microphone is being recorded. Trying to get it back.";
+
+    private const string NotSaving =
+        "This meeting is no longer being saved. Your disk may be full. What was recorded until now is kept.";
+
+    /// <summary>The warning on the meeting page, or null when everything wanted is being recorded.</summary>
+    /// <param name="callSoundWanted">Whether this meeting set out to record the call sound and could.</param>
+    public static string? Warning(MeetingCaptureHealth health, bool callSoundWanted)
+    {
+        ArgumentNullException.ThrowIfNull(health);
+        if (health.NotSaving)
+        {
+            return NotSaving;
+        }
+
+        if (health.MicrophoneDown)
+        {
+            return $"{Lost} {MicrophoneBody(health, callSoundWanted)}";
+        }
+
+        return health.CallSoundDown ? $"The call sound stopped recording. {OnlyMicrophone}" : null;
+    }
+
+    /// <summary>What to say when a meeting's recording goes from one state to another, or null.</summary>
+    public static MeetingCaptureNotice? Notice(
+        MeetingCaptureHealth before,
+        MeetingCaptureHealth after,
+        bool callSoundWanted)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        if (after.NotSaving)
+        {
+            return before.NotSaving ? null : new(NotSaving, "Meeting not being saved", NotSaving);
+        }
+
+        var lostMicrophone = after.MicrophoneDown && !before.MicrophoneDown;
+        var lostCallSound = after.CallSoundDown && !before.CallSoundDown;
+        if ((lostMicrophone || lostCallSound) && after.MicrophoneDown && after.CallSoundDown)
+        {
+            return new(
+                $"Microphone and call sound disconnected. {NothingLost}",
+                "Microphone disconnected",
+                $"{NothingLost} {Reconnect}");
+        }
+
+        if (lostMicrophone)
+        {
+            return new($"{Lost} {VoiceLost}", "Microphone disconnected", MicrophoneBody(after, callSoundWanted));
+        }
+
+        if (lostCallSound)
+        {
+            return new(CallLost, "Call sound stopped recording", OnlyMicrophone);
+        }
+
+        if (before.MicrophoneDown && !after.MicrophoneDown)
+        {
+            return new("Microphone is back. Recording again.");
+        }
+
+        return before.CallSoundDown && !after.CallSoundDown ? new("Call sound is recording again.") : null;
+    }
+
+    private static string MicrophoneBody(MeetingCaptureHealth health, bool callSoundWanted) =>
+        callSoundWanted && !health.CallSoundDown
+            ? $"{VoiceLost} The call sound still is. {Reconnect}"
+            : $"{NothingLost} {Reconnect}";
 }
 
 public static class MeetingDictationPolicy

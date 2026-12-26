@@ -409,6 +409,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
                     SystemStatus = systemSegments.Count > 0 ? MeetingTrackStatus.Captured : record.SystemStatus,
                     MicSegments = micSegments,
                     SystemSegments = systemSegments,
+                    MissingParts = EndedAtNextSound(record.MissingParts, micSegments, systemSegments),
                 };
                 SaveRecordCore(updated);
                 if (hasAudio)
@@ -424,6 +425,28 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
             _gate.Release();
         }
     }
+
+    /// <summary>
+    /// After a crash nobody wrote down when a missing stretch ended: it ended where that side's next saved sound
+    /// starts, and with none it runs to the end.
+    /// </summary>
+    private static MeetingMissingPart[]? EndedAtNextSound(
+        IReadOnlyList<MeetingMissingPart>? parts,
+        IReadOnlyList<MeetingSegmentInfo> micSegments,
+        IReadOnlyList<MeetingSegmentInfo> systemSegments) =>
+        parts is null
+            ? null
+            :
+            [
+                .. parts.Select(part => part.ToMs is not null
+                    ? part
+                    : part with
+                    {
+                        ToMs = (part.Track == MeetingTrackKind.Microphone ? micSegments : systemSegments)
+                            .Where(segment => segment.StartMs >= part.FromMs)
+                            .Min(static segment => (long?)segment.StartMs),
+                    }),
+            ];
 
     public static void FinalizeOrphanedPartialSegments(string meetingDirectory)
     {

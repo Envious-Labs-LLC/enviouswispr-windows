@@ -317,6 +317,38 @@ public sealed partial class MainWindow
         return true;
     }
 
+    /// <summary>Says something about the recording in the pill, unless a dictation or a preview has it.</summary>
+    public bool TryShowMeetingNotice(string text)
+    {
+        if (_overlayWindow.IsPreviewVisible ||
+            (_overlayWindow.IsActiveNonPreview &&
+                !_overlayWindow.IsShowingAdvisory &&
+                !_overlayWindow.IsShowingMeetingCallCard))
+        {
+            return false;
+        }
+
+        _overlayWindow.ShowState(DictationStatus.Advisory(text));
+        return true;
+    }
+
+    /// <summary>The recording page's warning line, and the grey line above it while one is showing.</summary>
+    private static void ApplyMeetingCaptureWarning(Pages.MeetingsPageView view, MeetingRuntimeSnapshot snapshot)
+    {
+        var warning = !snapshot.IsRecording
+            ? null
+            : MeetingCaptureCopy.Warning(snapshot.CaptureHealth ?? MeetingCaptureHealth.Fine, snapshot.CallSoundWanted)
+                ?? (snapshot.UsedMicOnlyFallback
+                    ? "Call audio loopback is unavailable on this device; recording microphone track only."
+                    : null);
+        view.MeetingsWarningText.Visibility = warning is null ? Visibility.Collapsed : Visibility.Visible;
+        view.MeetingsWarningText.Text = warning ?? string.Empty;
+        if (warning is not null)
+        {
+            view.MeetingsStatusSubtitleText.Text = MeetingCaptureCopy.SubtitleWhileWarning;
+        }
+    }
+
     public bool TryShowMeetingCallEndCountdownCard(string? appName, int remainingSeconds)
     {
         if (_overlayWindow.IsPreviewVisible ||

@@ -146,6 +146,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     public bool IsShowingRemoteDesktopDiscovery =>
         _state == DictationOverlayState.RemoteDesktopDiscovery && !_isPreviewSession;
 
+    public bool IsShowingAdvisory => _state == DictationOverlayState.Advisory && !_isPreviewSession;
+
     public bool IsShowingMeetingCallCard =>
         _state is DictationOverlayState.MeetingCallAsk or DictationOverlayState.MeetingCallEndCountdown
         && !_isPreviewSession;

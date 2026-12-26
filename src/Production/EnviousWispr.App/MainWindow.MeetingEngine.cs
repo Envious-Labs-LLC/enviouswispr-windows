@@ -395,6 +395,11 @@ public sealed partial class MainWindow
     private static void RenderMeetingDetailMetadataAndWarnings(MeetingDetailView view, MeetingRecord record)
     {
         view.MeetingDetailMetadataText.Text = MeetingFormatters.FormatDetailMetadata(record);
+        var partMissing = record.State == MeetingLifecycleState.Ready && MeetingMissingParts.Lines(record).Count > 0;
+        ApplySummaryChipStyle(
+            view.MeetingDetailStatusChip, partMissing ? "BrandWarningChipStyle" : "BrandNeutralChipStyle");
+        ApplySummaryChipStyle(
+            view.MeetingDetailStatusText, partMissing ? "BrandWarningChipTextStyle" : "BrandNeutralChipTextStyle");
         var warning = MeetingFormatters.FormatTrackWarning(record);
         view.MeetingDetailTrackWarningText.Visibility = warning is not null
             ? Visibility.Visible

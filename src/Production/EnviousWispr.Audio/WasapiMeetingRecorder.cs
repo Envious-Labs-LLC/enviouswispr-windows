@@ -16,6 +16,9 @@ internal interface IMeetingTrackCapture : IAsyncDisposable
 
     event EventHandler<Exception?>? Stopped;
 
+    /// <summary>The microphone this capture opened, when it knows.</summary>
+    AudioDeviceId? DeviceId => null;
+
     void Start();
 
     void Stop();
@@ -56,21 +59,27 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
 {
     private readonly IMeetingTrackCaptureFactory _captureFactory;
     private readonly TimeProvider _timeProvider;
+    private readonly Lazy<IAudioDeviceCatalog>? _devices;
 
     public MeetingMuteGate MuteGate { get; } = new();
 
     public WasapiMeetingRecorder()
-        : this(new DefaultMeetingTrackCaptureFactory(), TimeProvider.System)
+        : this(new DefaultMeetingTrackCaptureFactory(), TimeProvider.System, static () => new WasapiDeviceCatalog())
     {
     }
 
+    /// <param name="devices">
+    /// The microphones to choose from when a meeting loses the one it had; asked for only then.
+    /// </param>
     internal WasapiMeetingRecorder(
         IMeetingTrackCaptureFactory captureFactory,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Func<IAudioDeviceCatalog>? devices = null)
     {
         ArgumentNullException.ThrowIfNull(captureFactory);
         _captureFactory = captureFactory;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _devices = devices is null ? null : new Lazy<IAudioDeviceCatalog>(devices);
     }
 
     public async Task<IMeetingRecordingSession> StartAsync(
@@ -86,7 +95,8 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
             options,
             _captureFactory,
             _timeProvider,
-            MuteGate);
+            MuteGate,
+            _devices);
         await session.InitializeAndStartAsync(cancellationToken).ConfigureAwait(false);
         return session;
     }
@@ -104,7 +114,7 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
             outputWavPath,
             cancellationToken);
 
-    private sealed class MeetingRecordingSession : IMeetingRecordingSession
+    internal sealed class MeetingRecordingSession : IMeetingRecordingSession
     {
         private const long SilenceGapThresholdMs = 450;
 
@@ -114,15 +124,29 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         /// </summary>
         private const long HeldCallSilenceMs = 10_000;
 
+        /// <summary>A microphone delivering nothing this long is taken to be gone; a muted one still delivers.</summary>
+        private static readonly TimeSpan MicStallAfter = TimeSpan.FromSeconds(5);
+
+        private static readonly TimeSpan WatchEvery = TimeSpan.FromMilliseconds(500);
+        private static readonly TimeSpan DeviceListWait = TimeSpan.FromSeconds(5);
+
         private readonly MeetingStartOptions _options;
         private readonly IMeetingTrackCaptureFactory _factory;
         private readonly TimeProvider _timeProvider;
         private readonly MeetingMuteGate _muteGate;
+        private readonly Lazy<IAudioDeviceCatalog>? _devices;
         private readonly long _startedTimestamp;
         private readonly SemaphoreSlim _stopGate = new(1, 1);
+        private readonly CancellationTokenSource _stopping = new();
 
-        private IMeetingTrackCapture? _micCapture;
-        private IMeetingTrackCapture? _loopbackCapture;
+        /// <summary>Microphones handed out and not heard from since; touched by one open at a time.</summary>
+        private readonly HashSet<string> _triedMicrophones = new(StringComparer.Ordinal);
+        private AudioDeviceId? _startedOn;
+        private volatile bool _micHeard;
+
+        private MeetingCaptureTrack? _mic;
+        private MeetingCaptureTrack? _system;
+        private ITimer? _watch;
         private MeetingTrackSegmentWriter? _micWriter;
         private MeetingTrackSegmentWriter? _systemWriter;
 
@@ -130,23 +154,27 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
         private MeetingTrackStatus _systemStatus = MeetingTrackStatus.Off;
         private AppError? _captureWarning;
         private bool _usedMicOnlyFallback;
-        private bool _stopped;
+        private volatile bool _stopped;
         private MeetingRecordingStopResult? _stopResult;
 
         public MeetingRecordingSession(
             MeetingStartOptions options,
             IMeetingTrackCaptureFactory factory,
             TimeProvider timeProvider,
-            MeetingMuteGate muteGate)
+            MeetingMuteGate muteGate,
+            Lazy<IAudioDeviceCatalog>? devices)
         {
             _options = options;
             _factory = factory;
             _timeProvider = timeProvider;
             _muteGate = muteGate;
+            _devices = devices;
             _startedTimestamp = _timeProvider.GetTimestamp();
             MeetingId = options.MeetingId;
             StartedAtUtc = _timeProvider.GetUtcNow();
         }
+
+        public event EventHandler? CaptureChanged;
 
         public Guid MeetingId { get; }
 
@@ -158,20 +186,31 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
 
         public bool UsedMicOnlyFallback => _usedMicOnlyFallback;
 
+        public MeetingCaptureHealth Health => new(
+            MicrophoneDown: _mic?.IsDown == true,
+            CallSoundDown: _system?.IsDown == true,
+            NotSaving: _mic?.WriteFailed == true || _system?.WriteFailed == true);
+
+        public IReadOnlyList<MeetingMissingPart> MissingParts => [.. _mic?.Missing ?? [], .. _system?.Missing ?? []];
+
+        /// <summary>The closes and reopenings in progress, if any.</summary>
+        internal Task Busy =>
+            Task.WhenAll(_mic?.Busy ?? Task.CompletedTask, _system?.Busy ?? Task.CompletedTask);
+
         public async Task InitializeAndStartAsync(CancellationToken cancellationToken)
         {
             try
             {
-                _micCapture = await _factory
+                var capture = await _factory
                     .CreateMicrophoneAsync(_options.PreferredMicrophoneId, cancellationToken)
                     .ConfigureAwait(false);
+                _startedOn = _options.PreferredMicrophoneId ?? capture.DeviceId;
                 _micWriter = new MeetingTrackSegmentWriter(
                     _options.MeetingDirectory,
                     MeetingTrackKind.Microphone,
                     gapSplitThresholdMs: SilenceGapThresholdMs);
-                _micCapture.SamplesAvailable += OnMicSamplesAvailable;
-                _micCapture.Stopped += OnMicStopped;
-                _micCapture.Start();
+                _mic = NewTrack(MeetingTrackKind.Microphone, _micWriter, ReopenMicrophoneAsync, MicStallAfter, WriteMic);
+                _mic.Start(capture);
                 _micStatus = MeetingTrackStatus.Captured;
             }
             catch (OperationCanceledException)
@@ -180,7 +219,7 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
             }
             catch
             {
-                await DisposeMicAsync().ConfigureAwait(false);
+                await StopTracksAsync().ConfigureAwait(false);
                 _micStatus = MeetingTrackStatus.Failed;
                 throw;
             }
@@ -188,12 +227,13 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
             if (!_options.CaptureSystemAudio)
             {
                 _systemStatus = MeetingTrackStatus.Off;
+                StartWatch();
                 return;
             }
 
             try
             {
-                _loopbackCapture = await _factory
+                var capture = await _factory
                     .CreateLoopbackAsync(cancellationToken)
                     .ConfigureAwait(false);
                 _systemWriter = new MeetingTrackSegmentWriter(
@@ -201,21 +241,25 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                     MeetingTrackKind.System,
                     gapSplitThresholdMs: SilenceGapThresholdMs,
                     heldSilenceMs: HeldCallSilenceMs);
-                _loopbackCapture.SamplesAvailable += OnSystemSamplesAvailable;
-                _loopbackCapture.Stopped += OnSystemStopped;
-                _loopbackCapture.Start();
+                _system = NewTrack(
+                    MeetingTrackKind.System, _systemWriter, _factory.CreateLoopbackAsync, stallAfter: null, WriteSystem);
+                _system.Start(capture);
                 _systemStatus = MeetingTrackStatus.Captured;
             }
             catch (OperationCanceledException)
             {
-                await DisposeLoopbackAsync().ConfigureAwait(false);
-                await DisposeMicAsync().ConfigureAwait(false);
+                await StopTracksAsync().ConfigureAwait(false);
                 throw;
             }
             catch
             {
                 // Graceful mic-only fallback when system loopback capture fails or no render endpoint exists.
-                await DisposeLoopbackAsync().ConfigureAwait(false);
+                if (_system is { } failed)
+                {
+                    _system = null;
+                    await failed.StopAsync().ConfigureAwait(false);
+                }
+
                 _systemStatus = MeetingTrackStatus.Failed;
                 _usedMicOnlyFallback = true;
                 _captureWarning = new AppError(
@@ -223,6 +267,8 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                     AppErrorStage.MeetingCapture,
                     CanRetry: false);
             }
+
+            StartWatch();
         }
 
         public async Task<MeetingRecordingStopResult> StopAsync(CancellationToken cancellationToken = default)
@@ -236,19 +282,25 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                 }
 
                 _stopped = true;
-                await DisposeMicAsync().ConfigureAwait(false);
-                await DisposeLoopbackAsync().ConfigureAwait(false);
+                await StopTracksAsync().ConfigureAwait(false);
                 _muteGate.Reset();
 
                 var micSegments = _micWriter?.FinalizeAll() ?? [];
                 var systemSegments = _systemWriter?.FinalizeAll() ?? [];
-                var wallElapsedMs = Math.Max(
-                    0,
-                    (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
+                var wallElapsedMs = ElapsedMs();
                 var segmentMaxEndMs = Math.Max(
                     micSegments.Count > 0 ? micSegments[^1].EndMs : 0,
                     systemSegments.Count > 0 ? systemSegments[^1].EndMs : 0);
                 var totalDurationMs = Math.Max(wallElapsedMs, segmentMaxEndMs);
+
+                var missing = MissingParts;
+                if (missing.Count > 0)
+                {
+                    _captureWarning ??= new AppError(
+                        AppErrorCode.AudioDeviceLost,
+                        AppErrorStage.MeetingCapture,
+                        CanRetry: false);
+                }
 
                 _stopResult = new MeetingRecordingStopResult(
                     _micStatus,
@@ -257,7 +309,8 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                     systemSegments,
                     totalDurationMs,
                     _usedMicOnlyFallback,
-                    _captureWarning);
+                    _captureWarning,
+                    missing);
                 return _stopResult;
             }
             finally
@@ -276,8 +329,7 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
                 }
                 catch
                 {
-                    await DisposeMicAsync().ConfigureAwait(false);
-                    await DisposeLoopbackAsync().ConfigureAwait(false);
+                    await StopTracksAsync().ConfigureAwait(false);
                     _muteGate.Reset();
                 }
             }
@@ -285,20 +337,101 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
             _micWriter?.Dispose();
             _systemWriter?.Dispose();
             _stopGate.Dispose();
+            _stopping.Dispose();
         }
 
-        private void OnMicSamplesAvailable(object? sender, ReadOnlyMemory<float> samples)
+        private MeetingCaptureTrack NewTrack(
+            MeetingTrackKind kind,
+            MeetingTrackSegmentWriter writer,
+            Func<CancellationToken, Task<IMeetingTrackCapture>> reopen,
+            TimeSpan? stallAfter,
+            Func<ReadOnlyMemory<float>, long, bool> write) =>
+            new(
+                kind,
+                writer,
+                reopen,
+                stallAfter,
+                ElapsedMs,
+                write,
+                (samples, elapsedMs) => NotifyLiveSamples(kind, samples, elapsedMs),
+                RaiseCaptureChanged,
+                _stopping.Token);
+
+        private long ElapsedMs() =>
+            Math.Max(0, (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
+
+        private void StartWatch() =>
+            _watch = _timeProvider.CreateTimer(_ => Watch(), null, WatchEvery, Timeout.InfiniteTimeSpan);
+
+        private void Watch()
         {
-            var elapsedMs = Math.Max(0, (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
-            var isMuted = _muteGate.IsMicMuted || (_options.ShouldMuteMicrophone?.Invoke() ?? false);
-            if (isMuted)
+            if (_stopped)
             {
-                WriteZeroMicSamples(samples.Length, elapsedMs);
                 return;
             }
 
+            _mic?.Tick();
+            _system?.Tick();
+            _watch?.Change(WatchEvery, Timeout.InfiniteTimeSpan);
+        }
+
+        private async Task StopTracksAsync()
+        {
+            await _stopping.CancelAsync().ConfigureAwait(false);
+            if (_watch is { } watch)
+            {
+                await watch.DisposeAsync().ConfigureAwait(false);
+            }
+
+            await Task.WhenAll(_mic?.StopAsync() ?? Task.CompletedTask, _system?.StopAsync() ?? Task.CompletedTask)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// The same rule as at the start, by name, passing over any microphone handed out and not heard from
+        /// since. Once all of those have been tried they are all tried again.
+        /// </summary>
+        private async Task<IMeetingTrackCapture> ReopenMicrophoneAsync(CancellationToken cancellationToken)
+        {
+            if (_micHeard)
+            {
+                _triedMicrophones.Clear();
+            }
+
+            _micHeard = false;
+            IReadOnlyList<AudioDeviceInfo> devices = _devices is null
+                ? []
+                : await Task.Run(() => _devices.Value.GetCaptureDevicesAsync(cancellationToken), cancellationToken)
+                    .WaitAsync(DeviceListWait, cancellationToken)
+                    .ConfigureAwait(false);
+
+            var pick = PickMicrophone(devices);
+            if (pick is null && _triedMicrophones.Count > 0)
+            {
+                _triedMicrophones.Clear();
+                pick = PickMicrophone(devices);
+            }
+
+            var id = pick ?? throw new InvalidOperationException("No microphone can be opened.");
+            _triedMicrophones.Add(id.Value);
+            return await _factory.CreateMicrophoneAsync(id, cancellationToken).ConfigureAwait(false);
+        }
+
+        private AudioDeviceId? PickMicrophone(IReadOnlyList<AudioDeviceInfo> devices) =>
+            InputDeviceResolver.ResolveReplacement(
+                devices, _options.PreferredMicrophoneId?.Value, _startedOn, _triedMicrophones);
+
+        private bool WriteMic(ReadOnlyMemory<float> samples, long elapsedMs)
+        {
+            _micHeard = true;
+            if (_muteGate.IsMicMuted || (_options.ShouldMuteMicrophone?.Invoke() ?? false))
+            {
+                WriteZeroMicSamples(samples.Length, elapsedMs);
+                return false;
+            }
+
             _micWriter?.WriteSamples(samples.Span, elapsedMs);
-            NotifyLiveSamples(MeetingTrackKind.Microphone, samples, elapsedMs);
+            return true;
         }
 
         private void WriteZeroMicSamples(int sampleCount, long elapsedMs)
@@ -320,11 +453,10 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
             }
         }
 
-        private void OnSystemSamplesAvailable(object? sender, ReadOnlyMemory<float> samples)
+        private bool WriteSystem(ReadOnlyMemory<float> samples, long elapsedMs)
         {
-            var elapsedMs = Math.Max(0, (long)_timeProvider.GetElapsedTime(_startedTimestamp).TotalMilliseconds);
             _systemWriter?.WriteSamples(samples.Span, elapsedMs);
-            NotifyLiveSamples(MeetingTrackKind.System, samples, elapsedMs);
+            return true;
         }
 
         private void NotifyLiveSamples(MeetingTrackKind track, ReadOnlyMemory<float> samples, long elapsedMs)
@@ -343,71 +475,15 @@ public sealed class WasapiMeetingRecorder : IMeetingRecorder
             }
         }
 
-        private void OnMicStopped(object? sender, Exception? exception)
+        private void RaiseCaptureChanged()
         {
-            if (exception is not null && !_stopped)
-            {
-                _micStatus = MeetingTrackStatus.Failed;
-                _captureWarning ??= new AppError(
-                    AppErrorCode.AudioDeviceLost,
-                    AppErrorStage.MeetingCapture,
-                    CanRetry: false);
-            }
-        }
-
-        private void OnSystemStopped(object? sender, Exception? exception)
-        {
-            if (exception is not null && !_stopped)
-            {
-                _systemStatus = MeetingTrackStatus.Failed;
-                _usedMicOnlyFallback = true;
-                _captureWarning ??= new AppError(
-                    AppErrorCode.AudioDeviceLost,
-                    AppErrorStage.MeetingCapture,
-                    CanRetry: false);
-            }
-        }
-
-        private async Task DisposeMicAsync()
-        {
-            var capture = Interlocked.Exchange(ref _micCapture, null);
-            if (capture is null)
-            {
-                return;
-            }
-
-            capture.SamplesAvailable -= OnMicSamplesAvailable;
-            capture.Stopped -= OnMicStopped;
             try
             {
-                capture.Stop();
+                CaptureChanged?.Invoke(this, EventArgs.Empty);
             }
-            catch
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
             {
             }
-
-            await capture.DisposeAsync().ConfigureAwait(false);
-        }
-
-        private async Task DisposeLoopbackAsync()
-        {
-            var capture = Interlocked.Exchange(ref _loopbackCapture, null);
-            if (capture is null)
-            {
-                return;
-            }
-
-            capture.SamplesAvailable -= OnSystemSamplesAvailable;
-            capture.Stopped -= OnSystemStopped;
-            try
-            {
-                capture.Stop();
-            }
-            catch
-            {
-            }
-
-            await capture.DisposeAsync().ConfigureAwait(false);
         }
     }
 }
@@ -449,6 +525,25 @@ internal sealed class MeetingTrackSegmentWriter : IDisposable
         _track = track;
         _gapSplitThresholdMs = gapSplitThresholdMs;
         _maxHeldFrames = heldSilenceMs * MeetingAudioFormat.SampleRate / 1000;
+    }
+
+    /// <summary>When the last written sound ends; null before any.</summary>
+    public long? EndMs
+    {
+        get { lock (_gate) { return _lastWriteElapsedMs >= 0 ? _lastWriteElapsedMs : null; } }
+    }
+
+    /// <summary>Saves the piece being written, so the next sound starts one at its own time.</summary>
+    public void CloseSegment()
+    {
+        lock (_gate)
+        {
+            if (!_finalized)
+            {
+                CloseAndPromoteCurrentSegment();
+                _heldFrames = 0;
+            }
+        }
     }
 
     public void WriteSamples(ReadOnlySpan<float> samples, long elapsedMs)
@@ -585,7 +680,8 @@ internal sealed class MeetingTrackSegmentWriter : IDisposable
         _segmentStartMs = startMs;
         _segmentFrames = 0;
 
-        _stream = new FileStream(_partialPath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+        // Unbuffered: what a write took is already with the file system, so a full disk cannot lose it at save time.
+        _stream = new FileStream(_partialPath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, bufferSize: 1);
         Span<byte> header = stackalloc byte[MeetingAudioFormat.WavHeaderBytes];
         MeetingWaveHeader.WriteHeader(header, dataBytes: 0);
         _stream.Write(header);
@@ -1069,6 +1165,8 @@ internal sealed class DefaultMeetingTrackCaptureFactory : IMeetingTrackCaptureFa
         public event EventHandler<ReadOnlyMemory<float>>? SamplesAvailable;
 
         public event EventHandler<Exception?>? Stopped;
+
+        public AudioDeviceId? DeviceId => _session.DeviceId;
 
         public void Start() => _session.Start();
 

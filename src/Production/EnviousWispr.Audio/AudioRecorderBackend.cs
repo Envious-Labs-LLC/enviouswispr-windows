@@ -67,6 +67,9 @@ internal interface IAudioRecorderSession : IAsyncDisposable
 
     bool IsEndpointMuted() => false;
 
+    /// <summary>The device this session opened, when it knows.</summary>
+    AudioDeviceId? DeviceId => null;
+
     void Start();
 
     void Stop();
@@ -254,6 +257,8 @@ internal sealed class NAudioRecorderSession : IAudioRecorderSession
     public event EventHandler<AudioRecorderData>? DataAvailable;
 
     public event EventHandler<AudioRecorderStopped>? Stopped;
+
+    public AudioDeviceId? DeviceId => _deviceId;
 
     public bool IsEndpointMuted()
     {
