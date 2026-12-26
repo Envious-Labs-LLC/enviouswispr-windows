@@ -58,11 +58,16 @@ public static class StreamingCommitPlanner
     /// The sample index the previous commit ended at. Zero at the start of a recording.
     /// </param>
     /// <param name="segmenter">Where speech starts and stops.</param>
+    /// <param name="heldFrom">
+    /// Where a stretch waiting for its second read starts, when one is. It ends at
+    /// <paramref name="committedThrough"/>, and it is still unread, so the minute is counted from its start.
+    /// </param>
     public static StreamingCommit? NextCommit(
         ReadOnlySpan<float> samples,
         int sampleRate,
         int committedThrough,
-        SpeechSegmenter segmenter)
+        SpeechSegmenter segmenter,
+        int? heldFrom = null)
     {
         ArgumentNullException.ThrowIfNull(segmenter);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sampleRate, 0);
@@ -112,13 +117,14 @@ public static class StreamingCommitPlanner
 
         // No pause in more than a minute: cut where the read after release would, however loud that
         // spot is. A minute with nothing above the voiced floor holds nothing to read.
-        var uncommitted = samples[committedThrough..];
+        var unreadFrom = heldFrom ?? committedThrough;
+        var uncommitted = samples[unreadFrom..];
         var cutLength = AudioQuietCut.NextPieceLength(uncommitted, atEnd: false, sampleRate);
         if (cutLength > 0 &&
             (segments.Any(segment => segment.IsSpeech && segment.EndSample > committedThrough) ||
              !AudioQuietCut.IsBelowVoicedFloor(uncommitted)))
         {
-            return new StreamingCommit(committedThrough, committedThrough + cutLength, ByTheClock: true);
+            return new StreamingCommit(unreadFrom, unreadFrom + cutLength, ByTheClock: true);
         }
 
         return null;

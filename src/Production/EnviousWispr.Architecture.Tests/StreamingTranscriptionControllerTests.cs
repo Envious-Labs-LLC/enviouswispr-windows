@@ -492,6 +492,32 @@ public sealed class StreamingTranscriptionControllerTests
     }
 
     /// <summary>
+    /// A held stretch is still unread. With no pause after it, the minute is counted from where it starts (#591).
+    /// </summary>
+    [Fact]
+    public async Task TheMinuteIsCountedFromTheStartOfAHeldStretch()
+    {
+        var world = await OnePieceThenAnEmptyOne(emptyMilliseconds: 40_000);
+        var take = Build((false, 200), (true, 3000), (false, 1200), (true, 40_000), (false, 1200), (true, 25_000));
+        var from = world.Engine.Requests[0].Length;
+        var cut = AudioQuietCut.NextPieceLength(take.AsSpan(from), atEnd: false);
+        world.Engine.NextText = "two";
+
+        await PollOnce(world, take);
+        // Sent while still speaking, not left for the release read.
+        Assert.Equal(3, world.Engine.Requests.Length);
+        await world.Controller.StopAsync();
+        world.Engine.NextText = "three";
+        var transcript = await Release(world, take);
+
+        var sent = world.Engine.Requests[2];
+        var tail = world.Engine.Requests[^1];
+        Assert.Equal((from, cut), (sent.From, sent.Length));
+        Assert.Equal((from + cut, take.Length - from - cut), (tail.From, tail.Length));
+        Assert.Equal("one two three", transcript.Text);
+    }
+
+    /// <summary>
     /// The minute can fall inside the held stretch. What the cut leaves of it goes with the next piece (#591).
     /// </summary>
     [Fact]

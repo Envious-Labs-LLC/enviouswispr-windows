@@ -318,6 +318,7 @@ public sealed partial class StreamingTranscriptionController
                     snapshotChannels);
                 segmenter ??= new SpeechSegmenter(snapshotSampleRate, SegmentPause);
                 // A carried stretch is sent again, so the next pause is looked for after it, not inside it.
+                // It is still unread, so the minute without a pause is counted from its start (#591).
                 var carriesStretch = _carriedThroughSample > _streamedThroughSample;
                 var localCommitted = Math.Max(
                     0,
@@ -326,7 +327,8 @@ public sealed partial class StreamingTranscriptionController
                     snapshotSamples.Span,
                     snapshotSampleRate,
                     localCommitted,
-                    segmenter);
+                    segmenter,
+                    heldFrom: carriesStretch ? Math.Max(0, _streamedThroughSample - snapshotStartSample) : null);
                 if (localCommit is not { } localRange)
                 {
                     continue;
