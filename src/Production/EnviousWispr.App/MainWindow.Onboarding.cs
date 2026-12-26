@@ -123,7 +123,7 @@ public sealed partial class MainWindow
     public Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey { get; set; }
 
     /// <summary>Applies selected speech/polish engines in the background when skipping the Downloads screen.</summary>
-    public Func<FinalAsrEngine, OnboardingPolishChoiceKind, string?, string?, Task>? ApplyOnboardingEnginesChoice { get; set; }
+    public Func<FinalAsrEngine?, OnboardingPolishChoiceKind, string?, string?, Task>? ApplyOnboardingEnginesChoice { get; set; }
 
     /// <summary>Refreshes on-disk model probe state before deciding whether the Downloads screen can be skipped.</summary>
     public Func<FinalAsrEngine, string?, Task<(bool SpeechInstalled, bool PolishInstalled)>>? ProbeOnboardingModelsInstalled { get; set; }

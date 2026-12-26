@@ -582,7 +582,7 @@ public sealed partial class MainWindow
             if (polishInstalled && ApplyOnboardingEnginesChoice is { } applyPolishNow)
             {
                 await applyPolishNow(
-                    _settings.Preferences.Dictation.FinalEngine,
+                    null,
                     _onboarding.Choices.PolishChoice,
                     _onboarding.Choices.EgOneModelId,
                     _onboarding.Choices.CloudModelId).ConfigureAwait(true);

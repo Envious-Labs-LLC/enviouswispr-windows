@@ -77,7 +77,8 @@ public partial class App
         var request = (speechModelId, polishModelId, parallelDownloads);
         if (_onboardingDelivery is { IsCompleted: false })
         {
-            if (Nullable.Equals(_lastOnboardingDownloadRequest, request))
+            // Against what runs next: asking again for the running models must also replace a queued choice (#652).
+            if (Nullable.Equals(_pendingOnboardingDownloadRequest ?? _lastOnboardingDownloadRequest, request))
             {
                 return;
             }
@@ -491,8 +492,9 @@ public partial class App
         }).ConfigureAwait(true);
     }
 
+    /// <param name="speechEngine">Null writes the AI polish choice alone and leaves the speech engine as it is.</param>
     private async Task ApplyOnboardingSelectedEnginesAsync(
-        FinalAsrEngine speechEngine,
+        FinalAsrEngine? speechEngine,
         OnboardingPolishChoiceKind polishChoice,
         string? egOneModelId,
         string? cloudModelId)
@@ -503,16 +505,16 @@ public partial class App
         }
 
         var choices = new OnboardingChoices(
-            SpeechEngine: speechEngine,
+            SpeechEngine: speechEngine ?? FinalAsrEngine.Parakeet,
             PolishChoice: polishChoice,
             EgOneModelId: egOneModelId,
             CloudModelId: cloudModelId);
         var openAiKeyStored = _credentialStore.GetStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found;
         var openAiKeyEntered = _window?.OnboardingEnteredOpenAiKey == true;
-        var engineBefore = (_presentation?.Settings.Current ?? _settings).Preferences.Dictation.FinalEngine;
         var saved = await TrySaveOnboardingSettingsAsync(latest => OnboardingFlow.WithEngineChoices(
             latest,
-            choices,
+            // Read inside the save: a speech model that lands meanwhile is not written back over.
+            choices with { SpeechEngine = speechEngine ?? latest.Preferences.Dictation.FinalEngine },
             (provider, mode) => _polishModelSource?.RecommendedModel(provider, mode),
             openAiKeyStored,
             openAiKeyEntered)).ConfigureAwait(true);
@@ -521,8 +523,7 @@ public partial class App
             return;
         }
 
-        // An AI polish choice made while a model downloads leaves the speech engine as it is (#652).
-        if (engineBefore != speechEngine || _onboardingDelivery is not { IsCompleted: false })
+        if (speechEngine is not null)
         {
             await TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);
         }
