@@ -2,6 +2,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -48,6 +49,65 @@ public sealed class LastDictationReuseTests
         var expired = Entry("gone", minutesAgo: 2, expiresAt: Now.AddMinutes(-1));
 
         Assert.Null(LastDictation.Pick([blank, expired], Now));
+    }
+
+    [Fact]
+    public void ATranscribedFileIsNotTheLastDictation()
+    {
+        var dictation = Entry("my dictation", minutesAgo: 10);
+        var file = Entry("the whole file", minutesAgo: 1) with { SourceFilePath = @"C:\lecture.mp3" };
+
+        Assert.Equal("my dictation", LastDictation.Pick([file, dictation], Now)?.Text);
+    }
+
+    [Fact]
+    public async Task SnippetWordsAreNotRepairedWhenPastedAgain()
+    {
+        var delivery = new RecordingDelivery(Delivered());
+        var entry = Entry("Sincerely, Sam", minutesAgo: 1) with
+        {
+            SnippetMask = new HistorySnippetMask("EWSNIPAAAA", [new SnippetExpansionRecord("EWSNIPAAAA", "Sincerely, Sam", true)]),
+        };
+
+        await Reuse(delivery, entry).PasteAsync(Editor, LastDictationSource.Menu);
+
+        Assert.True(Assert.Single(delivery.Requests).SnippetExpanded);
+    }
+
+    /// <summary>Paste Last means the dictation just said, however the History switch stands then and now (#653).</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    public async Task PasteLastMeansTheDictationJustSaidUntilItIsForgotten(bool onWhenSaid, bool onWhenPasted, bool held)
+    {
+        var world = ComposedSessionWorld.Create("hello world");
+        world.HistoryStore.Added.Add(Entry("an older one", minutesAgo: 60));
+        world.History = HistoryPreferences.Default with { IsEnabled = onWhenSaid };
+        if (held)
+        {
+            world.Delivery.Answer = new DeliveryResult(default, Delivered: false, ClipboardFallback: true,
+                TextDeliveryRoute.ClipboardOnly, TextDeliveryRefusalReason.ElevatedTarget);
+        }
+
+        world.Capture.Take = FakeAudioCapture.Script((true, 1000));
+        world.Capture.ReturnTake = true;
+        await world.PressAsync();
+        await world.Coordinator.SubmitAsync(PushToTalkSignal.Released).WaitAsync(TimeSpan.FromSeconds(10));
+        await world.Persistence.WaitForPendingHistoryAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        Guid? savedId = onWhenSaid ? world.HistoryStore.Added[^1].Id : null;
+        Assert.Equal(onWhenSaid ? 2 : 1, world.HistoryStore.Added.Count);
+        world.History = HistoryPreferences.Default with { IsEnabled = onWhenPasted };
+
+        var reusable = await world.Persistence.LoadReusableAsync(CancellationToken.None);
+
+        Assert.Equal("Hello world", LastDictation.Pick(reusable, DateTimeOffset.UtcNow)?.Text, ignoreCase: true);
+        // Deleted from History, by itself when it was saved there and with everything when it was not.
+        world.HistoryStore.Added.Clear();
+        await world.Persistence.ForgetCancelledAsync(savedId is { } id ? [id] : null);
+        Assert.Empty(await world.Persistence.LoadReusableAsync(CancellationToken.None));
     }
 
     [Fact]

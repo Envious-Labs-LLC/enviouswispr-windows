@@ -17,6 +17,8 @@ namespace EnviousWispr.Core.History;
 /// - An expired entry is not offered, though the store prunes it at the next write.
 /// - A meeting transcript entry (<see cref="DictationHistoryEntry.MeetingId"/> non-null) is excluded
 ///   because EnviousMeet call recordings are reviewed in Meeting Detail, never pasted as a quick dictation.
+/// - A file transcription is not a dictation and is excluded for the same reason (#653). History's own Paste
+///   button still pastes it.
 /// </remarks>
 public static class LastDictation
 {
@@ -58,6 +60,7 @@ public static class LastDictation
         ArgumentNullException.ThrowIfNull(entry);
         return !IsEscapeRecovery(entry) &&
             entry.MeetingId is null &&
+            !HistoryEntryKinds.IsFileTranscription(entry) &&
             (entry.ExpiresAt is null || entry.ExpiresAt > now) &&
             !string.IsNullOrWhiteSpace(entry.Text);
     }
