@@ -419,6 +419,8 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
+
+                                <InfoBar x:Name="HistoryRepairNoticeBar" Severity="Warning" IsOpen="False" Visibility="Collapsed" CloseButtonClick="HistoryRepairNoticeBar_CloseButtonClick" />
                             </StackPanel>
 
                             <!-- Chronological Day-Grouped Card Diary & Empty/Error States -->

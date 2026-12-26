@@ -623,4 +623,22 @@ public sealed partial class MainWindow
                 && string.Equals(currentHeader.AccessibilityLabel, nextHeader.AccessibilityLabel, StringComparison.Ordinal));
     }
 
+    private void ShowHistoryRepairNotice(HistoryRepairNotice notice)
+    {
+        var copy = HistoryRepairCopy.For(notice);
+        if (copy is not null)
+        {
+            HistoryRepairNoticeBar.Title = copy.Title;
+            HistoryRepairNoticeBar.Message = copy.Body;
+        }
+
+        HistoryRepairNoticeBar.Visibility = copy is null ? Visibility.Collapsed : Visibility.Visible;
+        HistoryRepairNoticeBar.IsOpen = copy is not null;
+    }
+
+    private async void HistoryRepairNoticeBar_CloseButtonClick(InfoBar sender, object args)
+    {
+        sender.Visibility = Visibility.Collapsed;
+        await _session.History.DismissRepairNoticeAsync().ConfigureAwait(true);
+    }
 }

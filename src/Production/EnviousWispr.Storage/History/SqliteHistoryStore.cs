@@ -34,6 +34,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private readonly string _recordingsDirectory;
     private readonly TranscriptTimingStore _timingStore;
     private readonly HistoryAudioDeleteJournal _audioJournal;
+    private readonly Func<IReadOnlyList<DictationHistoryEntry>>? _meetingEntries;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SqliteConnection? _connection;
     private bool _recoveredStagedOnInstance;
@@ -58,7 +59,8 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         string databasePath,
         string? legacyJsonPath = null,
         string? recordingsDirectory = null,
-        string? timingsDirectory = null)
+        string? timingsDirectory = null,
+        Func<IReadOnlyList<DictationHistoryEntry>>? meetingEntries = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         _databasePath = Path.GetFullPath(databasePath);
@@ -77,6 +79,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             dbDirectory,
             $".{Path.GetFileName(_databasePath)}.pending-audio-deletes.json");
         _audioJournal = new HistoryAudioDeleteJournal(_recordingsDirectory, pendingPath);
+        _meetingEntries = meetingEntries;
     }
 
     public async Task<HistoryLoadResult> LoadAsync(
@@ -92,7 +95,12 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             ThrowIfDisposed();
             return await Task.Run(
-                    () => LoadCore(retentionDays, now, cancellationToken),
+                    () =>
+                    {
+                        var loaded = Repairing(() => LoadCore(retentionDays, now, cancellationToken));
+                        RemoveKeptFilesPastTheirTime(retentionDays, now);
+                        return loaded;
+                    },
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -115,7 +123,12 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             ThrowIfDisposed();
             return await Task.Run(
-                    () => QueryPageCore(query, cancellationToken),
+                    () =>
+                    {
+                        var page = Repairing(() => QueryPageCore(query, cancellationToken));
+                        RemoveKeptFilesPastTheirTime(query.RetentionDays, query.Now);
+                        return page with { HasKeptDamagedFile = HasKeptFiles() };
+                    },
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -138,7 +151,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             ThrowIfDisposed();
             return await Task.Run(
-                    () => QueryMatchingIdsCore(query, cancellationToken),
+                    () => Repairing(() => QueryMatchingIdsCore(query, cancellationToken)),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -162,7 +175,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             ThrowIfDisposed();
             return await Task.Run(
-                    () => QueryDistinctTargetAppsCore(kindFilter, retentionDays, now, cancellationToken),
+                    () => Repairing(() => QueryDistinctTargetAppsCore(kindFilter, retentionDays, now, cancellationToken)),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -181,7 +194,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => GetCore(id, cancellationToken), cancellationToken)
+            return await Task.Run(() => Repairing(() => GetCore(id, cancellationToken)), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -217,7 +230,12 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             ThrowIfDisposed();
             return await Task.Run(
-                    () => AddCore(entry, retentionDays, now, timingSidecar, cancellationToken),
+                    () =>
+                    {
+                        var added = Repairing(() => AddCore(entry, retentionDays, now, timingSidecar, cancellationToken));
+                        RemoveKeptFilesPastTheirTime(retentionDays, now);
+                        return added;
+                    },
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -309,7 +327,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         try
         {
             ThrowIfDisposed();
-            (result, removedMeetings) = await Task.Run(() => DeleteManyCore(ids, cancellationToken), cancellationToken)
+            (result, removedMeetings) = await Task.Run(() => Repairing(() => DeleteManyCore(ids, cancellationToken)), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -330,7 +348,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         try
         {
             ThrowIfDisposed();
-            return await Task.Run(() => KeepCore(id, cancellationToken), cancellationToken)
+            return await Task.Run(() => Repairing(() => KeepCore(id, cancellationToken)), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -348,7 +366,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         try
         {
             ThrowIfDisposed();
-            (result, removedMeetings) = await Task.Run(() => ClearCore(cancellationToken), cancellationToken)
+            (result, removedMeetings) = await Task.Run(() => Repairing(() => ClearCore(cancellationToken)), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -411,6 +429,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         }
         catch (Exception exception)
         {
+            NoteDamage(exception);
             InvalidateQueryStagedRecovery();
             return MapLoadException(exception);
         }

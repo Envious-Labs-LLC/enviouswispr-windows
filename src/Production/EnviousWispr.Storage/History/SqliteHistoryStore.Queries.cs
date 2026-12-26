@@ -111,10 +111,12 @@ public sealed partial class SqliteHistoryStore
                 HistoryLoadStatus.Loaded,
                 totalStoredCount,
                 totalMatchingCount,
-                dayCounts);
+                dayCounts,
+                RepairNotice: ReadRepairNotice(connection));
         }
         catch (Exception exception)
         {
+            NoteDamage(exception);
             var mapped = MapLoadException(exception);
             return new HistoryPageResult([], mapped.Status, 0, 0, EmptyDayCounts, mapped.Error);
         }
@@ -159,6 +161,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException or SecurityException)
         {
+            NoteDamage(exception);
             return [];
         }
     }
@@ -216,6 +219,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException or SecurityException)
         {
+            NoteDamage(exception);
             return [];
         }
     }
@@ -247,6 +251,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException or SecurityException)
         {
+            NoteDamage(exception);
             return null;
         }
     }

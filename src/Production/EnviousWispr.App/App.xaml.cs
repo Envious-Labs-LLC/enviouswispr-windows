@@ -156,7 +156,8 @@ public partial class App : Application, IAsyncDisposable
             Path.Combine(_dataDirectory, "history.db"),
             Path.Combine(_dataDirectory, "history.json"),
             dictationRecordingsDirectory,
-            transcriptTimingsDirectory);
+            transcriptTimingsDirectory,
+            meetingEntries: ReadSavedMeetingHistoryEntries);
         _runStateStore = new JsonApplicationRunStateStore(Path.Combine(_dataDirectory, "run-state.json"));
         _recoveryTextStore = new WindowsRecoveryTextStore(Path.Combine(_dataDirectory, "recovery.json"));
         _recoverySpoolStore = new RecoverySpoolStore(Path.Combine(_dataDirectory, RecoverySpoolConstants.DirectoryName));

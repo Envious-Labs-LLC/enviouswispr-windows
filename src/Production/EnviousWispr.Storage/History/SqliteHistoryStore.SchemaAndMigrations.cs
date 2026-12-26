@@ -20,6 +20,13 @@ public sealed partial class SqliteHistoryStore
             return null;
         }
 
+        // Before anything reads or creates history: a finished repair is put in place first.
+        if (!FinishPendingSwap())
+        {
+            error = new AppError(AppErrorCode.StorageUnavailable, AppErrorStage.HistoryLoad, CanRetry: true);
+            return new HistoryLoadResult([], HistoryLoadStatus.Unavailable, error);
+        }
+
         var dbExists = File.Exists(_databasePath);
         if (!dbExists)
         {
@@ -54,6 +61,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            NoteDamage(exception);
             CloseConnection();
             var mapped = MapLoadException(exception);
             error = mapped.Error;
@@ -85,6 +93,7 @@ public sealed partial class SqliteHistoryStore
         }
         catch (Exception exception)
         {
+            NoteDamage(exception);
             CloseConnection();
             error = MapSaveException(exception).Error;
             return null;
@@ -250,59 +259,7 @@ public sealed partial class SqliteHistoryStore
             if (userVersion < CurrentSchemaVersion)
             {
                 using var tx = connection.BeginTransaction();
-                using var ddl = connection.CreateCommand();
-                ddl.Transaction = tx;
-                ddl.CommandText =
-                    $"""
-                    CREATE TABLE IF NOT EXISTS history_meta (
-                        key TEXT PRIMARY KEY NOT NULL,
-                        value TEXT NOT NULL
-                    );
-                    CREATE TABLE IF NOT EXISTS history_entries (
-                        id TEXT PRIMARY KEY NOT NULL,
-                        created_at_utc_ticks INTEGER NOT NULL,
-                        created_at_iso TEXT NOT NULL,
-                        text TEXT NOT NULL,
-                        engine_id TEXT NOT NULL,
-                        was_polished INTEGER NOT NULL,
-                        was_delivered INTEGER NOT NULL,
-                        expires_at_utc_ticks INTEGER NULL,
-                        expires_at_iso TEXT NULL,
-                        original_text TEXT NULL,
-                        language_code TEXT NULL,
-                        polish_provider_id TEXT NULL,
-                        polish_model_id TEXT NULL,
-                        audio_file_name TEXT NULL,
-                        audio_duration_ms INTEGER NULL,
-                        is_file_transcription INTEGER NOT NULL,
-                        search_labels TEXT NOT NULL,
-                        target_app_name TEXT NULL,
-                        source_file_path TEXT NULL,
-                        meeting_id TEXT NULL,
-                        search_keywords TEXT NULL,
-                        snippet_mask TEXT NULL
-                    );
-                    CREATE INDEX IF NOT EXISTS ix_history_created
-                        ON history_entries (created_at_utc_ticks DESC);
-                    CREATE INDEX IF NOT EXISTS ix_history_kind_created
-                        ON history_entries (is_file_transcription, created_at_utc_ticks DESC);
-                    CREATE INDEX IF NOT EXISTS ix_history_expires
-                        ON history_entries (expires_at_utc_ticks)
-                        WHERE expires_at_utc_ticks IS NOT NULL;
-                    CREATE VIRTUAL TABLE IF NOT EXISTS history_fts USING fts5(
-                        entry_id UNINDEXED,
-                        text,
-                        original_text,
-                        engine_id,
-                        polish_model_id,
-                        polish_provider_id,
-                        search_labels,
-                        tokenize='trigram'
-                    );
-                    """;
-                ddl.ExecuteNonQuery();
-
-                EnsureHistoryColumnsAndVersion(connection, tx);
+                CreateSchema(connection, tx);
                 tx.Commit();
             }
 
@@ -313,6 +270,63 @@ public sealed partial class SqliteHistoryStore
             connection.Dispose();
             throw;
         }
+    }
+
+    private static void CreateSchema(SqliteConnection connection, SqliteTransaction tx)
+    {
+        using var ddl = connection.CreateCommand();
+        ddl.Transaction = tx;
+        ddl.CommandText =
+            $"""
+            CREATE TABLE IF NOT EXISTS history_meta (
+                key TEXT PRIMARY KEY NOT NULL,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS history_entries (
+                id TEXT PRIMARY KEY NOT NULL,
+                created_at_utc_ticks INTEGER NOT NULL,
+                created_at_iso TEXT NOT NULL,
+                text TEXT NOT NULL,
+                engine_id TEXT NOT NULL,
+                was_polished INTEGER NOT NULL,
+                was_delivered INTEGER NOT NULL,
+                expires_at_utc_ticks INTEGER NULL,
+                expires_at_iso TEXT NULL,
+                original_text TEXT NULL,
+                language_code TEXT NULL,
+                polish_provider_id TEXT NULL,
+                polish_model_id TEXT NULL,
+                audio_file_name TEXT NULL,
+                audio_duration_ms INTEGER NULL,
+                is_file_transcription INTEGER NOT NULL,
+                search_labels TEXT NOT NULL,
+                target_app_name TEXT NULL,
+                source_file_path TEXT NULL,
+                meeting_id TEXT NULL,
+                search_keywords TEXT NULL,
+                snippet_mask TEXT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_history_created
+                ON history_entries (created_at_utc_ticks DESC);
+            CREATE INDEX IF NOT EXISTS ix_history_kind_created
+                ON history_entries (is_file_transcription, created_at_utc_ticks DESC);
+            CREATE INDEX IF NOT EXISTS ix_history_expires
+                ON history_entries (expires_at_utc_ticks)
+                WHERE expires_at_utc_ticks IS NOT NULL;
+            CREATE VIRTUAL TABLE IF NOT EXISTS history_fts USING fts5(
+                entry_id UNINDEXED,
+                text,
+                original_text,
+                engine_id,
+                polish_model_id,
+                polish_provider_id,
+                search_labels,
+                tokenize='trigram'
+            );
+            """;
+        ddl.ExecuteNonQuery();
+
+        EnsureHistoryColumnsAndVersion(connection, tx);
     }
 
     private static void EnsureHistoryColumnsAndVersion(SqliteConnection connection, SqliteTransaction tx)

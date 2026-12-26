@@ -25,6 +25,16 @@ public partial class App
     private System.Threading.Timer? _trayMeetingTimer;
     private static readonly TimeSpan MeetingDeviceListLimit = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// The History rows the saved meetings would have, for rebuilding a damaged history file. Read from
+    /// the meeting folders by a reader of its own: the store asks before the meeting page exists.
+    /// </summary>
+    private List<DictationHistoryEntry> ReadSavedMeetingHistoryEntries()
+    {
+        using var meetings = new MeetingStore(Path.Combine(_dataDirectory, "Meetings"));
+        return MeetingCoordinator.BuildSavedHistoryEntries(meetings.LoadAllAsync().GetAwaiter().GetResult());
+    }
+
     private void InitializeMeetingsInfrastructure()
     {
         var meetingsDir = Path.Combine(_dataDirectory, "Meetings");
