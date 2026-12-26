@@ -154,7 +154,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Notes" />
-                            <TextBlock x:Name="MeetingNotesSavedText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="" TextWrapping="Wrap" MaxWidth="440" VerticalAlignment="Center" />
+                            <TextBlock x:Name="MeetingNotesSavedText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="" TextWrapping="Wrap" MaxWidth="{StaticResource BrandInlineContentMaxWidth}" VerticalAlignment="Center" />
                         </Grid>
                         <TextBox x:Name="MeetingDetailNotesBox" x:FieldModifier="internal" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" PlaceholderText="Write Markdown notes during or after the meeting..." AutomationProperties.Name="Meeting notes" TextChanged="MeetingDetailNotesBox_TextChanged" LostFocus="MeetingDetailNotesBox_LostFocus" />
                     </StackPanel>

@@ -16,6 +16,7 @@ public sealed partial class MainWindow
     private const string NotesRefused = "Your notes couldn't be saved. They stay here until a save works.";
     private MeetingPageEdits? _meetingEdits;
     private bool _isMeetingMixPending;
+    private readonly Dictionary<Guid, Task<string?>> _meetingMixes = [];
 
     /// <summary>The page's last save, started as the window shuts down and joined by the exit.</summary>
     internal Task MeetingPageExitSave { get; private set; } = Task.CompletedTask;
@@ -81,15 +82,19 @@ public sealed partial class MainWindow
         }
         else
         {
-            if (edits.TakeSavedTitle(view.MeetingDetailTitleBox.Text, title))
+            if (edits.TakeSavedTitle(view.MeetingDetailTitleBox.Text, title) is { } nextTitle)
             {
-                view.MeetingDetailTitleBox.Text = title;
+                view.MeetingDetailTitleBox.Text = nextTitle;
             }
 
-            if (edits.TakeSavedNotes(view.MeetingDetailNotesBox.Text, detail.Notes))
+            if (edits.TakeSavedNotes(view.MeetingDetailNotesBox.Text, detail.Notes) is { } nextNotes)
             {
-                view.MeetingDetailNotesBox.Text = detail.Notes;
+                view.MeetingDetailNotesBox.Text = nextNotes;
                 view.MeetingNotesSavedText.Text = string.Empty;
+                if (nextNotes != detail.Notes)
+                {
+                    _ = FlushPendingNotesSaveAsync(); // words the disk does not have yet
+                }
             }
         }
 
@@ -108,6 +113,17 @@ public sealed partial class MainWindow
             _ = FlushPendingNotesSaveAsync();
             _ = SaveActiveMeetingTitleAsync();
         }
+    }
+
+    /// <summary>One mix per meeting: a second opening joins the first, so Delete stays locked while any mixer writes.</summary>
+    private Task<string?> MixMeetingAsync(IMeetingUiHost host, Guid id)
+    {
+        if (!_meetingMixes.TryGetValue(id, out var mix) || mix.IsCompleted)
+        {
+            _meetingMixes[id] = mix = host.EnsureMixedPlaybackWavAsync(id);
+        }
+
+        return mix;
     }
 
     /// <summary>Delete waits for the mix: its files are not removed while the mix reads and writes beside them.</summary>
@@ -137,5 +153,74 @@ public sealed partial class MainWindow
         {
             box.Text = saved ?? string.Empty;
         }
+    }
+
+    private async Task SaveActiveMeetingTitleAsync()
+    {
+        if (_meetingEdits is not { } edits || _meetingDetailView is not { } view)
+        {
+            return;
+        }
+
+        var result = await edits.SaveTitleAsync(view.MeetingDetailTitleBox.Text).ConfigureAwait(true);
+        if (result == MeetingPageSave.Refused && !_shuttingDownProductWindows)
+        {
+            // Queued: the page change that took the box away also closes the message bar.
+            DispatcherQueue.TryEnqueue(() => ShowMessage("The new name couldn't be saved.", string.Empty, InfoBarSeverity.Warning));
+        }
+    }
+
+    internal void MeetingDetailNotesBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        // This event comes late, also for text the page drew itself, so the box is compared with what was drawn.
+        if (_meetingDetailView is not { } view || _meetingEdits?.NotesTyped(view.MeetingDetailNotesBox.Text) != true)
+        {
+            return;
+        }
+
+        view.MeetingNotesSavedText.Text = "Editing...";
+        _meetingNotesSaveTimer ??= CreateNotesSaveTimer();
+        _meetingNotesSaveTimer.Stop();
+        _meetingNotesSaveTimer.Start();
+    }
+
+    internal async void MeetingDetailNotesBox_LostFocus(object sender, RoutedEventArgs e) =>
+        await FlushPendingNotesSaveAsync().ConfigureAwait(true);
+
+    private DispatcherTimer CreateNotesSaveTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            await FlushPendingNotesSaveAsync().ConfigureAwait(true);
+        };
+        return timer;
+    }
+
+    private async Task<MeetingPageSave> FlushPendingNotesSaveAsync()
+    {
+        _meetingNotesSaveTimer?.Stop();
+        if (_meetingEdits is not { ShownId: { } id } edits || _meetingDetailView is not { } view)
+        {
+            return MeetingPageSave.Nothing;
+        }
+
+        var result = await edits.SaveNotesAsync(view.MeetingDetailNotesBox.Text).ConfigureAwait(true);
+        if (_shuttingDownProductWindows || edits.ShownId != id)
+        {
+            return result;
+        }
+
+        if (result != MeetingPageSave.Nothing)
+        {
+            view.MeetingNotesSavedText.Text = result == MeetingPageSave.Saved ? "Saved" : NotesRefused;
+        }
+        else if (view.MeetingNotesSavedText.Text == "Editing...")
+        {
+            view.MeetingNotesSavedText.Text = string.Empty;
+        }
+
+        return result;
     }
 }

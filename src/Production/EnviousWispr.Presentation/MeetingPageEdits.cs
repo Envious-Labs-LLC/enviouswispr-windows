@@ -8,15 +8,18 @@ public enum MeetingPageSave
 }
 
 /// <summary>
-/// Which meeting the meeting page's title and notes boxes show, what was drawn into them, and what a refused write
-/// left unsaved (#644). The page is one set of boxes for every meeting: a save goes to the meeting that was drawn,
+/// Which meeting the meeting page's title and notes boxes show, what was drawn into them, and what the disk may not
+/// have yet (#644). The page is one set of boxes for every meeting: a save goes to the meeting that was drawn,
 /// never to the one being loaded.
 /// </summary>
 /// <remarks>
-/// TYPED MEANS THE BOX DIFFERS FROM WHAT WAS DRAWN, not that a change event arrived: a text box raises its change
-/// event later, also for text the page itself put there.
+/// TYPED MEANS THE BOX DIFFERS FROM WHAT IT SHOULD SHOW, not that a change event arrived: a text box raises its
+/// change event later, also for text the page itself put there. What it should show is the text of a write that is
+/// still on its way or was refused, else the text drawn from the disk.
 /// </remarks>
-public sealed class MeetingPageEdits(Func<Guid, string, Task> saveTitle, Func<Guid, string, Task> saveNotes)
+/// <param name="saveTitle">False when nothing was written.</param>
+/// <param name="saveNotes">False when nothing was written.</param>
+public sealed class MeetingPageEdits(Func<Guid, string, Task<bool>> saveTitle, Func<Guid, string, Task<bool>> saveNotes)
 {
     private readonly Box _title = new(saveTitle);
     private readonly Box _notes = new(saveNotes);
@@ -29,67 +32,71 @@ public sealed class MeetingPageEdits(Func<Guid, string, Task> saveTitle, Func<Gu
 
     public void Clear() => ShownId = null;
 
-    /// <summary>A meeting is about to be drawn. The boxes get the text a refused write kept, else the saved text.</summary>
+    /// <summary>A meeting is about to be drawn. Returns what its boxes take.</summary>
     public (string Title, string Notes) Show(Guid id, string title, string? notes)
     {
         ShownId = id;
         NotesReadable = notes is not null;
         _title.Drawn = title;
         _notes.Drawn = notes ?? string.Empty;
-        return (_title.Kept.GetValueOrDefault(id, title), NotesReadable ? _notes.Kept.GetValueOrDefault(id, _notes.Drawn) : string.Empty);
+        return (_title.Expected(id), NotesReadable ? _notes.Expected(id) : string.Empty);
     }
 
-    /// <summary>A reload of the shown meeting: true when the box holds no typing and takes the saved text.</summary>
-    public bool TakeSavedTitle(string boxText, string saved)
+    /// <summary>A reload of the shown meeting: the text the title box takes, or null to leave the typing in it.</summary>
+    public string? TakeSavedTitle(string boxText, string saved)
     {
-        if (TitleTyped(boxText))
+        if (ShownId is not { } id || TitleTyped(boxText))
         {
-            return false;
+            return null;
         }
 
         _title.Drawn = saved;
-        return true;
+        return _title.Expected(id);
     }
 
-    public bool TakeSavedNotes(string boxText, string? saved)
+    /// <summary>The same for notes. Notes that can be read again bring back what was refused meanwhile.</summary>
+    public string? TakeSavedNotes(string boxText, string? saved)
     {
-        if (saved is null || NotesTyped(boxText))
+        if (ShownId is not { } id || saved is null || NotesTyped(boxText))
         {
-            return false;
+            return null;
         }
 
-        _notes.Drawn = saved;
         NotesReadable = true;
-        return true;
+        _notes.Drawn = saved;
+        return _notes.Expected(id);
     }
 
-    public bool TitleTyped(string boxText) => ShownId is not null && !Same(boxText, _title.Drawn);
+    public bool TitleTyped(string boxText) => ShownId is { } id && !Same(boxText, _title.Expected(id));
 
-    public bool NotesTyped(string boxText) => ShownId is not null && NotesReadable && !Same(boxText, _notes.Drawn);
+    public bool NotesTyped(string boxText) => NotesReadable && ShownId is { } id && !Same(boxText, _notes.Expected(id));
 
     public Task<MeetingPageSave> SaveTitleAsync(string boxText) => SaveAsync(_title, ShownId, boxText);
 
     public Task<MeetingPageSave> SaveNotesAsync(string boxText) => SaveAsync(_notes, NotesReadable ? ShownId : null, boxText);
 
-    /// <summary>The last attempt before the app leaves: what the boxes hold, and every write refused earlier.</summary>
+    /// <summary>The last attempt before the app leaves: what the boxes hold, and every write that has not succeeded.</summary>
     public async Task SaveEverythingAsync(string titleBox, string notesBox)
     {
-        var earlier = new[] { _title, _notes }
-            .SelectMany(box => box.Kept.Where(kept => kept.Key != ShownId).Select(kept => (Box: box, Id: kept.Key, Text: kept.Value)))
+        var others = new[] { _title, _notes }
+            .SelectMany(box => box.Latest.Where(latest => latest.Key != ShownId).Select(latest => (Box: box, Id: latest.Key, Attempt: latest.Value)))
             .ToArray();
         await SaveTitleAsync(titleBox).ConfigureAwait(true);
         await SaveNotesAsync(notesBox).ConfigureAwait(true);
-        foreach (var (box, id, text) in earlier)
+        foreach (var (box, id, attempt) in others)
         {
-            await box.WriteAsync(id, text).ConfigureAwait(true);
+            if (!await attempt.Written.ConfigureAwait(true))
+            {
+                await box.Write(id, attempt.Text).Written.ConfigureAwait(true);
+            }
         }
     }
 
     /// <summary>The meeting is being deleted: nothing of it is written again.</summary>
     public void Forget(Guid id)
     {
-        _title.Kept.Remove(id);
-        _notes.Kept.Remove(id);
+        _title.Latest.Remove(id);
+        _notes.Latest.Remove(id);
         if (ShownId == id)
         {
             ShownId = null;
@@ -103,44 +110,63 @@ public sealed class MeetingPageEdits(Func<Guid, string, Task> saveTitle, Func<Gu
             return MeetingPageSave.Nothing;
         }
 
-        if (Same(text, box.Drawn))
+        var attempt = box.OnItsWay(id);
+        if (attempt is null && Same(text, box.Drawn))
         {
-            box.Kept.Remove(id);
+            box.Latest.Remove(id); // back to what the disk has: a refused draft is dropped
             return MeetingPageSave.Nothing;
         }
 
-        var result = await box.WriteAsync(id, text).ConfigureAwait(true);
-        if (result == MeetingPageSave.Saved && ShownId == id)
+        if (attempt is null || !Same(text, attempt.Text))
+        {
+            attempt = box.Write(id, text);
+        }
+
+        if (!await attempt.Written.ConfigureAwait(true))
+        {
+            return MeetingPageSave.Refused;
+        }
+
+        if (ShownId == id && box.Latest.GetValueOrDefault(id) == attempt)
         {
             box.Drawn = text;
         }
 
-        return result;
+        return MeetingPageSave.Saved;
     }
 
     private static bool Same(string left, string right) =>
         string.Equals(left.ReplaceLineEndings("\n"), right.ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
-    private sealed class Box(Func<Guid, string, Task> save)
+    private sealed record Attempt(string Text, Task<bool> Written);
+
+    private sealed class Box(Func<Guid, string, Task<bool>> save)
     {
         public string Drawn { get; set; } = string.Empty;
 
-        public Dictionary<Guid, string> Kept { get; } = [];
+        /// <summary>The latest write for each meeting; one that has not succeeded is text the disk may not have.</summary>
+        public Dictionary<Guid, Attempt> Latest { get; } = [];
 
-        public async Task<MeetingPageSave> WriteAsync(Guid id, string text)
+        public string Expected(Guid id) =>
+            Latest.TryGetValue(id, out var attempt) && !(attempt.Written.IsCompletedSuccessfully && attempt.Written.Result)
+                ? attempt.Text
+                : Drawn;
+
+        public Attempt? OnItsWay(Guid id) =>
+            Latest.TryGetValue(id, out var attempt) && !attempt.Written.IsCompleted ? attempt : null;
+
+        public Attempt Write(Guid id, string text) => Latest[id] = new Attempt(text, TryWriteAsync(id, text));
+
+        private async Task<bool> TryWriteAsync(Guid id, string text)
         {
             try
             {
-                await save(id, text).ConfigureAwait(true);
+                return await save(id, text).ConfigureAwait(true);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Kept[id] = text;
-                return MeetingPageSave.Refused;
+                return false;
             }
-
-            Kept.Remove(id);
-            return MeetingPageSave.Saved;
         }
     }
 }

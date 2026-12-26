@@ -45,9 +45,31 @@ public sealed class MeetingPageEditsTests : IDisposable
         edits.Show(_a, "A", "one\ntwo");
 
         Assert.False(edits.NotesTyped("one\rtwo")); // the box's own line ends are not typing
-        Assert.True(edits.TakeSavedNotes("one\rtwo", "saved since"));
-        Assert.False(edits.TakeSavedTitle("half typed", "A"));
-        Assert.False(edits.TakeSavedNotes("saved since and typed", "saved since"));
+        Assert.Equal("saved since", edits.TakeSavedNotes("one\rtwo", "saved since"));
+        Assert.Null(edits.TakeSavedTitle("half typed", "A"));
+        Assert.Null(edits.TakeSavedNotes("saved since and typed", "saved since"));
+    }
+
+    [Fact]
+    public async Task ARenameTakenBackWhileItIsStillBeingWrittenIsWrittenBack()
+    {
+        var disk = new TaskCompletionSource<bool>();
+        var edits = new MeetingPageEdits(
+            (id, title) =>
+            {
+                _written.Add((id, title));
+                return disk.Task;
+            },
+            (_, _) => disk.Task);
+        edits.Show(_a, "A", "alpha");
+
+        var first = edits.SaveTitleAsync("B");
+        Assert.Null(edits.TakeSavedTitle("A", "A")); // taken back in the box
+        var second = edits.SaveTitleAsync("A");
+        disk.SetResult(true);
+        await Task.WhenAll(first, second);
+
+        Assert.Equal(["B", "A"], _written.Select(write => write.Text));
     }
 
     [Fact]
@@ -57,8 +79,12 @@ public sealed class MeetingPageEditsTests : IDisposable
         var record = await SavedMeetingAsync(store, _a, "old");
         var recordFile = Path.Combine(store.GetMeetingDirectory(_a), MeetingStore.RecordFileName);
         var edits = new MeetingPageEdits(
-            (_, title) => store.SaveRecordAsync(record with { Title = title }),
-            (id, notes) => store.SaveNotesAsync(id, notes));
+            async (_, title) =>
+            {
+                await store.SaveRecordAsync(record with { Title = title });
+                return true;
+            },
+            async (id, notes) => await store.SaveNotesAsync(id, notes) > 0);
         edits.Show(_a, string.Empty, "old");
 
         File.SetAttributes(recordFile, FileAttributes.ReadOnly);
@@ -69,6 +95,9 @@ public sealed class MeetingPageEditsTests : IDisposable
         }
 
         File.SetAttributes(recordFile, FileAttributes.Normal);
+        edits.Show(_b, "B", "bravo");
+        edits.Show(_a, string.Empty, notes: null); // still unreadable
+        Assert.Equal("typed", edits.TakeSavedNotes(string.Empty, "old"));
         edits.Show(_b, "B", "bravo");
         Assert.Equal(("Named", "typed"), edits.Show(_a, string.Empty, "old"));
         edits.Show(_b, "B", "bravo");
@@ -114,10 +143,10 @@ public sealed class MeetingPageEditsTests : IDisposable
 
     private MeetingPageEdits Recording()
     {
-        Task Write(Guid id, string text)
+        Task<bool> Write(Guid id, string text)
         {
             _written.Add((id, text));
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
 
         return new MeetingPageEdits(Write, Write);

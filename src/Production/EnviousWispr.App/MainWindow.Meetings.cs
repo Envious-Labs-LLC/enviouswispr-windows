@@ -45,7 +45,10 @@ public sealed partial class MainWindow
             _meetingHost = value;
             _meetingEdits = value is null
                 ? null
-                : new MeetingPageEdits((id, title) => value.RenameMeetingAsync(id, title), (id, notes) => value.SaveNotesAsync(id, notes));
+                : new MeetingPageEdits(
+                    (id, title) => value.RenameMeetingAsync(id, title),
+                    // Revision 0 is the store saying it wrote nothing: it could not read the meeting's record.
+                    async (id, notes) => await value.SaveNotesAsync(id, notes).ConfigureAwait(true) > 0);
             if (value is not null)
             {
                 value.StateChanged += OnMeetingHostStateChanged;
@@ -471,7 +474,7 @@ public sealed partial class MainWindow
         // The record and notes are drawn at once: mixing a long recording takes seconds, and only playback and
         // deleting wait for it. A mix made before is ready straight away.
         var mix = detail.Record.HasAudioSegments
-            ? _meetingHost.EnsureMixedPlaybackWavAsync(meetingId)
+            ? MixMeetingAsync(_meetingHost, meetingId)
             : Task.FromResult<string?>(null);
         _isMeetingMixPending = !mix.IsCompleted;
         _activeDetailSnapshot = detail;
@@ -582,73 +585,6 @@ public sealed partial class MainWindow
     internal async void MeetingDetailSaveTitleButton_Click(object sender, RoutedEventArgs e) =>
         await SaveActiveMeetingTitleAsync().ConfigureAwait(true);
 
-    private async Task SaveActiveMeetingTitleAsync()
-    {
-        if (_meetingEdits is not { } edits || _meetingDetailView is not { } view)
-        {
-            return;
-        }
-
-        var result = await edits.SaveTitleAsync(view.MeetingDetailTitleBox.Text).ConfigureAwait(true);
-        if (result == MeetingPageSave.Refused && !_shuttingDownProductWindows)
-        {
-            // Queued: the page change that took the box away also closes the message bar.
-            DispatcherQueue.TryEnqueue(() => ShowMessage("The new name couldn't be saved.", string.Empty, InfoBarSeverity.Warning));
-        }
-    }
-
-    internal void MeetingDetailNotesBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        // This event comes late, also for text the page drew itself, so the box is compared with what was drawn.
-        if (_meetingDetailView is not { } view || _meetingEdits?.NotesTyped(view.MeetingDetailNotesBox.Text) != true)
-        {
-            return;
-        }
-
-        view.MeetingNotesSavedText.Text = "Editing...";
-        _meetingNotesSaveTimer ??= CreateNotesSaveTimer();
-        _meetingNotesSaveTimer.Stop();
-        _meetingNotesSaveTimer.Start();
-    }
-
-    internal async void MeetingDetailNotesBox_LostFocus(object sender, RoutedEventArgs e) =>
-        await FlushPendingNotesSaveAsync().ConfigureAwait(true);
-
-    private DispatcherTimer CreateNotesSaveTimer()
-    {
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        timer.Tick += async (_, _) =>
-        {
-            timer.Stop();
-            await FlushPendingNotesSaveAsync().ConfigureAwait(true);
-        };
-        return timer;
-    }
-
-    private async Task FlushPendingNotesSaveAsync()
-    {
-        _meetingNotesSaveTimer?.Stop();
-        if (_meetingEdits is not { ShownId: { } id } edits || _meetingDetailView is not { } view)
-        {
-            return;
-        }
-
-        var result = await edits.SaveNotesAsync(view.MeetingDetailNotesBox.Text).ConfigureAwait(true);
-        if (_shuttingDownProductWindows || edits.ShownId != id)
-        {
-            return;
-        }
-
-        if (result != MeetingPageSave.Nothing)
-        {
-            view.MeetingNotesSavedText.Text = result == MeetingPageSave.Saved ? "Saved" : NotesRefused;
-        }
-        else if (view.MeetingNotesSavedText.Text == "Editing...")
-        {
-            view.MeetingNotesSavedText.Text = string.Empty;
-        }
-    }
-
     internal void MeetingDetailPlayPauseButton_Click(object sender, RoutedEventArgs e)
     {
         if (_activeDetailSnapshot is not { Record: { } record } || string.IsNullOrEmpty(_activeDetailMixWavPath))
@@ -723,6 +659,13 @@ public sealed partial class MainWindow
         };
 
         var targetMeetingId = record.Id;
+        if (format == MeetingExportFormat.Markdown &&
+            await FlushPendingNotesSaveAsync().ConfigureAwait(true) == MeetingPageSave.Refused)
+        {
+            ShowMessage(NotesRefused, string.Empty, InfoBarSeverity.Warning);
+            return;
+        }
+
         var file = await WindowsHistoryExportService.PickSaveFileAsync(
             this,
             MeetingExportService.SuggestFileStem(record),
@@ -842,7 +785,14 @@ public sealed partial class MainWindow
             return;
         }
 
-        await FlushPendingNotesSaveAsync().ConfigureAwait(true);
+        if (await FlushPendingNotesSaveAsync().ConfigureAwait(true) == MeetingPageSave.Refused)
+        {
+            // No summary of the notes as they were before: the page shows words the disk does not have.
+            _meetingDetailView.MeetingSummaryStatusText.Text = NotesRefused;
+            _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Visible;
+            return;
+        }
+
         _isGeneratingMeetingSummary = true;
         _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
         _meetingDetailView.MeetingSummaryProgress.IsActive = true;
