@@ -144,6 +144,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
     private IRecoverySpoolWriter? _activeSpoolWriter;
     private DictationSessionId? _activeSpoolSessionId;
     private DictationSessionId? _finalizedSpoolSessionId;
+    private Guid? _notedSpoolSessionId;
     private bool _spoolBufferingActive;
     private volatile bool _exitPreservationMode;
 
@@ -513,6 +514,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         if (_recoverySpoolStore is null || !canPersistRecovery)
         {
             DetachAndClearStagingSink();
+            await ForgetNotedSpoolAsync().ConfigureAwait(false);
             return;
         }
 
@@ -534,6 +536,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         if (writer is null)
         {
             DetachAndClearStagingSink();
+            await ForgetNotedSpoolAsync().ConfigureAwait(false);
             return;
         }
 
@@ -811,6 +814,17 @@ public sealed class SessionPersistence : ISessionRecoveryState
             await _recoverySpoolStore.DeleteSessionAsync(sessionId).ConfigureAwait(false);
         }
 
+        // THE NOTE MAY BE A NEWER TAKE'S BY NOW: this runs when the History write settles, which can be after
+        // the next recording has started. The next start reads it to tell whether that take's words are
+        // still on disk (#622), so only the take that wrote it clears it.
+        lock (_spoolGate)
+        {
+            if (_notedSpoolSessionId is { } noted && noted != sessionId.Value)
+            {
+                return;
+            }
+        }
+
         await UpdateRunStateSpoolAsync(null, null, CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -858,11 +872,30 @@ public sealed class SessionPersistence : ISessionRecoveryState
         return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 
+    /// <summary>A take that gets no recording must not be answered for by an earlier take's (#622).</summary>
+    private Task ForgetNotedSpoolAsync()
+    {
+        lock (_spoolGate)
+        {
+            if (_notedSpoolSessionId is null)
+            {
+                return Task.CompletedTask;
+            }
+        }
+
+        return UpdateRunStateSpoolAsync(null, null, CancellationToken.None);
+    }
+
     private async Task UpdateRunStateSpoolAsync(
         Guid? spoolSessionId,
         RecoverySpoolStatus? status,
         CancellationToken cancellationToken)
     {
+        lock (_spoolGate)
+        {
+            _notedSpoolSessionId = spoolSessionId;
+        }
+
         if (_runStateStore is null || _runIdAccessor is null || _runIdAccessor() is not { } runId || runId == Guid.Empty)
         {
             return;

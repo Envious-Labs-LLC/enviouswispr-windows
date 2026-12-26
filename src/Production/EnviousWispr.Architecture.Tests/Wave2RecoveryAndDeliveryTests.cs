@@ -174,6 +174,82 @@ public sealed class Wave2RecoveryAndDeliveryTests
     }
 
     [Fact]
+    public async Task AfterACrashNothingSavedIsSaidOnlyWhenTheTakesRecordingCannotBeRead()
+    {
+        using var temp = new TempFolder();
+        var path = Path.Combine(temp.Path, "run-state.json");
+        var spools = Path.Combine(temp.Path, "spools");
+        var writing = new RecoverySpoolStore(spools);
+        await WriteOrphanSpoolAsync(writing, sampleCount: 16_000, "en", TimeSpan.FromMinutes(-5));
+        var take = await WriteOrphanSpoolAsync(writing, sampleCount: 16_000, "en");
+
+        // A run that ended in the middle of a dictation whose recording it had noted, and the start after it.
+        async Task<StartupNotice> NextStartAsync(Guid? noted)
+        {
+            using (var ended = new JsonApplicationRunStateStore(path))
+            {
+                var run = await ended.BeginRunAsync(DateTimeOffset.UtcNow);
+                await ended.SetActiveRecoverySpoolAsync(run.RunId, noted, RecoverySpoolStatus.Recording, DateTimeOffset.UtcNow);
+                await ended.SetDictationActiveAsync(run.RunId, true, DateTimeOffset.UtcNow);
+            }
+
+            using var next = new JsonApplicationRunStateStore(path);
+            var start = await next.BeginRunAsync(DateTimeOffset.UtcNow);
+            return StartupNoticeDecision.For(
+                start.RecoveredInterruptedRun,
+                start.PreviousRunWasDictating,
+                RecoveryTextLoadStatus.Missing,
+                StartupNoticeDecision.TakeRecordingKept(
+                    start.PreviousRunRecordingSessionId,
+                    new RecoverySpoolStore(spools).ListOrphanSpools()));
+        }
+
+        Assert.Equal(StartupNotice.None, await NextStartAsync(take.Value));
+        Assert.Equal(StartupNotice.DictationMayBeLost, await NextStartAsync(null));
+
+        // Damaged beyond reading: the older run's recording does not answer for this take, and the file stays.
+        var file = Assert.Single(Directory.GetFiles(spools, $"*-{take.Value:N}.ewrec"));
+        await File.WriteAllBytesAsync(file, [0]);
+        Assert.Equal(StartupNotice.DictationMayBeLost, await NextStartAsync(take.Value));
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public async Task TheRecordingNotedForTheNextStartIsNeverAnEarlierTakes()
+    {
+        // The next start asks the run record whether the interrupted take's recording is kept (#622). The
+        // History write of the take before can settle after that take has started, and a take can get none.
+        using var temp = new TempFolder();
+        var path = Path.Combine(temp.Path, "run-state.json");
+        using var runState = new JsonApplicationRunStateStore(path);
+        var run = await runState.BeginRunAsync(DateTimeOffset.UtcNow);
+        var persistence = new SessionPersistence(
+            new InMemoryRecoveryTextStore(),
+            new GatedFakeHistoryStore(),
+            new TestLogger(),
+            TimeProvider.System,
+            () => HistoryPreferences.Default,
+            new NullPersistenceEffects(),
+            recoverySpoolStore: new RecoverySpoolStore(Path.Combine(temp.Path, "spools")),
+            runStateStore: runState,
+            runIdAccessor: () => run.RunId);
+        var earlier = DictationSessionId.Create();
+        var later = DictationSessionId.Create();
+
+        await persistence.CommitOrOpenAudioSpoolAsync(earlier, DictationPreferences.Default, canPersistRecovery: true);
+        await persistence.FlushAndFinalizeAudioSpoolAsync(earlier);
+        await persistence.CommitOrOpenAudioSpoolAsync(later, DictationPreferences.Default, canPersistRecovery: true);
+        await persistence.DeleteAudioSpoolAfterPersistenceAsync(earlier, Guid.NewGuid());
+        Assert.Contains(later.Value.ToString(), await File.ReadAllTextAsync(path), StringComparison.OrdinalIgnoreCase);
+
+        // A take that gets no recording (low disk) leaves nothing noted, so the kept one cannot answer for it.
+        await persistence.FlushAndFinalizeAudioSpoolAsync(later);
+        await persistence.CommitOrOpenAudioSpoolAsync(
+            DictationSessionId.Create(), DictationPreferences.Default, canPersistRecovery: false);
+        Assert.DoesNotContain(later.Value.ToString(), await File.ReadAllTextAsync(path), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task SessionPersistenceDeletesSpoolImmediatelyOnDiscardAndOnlyAfterQueuedHistorySettles()
     {
         using var temp = new TempFolder();

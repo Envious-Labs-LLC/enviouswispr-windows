@@ -47,7 +47,11 @@ public sealed class StartupNoticeDecisionTests
         StartupNotice expected) =>
         Assert.Equal(
             expected,
-            StartupNoticeDecision.For(previousRunInterrupted, previousRunWasDictating, recovery));
+            StartupNoticeDecision.For(
+                previousRunInterrupted,
+                previousRunWasDictating,
+                recovery,
+                takeRecordingKept: false));
 
     /// <summary>No count reaches this decision, because none is offered to it.</summary>
     /// <remarks>
