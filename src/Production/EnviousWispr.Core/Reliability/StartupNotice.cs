@@ -45,10 +45,12 @@ public static class StartupNoticeDecision
     /// <param name="previousRunInterrupted">The previous run recorded no clean exit.</param>
     /// <param name="previousRunWasDictating">That run ended with a dictation in flight.</param>
     /// <param name="recovery">What the recovery store had to offer this time.</param>
+    /// <param name="takeRecordingKept">The recording of the take that was in flight is still on disk and can be read.</param>
     public static StartupNotice For(
         bool previousRunInterrupted,
         bool previousRunWasDictating,
-        RecoveryTextLoadStatus recovery)
+        RecoveryTextLoadStatus recovery,
+        bool takeRecordingKept)
     {
         // RECOVERY OUTRANKS THE RUN STATE, ALWAYS. Text on screen, or a file that cannot be read,
         // is specific and actionable; how the last run ended is neither. The banner this replaces
@@ -68,11 +70,22 @@ public static class StartupNoticeDecision
             return StartupNotice.RecoveryUnavailable;
         }
 
-        // NOTHING TO RESTORE. Only now does how the run ended matter, and only if it ended on a
+        // NO TEXT TO RESTORE. Only now does how the run ended matter, and only if it ended on a
         // dictation - which is the difference between "your words are gone" and "your computer
         // restarted", and those must not share a sentence.
-        return previousRunInterrupted && previousRunWasDictating
+        //
+        // AND THE WORDS ARE NOT GONE WHILE THEIR RECORDING IS KEPT (#622). It is read back after the
+        // speech model has loaded, later than this is decided, so saying they are lost here told a
+        // person to say again what History was about to hold.
+        return previousRunInterrupted && previousRunWasDictating && !takeRecordingKept
             ? StartupNotice.DictationMayBeLost
             : StartupNotice.None;
     }
+
+    /// <summary>Whether the recording that take was writing is among those the replay can read.</summary>
+    /// <remarks>A file that cannot be read is not listed, so its words still count as lost.</remarks>
+    public static bool TakeRecordingKept(
+        Guid? takeRecording,
+        IReadOnlyList<RecoverySpoolMetadata> readableRecordings) =>
+        takeRecording is { } id && readableRecordings.Any(recording => recording.SessionId.Value == id);
 }

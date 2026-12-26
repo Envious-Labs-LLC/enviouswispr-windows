@@ -593,10 +593,21 @@ public partial class App : Application, IAsyncDisposable
 
         _sessionPersistence.AdoptStartupRecovery(recovery);
         window.SetRecoveredText(recovery);
+        // Off the UI thread: listing walks each kept recording, and a long take is a large file.
+        var takeRecordingKept = runStart.PreviousRunRecordingSessionId is { } takeRecording &&
+            await Task.Run(() => StartupNoticeDecision.TakeRecordingKept(
+                takeRecording,
+                _recoverySpoolStore.ListOrphanSpools())).ConfigureAwait(true);
+        if (Leaving)
+        {
+            return;
+        }
+
         if (StartupNoticeDecision.For(
                 runStart.RecoveredInterruptedRun,
                 runStart.PreviousRunWasDictating,
-                recovery.Status) == StartupNotice.DictationMayBeLost)
+                recovery.Status,
+                takeRecordingKept) == StartupNotice.DictationMayBeLost)
         {
             window.SetPossiblyLostDictationNotice();
         }

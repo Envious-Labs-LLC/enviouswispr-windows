@@ -34,6 +34,7 @@ public sealed class JsonApplicationRunStateStore : IApplicationRunStateStore, ID
             var status = RunStateLoadStatus.Started;
             var consecutiveInterruptedRuns = 0;
             var previousRunWasDictating = false;
+            Guid? previousRunRecording = null;
 
             if (File.Exists(_path))
             {
@@ -85,6 +86,7 @@ public sealed class JsonApplicationRunStateStore : IApplicationRunStateStore, ID
                         int.MaxValue,
                         previous.ConsecutiveInterruptedRuns + 1);
                     previousRunWasDictating = previous.DictationActive;
+                    previousRunRecording = previous.ActiveRecoverySpoolSessionId;
                 }
             }
 
@@ -110,7 +112,8 @@ public sealed class JsonApplicationRunStateStore : IApplicationRunStateStore, ID
                     : new AppError(
                         AppErrorCode.PreviousRunInterrupted,
                         AppErrorStage.RunState,
-                        CanRetry: true));
+                        CanRetry: true),
+                previousRunRecording);
         }
         catch (IOException)
         {

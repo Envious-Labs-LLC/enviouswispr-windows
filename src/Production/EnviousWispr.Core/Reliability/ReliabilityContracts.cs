@@ -31,6 +31,9 @@ public enum RunStateLoadStatus
 /// <param name="PreviousRunWasDictating">
 /// Whether the previous run ended with a dictation still in flight.
 /// </param>
+/// <param name="PreviousRunRecordingSessionId">
+/// The take whose recording that run last noted it was keeping and had not yet removed; null when none.
+/// </param>
 /// <remarks>
 /// THE COUNT OF INTERRUPTED RUNS IS DELIBERATELY NOT HERE, AND ITS ABSENCE IS THE POINT. It used to
 /// be, and Home spent it on a warning reading "That has now happened N times in a row" - a number
@@ -48,7 +51,8 @@ public sealed record ApplicationRunStartResult(
     Guid RunId,
     RunStateLoadStatus Status,
     bool PreviousRunWasDictating,
-    AppError? Error = null)
+    AppError? Error = null,
+    Guid? PreviousRunRecordingSessionId = null)
 {
     /// <remarks>
     /// A WINDOWS ENDING IS DELIBERATELY NOT ONE OF THESE. It is a known ending rather than an
