@@ -31,21 +31,19 @@ public static class LivePreviewRuntimeResolver
             : ParakeetModelIds.Final;
 
     /// <summary>
-    /// Whether the dictation's Whisper preview may join the final text on the graphics card. On the processor its
-    /// first words took 4 to 10 seconds and short takes showed none; on the card they take about 1.6. Ref: #557.
+    /// Whether the dictation's Whisper preview may join the speech engine on the graphics card: any engine that
+    /// runs there through Vulkan (Whisper and Cohere; Parakeet never does). On the processor the preview's first
+    /// words took 4 to 10 seconds and short takes showed none; on the card they take about 1.6. Ref: #557.
     /// </summary>
-    /// <param name="finalEngine">The engine that writes the final text.</param>
     /// <param name="finalProvider">Where that engine is running now, which is not where it asked to run.</param>
     /// <param name="cardPassedCheck">This PC's card check of that engine still says it passed.</param>
     /// <param name="cardPreviewFailed">A preview on the card has failed to start since the app started.</param>
     /// <param name="fit">Whether the card holds the final engine and the preview beside what else is on it.</param>
     public static bool MayPreviewOnCard(
-        FinalAsrEngine finalEngine,
         RuntimeProviderKind? finalProvider,
         bool cardPassedCheck,
         bool cardPreviewFailed,
         GraphicsMemoryFit fit) =>
-        finalEngine == FinalAsrEngine.Whisper &&
         finalProvider == RuntimeProviderKind.Vulkan &&
         cardPassedCheck &&
         !cardPreviewFailed &&

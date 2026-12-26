@@ -560,7 +560,6 @@ public partial class App
         var need = GraphicsMemoryMost(finalEngine) +
             GraphicsMemoryNeeds.Speech(FinalAsrEngine.Whisper, WhisperModelPack.PreviewSmall);
         return LivePreviewRuntimeResolver.MayPreviewOnCard(
-            finalEngine,
             provider,
             CheckedCardProvider(finalEngine) == RuntimeProviderKind.Vulkan,
             _previewCardSetAside,

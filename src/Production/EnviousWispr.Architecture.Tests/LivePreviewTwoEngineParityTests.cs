@@ -221,18 +221,17 @@ public sealed class LivePreviewTwoEngineParityTests
         Assert.Equal("fr", whisperReady.Options.Language);
     }
 
-    // The one case that takes the card, then each condition taken away in turn (#557).
+    // The one case that takes the card, then each condition taken away in turn (#557). Cuda is the card
+    // Parakeet runs on, and its preview stays on the processor.
     [Theory]
-    [InlineData(FinalAsrEngine.Whisper, RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Fits, true)]
-    [InlineData(FinalAsrEngine.Parakeet, RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Fits, false)]
-    [InlineData(FinalAsrEngine.CohereSmall, RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Fits, false)]
-    [InlineData(FinalAsrEngine.Whisper, RuntimeProviderKind.Cpu, true, false, GraphicsMemoryFit.Fits, false)]
-    [InlineData(FinalAsrEngine.Whisper, RuntimeProviderKind.Vulkan, false, false, GraphicsMemoryFit.Fits, false)]
-    [InlineData(FinalAsrEngine.Whisper, RuntimeProviderKind.Vulkan, true, true, GraphicsMemoryFit.Fits, false)]
-    [InlineData(FinalAsrEngine.Whisper, RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.DoesNotFit, false)]
-    [InlineData(FinalAsrEngine.Whisper, RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Unknown, false)]
-    public void ThePreviewTakesTheCardOnlyBesideWhisperOnACheckedCardWithRoom(
-        FinalAsrEngine finalEngine,
+    [InlineData(RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Fits, true)]
+    [InlineData(RuntimeProviderKind.Cuda, true, false, GraphicsMemoryFit.Fits, false)]
+    [InlineData(RuntimeProviderKind.Cpu, true, false, GraphicsMemoryFit.Fits, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, false, false, GraphicsMemoryFit.Fits, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, true, true, GraphicsMemoryFit.Fits, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.DoesNotFit, false)]
+    [InlineData(RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Unknown, false)]
+    public void ThePreviewTakesTheCardOnlyBesideACheckedVulkanEngineWithRoom(
         RuntimeProviderKind finalProvider,
         bool cardPassedCheck,
         bool cardPreviewFailed,
@@ -240,7 +239,7 @@ public sealed class LivePreviewTwoEngineParityTests
         bool onCard) =>
         Assert.Equal(
             onCard,
-            LivePreviewRuntimeResolver.MayPreviewOnCard(finalEngine, finalProvider, cardPassedCheck, cardPreviewFailed, fit));
+            LivePreviewRuntimeResolver.MayPreviewOnCard(finalProvider, cardPassedCheck, cardPreviewFailed, fit));
 
     [Fact]
     public void RuntimeWorkerLivePreviewEngineAcceptsBothParakeetInt8AndWhisperSmallAndRejectsInvalidPacks()
