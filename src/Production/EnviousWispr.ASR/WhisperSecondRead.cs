@@ -98,6 +98,7 @@ internal static class WhisperSecondRead
         return (places, again);
     }
 
+    // An apostrophe stays inside its word, or "I'm like, I'm like" would pass for three words said twice.
     // In a script written without spaces each character stands as a word.
     private static List<string> Words(string text)
     {
@@ -105,6 +106,11 @@ internal static class WhisperSecondRead
         var word = new StringBuilder();
         foreach (var character in text)
         {
+            if (character is '\'' or '\u2019')
+            {
+                continue;
+            }
+
             var alone = WhisperSegmentCleanup.IsUnsegmentedOrCjkCharacter(character);
             if (word.Length > 0 && (alone || !char.IsLetterOrDigit(character)))
             {

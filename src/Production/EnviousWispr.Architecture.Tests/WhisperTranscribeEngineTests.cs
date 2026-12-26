@@ -322,6 +322,7 @@ public sealed class WhisperTranscribeEngineTests : IDisposable
     [InlineData("Go go go go.", null, "Go go go go go.", "Go go go go.")] // a loop grown longer
     [InlineData("Go go go go go.", null, "Hello hello hello hello goodbye goodbye goodbye goodbye.", "Go go go go go.")] // a further loop
     [InlineData("Hello.", "[INAUDIBLE]", "Hello there, how are you today?", "Hello there, how are you today?")] // a note covers nothing
+    [InlineData("Hello.", null, "Hello, and I'm like, I'm like, not sure.", "Hello, and I'm like, I'm like, not sure.")] // ordinary speech
     public async Task ClearSoundWithNoWordOnItIsReadAgainAndOnlyAFullerReadingThatDoesNotLoopIsKept(
         string first,
         string? note,
