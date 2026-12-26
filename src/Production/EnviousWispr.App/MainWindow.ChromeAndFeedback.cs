@@ -54,6 +54,10 @@ public sealed partial class MainWindow
         return why;
     }
 
+    /// <summary>True when this refusal comes from a start that cannot save and the reason was shown just now.</summary>
+    private bool ExplainedNotSaved(SettingsSaveRefusal? refusal) =>
+        refusal is SettingsSaveRefusal.StorageUnavailable && ExplainNotSaved() is not null;
+
     private string DescribeRefusal(SettingsSaveRefusal? refusal) =>
         refusal is SettingsSaveRefusal.StorageUnavailable && _whyNotSaved is { } why
             ? why
