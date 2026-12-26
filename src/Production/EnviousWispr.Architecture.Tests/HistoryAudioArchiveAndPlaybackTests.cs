@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
@@ -557,24 +559,30 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
 
         try
         {
-            Assert.Throws<UnauthorizedAccessException>(() => Directory.EnumerateFiles(recordingsDir, "*.wav").ToArray());
-            archive.PruneRetention(saved2.FileName);
+            // A process holding the backup privilege (an elevated session with no desktop) lists a folder
+            // whatever its rules say, so the refused part runs as this user without privileges.
+            using var unprivileged = TokenWithoutPrivileges();
+            await WindowsIdentity.RunImpersonatedAsync(unprivileged, async () =>
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => Directory.EnumerateFiles(recordingsDir, "*.wav").ToArray());
+                archive.PruneRetention(saved2.FileName);
 
-            var persistence = new SessionPersistence(
-                new InMemoryRecoveryStore(),
-                new StubHistoryStore(),
-                new NoOpLogger(),
-                TimeProvider.System,
-                () => new HistoryPreferences(true, 30),
-                new NoOpPersistenceEffects(),
-                archive);
-            var savedId = await persistence.SaveHistoryAsync(
-                new Transcript(DictationSessionId.Create(), "still-saves", "parakeet"),
-                "still-saves",
-                HistoryWriteIntent.Delivered(false, true),
-                HistorySnippetMask.None,
-                audio: audio);
-            Assert.NotNull(savedId);
+                var persistence = new SessionPersistence(
+                    new InMemoryRecoveryStore(),
+                    new StubHistoryStore(),
+                    new NoOpLogger(),
+                    TimeProvider.System,
+                    () => new HistoryPreferences(true, 30),
+                    new NoOpPersistenceEffects(),
+                    archive);
+                var savedId = await persistence.SaveHistoryAsync(
+                    new Transcript(DictationSessionId.Create(), "still-saves", "parakeet"),
+                    "still-saves",
+                    HistoryWriteIntent.Delivered(false, true),
+                    HistorySnippetMask.None,
+                    audio: audio);
+                Assert.NotNull(savedId);
+            });
         }
         finally
         {
@@ -948,6 +956,21 @@ public sealed partial class HistoryAudioArchiveAndPlaybackTests
         Assert.NotNull(directory);
         return directory!.FullName;
     }
+
+    private static SafeAccessTokenHandle TokenWithoutPrivileges()
+    {
+        const uint DisableMaxPrivilege = 0x1;
+        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Duplicate | TokenAccessLevels.Query
+            | TokenAccessLevels.Impersonate | TokenAccessLevels.AssignPrimary);
+        Assert.True(CreateRestrictedToken(identity.AccessToken, DisableMaxPrivilege, 0, 0, 0, 0, 0, 0, out var token));
+        return token;
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateRestrictedToken(
+        SafeAccessTokenHandle existing, uint flags, uint disableCount, nint disable, uint deleteCount, nint delete,
+        uint restrictCount, nint restrict, out SafeAccessTokenHandle token);
 
     private sealed class TempFolder : IDisposable
     {

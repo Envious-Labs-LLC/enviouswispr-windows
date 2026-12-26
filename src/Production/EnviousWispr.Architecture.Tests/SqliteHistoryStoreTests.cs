@@ -100,6 +100,87 @@ public sealed class SqliteHistoryStoreTests
         });
     }
 
+    [Fact]
+    public async Task AVersion5FileKeepsEveryRowAndOpeningItAgainChangesNothing()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var dbPath = Path.Combine(directory, "history.db");
+            var words = DictationHistoryEntry.Create(
+                Now, "words said", "parakeet", true, true, originalText: "words sad", languageCode: "en");
+            var meeting = Meeting(Now.AddMinutes(-1), "the meeting");
+            var kept = DictationHistoryEntry.Create(
+                Now.AddMinutes(-2), "cancelled then kept", "parakeet", false, false, expiresAt: DateTimeOffset.UtcNow.AddHours(24));
+            using (var current = new SqliteHistoryStore(dbPath))
+            {
+                foreach (var entry in new[] { words, meeting, kept })
+                {
+                    Assert.True((await current.AddAsync(entry, 30, Now)).Succeeded);
+                }
+
+                Assert.True((await current.KeepAsync(kept.Id)).Succeeded);
+            }
+
+            Execute(dbPath, "ALTER TABLE history_entries DROP COLUMN microphone_removed; PRAGMA user_version = 5;");
+
+            IReadOnlyList<DictationHistoryEntry> upgraded;
+            using (var first = new SqliteHistoryStore(dbPath))
+            {
+                upgraded = (await first.LoadAsync(30, Now)).Entries;
+            }
+
+            Assert.Equal([words, meeting, kept with { ExpiresAt = null }], upgraded);
+            var written = Dump(dbPath);
+            Assert.StartsWith("6|", written);
+
+            using (var second = new SqliteHistoryStore(dbPath))
+            {
+                Assert.Equal(upgraded, (await second.LoadAsync(30, Now)).Entries);
+            }
+
+            Assert.Equal(written, Dump(dbPath));
+
+            // The new column takes a mark and hands it back.
+            using var store = new SqliteHistoryStore(dbPath);
+            var cut = DictationHistoryEntry.Create(Now.AddMinutes(1), "cut off", "parakeet", false, true) with
+            {
+                MicrophoneRemoved = true,
+            };
+            Assert.True((await store.AddAsync(cut, 30, Now)).Succeeded);
+            Assert.Equal(cut, await store.GetAsync(cut.Id));
+            var page = await store.QueryPageAsync(new HistoryPageQuery(30, Now, 30));
+            Assert.Equal([true, false, false, false], page.Entries.Select(e => e.MicrophoneRemoved));
+        });
+    }
+
+    /// <summary>The schema version, the schema and every entry row, as written.</summary>
+    private static string Dump(string dbPath)
+    {
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False");
+        connection.Open();
+        var text = new System.Text.StringBuilder();
+        foreach (var sql in new[]
+        {
+            "PRAGMA user_version",
+            "SELECT sql FROM sqlite_master ORDER BY name",
+            "SELECT * FROM history_entries ORDER BY id",
+        })
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                for (var i = 0; i < reader.FieldCount; i++)
+                {
+                    text.Append(reader.GetValue(i)).Append('|');
+                }
+            }
+        }
+
+        return text.ToString();
+    }
+
     [Theory]
     [InlineData(30, 45)] // older than the keep time
     [InlineData(1, 10)] // the person shortened the keep time
