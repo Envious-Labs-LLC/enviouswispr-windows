@@ -25,6 +25,7 @@ public partial class App
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
     private MeetingCaptureHealth _announcedMeetingHealth = MeetingCaptureHealth.Fine;
+    private bool _announcedMeetingRecording;
     private static readonly TimeSpan MeetingDeviceListLimit = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -66,7 +67,8 @@ public partial class App
             OnLiveSamples: OnMeetingLiveSamples,
             GetExternalStartBlocker: GetMeetingStartBlocker,
             GetMeetingPreferences: () => _settings.Preferences.EffectiveMeetings,
-            ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync));
+            ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync,
+            IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0));
 
         InitializeCallDetectionAndLiveWords();
 
@@ -241,7 +243,7 @@ public partial class App
         OnMeetingStateChangedForCallsAndLiveWords();
     }
 
-    /// <summary>Says once, in the pill and as a Windows notice, what a meeting stops or starts recording.</summary>
+    /// <summary>Says once, in the pill and as a Windows notice, what a meeting stops or starts recording, or cannot do.</summary>
     private void AnnounceMeetingCaptureHealth()
     {
         MeetingCaptureNotice? notice;
@@ -254,6 +256,14 @@ public partial class App
                 ? MeetingCaptureCopy.Notice(_announcedMeetingHealth, health, coordinator!.ActiveCallSoundWanted)
                 : null;
             _announcedMeetingHealth = health;
+            // SAID AS THE RECORDING STARTS, by whichever route started it: with no speech engine there are no words.
+            if (recording && !_announcedMeetingRecording && _speechModelsLooked &&
+                _transcriptionEngine is null && _installedFinalEngines.Count == 0)
+            {
+                notice ??= MeetingCaptureCopy.NoSpeechEngine;
+            }
+
+            _announcedMeetingRecording = recording;
         }
 
         if (notice is null)

@@ -27,6 +27,9 @@ public partial class App
     private bool _previewCardSetAside;
     // Replaced, never changed in place, so a reader on another thread sees one whole set.
     private volatile HashSet<FinalAsrEngine> _installedFinalEngines = new HashSet<FinalAsrEngine>();
+
+    // An empty set before the models were looked for says nothing about what is installed.
+    private volatile bool _speechModelsLooked;
     private readonly Lock _installedFinalEnginesGate = new();
     /// <summary>Why <see cref="_previewEngine"/> could not be built, or null when it was.</summary>
     /// <remarks>
@@ -815,6 +818,7 @@ public partial class App
             var next = new HashSet<FinalAsrEngine>(_installedFinalEngines);
             _ = installed ? next.Add(engine) : next.Remove(engine);
             _installedFinalEngines = next;
+            _speechModelsLooked = true;
         }
     }
 
