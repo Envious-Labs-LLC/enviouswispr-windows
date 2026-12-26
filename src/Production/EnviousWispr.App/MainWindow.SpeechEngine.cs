@@ -354,6 +354,8 @@ public sealed partial class MainWindow
             return;
         }
 
+        // A refusal of the last press does not outlive this one.
+        OperationInfoBar.IsOpen = false;
         PreviewModelRemoveRequested?.Invoke();
     }
 
