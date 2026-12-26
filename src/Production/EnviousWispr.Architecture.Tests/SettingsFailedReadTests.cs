@@ -41,15 +41,27 @@ public sealed class SettingsFailedReadTests
     public async Task ADamagedSettingsFileKeepsTheWordsAndIsKeptAside() =>
         await WithFailedReadAsync("damaged", async (directory, store, loaded) =>
         {
-            // The app writes a replacement at once, and the next update writes again.
-            await store.ResetAsync(loaded.Settings);
+            // The app writes a replacement at once, and the next upgrade writes again.
+            await store.SaveAsync(loaded.Settings);
             await store.ResetAsync(loaded.Settings);
 
             Assert.Equal("Wispr", Assert.Single(loaded.Settings.UserData.CustomWords).Replacement);
             Assert.Equal(Damaged, await File.ReadAllBytesAsync(loaded.DamagedSettingsCopy!));
             var notice = SavedFilesCopy.AtStart(loaded)!.Value.Message;
-            Assert.Contains("Your words and History were kept", notice, StringComparison.Ordinal);
+            Assert.Contains("Your words were kept. History is on", notice, StringComparison.Ordinal);
             Assert.Contains(Path.GetFileName(loaded.DamagedSettingsCopy!), notice, StringComparison.Ordinal);
+        });
+
+    [Fact]
+    public async Task ADamagedSettingsFileIsNotCopiedWhileTheWordsCannotBeRead() =>
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var store = await SaveProfileAsync(directory);
+            await File.WriteAllBytesAsync(Path.Combine(directory, "settings.json"), Damaged);
+            using var held = new FileStream(Path.Combine(directory, "user-data.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+
+            Assert.Equal(SettingsLoadStatus.Unavailable, (await store.LoadAsync()).Status);
+            Assert.Empty(Directory.GetFiles(directory, "*.damaged-*"));
         });
 
     [Theory]

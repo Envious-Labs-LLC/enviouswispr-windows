@@ -368,17 +368,19 @@ public partial class App : Application, IAsyncDisposable
 
         try
         {
-            if (loadResult.Status is SettingsLoadStatus.Invalid or SettingsLoadStatus.Migrated)
+            // ONLY AN UPGRADE REPLACES THE .previous COPIES. A damaged file is already copied aside under its own
+            // name, and the older .previous can be the last copy of the person's words (#647).
+            if (loadResult.Status == SettingsLoadStatus.Migrated)
             {
                 await _settingsStore.ResetAsync(settings).ConfigureAwait(true);
-                if (loadResult.Status == SettingsLoadStatus.Invalid)
-                {
-                    _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.SettingsReset));
-                }
             }
             else if (loadResult.Status is not (SettingsLoadStatus.NewerVersion or SettingsLoadStatus.Unavailable))
             {
                 await _settingsStore.SaveAsync(settings).ConfigureAwait(true);
+                if (loadResult.Status == SettingsLoadStatus.Invalid)
+                {
+                    _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.SettingsReset));
+                }
             }
         }
         catch (IOException)

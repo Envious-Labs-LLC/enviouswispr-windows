@@ -629,18 +629,22 @@ public sealed class JsonSettingsStore : ISettingsStore
         int? schemaVersion = null,
         AppError? error = null)
     {
-        var settingsCopy = SetAside(_settingsPath);
         var settings = KeepingEverything(AppSettings.Default) with { HasCompletedOnboarding = true };
+        var hasWordsFile = _userDataPath is not null && File.Exists(_userDataPath);
+        // Read before anything is copied: a start that cannot read the words file gives up having changed nothing.
+        var words = hasWordsFile
+            ? await ReadUserDataFileAsync(_userDataPath!, cancellationToken).ConfigureAwait(false)
+            : null;
+        var settingsCopy = SetAside(_settingsPath);
         string? wordsCopy = null;
         var wordsFileMissing = false;
-        if (_userDataPath is not null && File.Exists(_userDataPath))
+        if (hasWordsFile)
         {
-            var words = await ReadUserDataFileAsync(_userDataPath, cancellationToken).ConfigureAwait(false);
             var both = settings with { UserData = words ?? ReusableUserData.Empty };
             both = ApplyUserDataPostLoadNormalization(both);
             if (words is null || AppSettingsValidator.Validate(both, AppErrorStage.SettingsLoad) is not null)
             {
-                wordsCopy = SetAside(_userDataPath);
+                wordsCopy = SetAside(_userDataPath!);
             }
             else
             {

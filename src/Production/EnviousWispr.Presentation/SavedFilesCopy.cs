@@ -26,15 +26,17 @@ public static class SavedFilesCopy
         var settings = load.DamagedSettingsCopy;
         var words = load.DamagedWordsCopy;
         var keptWords = load.Settings.UserData.CustomWords.Count > 0 || load.Settings.UserData.Snippets.Count > 0;
+        // Default settings turn History on, so someone who had it off is told.
+        const string History = " History is on and keeps dictations until you delete them.";
         (string Title, string Message)? notice = (settings is not null, words is not null, load.WordsFileMissing) switch
         {
             (true, true, _) => ("Saved files set aside",
-                "Your settings and saved words files were damaged and set aside for recovery. EnviousWispr started with default settings and an empty saved list. History was kept, and is now kept until you delete it."),
+                "Your settings and saved words files were damaged and set aside for recovery. EnviousWispr started with default settings and an empty saved list." + History),
             (true, false, true) => ("Settings file set aside",
-                "Your settings file was damaged and set aside for recovery, and your saved words file could not be found. EnviousWispr started with default settings and an empty saved list. History was kept, and is now kept until you delete it."),
+                "Your settings file was damaged and set aside for recovery, and your saved words file could not be found. EnviousWispr started with default settings and an empty saved list." + History),
             (true, false, false) => ("Settings file set aside",
-                "Your settings file was damaged and set aside for recovery. EnviousWispr started with default settings. " +
-                (keptWords ? "Your words and History were kept" : "History was kept") + ", and History is now kept until you delete it."),
+                "Your settings file was damaged and set aside for recovery. EnviousWispr started with default settings." +
+                (keptWords ? " Your words were kept." : "") + History),
             (false, true, _) => ("Saved words file set aside",
                 "Your saved words file was damaged and moved aside for recovery. EnviousWispr started with an empty saved list."),
             (false, false, true) => ("Saved words file not found",
