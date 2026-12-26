@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
@@ -140,6 +141,7 @@ public sealed class CleanupKeepsSpokenWordsTests
     [InlineData("Só um minuto.")]
     [InlineData("Bitte um Antwort.")]
     [InlineData("Det er bra.")]
+    [InlineData("Um, dois, quatro.")]
     public async Task AShortSentenceOfNoKnownLanguageKeepsEveryWord(string said) =>
         Assert.Equal(said, await TypedByParakeet(said));
 
@@ -157,7 +159,7 @@ public sealed class CleanupKeepsSpokenWordsTests
         AssertTyped("whisper", language, said, typed);
 
     private static async Task<string> TypedByParakeet(string said) =>
-        (await Process("parakeet-ultra", null, said)).Output.Text;
+        (await Process(ParakeetModelIds.Final, null, said)).Output.Text;
 
     private static async Task AssertTyped(string engine, string? language, string said, string typed) =>
         Assert.Equal(typed, (await Process(engine, language, said)).Output.Text);

@@ -322,7 +322,8 @@ public sealed class BritishSpellingConverter
             start--;
         }
 
-        return text[start..dot] is "Mr" or "Mrs" or "Ms" or "Mx" or "Dr" or "Prof" or "St";
+        // Not "St": it ends a sentence as "Street" far more often than it titles a saint.
+        return text[start..dot] is "Mr" or "Mrs" or "Ms" or "Mx" or "Dr" or "Prof";
     }
 
     /// <summary>

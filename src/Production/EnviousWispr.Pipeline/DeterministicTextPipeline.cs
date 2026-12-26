@@ -707,11 +707,14 @@ public sealed class DeterministicTextPipeline
             cancellationToken.ThrowIfCancellationRequested();
             return context with
             {
-                // A guess too weak to name the language still says whether the take reads as English.
+                // A guess too weak to name the language still says whether the take reads as English. Neither a
+                // language nor one to learn from means a foreign lean, which protects every word here even when
+                // it was too weak to switch the English number rules off ("Um, dois, quatro.").
                 Text = FillerWordRemover.Remove(
                     context.Text,
                     context.CleanupLanguage ?? (context.LearnLanguage == "en" ? "en" : null),
-                    context.EnglishVeto),
+                    context.EnglishVeto || (context.CleanupLanguage is null && context.LearnLanguage is null &&
+                        context.ConfidenceBucket != DictationConfidenceBucket.None)),
             };
         }
     }

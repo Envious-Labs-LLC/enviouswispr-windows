@@ -44,6 +44,7 @@ public sealed class BritishSpellingConverterTests
         { "Pandora sang. Manila is hot. Dora left", "Pandora sang. Manila is hot. Dora left", 0 },
         { "Pe class, et al and a gray area", "Pe class, et al and a grey area", 1 },
         { "Thank you, Mr. Gray. Ask Mrs. Gray, Dr. Gray or Prof. Gray.", "Thank you, Mr. Gray. Ask Mrs. Gray, Dr. Gray or Prof. Gray.", 0 },
+        { "I moved to Main St. Color matters.", "I moved to Main St. Colour matters.", 1 },
 
         // Names in mid-sentence stay; the same word at a sentence start converts.
         { "We met at the Kennedy Center on Labor Day.", "We met at the Kennedy Center on Labor Day.", 0 },
