@@ -781,6 +781,37 @@ public sealed class PerformanceAndDeliveryFastPathTests
         Assert.Equal(TimeSpan.FromSeconds(1), fakeWorker.AbortDeadline);
     }
 
+    // A finished piece of a long take waits two seconds for a lease before it runs. A card preview that took one
+    // made the text up to two seconds late when the key was let go inside that wait (#557).
+    [Fact]
+    public async Task APreviewOnTheCardHoldsNoCardLease()
+    {
+        var cardOptions = new RuntimeWorkerTranscriptionOptions(
+            WorkerExecutable: "worker.exe",
+            ModelDirectory: "models",
+            Provider: RuntimeProviderKind.Vulkan,
+            ModelPack: ParakeetModelPack.Quantized,
+            IntraOpThreads: 4,
+            Engine: FinalAsrEngine.Whisper,
+            WhisperPack: WhisperModelPack.PreviewSmall,
+            Language: "en");
+        using var arbiter = new RuntimeResourceArbiter();
+        await using var cardPreview = new RuntimeWorkerLivePreviewEngine(cardOptions, arbiter);
+        Assert.False(cardPreview.TakesALease);
+
+        // Holding nothing, it still starts and previews.
+        await using var preview = new RuntimeWorkerLivePreviewEngine(
+            new TrackingPreviewRuntime(),
+            resourceArbiter: null,
+            RuntimeResourceKind.Accelerator,
+            keepWarmBetweenTakes: true);
+        Assert.True((await preview.StartAsync()).Succeeded);
+        var update = await preview.PreviewAsync(
+            new AudioSnapshot(DictationSessionId.Create(), new float[1_600], 16_000, 1),
+            sequence: 0);
+        Assert.True(update.Succeeded);
+    }
+
     [Fact]
     public void OverlayUsesAtomicSetWindowPosSixtyFpsScaleTransformAndCachedLookups()
     {

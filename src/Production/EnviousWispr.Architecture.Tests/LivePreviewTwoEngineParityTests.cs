@@ -221,11 +221,9 @@ public sealed class LivePreviewTwoEngineParityTests
         Assert.Equal("fr", whisperReady.Options.Language);
     }
 
-    // The one case that takes the card, then each condition taken away in turn (#557). Cuda is the card
-    // Parakeet runs on, and its preview stays on the processor.
+    // The one case that takes the card, then each condition taken away in turn (#557).
     [Theory]
     [InlineData(RuntimeProviderKind.Vulkan, true, false, GraphicsMemoryFit.Fits, true)]
-    [InlineData(RuntimeProviderKind.Cuda, true, false, GraphicsMemoryFit.Fits, false)]
     [InlineData(RuntimeProviderKind.Cpu, true, false, GraphicsMemoryFit.Fits, false)]
     [InlineData(RuntimeProviderKind.Vulkan, false, false, GraphicsMemoryFit.Fits, false)]
     [InlineData(RuntimeProviderKind.Vulkan, true, true, GraphicsMemoryFit.Fits, false)]

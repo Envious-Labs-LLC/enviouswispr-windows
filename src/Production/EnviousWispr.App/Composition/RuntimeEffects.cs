@@ -37,9 +37,8 @@ internal sealed class StreamingTranscriptionEffects(RuntimeShell shell) : IStrea
 
     /// <summary>
     /// Finished pieces wait for the release only when they and Live Preview would both run on the processor.
-    /// Beside a preview on the card they keep being read (#557). The preview holds the card's lease for the whole
-    /// take, so each piece waits the transcription engine's two seconds for it and then runs without it. Measured
-    /// on a busy PC, release to text after 90 seconds: 0.1 s this way, 0.7 s with the pieces held back.
+    /// Beside a preview on the card, which holds no lease, they keep being read (#557). Measured on a busy PC,
+    /// release to text after 90 seconds: 0.1 s this way, 0.7 s with the pieces held back.
     /// </summary>
     public bool YieldsToLivePreview =>
         shell.LivePreviewEnabled() &&

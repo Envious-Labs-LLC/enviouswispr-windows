@@ -10,7 +10,7 @@ namespace EnviousWispr.Services.Runtime;
 public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine, IRuntimeResourceScoped
 {
     private readonly Func<IWorkerTranscriptionRuntime>? _replacement;
-    private readonly RuntimeResourceArbiter _resourceArbiter;
+    private readonly RuntimeResourceArbiter? _resourceArbiter;
     private readonly RuntimeResourceKind _resource;
     private readonly TimeSpan _resourceTimeout;
     private readonly bool _keepWarmBetweenTakes;
@@ -29,7 +29,9 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
         TimeSpan? resourceTimeout = null)
         : this(
             CreateRuntime(options),
-            resourceArbiter,
+            // A preview on the card holds no lease there. A finished piece of a long take waits two seconds for
+            // a lease before it runs, and a release inside that wait made the text up to two seconds late (#557).
+            options.Provider == RuntimeProviderKind.Cpu ? resourceArbiter : null,
             options.Provider == RuntimeProviderKind.Cpu
                 ? RuntimeResourceKind.Cpu
                 : RuntimeResourceKind.Accelerator,
@@ -41,18 +43,18 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
     {
     }
 
+    /// <param name="resourceArbiter">Null for a preview that holds no lease, so nothing waits for it.</param>
     /// <param name="replacement">Builds a fresh runtime after an abort retired the one in use; null leaves the engine unable to start again after an abort.</param>
     /// <param name="keepWarmBetweenTakes">Keeps the underlying worker resident across takes while releasing the resource arbiter lease cleanly before Final ASR; respects ModelUnloadPolicy idle/pressure unload.</param>
     internal RuntimeWorkerLivePreviewEngine(
         IWorkerTranscriptionRuntime engine,
-        RuntimeResourceArbiter resourceArbiter,
+        RuntimeResourceArbiter? resourceArbiter,
         RuntimeResourceKind resource,
         TimeSpan? resourceTimeout = null,
         Func<IWorkerTranscriptionRuntime>? replacement = null,
         bool keepWarmBetweenTakes = false)
     {
         ArgumentNullException.ThrowIfNull(engine);
-        ArgumentNullException.ThrowIfNull(resourceArbiter);
         _engine = engine;
         _replacement = replacement;
         _resourceArbiter = resourceArbiter;
@@ -74,6 +76,8 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
     }
 
     internal bool KeepsWarmBetweenTakes => _keepWarmBetweenTakes;
+
+    internal bool TakesALease => _resourceArbiter is not null;
 
     /// <summary>The runtime in use; after an observed abort, the replacement the next start built.</summary>
     internal IWorkerTranscriptionRuntime Runtime => _engine;
@@ -114,21 +118,28 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
             await retired.DisposeAsync().ConfigureAwait(false);
         }
 
-        var acquired = await _resourceArbiter.AcquireAsync(
-            _resource,
-            RuntimeWorkloadKind.LivePreview,
-            _resourceTimeout,
-            cancellationToken).ConfigureAwait(false);
-        if (!acquired.Succeeded)
+        // The lease also says this preview is started, so one that holds nothing keeps a stand-in.
+        var lease = NothingHeld.Instance;
+        if (_resourceArbiter is not null)
         {
-            return new RuntimeWorkerResult(
-                false,
-                RuntimeWorkerState.Faulted,
-                acquired.Error);
+            var acquired = await _resourceArbiter.AcquireAsync(
+                _resource,
+                RuntimeWorkloadKind.LivePreview,
+                _resourceTimeout,
+                cancellationToken).ConfigureAwait(false);
+            if (!acquired.Succeeded)
+            {
+                return new RuntimeWorkerResult(
+                    false,
+                    RuntimeWorkerState.Faulted,
+                    acquired.Error);
+            }
+
+            lease = acquired.Lease!;
         }
 
         _startSucceeded = false;
-        _resourceLease = acquired.Lease;
+        _resourceLease = lease;
         try
         {
             var started = await _engine.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -313,6 +324,13 @@ public sealed class RuntimeWorkerLivePreviewEngine : IAbortableLivePreviewEngine
             _disposed = true;
             GC.SuppressFinalize(this);
         }
+    }
+
+    private sealed class NothingHeld : IAsyncDisposable
+    {
+        public static readonly IAsyncDisposable Instance = new NothingHeld();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private async ValueTask ReleaseResourceAsync()
