@@ -873,8 +873,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _salvageBuffer?.Clear(sessionId);
             timer.Stop();
             _effects.RecordTranscriptionFailed(exception.Error, timer.ElapsedMilliseconds);
+            // The recording file is finished beside the take (#663): asked once it is, and before the reset.
+            await _persistence.WaitForRecordingCopyAsync(sessionId).ConfigureAwait(false);
+            var recordingKept = _persistence.HoldsRecordingOf(sessionId);
             await CompleteAndResetAsync(sessionId, DictationTakeOutcome.Failed, exception.Error.Code).ConfigureAwait(false);
-            _effects.ShowTranscriptionFailed(_persistence.HoldsRecordingOf(sessionId));
+            _effects.ShowTranscriptionFailed(recordingKept);
             if (salvageAttempted && _persistence.HasPendingRecovery)
             {
                 _persistence.ShowPendingRecovery();

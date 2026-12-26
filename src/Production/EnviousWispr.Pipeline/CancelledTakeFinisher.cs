@@ -148,6 +148,7 @@ public sealed class CancelledTakeFinisher(
             outcome = DictationTakeOutcome.Failed;
             errorCode = failure?.Code;
             effects.RecordTranscriptionFailed(failure, timer.ElapsedMilliseconds);
+            await persistence.WaitForRecordingCopyAsync(take.SessionId).ConfigureAwait(false);
             IfNewest(recordings, () => effects.ShowTranscriptionFailed(persistence.HoldsRecordingOf(take.SessionId)));
         }
         finally
