@@ -115,6 +115,7 @@
                         TextChanged="EmailTextBox_TextChanged" />
                     <TextBlock
                         x:Name="EmailValidationText"
+                        AutomationProperties.LiveSetting="Polite"
                         Visibility="Collapsed"
                         Style="{StaticResource BrandHelperStyle}"
                         Foreground="{ThemeResource BrandErrorBrush}"

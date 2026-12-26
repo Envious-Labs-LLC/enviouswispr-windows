@@ -110,6 +110,16 @@ public sealed class KeyboardAndScreenReaderTests
     public void WhatTheEyeSeesIsAlsoSaid(string file, string call) =>
         Assert.Contains(call, Source(file).ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData("Controls/FeedbackPopoverView.xaml", "EmailValidationText")]
+    [InlineData("Pages/Settings/AiPolishSectionView.xaml", "ChatGptSubtitleText")]
+    public void ASpokenTextIsMarkedLive(string file, string name)
+    {
+        var text = XDocument.Load(AppPath(file)).Descendants().Single(element =>
+            element.Attributes().Any(attribute => attribute.Name.LocalName == "Name" && attribute.Value == name));
+        Assert.NotNull(text.Attribute("AutomationProperties.LiveSetting"));
+    }
+
     [Fact]
     public void EveryShortcutBoxAndItsButtonSayWhatTheyAreFor()
     {

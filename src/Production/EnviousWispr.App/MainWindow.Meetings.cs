@@ -499,7 +499,6 @@ public sealed partial class MainWindow
                 Speak(view.MeetingDetailStatusText, status);
             }
 
-
             var durationText = MeetingFormatters.FormatElapsed(TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
             RenderMeetingDetailMetadataAndWarnings(view, record);
 
