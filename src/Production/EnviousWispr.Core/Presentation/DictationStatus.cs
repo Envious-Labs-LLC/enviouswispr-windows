@@ -186,9 +186,22 @@ public readonly record struct DictationStatus(
             _ => "a storage error",
         }) with { OnlyOntoEmptyPill = true };
 
+    /// <summary>This take is being transcribed again after the speech engine failed: nothing to discard.</summary>
+    public static DictationStatus RecoveringSpeech() => new("Recovering speech...", DictationOverlayState.Recovering);
+
+    /// <summary>The same status, drawn only when the pill is empty if <paramref name="only"/>. Ref: #650.</summary>
+    public DictationStatus KeepingWhatIsOnThePill(bool only) => this with { OnlyOntoEmptyPill = only };
+
     /// <summary>Marks a status as one the Transcription card should show.</summary>
     public DictationStatus AboutTheTranscriptionEngine() =>
         this with { DescribesTranscriptionEngine = true };
+
+    /// <summary>Adds the way to the held words; the notice stays long enough to be pressed. Ref: #646.</summary>
+    public DictationStatus OfferingHeldText() => this with
+    {
+        Action = new PillAction("Show text", PillActionKind.OpenHistory, "Show the held text in History"),
+        DwellSeconds = 8.0,
+    };
 
     /// <summary>Attaches an in-panel notice to a live recording status.</summary>
     public DictationStatus WithRecordingNotice(RecordingNoticeKind notice) =>
@@ -265,6 +278,21 @@ public readonly record struct DictationStatus(
     /// </remarks>
     public static DictationStatus LastingWarning(string text) =>
         Warning(text) with { DwellSeconds = Advisory(text).DwellSeconds };
+
+    /// <summary>The button that goes to the AI polish page.</summary>
+    public static readonly PillAction OpenPolishAction =
+        new("Open settings", PillActionKind.OpenPolishSettings, "Open AI polish settings");
+
+    /// <summary>Polish or translation was asked for and did not happen: the line, why, and the way out. Ref: #652.</summary>
+    /// <remarks>The bare polish line keeps a warning's short time; anything more stays long enough to read.</remarks>
+    public static DictationStatus WithoutPolish(PolishShortfall shortfall) =>
+        shortfall is { Headline: PolishShortfall.Unpolished, Reason: null }
+            ? Warning(shortfall.Headline)
+            : LastingWarning(shortfall.Headline) with
+            {
+                Subtitle = shortfall.Reason,
+                Action = shortfall.SettingsCanHelp ? OpenPolishAction : null,
+            };
 
     /// <summary>The capture ended by itself, so the words may stop short. The Mac's sentences. Ref: #621.</summary>
     /// <remarks>IT FOLLOWS THE TAKE'S OWN PILL, so like a late History notice it covers nothing.</remarks>

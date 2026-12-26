@@ -1062,7 +1062,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         var isRichError = !isSaveError && state == DictationOverlayState.Error && status.ErrorVariant != RichErrorVariant.None;
         var isEscapeRecovery = state == DictationOverlayState.EscapeRecovery;
-        var hasSubtitle = !string.IsNullOrWhiteSpace(status.Subtitle) && (isRichError || state == DictationOverlayState.ColdStart);
+        var hasSubtitle = !string.IsNullOrWhiteSpace(status.Subtitle) && (isRichError || state is DictationOverlayState.ColdStart or DictationOverlayState.Warning);
 
         var showWheel = state is DictationOverlayState.Success
             or DictationOverlayState.ColdStart
@@ -1171,8 +1171,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             actionHeight = InlineActionRow.DesiredSize.Height;
         }
 
-        // The advisory's button is added beside its text column, never taken out of it.
-        if (state == DictationOverlayState.Advisory)
+        // The button of an advisory or a held-text notice is added beside its text column, never taken out of it.
+        if (state == DictationOverlayState.Advisory ||
+            (!isRichError && !isSaveError && state is DictationOverlayState.Warning or DictationOverlayState.Error))
         {
             maxOuterWidth += (int)Math.Ceiling(actionReserved);
         }

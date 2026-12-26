@@ -328,6 +328,8 @@ public sealed class PostHogTelemetryClient : IAsyncDisposable
         input["packaging"] = identity.Packaging;
         input["environment"] = identity.Environment;
         input["process_launch_id"] = identity.ProcessLaunchId.ToString("D");
+        // PostHog works out a country and a city from the sender's address unless the event says not to (#659).
+        input["$geoip_disable"] = true;
 
         var kept = TelemetryVolumePolicy.Apply(eventName, input, eventUuid);
         if (kept is null)

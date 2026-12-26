@@ -173,6 +173,8 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.Button OnboardingPresetAltSpaceButton => _onboardingPageView?.OnboardingPresetAltSpaceButton;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingKeyStatusText => _onboardingPageView?.OnboardingKeyStatusText;
     private global::Microsoft.UI.Xaml.Controls.Border OnboardingRehearsalHoldCard => _onboardingPageView?.OnboardingRehearsalHoldCard;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingRehearsalHoldTitleText => _onboardingPageView?.OnboardingRehearsalHoldTitleText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingRehearsalHoldDescText => _onboardingPageView?.OnboardingRehearsalHoldDescText;
     private global::Microsoft.UI.Xaml.Controls.Border OnboardingRehearsalHoldBadge => _onboardingPageView?.OnboardingRehearsalHoldBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock OnboardingRehearsalHoldBadgeText => _onboardingPageView?.OnboardingRehearsalHoldBadgeText;
     private global::Microsoft.UI.Xaml.Controls.Border OnboardingRehearsalDoubleTapCard => _onboardingPageView?.OnboardingRehearsalDoubleTapCard;
@@ -415,7 +417,9 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBox CopyLastHotkeyTextBox => _settingsPageView?.KeybindsSectionView?.CopyLastHotkeyTextBox;
     private global::Microsoft.UI.Xaml.Controls.Button ChangeCopyLastHotkeyButton => _settingsPageView?.KeybindsSectionView?.ChangeCopyLastHotkeyButton;
     private global::Microsoft.UI.Xaml.Controls.TextBlock KeybindCaptureHintText => _settingsPageView?.KeybindsSectionView?.KeybindCaptureHintText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock RecordingCaptureHintText => _settingsPageView?.KeybindsSectionView?.RecordingCaptureHintText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock KeybindConflictText => _settingsPageView?.KeybindsSectionView?.KeybindConflictText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock RecordingCardTakenText => _settingsPageView?.KeybindsSectionView?.RecordingCardTakenText;
 
     // DictationChimesSectionView
     private global::Microsoft.UI.Xaml.Controls.Border SoundSection => _settingsPageView?.ChimesSectionView?.SoundSection;

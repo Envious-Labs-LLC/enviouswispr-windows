@@ -20,7 +20,8 @@ public static class LearnedWordCandidates
     private readonly record struct RawCandidate(
         int RangeStart,
         int RangeLength,
-        string Canonical);
+        string Canonical,
+        bool Taught);
 
     public static IReadOnlyList<LearnedWord> ExtractLearnedWords(IReadOnlyList<CustomWordEntry> customWords)
     {
@@ -46,7 +47,11 @@ public static class LearnedWordCandidates
                 .ToArray();
             if (cleaned.Length > 0)
             {
-                result.Add(new LearnedWord(entry.Replacement.Trim(), cleaned));
+                result.Add(new LearnedWord(entry.Replacement.Trim(), cleaned)
+                {
+                    // Only the built-in word's own entry, edited or not, carries the forms we ship.
+                    ShippedMisspellings = BuiltinWords.FindByEntryId(entry.Id)?.Entry.LearnedAliases ?? [],
+                });
             }
         }
 
@@ -125,7 +130,7 @@ public static class LearnedWordCandidates
         var budgetTimer = Stopwatch.StartNew();
         var settled = SettledRanges(text, knownSpellings);
         var raw = new List<RawCandidate>();
-        var seen = new HashSet<(int Start, int Length, string Word)>();
+        var seen = new Dictionary<(int Start, int Length, string Word), int>();
 
         foreach (var word in learnedWords)
         {
@@ -162,6 +167,7 @@ public static class LearnedWordCandidates
                     break;
                 }
 
+                var taught = !word.ShippedMisspellings.Contains(surface, StringComparer.OrdinalIgnoreCase);
                 var pattern = SurfaceBodyPattern(surface);
                 try
                 {
@@ -179,9 +185,14 @@ public static class LearnedWordCandidates
                             !OverlapsSpan(match.Index, match.Length, settled))
                         {
                             var key = (match.Index, match.Length, word.Canonical);
-                            if (seen.Add(key))
+                            if (!seen.TryGetValue(key, out var at))
                             {
-                                raw.Add(new RawCandidate(match.Index, match.Length, word.Canonical));
+                                seen[key] = raw.Count;
+                                raw.Add(new RawCandidate(match.Index, match.Length, word.Canonical, taught));
+                            }
+                            else if (taught)
+                            {
+                                raw[at] = raw[at] with { Taught = true };
                             }
                         }
 
@@ -235,7 +246,10 @@ public static class LearnedWordCandidates
                 rangeLength: candidate.RangeLength,
                 contextStart: contextStart,
                 contextLength: contextLength,
-                word: candidate.Canonical));
+                word: candidate.Canonical)
+            {
+                Taught = candidate.Taught,
+            });
         }
 
         return questions;

@@ -300,7 +300,7 @@ public sealed class WordImportFromAppsTests : IDisposable
                 new CustomWordEntry("zed", "Zed"),
                 new CustomWordEntry("a,b", "AB"),
                 new CustomWordEntry("line", "one\ntwo"),
-                new CustomWordEntry(new string('x', 201), "long"),
+                new CustomWordEntry(new string('x', CustomWordImport.MaximumFieldLength + 1), "long"),
             ],
             existing);
 

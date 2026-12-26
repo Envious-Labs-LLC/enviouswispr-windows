@@ -22,8 +22,21 @@ namespace EnviousWispr.Core.Presentation;
 /// </remarks>
 public static class DeliveryStatusReport
 {
+    /// <summary>Whether this delivery's message is the one about polish, so its reason is seen.</summary>
+    /// <remarks>
+    /// ONLY WHERE THE WORDS WENT INTO THE APP: a copy-only ending has its own sentence, which is the one the person
+    /// must act on. Not for a remote desktop: whether the keystroke arrived is unknown, which its own line says.
+    /// </remarks>
+    public static bool SaysShortfall(DeliveryResult result) => result is
+    {
+        Delivered: true,
+        ClipboardUncertain: false,
+        Route: not TextDeliveryRoute.ClipboardOnly,
+        RemoteDesktopAppName: null or "",
+    };
+
     /// <summary>Turns a delivery into the sentence shown on the status line, and the pill when one is due.</summary>
-    public static DictationStatus For(DeliveryResult result, bool polishFailed = false) => result switch
+    public static DictationStatus For(DeliveryResult result, PolishShortfall? shortfall = null) => result switch
     {
         // A CLIPBOARD THAT COULD NOT BE GIVEN BACK IS SAID FIRST (#242): the paste borrowed it, the restore
         // failed, and it may now hold these words instead of what the person had copied. Every other arm
@@ -31,12 +44,9 @@ public static class DeliveryStatusReport
         { Delivered: true, ClipboardUncertain: true } =>
             DictationStatus.Warning("Pasted, but your clipboard could not be restored"),
         { ClipboardUncertain: true } =>
-            DictationStatus.Warning("Clipboard unavailable and could not be restored. Text is held safely in memory"),
-        // THE MAC'S LINE, FOUNDER-LOCKED THERE (`DictationNarrator`, `.polishFailed`). Only where the words
-        // went into the app: a copy-only ending has its own sentence, which is the one the person must act on.
-        // Not for a remote desktop: the keystroke was sent and whether it arrived is unknown, which its own line says.
-        { Delivered: true, Route: not TextDeliveryRoute.ClipboardOnly, RemoteDesktopAppName: null or "" } when polishFailed =>
-            DictationStatus.Warning("Pasted without AI polish."),
+            DictationStatus.Warning("Clipboard unavailable and could not be restored. Text is held safely in memory").OfferingHeldText(),
+        // THE MAC'S LINES, FOUNDER-LOCKED THERE (`DictationNarrator`, `.polishFailed`, `.translationFailed`).
+        _ when shortfall is not null && SaysShortfall(result) => DictationStatus.WithoutPolish(shortfall),
         { Delivered: true, Route: TextDeliveryRoute.UiAutomationValue } =>
             DictationStatus.Quiet("Inserted safely in the app you started in"),
 
@@ -68,23 +78,23 @@ public static class DeliveryStatusReport
         { ClipboardFallback: true } => DictationStatus.Warning("Copied. Press Ctrl+V"),
         // NOT "COPIED" AND NOT CTRL+V (#499): the clipboard holds the person's own newer copy, and pasting would
         // put that down instead of what they said.
-        { PasteStopped: true } => DictationStatus.Warning("Paste stopped. Text is held safely in memory"),
+        { PasteStopped: true } => DictationStatus.Warning("Paste stopped. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.ClipboardUnavailable } =>
-            DictationStatus.Warning("Clipboard unavailable. Text is held safely in memory"),
+            DictationStatus.Warning("Clipboard unavailable. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.DirectWriteUnverified } =>
-            DictationStatus.Warning("Insertion could not be verified. Text is held safely in memory"),
+            DictationStatus.Warning("Insertion could not be verified. Text is held safely in memory").OfferingHeldText(),
         // EACH WAY THE WORDS DID NOT LAND HAS ITS OWN SENTENCE (plan-2 step 13), and every one ends
         // the same way: the text is held. Accessibility that did not answer, a delivery cancelled, a
         // delivery whose Windows link was already closed, a fault - the person reads which, and the
         // log carries the same name.
         { RefusalReason: TextDeliveryRefusalReason.AccessibilityUnavailable } =>
-            DictationStatus.Warning("Windows accessibility did not answer. Text is held safely in memory"),
+            DictationStatus.Warning("Windows accessibility did not answer. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.Cancelled } =>
-            DictationStatus.Warning("Text delivery was cancelled. Text is held safely in memory"),
+            DictationStatus.Warning("Text delivery was cancelled. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.DeliveryDisposed } =>
-            DictationStatus.Warning("Text delivery was no longer available. Text is held safely in memory"),
+            DictationStatus.Warning("Text delivery was no longer available. Text is held safely in memory").OfferingHeldText(),
         { RefusalReason: TextDeliveryRefusalReason.DeliveryFaulted } =>
-            DictationStatus.Error("Text delivery failed unexpectedly. Text is held safely in memory"),
+            DictationStatus.Error("Text delivery failed unexpectedly. Text is held safely in memory").OfferingHeldText(),
         _ => DictationStatus.Error("Text delivery stopped safely"),
     };
 }

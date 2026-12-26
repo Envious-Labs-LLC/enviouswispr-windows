@@ -4,6 +4,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Reliability;
@@ -77,13 +78,15 @@ public interface ISessionFinalizationEffects
 
     void ShowTranscribing(bool maxDurationReached) => ShowTranscribing();
 
-    void RecordTranscriptionStarted();
+    /// <param name="sinceRecordingEndedMilliseconds">How long transcription waited after the recording was complete.</param>
+    void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null);
 
     void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds);
 
     void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds);
 
-    void ShowTranscriptionFailed();
+    /// <summary>Says the take could not be transcribed, and whether its recording is kept for the next start.</summary>
+    void ShowTranscriptionFailed(bool recordingKept);
 
     void ShowDelivering();
 
@@ -105,8 +108,9 @@ public interface ISessionFinalizationEffects
     /// <summary>The capture ended by itself, so the words may stop short; said after the take's own status. Ref: #621.</summary>
     void ReportCutShort(DictationSessionId sessionId, AppErrorCode reason);
 
-    /// <summary>A delivery whose text a local polish engine was asked for and did not produce.</summary>
-    void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language) => ReportDelivery(delivery, language);
+    /// <summary>A delivery whose polish or translation was asked for and did not happen.</summary>
+    void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language, PolishShortfall shortfall) =>
+        ReportDelivery(delivery, language);
 
     /// <summary>Notifies the Self-Learning Dictionary watcher when dictated text was pasted into a target.</summary>
     void NotifyPasteCompleted(PasteCompletedEvent paste)
@@ -265,7 +269,8 @@ public interface ISessionFinalization
         DictationTranslationTarget? translationTarget,
         bool escapeRecoveryRequested,
         PublicationFence? takeFence,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        long? recordingEndedAt = null) =>
         RunAsync(
             sessionId,
             audio,
@@ -508,7 +513,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         DictationTranslationTarget? translationTarget,
         bool escapeRecoveryRequested,
         PublicationFence? takeFence,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? recordingEndedAt = null)
     {
         ArgumentNullException.ThrowIfNull(audio);
         using var dictation = DictationScope.Begin(sessionId.Value);
@@ -576,7 +582,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _effects.ShowTranscribing(maxDurationReached);
         }
 
-        _effects.RecordTranscriptionStarted();
+        _effects.RecordTranscriptionStarted(recordingEndedAt is { } ended
+            ? (long)_clock.GetElapsedTime(ended).TotalMilliseconds
+            : null);
         var waitTimer = Stopwatch.StartNew();
         DictationTakeOutcome? accepted = null;
         _effects.ArchiveAudio(audioForTranscription);
@@ -693,9 +701,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     };
                     accepted = outcome is DictationTakeOutcome.Pasted or DictationTakeOutcome.ClipboardOnly ? outcome : null;
                     await CompleteAndResetAsync(sessionId, outcome, DeliveryErrorCodes.For(result.RefusalReason)).ConfigureAwait(false);
-                    if (LocalPolishFailed(finalized.Polish, options.Polish?.Provider.ProviderId))
+                    if (ShortfallFor(finalized, options.Polish?.Provider.ProviderId, result) is { } shortfall)
                     {
-                        _effects.ReportDeliveryWithoutPolish(result, language);
+                        _effects.ReportDeliveryWithoutPolish(result, language, shortfall);
                     }
                     else
                     {
@@ -737,7 +745,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                                         historyRefused = true;
                                         _effects.ReportHistoryNotSaved(sessionId, reason);
                                     },
-                                    microphoneRemoved: microphoneRemoved)
+                                    microphoneRemoved: microphoneRemoved,
+                                    keepForPasteLast: true)
                                 .ConfigureAwait(false);
                             if (cutShort is { } cut && !historyRefused)
                             {
@@ -780,6 +789,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     targetAppName: targetAppName ?? TargetAppNameResolver.Resolve(frozenTarget),
                     notSaved: reason => notSavedReason = reason,
                     microphoneRemoved: microphoneRemoved,
+                    keepForPasteLast: true,
                     cancellationToken: CancellationToken.None)
                 .ConfigureAwait(false);
             _salvageBuffer?.Clear(sessionId);
@@ -867,8 +877,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             _salvageBuffer?.Clear(sessionId);
             timer.Stop();
             _effects.RecordTranscriptionFailed(exception.Error, timer.ElapsedMilliseconds);
+            // The recording file is finished beside the take (#663): asked once it is, and before the reset.
+            await _persistence.WaitForRecordingCopyAsync(sessionId).ConfigureAwait(false);
+            var recordingKept = _persistence.HoldsRecordingOf(sessionId);
             await CompleteAndResetAsync(sessionId, DictationTakeOutcome.Failed, exception.Error.Code).ConfigureAwait(false);
-            _effects.ShowTranscriptionFailed();
+            _effects.ShowTranscriptionFailed(recordingKept);
             if (salvageAttempted && _persistence.HasPendingRecovery)
             {
                 _persistence.ShowPendingRecovery();
@@ -886,10 +899,39 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         }
     }
 
-    /// <summary>A local engine was asked to polish this take and could not; a skipped or disabled polish is not one.</summary>
-    internal static bool LocalPolishFailed(PolishResult? polish, string? providerId) =>
-        providerId is "eg-one" or "ollama" &&
-        polish is { Status: PolishAttemptStatus.Unavailable or PolishAttemptStatus.TimedOut or PolishAttemptStatus.Failed };
+    /// <summary>What to say when polish or translation was asked for and did not happen. Ref: #652.</summary>
+    /// <remarks>
+    /// A skipped or disabled polish is not a failed one, and a request stopped because the person changed the
+    /// choice is not either. A cloud or Ollama cause is explained once; until polish works again the same
+    /// cause gets the short line alone.
+    /// </remarks>
+    private PolishShortfall? ShortfallFor(FinalizedTranscript finalized, string? providerId, DeliveryResult delivery)
+    {
+        var polish = finalized.Polish;
+        var failed = polish is { UsedFallback: true } && polish.Error?.Code != AppErrorCode.Cancelled;
+        if (!failed && !finalized.TranslationMissed)
+        {
+            if (polish is { UsedFallback: false })
+            {
+                _explainedCauses.Clear();
+            }
+
+            return null;
+        }
+
+        var headline = finalized.TranslationMissed ? PolishShortfall.Untranslated : PolishShortfall.Unpolished;
+        // A reason counts as told only once its message is shown, so a copy-only take does not use it up.
+        if (!failed || providerId is null or "eg-one" || polish!.Error is not { Code: var code } ||
+            !DeliveryStatusReport.SaysShortfall(delivery) || !_explainedCauses.Add((providerId, code)))
+        {
+            return new PolishShortfall(headline);
+        }
+
+        var (reason, settingsCanHelp) = PolishShortfall.Cause(providerId, code);
+        return new PolishShortfall(headline, reason, settingsCanHelp);
+    }
+
+    private readonly HashSet<(string Provider, AppErrorCode Code)> _explainedCauses = [];
 
     private async Task CompleteAndResetAsync(
         DictationSessionId sessionId,

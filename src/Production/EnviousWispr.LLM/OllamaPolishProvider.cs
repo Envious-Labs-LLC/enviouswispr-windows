@@ -11,7 +11,10 @@ namespace EnviousWispr.LLM;
 public sealed record OllamaPolishOptions(
     string? Endpoint,
     string ModelId,
-    TimeSpan? RequestTimeout = null)
+    TimeSpan? RequestTimeout = null,
+
+    // Asked before each request is sent; false once the saved choice names another place. Ref: #652.
+    Func<bool>? StillChosen = null)
 {
     public TimeSpan EffectiveRequestTimeout => RequestTimeout ?? TimeSpan.FromSeconds(15);
 }
@@ -461,6 +464,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
                         AppErrorCode.PolishOutputTruncated => PromptCompletionStatus.OutputTruncated,
                         AppErrorCode.PolishEmptyResponse => PromptCompletionStatus.Empty,
                         AppErrorCode.PolishTimedOut => PromptCompletionStatus.TimedOut,
+                        AppErrorCode.Cancelled => PromptCompletionStatus.Cancelled,
                         AppErrorCode.PolishEndpointInvalid or
                             AppErrorCode.PolishProviderUnavailable or
                             AppErrorCode.PolishModelUnavailable or
@@ -626,6 +630,11 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
         OllamaModelInfo model,
         CancellationToken cancellationToken)
     {
+        if (_options.StillChosen?.Invoke() == false)
+        {
+            throw new OllamaPolishException(AppErrorCode.Cancelled, canRetry: false);
+        }
+
         var endpoint = _apiClient.Endpoint ??
             throw new OllamaPolishException(AppErrorCode.PolishEndpointInvalid, canRetry: false);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "api/chat"));
@@ -696,7 +705,8 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
             402 => new(AppErrorCode.PolishQuotaExceeded, canRetry: false),
             403 => new(AppErrorCode.PolishAccessDenied, canRetry: false),
             404 => new(AppErrorCode.PolishModelUnavailable, canRetry: false),
-            408 or 409 or 429 => new(AppErrorCode.PolishProviderServerError, canRetry: true),
+            408 or 409 => new(AppErrorCode.PolishProviderServerError, canRetry: true),
+            429 => new(AppErrorCode.PolishRateLimited, canRetry: true),
             >= 500 and <= 599 => new(AppErrorCode.PolishProviderServerError, canRetry: true),
             >= 400 and <= 499 => new(AppErrorCode.PolishBadRequest, canRetry: false),
             _ => new(AppErrorCode.PolishFailed, canRetry: false),

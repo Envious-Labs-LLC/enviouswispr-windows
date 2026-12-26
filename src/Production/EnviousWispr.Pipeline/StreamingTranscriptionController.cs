@@ -454,7 +454,7 @@ public sealed partial class StreamingTranscriptionController
                         }
                         else
                         {
-                            _streamed.Append(transcript.Text);
+                            _streamed.Append(transcript.Text, PieceSeamCasing.For(transcript));
                             _lastCommittedTranscript = _lastCommittedTranscript is { UsedFallback: true } prior && !transcript.UsedFallback
                                 ? transcript with { UsedFallback = true, DegradedError = prior.DegradedError }
                                 : transcript;
@@ -1001,7 +1001,7 @@ public sealed partial class StreamingTranscriptionController
         var tailElapsedMs = (long)_clock.GetElapsedTime(tailStarted).TotalMilliseconds;
         var joined = new StreamingTranscriptAccumulator();
         joined.Append(headStart);
-        joined.Append(tail.Text);
+        joined.Append(tail.Text, PieceSeamCasing.For(tail));
 
         _logger.Write(new AppLogEntry(
             _clock.GetUtcNow(),
@@ -1255,7 +1255,7 @@ public sealed partial class StreamingTranscriptionController
             degradedError ??= pieceTranscript.DegradedError;
             if (!string.IsNullOrWhiteSpace(pieceTranscript.Text))
             {
-                assembled.Append(pieceTranscript.Text);
+                assembled.Append(pieceTranscript.Text, PieceSeamCasing.For(pieceTranscript));
             }
         }
 

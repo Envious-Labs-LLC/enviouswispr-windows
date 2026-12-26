@@ -520,13 +520,13 @@ public sealed partial class DictionaryPageView : UserControl
         _wordFilterCategory = tag;
         var active = (Style)Application.Current.Resources["BrandTabStripActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTabStripButtonStyle"];
-        WordFilterAllChip.Style = tag == "all" ? active : normal;
-        WordFilterGeneralChip.Style = tag == "general" ? active : normal;
-        WordFilterPersonChip.Style = tag == "person" ? active : normal;
-        WordFilterBrandChip.Style = tag == "brand" ? active : normal;
-        WordFilterAcronymChip.Style = tag == "acronym" ? active : normal;
-        WordFilterDomainChip.Style = tag == "domain" ? active : normal;
-        WordFilterAutoLearnedChip.Style = tag == "auto-learned" ? active : normal;
+        MainWindow.ApplyChosenState(WordFilterAllChip, tag == "all", active, normal);
+        MainWindow.ApplyChosenState(WordFilterGeneralChip, tag == "general", active, normal);
+        MainWindow.ApplyChosenState(WordFilterPersonChip, tag == "person", active, normal);
+        MainWindow.ApplyChosenState(WordFilterBrandChip, tag == "brand", active, normal);
+        MainWindow.ApplyChosenState(WordFilterAcronymChip, tag == "acronym", active, normal);
+        MainWindow.ApplyChosenState(WordFilterDomainChip, tag == "domain", active, normal);
+        MainWindow.ApplyChosenState(WordFilterAutoLearnedChip, tag == "auto-learned", active, normal);
         if (refreshList && !_showSelectedWordsOnly)
         {
             ScheduleRefresh(Host.CurrentCustomWords, debounce: false);
@@ -1238,8 +1238,8 @@ public sealed partial class DictionaryPageView : UserControl
         var active = (Style)Application.Current.Resources["BrandTabStripActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTabStripButtonStyle"];
         var isEdited = string.Equals(_packWordFilter, "edited", StringComparison.Ordinal);
-        PackFilterAllChip.Style = isEdited ? normal : active;
-        PackFilterEditedChip.Style = isEdited ? active : normal;
+        MainWindow.ApplyChosenState(PackFilterAllChip, !isEdited, active, normal);
+        MainWindow.ApplyChosenState(PackFilterEditedChip, isEdited, active, normal);
     }
 
     private void PackDetailBackButton_Click(object sender, RoutedEventArgs e) => ClosePackDetail();

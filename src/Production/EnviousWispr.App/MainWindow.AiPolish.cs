@@ -115,7 +115,7 @@ public sealed partial class MainWindow
     [
         new("None", "Leaves the deterministic transcript unchanged."),
         new("EG-1", "Polishes locally with the bundled Envious Grammar model.", "Recommended"),
-        new("Ollama", "Polishes locally with an Ollama model on this PC."),
+        new("Ollama", "Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers."),
         new("OpenAI", "Sends transcript text directly to your OpenAI account."),
         new("Anthropic", "Sends transcript text directly to your Anthropic account."),
         new("Gemini", "Sends transcript text directly to your Google Gemini account."),
@@ -169,7 +169,7 @@ public sealed partial class MainWindow
     public event Action<string>? EgOneModelDownloadRequested;
 
     /// <summary>The person asked for the running EG-1 model download to stop.</summary>
-    public event Action? EgOneModelDownloadCancelRequested;
+    public event Action<string>? EgOneModelDownloadCancelRequested;
 
     /// <summary>The person confirmed removing an installed EG-1 model size.</summary>
     public event Action<string>? EgOneModelRemoveRequested;
@@ -1191,8 +1191,13 @@ public sealed partial class MainWindow
         EgOneModelDownloadRequested?.Invoke(EnginePolishPresentation.NormalizeEgOneModelId(modelId));
     }
 
-    internal void CancelEgOneDownloadButton_Click(object sender, RoutedEventArgs e) =>
-        EgOneModelDownloadCancelRequested?.Invoke();
+    internal void CancelEgOneDownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string modelId)
+        {
+            EgOneModelDownloadCancelRequested?.Invoke(modelId);
+        }
+    }
 
     internal async void EgOneRefreshMenuItem_Click(object sender, RoutedEventArgs e)
     {
@@ -1226,7 +1231,7 @@ public sealed partial class MainWindow
             EgOneTestLiveStatus.Slow => string.Equals(outcome.Reason, "probe_output_unexpected", StringComparison.Ordinal)
                 ? $"{tier.Title} is running, though its self-check output looked unusual."
                 : $"{tier.Title} is running and ready (warm-up responded slowly).",
-            _ => $"Could not reach {tier.Title}. Open Diagnostics for details.",
+            _ => $"Could not reach {tier.Title}. Restart EnviousWispr and try again.",
         };
         ShowEgOneNotice(notice);
         UpdateEgOneCards();

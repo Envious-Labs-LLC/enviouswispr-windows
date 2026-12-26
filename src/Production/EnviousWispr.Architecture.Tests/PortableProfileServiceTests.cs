@@ -368,7 +368,8 @@ public sealed class PortableProfileServiceTests
         };
         var imported = JsonSettingsStoreTests.CreatePopulatedSettings().ToPortableProfile();
 
-        var applied = current.Apply(imported);
+        // The imported keep time is shorter than this PC's; the person has said yes to it (#651).
+        var applied = current.Apply(imported, shorterKeepTimeAccepted: true);
 
         Assert.Equal(42, applied.LaunchCount);
         Assert.True(applied.HasCompletedOnboarding);

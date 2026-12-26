@@ -339,6 +339,24 @@ public sealed class SessionCompositionTests
     }
 
     [Fact]
+    public async Task AWaitForWorkInFlightEndsWhenThatWorkDoesThoughAdmissionStaysOpen()
+    {
+        // The clock never moves and admission stays open, so only the dictation ending can end the wait (#680).
+        var world = ComposedSessionWorld.Create("hello world", new Deterministic.ManualClock());
+        world.Engine.Hold = true;
+        await world.PressAsync();
+        var release = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
+        await world.Engine.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var wait = world.Coordinator.WaitForInFlightOnExitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(wait.IsCompleted);
+        world.Engine.Release();
+
+        Assert.True(await wait.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(SessionCommandDisposition.Applied, (await release.WaitAsync(TimeSpan.FromSeconds(10))).Disposition);
+    }
+
+    [Fact]
     public async Task AStaleReleaseWaitingInTheQueueDoesNotSwallowTheKeyThatEndsTheNextRecording()
     {
         // THE STALE RELEASE IS PENDING WHEN THE REAL ONE ARRIVES. The next recording's press is still

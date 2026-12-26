@@ -78,7 +78,8 @@ public sealed record RuntimeShell(
     Func<IReadOnlyList<string>>? EnabledVocabularyPackIds = null,
     Func<IReadOnlyDictionary<string, IReadOnlyDictionary<string, VocabularyPackWordOverride>>>? VocabularyPackOverrides = null,
     Func<CancellationToken, Task>? WaitForColdStartEngineAsync = null,
-    Func<bool>? IsColdStartEngineInitializing = null);
+    Func<bool>? IsColdStartEngineInitializing = null,
+    Func<Action?>? CapturePressRefusal = null);
 
 /// <summary>Everything the long-lived session owners are built from.</summary>
 public sealed record RuntimeCompositionParts(
@@ -127,6 +128,9 @@ internal sealed class SessionQueue(RuntimeShell shell, IAppLogger logger)
             return;
         }
 
+        // TAKEN AS THE PRESS IS HANDED ON, so a refusal that arrives late cannot forget a newer press.
+        var forgetPress = signal == PushToTalkSignal.Pressed ? shell.CapturePressRefusal?.Invoke() : null;
+
         try
         {
             var result = await (holdDurationOffset == TimeSpan.Zero &&
@@ -147,6 +151,12 @@ internal sealed class SessionQueue(RuntimeShell shell, IAppLogger logger)
                 signal == PushToTalkSignal.Pressed)
             {
                 shell.View.ShowSessionBusy(holder);
+            }
+
+            // THE KEY FORGETS A REFUSED PRESS, whoever refused it, so the next one starts a recording. Ref: #645.
+            if (result.Disposition == SessionCommandDisposition.Busy || result.PressRefused)
+            {
+                forgetPress?.Invoke();
             }
 
             if (result.WasQueued)

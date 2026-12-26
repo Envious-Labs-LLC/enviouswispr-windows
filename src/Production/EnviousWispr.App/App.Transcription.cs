@@ -27,6 +27,9 @@ public partial class App
     private bool _previewCardSetAside;
     // Replaced, never changed in place, so a reader on another thread sees one whole set.
     private volatile HashSet<FinalAsrEngine> _installedFinalEngines = new HashSet<FinalAsrEngine>();
+
+    // An empty set before the models were looked for says nothing about what is installed.
+    private volatile bool _speechModelsLooked;
     private readonly Lock _installedFinalEnginesGate = new();
     /// <summary>Why <see cref="_previewEngine"/> could not be built, or null when it was.</summary>
     /// <remarks>
@@ -191,6 +194,8 @@ public partial class App
         var cohereSmallDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Small).ConfigureAwait(true);
         RecordInstalled(FinalAsrEngine.CohereLarge, cohereLargeDirectory is not null);
         RecordInstalled(FinalAsrEngine.CohereSmall, cohereSmallDirectory is not null);
+        _speechModelsLooked = true;
+        AnnounceMeetingCaptureHealth(); // A recording that started during the look hears it now.
         _meetingUiHost?.NotifyStateChanged();
         // A model picked and never downloaded (cancelled, no network, app closed) must not leave
         // dictation off: another one runs, and the choice stays so the chooser still offers it.
@@ -221,10 +226,15 @@ public partial class App
         if (modelDirectory is null)
         {
             RecordAppLaunchedOnce(hardware: null, hasParakeet: hasParakeet, hasWhisper: hasWhisper);
-            SetStartupTranscriptionStatus(
-                DictationStatus.Advisory(
-                        "Local transcription model is not installed", StatusActions.OpenTranscription)
-                    .AboutTheTranscriptionEngine());
+            // Before setup is finished the model is not missing: setup is about to fetch it.
+            if (_settings.HasCompletedOnboarding)
+            {
+                SetStartupTranscriptionStatus(
+                    DictationStatus.Advisory(
+                            "Local transcription model is not installed", StatusActions.OpenTranscription)
+                        .AboutTheTranscriptionEngine());
+            }
+
             _window?.SetTranscriptionReadiness(SpeechEngineReadiness.NotInstalled, engine);
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,

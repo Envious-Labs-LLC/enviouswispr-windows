@@ -774,6 +774,8 @@ public sealed class DictationSessionCoordinatorTests
 
         Assert.DoesNotContain("CancelProcessing", body, StringComparison.Ordinal);
         Assert.Contains("InterruptAsync(transition)", body, StringComparison.Ordinal);
+        // Unlock and resume say nothing: "ready" may not be true, and it hid where the words went (#650).
+        Assert.DoesNotContain("SetSessionStatus", body, StringComparison.Ordinal);
     }
 
     [Fact]

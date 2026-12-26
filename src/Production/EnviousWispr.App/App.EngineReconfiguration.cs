@@ -42,6 +42,9 @@ public partial class App
             }
 
             await ConfigureTranscriptionAsync(_settings.Preferences.Dictation.FinalEngine).ConfigureAwait(true);
+
+            // A rescue that had no engine, or gave up with another one, gets its turn now. Ref: #650.
+            PostToLiveWindow(_ => StartStartupRecoveryReplay());
         }
         finally
         {

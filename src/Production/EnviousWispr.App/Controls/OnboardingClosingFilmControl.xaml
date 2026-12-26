@@ -720,7 +720,7 @@
                         </Grid>
                     </Border>
 
-                    <!-- Bottom card: Bring your words with you -> Your Words -> Import -->
+                    <!-- Bottom card: Bring your words with you -> Dictionary -> Import -->
                     <Border
                         x:Name="YoursWordsCard"
                         Padding="18,14,18,14"
@@ -749,7 +749,7 @@
                                 Style="{StaticResource BrandAccentChipStyle}">
                                 <TextBlock
                                     Style="{StaticResource BrandAccentChipTextStyle}"
-                                    Text="Check out Your Words -&gt; Import" />
+                                    Text="Check out Dictionary -&gt; Import" />
                             </Border>
                         </StackPanel>
                     </Border>

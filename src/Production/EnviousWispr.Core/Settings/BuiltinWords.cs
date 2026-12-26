@@ -86,6 +86,9 @@ public static class BuiltinWords
             builtinId: "enviousmeet",
             replacement: "EnviousMeet",
             aliases: ["Envious Meet", "envious meat", "envious need", "Envious Me", "EnviousMe"],
+            // Ordinary English too ("an envious need"): swapped only when the check reads them in the sentence.
+            // "EnviousMe" goes with them, or "envious me" would still be joined into it.
+            learnedAliases: ["envious meat", "envious need", "Envious Me", "EnviousMe"],
             category: WordCategory.Brand),
         new(
             builtinId: "macos",

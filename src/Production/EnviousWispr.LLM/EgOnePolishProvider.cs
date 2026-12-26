@@ -119,6 +119,9 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
 
     public void TerminateRuntimeImmediately() => _runtime.TerminateImmediately();
 
+    /// <summary>The person asked for a test: earlier failed starts do not stand in its way. Ref: #652.</summary>
+    public void ForgetFailedStarts() => (_runtime as EgOneServerManager)?.ForgetFailedStarts();
+
     public Task<bool> TryPreWakeAsync(CancellationToken cancellationToken = default) =>
         _disposed
             ? Task.FromResult(false)

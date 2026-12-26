@@ -1095,6 +1095,10 @@ public sealed partial class MainWindow
             _selectedWhisperLanguage = newLanguage;
             ApplySettingsToControls();
         }
+        else
+        {
+            ExplainNotSaved();
+        }
     }
 
     /// <summary>The model the language has to suit: the chosen one, or the one standing in for it.</summary>

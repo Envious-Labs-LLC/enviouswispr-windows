@@ -94,7 +94,14 @@ public static class AudioQuietCut
     /// of its loud tenth, in 40 ms frames. The measure is the Mac's (<c>WhisperSilentTailFilter</c>). Quiet words are
     /// quiet by it too, so it never decides alone that nothing was said. Ref: #609.
     /// </summary>
-    public static bool IsQuietAgainst(ReadOnlySpan<float> stretch, ReadOnlySpan<float> dictation, int sampleRate = DefaultSampleRate)
+    public static bool IsQuietAgainst(ReadOnlySpan<float> stretch, ReadOnlySpan<float> dictation, int sampleRate = DefaultSampleRate) =>
+        ClearSoundMs(stretch, dictation, sampleRate) is < QuietStretchVoicedMs;
+
+    /// <summary>
+    /// How much (ms) of a stretch is louder than the line <see cref="IsQuietAgainst"/> draws from the dictation;
+    /// null when the dictation holds no whole frame to draw it from.
+    /// </summary>
+    public static int? ClearSoundMs(ReadOnlySpan<float> stretch, ReadOnlySpan<float> dictation, int sampleRate = DefaultSampleRate)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sampleRate, 0);
 
@@ -102,7 +109,7 @@ public static class AudioQuietCut
         var levels = FrameLevels(dictation, frameSamples);
         if (levels.Length == 0)
         {
-            return false;
+            return null;
         }
 
         Array.Sort(levels);
@@ -116,7 +123,7 @@ public static class AudioQuietCut
             }
         }
 
-        return voiced * TailPreserveFrameMs < QuietStretchVoicedMs;
+        return voiced * TailPreserveFrameMs;
     }
 
     // The level of every whole frame; a part frame at the end is left out.

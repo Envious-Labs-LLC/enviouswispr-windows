@@ -73,7 +73,7 @@ public sealed class HistoryNotSavedTests
 
         await Take(world, PushToTalkSignal.Cancelled);
 
-        Assert.Equal("The dictation is ready to copy on Home.", Assert.Single(world.View.Notices).Message);
+        Assert.Equal("The dictation is ready to copy in History.", Assert.Single(world.View.Notices).Message);
         Assert.Equal(Unsaved, Assert.Single(world.View.Statuses, status => status.OnlyOntoEmptyPill).Text);
     }
 

@@ -3562,7 +3562,7 @@ public sealed partial class DesignSystemTokenTests
 
         Assert.DoesNotContain(window.Descendants(), e => (string?)e.Attribute(xaml + "Name") == "RetentionDaysBox");
         var retentionCombo = FindNamedElement(window, "RetentionDaysComboBox");
-        Assert.Equal("ComboBox", retentionCombo.Name.LocalName);
+        Assert.Equal("KeepTimeComboBox", retentionCombo.Name.LocalName);
         Assert.Equal("{StaticResource BrandTrimmedDisplayNameTemplate}", (string?)retentionCombo.Attribute("ItemTemplate"));
 
         foreach (var boxName in new[] { "AutoStopSecondsBox", "DiagnosticRetentionDaysBox" })
@@ -3733,7 +3733,7 @@ public sealed partial class DesignSystemTokenTests
         Assert.DoesNotContain("FitWindowToOnboardingOnce", navigation, StringComparison.Ordinal);
         Assert.DoesNotContain("FitWindowToOnboardingOnce", pages, StringComparison.Ordinal);
 
-        var showStart = navigation.IndexOf("private void ShowOnboarding(bool show)", StringComparison.Ordinal);
+        var showStart = navigation.IndexOf("private void ShowOnboarding(bool show,", StringComparison.Ordinal);
         Assert.True(showStart >= 0, "ShowOnboarding(bool show) not found in MainWindow.Navigation.cs.");
         var showBody = navigation[showStart..Math.Min(navigation.Length, showStart + 2_200)];
 

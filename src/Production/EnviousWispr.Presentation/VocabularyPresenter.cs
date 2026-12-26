@@ -1158,7 +1158,7 @@ public sealed class VocabularyPresenter
         });
     }
 
-    /// <summary>Adds a snippet, replacing any snippet of the same name; the list stays sorted by name.</summary>
+    /// <summary>Adds a snippet; the list stays sorted by name. Invisible characters are not saved.</summary>
     /// <remarks>
     /// JUDGED INSIDE THE GATE, against the snippets that are there when it happens, by
     /// <see cref="SnippetRules.Validate"/>: a trigger nobody can say, an empty text, or a trigger another
@@ -1168,6 +1168,9 @@ public sealed class VocabularyPresenter
     public Task<SettingsSaveResult<SnippetSaveOutcome>> AddSnippetAsync(SnippetEntry snippet)
     {
         ArgumentNullException.ThrowIfNull(snippet);
+        snippet = new SnippetEntry(
+            SnippetImportTextPolicy.WithoutRefused(snippet.Name),
+            SnippetImportTextPolicy.WithoutRefused(snippet.Body));
         return ChangeAsync(data =>
         {
             var refusal = SnippetRules.Validate(snippet, data.Snippets, out var clash);
@@ -1178,7 +1181,6 @@ public sealed class VocabularyPresenter
 
             return (data.WithSnippets(
                     data.Snippets
-                        .Where(entry => !string.Equals(entry.Name, snippet.Name, StringComparison.OrdinalIgnoreCase))
                         .Append(snippet)
                         .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
                         .ToArray()),
@@ -1289,7 +1291,9 @@ public sealed class VocabularyPresenter
         ArgumentNullException.ThrowIfNull(trigger);
         ArgumentNullException.ThrowIfNull(body);
 
-        var updated = new SnippetEntry(trigger.Trim(), body);
+        var updated = new SnippetEntry(
+            SnippetImportTextPolicy.WithoutRefused(trigger).Trim(),
+            SnippetImportTextPolicy.WithoutRefused(body));
         return ChangeAsync(data =>
         {
             if (FindSnippetIndex(data.Snippets, original) < 0)

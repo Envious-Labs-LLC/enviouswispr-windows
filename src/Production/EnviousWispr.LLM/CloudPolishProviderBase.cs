@@ -18,6 +18,11 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
     private static readonly TimeSpan[] RetryDelays =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)];
 
+    // A TAKE IS WAITING AND NOTHING ANSWERED (#652): with no network the words were held back four seconds.
+    // A service that did answer, and a meeting summary, keep the longer pauses above.
+    private static readonly TimeSpan[] UnreachedRetryDelays =
+        [TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400)];
+
     private readonly IApiKeyStore _apiKeyStore;
     private readonly HttpClient _httpClient;
     private readonly TimeSpan _requestTimeout;
@@ -40,7 +45,9 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
         Options = options;
         _requestTimeout = options.EffectiveRequestTimeout;
         _httpClient = SharedHttpClients.CreateClient(
-            messageHandler,
+            options.StillChosen is { } stillChosen
+                ? new OnlyWhileChosenHandler(stillChosen, messageHandler ?? SharedHttpClients.GetHandler())
+                : messageHandler,
             HttpClientProfile.Default,
             Timeout.InfiniteTimeSpan);
         _delay = delay ?? Task.Delay;
@@ -349,9 +356,9 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
                     await _delay(RetryDelays[attempt], timeoutCancellation.Token)
                         .ConfigureAwait(false);
                 }
-                catch (HttpRequestException) when (attempt < RetryDelays.Length)
+                catch (HttpRequestException) when (attempt < UnreachedRetryDelays.Length)
                 {
-                    await _delay(RetryDelays[attempt], timeoutCancellation.Token)
+                    await _delay(UnreachedRetryDelays[attempt], timeoutCancellation.Token)
                         .ConfigureAwait(false);
                 }
                 catch (CloudPolishException exception)
@@ -491,6 +498,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
             AppErrorCode.PolishCredentialUnreadable or
             AppErrorCode.PolishChatGptPlanSessionExpired => PromptCompletionStatus.CredentialMissing,
         AppErrorCode.PolishProviderUnavailable => PromptCompletionStatus.Unavailable,
+        AppErrorCode.Cancelled => PromptCompletionStatus.Cancelled,
         AppErrorCode.PolishApiKeyRejected or
             AppErrorCode.PolishAccessDenied or
             AppErrorCode.PolishQuotaExceeded or
@@ -629,6 +637,19 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
         GC.SuppressFinalize(this);
         return ValueTask.CompletedTask;
     }
+}
+
+/// <summary>
+/// The last step before the person's words leave this PC: once the choice that built the provider has
+/// moved, nothing more is sent. A retry, the next piece of a long text and the next part of a meeting
+/// summary all pass here. Ref: #652.
+/// </summary>
+internal sealed class OnlyWhileChosenHandler(Func<bool> stillChosen, HttpMessageHandler inner) : DelegatingHandler(inner)
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        stillChosen()
+            ? base.SendAsync(request, cancellationToken)
+            : throw new CloudPolishException(AppErrorCode.Cancelled, canRetry: false);
 }
 
 internal sealed class CloudPolishException(AppErrorCode errorCode, bool canRetry) : Exception

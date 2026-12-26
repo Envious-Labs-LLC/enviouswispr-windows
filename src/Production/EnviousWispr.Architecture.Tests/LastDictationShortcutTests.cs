@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -280,6 +281,21 @@ public sealed class LastDictationShortcutTests
         var taken = new[] { new HotkeyGesture(HotkeyModifiers.None, "F8") };
 
         Assert.Equal(expected, WindowsPushToTalkHook.ResolveOptional(configured, taken).State);
+    }
+
+    /// <summary>Another program holding the add-a-word key left the record key dead too (#645).</summary>
+    [Fact]
+    public void ATakenSideKeyIsLeftToTheProgramThatHoldsIt()
+    {
+        var gesture = new HotkeyGesture(HotkeyModifiers.Control | HotkeyModifiers.Alt, "W");
+
+        var resolved = WindowsPushToTalkHook.ResolveSideKey(
+            gesture,
+            'W',
+            (_, _) => new AppError(AppErrorCode.HotkeyConflict, AppErrorStage.HotkeyConfiguration, CanRetry: true));
+
+        Assert.Equal(LastDictationShortcutState.Unavailable, resolved.State);
+        Assert.Equal(0u, resolved.Binding!.Value.VirtualKey);
     }
 
     [Fact]

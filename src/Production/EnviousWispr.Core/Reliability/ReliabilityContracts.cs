@@ -136,10 +136,15 @@ public enum RecoveryTextLoadStatus
     Unavailable,
 }
 
+/// <param name="HeldThisRun">
+/// The words were held by this run of the app; false for words found from an earlier one. The recovery
+/// card words itself by it. Never stored: a record read from disk is from earlier. Ref: #646.
+/// </param>
 public sealed record RecoveryTextRecord(
     DictationSessionId SessionId,
     DateTimeOffset CreatedAt,
-    string Text);
+    string Text,
+    bool HeldThisRun = false);
 
 public sealed record RecoveryTextLoadResult(
     RecoveryTextLoadStatus Status,

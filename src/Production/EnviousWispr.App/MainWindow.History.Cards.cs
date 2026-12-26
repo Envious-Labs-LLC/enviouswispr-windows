@@ -181,6 +181,7 @@ public sealed partial class MainWindow
         if (_renderedItemsById.TryGetValue(id, out var shown))
         {
             shown.SetCopiedPrimary(true);
+            AnnounceCopied(HistoryList);
         }
 
         _ = ResetPrimaryCopyBadgeAfterDelayAsync(id, version);
@@ -609,10 +610,8 @@ public sealed partial class MainWindow
         }
         if (HistorySelectAllButton is not null)
         {
-            var allSelected = _allMatchingSelected
-                || (_historyMatchingCount > 0
-                    && _renderedHistoryItems.Count == _historyMatchingCount
-                    && _renderedHistoryItems.All(item => _selectedHistoryIds.Contains(item.Id)));
+            // The same rule the click uses: every entry the search and filters match is ticked.
+            var allSelected = _historyMatchingCount > 0 && _selectedHistoryIds.Count == _historyMatchingCount;
             HistorySelectAllButton.IsEnabled = _historyMatchingCount > 0 && !busy;
             HistorySelectAllButton.Content = allSelected ? "Deselect all matching" : "Select all matching";
         }

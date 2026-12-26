@@ -168,12 +168,10 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
 
     private WindowsPushToTalkHook(
         HotkeyGesture gesture,
-        HotkeyGesture cancelGesture,
-        HotkeyGesture quickAddGesture,
         DictationRecordingMode recordingMode,
         uint virtualKey,
-        uint cancelVirtualKey,
-        uint quickAddVirtualKey,
+        OptionalShortcut cancel,
+        OptionalShortcut quickAdd,
         OptionalShortcut pasteLast,
         OptionalShortcut copyLast,
         OptionalShortcut recordUnpolished,
@@ -190,13 +188,15 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         RecordTranslateGesture = recordTranslate.Gesture;
         RecordTranslateState = recordTranslate.State;
         _recordTranslateEligible = recordTranslateEligible;
-        CancelGesture = cancelGesture;
-        QuickAddGesture = quickAddGesture;
+        CancelGesture = cancel.Gesture!.Value;
+        CancelState = cancel.State;
+        QuickAddGesture = quickAdd.Gesture!.Value;
+        QuickAddState = quickAdd.State;
         RecordingMode = recordingMode;
         _edgeTracker = new HotkeyEdgeTracker(
             new HotkeyBinding(virtualKey, gesture.Modifiers),
-            new HotkeyBinding(cancelVirtualKey, cancelGesture.Modifiers),
-            new HotkeyBinding(quickAddVirtualKey, quickAddGesture.Modifiers),
+            cancel.Binding!.Value,
+            quickAdd.Binding!.Value,
             recordingMode,
             KeyboardLayoutTyping.TypesInForegroundLayout,
             pasteLast.Binding,
@@ -264,7 +264,12 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
 
     public HotkeyGesture CancelGesture { get; }
 
+    /// <summary>Unavailable when another program holds the cancel key: it is left to that program.</summary>
+    public LastDictationShortcutState CancelState { get; }
+
     public HotkeyGesture QuickAddGesture { get; }
+
+    public LastDictationShortcutState QuickAddState { get; }
 
     /// <summary>Paste Last Dictation's shortcut, when it is listening.</summary>
     public HotkeyGesture? PasteLastGesture { get; }
@@ -398,15 +403,15 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         }
 
         // A MODIFIER SET CANNOT BE PROBED: RegisterHotKey needs a key, and there is none for another app to hold.
-        var conflict = (virtualKey == 0 ? null : ProbeConflict(gesture, virtualKey)) ??
-            ProbeConflict(cancelGesture, cancelVirtualKey) ??
-            ProbeConflict(quickAddGesture, quickAddVirtualKey);
+        var conflict = virtualKey == 0 ? null : ProbeConflict(gesture, virtualKey);
         if (conflict is not null)
         {
             error = conflict;
             return false;
         }
 
+        var cancel = ResolveSideKey(cancelGesture, cancelVirtualKey, ProbeConflict);
+        var quickAdd = ResolveSideKey(quickAddGesture, quickAddVirtualKey, ProbeConflict);
         var taken = new List<HotkeyGesture> { gesture, cancelGesture, quickAddGesture };
         var pasteLast = ResolveOptional(configuredPasteLastGesture, taken);
         if (pasteLast.Gesture is { } pasteGesture)
@@ -432,12 +437,10 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         {
             hook = new WindowsPushToTalkHook(
                 gesture,
-                cancelGesture,
-                quickAddGesture,
                 recordingMode,
                 virtualKey,
-                cancelVirtualKey,
-                quickAddVirtualKey,
+                cancel,
+                quickAdd,
                 pasteLast,
                 copyLast,
                 recordUnpolished,
@@ -661,6 +664,21 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
 
     public void SetRecordingActive(bool active) => _edgeTracker.SetRecordingActive(active);
 
+    /// <summary>
+    /// Taken as a press is handed on: what to call if the app refuses it. See <see cref="HotkeyEdgeTracker.RefusePress"/>.
+    /// </summary>
+    public Action CapturePressRefusal()
+    {
+        var press = _edgeTracker.PressNumber;
+        return () => _edgeTracker.RefusePress(press);
+    }
+
+    /// <summary>Whether Windows still refuses this saved key: asked before a retry, so a working hook is left alone.</summary>
+    public static bool IsStillTaken(string configuredGesture) =>
+        HotkeyGestureParser.Parse(configuredGesture).Gesture is { } gesture &&
+        WindowsVirtualKeyMap.TryMap(gesture.Key, out var virtualKey) &&
+        ProbeConflict(gesture, virtualKey) is not null;
+
     public void SetCancelArmed(bool armed) => _edgeTracker.SetCancelArmed(armed);
 
     public void SetPasteWaitArmed(bool armed) => _edgeTracker.SetPasteWaitArmed(armed);
@@ -787,6 +805,18 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         LastDictationShortcutState State,
         HotkeyGesture? Gesture = null,
         HotkeyBinding? Binding = null);
+
+    /// <summary>
+    /// The cancel and add-a-word keys. One another program holds is left out rather than failing the whole hook: its
+    /// binding is key 0, which the keyboard never sends, so the other program keeps the key.
+    /// </summary>
+    internal static OptionalShortcut ResolveSideKey(
+        HotkeyGesture gesture,
+        uint virtualKey,
+        Func<HotkeyGesture, uint, AppError?> probe) =>
+        probe(gesture, virtualKey) is null
+            ? new(LastDictationShortcutState.Bound, gesture, new HotkeyBinding(virtualKey, gesture.Modifiers))
+            : new(LastDictationShortcutState.Unavailable, gesture, new HotkeyBinding(0, HotkeyModifiers.None));
 
     /// <summary>
     /// A last-dictation shortcut needs an ordinary key: a modifier-only gesture has no key-down of its own to fire on,

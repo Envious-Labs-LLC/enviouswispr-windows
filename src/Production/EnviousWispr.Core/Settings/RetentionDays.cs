@@ -27,6 +27,9 @@ public static class RetentionDays
 
     public const int DiagnosticMaximum = 90;
 
+    /// <summary>Whether going from one History keep time to another deletes anything sooner. Zero keeps for ever.</summary>
+    public static bool Shortens(int fromDays, int toDays) => toDays > 0 && (fromDays <= 0 || toDays < fromDays);
+
     /// <summary>
     /// The whole number of days a day field is asking for, within its bounds.
     /// </summary>

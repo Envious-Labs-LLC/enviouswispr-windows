@@ -247,7 +247,7 @@ public static class SnippetCsvParser
     private enum State { FieldStart, Unquoted, Quoted, QuoteInQuoted }
 
     /// <summary>Every record in order, with whether it was written explicitly (a quote or a comma appeared).</summary>
-    internal static IEnumerable<(IReadOnlyList<string> Fields, bool Explicit)> Scan(string text)
+    internal static IEnumerable<(IReadOnlyList<string> Fields, bool Explicit)> Scan(string text, char delimiter = ',')
     {
         var record = new List<string>();
         var field = new StringBuilder();
@@ -280,7 +280,7 @@ public static class SnippetCsvParser
                         isExplicit = true;
                         state = State.Quoted;
                     }
-                    else if (c == ',')
+                    else if (c == delimiter)
                     {
                         isExplicit = true;
                         record.Add(field.ToString());
@@ -333,7 +333,7 @@ public static class SnippetCsvParser
                         field.Append('"');
                         state = State.Quoted;
                     }
-                    else if (c == ',')
+                    else if (c == delimiter)
                     {
                         record.Add(field.ToString());
                         field.Clear();
@@ -373,14 +373,64 @@ public static class SnippetCsvParser
         SnippetLineListParser.TrimHorizontal(record[0]).ToLowerInvariant() is "trigger" or "name" or "snippet" &&
         SnippetLineListParser.TrimHorizontal(record[1]).ToLowerInvariant() is "expansion" or "text";
 
+    /// <summary>A spreadsheet's "sep=;" or "sep=," first line: what it names, taken off the text so it is no snippet.</summary>
+    private static char? TakeDeclaredDelimiter(ref string text)
+    {
+        var end = text.IndexOfAny(['\r', '\n']);
+        var firstLine = (end < 0 ? text : text[..end]).Trim().ToLowerInvariant();
+        if (firstLine is not ("sep=;" or "sep=,"))
+        {
+            return null;
+        }
+
+        // Its line break stays, so a later message still names the right line.
+        text = end < 0 ? string.Empty : text[end..];
+        return firstLine[^1];
+    }
+
+    /// <summary>A semicolon when the header is written with one, or when every first column ends at one. Ref: #651.</summary>
+    private static char DelimiterOf(string text)
+    {
+        try
+        {
+            var records = 0;
+            foreach (var (record, isExplicit) in Scan(text, ';'))
+            {
+                if (!isExplicit && record.Count == 1 && SnippetLineListParser.TrimHorizontal(record[0]).Length == 0)
+                {
+                    continue;
+                }
+
+                if (records == 0 && IsHeader(record))
+                {
+                    return ';';
+                }
+
+                if (record.Count < 2 || record[0].Contains(','))
+                {
+                    return ',';
+                }
+
+                records++;
+            }
+
+            return records > 0 ? ';' : ',';
+        }
+        catch (SnippetImportException)
+        {
+            return ',';
+        }
+    }
+
     /// <summary>Reads a CSV. A physically blank line is nothing; a record written explicitly with nothing in it is counted.</summary>
     public static SnippetParseResult Parse(string text, int limit)
     {
         ArgumentNullException.ThrowIfNull(text);
+        var delimiter = TakeDeclaredDelimiter(ref text) ?? DelimiterOf(text);
         var candidates = new List<SnippetImportCandidate>();
         var skipped = 0;
         var first = true;
-        foreach (var (record, isExplicit) in Scan(text))
+        foreach (var (record, isExplicit) in Scan(text, delimiter))
         {
             if (!isExplicit && record.Count == 1 && SnippetLineListParser.TrimHorizontal(record[0]).Length == 0)
             {

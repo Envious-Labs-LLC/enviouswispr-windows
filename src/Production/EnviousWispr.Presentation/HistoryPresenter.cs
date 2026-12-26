@@ -286,6 +286,42 @@ public sealed class HistoryPresenter
         }
     }
 
+    /// <summary>
+    /// What a keep time of <paramref name="days"/> days would delete at once, or null when History cannot say.
+    /// A meeting is never deleted by the keep time. Ref: #651.
+    /// </summary>
+    public async Task<HistoryRemoval?> CountOlderThanAsync(int days, CancellationToken cancellationToken = default)
+    {
+        if (!_admission.TryEnter(out var lease))
+        {
+            return null;
+        }
+
+        using (lease)
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
+            try
+            {
+                var now = _clock.GetUtcNow();
+                var loaded = await _history
+                    .LoadAsync(_preferences().RetentionDays, now, stop.Token)
+                    .ConfigureAwait(false);
+                if (loaded.Status is not (HistoryLoadStatus.Loaded or HistoryLoadStatus.Missing))
+                {
+                    return null;
+                }
+
+                var cutoff = now - TimeSpan.FromDays(days);
+                var older = loaded.Entries.Where(entry => entry.MeetingId is null && entry.CreatedAt < cutoff).ToArray();
+                return new HistoryRemoval(older.Length, older.Count(entry => entry.AudioFileName is not null));
+            }
+            catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
+            {
+                return null;
+            }
+        }
+    }
+
     /// <summary>The person closed the notice about a repaired history file.</summary>
     public async Task DismissRepairNoticeAsync()
     {

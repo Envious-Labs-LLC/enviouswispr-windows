@@ -26,8 +26,9 @@ public partial class App
 
         if (_modelDelivery is { IsCompleted: false } existing)
         {
-            // A graphics card check gives way to a click, as the silent upgrade does.
-            if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
+            // A graphics card check gives way to a click, as the silent upgrade does. A download the person
+            // asked for does not, even with a check running beside it (#652).
+            if (!_isSilentParakeetUpgrade && (_modelDownload is not null || !TryStopGraphicsCheck()))
             {
                 return;
             }
@@ -156,7 +157,17 @@ public partial class App
         }
     }
 
-    private void OnModelDownloadCancelRequested() => _modelDownload?.Cancel();
+    // A download Setup left running is Setup's to stop: the speech and EG-1 cards offer Cancel for it too.
+    private void OnModelDownloadCancelRequested()
+    {
+        if (_modelDownload is null && _activeOnboardingCoordinator?.Snapshot.Speech.CanCancel == true)
+        {
+            OnOnboardingDualDownloadCancelRequested();
+            return;
+        }
+
+        _modelDownload?.Cancel();
+    }
 
     private ModelProvisioner CreateBundledProvisioner()
     {
@@ -175,7 +186,7 @@ public partial class App
         var existing = _modelDelivery;
         if (existing is { IsCompleted: false })
         {
-            if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
+            if (!_isSilentParakeetUpgrade && (_modelDownload is not null || !TryStopGraphicsCheck()))
             {
                 refused(EnginePolishPresentation.ModelDeliveryBusyNotice);
                 return;

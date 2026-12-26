@@ -397,7 +397,6 @@ public sealed partial class MainWindow
         {
             box.GotFocus += (_, _) =>
             {
-                ForgetKeybindChord();
                 if (_suppressFocusKeybindCapture)
                 {
                     _suppressFocusKeybindCapture = false;
@@ -407,7 +406,6 @@ public sealed partial class MainWindow
             };
             box.LostFocus += (_, _) =>
             {
-                ForgetKeybindChord();
                 if (_keybindCaptureSession is not null && ReferenceEquals(box, _capturingBox))
                 {
                     DispatcherQueue.TryEnqueue(() =>
@@ -424,6 +422,8 @@ public sealed partial class MainWindow
                 KeybindCaptureActiveChanged?.Invoke(false);
                 _ = TriggerAutoSaveAsync();
             };
+            // The box marks a tap handled, so a handler written in the markup never hears a click. Ref: #660.
+            box.AddHandler(UIElement.TappedEvent, new TappedEventHandler(HotkeyBoxTapped), handledEventsToo: true);
         }
     }
 
@@ -722,10 +722,59 @@ public sealed partial class MainWindow
     private void HydrateAppRecordingsSection()
     {
         if (HistoryEnabledToggle is not null) HistoryEnabledToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
-        if (RetentionDaysComboBox is not null) RetentionDaysComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
+        if (RetentionDaysComboBox is not null) RetentionDaysComboBox.SelectionChanged += (_, _) => _ = ChangeHistoryKeepTimeAsync();
 
         WithApplyingSettings(() => ApplySettingsToAppRecordingsSectionCore());
         RefreshRecordingsStorageUi();
+    }
+
+    /// <summary>A shorter keep time deletes History, so it is counted and asked about before it is saved. Ref: #651.</summary>
+    private async Task ChangeHistoryKeepTimeAsync()
+    {
+        if (_isApplyingSettings)
+        {
+            return;
+        }
+
+        var kept = _settings.Preferences.History.RetentionDays;
+        var chosen = (int)SelectedRetentionDays();
+        var shorter = RetentionDays.Shortens(kept, chosen);
+        if (shorter)
+        {
+            // The list goes back first: a save made by another control meanwhile must not carry the new time.
+            ShowKeepTime(kept);
+            if (!await ConfirmShorterKeepTimeAsync(chosen).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            ShowKeepTime(chosen);
+        }
+
+        await TriggerAutoSaveAsync().ConfigureAwait(true);
+        if (shorter)
+        {
+            // What the question counted goes now, not at the next dictation.
+            await NotifyHistoryChangedAsync().ConfigureAwait(true);
+        }
+    }
+
+    private void ShowKeepTime(int days) => WithApplyingSettings(() =>
+        RetentionDaysComboBox.SelectedItem = RetentionDaysComboBox.Items
+            .OfType<HistoryRetentionOption>()
+            .FirstOrDefault(option => option.Days == days));
+
+    /// <summary>True when the keep time may be shortened: nothing would be deleted, or the person said so.</summary>
+    private async Task<bool> ConfirmShorterKeepTimeAsync(int days)
+    {
+        var removal = await _session.History.CountOlderThanAsync(days).ConfigureAwait(true);
+        if (removal is { Entries: 0 })
+        {
+            return true;
+        }
+
+        var (title, body) = HistoryRetentionChoices.ShorterKeepTimeQuestion(days, removal);
+        return await ConfirmAsync(title, body, "Apply", "Cancel").ConfigureAwait(true);
     }
 
     private void HydrateAppUpdatesLicensesSection()
@@ -966,7 +1015,7 @@ public sealed partial class MainWindow
         {
             PublishSettings();
         }
-        else if (result.Refusal != SettingsSaveRefusal.Closing)
+        else if (result.Refusal != SettingsSaveRefusal.Closing && !ExplainedNotSaved(result.Refusal))
         {
             ShowMessage(
                 "That choice was not kept",
@@ -1016,6 +1065,12 @@ public sealed partial class MainWindow
     /// </remarks>
     private void ShowSettingsRefusal(SettingsSaveRefusal refusal)
     {
+        // A start that could not read the saved files says why the first time a change is refused (#647).
+        if (ExplainedNotSaved(refusal))
+        {
+            return;
+        }
+
         switch (refusal)
         {
             case SettingsSaveRefusal.Closing:
@@ -1562,7 +1617,7 @@ public sealed partial class MainWindow
         ChangeRecordTranslateHotkeyButton.IsEnabled = available || canClearUnavailableBinding;
         if (_capturingSlot != KeybindCaptureSlot.RecordTranslate)
         {
-            ChangeRecordTranslateHotkeyButton.Content = canClearUnavailableBinding ? "Clear" : "Change";
+            SetShortcutButtonText(ChangeRecordTranslateHotkeyButton, canClearUnavailableBinding ? "Clear" : "Change");
         }
 
         RecordTranslateLanguageComboBox.IsEnabled = available;

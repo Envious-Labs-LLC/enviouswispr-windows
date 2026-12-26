@@ -100,6 +100,9 @@ internal sealed class ComposedSessionWorld
     /// <summary>Whether the shell has let go of its coordinator.</summary>
     public bool Detached { get; set; }
 
+    /// <summary>Presses the queue told the key to forget.</summary>
+    public int RefusedPresses { get; private set; }
+
     public static ComposedSessionWorld Create(string spoken, TimeProvider? clock = null) => Create(spoken, clock, new FakeRunState(), Guid.NewGuid());
 
     public static ComposedSessionWorld CreateWithHoldMinimum(
@@ -178,7 +181,8 @@ internal sealed class ComposedSessionWorld
                 {
                     world!.ClipboardReads++;
                     return Task.FromResult(world.ClipboardHolds);
-                }),
+                },
+                CapturePressRefusal: () => () => world!.RefusedPresses++),
             clock,
             RecoverySpoolStore: spoolStore,
             AttachCaptureSpoolSink: spoolSink));

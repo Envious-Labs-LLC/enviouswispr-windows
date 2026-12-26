@@ -10,14 +10,14 @@ using EnviousWispr.Core.Settings;
 namespace EnviousWispr.Presentation;
 
 /// <summary>What the window is told once, at launch, and never changes: the facts of this build and this start.</summary>
-/// <param name="SettingsLoadStatus">How the settings were read at launch: loaded, created, migrated, recovered.</param>
+/// <param name="SettingsLoad">How the settings were read at launch: loaded, created, migrated, recovered, and what was set aside.</param>
 /// <param name="TelemetryAvailable">Whether this build can share anonymous telemetry at all.</param>
 /// <param name="ReleaseIdentity">The product name and channel this build carries.</param>
 /// <param name="InstallOrigin">Where this copy came from: the Microsoft Store, our installer, or a development build.</param>
 /// <param name="InstalledVersion">The installed version, or null for a development build.</param>
 /// <param name="DataDirectory">The folder that holds the settings file and every other private store; exports refuse to write into it.</param>
 public sealed record WindowLaunch(
-    SettingsLoadStatus SettingsLoadStatus,
+    SettingsLoadResult SettingsLoad,
     bool TelemetryAvailable,
     ReleaseIdentity ReleaseIdentity,
     InstallOrigin InstallOrigin,

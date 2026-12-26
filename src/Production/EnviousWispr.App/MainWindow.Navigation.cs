@@ -49,6 +49,11 @@ public sealed partial class MainWindow
     {
         var wasOnboardingVisible = OnboardingView?.Visibility == Visibility.Visible;
         BringToFront();
+        if (HeldForSetup())
+        {
+            return;
+        }
+
         ShowOnboarding(show: false);
         _switchFromSidebar = false;
 
@@ -102,11 +107,7 @@ public sealed partial class MainWindow
     /// the founder's queue as a decision until somebody read the other side.
     /// </remarks>
 
-    public void OpenSettings()
-    {
-        ShowOnboarding(show: false);
-        OpenPage("settings-dictation");
-    }
+    public void OpenSettings() => OpenPage("settings-dictation");
 
     public void OpenQuickAdd(string? selection, string? message) =>
         HandleOpenQuickAdd(selection, message);
@@ -216,7 +217,7 @@ public sealed partial class MainWindow
 
     private bool _isOnboardingWindowGeometryActive;
 
-    private void ShowOnboarding(bool show)
+    private void ShowOnboarding(bool show, AppSettings? startFrom = null)
     {
         if (show)
         {
@@ -240,7 +241,7 @@ public sealed partial class MainWindow
                 OnboardingView.Visibility = Visibility.Visible;
                 ApplyOnboardingWindowGeometry(onboarding: true);
                 // EVERY SHOWING IS A NEW VISIT FROM THE WELCOME: a first run, or "Run setup again" on Diagnostics.
-                BeginOnboardingVisit();
+                BeginOnboardingVisit(startFrom);
             }
         }
         else
@@ -265,6 +266,7 @@ public sealed partial class MainWindow
             }
 
             StopOnboardingTimers();
+            OnboardingKeyRehearsalActiveChanged?.Invoke(false);
             ApplyOnboardingWindowGeometry(onboarding: false);
         }
 
@@ -371,6 +373,12 @@ public sealed partial class MainWindow
         }
 
         _wasOnHistory = isHistoryPage;
+
+        // A meeting's sound has no button anywhere but on its own page (#644).
+        if (resolvedTag != "meeting-detail" && _activeDetailMeetingId is { } meeting)
+        {
+            _audioPlayback.Stop(meeting);
+        }
 
         var pageKey = PageKeyForTag(resolvedTag);
         _pageRegistry.ActivateContentPage(pageKey);
@@ -515,12 +523,12 @@ public sealed partial class MainWindow
         CommitNavigationRouteState(SettingsRoute.Normalize("settings-dictation", normalizedTab));
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
-        DictationTabEngine.Style = normalizedTab == "engine" ? active : normal;
-        DictationTabMicrophone.Style = normalizedTab == "microphone" ? active : normal;
-        DictationTabLivePreview.Style = normalizedTab == "live-preview" ? active : normal;
-        DictationTabPill.Style = normalizedTab == "pill" ? active : normal;
-        DictationTabChimes.Style = normalizedTab == "chimes" ? active : normal;
-        DictationTabClipboard.Style = normalizedTab == "clipboard" ? active : normal;
+        ApplyChosenState(DictationTabEngine, normalizedTab == "engine", active, normal);
+        ApplyChosenState(DictationTabMicrophone, normalizedTab == "microphone", active, normal);
+        ApplyChosenState(DictationTabLivePreview, normalizedTab == "live-preview", active, normal);
+        ApplyChosenState(DictationTabPill, normalizedTab == "pill", active, normal);
+        ApplyChosenState(DictationTabChimes, normalizedTab == "chimes", active, normal);
+        ApplyChosenState(DictationTabClipboard, normalizedTab == "clipboard", active, normal);
         ShowSettingsSectionForDictationTab(normalizedTab);
     }
 
@@ -560,12 +568,12 @@ public sealed partial class MainWindow
         CommitNavigationRouteState(SettingsRoute.Normalize("settings-app", tabKey));
         var active = (Style)Application.Current.Resources["BrandTopTabActiveButtonStyle"];
         var normal = (Style)Application.Current.Resources["BrandTopTabButtonStyle"];
-        AppTabAppearance.Style = tabKey == "appearance" ? active : normal;
-        AppTabPermissions.Style = tabKey == "permissions" ? active : normal;
-        AppTabPrivacy.Style = tabKey == "privacy" ? active : normal;
-        AppTabRecordings.Style = tabKey == "recordings" ? active : normal;
-        AppTabBackup.Style = tabKey == "backup" ? active : normal;
-        AppTabUpdatesLicenses.Style = tabKey == "updates-licenses" ? active : normal;
+        ApplyChosenState(AppTabAppearance, tabKey == "appearance", active, normal);
+        ApplyChosenState(AppTabPermissions, tabKey == "permissions", active, normal);
+        ApplyChosenState(AppTabPrivacy, tabKey == "privacy", active, normal);
+        ApplyChosenState(AppTabRecordings, tabKey == "recordings", active, normal);
+        ApplyChosenState(AppTabBackup, tabKey == "backup", active, normal);
+        ApplyChosenState(AppTabUpdatesLicenses, tabKey == "updates-licenses", active, normal);
         ShowSettingsSectionForAppTab(tabKey);
     }
 

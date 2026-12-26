@@ -237,6 +237,18 @@ public sealed class HistoryPresenterTests
         Assert.Contains("ContentDialogResult.Primary", handler[..asked], StringComparison.Ordinal);
     }
 
+    /// <summary>"Delete selected" may take only what the person sees ticked (#653).</summary>
+    [Fact]
+    public void ATickStaysOnlyWhileTheSearchAndFiltersStillShowItsEntry()
+    {
+        var window = AppXamlSources.ReadMainWindowHistoryCodeText(RepositoryRoot());
+
+        Assert.Matches(
+            @"shownIdsForSelection = await _session\.History\s*\.QueryMatchingIdsAsync\(\s*query,\s*_historyKindFilter,\s*_historyDateRangeFilter,\s*localNow,\s*TimeZoneInfo\.Local,\s*_historyAppFilter,",
+            window);
+        Assert.Contains("_selectedHistoryIds.RemoveWhere(id => !shown.Contains(id));", window, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheRecoveryCopyHandlerClearsAndNotifiesOnlyWhenTheCopyIsGone()
     {
@@ -386,6 +398,26 @@ public sealed class HistoryPresenterTests
 
     private static DictationHistoryEntry Entry(string text) =>
         new(Guid.NewGuid(), Now, text, "whisper", WasPolished: false, WasDelivered: true);
+
+    [Fact]
+    public async Task AShorterKeepTimeCountsWhatItWouldDeleteAndNeverAMeeting()
+    {
+        var (presenter, history, _, _) = Build();
+        var old = DictationHistoryEntry.Create(Now.AddDays(-20), "old", "parakeet", false, true);
+        history.Rows.AddRange(
+        [
+            old,
+            old with { Id = Guid.NewGuid(), AudioFileName = "a.wav" },
+            old with { Id = Guid.NewGuid(), MeetingId = Guid.NewGuid() },
+            DictationHistoryEntry.Create(Now, "today", "parakeet", false, true),
+        ]);
+
+        Assert.Equal(new HistoryRemoval(2, 1), await presenter.CountOlderThanAsync(7));
+
+        // A History that cannot be read is not the same as nothing to delete.
+        history.Status = HistoryLoadStatus.Unavailable;
+        Assert.Null(await presenter.CountOlderThanAsync(7));
+    }
 
     private static (HistoryPresenter Presenter, FakeHistoryStore History, FakeRecoveryStore Recovery, PreferenceSource Preferences) Build(
         IHistoryRepolishService? repolish = null,

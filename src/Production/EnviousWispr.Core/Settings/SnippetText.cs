@@ -250,9 +250,9 @@ public static class SnippetRules
     /// <remarks>
     /// A DUPLICATE TRIGGER IS REFUSED AT THE DOOR, as the macOS editor refuses it
     /// (<c>SnippetsManager.validate</c>), which is what makes the matcher's tie-break unreachable
-    /// rather than merely unlikely. A snippet saved under the SAME name as an existing one, ignoring
-    /// case, is not a clash: that is how this page edits a snippet, by replacing it - the same row, as
-    /// macOS's same-id exemption says.
+    /// rather than merely unlikely. This judges a NEW snippet, so the same words as an existing one are a
+    /// clash even under the same name: a new snippet never replaces one without being asked (#651). An
+    /// edit is judged by the page's own rule, which leaves out the row being edited.
     /// </remarks>
     public static SnippetRefusal? Validate(SnippetEntry candidate, IReadOnlyList<SnippetEntry> existing, out SnippetEntry? clash)
     {
@@ -271,7 +271,6 @@ public static class SnippetRules
         }
 
         clash = existing.FirstOrDefault(entry =>
-            !string.Equals(entry.Name, candidate.Name, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(SnippetText.CollisionKey(entry.Name), key, StringComparison.Ordinal));
         return clash is null ? null : SnippetRefusal.DuplicateTrigger;
     }

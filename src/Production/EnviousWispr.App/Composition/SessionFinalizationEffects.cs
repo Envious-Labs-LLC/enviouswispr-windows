@@ -52,7 +52,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
     public ITranscriptionFallback? TranscriptionFallback => parts.Shell.Engine() as ITranscriptionFallback;
 
     public void ShowRecoveringSpeech() =>
-        _view.ShowStatus(DictationStatus.Recovering("Recovering speech..."));
+        // No Discard: that button removes a recording being rescued after a crash, never this take. Ref: #650.
+        _view.ShowStatus(DictationStatus.RecoveringSpeech());
 
     public void RecordSalvageEvent(
         AppEventCode eventCode,
@@ -80,10 +81,11 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _view.ShowStatus(DictationStatus.Processing("Transcribing locally..."));
     }
 
-    public void RecordTranscriptionStarted() =>
+    public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) =>
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
-            AppEventCode.DictationTranscriptionStarted));
+            AppEventCode.DictationTranscriptionStarted,
+            ElapsedMilliseconds: sinceRecordingEndedMilliseconds));
 
     private sealed record LanguageQualityObservation(string? Language, double? Confidence);
 
@@ -132,8 +134,11 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             elapsedMilliseconds,
             ErrorCode: failure?.Code));
 
-    public void ShowTranscriptionFailed() =>
-        _view.ShowStatus(DictationStatus.Error("Local transcription failed safely"));
+    public void ShowTranscriptionFailed(bool recordingKept) =>
+        _view.ShowStatus(recordingKept
+            ? DictationStatus.Advisory(
+                "This dictation could not be transcribed. Its recording is safe and is transcribed the next time EnviousWispr starts.")
+            : DictationStatus.Error("This dictation could not be transcribed. If it happens again, restart EnviousWispr."));
 
     public void ShowDelivering() =>
         _view.ShowStatus(DictationStatus.Processing("Delivering to the app you started in..."));
@@ -197,12 +202,12 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
     }
 
     public void ReportDelivery(DeliveryResult delivery, string? language) =>
-        Report(delivery, language, polishFailed: false);
+        Report(delivery, language, shortfall: null);
 
-    public void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language) =>
-        Report(delivery, language, polishFailed: true);
+    public void ReportDeliveryWithoutPolish(DeliveryResult delivery, string? language, PolishShortfall shortfall) =>
+        Report(delivery, language, shortfall);
 
-    private void Report(DeliveryResult delivery, string? language, bool polishFailed)
+    private void Report(DeliveryResult delivery, string? language, PolishShortfall? shortfall)
     {
         LanguageQualityObservation? observation;
         lock (_languageQualityLock)
@@ -216,7 +221,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         var report = DeliveryReport.For(
             delivery,
             matches ? observation!.Confidence : null,
-            polishFailed);
+            shortfall);
         var pill = report.Status();
         lock (_takes)
         {
@@ -338,8 +343,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         _view.ShowNotice(
             "Escape Recovery finished",
             saved
-                ? "The dictation is ready to copy on Home and stays in History for 24 hours unless you Keep it."
-                : "The dictation is ready to copy on Home.");
+                ? "The dictation is ready to copy in History and stays there for 24 hours unless you Keep it."
+                : "The dictation is ready to copy in History.");
     }
 
     /// <remarks>
@@ -458,8 +463,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 public static class StatusActions
 {
     /// <summary>The button an advisory about the cleanup provider carries.</summary>
-    public static readonly PillAction OpenPolish =
-        new("Open settings", PillActionKind.OpenPolishSettings, "Open AI polish settings");
+    public static readonly PillAction OpenPolish = DictationStatus.OpenPolishAction;
 
     /// <summary>The button an advisory about the speech engine carries.</summary>
     public static readonly PillAction OpenTranscription =

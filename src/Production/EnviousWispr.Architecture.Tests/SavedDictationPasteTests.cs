@@ -521,7 +521,10 @@ public sealed class SavedDictationPasteTests
             WhisperModelIds.Final,
             wasPolished: false,
             wasDelivered: true,
-            languageCode: "en");
+            languageCode: "en") with
+        {
+            SnippetMask = new HistorySnippetMask("EWSNIPAAAA", [new SnippetExpansionRecord("EWSNIPAAAA", "EnviousWispr", true)]),
+        };
         historyStore.Entries.Add(savedEntry);
 
         var persistence = new SessionPersistence(
@@ -549,6 +552,7 @@ public sealed class SavedDictationPasteTests
         Assert.True(sent.EngineDetectsLanguage);
         Assert.False(sent.Options.SmartInsertionEnabled);
         Assert.Equal(["EnviousWispr"], sent.ProtectedWords);
+        Assert.True(sent.SnippetExpanded);
     }
 
     private sealed class RecordingDelivery : ITextDelivery

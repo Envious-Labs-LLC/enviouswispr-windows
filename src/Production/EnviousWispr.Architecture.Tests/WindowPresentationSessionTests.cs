@@ -85,7 +85,6 @@ public sealed class WindowPresentationSessionTests
         var appMethods = appPartials.SelectMany(partial => partial.Members.OfType<MethodDeclarationSyntax>()).ToArray();
         foreach (var name in new[]
         {
-            "OnSystemLifecycleTransitioned",
             "ProbeOllamaRuntimeAsync",
             "ConfigurePushToTalk",
             "ShowSavedDictationPasteResult",

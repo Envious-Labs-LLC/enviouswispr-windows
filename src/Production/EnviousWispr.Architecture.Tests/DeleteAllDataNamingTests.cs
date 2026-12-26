@@ -28,6 +28,8 @@ public sealed class DeleteAllDataNamingTests
         ["Path.Combine \"Meetings\""] = "saved meetings",
         ["Path.Combine \"settings.json\""] = "settings",
         ["Path.Combine \"user-data.json\""] = "words, snippets",
+        ["ProfileImportBackups.ReplaceKeepingACopy"] = "copies kept before an import",
+        ["ProfileImportBackups.DirectoryIn"] = "copies kept before an import",
         ["Path.Combine JsonLearnMemoryStore.FileName"] = "learned from your corrections",
         ["Path.Combine \"models\""] = "speech and polish models",
         ["Path.Combine \"models\" normalizedId"] = "speech and polish models",
