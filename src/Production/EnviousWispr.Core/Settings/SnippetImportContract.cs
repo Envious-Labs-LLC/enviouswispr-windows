@@ -178,6 +178,13 @@ public static class SnippetImportTextPolicy
         return HasVisibleContent(value) && value.EnumerateRunes().All(IsAcceptable);
     }
 
+    /// <summary>The value without the characters an import refuses, such as a soft hyphen nobody can see. Ref: #651.</summary>
+    public static string WithoutRefused(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return string.Concat(value.EnumerateRunes().Where(IsAcceptable).Select(rune => rune.ToString()));
+    }
+
     /// <summary>Whether a value contains anything a person could see: not only spaces, joiners and variation selectors.</summary>
     public static bool HasVisibleContent(string value) =>
         value.EnumerateRunes().Any(rune => !Rune.IsWhiteSpace(rune) && !IsDefaultIgnorable(rune));

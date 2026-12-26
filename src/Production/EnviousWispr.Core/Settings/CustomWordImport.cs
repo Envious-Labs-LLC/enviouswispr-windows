@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace EnviousWispr.Core.Settings;
 
 /// <summary>One line of an imported word list, and what became of it.</summary>
@@ -70,21 +72,24 @@ public sealed record CustomWordImportPlan(IReadOnlyList<ImportedWordLine> Lines)
 ///
 /// THE SEPARATORS ARE THE ONES PEOPLE ACTUALLY PRODUCE. A comma, a tab, or an equals sign, because
 /// a word list arrives as a spreadsheet export, a text file, or something pasted out of a rival
-/// app. A quoted CSV field containing a comma is NOT handled, and that is stated rather than
-/// silently mangled - see <see cref="Read"/>.
+/// app; a semicolon where a spreadsheet saves CSV that way. A field in quotes may hold any of them.
 /// </remarks>
 public static class CustomWordImport
 {
     private static readonly char[] Separators = [',', '\t', '='];
+
+    private static readonly char[] Semicolon = [';'];
+
+    private static readonly char[] NeedsQuotes = [',', '\t', '=', '"'];
 
     private static readonly char[] LineBreaks = ['\r', '\n'];
 
     /// <summary>Longest a spoken form or replacement may be before the line is refused.</summary>
     /// <remarks>
     /// A pasted document with no separators would otherwise become one enormous "word". The limit
-    /// is generous for a phrase and far below anything anyone would type deliberately.
+    /// is the one the settings file holds, so a word that was saved can be exported and taken back.
     /// </remarks>
-    public const int MaximumFieldLength = 200;
+    public const int MaximumFieldLength = 256;
 
     /// <summary>
     /// Reads a word list without changing anything.
@@ -92,11 +97,8 @@ public static class CustomWordImport
     /// <param name="text">The file's contents, or what the user pasted.</param>
     /// <param name="existing">Words the user already has, so collisions can be reported.</param>
     /// <remarks>
-    /// KNOWN LIMIT, STATED RATHER THAN SILENTLY WRONG: a quoted CSV field containing a comma splits
-    /// at that comma. Handling it properly means a real CSV parser, and half of one is worse than
-    /// none - it would succeed on the easy cases and mangle exactly the rows a user could not
-    /// predict. A line that splits into more than two parts is refused as unreadable rather than
-    /// guessed at, so the failure is visible.
+    /// One word per line: a quoted field cannot run onto a second line. A line that splits into the
+    /// wrong number of parts is refused as unreadable rather than guessed at.
     /// </remarks>
     public static CustomWordImportPlan Read(string text, IReadOnlyList<CustomWordEntry> existing)
     {
@@ -114,12 +116,13 @@ public static class CustomWordImport
 
         var lines = new List<ImportedWordLine>();
         var raw = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var headerMode = DetectHeaderMode(raw);
+        var separators = TakeDeclaredSeparators(raw) ?? SeparatorsOf(raw);
+        var headerMode = DetectHeaderMode(raw, separators[0]);
         for (var index = 0; index < raw.Length; index++)
         {
-            lines.Add(IsHeader(raw[index])
+            lines.Add(ParseHeader(raw[index], separators[0]) != HeaderMode.None
                 ? new ImportedWordLine(index + 1, raw[index], null, ImportedWordOutcome.Ignored)
-                : ReadLine(raw[index], index + 1, headerMode, known, claimed));
+                : ReadLine(raw[index], index + 1, headerMode, separators, known, claimed));
         }
 
         return new CustomWordImportPlan(lines);
@@ -129,9 +132,8 @@ public static class CustomWordImport
     /// Writes a word list a person can read, edit, and import again.
     /// </summary>
     /// <remarks>
-    /// Comma-separated, because that is what opens in a spreadsheet. A field containing a comma
-    /// would break the round trip, so it is refused at IMPORT rather than escaped at export - one
-    /// of the two has to give, and refusing on the way in is the half a user can see and fix.
+    /// Comma-separated, because that is what opens in a spreadsheet. A field holding a separator or a
+    /// quote, or starting with "#", is quoted, so a word that was exported is taken back.
     /// </remarks>
     public static string Write(IReadOnlyList<CustomWordEntry> entries)
     {
@@ -147,12 +149,12 @@ public static class CustomWordImport
             {
                 foreach (var alias in entry.Aliases)
                 {
-                    lines.Add($"{alias},{entry.Replacement},{Spell(entry.Strictness)}{categorySuffix}");
+                    lines.Add($"{Quote(alias)},{Quote(entry.Replacement)},{Spell(entry.Strictness)}{categorySuffix}");
                 }
             }
             else
             {
-                lines.Add($"{entry.SpokenForm},{entry.Replacement},{Spell(entry.Strictness)}{categorySuffix}");
+                lines.Add($"{Quote(entry.SpokenForm)},{Quote(entry.Replacement)},{Spell(entry.Strictness)}{categorySuffix}");
             }
         }
 
@@ -177,9 +179,9 @@ public static class CustomWordImport
         StrictnessAndCategory,
     }
 
-    private static HeaderMode ParseHeader(string line)
+    private static HeaderMode ParseHeader(string line, char separator)
     {
-        var trimmed = line.Trim();
+        var trimmed = line.Trim().Replace(separator, ',');
         if (string.Equals(trimmed, HeaderWithCategory, StringComparison.OrdinalIgnoreCase))
         {
             return HeaderMode.StrictnessAndCategory;
@@ -193,19 +195,146 @@ public static class CustomWordImport
         return HeaderMode.None;
     }
 
-    private static bool IsHeader(string line) => ParseHeader(line) != HeaderMode.None;
-
     /// <remarks>
     /// THE FIRST LINE THAT SAYS ANYTHING, not any line anywhere. A header found halfway down would
     /// let a file turn its own earlier lines into three-column lines retrospectively, which is the
     /// exact reinterpretation the header exists to prevent.
     /// </remarks>
-    private static HeaderMode DetectHeaderMode(string[] lines) =>
-        lines
-            .Select(line => line.Trim())
-            .FirstOrDefault(line => line.Length > 0 && !line.StartsWith('#')) is { } first
-            ? ParseHeader(first)
+    private static HeaderMode DetectHeaderMode(string[] lines, char separator) =>
+        ContentLines(lines).FirstOrDefault() is { } first
+            ? ParseHeader(first, separator)
             : HeaderMode.None;
+
+    private static IEnumerable<string> ContentLines(string[] lines) =>
+        lines.Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#'));
+
+    /// <summary>A spreadsheet's "sep=;" or "sep=," first line: what it names, with the line blanked so it is no word.</summary>
+    private static char[]? TakeDeclaredSeparators(string[] lines)
+    {
+        var index = Array.FindIndex(lines, line => line.Trim().Length > 0 && !line.Trim().StartsWith('#'));
+        if (index < 0 || lines[index].Trim().ToLowerInvariant() is not ("sep=;" or "sep=,"))
+        {
+            return null;
+        }
+
+        var separators = lines[index].Trim()[^1] == ';' ? Semicolon : Separators;
+        lines[index] = string.Empty;
+        return separators;
+    }
+
+    /// <summary>
+    /// A semicolon when the header is written with them, or when the first separator on every line is one: the CSV a
+    /// spreadsheet saves where the decimal mark is a comma. Otherwise a comma, tab or equals sign. Ref: #651.
+    /// </summary>
+    private static char[] SeparatorsOf(string[] lines)
+    {
+        var content = ContentLines(lines).ToArray();
+        if (content.Length == 0 || ParseHeader(content[0], ',') != HeaderMode.None)
+        {
+            return Separators;
+        }
+
+        var firsts = content.Select(FirstSeparator).OfType<char>().ToArray();
+        return ParseHeader(content[0], ';') != HeaderMode.None || (firsts.Length > 0 && Array.TrueForAll(firsts, c => c == ';'))
+            ? Semicolon
+            : Separators;
+    }
+
+    private static char? FirstSeparator(string line)
+    {
+        var quoted = false;
+        foreach (var c in line)
+        {
+            if (c == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted && c is ',' or '\t' or '=' or ';')
+            {
+                return c;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>One line at its separators. A field in quotes keeps them, and a doubled quote inside it is one quote.</summary>
+    private static List<string> Split(string line, char[] separators)
+    {
+        var fields = new List<string>();
+        var start = 0;
+        while (true)
+        {
+            var end = QuotedFieldEnd(line, start, separators, out var field);
+            if (end < 0)
+            {
+                end = line.IndexOfAny(separators, start);
+                end = end < 0 ? line.Length : end;
+                field = line[start..end];
+            }
+
+            fields.Add(field.Trim());
+            if (end == line.Length)
+            {
+                return fields;
+            }
+
+            start = end + 1;
+        }
+    }
+
+    /// <summary>Where the separator after a quoted field is, or the line's end; -1 when this is not a quoted field.</summary>
+    private static int QuotedFieldEnd(string line, int start, char[] separators, out string field)
+    {
+        field = string.Empty;
+        var index = start;
+        while (index < line.Length && line[index] == ' ')
+        {
+            index++;
+        }
+
+        if (index == line.Length || line[index] != '"')
+        {
+            return -1;
+        }
+
+        var value = new StringBuilder();
+        for (index++; index < line.Length; index++)
+        {
+            if (line[index] != '"')
+            {
+                value.Append(line[index]);
+            }
+            else if (index + 1 < line.Length && line[index + 1] == '"')
+            {
+                value.Append('"');
+                index++;
+            }
+            else
+            {
+                do
+                {
+                    index++;
+                }
+                while (index < line.Length && line[index] == ' ');
+
+                if (index < line.Length && Array.IndexOf(separators, line[index]) < 0)
+                {
+                    return -1;
+                }
+
+                field = value.ToString();
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static string Quote(string field) =>
+        field.IndexOfAny(NeedsQuotes) >= 0 || field.StartsWith('#')
+            ? "\"" + field.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
+            : field;
 
     /// <summary>Takes the imported version of words the user already corrects differently.</summary>
     /// <remarks>
@@ -384,6 +513,7 @@ public static class CustomWordImport
         string raw,
         int lineNumber,
         HeaderMode headerMode,
+        char[] separators,
         Dictionary<string, CustomWordEntry> known,
         Dictionary<string, CustomWordEntry> claimed)
     {
@@ -399,14 +529,14 @@ public static class CustomWordImport
             HeaderMode.Strictness => 3,
             _ => 2,
         };
-        var parts = trimmed.Split(Separators);
-        if (parts.Length != expectedColumns)
+        var parts = Split(trimmed, separators);
+        if (parts.Count != expectedColumns)
         {
             return new ImportedWordLine(lineNumber, raw, null, ImportedWordOutcome.Unreadable);
         }
 
-        var spoken = parts[0].Trim();
-        var replacement = parts[1].Trim();
+        var spoken = parts[0];
+        var replacement = parts[1];
         if (spoken.Length == 0 ||
             replacement.Length == 0 ||
             spoken.Length > MaximumFieldLength ||
@@ -432,14 +562,13 @@ public static class CustomWordImport
 
     /// <summary>Plans words another app already holds as pairs, by exactly the rules a pasted line meets.</summary>
     /// <param name="incoming">The pairs, in the source's order. A pair that could not survive a round trip through
-    /// <see cref="Write"/> is refused as unreadable rather than stored, as a pasted line would be.</param>
+    /// <see cref="Write"/> without quoting is refused as unreadable rather than stored.</param>
     /// <param name="existing">Words the user already has, so collisions can be reported.</param>
     /// <remarks>
     /// ONE CLASSIFICATION, TWO WAYS IN. A word read out of another app's store is not text, so it does not go through
     /// the line parser - a comma inside it would split it - but WHAT HAPPENS to it (added, already had, corrected
     /// differently, listed twice) is decided by the same code a pasted line reaches, so the two cannot drift. A field
-    /// holding a separator or a line break is refused here for the reason <see cref="Write"/> gives: the list must
-    /// export and import back unchanged, and refusing on the way in is the half a person can see.
+    /// holding a separator or a line break is refused here, where the person can see it.
     /// </remarks>
     public static CustomWordImportPlan Plan(
         IReadOnlyList<CustomWordEntry> incoming,

@@ -9,6 +9,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Distribution;
+using EnviousWispr.Services.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -738,19 +739,42 @@ public sealed partial class MainWindow
             return;
         }
 
-        var imported = await _session.Profiles.ImportAsync(file.Path).ConfigureAwait(true);
-        if (imported.Status != PortableProfileImportStatus.Imported || imported.Profile is null)
+        await ImportProfileAsync(file.Path).ConfigureAwait(true);
+    }
+
+    /// <summary>Asks, keeps a copy of what is about to be replaced, then applies the profile. Ref: #651.</summary>
+    private async Task ImportProfileAsync(string path)
+    {
+        var imported = await _session.Profiles.ImportAsync(path).ConfigureAwait(true);
+        if (imported.Status != PortableProfileImportStatus.Imported || imported.Profile is not { } profile)
         {
             ShowMessage("Profile not imported", ImportFailureMessage(imported.Status), InfoBarSeverity.Error);
             return;
         }
 
-        if (await TrySaveAsync(
-                current => current.Apply(imported.Profile),
-                "Profile imported",
-                "Settings, dictionary entries, and snippets are ready. Machine-local choices and history were preserved.").ConfigureAwait(true))
+        var question = ProfileImportCopy.Question(profile.UserData, _settings.UserData);
+        if (!await ConfirmAsync(ProfileImportCopy.QuestionTitle, question, "Replace", "Cancel").ConfigureAwait(true))
         {
-            if (imported.Profile.LearnMemory is { Count: > 0 } memoryEntries)
+            return;
+        }
+
+        var copy = await ProfileImportBackups
+            .WriteAsync(_session.Profiles, BuildExportablePortableProfile(), _dataDirectory, DateTimeOffset.UtcNow)
+            .ConfigureAwait(true);
+        if (copy is null)
+        {
+            ShowMessage("Profile not imported", ProfileImportCopy.NoCopy, InfoBarSeverity.Error);
+            return;
+        }
+
+        var incomingDays = profile.Preferences.History.RetentionDays;
+        var shorter = RetentionDays.Shortens(_settings.Preferences.History.RetentionDays, incomingDays);
+        var accepted = shorter && await ConfirmShorterKeepTimeAsync(incomingDays).ConfigureAwait(true);
+        var done = ProfileImportCopy.Done(ProfileImportBackups.DirectoryIn(_dataDirectory), keepTimeHeld: shorter && !accepted);
+
+        if (await TrySaveAsync(current => current.Apply(profile, accepted), "Profile imported", done).ConfigureAwait(true))
+        {
+            if (profile.LearnMemory is { Count: > 0 } memoryEntries)
             {
                 ImportLearnMemory?.Invoke(memoryEntries);
             }
