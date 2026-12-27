@@ -179,3 +179,4 @@
 {"route": "en", "said": "download my.notes at example.com", "written": null}
 {"route": "en", "said": "my email is jane at example.com#/careers", "written": null}
 {"route": "en", "said": "my email is jane at example.com?%20x", "written": null}
+{"route": "en", "said": "my email is priya.sh at example.com", "written": "my email is priya.sh@example.com"}

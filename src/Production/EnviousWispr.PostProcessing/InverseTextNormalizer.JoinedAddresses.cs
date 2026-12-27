@@ -54,8 +54,7 @@ public static partial class InverseTextNormalizer
         "movie film novel show series song album game episode documentary video podcast trailer");
 
     // File endings that are not a mailbox, beside the ones every address rule refuses.
-    private static readonly HashSet<string> MoreFileSuffixes = WordSet(
-        "ppt pptx jpeg gif mp3 mp4 mov dmg htm log exe pkg env local yaml yml toml xml ini cfg conf sh ps1 bat msi dll iso tar gz rar 7z");
+    private static readonly HashSet<string> MoreFileSuffixes = WordSet("ppt pptx jpeg gif mp3 mp4 mov dmg htm log exe pkg env local");
 
     private const string PreviousWordTrim = ".,;:!?\"()“”";
 
