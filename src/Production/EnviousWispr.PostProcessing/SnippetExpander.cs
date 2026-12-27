@@ -130,8 +130,9 @@ public sealed class SnippetExpander
             // THE FILL-INS BECOME TEXT HERE, ONCE, and everything downstream carries the result: the
             // ending decision reads the DELIVERED text, and the record holds it verbatim.
             // THE APP'S OWN FIELD SAVES A BREAK AS A LONE CARRIAGE RETURN, which classic boxes do not show and every
-            // later step would have to know: it goes on as a line feed. A copied text's CR+LF is left alone (#786).
-            var resolved = WithLineFeeds(SnippetPlaceholders.Resolve(match.Snippet.Body, values));
+            // later step would have to know: it goes on as a line feed. Only the saved text: what a fill-in brings
+            // (the last copy) is left as it was (#786).
+            var resolved = SnippetPlaceholders.Resolve(WithLineFeeds(match.Snippet.Body), values);
             used.UnionWith(SnippetPlaceholders.Used(match.Snippet.Body));
             var (restored, suppressed) = TrailingToRestore(
                 lastToken,
