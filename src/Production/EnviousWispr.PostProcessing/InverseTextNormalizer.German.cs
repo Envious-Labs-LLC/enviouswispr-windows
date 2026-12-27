@@ -186,8 +186,15 @@ public static partial class InverseTextNormalizer
             return true;
         }
 
-        // Otherwise a street name and a house number stand directly before it. A full stop after the number ends the
+        // Otherwise a street name and a house number stand directly before it, and the place name ends the sentence or
+        // the line: "12.400 Anmeldungen, ... liegen vor" is a count. A full stop after the house number ends the
         // sentence, so only a comma may follow it.
+        if (place.SameLineAfter && index + 2 < words.Count &&
+            place.Chunk.AsSpan(place.End - place.ChunkStart).IndexOfAny('.', '!', '?') < 0)
+        {
+            return false;
+        }
+
         var house = words[index - 1].Core;
         return index >= 2 && words[index - 2].SameLineAfter && GermanHouseNumber().IsMatch(house) &&
             !GermanYear().IsMatch(house) && words[index - 1].Chunk.AsSpan(words[index - 1].End - words[index - 1].ChunkStart) is "" or "," &&
@@ -416,6 +423,12 @@ public static partial class InverseTextNormalizer
         }
 
         var next = words[at].Folded;
+        // "um 5 nach 3 bis 4 Runden" and "bis zu vier" count something.
+        if (next is "bis" or "oder" && NumberNearby(words, at + 1))
+        {
+            return true;
+        }
+
         // "ein" and "eine" are also the article: alone they count nothing.
         if (GermanArticleForms.Contains(next))
         {
@@ -435,6 +448,31 @@ public static partial class InverseTextNormalizer
             IsGermanOrdinal(next) ||
             (next.EndsWith(GermanNumberJoint, StringComparison.Ordinal) &&
              GermanCompoundUnits.ContainsKey(next[..^GermanNumberJoint.Length]));
+    }
+
+    // A number among the next three words, unless they open another clock time ("bis viertel vor vier").
+    private static bool NumberNearby(List<GermanWord> words, int from)
+    {
+        for (var at = from; at < Math.Min(from + 3, words.Count); at++)
+        {
+            var word = words[at];
+            if (word.Folded is "halb" or "viertel")
+            {
+                return false;
+            }
+
+            if (word.Chunk.Any(char.IsDigit) || GermanCardinal(word.Folded) is not null)
+            {
+                return true;
+            }
+
+            if (word.Trails)
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     private static bool UnitFollows(List<GermanWord> words, int hourAt) =>
