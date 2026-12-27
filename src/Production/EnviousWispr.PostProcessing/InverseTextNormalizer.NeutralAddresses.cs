@@ -488,8 +488,8 @@ public static partial class InverseTextNormalizer
         t = NeutralWwwHosts(t);
         t = NeutralLocalhostPorts(t);
         t = DottedNumberChains(t, englishWords: false);
-        t = NeutralDashedCodes(t);
-        return NeutralDashedDates(t);
+        t = DashedCodes(t, englishWords: false);
+        return DashedDates(t, englishWords: false);
     }
 
     public static string Normalize(string text, LanguageRuleSet ruleSet) =>
@@ -1420,18 +1420,30 @@ public static partial class InverseTextNormalizer
             : WordsToInteger(words)?.ToString(CultureInfo.InvariantCulture);
     }
 
-    private static string NeutralDashedCodes(string t)
+    // "S dash one" is "S-1", "COVID dash nineteen" is "COVID-19". `englishWords` as in DottedNumberChains: an
+    // English take reads number words, stays on its line and reads English and the Mac's foreign dash words.
+    // Ref: macOS dashedCodes.
+    private static string DashedCodes(string t, bool englishWords)
     {
-        if ((!ContainsAsciiDigit(t) && !ContainsAnyIgnoreCase(t, DutchDigitWordList)) ||
+        if ((!englishWords && !ContainsAsciiDigit(t) && !ContainsAnyIgnoreCase(t, DutchDigitWordList)) ||
             (!t.Contains('-') && !ContainsAnyIgnoreCase(t, NeutralDashWordList)))
         {
             return t;
         }
 
-        var number = $@"\d+|{BuildPhraseAlternation(DutchDigitWords.Keys)}";
-        var glued = $@"|(?<gcode>[A-Z]{{1,5}}|[b-hj-z])-(?<gdw>(?i:{NeutralDashWordAlt}))\s+";
+        var dashAlt = englishWords
+            ? BuildPhraseAlternation(NeutralForeignDashWords.Concat(NeutralEnglishDashWords))
+            : NeutralDashWordAlt;
+        var gap = englishWords ? @"[^\S\r\n]+" : @"\s+";
+        // "S dash one hundred and two": "and" joins only after "hundred" or "thousand".
+        var number = englishWords
+            ? $@"{DottedPart}(?:(?<=hundred|thousand)[^\S\r\n]+and[^\S\r\n]+{DottedPart})*"
+            : $@"\d+|{BuildPhraseAlternation(DutchDigitWords.Keys)}";
+        var glued = englishWords
+            ? string.Empty
+            : $@"|(?<gcode>[A-Z]{{1,5}}|[b-hj-z])-(?<gdw>(?i:{dashAlt}))\s+";
         var pattern =
-            $@"(?<![\w/-])(?:(?<code>(?:[A-Z][ \t]+){{0,3}}[A-Z]{{1,5}}|[b-hj-z])\s+(?<dw>(?i:{NeutralDashWordAlt}))\s+|(?<hcode>[A-Z]{{1,5}}|[a-z])-[ \t]+{glued})(?<num>(?i:{number}))(?![\w-])";
+            $@"(?<![\w/-])(?:(?<code>(?:[A-Z][ \t]+){{0,3}}[A-Z]{{1,5}}|[b-hj-z]){gap}(?<dw>(?i:{dashAlt})){gap}|(?<hcode>[A-Z]{{1,5}}|[a-z])-[ \t]+{glued})(?<num>(?i:{number}))(?![\w-])";
 
         return Replace(t, pattern, match =>
         {
@@ -1457,7 +1469,8 @@ public static partial class InverseTextNormalizer
                 return match.Value;
             }
 
-            if (NeutralIdentifierContinues(t, match, NeutralDashWordAlt) || NeutralLinkStartsEarlier(t, match.Index))
+            if (NeutralIdentifierContinues(t, match, NeutralDashWordAlt) ||
+                (!englishWords && NeutralLinkStartsEarlier(t, match.Index)))
             {
                 return match.Value;
             }
@@ -1469,6 +1482,13 @@ public static partial class InverseTextNormalizer
                 RegexOptions.CultureInvariant,
                 RegexTimeout);
             var num = match.Groups["num"].Value.ToLowerInvariant();
+            if (englishWords)
+            {
+                // Number words only beside an English dash word, or the dash the engine wrote itself.
+                var allowWords = hcode is not null || NeutralEnglishDashWords.Contains(dw);
+                return DottedPartDigits(num, allowWords) is { } digits ? $"{code}-{digits}" : match.Value;
+            }
+
             if (DutchDigitWords.TryGetValue(num, out var dutchDigit))
             {
                 return DutchDashWords.Contains(dw) ? $"{code}-{dutchDigit}" : match.Value;
@@ -1478,8 +1498,15 @@ public static partial class InverseTextNormalizer
         }, ignoreCase: false);
     }
 
-    private static string NeutralDashedDates(string t)
+    // A real calendar date said with dashes, or written by the engine without its zeros, is written 2026-09-26.
+    // Ref: macOS dashedDates.
+    private static string DashedDates(string t, bool englishWords)
     {
+        if (englishWords && ContainsAnyIgnoreCase(t, NeutralEnglishDashWords))
+        {
+            t = SpokenDashedDates(t);
+        }
+
         if (!t.Contains('-') || !ContainsAsciiDigit(t))
         {
             return t;

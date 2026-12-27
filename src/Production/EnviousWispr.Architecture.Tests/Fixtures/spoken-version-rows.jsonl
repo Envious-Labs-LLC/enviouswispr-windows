@@ -28,3 +28,92 @@
 {"route": "en-punctuation", "said": "alpha new line beta", "written": "alpha\nbeta"}
 {"route": "en-punctuation", "said": "Hello there. New line new paragraph World", "written": "Hello there.\n\n\nWorld"}
 {"route": "en-punctuation", "said": "Hello there.\tnew line\tWorld", "written": "Hello there.\nWorld"}
+{"route": "en", "said": "S dash one.", "written": "S-1."}
+{"route": "en", "said": "Test question B dash two.", "written": "Test question B-2."}
+{"route": "en", "said": "The part number is s- one.", "written": "The part number is S-1."}
+{"route": "en", "said": "The part number is s dash one.", "written": "The part number is S-1."}
+{"route": "en", "said": "The F- sixteen landed.", "written": "The F-16 landed."}
+{"route": "en", "said": "Https colon slash slash www.envisvisper dot com.", "written": "https://www.envisvisper.com"}
+{"route": "en", "said": "https colon slash slash example dot com.", "written": "https://example.com"}
+{"route": "en", "said": "W dot nvsvisper dot com.", "written": "www.nvsvisper.com"}
+{"route": "en", "said": "page clarify that E G dash one isn't open source?", "written": "page clarify that EG-1 isn't open source?"}
+{"route": "en", "said": "The date is 2026-9-26.", "written": "The date is 2026-09-26."}
+{"route": "en", "said": "Install Python three point twelve.", "written": "Install Python 3.12."}
+{"route": "en", "said": "The F dash sixteen landed.", "written": "The F-16 landed."}
+{"route": "en", "said": "Try GPT dash four o.", "written": "Try GPT-40."}
+{"route": "en", "said": "COVID dash nineteen cases.", "written": "COVID-19 cases."}
+{"route": "en", "said": "Part S dash one hundred and two failed.", "written": "Part S-102 failed."}
+{"route": "en", "said": "Install Python three Point twelve.", "written": "Install Python 3.12."}
+{"route": "en", "said": "Install Python 3 point 12.", "written": "Install Python 3.12."}
+{"route": "en", "said": "The date is twenty twenty six dash nine dash twenty six.", "written": "The date is 2026-09-26."}
+{"route": "en", "said": "Open localhost colon three thousand.", "written": "Open localhost:3000."}
+{"route": "en", "said": "Open localhost colon three thousand and one.", "written": "Open localhost:3001."}
+{"route": "en", "said": "Start the server on localhost colon 8080, and open the browser.", "written": "Start the server on localhost:8080, and open the browser."}
+{"route": "en", "said": "Run it on localhost colon 3000, then reload the page.", "written": "Run it on localhost:3000, then reload the page."}
+{"route": "en", "said": "Open localhost colon 3,000, then reload.", "written": "Open localhost:3000, then reload."}
+{"route": "en", "said": "Open localhost colon 3,000.", "written": "Open localhost:3000."}
+{"route": "en", "said": "Visit www dot example dot com today", "written": "Visit www.example.com today"}
+{"route": "en", "said": "Go to docs dot example dot com today", "written": "Go to docs.example.com today"}
+{"route": "en", "said": "Visit www dot google dot co dot uk today", "written": "Visit www.google.co.uk today"}
+{"route": "en", "said": "Visit www dot example dot com slash help today", "written": "Visit www.example.com/help today"}
+{"route": "en", "said": "Open https colon slash slash www.example.com slash help today", "written": "Open https://www.example.com/help today"}
+{"route": "en", "said": "Email me at john dot smith at gmail dot com today", "written": "Email me at john.smith@gmail.com today"}
+{"route": "en", "said": "Email me at john dot smith at mail dot example dot com today", "written": "Email me at john.smith@mail.example.com today"}
+{"route": "en", "said": "Part S dash one thousand and one failed.", "written": "Part S-1001 failed."}
+{"route": "en", "said": "Use a b dash two adapter.", "written": "Use a B-2 adapter."}
+{"route": "en", "said": "Please email john at mail dot example dot com", "written": "Please email john@mail.example.com"}
+{"route": "en", "said": "Make a dash for it.", "written": "Make a dash for it."}
+{"route": "en", "said": "It was a- one of a kind", "written": "It was a- one of a kind"}
+{"route": "en", "said": "add a dash two times", "written": "add a dash two times"}
+{"route": "en", "said": "l i s t dash o f banks", "written": "l i s t dash o f banks"}
+{"route": "en", "said": "Then I dash two things off.", "written": "Then I dash two things off."}
+{"route": "en", "said": "we dash two emails off", "written": "we dash two emails off"}
+{"route": "en", "said": "open https colon slash slash docs dot example dot com slash help question mark q", "written": "open https colon slash slash docs dot example dot com/help question mark q"}
+{"route": "en", "said": "the part is A dash B dash one", "written": "the part is A dash B dash one"}
+{"route": "en", "said": "the code S dash one dash x", "written": "the code S dash one dash x"}
+{"route": "en", "said": "rows S dash 12 and 3 failed", "written": "rows S-12 and 3 failed"}
+{"route": "en", "said": "the tag S dash 1 2 again", "written": "the tag S dash 1 2 again"}
+{"route": "en", "said": "the build 2026 dash 9 dash 2 6", "written": "the build 2026 dash 9 dash 2 6"}
+{"route": "en", "said": "the date 2026 dash 2 dash 31", "written": "the date 2026 dash 2 dash 31"}
+{"route": "en", "said": "see https://example.com/2026-9-26 today", "written": "see https://example.com/2026-9-26 today"}
+{"route": "en", "said": "see https://example.com?date=2026-9-26 today", "written": "see https://example.com?date=2026-9-26 today"}
+{"route": "en", "said": "write to 2026-9-26@example.com today", "written": "write to 2026-9-26@example.com today"}
+{"route": "en", "said": "open 2026-9-26.com today", "written": "open 2026-9-26.com today"}
+{"route": "en", "said": "Open 2026-9-26/report.md today", "written": "Open 2026-9-26/report.md today"}
+{"route": "en", "said": "see docs dot example dot com dot рф", "written": "see docs dot example dot com dot рф"}
+{"route": "en", "said": "open docs dot example dot com question mark page", "written": "open docs dot example dot com question mark page"}
+{"route": "en", "said": "filed 2026-2-31", "written": "filed 2026-2-31"}
+{"route": "en", "said": "filed 2028-2-29", "written": "filed 2028-02-29"}
+{"route": "en", "said": "the build ID is 2026-9-26 dash one", "written": "the build ID is 2026-9-26 dash one"}
+{"route": "en", "said": "open https colon slash slash example dot de", "written": "open https colon slash slash example dot de"}
+{"route": "en", "said": "open https colon slash slash one dot com", "written": "open https colon slash slash one dot com"}
+{"route": "en", "said": "open https colon slash slash docs dot example dot com question mark page", "written": "open https colon slash slash docs dot example dot com question mark page"}
+{"route": "en", "said": "open https colon slash slash docs dot example dot com dot xyz", "written": "open https colon slash slash docs dot example dot com dot xyz"}
+{"route": "en", "said": "mail john dot smith at gmail dot com dot xyz", "written": "mail john dot smith at gmail dot com dot xyz"}
+{"route": "en", "said": "see docs dot example dot com dot xyz", "written": "see docs dot example dot com dot xyz"}
+{"route": "en", "said": "she works at example.com", "written": "she works at example.com"}
+{"route": "en", "said": "Read the docs at docs dot example dot com", "written": "Read the docs at docs.example.com"}
+{"route": "en", "said": "Email john at mail.example.com", "written": "Email john@mail.example.com"}
+{"route": "en", "said": "and my email is Sarah.chen at gmail.com.", "written": "and my email is sarah.chen@gmail.com."}
+{"route": "en", "said": "download report.pdf at example dot com", "written": "download report.pdf at example.com"}
+{"route": "en", "said": "The code is 2026-13-40.", "written": "The code is 2026-13-40."}
+{"route": "en", "said": "localhost colon seventy thousand", "written": "localhost colon 70,000"}
+{"route": "en", "said": "Open localhost colon 30,00.", "written": "Open localhost colon 30,00."}
+{"route": "en", "said": "type https colon slash slash then the name", "written": "type https colon slash slash then the name"}
+{"route": "neutral", "said": "S trattino 1.", "written": "S-1."}
+{"route": "neutral", "said": "S traço 1.", "written": "S-1."}
+{"route": "neutral", "said": "Frage B Bindestrich 2.", "written": "Frage B-2."}
+{"route": "neutral", "said": "Das Datum ist 2026-9-26.", "written": "Das Datum ist 2026-09-26."}
+{"route": "neutral", "said": "Escribe a juan.perez arroba gmail.com", "written": "Escribe a juan.perez@gmail.com"}
+{"route": "neutral", "said": "Schreib an max.mustermann at gmail.com", "written": "Schreib an max.mustermann@gmail.com"}
+{"route": "neutral", "said": "Wir treffen uns um 7 am Abend.", "written": "Wir treffen uns um 7 am Abend."}
+{"route": "neutral", "said": "ten dom jest duży", "written": "ten dom jest duży"}
+{"route": "neutral", "said": "S dash one.", "written": "S dash one."}
+{"route": "neutral", "said": "Ich arbeite at example dot com", "written": "Ich arbeite at example dot com"}
+{"route": "neutral", "said": "Ich wohne in der Straße 12, zweiter Stock.", "written": "Ich wohne in der Straße 12, zweiter Stock."}
+{"route": "neutral", "said": "  Zwei  Leerzeichen\nund eine neue Zeile  ", "written": "  Zwei  Leerzeichen\nund eine neue Zeile  "}
+{"route": "en", "said": "Facebook dot com?", "written": "Facebook.com?"}
+{"route": "en", "said": "You can reach john at example dot com", "written": "You can reach john@example.com"}
+{"route": "en", "said": "the part 2026-13-4 and 2026-9-26-1", "written": "the part 2026-13-4 and 2026-9-26-1"}
+{"route": "en", "said": "w w w dot example dot com", "written": "w w w dot example dot com"}
+{"route": "en", "said": "Their one point ninety minutes into the meeting was about biscuits.", "written": "Their one point 90 minutes into the meeting was about biscuits."}

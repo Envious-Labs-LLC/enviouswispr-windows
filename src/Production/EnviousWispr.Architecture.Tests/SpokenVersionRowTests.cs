@@ -4,8 +4,9 @@ using EnviousWispr.PostProcessing;
 namespace EnviousWispr.Architecture.Tests;
 
 /// <summary>
-/// Spoken versions, IP addresses, section numbers and line breaks, row by row from the macOS app's tests. When this
-/// fails, the user sees "2.5 point zero", or a new line that starts with a space. Ref: #757.
+/// Spoken versions, IP addresses, section numbers, codes, dates, web addresses and line breaks, row by row from the
+/// macOS app's tests. When this fails, the user sees "2.5 point zero", "COVID dash 19", or a new line that starts
+/// with a space. Ref: #757, #772.
 /// </summary>
 public sealed class SpokenVersionRowTests
 {
@@ -17,7 +18,7 @@ public sealed class SpokenVersionRowTests
         var rows = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "spoken-version-rows.jsonl"))
             .Select(line => JsonSerializer.Deserialize<Row>(line, JsonSerializerOptions.Web)!)
             .ToArray();
-        Assert.Equal(30, rows.Length);
+        Assert.Equal(119, rows.Length);
 
         Assert.All(rows, row => Assert.Equal(
             row.Written,
@@ -29,6 +30,19 @@ public sealed class SpokenVersionRowTests
     // As the app calls it: the spoken symbol words are on.
     private static string Typed(string said, bool punctuation) =>
         InverseTextNormalizer.Normalize(said, punctuation, spokenSymbols: true, out _);
+
+    // A one-word name before a site of two or more parts is a website, unless that address is one the user saved.
+    [Fact]
+    public void ASavedAddressStillWinsOverAWebsite()
+    {
+        const string said = "Visit john at mail dot example dot com";
+        var saved = new HashSet<string>(StringComparer.Ordinal) { "john@mail.example.com" };
+
+        Assert.Equal("Visit john at mail.example.com", InverseTextNormalizer.Normalize(said));
+        Assert.Equal(
+            "Visit john@mail.example.com",
+            InverseTextNormalizer.Normalize(said, false, false, true, out _, saved));
+    }
 
     [Theory]
     // A line that starts with a list mark or a slash keeps it.
