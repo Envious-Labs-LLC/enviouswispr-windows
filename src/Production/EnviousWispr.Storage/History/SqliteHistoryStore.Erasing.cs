@@ -22,7 +22,8 @@ public sealed partial class SqliteHistoryStore
 
     /// <summary>
     /// Takes out of the file the words that were deleted before History erased as it went: the search index is
-    /// built again and the file is rewritten. Once per file. Anything else that wants History stops it, and it
+    /// built again and the file is rewritten. Once per file, and again after a large delete. Anything else that
+    /// wants History stops it, and it
     /// never waits for another program, so it does not hold up a save; a stop, a full disk or a locked file
     /// leaves History as it was and it can run again. It also empties a write-ahead file that could not be emptied
     /// after a delete. True when nothing is left to do.
