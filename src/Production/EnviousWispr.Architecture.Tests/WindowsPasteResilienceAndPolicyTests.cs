@@ -1089,7 +1089,7 @@ public sealed class WindowsPasteResilienceAndPolicyTests
                 ClipboardRestored: true);
         }
 
-        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, CancellationToken cancellationToken = default) =>
+        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, bool keepOutOfHistory, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
 
@@ -1446,6 +1446,7 @@ public sealed class WindowsPasteResilienceAndPolicyTests
 
         public Task<TextCommitResult> CopyOnlyAsync(
             ProcessedText text,
+            bool keepOutOfHistory,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }

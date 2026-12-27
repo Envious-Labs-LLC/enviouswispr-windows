@@ -75,7 +75,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             try
             {
                 copied = await _targetAdapter
-                    .CopyOnlyAsync(request.Text, cancellationToken)
+                    .CopyOnlyAsync(request.Text, request.Options.ExcludeFromClipboardHistory, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (Exception exception) when (IsNamed(exception))

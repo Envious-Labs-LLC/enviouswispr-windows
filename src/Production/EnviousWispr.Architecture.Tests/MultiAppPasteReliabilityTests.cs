@@ -172,6 +172,13 @@ public sealed class MultiAppPasteReliabilityTests
     public void TheEditorsBuiltFromVsCodeNeverSayAPasteDidNotLand(string processName) =>
         Assert.True(WindowsTextTargetAdapter.IsVsCodeFamily(processName));
 
+    [Theory]
+    [InlineData("Cursor", false, true)]
+    [InlineData("Cursor", true, false)]
+    [InlineData("notepad", false, false)]
+    public void AnEditorsViewNeverHidesThatTheTargetTakesNoText(string processName, bool pastedAtNoText, bool cannotSayNotThere) =>
+        Assert.Equal(cannotSayNotThere, WindowsTextTargetAdapter.CannotSayNotThere(processName, pastedAtNoText));
+
     [Fact]
     public void IsMatchingFocusProcessCoreAllowsNonElevatedConsoleHostOnlyOnConsoleWindows()
     {
@@ -349,7 +356,7 @@ public sealed class MultiAppPasteReliabilityTests
         }
 
         // CopyOnlyAsync / CopyRequestedAsync leave normal history behavior enabled (no exclusion markers).
-        var copied = await WindowsClipboardPaste.CopyRequestedAsync("user copy", CancellationToken.None);
+        var copied = await WindowsClipboardPaste.CopyRequestedAsync("user copy", keepOutOfHistory: false, CancellationToken.None);
         Assert.True(copied.Delivered);
         var copyFormats = RunOnSta(() => WindowsClipboardPaste.TryGetClipboardFormatNames() ?? []);
         Assert.DoesNotContain(WindowsClipboardPaste.CanIncludeInClipboardHistoryFormatName, copyFormats, StringComparer.OrdinalIgnoreCase);
@@ -418,6 +425,28 @@ public sealed class MultiAppPasteReliabilityTests
             formatsDuringPaste!,
             StringComparer.OrdinalIgnoreCase);
         Assert.Equal("before toggle off paste", RunOnSta(() => Clipboard.GetText()));
+    }
+
+    // #715: copy-only mode writes a dictation too, so the switch holds for it, as on the Mac.
+    [ClipboardFact]
+    public async Task ACopyOnlyModeDictationStaysOutOfClipboardHistoryWhileTheSwitchIsOn()
+    {
+        using var guard = LocalClipboardGuard.Capture();
+        using var adapter = new WindowsTextTargetAdapter();
+
+        var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(new TextDeliveryRequest(
+            new ProcessedText(DictationSessionId.Create(), "copy mode words"),
+            new TargetWindowId(0),
+            "en",
+            TextDeliveryOptions.Default with { CopyInsteadOfPaste = true },
+            SnippetExpanded: false));
+
+        Assert.True(result.Delivered);
+        Assert.Equal("copy mode words", RunOnSta(() => Clipboard.GetText()));
+        var formats = RunOnSta(() => WindowsClipboardPaste.TryGetClipboardFormatNames() ?? []);
+        Assert.Contains("CanIncludeInClipboardHistory", formats, StringComparer.Ordinal);
+        Assert.Contains("CanUploadToCloudClipboard", formats, StringComparer.Ordinal);
+        Assert.Contains("ExcludeClipboardContentFromMonitorProcessing", formats, StringComparer.Ordinal);
     }
 
     [Fact]

@@ -65,10 +65,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
     public Task<TextCommitResult> CopyOnlyAsync(
         ProcessedText text,
+        bool keepOutOfHistory,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return WindowsClipboardPaste.CopyRequestedAsync(text.Text, cancellationToken, _boardOwnership);
+        return WindowsClipboardPaste.CopyRequestedAsync(text.Text, keepOutOfHistory, cancellationToken, _boardOwnership);
     }
 
     public async Task<TargetContextResult> CaptureContextAsync(
@@ -515,9 +516,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var previousLeft = request.ExpectedContext?.HasTextContext == true ? request.ExpectedContext.Left : null;
         var previousValue = request.ExpectedContext?.BaselineValue;
 
-        // VS Code is read as "can't tell" rather than "not there". This follows the Mac, whose check
-        // of VS Code answered wrongly; it has not been measured on Windows (#520).
-        var cannotSayNotThere = IsVsCodeFamily(ResolveProcessName(request.Target));
+        var cannotSayNotThere = CannotSayNotThere(
+            ResolveProcessName(request.Target), request.ExpectedContext is { TakesNoText: true });
         Func<TimeSpan> sinceDispatch = dispatchedWatch is { } watch
             ? () => watch.Elapsed
             : StartElapsed(_clock);
@@ -602,6 +602,12 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
     internal static bool IsVsCodeFamily(string? processName) =>
         Path.GetFileNameWithoutExtension(processName?.Trim()) is { } name && VsCodeFamily.Contains(name);
+
+    // VS Code's family is read as "can't tell" rather than "not there". This follows the Mac, whose check
+    // of VS Code answered wrongly; it has not been measured on Windows (#520). NOT WHERE THE PASTE WENT AT
+    // SOMETHING THAT TAKES NO TEXT: "not there" then means it still takes none, which no editor view hides (#715).
+    internal static bool CannotSayNotThere(string? processName, bool pastedAtNoText) =>
+        !pastedAtNoText && IsVsCodeFamily(processName);
 
     /// <summary>
     /// Watches for the pasted words and says when the old clipboard may come back. One rule (#520):

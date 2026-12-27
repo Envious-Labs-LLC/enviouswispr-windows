@@ -525,7 +525,7 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
         public int Commits { get; private set; }
         public TextCommitRequest? LastCommit { get; private set; }
 
-        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, CancellationToken cancellationToken = default) =>
+        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, bool keepOutOfHistory, CancellationToken cancellationToken = default) =>
             Task.FromResult(new TextCommitResult(TextDeliveryRoute.ClipboardOnly, true, false, false, TextDeliveryRefusalReason.None));
 
         public Task<TargetContextResult> CaptureContextAsync(

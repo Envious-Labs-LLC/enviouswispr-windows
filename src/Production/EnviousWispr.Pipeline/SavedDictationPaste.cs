@@ -276,11 +276,14 @@ public sealed class SavedDictationPaste
         bool clipboardOnly,
         CancellationToken cancellationToken)
     {
-        var options = _environment.DeliveryOptions() with
+        var current = _environment.DeliveryOptions();
+        var options = current with
         {
             // The person asked for a paste; the dictation's copy-instead setting does not turn it into a copy.
             // Only an Undo with no field to return to is a copy, and that is this code's choice, not a setting.
             CopyInsteadOfPaste = clipboardOnly,
+            // That copy is left for the person to paste, so clipboard history keeps it (#715).
+            ExcludeFromClipboardHistory = !clipboardOnly && current.ExcludeFromClipboardHistory,
             // Explicit History Paste originates from the user clicking Paste in History after leaving the
             // target window, so there was no prior caret position during dictation to drift from. Live
             // dictation and Undo leave this false and keep strict frozen-field tracking.
