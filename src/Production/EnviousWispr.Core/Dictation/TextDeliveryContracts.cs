@@ -276,7 +276,9 @@ public sealed record CaretContext(
     // There is a text field, but its read ran out of time, so only the window and field can be compared (#713).
     bool TextUnread = false,
     // The ends of a take where a line break may be written into this box. Unread means neither (#770).
-    TextEdges KeptEdgeBreaks = TextEdges.None);
+    TextEdges KeptEdgeBreaks = TextEdges.None,
+    // How this box takes a line break. Unread means as the take carries it (#786).
+    LineBreakForm LineBreaks = LineBreakForm.AsWritten);
 
 public sealed record TargetContextResult(
     TargetContextStatus Status,

@@ -1271,14 +1271,20 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var rule = evaluation.Rule!;
         var targetKind = rule.TargetKind;
         var noRead = evaluation.WindowFallbackOnly || !focus.IsEnabled || !focus.IsKeyboardFocusable;
-        // A box that was not read gets no edge break (#770).
+        // A box that was not read gets no edge break (#770), and its breaks as the take carries them (#786).
+        var multilineBox = noRead ? null : WindowsTargetWindowNative.IsMultilineBox(focus.NativeWindowHandle);
+        var systemClass = noRead ? null : WindowsWindowIdentity.TryGetSystemClassName(focus.NativeWindowHandle);
         var keptEdgeBreaks = noRead
             ? TextEdges.None
             : WindowsTextDeliveryPolicy.KeptEdgeBreaks(
                 targetKind,
                 ResolveFocusProcessName(target, focus.ProcessId),
                 focus,
-                WindowsTargetWindowNative.IsMultilineBox(focus.NativeWindowHandle));
+                multilineBox,
+                systemClass);
+        var lineBreaks = noRead
+            ? LineBreakForm.AsWritten
+            : WindowsTextDeliveryPolicy.BreakForm(targetKind, focus, multilineBox, systemClass);
         var outOfTime = !noRead && !budget.TryAdmit();
         if (noRead || outOfTime)
         {
@@ -1292,6 +1298,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                         TakesNoText = focus.TakesNoText,
                         TextUnread = outOfTime,
                         KeptEdgeBreaks = keptEdgeBreaks,
+                        LineBreaks = lineBreaks,
                     }),
                 focus);
         }
@@ -1326,6 +1333,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                         TakesNoText = focus.TakesNoText,
                         KeptEdgeBreaks = WindowsTextDeliveryPolicy.KeptWithoutText(
                             keptEdgeBreaks, valueAsked, baselineValue, focus.IsControlEdit),
+                        LineBreaks = lineBreaks,
                     }),
                 focus);
         }
@@ -1420,6 +1428,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
                         KeptEdgeBreaks = keptEdgeBreaks,
+                        LineBreaks = lineBreaks,
                     }),
                 focus);
         }
@@ -1453,7 +1462,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     IsUrlBarField: urlBar,
                     ElementClassName: focus.ClassName,
                     IsControlEdit: focus.IsControlEdit,
-                    KeptEdgeBreaks: keptEdgeBreaks)),
+                    KeptEdgeBreaks: keptEdgeBreaks,
+                    LineBreaks: lineBreaks)),
             focus);
     }
 

@@ -48,6 +48,26 @@ public sealed class ContextAwareTextDeliveryTests
         Assert.Equal(committed, adapter.LastCommit?.FallbackText.Text);
     }
 
+    /// <summary>
+    /// The written text takes the box's own form of a break, and is what learning watches; the clipboard copy of a
+    /// refused take keeps the breaks as said (#786). A terminal gets exactly what it was given, a lone CR included.
+    /// </summary>
+    [Theory]
+    [InlineData(LineBreakForm.CarriageReturnLineFeed, "one\ntwo", "one\r\ntwo ")]
+    [InlineData(LineBreakForm.Space, "one,\ntwo", "one, two ")]
+    [InlineData(LineBreakForm.AsWritten, "git status\rdir\nls", "git status\rdir\nls ")]
+    public async Task ABreakIsWrittenTheWayTheBoxTakesIt(LineBreakForm form, string take, string written)
+    {
+        var context = AvailableContext(left: "", right: "");
+        var adapter = new FakeTargetAdapter(context with { Context = context.Context! with { LineBreaks = form } });
+
+        var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(Request(take) with { SnippetExpanded = true });
+
+        Assert.Equal(written, adapter.LastCommit?.Text.Text);
+        Assert.Equal(written, result.DeliveredText);
+        Assert.Equal(take + " ", adapter.LastCommit?.FallbackText.Text);
+    }
+
     /// <summary>"New line" alone, where no break goes: nothing is pasted and nothing replaces the clipboard.</summary>
     [Fact]
     public async Task ATakeThatIsOnlyABreakDoesNothingWhereTheBoxTakesNone()

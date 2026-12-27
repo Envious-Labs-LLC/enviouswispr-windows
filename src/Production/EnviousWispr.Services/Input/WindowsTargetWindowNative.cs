@@ -259,9 +259,15 @@ internal static class WindowsTargetWindowNative
             AskBox(box, EmEmptyUndoBuffer, 0, 0, out _);
     }
 
-    /// <summary>Whether a classic or rich edit window was made to hold several lines. Null without a window.</summary>
-    internal static bool? IsMultilineBox(nint box) =>
-        box == 0 ? null : (GetWindowLongPtr(box, GwlStyle) & EsMultiline) != 0;
+    /// <summary>
+    /// Whether a classic or rich edit window was made to hold several lines. Null when its style could not be read:
+    /// no window, or one that answered nothing, which is never taken for one line (#786).
+    /// </summary>
+    internal static bool? IsMultilineBox(nint box)
+    {
+        var style = box == 0 ? 0 : GetWindowLongPtr(box, GwlStyle);
+        return style == 0 ? null : (style & EsMultiline) != 0;
+    }
 
     private static bool Scrolls(nint box)
     {

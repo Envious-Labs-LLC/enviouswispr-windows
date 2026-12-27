@@ -57,6 +57,22 @@ internal static class WindowsWindowIdentity
         return length > 0 ? new string(buffer, 0, length) : null;
     }
 
+    /// <summary>
+    /// The system class a window is built on: "Edit" for an edit box a toolkit registered under a name of its own, as
+    /// Delphi, VB6 and Windows Forms do (#786).
+    /// </summary>
+    internal static string? TryGetSystemClassName(nint window)
+    {
+        if (window == 0)
+        {
+            return null;
+        }
+
+        var buffer = new char[128];
+        var length = RealGetWindowClass(window, buffer, (uint)buffer.Length);
+        return length > 0 ? new string(buffer, 0, (int)length) : null;
+    }
+
     internal static string? TryGetProcessName(uint processId)
     {
         if (processId == 0)
@@ -435,6 +451,9 @@ internal static class WindowsWindowIdentity
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(nint window, [Out] char[] name, int capacity);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "RealGetWindowClassW")]
+    private static extern uint RealGetWindowClass(nint window, [Out] char[] type, uint capacity);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
