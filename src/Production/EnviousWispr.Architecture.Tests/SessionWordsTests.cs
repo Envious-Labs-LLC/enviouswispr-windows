@@ -52,6 +52,42 @@ public sealed class SessionWordsTests
         await release.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheLaterLineNeverComesBackOverACancelOrAFailure(bool escape)
+    {
+        var world = ComposedSessionWorld.Create("hello world");
+        var load = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var engine = new LoadingEngine(world.Engine, load.Task);
+        world.EngineRef = engine;
+        world.Engine.Hold = true;
+        world.Engine.BeforeReturning = () => throw new InvalidOperationException("the model did not load");
+        await world.Coordinator.SubmitAsync(PushToTalkSignal.Pressed);
+        var release = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
+        await world.Engine.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var warming = world.View.Pill;
+        Assert.Contains("is warming up", warming, StringComparison.Ordinal);
+
+        if (escape)
+        {
+            await world.Coordinator.SubmitAsync(PushToTalkSignal.Cancelled).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        else
+        {
+            world.Engine.Release();
+        }
+
+        await release.WaitAsync(TimeSpan.FromSeconds(10));
+        var ended = world.View.Pill;
+        Assert.NotEqual(warming, ended);
+
+        engine.Loaded = true;
+        load.SetResult();
+        await world.View.LaterWord.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(ended, world.View.Pill);
+    }
+
     private sealed class LoadingEngine(FakeEngine inner, Task load) : ITranscriptionEngine, IPreloadableTranscriptionEngine
     {
         public bool Loaded { get; set; }

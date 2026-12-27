@@ -9,6 +9,9 @@ namespace EnviousWispr.App.Controls;
 /// </summary>
 public sealed class WrapPanel : Panel
 {
+    // Sizes come back from layout as single floats, so a row that fits exactly reads a fraction too wide.
+    private const double Slack = 0.5;
+
     public static readonly DependencyProperty HorizontalSpacingProperty = DependencyProperty.Register(
         nameof(HorizontalSpacing),
         typeof(double),
@@ -73,7 +76,7 @@ public sealed class WrapPanel : Panel
             var desired = child.DesiredSize;
 
             var neededWidth = lineWidth > 0 ? lineWidth + hSpacing + desired.Width : desired.Width;
-            if (lineWidth > 0 && neededWidth > maxWidth)
+            if (lineWidth > 0 && neededWidth > maxWidth + Slack)
             {
                 totalWidth = Math.Max(totalWidth, lineWidth);
                 totalHeight += lineHeight + vSpacing;
@@ -110,7 +113,7 @@ public sealed class WrapPanel : Panel
             }
 
             var width = child.DesiredSize.Width;
-            if (lines.Count == 0 || (x > 0 && x + width > maxWidth))
+            if (lines.Count == 0 || (x > 0 && x + width > maxWidth + Slack))
             {
                 lines.Add([]);
                 x = 0;

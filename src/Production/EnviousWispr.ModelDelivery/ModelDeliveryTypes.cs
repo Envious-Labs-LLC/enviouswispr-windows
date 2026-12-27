@@ -52,8 +52,8 @@ public static class ModelDownloadWords
     public const string Checking = "Checking the download";
 
     /// <summary>
-    /// A smaller model is checked in well under a second even on a plain disk's worth of work, so naming the
-    /// step would only flash. By size, not by a timer: the words change once, and never back.
+    /// The step is named from this size up: the smallest model that is, Cohere Small, is 368 MB. Measured: 2.3 s
+    /// for Cohere Large (1.4 GB) on a fast disk. By size, not by a timer: the words change once, and never back.
     /// </summary>
     public const long CheckNamedFromBytes = 300L * 1024 * 1024;
 

@@ -201,6 +201,9 @@ public readonly record struct DictationStatus(
     /// <summary>The same wait, said again: drawn only over <paramref name="line"/>, never over what replaced it. Ref: #755.</summary>
     public DictationStatus ReplacingOnly(string line) => this with { OnlyOver = line };
 
+    /// <summary>False for a later line once the pill has moved on from the one it replaces.</summary>
+    public bool MayShowOver(string? shown) => OnlyOver is null || OnlyOver == shown;
+
     /// <summary>The same status once it stands where that line stood.</summary>
     public DictationStatus InItsPlace() => this with { OnlyOver = null };
 

@@ -492,9 +492,13 @@ internal sealed class FakeView : ISessionView
     /// <summary>The first word that replaces an earlier one about the same wait.</summary>
     public TaskCompletionSource<DictationStatus> LaterWord { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>The line on the pill, by the window's own rule for a later line.</summary>
+    public string? Pill { get; private set; }
+
     public void ShowStatus(DictationStatus status)
     {
         Statuses.Add(status);
+        Pill = status.MayShowOver(Pill) ? status.Text : Pill;
         if (status.OnlyOver is not null)
         {
             LaterWord.TrySetResult(status);

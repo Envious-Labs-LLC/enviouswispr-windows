@@ -442,7 +442,7 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (status.OnlyOver is { } replaced && _overlayWindow.ShownStatus?.Text != replaced)
+        if (!status.MayShowOver(_overlayWindow.ShownStatus?.Text))
         {
             _overlayWindow.ReplaceUnderNote(status);
             return;
