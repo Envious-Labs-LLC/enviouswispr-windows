@@ -2066,7 +2066,7 @@
 {"input": "find it at docs.xyz slash page", "expected": "find it at docs.xyz/page", "category": "url", "slice": "gold"}
 {"input": "look inside the dot app slash Contents slash MacOS folder", "expected": "look inside the dot app slash Contents slash MacOS folder", "category": "negative", "slice": "negative"}
 {"input": "plot the X dot XYZ slash Y coordinates", "expected": "plot the X dot XYZ slash Y coordinates", "category": "negative", "slice": "negative"}
-{"input": "https colon slash slash example.com slash docs", "expected": "https: slash slash example.com slash docs", "category": "url", "slice": "negative"}
+{"input": "https colon slash slash example.com slash docs", "expected": "https://example.com/docs", "category": "url", "slice": "negative", "difference": "#772: the macOS app now reads the spoken protocol as part of the address"}
 {"input": "example.com slash search question mark q equals test", "expected": "example.com slash search? Q equals test", "category": "url", "slice": "negative"}
 {"input": "www dot example.com slash docs", "expected": "www dot example.com slash docs", "category": "url", "slice": "negative"}
 {"input": "my dash site.com slash docs", "expected": "my dash site.com slash docs", "category": "url", "slice": "negative"}
