@@ -200,6 +200,21 @@
       ]
     },
     {
+      "id": "phone-number-data",
+      "artifactClass": "data",
+      "plannedPayload": "PhoneNumbers.dll (libphonenumber-csharp 9.0.40, numbering data embedded) beside the app, with libphonenumber-LICENSE.txt under licenses",
+      "upstreamIdentity": "Google libphonenumber 9.0.40 metadata and code through the NuGet package libphonenumber-csharp 9.0.40",
+      "observedLicense": "Apache-2.0",
+      "sourceUrl": "https://github.com/google/libphonenumber",
+      "sourceRevision": "libphonenumber v9.0.40; NuGet libphonenumber-csharp 9.0.40",
+      "shipDisposition": "pending-review",
+      "approvedBy": null,
+      "approvedAt": null,
+      "openRequirements": [
+        "Founder approval of the phone number library and its notice before a Store upload."
+      ]
+    },
+    {
       "id": "seam-casing-hunspell-dictionaries",
       "artifactClass": "data",
       "plannedPayload": "12 Brotli-compressed Hunspell .dic.br/.aff.br dictionaries embedded in EnviousWispr.PostProcessing.dll (en, de, fr, it, es, pt, nl, da, sv, fi, ru, tr) plus verbatim notice files copied to licenses/casing/",

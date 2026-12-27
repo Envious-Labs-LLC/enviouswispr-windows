@@ -6,6 +6,7 @@ the result. Canonical validation rejects missing license metadata or notice drif
 
 | Package | Version | License metadata | License-file SHA-256 |
 | --- | --- | --- | --- |
+| libphonenumber-csharp | 9.0.40 | expression: Apache-2.0 | not-applicable |
 | Microsoft.Data.Sqlite | 10.0.5 | expression: MIT | not-applicable |
 | Microsoft.Data.Sqlite.Core | 10.0.5 | expression: MIT | not-applicable |
 | Microsoft.ML.OnnxRuntime | 1.29.0 | file: embedded package file LICENSE | C250D6278F0B47A6439FB7592B08B58A55EB9F535AA49A1DB63211C3F982B674 |
