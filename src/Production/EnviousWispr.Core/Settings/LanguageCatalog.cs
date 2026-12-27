@@ -235,6 +235,30 @@ public static class LanguageCatalog
             .ToArray();
     }
 
+    /// <summary>The language a search asks for that the model in use does not know, or null.</summary>
+    /// <remarks>
+    /// An exact code or name is what was asked for ("vi" is Vietnamese, though Latvian contains it). Otherwise another
+    /// model is offered only when the one in use lists nothing: "fr" lists French and is not about Afrikaans.
+    /// </remarks>
+    public static LanguageEntry? SearchNeedsAnotherModel(FinalAsrEngine engine, string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return null;
+        }
+
+        var typed = query.Trim();
+        var every = FilterEntries(FinalAsrEngine.Whisper, typed);
+        var asked = every.FirstOrDefault(entry =>
+                string.Equals(entry.Code, typed, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entry.EnglishName, typed, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entry.NativeName, typed, StringComparison.OrdinalIgnoreCase))
+            ?? (FilterEntries(engine, typed).Count == 0
+                ? every.FirstOrDefault(entry => !IsSupported(engine, entry.LockCode))
+                : null);
+        return asked is not null && !IsSupported(engine, asked.LockCode) ? asked : null;
+    }
+
     public static bool MatchesQuery(LanguageEntry entry, string query)
     {
         ArgumentNullException.ThrowIfNull(entry);

@@ -189,15 +189,18 @@ public sealed class Wave4EnginePolishTests
     [Fact]
     public void DictationOutputLanguageCollapsesWhenOffAndFollowsWhetherTheModelCanTranslate()
     {
-        var off = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.None, canTranslate: false);
+        var off = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.None, canTranslate: false, isReady: false);
         Assert.False(off.IsVisible);
         Assert.Equal(string.Empty, off.StatusText);
 
-        var able = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.Gemini, canTranslate: true);
+        var able = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.Gemini, canTranslate: true, isReady: true);
         Assert.True(able.IsVisible);
         Assert.StartsWith("To translate a dictation", able.StatusText, StringComparison.Ordinal);
 
-        var unable = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.EgOne, canTranslate: false);
+        var noKey = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.Gemini, canTranslate: true, isReady: false);
+        Assert.StartsWith("Finish setting up this model", noKey.StatusText, StringComparison.Ordinal);
+
+        var unable = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.EgOne, canTranslate: false, isReady: true);
         Assert.StartsWith("To turn this on, choose a cloud model", unable.StatusText, StringComparison.Ordinal);
     }
 

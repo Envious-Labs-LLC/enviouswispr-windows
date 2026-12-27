@@ -387,7 +387,7 @@ public sealed partial class MainWindow
         }
 
         var outputLanguage = EnginePolishPresentation.DescribeDictationOutputLanguage(
-            provider, EvaluateRecordTranslateAvailabilityForUi().IsAvailable);
+            provider, EvaluateRecordTranslateAvailabilityForUi().IsAvailable, GetCurrentPolishReadiness().IsReady);
         if (DictationOutputLanguageCard is not null)
         {
             DictationOutputLanguageCard.Visibility = outputLanguage.IsVisible

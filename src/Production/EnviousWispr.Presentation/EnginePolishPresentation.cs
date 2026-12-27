@@ -873,13 +873,19 @@ public static class EnginePolishPresentation
             ? "Ready on this PC"
             : "Not installed yet (local model files required)";
 
-    /// <param name="canTranslate">Whether Record and translate works with the saved polish model.</param>
-    public static DictationOutputLanguagePresentation DescribeDictationOutputLanguage(PolishProvider provider, bool canTranslate) =>
+    /// <param name="canTranslate">Whether the saved polish model is one Record and translate can use.</param>
+    /// <param name="isReady">Whether that model can be used now: it has its key or sign-in.</param>
+    public static DictationOutputLanguagePresentation DescribeDictationOutputLanguage(
+        PolishProvider provider,
+        bool canTranslate,
+        bool isReady) =>
         provider == PolishProvider.None
             ? new DictationOutputLanguagePresentation(IsVisible: false, StatusText: string.Empty)
             : new DictationOutputLanguagePresentation(
                 IsVisible: true,
-                StatusText: canTranslate
-                    ? "To translate a dictation, set a key for Record and translate on the Keybinds page."
-                    : "To turn this on, choose a cloud model here, then set a key for Record and translate on the Keybinds page.");
+                StatusText: !canTranslate
+                    ? "To turn this on, choose a cloud model here, then set a shortcut for Record and translate on the Keybinds page."
+                    : !isReady
+                        ? "Finish setting up this model above, then set a shortcut for Record and translate on the Keybinds page."
+                        : "To translate a dictation, set a shortcut for Record and translate on the Keybinds page.");
 }

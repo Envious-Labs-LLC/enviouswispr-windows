@@ -85,11 +85,7 @@ public sealed partial class LanguagePickerDialog : ContentDialog
     /// <summary>A searched language the model in use does not know, and who does.</summary>
     private void ShowNeedsModel(string query)
     {
-        // Only when the model in use lists nothing for the search: "fr" lists French, and is not about Afrikaans.
-        var entry = _isInstalled is null || query.Length == 0 || LanguageCatalog.FilterEntries(_engine, query).Count > 0
-            ? null
-            : LanguageCatalog.FilterEntries(FinalAsrEngine.Whisper, query)
-                .FirstOrDefault(candidate => !LanguageCatalog.IsSupported(_engine, candidate.LockCode));
+        var entry = _isInstalled is null ? null : LanguageCatalog.SearchNeedsAnotherModel(_engine, query);
         NeedsModelPanel.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
         _needsModelEntry = entry;
         if (entry is null)
