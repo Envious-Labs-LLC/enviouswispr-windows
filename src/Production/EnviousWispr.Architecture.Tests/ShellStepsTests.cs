@@ -99,8 +99,14 @@ public sealed class ShellStepsTests
         "the no-polish and translate keys polish the dictation the ordinary way")]
     [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk", "()=>_settings.Preferences,ResolveCaptureAudioDeviceAsync);",
         "a dictation ignores the saved delivery settings and the chosen microphone")]
-    [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk", "()=>SessionSettings.ReuseDeliveryOptions(_settings.Preferences),",
-        "an earlier dictation is pasted again without the saved delivery settings", 2)]
+    [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk",
+        "()=>SessionSettings.ReuseDeliveryOptions(_settings.Preferences)," +
+        "(window,cancellation)=>WindowsForegroundTargetProvider.ReacquireAsync(window,TimeSpan.FromMilliseconds(1000),cancellation),ProtectedWords:",
+        "the paste-last shortcut ignores the saved delivery settings")]
+    [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk",
+        "()=>SessionSettings.ReuseDeliveryOptions(_settings.Preferences)," +
+        "(window,cancellation)=>WindowsForegroundTargetProvider.ReacquireAsync(window,TimeSpan.FromMilliseconds(1000),cancellation),_sessionPersistence,",
+        "pasting a saved dictation ignores the saved delivery settings")]
     [InlineData("App.DictationRuntime.cs", "ResolveCaptureAudioDeviceAsync", "varpreferredId=_settings.PreferredMicrophoneId;",
         "the chosen microphone is ignored")]
     [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk", "CancelArmed:armed=>_pushToTalkHook?.SetCancelArmed(armed)",
@@ -116,9 +122,9 @@ public sealed class ShellStepsTests
     [InlineData("App.UserData.cs", "DeleteAllDataAndLeaveAsync",
         "Volatile.Write(ref_dataDeletion,DeletionPending);_exitRequested=true;awaitPrepareForExitAsync()",
         "Delete all EnviousWispr data removes the keys and leaves the words on the disk")]
-    public void TheShellStillConnects(string file, string member, string code, string whatAPersonWouldMeet, int times = 1) =>
+    public void TheShellStillConnects(string file, string member, string code, string whatAPersonWouldMeet) =>
         Assert.True(
-            CodeOf(file, member).Split(code).Length > times,
+            CodeOf(file, member).Contains(code, StringComparison.Ordinal),
             $"{file} {member} lost `{code}`: {whatAPersonWouldMeet}.");
 
     /// <summary>A shell method or constructor (every overload) as its tokens run together: no comments, no spacing.</summary>
