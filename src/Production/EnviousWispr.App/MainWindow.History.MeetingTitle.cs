@@ -102,6 +102,37 @@ public sealed partial class MainWindow
         }
     }
 
+    // Back from a meeting returns to that meeting's card, or to the Meetings tab when it is not listed (#798).
+    private async Task ReturnToMeetingCardAsync(Guid? meetingId)
+    {
+        await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
+        if (_shuttingDownProductWindows || Content?.XamlRoot is not { } root || _historyKindFilter != HistoryKindFilter.Meeting)
+        {
+            return;
+        }
+
+        // Only the page switch may have moved the focus since the press: a person who has gone elsewhere stays there.
+        var now = FocusManager.GetFocusedElement(root) as UIElement;
+        if (now is not null && IsStillOnScreen(now) && !ReferenceEquals(now, SidebarResizeHandle) &&
+            !ReferenceEquals(now, FocusManager.FindFirstFocusableElement(MainContentGrid)))
+        {
+            return;
+        }
+
+        HistoryList.UpdateLayout();
+        if (meetingId is { } id && _renderedHistoryItems.FirstOrDefault(card => card.MeetingId == id) is { } shown)
+        {
+            HistoryList.ScrollIntoView(shown);
+            HistoryList.UpdateLayout();
+            if (HistoryList.ContainerFromItem(shown) is Control container && container.Focus(FocusState.Programmatic))
+            {
+                return;
+            }
+        }
+
+        HistoryFilterMeetingButton?.Focus(FocusState.Programmatic);
+    }
+
     private void CardMeetingTitleBox_LostFocus(object sender, RoutedEventArgs e)
     {
         // Not for the box's own right-click menu, and not for a box that now shows another meeting.

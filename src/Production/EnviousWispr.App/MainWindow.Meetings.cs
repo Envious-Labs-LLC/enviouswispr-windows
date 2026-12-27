@@ -586,11 +586,12 @@ public sealed partial class MainWindow
 
     internal async void MeetingDetailBackButton_Click(object sender, RoutedEventArgs e)
     {
+        var meetingId = _activeDetailMeetingId;
         await FlushPendingNotesSaveAsync().ConfigureAwait(true);
         _historyKindFilter = HistoryKindFilter.Meeting;
         UpdateHistoryFilterSegmentButtons();
         OpenPage("history");
-        _ = RefreshHistoryAsync(showLoadingState: false);
+        _ = ReturnToMeetingCardAsync(meetingId);
     }
 
     internal async void MeetingDetailTitleBox_LostFocus(object sender, RoutedEventArgs e) =>

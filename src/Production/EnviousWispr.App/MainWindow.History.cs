@@ -927,10 +927,10 @@ public sealed partial class MainWindow
         if (ResetHistoryFiltersBarButton is not null)
         {
             var hasAnyFilter = !string.IsNullOrWhiteSpace(query)
-                || _historyKindFilter != HistoryKindFilter.Dictation
                 || _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime
                 || !string.IsNullOrWhiteSpace(_historyAppFilter);
             ResetHistoryFiltersBarButton.Visibility = hasAnyFilter ? Visibility.Visible : Visibility.Collapsed;
+            (ResetHistoryFiltersBarButton.Parent as UIElement)?.InvalidateMeasure(); // Else it is not drawn (#798).
         }
 
         UpdateHistoryListVisibility(query, renderedCards.Count);

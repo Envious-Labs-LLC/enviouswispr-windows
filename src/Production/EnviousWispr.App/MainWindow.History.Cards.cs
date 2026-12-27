@@ -99,9 +99,11 @@ public sealed partial class MainWindow
             return;
         }
 
+        var followSwap = FollowButtonSwap(sender);
         if (_showingEditsIds.Remove(card.Id))
         {
             card.SetShowingEdits(false);
+            followSwap();
             return;
         }
 
@@ -111,6 +113,34 @@ public sealed partial class MainWindow
             ? _historyDiffCache.GetOrCompute(card.OriginalText, card.Text)
             : HistoryDiffResult.Empty;
         card.SetShowingEdits(true, HistoryEditsViewMode.MarkedUp, diffResult);
+        followSwap();
+    }
+
+    /// <summary>
+    /// Call before a press that swaps the pressed button for another, run the result after: focus goes to the button
+    /// now standing there, the one with the same words, else the only one shown (#798).
+    /// </summary>
+    private static Action FollowButtonSwap(object sender)
+    {
+        if (sender is not Button { XamlRoot: { } root } pressed ||
+            !ReferenceEquals(FocusManager.GetFocusedElement(root), pressed))
+        {
+            return static () => { };
+        }
+
+        return () =>
+        {
+            if (pressed.Visibility == Visibility.Visible || pressed.Parent is not Panel panel)
+            {
+                return;
+            }
+
+            // Only just shown, so it takes the focus after this layout.
+            panel.UpdateLayout();
+            var shown = panel.Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).ToList();
+            (shown.FirstOrDefault(button => Equals(button.Content, pressed.Content)) ?? shown.FirstOrDefault())
+                ?.Focus(FocusState.Programmatic);
+        };
     }
 
     private void CardShowPolished_Click(object sender, RoutedEventArgs e)
@@ -120,8 +150,10 @@ public sealed partial class MainWindow
             return;
         }
 
+        var followSwap = FollowButtonSwap(sender);
         _editsViewModes[card.Id] = HistoryEditsViewMode.Polished;
         card.SetEditsViewMode(HistoryEditsViewMode.Polished);
+        followSwap();
     }
 
     private void CardShowMarkedUp_Click(object sender, RoutedEventArgs e)
@@ -131,8 +163,10 @@ public sealed partial class MainWindow
             return;
         }
 
+        var followSwap = FollowButtonSwap(sender);
         _editsViewModes[card.Id] = HistoryEditsViewMode.MarkedUp;
         card.SetEditsViewMode(HistoryEditsViewMode.MarkedUp);
+        followSwap();
     }
 
     private void CardShowOriginal_Click(object sender, RoutedEventArgs e)
@@ -142,8 +176,10 @@ public sealed partial class MainWindow
             return;
         }
 
+        var followSwap = FollowButtonSwap(sender);
         _editsViewModes[card.Id] = HistoryEditsViewMode.Original;
         card.SetEditsViewMode(HistoryEditsViewMode.Original);
+        followSwap();
     }
 
     private void CardShowMoreToggle_Click(object sender, RoutedEventArgs e)

@@ -108,6 +108,7 @@ public sealed class KeyboardAndScreenReaderTests
     [InlineData("MainWindow.Meetings.cs", "Speak(view.MeetingDetailStatusText,")]
     [InlineData("MainWindow.History.cs", "SetName(HistoryDateFilterButton")]
     [InlineData("MainWindow.History.cs", "SetName(HistoryAppFilterButton")]
+    [InlineData("MainWindow.Onboarding.Rendering.cs", "SetName(OnboardingSuggestedLanguageButton")]
     public void WhatTheEyeSeesIsAlsoSaid(string file, string call) =>
         Assert.Contains(call, Source(file).ReplaceLineEndings("\n"), StringComparison.Ordinal);
 

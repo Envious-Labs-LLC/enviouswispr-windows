@@ -1015,6 +1015,7 @@ public sealed partial class MainWindow
             ClearOnboardingReliabilityNotice();
             ShowOnboarding(show: false);
             ProductNavigation.SelectedItem = HistoryNavItem;
+            ProductNavigation.UpdateLayout(); // Only just shown: it refuses the focus until it is laid out (#798).
             HistoryNavItem.Focus(FocusState.Programmatic);
         }
         finally
