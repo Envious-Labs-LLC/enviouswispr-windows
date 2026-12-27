@@ -265,20 +265,27 @@ public sealed class SpeechPresenceCheck : IDisposable
 /// <param name="load">Starts loading the model; it gives null when it will not load.</param>
 public sealed class VoiceListener(Func<Task<SpeechPresenceCheck?>> load)
 {
+    private const int NewestSecond = 16_000;
+
     private Task<SpeechPresenceCheck?>? _loading;
+    private bool _unheard;
 
     /// <summary>
-    /// False while the model is loading, because nobody is known to have spoken yet; null when it cannot
-    /// tell, so the caller keeps its own rule.
+    /// Whether the newest second of the take holds a voice. False while the model is loading, because nobody
+    /// is known to have spoken yet; the first answer after that looks at all it is given, so a word said
+    /// meanwhile is still heard. Null when it cannot tell, so the caller keeps its own rule.
     /// </summary>
-    public bool? HearsVoice(ReadOnlySpan<float> samples)
+    public bool? HearsVoice(ReadOnlySpan<float> take)
     {
         _loading ??= load();
         if (!_loading.IsCompleted)
         {
+            _unheard = true;
             return false;
         }
 
-        return _loading.IsCompletedSuccessfully ? _loading.Result?.HearsVoice(samples) : null;
+        var ask = _unheard ? take : take[Math.Max(0, take.Length - NewestSecond)..];
+        _unheard = false;
+        return _loading.IsCompletedSuccessfully ? _loading.Result?.HearsVoice(ask) : null;
     }
 }

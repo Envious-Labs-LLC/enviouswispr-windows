@@ -97,12 +97,16 @@ internal sealed class TimeLimitedRecorderFactory(
         }
     }
 
+    private static readonly TimeSpan MuteAnswerWait = TimeSpan.FromMilliseconds(250);
+
     private sealed class Session : IAudioRecorderSession
     {
         private readonly TimeLimitedRecorderFactory _owner;
         private readonly IAudioRecorderSession _inner;
         private readonly string _device;
         private Task _lastCall = Task.CompletedTask;
+        private Task<bool>? _muteQuestion;
+        private bool _muted;
 
         public Session(TimeLimitedRecorderFactory owner, string device, IAudioRecorderSession inner)
         {
@@ -121,11 +125,22 @@ internal sealed class TimeLimitedRecorderFactory(
 
         public AudioDeviceId? DeviceId => _inner.DeviceId;
 
-        // A question only: no answer is "not muted", and it does not condemn the microphone.
+        // Asked on the capture's own thread, again and again while a microphone is silent: one question is
+        // out at a time, one that does not answer is waited for once, and it condemns nothing.
         public bool IsEndpointMuted()
         {
-            var asking = OnItsOwnThread(_inner.IsEndpointMuted);
-            return asking.Wait(_owner.Limit) && asking.Result;
+            if (_muteQuestion is { IsCompleted: false })
+            {
+                return _muted;
+            }
+
+            var asking = _muteQuestion = Task.Run(_inner.IsEndpointMuted);
+            if (Task.WaitAny([asking], MuteAnswerWait) == 0)
+            {
+                _muted = asking.GetAwaiter().GetResult();
+            }
+
+            return _muted;
         }
 
         public void Start() => Call(_inner.Start);

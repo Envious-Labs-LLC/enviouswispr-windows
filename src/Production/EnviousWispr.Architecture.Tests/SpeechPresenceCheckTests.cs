@@ -126,6 +126,23 @@ public sealed class SpeechPresenceCheckTests
     }
 
     [Fact]
+    public async Task AWordSaidWhileTheModelLoadsIsStillHeard()
+    {
+        using var check = Load();
+        var loading = new TaskCompletionSource<SpeechPresenceCheck?>();
+        var voice = new VoiceListener(() => loading.Task);
+        // The words, then more silence than the newest second holds.
+        float[] take = [.. KnownSpeech.Load().Audio.Samples.ToArray(), .. new float[3 * Rate]];
+
+        Assert.Equal(false, voice.HearsVoice(take));
+        loading.SetResult(check);
+        await loading.Task;
+
+        Assert.Equal(true, voice.HearsVoice(take));
+        Assert.Equal(false, voice.HearsVoice(take));
+    }
+
+    [Fact]
     public void TheCheckNeverChangesTheAudio()
     {
         using var check = Load();

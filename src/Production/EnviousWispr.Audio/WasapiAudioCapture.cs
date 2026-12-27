@@ -82,6 +82,8 @@ public sealed class WasapiAudioCapture :
     private Action<ReadOnlyMemory<float>>? _recoverySpoolSink;
     private readonly object _spoolDispatchGate = new();
     private float[]? _pendingWarmPreRollSpoolPacket;
+    // What arrives while a stop is still running: saved with the recording only if it does stop (#724).
+    private List<float[]>? _spoolAfterRelease;
     private long? _lastDeviceOpenMilliseconds;
     private long? _lastStreamStartMilliseconds;
     private int _packets;
@@ -116,6 +118,11 @@ public sealed class WasapiAudioCapture :
             {
                 preRoll = _pendingWarmPreRollSpoolPacket;
                 _pendingWarmPreRollSpoolPacket = null;
+                if (livePacket is not null && _spoolAfterRelease is { } afterRelease)
+                {
+                    afterRelease.Add(livePacket);
+                    livePacket = null;
+                }
             }
 
             var sink = Volatile.Read(ref _recoverySpoolSink);
@@ -132,6 +139,27 @@ public sealed class WasapiAudioCapture :
             if (livePacket is { Length: > 0 })
             {
                 sink(livePacket);
+            }
+        }
+    }
+
+    private void SaveWhatArrivedWhileStopping()
+    {
+        lock (_spoolDispatchGate)
+        {
+            List<float[]>? packets;
+            lock (_bufferGate)
+            {
+                packets = _spoolAfterRelease;
+                _spoolAfterRelease = null;
+            }
+
+            if (packets is not null && Volatile.Read(ref _recoverySpoolSink) is { } sink)
+            {
+                foreach (var packet in packets)
+                {
+                    sink(packet);
+                }
             }
         }
     }
@@ -497,7 +525,6 @@ public sealed class WasapiAudioCapture :
                 return Failure(AppErrorCode.CaptureAlreadyActive, canRetry: false);
             }
 
-            CancelWarmTeardownTimer();
             CancelFirstPacketWatchdogTimer();
             bool isBluetooth;
             try
@@ -511,6 +538,9 @@ public sealed class WasapiAudioCapture :
                 return Failure(AppErrorCode.AudioDeviceNotResponding, canRetry: true);
             }
 
+            // Only now: a question that was never answered must not leave a kept-open microphone with no
+            // timer to close it.
+            CancelWarmTeardownTimer();
             if (_state == CaptureState.WarmIdle)
             {
                 var reusedWarm = false;
@@ -893,6 +923,7 @@ public sealed class WasapiAudioCapture :
             lock (_bufferGate)
             {
                 heldAtRelease = (int)_capturedBytes.Length;
+                _spoolAfterRelease = [];
             }
 
             if (!_backendStopped)
@@ -923,6 +954,12 @@ public sealed class WasapiAudioCapture :
                 }
             }
 
+            var stopTimedOut = stopException is TimeoutException or AudioDriverTimeoutException;
+            if (!stopTimedOut)
+            {
+                SaveWhatArrivedWhileStopping();
+            }
+
             var interrupted = _unexpectedStop || stopException is not null;
             var errorCode = stopException is AudioDriverTimeoutException
                 ? AppErrorCode.AudioDeviceNotResponding
@@ -933,7 +970,7 @@ public sealed class WasapiAudioCapture :
             {
                 // A STOP THAT TIMED OUT LEFT THE MICROPHONE RUNNING: what arrived after the release is not
                 // part of the dictation (#724).
-                if (stopException is TimeoutException or AudioDriverTimeoutException)
+                if (stopTimedOut)
                 {
                     _capturedBytes.SetLength(Math.Min(heldAtRelease, _capturedBytes.Length));
                 }
@@ -2312,6 +2349,7 @@ public sealed class WasapiAudioCapture :
             _warmDeviceId = null;
             _drainedPreRollSampleCount = 0;
             _pendingWarmPreRollSpoolPacket = null;
+            _spoolAfterRelease = null;
             ClearPreRollRingLocked();
             _exactZeroRunSamples = 0;
             _exactZeroSinceTakeStart = true;

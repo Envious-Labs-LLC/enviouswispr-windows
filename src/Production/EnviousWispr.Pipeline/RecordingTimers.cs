@@ -331,11 +331,11 @@ public sealed class AutoStopMonitor : IAsyncDisposable
 
                 // LOUD IS NOT SPEAKING (#724): somebody has spoken only when the loudness rule and the voice
                 // model have both heard it, so a click is not a word. Each latches on its own: the loudness
-                // rule often hears words said without a pause only once the pause comes. The model is asked
-                // about the newest second until it has heard a voice.
+                // rule often hears words said without a pause only once the pause comes. The model is asked at
+                // every poll until it has heard a voice, and listens to the newest second.
                 loudEnough |= segments.Any(segment => segment.IsSpeech);
                 voiceHeard = voiceHeard ||
-                    (_effects.HearsVoice(snapshot.Samples[Math.Max(0, snapshot.Samples.Length - snapshot.SampleRate)..]) ?? true);
+                    (_effects.HearsVoice(snapshot.Samples) ?? true);
 
                 var decision = AutoStopPolicy.Decide(
                     dictation.AutoStopEnabled,

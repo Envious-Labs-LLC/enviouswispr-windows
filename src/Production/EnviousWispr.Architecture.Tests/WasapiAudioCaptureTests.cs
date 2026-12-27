@@ -447,6 +447,48 @@ public sealed class WasapiAudioCaptureTests
     }
 
     [Fact]
+    public async Task APressTheDriverNeverAnswersLeavesTheKeptMicrophoneItsTimer()
+    {
+        using var driver = new ManualResetEventSlim();
+        var stuck = false;
+        var recorder = new FakeRecorderSession();
+        var clock = new Deterministic.ManualClock();
+        await using var capture = new WasapiAudioCapture(
+            new FakeRecorderFactory(recorder),
+            TestTimeout,
+            timeProvider: clock,
+            isBluetoothDevice: _ =>
+            {
+                if (Volatile.Read(ref stuck))
+                {
+                    driver.Wait();
+                }
+
+                return false;
+            },
+            deviceCallLimit: CallLimit);
+        await capture.SetWarmPolicyAsync(MicrophoneWarmPolicy.Seconds30);
+        await capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create()));
+        recorder.Emit(0.2f);
+        await capture.StopAsync();
+
+        Volatile.Write(ref stuck, true);
+        try
+        {
+            var press = await Task.Run(() => capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create())))
+                .WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.Equal(AppErrorCode.AudioDeviceNotResponding, press.Error?.Code);
+
+            clock.Advance(TimeSpan.FromSeconds(30));
+            Assert.True(recorder.Disposed);
+        }
+        finally
+        {
+            driver.Set();
+        }
+    }
+
+    [Fact]
     public async Task WarmPolicyAlwaysKeepsRecorderOpenAcrossLongIdle()
     {
         var recorder = new FakeRecorderSession();
@@ -736,6 +778,8 @@ public sealed class WasapiAudioCaptureTests
         stuck = new FakeRecorderSession { HangStop = driver, OnStop = () => stuck!.Emit(0.75f) };
         await using var capture = new WasapiAudioCapture(
             new FakeRecorderFactory(stuck), TestTimeout, deviceCallLimit: CallLimit);
+        var saved = new List<float>();
+        capture.AttachRecoverySpoolSink(packet => saved.AddRange(packet.ToArray()));
         await capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create()));
         stuck.Emit(0.25f);
 
@@ -745,11 +789,56 @@ public sealed class WasapiAudioCaptureTests
             var audio = await stopping.WaitAsync(TimeSpan.FromSeconds(15));
             Assert.Equal(0.25f, Assert.Single(audio.Samples.ToArray()));
             Assert.Equal(AppErrorCode.AudioDeviceNotResponding, audio.Error?.Code);
+            Assert.Equal(0.25f, Assert.Single(saved));
         }
         finally
         {
             driver.Set();
             await stopping;
+        }
+    }
+
+    [Fact]
+    public async Task WhatArrivesWhileAHealthyStopRunsIsSavedWithTheRecording()
+    {
+        FakeRecorderSession? recorder = null;
+        recorder = new FakeRecorderSession { OnStop = () => recorder!.Emit(0.75f) };
+        await using var capture = CreateCapture(recorder);
+        var saved = new List<float>();
+        capture.AttachRecoverySpoolSink(packet => saved.AddRange(packet.ToArray()));
+        await capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create()));
+        recorder.Emit(0.25f);
+
+        var audio = await capture.StopAsync();
+
+        Assert.Equal([0.25f, 0.75f], audio.Samples.ToArray());
+        Assert.Equal([0.25f, 0.75f], saved);
+    }
+
+    [Fact]
+    public async Task AMuteQuestionThatIsNeverAnsweredIsAskedOnce()
+    {
+        using var driver = new ManualResetEventSlim();
+        var recorder = new FakeRecorderSession { HangMuteQuestion = driver };
+        await using var capture = new WasapiAudioCapture(
+            new FakeRecorderFactory(recorder), TestTimeout, deviceCallLimit: CallLimit);
+        await capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create()));
+        try
+        {
+            // Silent packets ask about the mute each time, on the thread that delivers them.
+            await Task.Run(() =>
+            {
+                for (var packet = 0; packet < 20; packet++)
+                {
+                    recorder.EmitSilentFloats(160);
+                }
+            }).WaitAsync(TimeSpan.FromSeconds(15));
+
+            Assert.Equal(1, recorder.MuteQuestions);
+        }
+        finally
+        {
+            driver.Set();
         }
     }
 
@@ -881,7 +970,18 @@ public sealed class WasapiAudioCaptureTests
 
         public bool IsMuted { get; set; }
 
-        public bool IsEndpointMuted() => IsMuted;
+        public ManualResetEventSlim? HangMuteQuestion { get; init; }
+
+        public int MuteQuestions => Volatile.Read(ref _muteQuestions);
+
+        private int _muteQuestions;
+
+        public bool IsEndpointMuted()
+        {
+            Interlocked.Increment(ref _muteQuestions);
+            HangMuteQuestion?.Wait();
+            return IsMuted;
+        }
 
         public int StartCount { get; private set; }
 

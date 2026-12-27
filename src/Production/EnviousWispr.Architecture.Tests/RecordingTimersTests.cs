@@ -248,7 +248,7 @@ public sealed class RecordingTimersTests
     {
         using var model = SpeechPresenceCheck.TryLoad(
             Path.Combine(AppContext.BaseDirectory, SpeechPresenceCheck.RelativeModelPath));
-        return model!.HearsVoice(samples.Span);
+        return new VoiceListener(() => Task.FromResult(model)).HearsVoice(samples.Span);
     }
 
     [Fact]
