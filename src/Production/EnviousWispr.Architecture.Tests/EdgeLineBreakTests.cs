@@ -59,11 +59,21 @@ public sealed class EdgeLineBreakTests
         Assert.Equal(pasted, WindowsTextDeliveryPolicy.PasteText(text, boxClass));
 
     [Theory]
+    // No text pattern. Only a box that was asked, showed nothing and is no edit box loses its breaks.
+    [InlineData(true, null, false, TextEdges.None)]
+    [InlineData(true, "", false, TextEdges.Both)]
+    [InlineData(true, null, true, TextEdges.Both)]
+    [InlineData(false, null, false, TextEdges.Both)]
+    internal void ABoxThatShowsNoTextGetsNoEdgeBreak(bool asked, string? value, bool isControlEdit, TextEdges kept) =>
+        Assert.Equal(kept, WindowsTextDeliveryPolicy.KeptWithoutText(TextEdges.Both, asked, value, isControlEdit));
+
+    [Theory]
     // Where a break would run a line, move a cell, not show, or lose the take: neither end.
     [InlineData(TextTargetKind.Terminal, "WindowsTerminal", "TermControl", "", "XAML", null, TextEdges.None)]
     [InlineData(TextTargetKind.Unknown, "code", "xterm-helper-textarea", "Terminal 1", "Chrome", null, TextEdges.None)]
     [InlineData(TextTargetKind.Browser, "msedge", "", "Terminal input", "Chrome", null, TextEdges.None)]
     [InlineData(TextTargetKind.Unknown, "idea64", "", "", "Win32", null, TextEdges.None)]
+    [InlineData(TextTargetKind.Unknown, "devenv", "", "", "WPF", null, TextEdges.None)]
     [InlineData(TextTargetKind.Office, "EXCEL.EXE", "", "", "Win32", null, TextEdges.None)]
     [InlineData(TextTargetKind.StandardEdit, "app", "Edit", "", "Win32", true, TextEdges.None)]
     [InlineData(TextTargetKind.Office, "outlook", "RichEdit20WPT", "Subject", "Win32", false, TextEdges.None)]

@@ -1303,7 +1303,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         if (textPattern is null)
         {
             string? baselineValue = null;
-            if (budget.TryAdmit())
+            var valueAsked = budget.TryAdmit();
+            if (valueAsked)
             {
                 var maxBaseline = options.ContextWindowCharacters * 2;
                 baselineValue = Automation(() =>
@@ -1323,7 +1324,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
                         TakesNoText = focus.TakesNoText,
-                        KeptEdgeBreaks = keptEdgeBreaks,
+                        KeptEdgeBreaks = WindowsTextDeliveryPolicy.KeptWithoutText(
+                            keptEdgeBreaks, valueAsked, baselineValue, focus.IsControlEdit),
                     }),
                 focus);
         }

@@ -86,6 +86,7 @@ public static class WindowsPastePolicy
         "rubymine64",
         "rustrover64",
         "dataspell64",
+        "devenv",
         "excel",
     };
 

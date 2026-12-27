@@ -318,6 +318,13 @@ internal static partial class WindowsTextDeliveryPolicy
     }
 
     /// <summary>
+    /// For a box with no text pattern. One that was asked for its value, gave none and is no edit box shows us no
+    /// text at all, as a hand-drawn terminal does: it gets no edge break (#770).
+    /// </summary>
+    internal static TextEdges KeptWithoutText(TextEdges kept, bool valueAsked, string? value, bool isControlEdit) =>
+        valueAsked && value is null && !isControlEdit ? TextEdges.None : kept;
+
+    /// <summary>
     /// The text as a paste carries it. The system's rich edit boxes drop one line break at the end of a paste, so one
     /// more goes with it. Measured on hidden boxes; Notepad's own box keeps every break (#770).
     /// </summary>
