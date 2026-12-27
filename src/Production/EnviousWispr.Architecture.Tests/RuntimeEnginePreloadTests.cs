@@ -43,16 +43,19 @@ public sealed class RuntimeEnginePreloadTests
     [Fact]
     public async Task APreloadThatFailsLeavesTheTakeToLoadTheEngineAndReportsNoCrash()
     {
-        // The load is slower than the preload's limit and well inside the take's.
-        var supervisor = Supervisor("--health-delay-ms", "1500");
+        // The worker answers nothing until this file exists, so the preload's limit passes on any machine.
+        var gate = Path.Combine(Path.GetTempPath(), $"EnviousWispr-health-gate-{Guid.NewGuid():N}");
+        var supervisor = Supervisor("--test-health-gate", gate);
         var exits = 0;
         supervisor.WorkerExited += (_, _) => Interlocked.Increment(ref exits);
         await using var engine = Engine(supervisor, startupTimeout: TimeSpan.FromMilliseconds(200));
 
         await engine.PreloadAsync().WaitAsync(Patience);
         Assert.Equal(RuntimeWorkerState.Stopped, supervisor.State);
+        File.WriteAllText(gate, string.Empty);
         // The single attempt is the path that refuses a worker which stopped unexpectedly.
         await engine.TranscribeSingleAttemptAsync(Take()).WaitAsync(Patience);
+        File.Delete(gate);
 
         Assert.Equal(RuntimeWorkerState.Ready, supervisor.State);
         Assert.Equal(0, Volatile.Read(ref exits));

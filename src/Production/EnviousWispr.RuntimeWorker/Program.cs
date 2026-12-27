@@ -14,6 +14,8 @@ const int protocolVersion = 1;
 
 var parentProcessId = ReadIntegerArgument(args, "--parent-pid");
 var healthDelayMilliseconds = ReadIntegerArgument(args, "--health-delay-ms", defaultValue: 0);
+// Test-only: health is answered only once this file exists, so a test says when the worker is ready.
+var testHealthGate = ReadStringArgument(args, "--test-health-gate");
 // Test-only opt-in: exercise successful worker responses without loading a speech model.
 var testTranscribeStub = args.Contains("--test-transcribe-stub", StringComparer.Ordinal);
 // Test-only: the stubbed take is answered as the speech check answers one that holds nobody.
@@ -95,6 +97,11 @@ try
                 if (healthDelayMilliseconds > 0)
                 {
                     await Task.Delay(healthDelayMilliseconds);
+                }
+
+                while (testHealthGate is not null && !File.Exists(testHealthGate))
+                {
+                    await Task.Delay(10);
                 }
 
                 if (testTranscribeStub && testStartupProgressMilliseconds > 0)

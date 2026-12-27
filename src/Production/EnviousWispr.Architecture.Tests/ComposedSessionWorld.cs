@@ -886,6 +886,7 @@ internal sealed class OwnershipClock : TimeProvider
     private readonly Deterministic.ManualClock _inner = new();
     private readonly object _gate = new();
     private readonly Dictionary<TimeSpan, Deterministic.Milestone> _registered = [];
+    private readonly Dictionary<TimeSpan, int> _pending = [];
 
     public TimeSpan? HoldDisposeFor { get; set; }
     public TaskCompletionSource DisposeEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -917,6 +918,15 @@ internal sealed class OwnershipClock : TimeProvider
         }
     }
 
+    /// <summary>Completes once a timer of this length is armed and not yet disposed.</summary>
+    public Task WhenArmed(TimeSpan due)
+    {
+        lock (_gate)
+        {
+            return _pending.GetValueOrDefault(due) > 0 ? Task.CompletedTask : WhenRegistered(due, Registrations(due) + 1);
+        }
+    }
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         var timer = new HoldingTimer(this, _inner.CreateTimer(callback, state, dueTime, period), dueTime);
@@ -927,6 +937,7 @@ internal sealed class OwnershipClock : TimeProvider
                 _registered[dueTime] = signal = new();
             }
 
+            _pending[dueTime] = _pending.GetValueOrDefault(dueTime) + 1;
             signal.Increment();
         }
 
@@ -947,6 +958,11 @@ internal sealed class OwnershipClock : TimeProvider
             }
 
             inner.Dispose();
+            lock (clock._gate)
+            {
+                clock._pending[due]--;
+            }
+
             if (clock.HoldDisposeFor == due)
             {
                 clock.DisposeEntered.TrySetResult();

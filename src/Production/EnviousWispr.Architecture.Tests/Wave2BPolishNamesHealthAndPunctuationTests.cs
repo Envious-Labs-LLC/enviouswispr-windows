@@ -175,12 +175,15 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
         try
         {
             var fastSawCancel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var fastSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var fastBudget = TimeSpan.Zero;
             var hangHandler = new ScriptedHandler(async (request, ct) =>
             {
                 if (request.RequestUri?.AbsolutePath == OpenAiPolishProvider.ResponsesEndpoint.AbsolutePath)
                 {
                     try
                     {
+                        fastSent.TrySetResult();
                         await Task.Delay(Timeout.InfiniteTimeSpan, ct);
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -196,12 +199,20 @@ public sealed class Wave2BPolishNamesHealthAndPunctuationTests
 
             await using (var provider = new OpenAiPolishProvider(
                 new FakeApiKeyStore(PolishProvider.OpenAI, "test-openai-key"),
-                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromMilliseconds(3_000), FasterPolish: true),
-                hangHandler))
+                new CloudPolishOptions(PolishProvider.OpenAI, modelId, RequestTimeout: TimeSpan.FromSeconds(30), FasterPolish: true),
+                hangHandler,
+                // The faster try's time is up as soon as its request is out, and not by a clock the slow machine races.
+                delay: (budget, token) =>
+                {
+                    fastBudget = budget;
+                    return fastSent.Task.WaitAsync(token);
+                }))
             {
                 var result = await provider.TryPolishAsync(new PolishRequest(SampleInput, "en"));
                 Assert.Equal(PolishAttemptStatus.Polished, result.Status);
                 await fastSawCancel.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                // A third of the limit, which grows a little with the length of the words.
+                Assert.InRange(fastBudget, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(11));
                 Assert.Equal(2, hangHandler.Exchanges.Count);
                 Assert.Equal(OpenAiPolishProvider.ResponsesEndpoint.AbsolutePath, hangHandler.Exchanges[0].Uri.AbsolutePath);
                 Assert.Equal(OpenAiPolishProvider.Endpoint.AbsolutePath, hangHandler.Exchanges[1].Uri.AbsolutePath);

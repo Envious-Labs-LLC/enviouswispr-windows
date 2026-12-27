@@ -36,13 +36,19 @@ public sealed class ClipboardCopyTests
         var held = false;
         var holder = new Thread(() =>
         {
-            held = OpenClipboard(0);
+            // HELD THROUGH A WINDOW OF ITS OWN: a hold with no window does not shut out another opener with none, whose
+            // close then ends it. Another program can also have it open for an instant, so taking it waits for that.
+            var window = new NativeWindow();
+            window.CreateHandle(new CreateParams());
+            held = SpinWait.SpinUntil(() => OpenClipboard(window.Handle), TimeSpan.FromSeconds(10));
             opened.Set();
             letGo.Wait();
             if (held)
             {
                 _ = CloseClipboard();
             }
+
+            window.DestroyHandle();
         });
         holder.Start();
         bool copied;

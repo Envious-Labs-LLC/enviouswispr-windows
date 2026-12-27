@@ -276,6 +276,7 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
                     var fastResult = await FastAttemptRunner.RunAsync(
                         fastBudget,
                         fastToken => SendFastOnceAsync(apiKey, systemPrompt, userMessage, fastToken),
+                        _delay,
                         timeoutCancellation.Token).ConfigureAwait(false);
 
                     if (fastResult.Status == FastSendStatus.Refused)
