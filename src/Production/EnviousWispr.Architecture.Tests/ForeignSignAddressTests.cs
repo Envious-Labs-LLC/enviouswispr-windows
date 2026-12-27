@@ -60,6 +60,13 @@ public sealed class ForeignSignAddressTests
     [InlineData("info arroba kukac.es", null, "info@kukac.es")]
     // A comma after the Polish sign, which the address rules take beside "mail".
     [InlineData("mail: jan małpa, onet kropka pl", null, "mail: jan@onet.pl")]
+    // Norway's ending, which is also an English word: read after a Norwegian dot word only (#795).
+    [InlineData("ola krøllalfa online punktum no", null, "ola@online.no")]
+    [InlineData("per krøllalfa firma prikk no", null, "per@firma.no")]
+    [InlineData("mette snabel-a skole punktum no", null, "mette@skole.no")]
+    [InlineData("kari snabel-a bedrift prikk no", null, "kari@bedrift.no")]
+    [InlineData("carmen arroba empresa punto no", null, "carmen arroba empresa punto no")]
+    [InlineData("kari krøllalfa firma punktum no-no", null, "kari krøllalfa firma punktum no-no")]
     // Also an everyday word: no written website, no dot said elsewhere, and no dot said only in the name.
     [InlineData("jan zavináč seznam.cz a potom tečka konec", null, "jan zavináč seznam.cz a potom tečka konec")]
     [InlineData("bořek zavináč seznam.cz", null, "bořek zavináč seznam.cz")]
