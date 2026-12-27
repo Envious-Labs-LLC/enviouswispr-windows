@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
@@ -782,6 +783,7 @@ public sealed class DeterministicTextPipeline
 
             if (spokenPunctuation)
             {
+                string? punctuated = null;
                 if (hasEnglishStartWord)
                 {
                     var sw = InverseTextNormalizer.ApplyStartWordPunctuation(
@@ -791,6 +793,7 @@ public sealed class DeterministicTextPipeline
                         context.Options.EnglishPeriodWordEnabled);
                     text = sw.Text;
                     spokenFinalFullStop = sw.SpokenFinalFullStop;
+                    punctuated = "en";
                 }
                 else if (route.Kind != ItnRouteKind.English &&
                          !context.EnglishVeto &&
@@ -809,6 +812,15 @@ public sealed class DeterministicTextPipeline
                         context.Options.EnglishPeriodWordEnabled);
                     text = sw.Text;
                     spokenFinalFullStop = sw.SpokenFinalFullStop;
+                    punctuated = baseCode;
+                }
+
+                if (SaidCommandLanguage(context) is var (said, word) && said != punctuated)
+                {
+                    var sw = InverseTextNormalizer.ApplyStartWordPunctuation(
+                        text, said, word, context.Options.EnglishPeriodWordEnabled);
+                    text = sw.Text;
+                    spokenFinalFullStop |= sw.SpokenFinalFullStop;
                 }
             }
 
@@ -817,6 +829,44 @@ public sealed class DeterministicTextPipeline
                 Text = text,
                 SpokenFinalFullStop = spokenFinalFullStop,
             };
+        }
+
+        // A COMMAND SAID IN FULL IS RUN EVEN WHEN THE TAKE WAS NOT PLACED IN ITS LANGUAGE (#757). On automatic a
+        // short German sentence with "Diktiere Punkt" is often read as no language, or as the wrong one by the
+        // engine. Punctuation only: the number rules stay with the route. A text surely in another language is
+        // left alone, and so is an unsure one that reads as English ("first place point guard").
+        private static (string Language, string StartWord)? SaidCommandLanguage(DeterministicTextContext context)
+        {
+            if (DeliveryLanguagePolicy.LockedLanguageFor(context.Transcript) is not null)
+            {
+                return null;
+            }
+
+            var said = SpokenPunctuationRules.StartWordLanguages
+                .Select(code => (Language: code, StartWord: TryResolveStartWord(
+                    code, context.Options.SpokenPunctuationStartWords, code != "en", out var word) ? word : string.Empty))
+                // The plain look first: nearly every take holds no start word.
+                .Where(item => item.StartWord.Length > 0 &&
+                    context.Text.Replace('\u2019', '\'').Contains(item.StartWord, StringComparison.InvariantCultureIgnoreCase) &&
+                    InverseTextNormalizer.HasStartWordCommand(
+                        context.Text, item.Language, item.StartWord, context.Options.EnglishPeriodWordEnabled))
+                .ToArray();
+            if (said.Length == 0)
+            {
+                return null;
+            }
+
+            var read = LanguageIdentifier.Shared?.IdentifyHybrid(context.Text) ?? default;
+            var sure = SpokenPunctuationRules.BaseCode(read.AcceptedLanguage);
+            var alone = said.Length == 1 &&
+                (said[0].Language == "en" || SpokenPunctuationRules.BaseCode(read.TopHypothesis) != "en") &&
+                // "place point" is English too ("place point guard"): unsure, it counts only where the take ends.
+                InverseTextNormalizer.HasStartWordCommand(
+                    Regex.Replace(context.Text, @"\bplace point\b(?![- ]virgule| d['\u2019])(?=\W*\w)", " ",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)),
+                    said[0].Language, said[0].StartWord, context.Options.EnglishPeriodWordEnabled);
+            var chosen = Array.FindIndex(said, item => sure is null ? alone : item.Language == sure);
+            return chosen < 0 ? null : said[chosen];
         }
     }
 
