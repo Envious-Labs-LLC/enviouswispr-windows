@@ -84,8 +84,61 @@ public static partial class InverseTextNormalizer
     };
 
     private static readonly HashSet<string> RussianNameRefusedWords = new(["на", "и", "в", "это", "к", "для"], StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> PortugueseNameRefusedWords = new(["ao", "aos", "à", "que", "em", "o", "os"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> PortugueseNameRefusedWords = new(["ao", "aos", "à", "que", "em", "o", "os", "é"], StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> ItalianNameRefusedWords = new(["ai", "alla", "allo", "alle", "il", "lo", "di", "della"], StringComparer.OrdinalIgnoreCase);
+
+    // Words of a command, of talk about the sign, or of the sentence around the address ("mon adresse est arobase ...")
+    // that stand before an at-word when no name was said. One list per language. macOS `talkWords`. Ref: #734.
+    private static readonly HashSet<string> SpanishTalkWords = WordSet("""
+        escribe escribes escribir pon poner falta usa usar añade añadir borra primero luego después
+        símbolo signo tecla lleva tiene sin no mi tu su como sobre desde hasta se está dirección palabra
+        """);
+    private static readonly HashSet<string> PortugueseTalkWords = WordSet("""
+        escreve escreva escrever digite digita coloca coloque falta usa use adicione primeiro depois
+        símbolo sinal tecla sem não meu minha seu sua no como sobre endereço palavra
+        """);
+    private static readonly HashSet<string> DutchTalkWords = WordSet("""
+        schrijf typ type zet gebruik mist eerst dan symbool teken zonder geen mijn je jouw uw dat dit
+        deze als uit over ook adres woord
+        """);
+    private static readonly HashSet<string> PolishTalkWords = WordSet("wpisz napisz dodaj najpierw potem znak symbol");
+    private static readonly HashSet<string> RussianTalkWords = WordSet("""
+        напиши введи поставь добавь забыл нет сначала потом символ знак значок без не моя твоя
+        наша ваша эта та мой твой наш ваш у от с по как адрес почта почту слово
+        """, RussianNameRefusedWords);
+
+    private static readonly Dictionary<string, HashSet<string>> TalkWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["arobase"] = WordSet("""
+            écris écrivez tape tapez tapes mets mettez ajoute ajoutez manque utilise utilisez puis
+            ensuite symbole signe caractère sans pas est sur dans mon ma mes ton ta tes son sa ses
+            notre votre comme adresse abord hui mot
+            """),
+        ["chiocciola"] = WordSet("""
+            scrivi digita metti aggiungi inserisci usa manca prima poi subito simbolo segno senza
+            non mia tua sua nostra vostra questa quella una è nel nella nello sul sulla dal dalla per
+            su come indirizzo parola
+            """, ItalianNameRefusedWords),
+        ["apenstaartje"] = DutchTalkWords,
+        ["apestaartje"] = DutchTalkWords,
+        ["małpa"] = PolishTalkWords,
+        ["malpa"] = PolishTalkWords,
+        ["собака"] = RussianTalkWords,
+        ["собачка"] = RussianTalkWords,
+        ["sobaka"] = RussianTalkWords,
+    };
+
+    private static readonly HashSet<string> NameParticles = WordSet(
+        "de di da del della dello dei degli du des do dos das van von zu der den dem la las los le el al bin ibn af av");
+
+    private static readonly string[] AddressWordStems = ["mail", "adres", "indiriz", "corre", "conta", "konta", "почт", "пошт"];
+
+    private static HashSet<string> WordSet(string words, IEnumerable<string>? more = null)
+    {
+        var set = new HashSet<string>(words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
+        set.UnionWith(more ?? []);
+        return set;
+    }
 
     private static readonly HashSet<string> DottedNameRefusedSuffixes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -106,6 +159,15 @@ public static partial class InverseTextNormalizer
     private static readonly string[] NeutralForeignDashWords =
     [
         "strich", "bindestrich", "tiret", "guion", "guión", "trattino", "traço", "hífen", "hifen",
+    ];
+
+    // The spoken underscore: only the English route writes it, so here it says that the name began earlier.
+    private static readonly string[] NeutralUnderscoreWords =
+    [
+        "underscore", "unterstrich", "guion bajo", "guión bajo", "barra baja", "sublinhado",
+        "underline", "trattino basso", "tiret bas", "laag streepje", "подчёркивание", "подчеркивание",
+        "podtržítko", "podčiarkovník", "podkreślnik", "podkreślenie", "understreck", "understreg",
+        "understrek",
     ];
 
     private static readonly HashSet<string> DutchDashWords = new(["streepje", "koppelteken", "koppel teken"], StringComparer.OrdinalIgnoreCase);
@@ -188,7 +250,7 @@ public static partial class InverseTextNormalizer
     private static readonly Regex NeutralStartsAfterSpokenDotRegex =
         Compiled($@"(?:(?:^|\s)(?:{NeutralAddressDotAltRaw})\s+|\.)$", ignoreCase: true);
     private static readonly Regex NeutralStartsAfterSpokenDashRegex =
-        Compiled($@"(?:^|\s)(?:{NeutralDashWordAlt})\s+$", ignoreCase: true);
+        Compiled($@"(?:^|\s)(?:{NeutralDashWordAlt}|{BuildPhraseAlternation(NeutralUnderscoreWords)})\s+$", ignoreCase: true);
     private static readonly Regex NeutralFurtherSpokenLabelRegex =
         Compiled($@"^\s+(?:{NeutralAddressDotAltRaw})\s+[\p{{L}}\p{{N}}]", ignoreCase: true);
     private static readonly Regex NeutralFollowedBySlashWordRegex =
@@ -419,13 +481,74 @@ public static partial class InverseTextNormalizer
             return true;
         }
 
-        return atWord.ToLowerInvariant() switch
+        // `arroba` is Spanish and Portuguese: the words of both, unless a dot word says which.
+        if (!atWord.Equals("arroba", StringComparison.OrdinalIgnoreCase))
         {
-            "собака" or "sobaka" => RussianNameRefusedWords.Contains(name),
-            "chiocciola" => ItalianNameRefusedWords.Contains(name),
-            "arroba" => dots.Contains("ponto", StringComparer.OrdinalIgnoreCase) && PortugueseNameRefusedWords.Contains(name),
-            _ => false,
-        };
+            return TalkWords.TryGetValue(atWord, out var talk) && talk.Contains(name);
+        }
+
+        var portuguese = PortugueseTalkWords.Contains(name) || PortugueseNameRefusedWords.Contains(name);
+        if (dots.Contains("ponto", StringComparer.OrdinalIgnoreCase))
+        {
+            return portuguese;
+        }
+
+        return SpanishTalkWords.Contains(name) || (!dots.Contains("punto", StringComparer.OrdinalIgnoreCase) && portuguese);
+    }
+
+    /// <summary>
+    /// Two capitalised words before a glued at-word, in a row or around a surname's particles: a full name of which
+    /// only the last word was matched ("Mario di Rossichiocciola"). A refused word or an address word is no first name.
+    /// </summary>
+    private static bool EndsFullName(string text, int index, string name, string atWord)
+    {
+        // A name with a dot, an underscore or a digit is a whole mailbox ("Invia Marco42"), not a surname.
+        if (name.Length == 0 || !char.IsUpper(name[0]) || name.Any(static c => c is '.' or '_' || char.IsDigit(c)))
+        {
+            return false;
+        }
+
+        var previous = string.Empty;
+        var end = index;
+
+        // At most two particles stand in a row ("van der Berg", "de la Cruz").
+        for (var step = 0; step < 3; step++)
+        {
+            var upper = end;
+            while (upper > 0 && char.IsWhiteSpace(text[upper - 1]))
+            {
+                upper--;
+            }
+
+            end = upper;
+            while (end > 0 && !char.IsWhiteSpace(text[end - 1]))
+            {
+                end--;
+            }
+
+            if (end == upper)
+            {
+                return false;
+            }
+
+            previous = text[end..upper];
+            if (!NameParticles.Contains(previous))
+            {
+                break;
+            }
+        }
+
+        if (!char.IsUpper(previous[0]) || !char.IsLetter(previous[^1]) || NeutralNameRefusedWords.Contains(previous))
+        {
+            return false;
+        }
+
+        var refused = atWord.Equals("arroba", StringComparison.OrdinalIgnoreCase)
+            ? SpanishTalkWords.Contains(previous) || PortugueseTalkWords.Contains(previous) || PortugueseNameRefusedWords.Contains(previous)
+            : TalkWords.TryGetValue(atWord, out var talk) && talk.Contains(previous);
+
+        // "Correo", "Mailadresse", "Indirizzo": a word for the address and not a name.
+        return !refused && !AddressWordStems.Any(stem => previous.Contains(stem, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string NeutralAsciiEmails(string t)
@@ -601,6 +724,12 @@ public static partial class InverseTextNormalizer
                 return match.Value;
             }
 
+            // A host that already has its dot and starts with "www" is a website as written, not a mail host.
+            if (!spokenDomainDot && domLabels[0].Equals("www", StringComparison.OrdinalIgnoreCase))
+            {
+                return match.Value;
+            }
+
             if (nameLabels.Length > 1 && DottedNameRefusedSuffixes.Contains(nameLabels[^1]))
             {
                 return match.Value;
@@ -659,7 +788,7 @@ public static partial class InverseTextNormalizer
         outText = ReplaceGluedAtWord(
             outText,
             $@"{start}(?<name>[\p{{L}}\p{{N}}][\p{{L}}\p{{M}}\p{{N}}_.-]{{0,63}}?)(?<![cC])[ \t]?(?<atw>chiocciola)\s?{dom}{end}",
-            ItalianNameRefusedWords,
+            TalkWords["chiocciola"],
             pluralS: false,
             refusedOnlyAfter: null,
             requireCompoundName: false);
@@ -731,6 +860,11 @@ public static partial class InverseTextNormalizer
             }
 
             if (refused.Contains(name) && (refusedOnlyAfter is null || HasCue(t, match.Index, refusedOnlyAfter)))
+            {
+                return match.Value;
+            }
+
+            if (EndsFullName(t, match.Index, name, match.Groups["atw"].Value))
             {
                 return match.Value;
             }
